@@ -92,8 +92,10 @@ function typeRef(s: JsonSchema, where: string): TypeRef {
   const excl = { exclusiveMinimum: s.exclusiveMinimum, exclusiveMaximum: s.exclusiveMaximum };
   switch (s.type) {
     case "string":
-      if (typeof s.pattern === "string" && /\\[dwDW]/.test(s.pattern)) {
-        fail(`${where}: \\d and \\w differ between JavaScript and ICU regex; spell out the class`);
+      if (typeof s.pattern === "string" && /\\[dwsDWS]/.test(s.pattern)) {
+        fail(
+          `${where}: \\d, \\w and \\s differ between JavaScript and ICU regex; spell out the class`,
+        );
       }
       return {
         k: "string",

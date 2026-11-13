@@ -180,7 +180,16 @@ export const AddInput = named(
       "AddUrlInput",
       z.object({
         kind: z.literal("url"),
-        url: z.url().max(4096),
+        /**
+         * An http or https URL with a host. The core fetches it, so no other scheme (file:,
+         * javascript:, data:, squurl-media:) is ever accepted. The pattern carries the rule to
+         * JSON Schema and Swift; Zod also parses the URL.
+         */
+        url: z
+          .url({ protocol: /^https?$/ })
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters and space end a URL.
+          .regex(/^https?:\/\/[^/?#\x00-\x20]+([/?#][^\x00-\x20]*)?$/)
+          .max(4096),
         ...addDetails,
       }),
     ),

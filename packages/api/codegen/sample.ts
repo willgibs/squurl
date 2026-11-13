@@ -124,7 +124,10 @@ export class Sampler {
   }
 
   private string(t: Extract<TypeRef, { k: "string" }>): string {
-    if (t.format === "uri") return this.pick(["https://example.com/a?b=1", "file:///tmp/x.png"]);
+    if (t.format === "uri") return this.pick(["https://example.com/a?b=1", "http://x.test/"]);
+    if (t.pattern?.startsWith("^https?:")) {
+      return this.pick(["https://example.com/a?b=1", "http://x.test/", "https://h"]);
+    }
     if (t.format === "base64") {
       let s = "";
       for (let i = this.int(0, 4); i > 0; i--) {

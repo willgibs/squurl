@@ -317,8 +317,8 @@
           "type": "string"
         },
         "url": {
-          "format": "uri",
           "maxLength": 4096,
+          "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$",
           "type": "string"
         }
       },

@@ -72,6 +72,11 @@ describe("the generated JSON Schema agrees with Zod", () => {
       ["items.query", { sort: "sideways" }],
       ["tags.add", { name: "😀".repeat(101), itemIds: ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"] }],
       ["history.undo", { target: { kind: "session", id: "x" } }],
+      // The core fetches URL inputs: only the web, never a local file or a script.
+      ["items.add", { inputs: [{ kind: "url", url: "file:///etc/passwd" }] }],
+      ["items.add", { inputs: [{ kind: "url", url: "javascript:alert(1)" }] }],
+      ["items.add", { inputs: [{ kind: "url", url: "squurl-media://media/x/original" }] }],
+      ["items.add", { inputs: [{ kind: "url", url: "https://" }] }],
     ];
     for (const [name, params] of cases) {
       const cmd = commands.find((c) => c.name === name);
