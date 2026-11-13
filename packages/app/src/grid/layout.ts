@@ -86,6 +86,7 @@ function grow<T extends Int32Array | Uint8Array>(a: T, min: number): T {
 /**
  * Tallest card, as a multiple of its width. Only absurd sizes reach it; without
  * it one bad row can overflow the Int32 rectangles and break every query.
+ * A sanity guard only: how very tall items display is a later design decision.
  */
 export const MAX_CARD_ASPECT = 100;
 

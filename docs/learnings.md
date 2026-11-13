@@ -50,3 +50,4 @@ Append-only. Dated, one line each, five lines or fewer per task. Things the next
 - 2026-11-13 Grid review: PointerEvent.detail is 0 on pointerup in Chromium (WebKit sets the click count), so double-click must listen for `dblclick`.
 - 2026-11-13 Grid review: absolutely positioned (and transformed) cards extend the scroller's scrollable overflow; in scaled scroll mode any pinned card or lasso far from the window must be clamped near it, or scrollHeight outgrows the capped spacer.
 - 2026-11-13 Grid review: the demo's Playwright config reuses any server on 4318, and every worktree uses that port; check `lsof -iTCP:4318` before trusting a run.
+- 2026-11-13 Grid: recheck in the real shell: `GridController.imageLoaded` keeps every loaded id until the next query (up to the library size), and a Shift-range materialises every id in the range (up to 50k per keypress).
