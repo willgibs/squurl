@@ -27,6 +27,8 @@ enum Schema {
         "clients": ["id"],
         "jobs": ["id"],
         "settings": ["key"],
+        // Only `undone_by` is written through the write path; rows are inserted directly.
+        "activity": ["id"],
     ]
 
     static func keyColumns(_ table: String) throws -> [String] {

@@ -51,4 +51,43 @@ import Testing
         #expect(try await restored.feedCursor() == fresh.cursor)
         try restored.close()
     }
+
+    /// Undone state stays right through undo, redo, undo again, and every flip is in the feed.
+    @Test func undoRedoChainKeepsActivityStateAndFeedsIt() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
+        try await store.updateItem(item, ItemPatch(title: .set("X")))
+        let edit = try #require(try await store.activity().first).id
+        func state(_ id: ActivityID) async throws -> ActivityID? {
+            try await store.activity(limit: 1000).first { $0.id == id }?.undoneBy
+        }
+        func title() async throws -> String? { try await store.items([item]).first?.title }
+
+        var cursor = try await store.feedCursor()
+        let undo = try #require(try await store.undo(edit))
+        #expect(try await state(edit) == undo)
+        #expect(try await title() == nil)
+        var fed = try await store.changes(after: cursor)
+        #expect(fed.changes.contains { $0.entity == "activity" && $0.entityID == edit.rawValue })
+
+        cursor = fed.cursor
+        let redo = try #require(try await store.undo(undo))
+        #expect(try await state(edit) == nil)
+        #expect(try await state(undo) == redo)
+        #expect(try await title() == "X")
+        fed = try await store.changes(after: cursor)
+        #expect(
+            Set(fed.changes.filter { $0.entity == "activity" }.map(\.entityID))
+                == [edit.rawValue, undo.rawValue])
+
+        let again = try #require(try await store.undo(redo))
+        #expect(try await state(redo) == again)
+        #expect(try await state(undo) == nil)
+        #expect(try await state(edit) == undo)
+        #expect(try await title() == nil)
+        await #expect(throws: StoreError.alreadyUndone(edit.rawValue)) {
+            try await store.undo(edit)
+        }
+    }
 }
