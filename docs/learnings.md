@@ -24,3 +24,8 @@ Append-only. Dated, one line each, five lines or fewer per task. Things the next
 - 2026-11-13 Dither is only crisp at integer device scale with boxes on whole CSS px: fractional zoom, sub-pixel transforms, and (in WebKit) fractional layout positions such as `line-height: 1.4` all add grey. Keep WKWebView `pageZoom` at 1.
 - 2026-11-13 Headless Chromium reports a flat 16.7 ms rAF under any load and headless Playwright WebKit is noisy; measure frame cost in a real WKWebView (`spikes/dither/native/wkprobe.swift`, transparent window, runs at 60 Hz).
 - 2026-11-13 The `swift` script driver treats `@arg` as a response file and splices its contents into argv; pass file paths with another prefix.
+- 2026-11-13 Zod 4 counts string length in Unicode code points (as JSON Schema does). Swift must use `unicodeScalars.count`, not `count` or `utf16.count`, or emoji titles validate differently.
+- 2026-11-13 `ISO8601DateFormatter` uses the Julian calendar before 1582 while JavaScript uses proleptic Gregorian; the API wire timestamp is exactly `yyyy-MM-ddTHH:mm:ss.SSSZ` with a hand-rolled Swift coder (`APICoders`).
+- 2026-11-13 Zod 4 JSON Schema in the default output mode says `additionalProperties: false` although `z.object` strips unknown keys; generate with `io: "input"` so the schema matches Zod.
+- 2026-11-13 quicktype flattens discriminated unions into structs of optionals and crashes on recursive types; swift-openapi-generator drops nullable fields and rejects tuples. The API uses its own generator (docs/spikes/api-codegen.md).
+- 2026-11-13 `.brand<Name>()` with a still-generic `Name` widens to `unknown` through helpers; keep the generated `zod-parity.gen.ts` assertions, which catch it.
