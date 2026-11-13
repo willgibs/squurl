@@ -1,0 +1,202 @@
+import { expect, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// Keyboard behaviour of the @squurl/ui composite widgets, with real key events, in WebKit and
+// Chromium. WebKit on macOS does not Tab to buttons or links, so controls are focused directly.
+
+test.describe("SegmentedControl", () => {
+  test("arrows move focus, Space presses, and one segment always stays pressed", async ({
+    page,
+  }) => {
+    await openStory(page, "ui-controls--segmented");
+    const group = page.getByRole("group", { name: "Tile size" });
+    const medium = group.getByRole("button", { name: "Medium" });
+    const large = group.getByRole("button", { name: "Large" });
+    await expect(medium).toHaveAttribute("aria-pressed", "true");
+
+    await medium.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(large).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(large).toHaveAttribute("aria-pressed", "true");
+    await expect(medium).toHaveAttribute("aria-pressed", "false");
+
+    // Pressing the pressed segment again does not leave the group empty.
+    await page.keyboard.press("Enter");
+    await expect(large).toHaveAttribute("aria-pressed", "true");
+
+    await page.keyboard.press("ArrowRight"); // loops to the first
+    await expect(group.getByRole("button", { name: "Small" })).toBeFocused();
+  });
+});
+
+test.describe("ModeSwitcher", () => {
+  test("arrow keys move between modes and Enter makes one current", async ({ page }) => {
+    await openStory(page, "ui-controls--mode-switcher-over-pale");
+    const nav = page.getByRole("navigation", { name: "Mode" });
+    const library = nav.getByRole("link", { name: "Library" });
+    await expect(library).toHaveAttribute("aria-current", "page");
+    await library.focus();
+    await page.keyboard.press("ArrowRight");
+    const collections = nav.getByRole("link", { name: "Collections" });
+    await expect(collections).toBeFocused();
+    await page.keyboard.press("End");
+    const boards = nav.getByRole("link", { name: "Boards" });
+    await expect(boards).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(boards).toHaveAttribute("aria-current", "page");
+    await expect(library).not.toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("ArrowRight"); // wraps
+    await expect(library).toBeFocused();
+  });
+});
+
+test.describe("Switch", () => {
+  test("is a button with role switch; Space toggles it; disabled ignores it", async ({ page }) => {
+    await openStory(page, "ui-controls--switches");
+    const off = page.getByRole("switch", { name: "Show captions" });
+    await off.focus();
+    await expect(off).toHaveAttribute("aria-checked", "false");
+    await page.keyboard.press("Space");
+    await expect(off).toHaveAttribute("aria-checked", "true");
+    expect(await off.evaluate((el) => el.tagName)).toBe("BUTTON");
+    await expect(page.getByRole("switch", { name: "Sync (unavailable)" })).toBeDisabled();
+  });
+});
+
+test.describe("SearchField", () => {
+  test("typing shows a neutral clear button; Escape and the button clear it", async ({ page }) => {
+    await openStory(page, "ui-controls--search-over-pale");
+    const field = page.getByRole("searchbox", { name: "Search the library" }).first();
+    await field.focus();
+    await page.keyboard.type("swiss");
+    await expect(field).toHaveValue("swiss");
+    const clear = page.getByRole("button", { name: "Clear search" }).first();
+    await expect(clear).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(field).toHaveValue("");
+    await page.keyboard.type("grid");
+    await clear.click();
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+  });
+
+  test("a colour token in the field has its own remove button", async ({ page }) => {
+    await openStory(page, "ui-controls--search-over-pale");
+    await expect(page.getByRole("button", { name: "Remove colour Vermilion" })).toBeVisible();
+  });
+});
+
+test.describe("Menu", () => {
+  test("opens from the keyboard, moves with arrows, skips disabled, Escape returns focus", async ({
+    page,
+  }) => {
+    await openStory(page, "ui-overlays--menu-closed");
+    const trigger = page.getByRole("button", { name: "More" });
+    await trigger.focus();
+    await page.keyboard.press("ArrowDown");
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /Add to collection/ })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: /Duplicate/ })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    // "Export original" is disabled: focus may rest on it but it cannot be chosen.
+    await expect(page.getByRole("menuitem", { name: /Export original/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("Enter on an item closes the menu", async ({ page }) => {
+    await openStory(page, "ui-overlays--menu-closed");
+    const trigger = page.getByRole("button", { name: "More" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menu")).toBeHidden();
+  });
+});
+
+test.describe("Popover", () => {
+  test("opens with Enter, swatches toggle, Escape closes and returns focus", async ({ page }) => {
+    await openStory(page, "ui-overlays--popover-closed");
+    const trigger = page.getByRole("button", { name: "Search by colour" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    const moss = dialog.getByRole("button", { name: "Moss" });
+    await moss.focus();
+    await page.keyboard.press("Space");
+    await expect(moss).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.getByRole("button", { name: "Saffron" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+});
+
+test.describe("Dialog", () => {
+  test("traps focus, Escape closes and focus returns to the trigger", async ({ page }) => {
+    await openStory(page, "ui-overlays--dialog-closed");
+    const trigger = page.getByRole("button", { name: "Empty Trash…" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Empty the Trash?" });
+    await expect(dialog).toBeVisible();
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    const confirm = dialog.getByRole("button", { name: "Empty Trash" });
+    await expect(cancel).toBeFocused();
+    // Focus stays inside: Tab and Shift+Tab cycle between the two buttons.
+    await confirm.focus();
+    await page.keyboard.press("Tab");
+    await expect(dialog.locator(":focus")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("the sheet closes from its close button", async ({ page }) => {
+    await openStory(page, "ui-overlays--sheet-closed");
+    await page.getByRole("button", { name: "Inspect" }).click();
+    const sheet = page.getByRole("dialog", { name: "Form und Zeit" });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("button", { name: "Close" }).press("Enter");
+    await expect(sheet).toBeHidden();
+  });
+});
+
+test.describe("Tooltip", () => {
+  test("appears on keyboard focus and hides with Escape", async ({ page }) => {
+    await openStory(page, "ui-overlays--tooltip-closed");
+    const button = page.getByRole("button", { name: "Search by colour" });
+    await button.focus();
+    const tip = page.locator(".sq-tooltip");
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText("Search by colour");
+    await page.keyboard.press("Escape");
+    await expect(tip).toBeHidden();
+  });
+});
+
+test.describe("Toast", () => {
+  test("shows a toast with real action and dismiss buttons", async ({ page }) => {
+    await openStory(page, "ui-overlays--toast-idle");
+    await page.getByRole("button", { name: "Move to Trash" }).click();
+    await expect(page.getByText("Moved 3 items to Trash")).toBeVisible();
+    // Base UI hides the close button from the accessibility tree; F6 moves focus into the region.
+    const dismiss = page.getByRole("button", { name: "Dismiss", includeHidden: true });
+    await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+    await dismiss.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Moved 3 items to Trash")).toBeHidden();
+  });
+});

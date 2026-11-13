@@ -1,0 +1,238 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Copy, Ellipsis, FolderPlus, Palette, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button, IconButton } from "../components/Button.tsx";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTrigger,
+  SheetContent,
+  SheetSection,
+} from "../components/Dialog.tsx";
+import { Glass } from "../components/Glass.tsx";
+import {
+  Menu,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../components/Menu.tsx";
+import { Popover, PopoverContent, PopoverTrigger } from "../components/Popover.tsx";
+import { Swatch, SwatchButton } from "../components/Swatch.tsx";
+import { Tag } from "../components/Tag.tsx";
+import { ToastProvider, useToast } from "../components/Toast.tsx";
+import { Tooltip } from "../components/Tooltip.tsx";
+import { Icon } from "../components/util.tsx";
+import { Stage, type Tone } from "./art.tsx";
+
+export default { title: "UI/Overlays", parameters: { layout: "fullscreen" } } satisfies Meta;
+type Story = StoryObj;
+
+const colours = [
+  ["Vermilion", "#E4422B"],
+  ["Saffron", "#F2C230"],
+  ["Moss", "#2F6F6A"],
+  ["Ultramarine", "#2440C8"],
+  ["Rose", "#F29BB8"],
+  ["Ink", "#141414"],
+  ["Paper", "#FFFFFF"],
+] as const;
+
+function ColourPopover({ tone, open }: { tone: Tone; open?: boolean }) {
+  const [chosen, setChosen] = useState("Saffron");
+  return (
+    <Stage tone={tone} align="start">
+      <Popover {...(open ? { defaultOpen: true } : {})}>
+        <Glass style={{ padding: 4 }}>
+          <PopoverTrigger
+            render={
+              <IconButton label="Search by colour">
+                <Icon icon={Palette} />
+              </IconButton>
+            }
+          />
+        </Glass>
+        <PopoverContent title="Colour" align="center">
+          <div className="sq-swatch-row">
+            {colours.map(([name, c]) => (
+              <SwatchButton
+                key={name}
+                name={name}
+                color={c}
+                pressed={chosen === name}
+                onPressedChange={(p) => setChosen(p ? name : "")}
+              />
+            ))}
+          </div>
+          <div className="sq-overlay-label">Recent</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <Button variant="neutral" size="sm">
+              teal posters
+            </Button>
+            <Button variant="neutral" size="sm">
+              warm type
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+    </Stage>
+  );
+}
+
+/** Search by colour (§8): the 94% overlay holding text, over pale artwork. */
+export const PopoverOverPale: Story = { render: () => <ColourPopover tone="pale" open /> };
+export const PopoverOverDark: Story = { render: () => <ColourPopover tone="dark" open /> };
+/** Closed, for the keyboard tests. */
+export const PopoverClosed: Story = { render: () => <ColourPopover tone="pale" /> };
+
+function ItemMenu({ tone, open }: { tone: Tone; open?: boolean }) {
+  return (
+    <Stage tone={tone} align="start">
+      <Menu {...(open ? { defaultOpen: true } : {})}>
+        <Glass style={{ padding: 4 }}>
+          <MenuTrigger
+            render={
+              <IconButton label="More">
+                <Icon icon={Ellipsis} />
+              </IconButton>
+            }
+          />
+        </Glass>
+        <MenuContent align="center">
+          <MenuItem icon={<Icon icon={FolderPlus} />} shortcut="⌘⇧C">
+            Add to collection
+          </MenuItem>
+          <MenuItem icon={<Icon icon={Copy} />} shortcut="⌘D">
+            Duplicate
+          </MenuItem>
+          <MenuItem disabled>Export original</MenuItem>
+          <MenuSeparator />
+          <MenuGroup>
+            <MenuGroupLabel>Danger</MenuGroupLabel>
+            <MenuItem icon={<Icon icon={Trash2} />} shortcut="⌘⌫">
+              Move to Trash
+            </MenuItem>
+          </MenuGroup>
+        </MenuContent>
+      </Menu>
+    </Stage>
+  );
+}
+
+export const MenuOverPale: Story = { render: () => <ItemMenu tone="pale" open /> };
+export const MenuOverDark: Story = { render: () => <ItemMenu tone="dark" open /> };
+export const MenuClosed: Story = { render: () => <ItemMenu tone="pale" /> };
+
+function Tip({ tone, open }: { tone: Tone; open?: boolean }) {
+  return (
+    <Stage tone={tone}>
+      <Glass style={{ padding: 4 }}>
+        <Tooltip content="Search by colour" keys={["⌘", "⇧", "C"]} {...(open ? { open } : {})}>
+          <IconButton label="Search by colour">
+            <Icon icon={Palette} />
+          </IconButton>
+        </Tooltip>
+      </Glass>
+    </Stage>
+  );
+}
+
+export const TooltipOverPale: Story = { render: () => <Tip tone="pale" open /> };
+export const TooltipOverDark: Story = { render: () => <Tip tone="dark" open /> };
+export const TooltipClosed: Story = { render: () => <Tip tone="pale" /> };
+
+function TrashDialog({ tone, open }: { tone: Tone; open?: boolean }) {
+  return (
+    <Stage tone={tone}>
+      <Dialog {...(open ? { defaultOpen: true } : {})}>
+        <DialogTrigger render={<Button variant="glass">Empty Trash…</Button>} />
+        <DialogContent
+          title="Empty the Trash?"
+          description="12 items will be deleted for good. This cannot be undone."
+          actions={
+            <>
+              <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+              <DialogClose render={<Button variant="ink">Empty Trash</Button>} />
+            </>
+          }
+        />
+      </Dialog>
+    </Stage>
+  );
+}
+
+/** DERIVED: no dialog is drawn. The overlay recipe over the scrim. */
+export const DialogOverPale: Story = { render: () => <TrashDialog tone="pale" open /> };
+export const DialogOverDark: Story = { render: () => <TrashDialog tone="dark" open /> };
+export const DialogClosed: Story = { render: () => <TrashDialog tone="pale" /> };
+
+function Inspector({ tone, open }: { tone: Tone; open?: boolean }) {
+  return (
+    <Stage tone={tone}>
+      <Dialog {...(open ? { defaultOpen: true } : {})}>
+        <DialogTrigger render={<Button variant="glass">Inspect</Button>} />
+        <SheetContent title="Form und Zeit">
+          <SheetSection title="Palette">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+              <Swatch color="#E4422B" />
+              <Swatch color="#141414" />
+              <Swatch color="#F4EFE6" />
+              <Swatch color="#F2C230" />
+            </div>
+          </SheetSection>
+          <SheetSection title="Tags">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <Tag>poster</Tag>
+              <Tag>swiss</Tag>
+              <Tag>1960s</Tag>
+            </div>
+          </SheetSection>
+        </SheetContent>
+      </Dialog>
+    </Stage>
+  );
+}
+
+/** The inspector recipe as a sheet, over pale and dark artwork. */
+export const SheetOverPale: Story = { render: () => <Inspector tone="pale" open /> };
+export const SheetOverDark: Story = { render: () => <Inspector tone="dark" open /> };
+export const SheetClosed: Story = { render: () => <Inspector tone="pale" /> };
+
+function ToastDemo({ auto }: { auto: boolean }) {
+  const toast = useToast();
+  const once = useRef(false);
+  const show = () =>
+    toast.add({
+      title: "Moved 3 items to Trash",
+      actionProps: { children: "Undo", onClick: () => {} },
+    });
+  useEffect(() => {
+    if (auto && !once.current) {
+      once.current = true;
+      show();
+    }
+  });
+  return (
+    <Button variant="glass" onClick={show}>
+      Move to Trash
+    </Button>
+  );
+}
+
+function Toasts({ tone, auto }: { tone: Tone; auto: boolean }) {
+  return (
+    <ToastProvider timeout={0}>
+      <Stage tone={tone}>
+        <ToastDemo auto={auto} />
+      </Stage>
+    </ToastProvider>
+  );
+}
+
+/** DERIVED: no toast is drawn. A glass capsule that rises like the selection bar. */
+export const ToastOverPale: Story = { render: () => <Toasts tone="pale" auto /> };
+export const ToastOverDark: Story = { render: () => <Toasts tone="dark" auto /> };
+export const ToastIdle: Story = { render: () => <Toasts tone="pale" auto={false} /> };

@@ -1,38 +1,24 @@
-/* Stand-in semantic tokens until packages/tokens ships CSS. Components read these only. */
+/* The real tokens and recipes. The data-scheme and data-motion attributes come from the decorator. */
+@import "@squurl/ui/styles.css";
+
+/* Older example stories read these names; they now point at the real tokens. */
 :root {
-  color-scheme: light;
-  --sq-bg: #fafafa;
-  --sq-fg: #171717;
-  --sq-muted: #737373;
-  --sq-line: #d4d4d4;
-  --sq-accent: #2563eb;
+  --sq-bg: var(--sq-ground);
+  --sq-fg: var(--sq-text-primary);
+  --sq-muted: var(--sq-text-secondary);
+  --sq-line: var(--sq-line-divider);
   --sq-dur: 360ms;
 }
 
-:root[data-scheme="dark"] {
-  color-scheme: dark;
-  --sq-bg: #141414;
-  --sq-fg: #f5f5f5;
-  --sq-muted: #a3a3a3;
-  --sq-line: #404040;
-  --sq-accent: #60a5fa;
-}
-
-/* Reduced motion collapses durations; components keep their end states. */
 :root[data-motion="reduce"] {
   --sq-dur: 1ms;
 }
 
 html,
 body {
-  background: var(--sq-bg);
-  color: var(--sq-fg);
-  font:
-    14px / 20px -apple-system,
-    BlinkMacSystemFont,
-    "Helvetica Neue",
-    Arial,
-    sans-serif;
+  background: var(--sq-ground);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
   -webkit-font-smoothing: antialiased;
 }
 
