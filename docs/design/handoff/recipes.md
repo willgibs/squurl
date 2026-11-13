@@ -1,0 +1,298 @@
+# Squurl C1 "Quiet glass": component recipes
+
+Every recipe uses `tokens.css`. Values are the ones on the canvas boards. Two rules hold everywhere:
+
+- **Ember is state only.** It is allowed on: a selected item, keyboard focus, a switch that is on, an agent that is working. Nothing else, ever. Buttons are ink or neutral.
+- **Text on glass is `--text-on-glass` or `--text-on-glass-muted`.** Never secondary or tertiary grey, because glass can sit over any colour (see README for the worst-case ratios).
+
+Motion uses two curves: `--ease-standard` for small reveals and `--ease-travel` for anything that moves position. Under Reduce Motion, `tokens.css` turns every duration into `--dur-reduced` (120 ms) and every movement into an opacity crossfade. Content (the saved images) never animates its colour, crop or position on hover.
+
+---
+
+## 1. Glass capsule (base material)
+
+```css
+.glass {
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: var(--blur-glass);
+  backdrop-filter: var(--blur-glass);
+  box-shadow: var(--glass-shadow);
+  border-radius: var(--radius-capsule);
+  color: var(--text-on-glass);
+}
+/* Fallback when backdrop-filter is unavailable or Reduce Transparency is on */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass { background: var(--surface-raised); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--surface-raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+```
+
+Layers, outside in: hairline edge (0.5 px), two-step lift shadow, inner rim (0.5 px white), specular top edge (0.5 px). Nothing about glass animates.
+
+## 2. Toolbar
+
+Three separate capsules floating over the grid. They never form a bar.
+
+```css
+.toolbar {
+  position: absolute; top: var(--toolbar-top);
+  left: calc(var(--grid-left) + 12px); right: 28px;
+  display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center;
+}
+.toolbar .mode    { justify-self: start; display: flex; gap: 2px; padding: 4px; } /* .glass */
+.toolbar .search  { width: var(--search-width); height: var(--control-lg); padding: 0 6px 0 14px;
+                    display: flex; align-items: center; gap: var(--space-2); }        /* .glass */
+.toolbar .actions { justify-self: end; display: flex; align-items: center; gap: 2px; padding: 4px; } /* .glass */
+
+.mode a { height: var(--control-md); padding: 0 14px; border-radius: var(--radius-capsule);
+          font: var(--type-ui); font-weight: var(--weight-medium); color: var(--text-on-glass); }
+.mode a[aria-current="page"] { background: var(--fill-segment-on); font-weight: var(--weight-semibold);
+          box-shadow: 0 0 0 0.5px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.12); } /* light; dark: inset 0 .5px 0 rgba(255,255,255,.2) */
+
+.icon-button { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-capsule);
+               color: var(--icon-default); }
+.icon-button:hover { background: var(--fill-control); }
+
+.search input::placeholder { color: var(--text-on-glass-muted); }
+.search:focus-within { box-shadow: var(--focus-ring), var(--glass-lift); }
+.search kbd { height: 24px; padding: 0 8px; border-radius: 12px; background: var(--fill-control);
+              font: 500 11px/16px var(--font-ui); color: var(--text-on-glass-muted); }
+
+.divider-v { width: 0.5px; height: 20px; margin: 0 4px; background: var(--line-in-capsule); }
+```
+
+The agent button in the actions capsule shows the 16 px pixel acorn. When idle the cap and nut are grey (`--ref-grey-400` cap, `--ref-grey-600` nut). While an agent works it becomes the agent capsule (§11).
+
+## 3. Sidebar rail and row
+
+```css
+.rail { position: absolute; left: var(--window-inset); top: var(--window-inset); bottom: var(--window-inset);
+        width: var(--rail-width); padding: 12px 10px; border-radius: var(--radius-window);
+        background: var(--glass-rail-tint); /* plus .glass blur and shadow */ }
+.rail-section { height: 24px; margin: 20px 0 2px; padding: 0 8px;
+                font: var(--type-label); color: var(--text-secondary); }
+.rail-row { display: flex; align-items: center; gap: var(--space-2); height: 30px; padding: 0 8px;
+            border-radius: var(--radius-row); font: var(--type-ui); color: var(--icon-default); }
+.rail-row:hover { background: var(--fill-control); }
+.rail-row[aria-current="page"] { background: var(--fill-current); color: var(--text-primary);
+                                 font-weight: var(--weight-medium); }
+.rail-row .count { margin-left: auto; font: var(--type-caption); font-variant-numeric: var(--numeric);
+                   color: var(--text-secondary); }
+.rail-row .mosaic { width: 14px; height: 14px; border-radius: var(--radius-mosaic);
+                    display: grid; grid-template-columns: 1fr 1fr; overflow: hidden;
+                    box-shadow: 0 0 0 0.5px var(--line-divider); }
+```
+
+Only Inbox shows a count at rest. 11 px is allowed only for section labels, key caps and the board size readout; reading text is 12 px or larger. The current row is neutral, never Ember.
+
+## 4. Card (saved item)
+
+```css
+.grid { position: absolute; left: var(--grid-left); right: var(--grid-gutter); top: 0; bottom: 0;
+        display: flex; gap: var(--grid-gutter); }               /* masonry columns, 4 at 1440 px */
+.grid .column { display: flex; flex-direction: column; gap: var(--grid-gutter); flex: 1 1 0; min-width: 0; }
+
+.card { position: relative; border-radius: var(--radius-card); overflow: hidden;
+        box-shadow: var(--card-shadow);
+        transition: transform var(--dur-hover-out) var(--ease-standard),
+                    box-shadow var(--dur-hover-out) var(--ease-standard); }
+.card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+```
+
+The grid runs under the toolbar. Cards have no caption at rest.
+
+**Hover:**
+```css
+.card:hover { transform: translateY(var(--lift-hover)); box-shadow: var(--card-shadow-hover);
+              transition-duration: var(--dur-hover-in); }
+.card .overlay { opacity: 0; transition: opacity var(--dur-hover-out) var(--ease-standard); }
+.card:hover .overlay, .card:focus-within .overlay { opacity: 1; transition-duration: var(--dur-hover-in); }
+
+.chip { background: var(--glass-chip-tint); -webkit-backdrop-filter: var(--blur-chip); backdrop-filter: var(--blur-chip);
+        box-shadow: var(--chip-shadow); color: var(--text-on-glass); }
+.card .actions { position: absolute; top: 10px; right: 10px; display: flex; gap: 2px; padding: 2px;
+                 border-radius: 16px; }                        /* .chip; three 28 px buttons: Open, Add to collection, More */
+.card .source  { position: absolute; left: 10px; bottom: 10px; height: 28px; padding: 0 10px 0 8px;
+                 border-radius: 14px; font: var(--type-caption); }   /* .chip; "Web page · 3 Mar" */
+```
+
+**Selected:**
+```css
+.card[aria-selected="true"]::after { content: ""; position: absolute; inset: var(--selection-ring-offset);
+  border-radius: var(--radius-group); box-shadow: var(--selection-ring); pointer-events: none; }
+/* the ::after must live on a wrapper without overflow:hidden */
+.card .tick { position: absolute; top: -11px; right: -11px; width: 24px; height: 24px; border-radius: 12px;
+              background: var(--accent); color: var(--accent-on);
+              box-shadow: 0 0 0 2.5px var(--ground), 0 2px 6px rgba(0,0,0,.5);
+              transform: scale(var(--scale-tick-from)); opacity: 0;
+              transition: transform var(--dur-select) var(--ease-standard), opacity var(--dur-select) var(--ease-standard); }
+.card[aria-selected="true"] .tick { transform: scale(1); opacity: 1; }
+```
+
+The tick straddles the ring's top-right corner, so it never covers artwork text. The ring draws in `--dur-select`.
+
+**Keyboard focus** on a card uses the same ring geometry with `--focus-ring` in place of `--selection-ring`.
+
+## 5. Selection action bar
+
+```css
+.selection-bar { position: absolute; bottom: 24px; left: var(--grid-left); right: var(--grid-gutter);
+                 display: flex; justify-content: center; pointer-events: none; }
+.selection-bar > [role="toolbar"] { pointer-events: auto; height: var(--control-xl); padding: 0 6px;
+  display: flex; align-items: center; gap: 2px; border-radius: var(--radius-capsule); /* .glass */
+  transform: translateY(var(--rise-bar)); opacity: 0;
+  transition: transform var(--dur-bar-out) var(--ease-travel), opacity var(--dur-bar-out) var(--ease-travel); }
+.selection-bar.is-open > [role="toolbar"] { transform: none; opacity: 1;
+  transition-duration: var(--dur-bar-in); }
+.selection-bar .count { padding: 0 6px 0 12px; font-weight: var(--weight-semibold); font-variant-numeric: var(--numeric); }
+.selection-bar .action { height: 36px; padding: 0 12px 0 10px; border-radius: 18px; gap: 6px;
+                         font-weight: var(--weight-medium); }
+.selection-bar .action:hover, .selection-bar .action.is-primary { background: var(--fill-control); }
+```
+
+Order: count, Clear, divider, Add to collection, Add to board, Tag, divider, then icon-only Export, Hide, Move to Trash. It rises 12 px when the first item is selected and drops straight down when the selection clears.
+
+## 6. Inspector panel (Focus)
+
+```css
+.inspector { position: absolute; right: 12px; top: 12px; bottom: 12px; width: var(--inspector-width);
+             padding: 20px 20px 0; border-radius: var(--radius-float); overflow: auto; /* .glass */ }
+.inspector h1 { font: var(--type-title); letter-spacing: var(--type-title-tracking); }
+.inspector section { display: flex; flex-direction: column; gap: var(--space-2); padding: 14px 0;
+                     border-top: 0.5px solid var(--line-divider); }
+.inspector h2 { font: var(--type-label); color: var(--text-secondary); }
+.swatch { height: 40px; border-radius: var(--radius-row); box-shadow: inset 0 0 0 0.5px var(--line-divider); }
+.swatch + .hex { font: var(--type-caption); font-variant-numeric: var(--numeric); }
+.tag { height: 24px; padding: 0 10px; border-radius: 12px; background: var(--fill-control); font: var(--type-caption); }
+.similar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
+.similar a { min-width: 0; border-radius: var(--radius-row); overflow: hidden; }
+.similar img { width: 100%; height: 64px; object-fit: contain; } /* whole composition; the link's background is the image's dominant colour */
+```
+
+**Opening Focus:** the card itself scales to the stage in `--dur-focus-open` with `--ease-travel` (shared-element transition). The inspector slides 16 px in from the right and fades over the same duration. Closing runs in reverse.
+
+## 7. Command palette
+
+```css
+.scrim { position: absolute; inset: 0; background: var(--scrim);
+         transition: opacity var(--dur-palette-in) var(--ease-standard); }
+.palette { position: absolute; top: var(--toolbar-top); width: var(--palette-width);
+           left: calc(/* centre of the search capsule */ 50% - var(--palette-width) / 2);
+           border-radius: var(--radius-float); background: var(--glass-overlay-tint);
+           -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+           box-shadow: var(--overlay-shadow);
+           transform-origin: 50% 0; transform: scale(var(--scale-palette-from)); opacity: 0;
+           transition: transform var(--dur-palette-out) var(--ease-travel), opacity var(--dur-palette-out) var(--ease-travel); }
+.palette.is-open { transform: none; opacity: 1; transition-duration: var(--dur-palette-in); }
+.palette input { height: 60px; font: var(--type-palette-input); caret-color: var(--accent); }
+.palette .group { padding: 12px 12px 4px; font: var(--type-label); color: var(--text-secondary); }
+.palette .option { height: 48px; padding: 0 12px; gap: 12px; border-radius: 12px; }
+.palette .option[aria-selected="true"] { background: var(--fill-current); } /* neutral highlight */
+.palette .option .thumb { width: 36px; height: 36px; border-radius: 7px; }
+.palette .footer { height: 40px; border-top: 0.5px solid var(--line-divider); font: var(--type-caption); color: var(--text-secondary); }
+/* Inside the palette and popover, secondary text is --text-secondary (5C5C60 light), never tertiary:
+   the overlay can sit above a black tile, where tertiary drops to 3.8:1. */
+```
+
+The palette replaces the search capsule. It grows from the capsule's position, so the capsule is hidden while the palette is open. The scrim is a light neutral dim, not a white wash, so the library keeps its true colour.
+
+## 8. Popover (search by colour)
+
+```css
+.popover { position: absolute; top: calc(100% + 8px); left: 0; width: var(--search-width); padding: 16px;
+           display: flex; flex-direction: column; gap: var(--space-3);
+           border-radius: var(--radius-float); background: var(--glass-overlay-tint);
+           -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+           box-shadow: var(--overlay-shadow);
+           transform-origin: 50% 0; transform: scale(var(--scale-palette-from)); opacity: 0;
+           transition: transform var(--dur-palette-out) var(--ease-travel), opacity var(--dur-palette-out) var(--ease-travel); }
+.popover.is-open { transform: none; opacity: 1; transition-duration: var(--dur-palette-in); }
+.popover .swatch-button { padding: 2px; border-radius: 16px; }
+.popover .swatch-button span { width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 0.5px var(--line-divider); }
+.popover .swatch-button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); } /* chosen colour = selection */
+.popover .recent { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--fill-control); font: var(--type-caption); }
+```
+
+It opens under the focused search capsule. A chosen colour becomes a token inside the field (swatch, name and a remove button).
+
+## 9. Switch
+
+```css
+.switch { position: relative; width: 46px; height: 28px; border-radius: 14px; background: var(--switch-off);
+          transition: background-color var(--dur-crossfade) var(--ease-standard); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 12px;
+                 background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,.25), 0 0 0 .5px rgba(0,0,0,.06);
+                 transition: transform var(--dur-crossfade) var(--ease-travel); }
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(18px); }
+```
+
+Use a switch only for a true on/off with consequence (for example Allow agents). Graded choices use a segmented control and fixed rules use plain text, so Ember stays rare.
+
+## 10. Buttons and segmented control
+
+```css
+.button-ink { height: var(--control-md); padding: 0 14px 0 11px; border-radius: var(--radius-capsule);
+              background: var(--button-ink); color: var(--button-ink-text); font-weight: var(--weight-medium);
+              box-shadow: var(--button-ink-shadow); }            /* "Add" and "New collection": one per screen */
+.button-neutral { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--fill-control);
+                  font: 500 12px/16px var(--font-ui); color: var(--text-primary); }
+.button-outline { /* .button-neutral */ background: transparent; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,.20); }
+.button-ink:hover { filter: brightness(1.12); } .button-neutral:hover { background: var(--line-divider); }
+.button-ink:active, .button-neutral:active { transform: scale(.98); }
+
+.segmented { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-row); background: var(--fill-control); }
+.segmented button { height: 24px; padding: 0 10px; border-radius: var(--radius-key); font: 500 12px/16px var(--font-ui);
+                    color: var(--ref-grey-700); }
+.segmented button[aria-pressed="true"] { background: var(--fill-segment-on); color: var(--text-primary);
+                    box-shadow: 0 0 0 .5px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.10); }
+```
+
+No button is ever filled with Ember.
+
+## 11. Focus ring and agent states
+
+```css
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }   /* on capsules, keep the glass lift: var(--focus-ring), var(--glass-lift) */
+textarea:focus-visible, input:focus-visible { caret-color: var(--accent); }
+
+.agent-capsule { height: var(--control-lg); padding: 0 4px 0 12px; gap: var(--space-2);
+                 box-shadow: var(--glass-specular), var(--agent-capsule-edge), var(--glass-lift); } /* .glass; acorn cap = --accent */
+.agent-cursor  { fill: var(--accent); transition: transform var(--dur-agent-move) var(--ease-travel); }
+.agent-tag     { height: 22px; padding: 0 8px 0 6px; border-radius: 11px; background: var(--ref-grey-900);
+                 color: #FFFFFF; font: 600 12px/22px var(--font-ui); }   /* name tag stays ink */
+.agent-dot     { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+```
+
+The agent cursor travels on a curve so the user can follow it, and it stops the moment the agent stops. The status capsule crossfades in over `--dur-crossfade`. Nothing loops or pulses.
+
+## 12. Blur-up image load
+
+```css
+.card .placeholder { position: absolute; inset: 0; background: var(--dominant-colour); }
+.card .preview     { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+                     filter: blur(16px); transform: scale(1.08); }        /* 32 px thumbnail, scaled up */
+.card .full        { opacity: 0; transition: opacity 240ms var(--ease-standard); }
+.card .full.is-loaded { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .card .full { transition-duration: var(--dur-reduced); } }
+```
+
+The card keeps its final size from the first frame (the aspect ratio is stored at save time), so the grid never reflows while images load. The blur radius and the 240 ms fade are placeholders (see README).
+
+## 13. Board canvas
+
+```css
+.board { background-color: var(--ground);
+         background-image: radial-gradient(circle at 1px 1px, var(--board-grid-dot) 1px, transparent 1.25px);
+         background-size: 24px 24px; }
+.board .object { border-radius: var(--radius-card); box-shadow: var(--board-object-shadow); }
+.board .frame  { border-radius: var(--radius-cover); background: var(--surface-raised); box-shadow: var(--panel-shadow); }
+.board .frame-label { font: 600 12px/16px var(--font-ui); color: var(--text-secondary); }
+.board .selected { box-shadow: inset 0 0 0 1.5px var(--accent); }  /* ring at inset -3px, plus 8 px square handles */
+.board .handle { width: 8px; height: 8px; border-radius: 2px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.board .size-label { height: 20px; border-radius: 10px; background: var(--ref-grey-900); color: #FFFFFF; font: 400 11px/20px var(--font-ui); }
+```
+
+The dot grid appears on boards only, never behind the library.

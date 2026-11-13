@@ -1,0 +1,283 @@
+/*
+ * Squurl · C1 "Quiet glass" · design tokens
+ * Every value here is the one drawn on the canvas boards (round 3).
+ * Switch schemes with data-scheme="light" | "dark" on the root element.
+ * Values marked PLACEHOLDER in README.md are not yet drawn on a board.
+ */
+
+/* ------------------------------------------------------------------ */
+/* 1. Reference palette (raw values; never use directly in components) */
+/* ------------------------------------------------------------------ */
+:root {
+  /* Neutrals: no hue cast */
+  --ref-white: #FFFFFF;
+  --ref-grey-25: #FCFCFB;   /* overlay tint (palette, popover) */
+  --ref-grey-50: #F6F6F5;   /* light ground */
+  --ref-grey-75: #F1F1EF;   /* icon tiles, key caps */
+  --ref-grey-100: #F0F0EE;  /* light glass tint */
+  --ref-grey-150: #E3E3E1;  /* switch track, off */
+  --ref-grey-200: #D1D1D6;
+  --ref-grey-300: #C7C7CC;
+  --ref-grey-400: #A1A1A6;  /* dark secondary text */
+  --ref-grey-450: #98989D;  /* dark tertiary text */
+  --ref-grey-500: #8E8E93;  /* acorn cap, neutral */
+  --ref-grey-600: #6B6B70;  /* light tertiary text */
+  --ref-grey-650: #5C5C60;  /* light secondary text */
+  --ref-grey-700: #3A3A3C;  /* text on light glass, second level */
+  --ref-grey-750: #2C2C2E;  /* icons on light glass */
+  --ref-grey-800: #343438;  /* dark glass tint */
+  --ref-grey-850: #1C1C1E;  /* dark raised surface */
+  --ref-grey-875: #1E1E20;  /* dark sidebar rail tint base */
+  --ref-grey-900: #161616;  /* ink */
+  --ref-grey-950: #0F0F10;  /* dark ground */
+  --ref-grey-dark-text: #F2F2F3;
+
+  /* Ember: the one accent */
+  --ref-ember-400: #FF7A3D; /* dark scheme accent */
+  --ref-ember-500: #E5531A; /* light scheme accent (rings, switches) */
+  --ref-ember-600: #C8460F; /* fill under white text */
+  --ref-ember-700: #B8410F; /* Ember as text on light grounds */
+
+  /* Window controls (system, shown for fidelity only) */
+  --ref-traffic-close: #FF5F57;
+  --ref-traffic-min: #FEBC2E;
+  --ref-traffic-zoom: #28C840;
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Scheme-independent tokens                                        */
+/* ------------------------------------------------------------------ */
+:root {
+  /* Type */
+  --font-ui: system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --numeric: tabular-nums;              /* counts, times, sizes, hex */
+
+  --type-label: 600 11px/16px var(--font-ui);       /* section labels; the floor */
+  --type-caption: 400 12px/16px var(--font-ui);     /* secondary lines, counts */
+  --type-ui: 400 13px/16px var(--font-ui);          /* all chrome; 500 and 600 for emphasis */
+  --type-body: 400 13px/20px var(--font-ui);        /* descriptions, notes */
+  --type-card-title: 600 15px/20px var(--font-ui);
+  --type-palette-input: 400 17px/24px var(--font-ui);
+  --type-title: 600 20px/24px var(--font-ui);
+  --type-title-tracking: -0.2px;
+  --type-display: 600 28px/32px var(--font-ui);     /* first run only */
+  --type-display-tracking: -0.4px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+
+  /* Spacing: 4 px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-14: 56px;
+
+  /* Layout constants used on the boards (1440 × 900 window) */
+  --window-inset: 8px;          /* rail and panels float 8 px from the window edge */
+  --rail-width: 196px;
+  --grid-gutter: 16px;
+  --grid-left: 220px;           /* window-inset + rail-width + gutter */
+  --grid-columns-at-1440: 4;
+  --toolbar-top: 12px;
+  --control-sm: 24px;
+  --control-md: 32px;           /* rows 30, segments and icon buttons 32 */
+  --control-lg: 40px;           /* toolbar capsules */
+  --control-xl: 48px;           /* selection action bar */
+  --search-width: 420px;
+  --palette-width: 640px;
+  --inspector-width: 368px;
+
+  /* Radii */
+  --radius-mosaic: 4px;
+  --radius-key: 6px;
+  --radius-row: 8px;            /* rows, swatches, thumbnails, segments */
+  --radius-card: 10px;          /* saved items */
+  --radius-cover: 12px;         /* collection covers, frames on boards */
+  --radius-group: 14px;         /* settings groups, selection ring outer */
+  --radius-window: 16px;        /* window, sidebar rail */
+  --radius-float: 20px;         /* inspector, palette, popover */
+  --radius-capsule: 9999px;     /* every capsule is fully round */
+
+  /* Lines */
+  --hairline: 0.5px;
+
+  /* Blur */
+  --blur-glass: blur(30px) saturate(190%);
+  --blur-chip: blur(20px) saturate(190%);
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);      /* small reveals */
+  --ease-travel: cubic-bezier(0.32, 0.72, 0, 1);    /* things that move */
+  --dur-select: 90ms;
+  --dur-hover-in: 120ms;
+  --dur-hover-out: 80ms;
+  --dur-crossfade: 160ms;
+  --dur-palette-in: 180ms;
+  --dur-palette-out: 120ms;
+  --dur-bar-in: 220ms;
+  --dur-bar-out: 140ms;
+  --dur-focus-open: 280ms;
+  --dur-agent-move: 400ms;
+  --dur-reduced: 120ms;          /* every transition under Reduce Motion */
+  --lift-hover: -2px;
+  --rise-bar: 12px;
+  --scale-palette-from: 0.98;
+  --scale-tick-from: 0.8;
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Light scheme                                                     */
+/* ------------------------------------------------------------------ */
+:root,
+[data-scheme="light"] {
+  color-scheme: light;
+
+  /* Grounds and surfaces */
+  --ground: var(--ref-grey-50);
+  --surface-raised: var(--ref-white);
+  --surface-sunken: var(--ref-grey-50);
+  --surface-key: var(--ref-grey-75);
+
+  /* Glass */
+  --glass-tint: rgba(240, 240, 238, 0.72);
+  --glass-rail-tint: rgba(240, 240, 238, 0.72);
+  --glass-overlay-tint: rgba(252, 252, 251, 0.86);
+  --glass-chip-tint: rgba(240, 240, 238, 0.72);
+  --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+  --glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
+  --glass-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.20);
+  --glass-lift: 0 2px 4px rgba(0, 0, 0, 0.08), 0 12px 32px -8px rgba(0, 0, 0, 0.22);
+  --glass-shadow: var(--glass-specular), var(--glass-rim), var(--glass-edge), var(--glass-lift);
+  --chip-shadow: var(--glass-specular), var(--glass-rim), var(--glass-edge),
+    0 2px 4px rgba(0, 0, 0, 0.08), 0 4px 12px -4px rgba(0, 0, 0, 0.28);
+  --overlay-shadow: var(--glass-specular), var(--glass-edge),
+    0 2px 4px rgba(0, 0, 0, 0.08), 0 40px 80px -24px rgba(0, 0, 0, 0.35);
+  --scrim: rgba(15, 15, 16, 0.16);
+
+  /* Text */
+  --text-primary: var(--ref-grey-900);
+  --text-secondary: var(--ref-grey-650);
+  --text-tertiary: var(--ref-grey-600);
+  --text-on-glass: var(--ref-grey-900);
+  --text-on-glass-muted: var(--ref-grey-700);
+  --text-on-ink: var(--ref-white);
+  --icon-default: var(--ref-grey-750);
+
+  /* Lines and fills */
+  --line-hairline: rgba(0, 0, 0, 0.08);
+  --line-divider: rgba(0, 0, 0, 0.12);
+  --line-in-capsule: rgba(0, 0, 0, 0.16);
+  --fill-current: rgba(0, 0, 0, 0.06);       /* current nav row, highlighted list row */
+  --fill-control: rgba(0, 0, 0, 0.05);       /* neutral buttons, segment track, keys */
+  --fill-segment-on: var(--ref-white);
+  --switch-off: var(--ref-grey-150);
+
+  /* Primary (ink) button */
+  --button-ink: var(--ref-grey-900);
+  --button-ink-text: var(--ref-white);
+  --button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.2);
+
+  /* Ember: state only */
+  --accent: var(--ref-ember-500);            /* selection ring, focus ring, switch on, agent at work */
+  --accent-text: var(--ref-ember-700);
+  --accent-fill-under-white: var(--ref-ember-600);
+  --accent-on: var(--ref-grey-950);          /* tick inside the selection badge */
+  --focus-ring: inset 0 0 0 1.5px var(--accent), 0 0 0 3px rgba(229, 83, 26, 0.20);
+  --selection-ring: inset 0 0 0 2px var(--accent);
+  --selection-ring-offset: -4px;             /* ring sits 2 px clear of the card edge */
+  --agent-capsule-edge: 0 0 0 1px rgba(229, 83, 26, 0.55);
+
+  /* Cards */
+  --card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --card-shadow-hover: 0 0 0 0.5px rgba(0, 0, 0, 0.10), 0 2px 4px rgba(0, 0, 0, 0.06), 0 24px 48px -12px rgba(0, 0, 0, 0.32);
+  --panel-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --board-object-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 20px -8px rgba(0, 0, 0, 0.14);
+  --board-grid-dot: rgba(0, 0, 0, 0.13);     /* 1 px dots every 24 px; boards only */
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. Dark scheme                                                      */
+/* ------------------------------------------------------------------ */
+[data-scheme="dark"] {
+  color-scheme: dark;
+
+  --ground: var(--ref-grey-950);
+  --surface-raised: var(--ref-grey-850);
+  --surface-sunken: var(--ref-grey-950);
+  --surface-key: rgba(255, 255, 255, 0.08);
+
+  --glass-tint: rgba(52, 52, 56, 0.72);
+  --glass-rail-tint: rgba(30, 30, 32, 0.72);
+  --glass-overlay-tint: rgba(52, 52, 56, 0.72);
+  --glass-chip-tint: rgba(52, 52, 56, 0.72);
+  --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.20);
+  --glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+  --glass-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.80);
+  --glass-lift: 0 2px 4px rgba(0, 0, 0, 0.40), 0 12px 32px -8px rgba(0, 0, 0, 0.70);
+  --glass-shadow: var(--glass-specular), var(--glass-rim), var(--glass-edge), var(--glass-lift);
+  --chip-shadow: var(--glass-shadow);
+  --overlay-shadow: var(--glass-specular), var(--glass-rim), var(--glass-edge),
+    0 2px 4px rgba(0, 0, 0, 0.40), 0 40px 80px -24px rgba(0, 0, 0, 0.75);
+  --scrim: rgba(0, 0, 0, 0.40);              /* PLACEHOLDER: not drawn on a dark board */
+
+  --text-primary: var(--ref-grey-dark-text);
+  --text-secondary: var(--ref-grey-400);
+  --text-tertiary: var(--ref-grey-450);
+  --text-on-glass: var(--ref-grey-dark-text);
+  --text-on-glass-muted: var(--ref-grey-dark-text);
+  --text-on-ink: var(--ref-grey-950);
+  --icon-default: #E5E5E7;
+
+  --line-hairline: rgba(255, 255, 255, 0.08);
+  --line-divider: rgba(255, 255, 255, 0.10);
+  --line-in-capsule: rgba(255, 255, 255, 0.18);
+  --fill-current: rgba(255, 255, 255, 0.09);
+  --fill-control: rgba(255, 255, 255, 0.08);
+  --fill-segment-on: rgba(255, 255, 255, 0.16);
+  --switch-off: rgba(255, 255, 255, 0.16);   /* PLACEHOLDER: no dark switch drawn */
+
+  --button-ink: var(--ref-grey-dark-text);
+  --button-ink-text: var(--ref-grey-950);
+  --button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
+
+  --accent: var(--ref-ember-400);
+  --accent-text: var(--ref-ember-400);
+  --accent-fill-under-white: var(--ref-ember-600);
+  --accent-on: var(--ref-grey-950);
+  --focus-ring: inset 0 0 0 1.5px var(--accent), 0 0 0 3px rgba(255, 122, 61, 0.22);
+  --selection-ring: inset 0 0 0 2px var(--accent);
+  --selection-ring-offset: -4px;
+  --agent-capsule-edge: 0 0 0 1px rgba(255, 122, 61, 0.55);
+
+  --card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --card-shadow-hover: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 2px 4px rgba(0, 0, 0, 0.4), 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+  --panel-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --board-object-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 8px 20px -8px rgba(0, 0, 0, 0.6);
+  --board-grid-dot: rgba(255, 255, 255, 0.10);
+}
+
+/* Reduce Motion: every transition becomes a short crossfade */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-select: var(--dur-reduced);
+    --dur-hover-in: var(--dur-reduced);
+    --dur-hover-out: var(--dur-reduced);
+    --dur-palette-in: var(--dur-reduced);
+    --dur-palette-out: var(--dur-reduced);
+    --dur-bar-in: var(--dur-reduced);
+    --dur-bar-out: var(--dur-reduced);
+    --dur-focus-open: var(--dur-reduced);
+    --dur-agent-move: 0ms;
+    --lift-hover: 0px;
+    --rise-bar: 0px;
+    --scale-palette-from: 1;
+    --scale-tick-from: 1;
+  }
+}
