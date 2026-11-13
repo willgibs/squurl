@@ -33,3 +33,4 @@ Append-only. Dated, one line each, five lines or fewer per task. Things the next
 - 2026-11-13 Store writes go only through `WriteTx` (insert, update, delete), which records the change-feed row, stamps `rev` and captures the inverse; never write tables directly, or undo and sync silently break. Cascading deletes are done row by row in `Schema.dependents` so they are undoable.
 - 2026-11-13 Swift Testing: a nested `try #require(... try #require(x) ...)` fails to compile ("recursive expansion of macro"); hoist the inner one into a `let`.
 - 2026-11-13 A fresh worktree has no node_modules: run `pnpm install --frozen-lockfile` before `just verify`, or biome is "not found".
+- 2026-11-13 Workbench: Playwright WebKit on macOS does not Tab to buttons (Safari default), so focus with `locator.focus()` before key presses; finished CSS animations vanish from `document.getAnimations()`, so start motion in the filmstrip `trigger`. Screenshot matrix of 16 images takes about 5 s.

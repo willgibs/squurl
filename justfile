@@ -54,3 +54,21 @@ verify: lint test build
 # Feature parity status from docs/parity.yaml; fails if a done row has no tests.
 parity:
     node scripts/parity.mjs
+
+# Screenshot matrix (macOS only). `just ui-snap` diffs against baselines; `just ui-snap update` rewrites them; `just ui-snap film` writes motion filmstrips.
+ui-snap mode="diff":
+    @if [ "$(uname)" != "Darwin" ]; then echo "ui-snap: baselines are macOS only, skipping"; exit 0; fi
+    pnpm exec playwright install webkit
+    pnpm --filter @squurl/workbench build
+    @case "{{ mode }}" in \
+      diff) pnpm --filter @squurl/workbench snap || { echo "ui-snap: failed, before/after/diff images are in apps/workbench/.ui-out/results"; exit 1; } ;; \
+      update) pnpm --filter @squurl/workbench snap --update-snapshots ;; \
+      film) pnpm --filter @squurl/workbench film && echo "filmstrips: apps/workbench/.ui-out/filmstrips" ;; \
+      *) echo "usage: just ui-snap [diff|update|film]"; exit 1 ;; \
+    esac
+
+# Interaction tests in Playwright WebKit and Chromium against the built workbench.
+ui-test:
+    pnpm exec playwright install webkit chromium
+    pnpm --filter @squurl/workbench build
+    pnpm --filter @squurl/workbench test:ui
