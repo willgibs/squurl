@@ -1,0 +1,138 @@
+// The grid's data contract, shaped like the Core API's `items.query` (a total,
+// compact layout rows, a cursor) and `items.get` (full records by id). The
+// host adapts its CoreClient to this; the grid never imports a transport.
+import type { LayoutRow } from "./layout.ts";
+
+export interface LayoutPage<Id> {
+  total: number;
+  rows: readonly LayoutRow<Id>[];
+  /** null when there are no more rows. */
+  nextCursor: string | null;
+}
+
+export interface GridSource<Id, R> {
+  /** One page of layout rows. `cursor` is null for the first page. */
+  page(cursor: string | null, signal: AbortSignal): Promise<LayoutPage<Id>>;
+  /** Full records for ids; ids missing from the result are treated as gone. */
+  records(ids: readonly Id[], signal: AbortSignal): Promise<ReadonlyMap<Id, R>>;
+}
+
+/**
+ * Fetches every layout page eagerly and strictly in order: masonry placement
+ * depends on every earlier item, so a page cannot be laid out before the pages
+ * ahead of it. 50k rows are about 1 MB, so fetching them all is cheap.
+ * Resolves when done; rejects with the abort reason if aborted.
+ */
+export async function loadAllPages<Id>(
+  source: GridSource<Id, unknown>,
+  signal: AbortSignal,
+  onPage: (page: LayoutPage<Id>) => void,
+): Promise<void> {
+  let cursor: string | null = null;
+  do {
+    const page: LayoutPage<Id> = await source.page(cursor, signal);
+    signal.throwIfAborted();
+    onPage(page);
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+}
+
+export type FrameScheduler = (fn: () => void) => () => void;
+
+export const rafScheduler: FrameScheduler = (fn) => {
+  const h = requestAnimationFrame(() => fn());
+  return () => cancelAnimationFrame(h);
+};
+
+/**
+ * Coalesces record requests into one `records()` call per frame, caches the
+ * results, and evicts the oldest records beyond `capacity` (keeping any id the
+ * current request still wants).
+ */
+export class RecordCache<Id, R> {
+  private readonly cache = new Map<Id, R>();
+  private readonly inflight = new Set<Id>();
+  private readonly queued = new Set<Id>();
+  private cancelFrame: (() => void) | null = null;
+  private readonly abort = new AbortController();
+  /** Number of `records()` calls made, for tests and probes. */
+  batches = 0;
+
+  constructor(
+    private readonly source: GridSource<Id, R>,
+    private readonly onChange: () => void,
+    private readonly schedule: FrameScheduler = rafScheduler,
+    private readonly capacity = 4000,
+  ) {}
+
+  get(id: Id): R | undefined {
+    return this.cache.get(id);
+  }
+
+  get size(): number {
+    return this.cache.size;
+  }
+
+  /** Ask for records; missing ones are fetched in the next frame's batch. */
+  request(ids: Iterable<Id>): void {
+    let added = false;
+    for (const id of ids) {
+      const hit = this.cache.get(id);
+      if (hit !== undefined) {
+        // Touch: the Map keeps insertion order, so this makes eviction least-recently-wanted.
+        this.cache.delete(id);
+        this.cache.set(id, hit);
+        continue;
+      }
+      if (this.inflight.has(id) || this.queued.has(id)) continue;
+      this.queued.add(id);
+      added = true;
+    }
+    if (added && !this.cancelFrame) this.cancelFrame = this.schedule(() => this.flush());
+  }
+
+  private flush(): void {
+    this.cancelFrame = null;
+    if (this.queued.size === 0 || this.abort.signal.aborted) return;
+    const batch = [...this.queued];
+    this.queued.clear();
+    for (const id of batch) this.inflight.add(id);
+    this.batches++;
+    this.source.records(batch, this.abort.signal).then(
+      (recs) => {
+        if (this.abort.signal.aborted) return;
+        for (const id of batch) {
+          this.inflight.delete(id);
+          const r = recs.get(id);
+          if (r !== undefined) {
+            this.cache.delete(id);
+            this.cache.set(id, r);
+          }
+        }
+        this.evict(batch);
+        this.onChange();
+      },
+      () => {
+        for (const id of batch) this.inflight.delete(id);
+      },
+    );
+  }
+
+  private evict(keep: readonly Id[]): void {
+    let over = this.cache.size - this.capacity;
+    if (over <= 0) return;
+    const keepSet = new Set(keep);
+    for (const id of this.cache.keys()) {
+      if (over <= 0) break;
+      if (keepSet.has(id)) continue;
+      this.cache.delete(id);
+      over--;
+    }
+  }
+
+  dispose(): void {
+    this.abort.abort();
+    this.cancelFrame?.();
+    this.cancelFrame = null;
+  }
+}
