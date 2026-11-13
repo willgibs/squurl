@@ -255,4 +255,44 @@ import Testing
         try await store.undo(removal)
         #expect(try await refs() == 1)
     }
+
+    /// Tag names match ignoring case and Unicode normalisation, not just ASCII case.
+    @Test func tagNamesMatchAcrossCaseAndNormalisation() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
+        let first = try await store.addTag(named: "Été", to: [item])
+        #expect(try await store.addTag(named: "été", to: [item]) == first)
+        #expect(try await store.addTag(named: "ÉTÉ", to: [item]) == first)
+        #expect(try await store.addTag(named: "E\u{301}te\u{301}", to: [item]) == first)
+        #expect(try await store.tags().map(\.name) == ["Été"])
+        // The database enforces it too.
+        await #expect(throws: DatabaseError.self) {
+            try await store.pool.write { db in
+                try db.execute(
+                    sql:
+                        "INSERT INTO tags (id, name, name_key, created_at, rev) VALUES (?, ?, ?, 0, 0)",
+                    arguments: [TagID.generate().rawValue, "ÉtÉ", LibraryStore.tagKey("ÉtÉ")])
+            }
+        }
+    }
+
+    /// Upgrading a library whose tag names already clash under the new key still succeeds.
+    @Test func tagKeyMigrationToleratesExistingClashes() throws {
+        let dir = try TempDir()
+        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        try Schema.migrator().migrate(queue, upTo: "v2")
+        try queue.write { db in
+            for (id, name) in [("tag_1", "Été"), ("tag_2", "été")] {
+                try db.execute(
+                    sql: "INSERT INTO tags (id, name, created_at, rev) VALUES (?, ?, 0, 0)",
+                    arguments: [id, name])
+            }
+        }
+        try Schema.migrator().migrate(queue)
+        let keys = try queue.read { db in
+            try String.fetchAll(db, sql: "SELECT name_key FROM tags ORDER BY id")
+        }
+        #expect(keys == [LibraryStore.tagKey("Été"), LibraryStore.tagKey("Été") + "#tag_2"])
+    }
 }

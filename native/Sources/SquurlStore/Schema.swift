@@ -76,8 +76,24 @@ enum Schema {
             // Batch undo orders activities by their first change-feed row.
             try db.execute(sql: "CREATE INDEX changes_activity ON changes(activity_id, seq)")
         }
+        migrator.registerMigration("v3", migrate: v3)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
+    }
+
+    /// Tag names become unique on a case-folded, Unicode-normalised key (`NOCASE` folds
+    /// ASCII only). Existing clashes keep a disambiguated key rather than failing the upgrade.
+    private static func v3(_ db: Database) throws {
+        try db.execute(sql: "ALTER TABLE tags ADD COLUMN name_key TEXT")
+        var seen = Set<String>()
+        for row in try Row.fetchAll(db, sql: "SELECT id, name FROM tags ORDER BY created_at, id") {
+            let id: String = row["id"]
+            var key = LibraryStore.tagKey(row["name"])
+            if !seen.insert(key).inserted { key += "#" + id }
+            try db.execute(
+                sql: "UPDATE tags SET name_key = ? WHERE id = ?", arguments: [key, id])
+        }
+        try db.execute(sql: "CREATE UNIQUE INDEX tags_name_key ON tags(name_key)")
     }
 
     // Times are INTEGER milliseconds since 1970. `rev` is the change-feed sequence of the
