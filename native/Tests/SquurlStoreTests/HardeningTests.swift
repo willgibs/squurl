@@ -213,4 +213,16 @@ import Testing
         #expect(try reopened.snapshots().filter { $0.reason == .prerestore }.count == 3)
         try reopened.close()
     }
+
+    /// Adding a file whose twin is in the trash says so, so the caller can offer a restore.
+    @Test func duplicateAddReportsATrashedTwin() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let file = try dir.png("a.png")
+        let id = try await store.addItem(fromFile: file).itemID
+        #expect(try await store.addItem(fromFile: file) == .duplicate(id))
+        try await store.trash([id])
+        #expect(try await store.addItem(fromFile: file) == .duplicateInTrash(id))
+        #expect(AddItemResult.duplicateInTrash(id).itemID == id)
+    }
 }

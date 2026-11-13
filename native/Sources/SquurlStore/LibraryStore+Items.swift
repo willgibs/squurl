@@ -11,14 +11,14 @@ extension LibraryStore {
     // MARK: Add
 
     /// Adds a file as a new item: hashes it (SHA-256), returns the existing item for an exact
-    /// duplicate, otherwise clones it into `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it.
+    /// duplicate (`duplicateInTrash` when that item is in the trash), otherwise clones it into `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it.
     /// The source file is never modified.
     public func addItem(
         fromFile source: URL, options: AddItemOptions = AddItemOptions(),
         context: MutationContext? = nil
     ) async throws -> AddItemResult {
         let digest = try await Self.fileWork { try Self.sha256(of: source) }
-        if let existing = try await itemID(forSHA256: digest) { return .duplicate(existing) }
+        if let existing = try await duplicate(ofSHA256: digest) { return existing }
 
         let now = clock()
         let id = ItemID.generate(at: now)
@@ -63,7 +63,7 @@ extension LibraryStore {
         } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
             // Lost a race with an identical add.
             try? FileManager.default.removeItem(at: destination)
-            if let existing = try await itemID(forSHA256: digest) { return .duplicate(existing) }
+            if let existing = try await duplicate(ofSHA256: digest) { return existing }
             throw error
         } catch {
             try? FileManager.default.removeItem(at: destination)
@@ -71,12 +71,16 @@ extension LibraryStore {
         }
     }
 
-    func itemID(forSHA256 digest: String) async throws -> ItemID? {
+    /// The existing item with these bytes, as a duplicate result (in the trash or not).
+    func duplicate(ofSHA256 digest: String) async throws -> AddItemResult? {
         try await pool.read { db in
-            try String.fetchOne(
-                db, sql: "SELECT id FROM items WHERE sha256 = ?", arguments: [digest]
-            )
-            .map(ItemID.init(unchecked:))
+            guard
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT id, trashed_at FROM items WHERE sha256 = ?",
+                    arguments: [digest])
+            else { return nil }
+            let id = ItemID(unchecked: row["id"])
+            return (row["trashed_at"] as Int64?) == nil ? .duplicate(id) : .duplicateInTrash(id)
         }
     }
 

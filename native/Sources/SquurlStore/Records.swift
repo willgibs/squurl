@@ -88,12 +88,14 @@ public struct AddItemOptions: Sendable, Hashable {
 /// The outcome of adding a file.
 public enum AddItemResult: Hashable, Sendable {
     case added(ItemID)
-    /// The exact bytes are already in the library (possibly hidden or in the trash).
+    /// The exact bytes are already in the library (possibly hidden).
     case duplicate(ItemID)
+    /// The exact bytes are already here, in the trash. Offer to restore it.
+    case duplicateInTrash(ItemID)
 
     public var itemID: ItemID {
         switch self {
-        case .added(let id), .duplicate(let id): id
+        case .added(let id), .duplicate(let id), .duplicateInTrash(let id): id
         }
     }
 }
