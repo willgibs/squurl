@@ -72,6 +72,26 @@ describe("GridController", () => {
     expect(focus.at(-1)).toBeNull();
   });
 
+  it("keeps the content still when pages arriving change the scaled scroll ratio", async () => {
+    const ctl = new GridController<number, { id: number }>({
+      columns: 2,
+      padding: 0,
+      gap: 0,
+      maxScrollHeight: 20_000,
+    });
+    ctl.setViewport(200, 500);
+    const s = manualSource(4000);
+    ctl.setSource(s.source);
+    await s.deliver(rowsFor(0, 1000, 100), "1000");
+    expect(ctl.mapping.ratio).toBeGreaterThan(1);
+    ctl.handleScroll(5000);
+    const top = ctl.viewTop;
+    // Taller items in the next page raise the estimate, and with it the ratio.
+    await s.deliver(rowsFor(1000, 1000, 300), "2000");
+    // Within one scroll pixel's worth of content (scrollTop is a whole number).
+    expect(Math.abs(ctl.viewTop - top)).toBeLessThanOrEqual(ctl.mapping.ratio);
+  });
+
   it("selection survives a relayout", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 400);

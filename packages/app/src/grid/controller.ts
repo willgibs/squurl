@@ -335,8 +335,22 @@ export class GridController<Id, R> {
   }
 
   private refreshMapping(): void {
+    const old = this.mapping;
     this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
-    this.placeFromScroll(this.scrollTop);
+    if (this.mapping.ratio === old.ratio || this.scrollTop === 0) {
+      this.placeFromScroll(this.scrollTop);
+      return;
+    }
+    // A new ratio (estimate converging, resize) would move the content under a
+    // fixed scrollTop: keep the content still and move the scrollbar instead.
+    const top = clamp(
+      Math.round(toScroll(this.mapping, toContent(old, this.scrollTop))),
+      0,
+      this.maxScrollTop(),
+    );
+    this.placeFromScroll(top);
+    this.lastScroll = { t: performance.now(), top };
+    this.pendingScroll = this.scroller ? top : null;
   }
 
   private maxScrollTop(): number {
