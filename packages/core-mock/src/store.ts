@@ -131,11 +131,11 @@ export interface ActivityRow {
 /** Thrown inside a transaction to roll it back and answer with an error. */
 export class MockError extends Error {
   readonly code: import("@squurl/api/types").ErrorCode;
-  readonly details: Record<string, string | number | boolean | null> | undefined;
+  readonly details: Record<string, import("@squurl/api/types").JsonValue> | undefined;
   constructor(
     code: MockError["code"],
     message: string,
-    details?: Record<string, string | number | boolean | null>,
+    details?: Record<string, import("@squurl/api/types").JsonValue>,
   ) {
     super(message);
     this.code = code;

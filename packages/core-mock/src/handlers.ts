@@ -929,6 +929,10 @@ export const handlers: Handlers = {
 
   "tags.add": (ctx, p) => {
     const lib = ctx.lib;
+    if (!p.itemIds.some((id) => lib.tables.item.has(id))) {
+      const missing = [...new Set(p.itemIds)];
+      throw new MockError("NOT_FOUND", "none of the items exist; no tag was created", { missing });
+    }
     const missing: ItemID[] = [];
     let alreadyTagged = 0;
     let created = false;

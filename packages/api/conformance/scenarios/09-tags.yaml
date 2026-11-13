@@ -26,6 +26,16 @@ steps:
   - call: tags.add
     params: { name: Blue, itemIds: ["${b}"] }
     save: { blue: result.tag.id }
+  - call: tags.add
+    note: none of the items exist, so nothing is created
+    params: { name: Ghost, itemIds: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect:
+      error: { code: NOT_FOUND, details: { missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] } }
+  - call: tags.add
+    note: some exist, so the rest are listed as missing
+    params: { name: Blue, itemIds: ["${b}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect:
+      result: { added: 0, alreadyTagged: 1, missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
   - call: tags.list
     expect: { result: { tags: [{ name: Blue, itemCount: 1 }, { name: Grain, itemCount: 2 }] } }
   - call: tags.rename

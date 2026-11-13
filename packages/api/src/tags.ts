@@ -31,7 +31,11 @@ export const TagsListResult = named(
 export const TagsAddParams = named(
   "TagsAddParams",
   z.object({
-    /** The tag's name; it is created when no tag has this name (ignoring case). */
+    /**
+     * The tag's name; it is created when no tag has this name (ignoring case). When none of the
+     * items exist the call fails with NOT_FOUND (details.missing lists them) and creates no tag;
+     * otherwise missing items are listed in the result.
+     */
     name: TagName,
     itemIds: z.array(ItemID).min(1).max(MAX_IDS),
     /** For agent tags: how sure the agent is, 0 to 1. The origin comes from the client's kind. */
