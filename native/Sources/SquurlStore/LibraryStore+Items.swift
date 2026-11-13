@@ -197,7 +197,9 @@ extension LibraryStore {
     // MARK: Windowed queries
 
     /// One page of compact layout rows for a filter and sort, with the total match count.
-    /// Pages are keyset-paginated: pass the returned `next` to continue.
+    /// Pages are keyset-paginated: pass the returned `next` to continue. Each page and its
+    /// total are read in one snapshot, but pages are separate reads; under `mostViewed` a
+    /// changing count can shift an item between pages (see `ItemSort`).
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
         after cursor: PageCursor? = nil,

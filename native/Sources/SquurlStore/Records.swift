@@ -185,6 +185,10 @@ public struct ItemFilter: Hashable, Sendable {
 }
 
 /// Sort order for a windowed query. Every order ends with the id, so pages are stable.
+///
+/// `mostViewed` keys on a count that changes as items are viewed: an item whose count changes
+/// between two page reads can move across the cursor and be skipped or shown twice. Refresh
+/// the query after views rather than relying on it across pages.
 public enum ItemSort: String, Hashable, Sendable, Codable {
     case newest, oldest, mostViewed
 }

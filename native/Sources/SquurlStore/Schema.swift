@@ -25,6 +25,9 @@ enum Schema {
         "dismissed_social": ["system", "external_id"],
         "external_refs": ["system", "external_id"],
         "clients": ["id"],
+        // Jobs are the internal work queue, not user data: they are not written through the
+        // write path, never appear in the change feed and are not undoable. Deleting an item
+        // drops its jobs through the foreign key.
         "jobs": ["id"],
         "settings": ["key"],
         // Only `undone_by` is written through the write path; rows are inserted directly.
