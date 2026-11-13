@@ -10,8 +10,12 @@ export {
   type Transport,
 } from "./client.ts";
 export {
+  BRIDGE_MAX_IN_FLIGHT,
+  type BridgeOptions,
+  bridgeError,
   bridgeTransport,
   type CoreHandler,
+  EVENT_NAMES,
   type InProcessOptions,
   inProcessTransport,
   type SquurlBridge,

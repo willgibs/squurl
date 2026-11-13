@@ -1,4 +1,4 @@
-import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
+import type { ApiError, Event, ResponseEnvelope } from "@squurl/api/types";
 import type { Transport } from "./client.ts";
 
 /**
@@ -28,15 +28,15 @@ export function inProcessTransport(core: CoreHandler, options: InProcessOptions 
 }
 
 /**
- * The page side of the app's web view bridge, installed by the shell before the page loads.
- * Assumption until the shell lane's BRIDGE.md lands on main: `request` takes one request envelope
- * as a JSON string and resolves with one response envelope as a JSON string (it rejects only when
- * the bridge itself fails); `subscribe` calls the handler with each event as a JSON string (an
- * already-parsed object is accepted too) and may return an unsubscribe function.
+ * The page side of the app's web view bridge (native/Sources/SquurlShell/BRIDGE.md), installed
+ * by the shell at document start. `request` sends the command name and its params as a JSON
+ * string and resolves with the result as a JSON string, or rejects with a `SquurlBridgeError`
+ * (`code`, `message`). `subscribe` listens to one event name and gets its payload as a JSON string.
  */
 export interface SquurlBridge {
-  request(json: string): Promise<string>;
-  subscribe(handler: (event: string | Event) => void): (() => void) | undefined;
+  readonly version: 1;
+  request(command: string, payload?: string): Promise<string>;
+  subscribe(event: string, listener: (payload: string) => void): () => void;
 }
 
 declare global {
@@ -45,57 +45,149 @@ declare global {
   }
 }
 
-function notRunning(request: RequestEnvelope, message: string): ResponseEnvelope {
+/** The core's events; the bridge subscribes by name. */
+export const EVENT_NAMES: readonly Event["event"][] = ["changes", "job.progress", "agent.activity"];
+
+/** At most this many bridge requests may be unanswered; the shell refuses more with `busy`. */
+export const BRIDGE_MAX_IN_FLIGHT = 256;
+
+const API_CODES = new Set<string>([
+  "INVALID",
+  "UNKNOWN_COMMAND",
+  "NOT_FOUND",
+  "CONFLICT",
+  "SCOPE_DENIED",
+  "CURSOR_EXPIRED",
+  "LIBRARY_LOCKED",
+  "APP_NOT_RUNNING",
+  "INTERNAL",
+]);
+
+/** Shell-level rejection codes (lowercase) mapped onto API error codes. */
+const BRIDGE_CODES: Record<string, { code: ApiError["code"]; retryable?: boolean }> = {
+  bad_request: { code: "INVALID" },
+  unknown_command: { code: "UNKNOWN_COMMAND" },
+  unavailable: { code: "APP_NOT_RUNNING", retryable: true },
+  busy: { code: "LIBRARY_LOCKED", retryable: true },
+  forbidden: { code: "INTERNAL" },
+  failed: { code: "INTERNAL" },
+};
+
+/** Turns a bridge rejection into an API error. A core error passes through with its own code. */
+export function bridgeError(error: unknown): ApiError {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  const code = typeof e?.code === "string" ? e.code : "failed";
+  let message = typeof e?.message === "string" ? e.message : String(error);
+  let extra: Partial<ApiError> = {};
+  // A core may put the whole API error, issues and details included, in the message as JSON.
+  if (message.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(message) as Partial<ApiError>;
+      if (typeof parsed.message === "string") message = parsed.message;
+      extra = {
+        ...(parsed.issues ? { issues: parsed.issues } : {}),
+        ...(parsed.details ? { details: parsed.details } : {}),
+        ...(parsed.retryable !== undefined ? { retryable: parsed.retryable } : {}),
+      };
+    } catch {
+      // a plain message that happens to start with a brace
+    }
+  }
+  if (API_CODES.has(code)) return { code: code as ApiError["code"], message, ...extra };
+  const mapped = BRIDGE_CODES[code] ?? { code: "INTERNAL" as const };
   return {
-    status: "error",
-    id: request.id,
-    error: { code: "APP_NOT_RUNNING", message, retryable: true },
+    code: mapped.code,
+    message: `${code}: ${message}`,
+    ...(mapped.retryable ? { retryable: true } : {}),
+    ...extra,
+    details: { bridgeCode: code, ...(extra.details ?? {}) },
   };
+}
+
+export interface BridgeOptions {
+  /** How often to retry a request the shell refused as `busy`. Default 5, with backoff. */
+  busyRetries?: number;
 }
 
 /** Talks to the native core through `window.squurlBridge` (or the bridge passed in). */
 export function bridgeTransport(
   bridge: SquurlBridge | undefined = (globalThis as { squurlBridge?: SquurlBridge }).squurlBridge,
+  options: BridgeOptions = {},
 ): Transport {
   const handlers = new Set<(event: Event) => void>();
-  let stop: (() => void) | undefined;
-  let subscribed = false;
+  let stops: (() => void)[] = [];
+  let inFlight = 0;
+  const waiting: (() => void)[] = [];
 
-  const ensureSubscribed = () => {
-    if (subscribed || !bridge) return;
-    subscribed = true;
-    stop =
-      bridge.subscribe((raw) => {
-        let event: Event;
-        try {
-          event = typeof raw === "string" ? (JSON.parse(raw) as Event) : raw;
-        } catch {
-          return; // a malformed event is dropped; requests carry their own errors
-        }
-        for (const h of [...handlers]) h(event);
-      }) ?? undefined;
+  // Keep at most BRIDGE_MAX_IN_FLIGHT requests open so the shell never has to say `busy` to us.
+  const acquire = (): Promise<void> => {
+    if (inFlight < BRIDGE_MAX_IN_FLIGHT) {
+      inFlight++;
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => waiting.push(resolve));
+  };
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else inFlight--;
+  };
+
+  const deliver = (name: string, payload: string) => {
+    let event: Event;
+    try {
+      const parsed = JSON.parse(payload) as Record<string, unknown>;
+      event = ("event" in parsed ? parsed : { event: name, ...parsed }) as unknown as Event;
+    } catch {
+      return; // a malformed event is dropped; requests carry their own errors
+    }
+    for (const h of [...handlers]) h(event);
   };
 
   return {
     async send(request) {
-      if (!bridge) return notRunning(request, "Open Squurl to continue: the bridge is missing.");
-      let reply: string;
-      try {
-        reply = await bridge.request(JSON.stringify(request));
-      } catch (error) {
-        return notRunning(request, `The bridge failed: ${String(error)}`);
+      const fail = (error: ApiError): ResponseEnvelope => ({
+        status: "error",
+        id: request.id,
+        error,
+      });
+      if (!bridge) {
+        return fail({
+          code: "APP_NOT_RUNNING",
+          message: "Open Squurl to continue: the bridge is missing.",
+          retryable: true,
+        });
       }
-      return JSON.parse(reply) as ResponseEnvelope;
+      if (request.batchId) {
+        // BRIDGE.md carries the command and its params only; see packages/api/README.md.
+        return fail({ code: "INVALID", message: "the Mac bridge cannot carry batchId yet" });
+      }
+      const payload = JSON.stringify(request.params ?? {});
+      const retries = options.busyRetries ?? 5;
+      for (let attempt = 0; ; attempt++) {
+        await acquire();
+        try {
+          const reply = await bridge.request(request.command, payload);
+          return { status: "ok", id: request.id, result: JSON.parse(reply) };
+        } catch (error) {
+          const code = (error as { code?: unknown } | null)?.code;
+          if (code !== "busy" || attempt >= retries) return fail(bridgeError(error));
+        } finally {
+          release();
+        }
+        await new Promise((r) => setTimeout(r, 4 * 2 ** attempt));
+      }
     },
     subscribe(handler) {
       handlers.add(handler);
-      ensureSubscribed();
+      if (bridge && stops.length === 0) {
+        stops = EVENT_NAMES.map((name) => bridge.subscribe(name, (p) => deliver(name, p)));
+      }
       return () => {
         handlers.delete(handler);
-        if (handlers.size === 0 && stop) {
-          stop();
-          stop = undefined;
-          subscribed = false;
+        if (handlers.size === 0) {
+          for (const stop of stops) stop();
+          stops = [];
         }
       };
     },
