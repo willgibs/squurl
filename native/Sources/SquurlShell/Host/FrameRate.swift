@@ -71,11 +71,16 @@ public enum FrameRateOverride {
             guard type.responds(to: selector),
                 let list = type.perform(selector)?.takeUnretainedValue() as? [NSObject]
             else { continue }
-            if let match = list.first(where: { ($0.value(forKey: "key") as? String) == key }) {
-                return match
-            }
+            if let match = feature(in: list, key: key) { return match }
         }
         return nil
+    }
+
+    /// The feature whose `key` is `key`. Uses KVC, which raises (and crashes) on an object
+    /// without that property, so a future WebKit that changes `_WKFeature` must not get there.
+    static func feature(in list: [NSObject], key: String) -> NSObject? {
+        let getter = NSSelectorFromString("key")
+        return list.first { $0.responds(to: getter) && ($0.value(forKey: "key") as? String) == key }
     }
 }
 
