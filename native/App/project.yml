@@ -11,12 +11,18 @@ settings:
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
+packages:
+  SquurlKit:
+    path: ..
 targets:
   Squurl:
     type: application
     platform: macOS
     sources:
       - Sources
+    dependencies:
+      - package: SquurlKit
+        product: SquurlShell
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app

@@ -58,16 +58,20 @@ public struct MediaResponseHead: Equatable, Sendable {
     /// Byte offsets to send, inclusive; nil when there is no body.
     public var body: ClosedRange<Int>?
 
+    /// Headers every media response carries, errors included: without the CORS ones a 404 reaches
+    /// a cross-origin `fetch` as a network error rather than a status.
+    public static let commonHeaders = [
+        "Accept-Ranges": "bytes",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "X-Content-Type-Options": "nosniff",
+    ]
+
     public static func make(range: RangeRequest, fileSize: Int, mimeType: String)
         -> MediaResponseHead
     {
-        var headers = [
-            "Accept-Ranges": "bytes",
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length",
-            "Cross-Origin-Resource-Policy": "cross-origin",
-            "X-Content-Type-Options": "nosniff",
-        ]
+        var headers = commonHeaders
         switch range {
         case .unsatisfiable:
             headers["Content-Range"] = "bytes */\(fileSize)"

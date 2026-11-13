@@ -53,7 +53,7 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
     public func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         let token = registry.begin(task)
         guard let url = task.request.url, let ref = MediaRef.parse(url) else {
-            registry.complete(token, status: 404)
+            registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
             return
         }
         let rangeHeader = task.request.value(forHTTPHeaderField: "Range")
@@ -63,7 +63,7 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
             defer { work[token] = nil }
             guard let file = await resolver.resolve(ref), let info = await SchemeFileIO.info(file)
             else {
-                registry.complete(token, status: 404)
+                registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
                 return
             }
             let range = ByteRange.evaluate(header: rangeHeader, fileSize: info.size)
