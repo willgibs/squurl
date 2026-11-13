@@ -1,8 +1,28 @@
-/** The only thing the UI knows about the core. Hosts supply an implementation. */
-export interface CoreClient {
-  call(command: string, input?: unknown): Promise<unknown>;
-}
+export {
+  type CallArgs,
+  type CallOptions,
+  type ClientOptions,
+  type CoreApi,
+  type CoreClient,
+  CoreError,
+  createApi,
+  createCoreClient,
+  type Transport,
+} from "./client.ts";
+export {
+  bridgeTransport,
+  type CoreHandler,
+  type InProcessOptions,
+  inProcessTransport,
+  type SquurlBridge,
+} from "./transports.ts";
 
-export function isCoreClient(value: unknown): value is CoreClient {
-  return typeof value === "object" && value !== null && "call" in value;
+/** Duck-typed check for a CoreClient handed over by a host. */
+export function isCoreClient(value: unknown): value is import("./client.ts").CoreClient {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { call?: unknown }).call === "function" &&
+    typeof (value as { subscribe?: unknown }).subscribe === "function"
+  );
 }
