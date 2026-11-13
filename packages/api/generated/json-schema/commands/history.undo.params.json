@@ -57,7 +57,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Undo one activity or a whole batch. Fails with CONFLICT if the records changed since, unless forced.",
+  "description": "Undo one activity or a whole batch. Fails with CONFLICT if the records were edited since; force also removes what others added on top.",
   "properties": {
     "force": {
       "type": "boolean"

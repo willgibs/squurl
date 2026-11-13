@@ -29,7 +29,7 @@ Exist now:
 
 - `just bootstrap`: Homebrew tools (`Brewfile`), `pnpm install`, git hooks. Node is pinned by `.nvmrc`, pnpm by `packageManager`; there is no mise.
 - `just dev`: the interface in the browser against the mock core.
-- `just gen`: a no-op until the api lane lands code generation.
+- `just gen`: regenerate the API types, JSON Schema and Swift from the Zod schemas in `packages/api`.
 - `just build`: interface bundle, Swift package and `Squurl.app` (ad-hoc signed, under `native/.build/xcode/Build/Products/Release/`).
 - `just test`: `swift test` and Vitest.
 - `just lint`: Biome, `tsc --noEmit`, `swift format lint --strict`, the AppKit boundary check, `gitleaks detect`.

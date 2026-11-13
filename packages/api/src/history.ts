@@ -54,8 +54,10 @@ export const HistoryUndoParams = named(
   z.object({
     target: UndoTarget,
     /**
-     * Undo even when the affected records changed since. Without it the core fails with CONFLICT
-     * (details.reason "changed_since") and changes nothing.
+     * Also remove what other clients added later on top of the undone change (an agent's tags on
+     * an item whose add is undone); that cascade is itself undoable. Without it the core fails
+     * with CONFLICT (details.reason "depends_on_later"). Records edited since the change always
+     * fail with CONFLICT "changed_since", force or not: undo never overwrites later edits.
      */
     force: z.boolean().optional(),
   }),

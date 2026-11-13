@@ -163,7 +163,7 @@ export const commandTable = {
   },
   "history.undo": {
     name: "history.undo",
-    summary: "Undo one activity or a whole batch. Fails with CONFLICT if the records changed since, unless forced.",
+    summary: "Undo one activity or a whole batch. Fails with CONFLICT if the records were edited since; force also removes what others added on top.",
     scope: "organize",
     mutates: true,
     mcp: true,

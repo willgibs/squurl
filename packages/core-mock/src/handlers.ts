@@ -25,6 +25,7 @@ import {
   type ActivityRow,
   applyInverse,
   type CollectionRow,
+  type Entity,
   type ItemRow,
   MockError,
   type TagRow,
@@ -444,6 +445,43 @@ function itemState(
 
 // History ------------------------------------------------------------------------
 
+/** Rows that refer to an item, collection or tag the undo of `target` would delete. */
+function dependentsOf(lib: MockLibrary, target: ActivityRow): { entity: Entity; key: string }[] {
+  const own = new Set(target.ops.map((op) => `${op.entity}/${op.key}`));
+  const removed = target.ops.filter((op) => !op.before && op.after);
+  const out: { entity: Entity; key: string }[] = [];
+  const add = (entity: Entity, key: string) => {
+    if (!own.has(`${entity}/${key}`) && !out.some((o) => o.entity === entity && o.key === key)) {
+      out.push({ entity, key });
+    }
+  };
+  for (const op of removed) {
+    const id = op.key;
+    if (op.entity === "item") {
+      for (const [k, m] of lib.tables.collection_item)
+        if (m.itemId === id) add("collection_item", k);
+      for (const [k, t] of lib.tables.item_tag) if (t.itemId === id) add("item_tag", k);
+      for (const [k, r] of lib.tables.external_ref) if (r.itemId === id) add("external_ref", k);
+    } else if (op.entity === "collection") {
+      for (const [k, m] of lib.tables.collection_item)
+        if (m.collectionId === id) add("collection_item", k);
+    } else if (op.entity === "tag") {
+      for (const [k, t] of lib.tables.item_tag) if (t.tagId === id) add("item_tag", k);
+    }
+  }
+  return out;
+}
+
+/** The activity that last wrote a row, if any (seeded rows have none). */
+function creatorOf(lib: MockLibrary, entity: Entity, key: string): ActivityRow | undefined {
+  const acts = lib.tables.activities;
+  for (let i = acts.length - 1; i >= 0; i--) {
+    const a = acts[i] as ActivityRow;
+    if (a.ops.some((op) => op.entity === entity && op.key === key && op.after)) return a;
+  }
+  return undefined;
+}
+
 function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"history.undo"> {
   const lib = ctx.lib;
   const activities = lib.tables.activities;
@@ -472,18 +510,34 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   const ranges: { target: ActivityRow; from: number; to: number }[] = [];
   for (const target of targets) {
     const conflicts = undoConflicts(lib.tables, target);
-    if (conflicts.length > 0 && !p.force) {
+    if (conflicts.length > 0) {
+      // Never forceable: undo does not overwrite later edits.
       tx.rollback();
       throw new MockError(
         "CONFLICT",
         `records changed since ${target.id}: ${conflicts.slice(0, 5).join(", ")}`,
-        {
-          reason: "changed_since",
-          activityId: target.id,
-        },
+        { reason: "changed_since", activityId: target.id },
+      );
+    }
+    const dependents = dependentsOf(lib, target);
+    const foreign = dependents.filter((d) => {
+      const by = creatorOf(lib, d.entity, d.key);
+      return by && by.clientId !== target.clientId && by.batchId !== target.batchId;
+    });
+    if (foreign.length > 0 && !p.force) {
+      tx.rollback();
+      throw new MockError(
+        "CONFLICT",
+        `others added to what ${target.id} would remove: ${foreign
+          .slice(0, 5)
+          .map((d) => `${d.entity}/${d.key}`)
+          .join(", ")}`,
+        { reason: "depends_on_later", activityId: target.id },
       );
     }
     const from = tx.ops.length;
+    // The cascade: rows that hang off what the undo removes go first, in the same activity.
+    for (const d of dependents) tx.delete(d.entity, d.key);
     applyInverse(tx, target);
     ranges.push({ target, from, to: tx.ops.length });
   }

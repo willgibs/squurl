@@ -1,6 +1,8 @@
 name: undo
-description: Any activity can be undone, an undo can itself be undone (redo), and undo refuses to overwrite later changes unless forced.
+description: Any activity can be undone and an undo can be undone (redo). Undo never overwrites later edits; force only lets it remove what other clients added on top.
 covers: [history.undo, history.list]
+clients:
+  agent: { kind: agent }
 steps:
   - call: items.add
     params: { inputs: [{ kind: note, text: undo me, title: First }] }
@@ -51,10 +53,25 @@ steps:
     params: { ids: ["${id}"] }
     expect: { result: { items: [{ title: Third }] } }
   - call: history.undo
+    note: force does not overwrite later edits either
     params: { target: { kind: activity, id: "${edit}" }, force: true }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: built upon }] }
+    save: { base: result.outcomes.0.id, add: result.activityId }
+  - call: tags.add
+    as: agent
+    params: { name: agent-tag, itemIds: ["${base}"] }
+  - call: history.undo
+    note: the agent tagged the item since it was added
+    params: { target: { kind: activity, id: "${add}" } }
+    expect: { error: { code: CONFLICT, details: { reason: depends_on_later } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${add}" }, force: true }
+    expect: { result: { undone: ["${add}"] } }
   - call: items.get
-    params: { ids: ["${id}"] }
-    expect: { result: { items: [{ title: First }] } }
+    params: { ids: ["${base}"] }
+    expect: { result: { items: [], missing: ["${base}"] } }
   - call: history.undo
     params: { target: { kind: activity, id: act_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } }
     expect: { error: { code: NOT_FOUND } }

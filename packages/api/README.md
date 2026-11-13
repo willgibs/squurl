@@ -127,10 +127,41 @@ item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is id
 `edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites), and
 `linked_elsewhere` when its content belongs to another record of the same system.
 
-**Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`).
-It fails with CONFLICT `changed_since` (and changes nothing) if the records changed afterwards,
-unless `force`; undoing an undo redoes. Mutating results return `activityId` (null when nothing
-changed) so callers can undo exactly what they did.
+**Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
+undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
+records were edited afterwards; `force` never overrides that. It fails with CONFLICT
+`depends_on_later` when another client added rows on top of what the undo removes (an agent's tag
+on an item whose add is undone); `force` removes those too, in the same undoable activity.
+Mutating results return `activityId` (null when nothing changed) so callers can undo exactly
+what they did.
+
+**Store errors to API codes** (for the core's command handler):
+
+| `StoreError` | API error |
+|---|---|
+| `notFound` | NOT_FOUND |
+| `invalid` | INVALID |
+| `nestingTooDeep` | CONFLICT, `reason: "nesting"` |
+| `alreadyUndone` | CONFLICT, `reason: "already_undone"` |
+| `undoConflict` | CONFLICT, `reason: "changed_since"` or `"depends_on_later"` |
+| `cursorExpired` | CURSOR_EXPIRED |
+| `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
+| `newerFormat`, `notALibrary`, `integrityCheckFailed`, `alreadyExists`, `unknownTable` | INTERNAL (open-time problems the app shows itself) |
+
+`AddItemResult.duplicate` and `.duplicateInTrash` become `{ status: "duplicate", trashed }`; the
+core reads `hidden` from the record. `FeedCursor { epoch, seq }` is `SyncCursor` field for field.
+
+## The Mac bridge
+
+`bridgeTransport` in `packages/core-client` implements `native/Sources/SquurlShell/BRIDGE.md`:
+`request(command, JSON.stringify(params))` resolves with the result as a JSON string, and
+rejections carry a `code`. API codes from the core pass through (a core may put the whole API
+error, with `issues` and `details`, in the message as JSON); shell codes map as `bad_request` to
+INVALID, `unknown_command` to UNKNOWN_COMMAND, `unavailable` to APP_NOT_RUNNING, `busy` to
+LIBRARY_LOCKED (retryable), `forbidden` and `failed` to INTERNAL. The transport keeps at most 256
+requests in flight (the shell's limit) and queues the rest, and retries `busy` with backoff.
+Events are subscribed by name (`changes`, `job.progress`, `agent.activity`). The bridge carries
+no envelope, so a call with `batchId` fails with INVALID until the bridge can carry it.
 
 ## Conformance
 
