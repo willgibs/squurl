@@ -430,3 +430,11 @@ test("stays responsive while pages arrive at 300 ms latency", async ({ page }) =
   expect(afterRects).toEqual(before);
   expect(errors).toEqual([]);
 });
+
+test("double-click opens the card", async ({ page }) => {
+  await load(page);
+  const card = (await onScreen(page))[2];
+  if (!card) throw new Error("no card");
+  await page.mouse.dblclick(centre(card).x, centre(card).y);
+  await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
+});

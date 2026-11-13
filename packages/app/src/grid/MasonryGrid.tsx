@@ -360,13 +360,17 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         }
         if (cancelled) return;
         if (d.deferredSelect) ctl.click(d.idx, { toggle: false, shift: false });
-        if (e.detail === 2) propsRef.current.onOpen?.(ctl.rows.idAt(d.idx));
         return;
       }
       if (d.lasso) ctl.setLasso(null, ctl.selection, true);
       else if (!cancelled && !d.additive) ctl.clearSelection();
     };
     const onUp = (e: PointerEvent) => finish(e, false);
+    // Pointer events carry no click count in Chromium (detail is 0), so open on dblclick.
+    const onDblClick = (e: MouseEvent) => {
+      const idx = cardIdx(e.target);
+      if (idx >= 0) propsRef.current.onOpen?.(ctl.rows.idAt(idx));
+    };
     const onCancel = (e: PointerEvent) => finish(e, true);
 
     const onKey = (e: KeyboardEvent) => {
@@ -378,12 +382,14 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onCancel);
+    el.addEventListener("dblclick", onDblClick);
     el.addEventListener("keydown", onKey);
     return () => {
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onCancel);
+      el.removeEventListener("dblclick", onDblClick);
       el.removeEventListener("keydown", onKey);
       cancelAnimationFrame(raf);
     };
