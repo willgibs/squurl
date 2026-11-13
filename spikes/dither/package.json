@@ -1,0 +1,24 @@
+{
+  "name": "squurl-spike-dither",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Spike: ordered-dither kit for Squurl. Standalone, not part of the workspace.",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json",
+    "serve": "node tests/serve.ts",
+    "test:unit": "node tests/unit.ts",
+    "test:crisp": "npm run build && node tests/crisp.ts",
+    "test:crisp:all": "npm run build && node tests/crisp.ts --all",
+    "test:cost": "npm run build && node tests/cost.ts",
+    "shots": "npm run build && node tests/shots.ts",
+    "test": "npm run typecheck && npm run build && node tests/unit.ts && node tests/crisp.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "playwright": "1.65.0",
+    "typescript": "5.9.3"
+  }
+}
