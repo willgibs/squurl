@@ -155,9 +155,16 @@ struct WriteTx {
         let columns = row.keys.sorted()
         let names = columns.map(\.quotedDatabaseIdentifier).joined(separator: ", ")
         let marks = Array(repeating: "?", count: columns.count).joined(separator: ", ")
-        try db.execute(
-            sql: "INSERT INTO \(table.quotedDatabaseIdentifier) (\(names)) VALUES (\(marks))",
-            arguments: StatementArguments(columns.map { row[$0]!.databaseValue }))
+        do {
+            try db.execute(
+                sql: "INSERT INTO \(table.quotedDatabaseIdentifier) (\(names)) VALUES (\(marks))",
+                arguments: StatementArguments(columns.map { row[$0]!.databaseValue }))
+        } catch let error as DatabaseError
+            where checkExpectations && error.extendedResultCode == .SQLITE_CONSTRAINT_UNIQUE
+        {
+            // A newer row took a unique value (such as the same file added again).
+            throw StoreError.undoConflict("\(table) row clashes with a newer row")
+        }
         forward.append(.insert(table: table, row: values))
         inverse.append(.delete(table: table, key: key))
     }

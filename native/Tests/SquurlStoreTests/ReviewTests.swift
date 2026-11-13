@@ -23,4 +23,23 @@ import Testing
         #expect(try await store.items([second]).count == 1)
         #expect(try await store.queryLayout(ItemFilter(text: "b")).total == 1)
     }
+
+    /// Redoing an add after the same file was added again hits the unique hash. That is a
+    /// conflict the client can show, not a raw SQLite error.
+    @Test func redoOverAUniqueClashIsAConflict() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let file = try dir.png("a.png", seed: 1)
+        _ = try await store.addItem(fromFile: file)
+        let add = try #require(try await store.activity().first)
+        let removal = try #require(try await store.undo(add.id))
+        guard case .added = try await store.addItem(fromFile: file) else {
+            Issue.record("expected a fresh add")
+            return
+        }
+        await #expect(throws: StoreError.undoConflict("items row clashes with a newer row")) {
+            try await store.undo(removal)
+        }
+        #expect(try await store.queryLayout().total == 1)
+    }
 }
