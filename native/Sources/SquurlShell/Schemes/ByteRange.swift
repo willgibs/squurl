@@ -59,8 +59,11 @@ public struct MediaResponseHead: Equatable, Sendable {
     public var body: ClosedRange<Int>?
 
     /// Headers every media response carries, errors included: without the CORS ones a 404 reaches
-    /// a cross-origin `fetch` as a network error rather than a status.
+    /// a cross-origin `fetch` as a network error rather than a status. The sandbox policy keeps a
+    /// saved SVG or HTML file inert should it ever be loaded as a document; subresource loads
+    /// (`<img>`, `<video>`, `fetch`) ignore it.
     public static let commonHeaders = [
+        "Content-Security-Policy": "sandbox; default-src 'none'",
         "Accept-Ranges": "bytes",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length",

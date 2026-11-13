@@ -194,3 +194,20 @@ final class TempDir {
 
     deinit { try? FileManager.default.removeItem(at: url) }
 }
+
+@Suite struct SchemeCSPTests {
+    /// A saved SVG or HTML file must stay inert even if it is ever loaded as a document.
+    @Test func everyMediaResponseIsSandboxed() {
+        let heads = [
+            MediaResponseHead.make(range: .full, fileSize: 10, mimeType: "image/svg+xml"),
+            MediaResponseHead.make(
+                range: .partial(start: 0, end: 1), fileSize: 10, mimeType: "x/y"),
+            MediaResponseHead.make(range: .unsatisfiable, fileSize: 10, mimeType: "x/y"),
+        ]
+        for head in heads + [
+            MediaResponseHead(status: 404, headers: MediaResponseHead.commonHeaders)
+        ] {
+            #expect(head.headers["Content-Security-Policy"] == "sandbox; default-src 'none'")
+        }
+    }
+}
