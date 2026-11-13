@@ -1,0 +1,133 @@
+import Foundation
+import SquurlModels
+
+/// The contents of `library.json`.
+public struct LibraryManifest: Codable, Hashable, Sendable {
+    public var id: LibraryID
+    public var name: String
+    public var formatVersion: Int
+    public var createdAt: Date
+
+    public init(id: LibraryID, name: String, formatVersion: Int, createdAt: Date) {
+        self.id = id
+        self.name = name
+        self.formatVersion = formatVersion
+        self.createdAt = createdAt
+    }
+}
+
+/// Something the user should know about a library that does not stop it opening.
+public enum LibraryWarning: Hashable, Sendable {
+    /// The library sits in a folder a sync service rewrites (iCloud Drive, Dropbox...). SQLite
+    /// files there can be corrupted or forked by the sync client.
+    case cloudSynced(provider: String)
+}
+
+/// Paths inside a `.squurllibrary` package:
+///
+/// ```
+/// Name.squurllibrary/
+///   library.json        id, name, formatVersion, createdAt
+///   squurl.db           SQLite in WAL mode
+///   originals/YYYY/MM/  the user's files, never rewritten
+///   derived/            thumbnails, posters, vectors: regenerable
+///   snapshots/          database snapshots
+/// ```
+public struct LibraryPackage: Hashable, Sendable {
+    public static let pathExtension = "squurllibrary"
+
+    public let root: URL
+
+    public init(root: URL) { self.root = root.standardizedFileURL }
+
+    public var manifestURL: URL { root.appending(path: "library.json") }
+    public var databaseURL: URL { root.appending(path: "squurl.db") }
+    public var originalsURL: URL { root.appending(path: "originals", directoryHint: .isDirectory) }
+    public var derivedURL: URL { root.appending(path: "derived", directoryHint: .isDirectory) }
+    public var snapshotsURL: URL { root.appending(path: "snapshots", directoryHint: .isDirectory) }
+
+    /// Resolves a path stored in the database (relative to the package root).
+    public func url(forRelativePath path: String) -> URL { root.appending(path: path) }
+
+    /// Creates the folder structure and `library.json`. Fails if anything is already there.
+    func create(name: String, now: Date) throws -> LibraryManifest {
+        let files = FileManager.default
+        if files.fileExists(atPath: root.path) {
+            throw StoreError.alreadyExists(root.lastPathComponent)
+        }
+        for url in [root, originalsURL, derivedURL, snapshotsURL] {
+            try files.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+        let manifest = LibraryManifest(
+            id: .generate(at: now), name: name, formatVersion: Schema.formatVersion,
+            createdAt: Date(timeIntervalSince1970: (now.timeIntervalSince1970).rounded(.down)))
+        try writeManifest(manifest)
+        return manifest
+    }
+
+    func readManifest() throws -> LibraryManifest {
+        guard let data = try? Data(contentsOf: manifestURL) else {
+            throw StoreError.notALibrary(root.lastPathComponent)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        do {
+            return try decoder.decode(LibraryManifest.self, from: data)
+        } catch {
+            throw StoreError.notALibrary(root.lastPathComponent)
+        }
+    }
+
+    func writeManifest(_ manifest: LibraryManifest) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
+    }
+
+    /// Ensures the regenerable folders exist (they may be deleted to save space).
+    func ensureFolders() throws {
+        for url in [originalsURL, derivedURL, snapshotsURL] {
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        }
+    }
+
+    /// Warnings about where the library lives.
+    func warnings() -> [LibraryWarning] {
+        if let provider = Self.cloudProvider(for: root) {
+            return [.cloudSynced(provider: provider)]
+        }
+        return []
+    }
+
+    /// The sync service that manages a path, if any. Checks the path first (cheap, and works
+    /// for folders that do not exist yet), then asks the file system about ubiquity.
+    static func cloudProvider(for url: URL) -> String? {
+        let path = url.standardizedFileURL.path
+        let markers: [(String, String)] = [
+            ("/Library/Mobile Documents/", "iCloud Drive"),
+            ("/Library/CloudStorage/Dropbox", "Dropbox"),
+            ("/Library/CloudStorage/GoogleDrive", "Google Drive"),
+            ("/Library/CloudStorage/OneDrive", "OneDrive"),
+            ("/Library/CloudStorage/Box", "Box"),
+            ("/Library/CloudStorage/", "a cloud storage provider"),
+            ("/Dropbox/", "Dropbox"),
+            ("/Google Drive/", "Google Drive"),
+            ("/OneDrive/", "OneDrive"),
+        ]
+        for (marker, provider) in markers where (path + "/").contains(marker) {
+            return provider
+        }
+        var probe: URL? = url
+        while let current = probe, current.path != "/" {
+            if let values = try? current.resourceValues(forKeys: [.isUbiquitousItemKey]),
+                values.isUbiquitousItem == true
+            {
+                return "iCloud Drive"
+            }
+            if FileManager.default.fileExists(atPath: current.path) { break }
+            probe = current.deletingLastPathComponent()
+        }
+        return nil
+    }
+}
