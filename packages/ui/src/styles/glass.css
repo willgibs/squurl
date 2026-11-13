@@ -1,0 +1,72 @@
+/* §1 Glass (base material). Nothing about glass animates. */
+@layer components {
+  .sq-glass {
+    background: var(--sq-glass-tint);
+    -webkit-backdrop-filter: var(--sq-blur-glass);
+    backdrop-filter: var(--sq-blur-glass);
+    box-shadow: var(--sq-glass-shadow);
+    color: var(--sq-text-on-glass);
+  }
+  .sq-glass[data-material="rail"] {
+    background: var(--sq-glass-rail-tint);
+  }
+  /* The card hover chip is the same recipe at a smaller size. */
+  .sq-glass[data-material="chip"] {
+    background: var(--sq-glass-chip-tint);
+    -webkit-backdrop-filter: var(--sq-blur-chip);
+    backdrop-filter: var(--sq-blur-chip);
+    box-shadow: var(--sq-chip-shadow);
+  }
+  /* Palette and any popover that holds text: 94% opaque, saturate 140%. */
+  .sq-glass[data-material="overlay"] {
+    background: var(--sq-glass-overlay-tint);
+    -webkit-backdrop-filter: var(--sq-blur-overlay);
+    backdrop-filter: var(--sq-blur-overlay);
+    box-shadow: var(--sq-overlay-shadow);
+  }
+
+  .sq-glass[data-shape="capsule"] {
+    border-radius: var(--sq-radius-capsule);
+  }
+  .sq-glass[data-shape="window"] {
+    border-radius: var(--sq-radius-window);
+  }
+  .sq-glass[data-shape="float"] {
+    border-radius: var(--sq-radius-float);
+  }
+  .sq-glass[data-shape="group"] {
+    border-radius: var(--sq-radius-group);
+  }
+
+  /* On focusable capsules the focus ring keeps the glass lift. Popups that take focus do not ring. */
+  .sq-glass:is(a, button, [tabindex="0"]):focus-visible,
+  .sq-glass[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
+  }
+
+  @supports not (backdrop-filter: blur(1px)) {
+    .sq-glass,
+    .sq-glass[data-material] {
+      background: var(--sq-surface-raised);
+    }
+  }
+  /* PLACEHOLDER (handoff): Reduce Transparency fallback. */
+  @media (prefers-reduced-transparency: reduce) {
+    .sq-glass,
+    .sq-glass[data-material] {
+      background: var(--sq-surface-raised);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  /* Vertical divider inside a capsule. */
+  .sq-divider-v {
+    flex: none;
+    width: 0.5px;
+    height: 20px;
+    margin: 0 4px;
+    background: var(--sq-line-in-capsule);
+  }
+}

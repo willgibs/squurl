@@ -1,0 +1,312 @@
+@layer components {
+  /* §2 Mode switcher: links inside a glass capsule; the current one is a raised segment. */
+  .sq-mode {
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--sq-radius-capsule);
+  }
+  .sq-mode-link {
+    display: flex;
+    align-items: center;
+    height: var(--sq-control-md);
+    padding: 0 14px;
+    border-radius: var(--sq-radius-capsule);
+    font: var(--sq-type-ui);
+    font-weight: var(--sq-weight-medium);
+    color: var(--sq-text-on-glass);
+    text-decoration: none;
+    cursor: default;
+    transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  /* DERIVED: hover on a mode that is not current (not drawn). */
+  .sq-mode-link:not([aria-current="page"]):hover,
+  .sq-mode-link[data-preview~="hover"] {
+    background: var(--sq-fill-control);
+    transition-duration: var(--sq-dur-hover-in);
+  }
+  .sq-mode-link[aria-current="page"] {
+    background: var(--sq-fill-segment-on);
+    font-weight: var(--sq-weight-semibold);
+    box-shadow: var(--sq-segment-on-shadow);
+  }
+  .sq-mode-link:focus-visible,
+  .sq-mode-link[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+
+  /* §10 Segmented control: graded choices on panels. */
+  .sq-segmented {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--sq-radius-row);
+    background: var(--sq-fill-control);
+  }
+  .sq-segment {
+    height: var(--sq-control-sm);
+    padding: 0 10px;
+    border-radius: var(--sq-radius-key);
+    font: var(--sq-type-small-button);
+    color: var(--sq-segment-label);
+    transition:
+      background-color var(--sq-dur-select) var(--sq-ease-standard),
+      color var(--sq-dur-select) var(--sq-ease-standard);
+  }
+  /* DERIVED: hover on an unpressed segment darkens the label to primary. */
+  .sq-segment:not([data-pressed]):hover,
+  .sq-segment[data-preview~="hover"] {
+    color: var(--sq-text-primary);
+  }
+  .sq-segment[data-pressed] {
+    background: var(--sq-fill-segment-on);
+    color: var(--sq-text-primary);
+    box-shadow: var(--sq-segmented-on-shadow);
+  }
+  .sq-segment:focus-visible,
+  .sq-segment[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-segment:disabled {
+    opacity: var(--sq-disabled-opacity);
+  }
+
+  /* §2 Search capsule. */
+  .sq-search {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-2);
+    width: var(--sq-search-width);
+    max-width: 100%;
+    min-width: 0;
+    height: var(--sq-control-lg);
+    padding: 0 6px 0 14px;
+    box-sizing: border-box;
+    border-radius: var(--sq-radius-capsule);
+  }
+  .sq-search:focus-within,
+  .sq-search[data-preview~="focus"] {
+    box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
+  }
+  .sq-search-icon {
+    color: var(--sq-text-on-glass-muted);
+  }
+  .sq-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: var(--sq-type-ui);
+    color: var(--sq-text-on-glass);
+    caret-color: var(--sq-accent);
+    appearance: none;
+  }
+  /* 3A3A3C light, F2F2F3 dark: 4.5:1 or better over any image. */
+  .sq-search-input::placeholder {
+    color: var(--sq-text-placeholder-on-glass);
+    opacity: 1;
+  }
+  /* The system clear button is hidden; a neutral one replaces it. */
+  .sq-search-input::-webkit-search-cancel-button,
+  .sq-search-input::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+  .sq-search-clear {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background: var(--sq-fill-control);
+    color: var(--sq-text-on-glass-muted);
+  }
+  .sq-search-clear:focus-visible {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+
+  /* §9 Switch: a true on/off with consequence. */
+  .sq-switch-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sq-space-3);
+    font: var(--sq-type-ui);
+    color: var(--sq-text-primary);
+  }
+  .sq-switch {
+    position: relative;
+    flex: none;
+    width: 46px;
+    height: 28px;
+    border-radius: 14px;
+    background: var(--sq-switch-off);
+    transition: background-color var(--sq-dur-crossfade) var(--sq-ease-standard);
+  }
+  .sq-switch[data-checked] {
+    background: var(--sq-accent);
+  }
+  .sq-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: var(--sq-switch-thumb);
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.25),
+      0 0 0 0.5px rgba(0, 0, 0, 0.06);
+    transition: transform var(--sq-dur-crossfade) var(--sq-ease-travel);
+  }
+  .sq-switch-thumb[data-checked] {
+    transform: translateX(18px);
+  }
+  .sq-switch:focus-visible,
+  .sq-switch[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-switch[data-disabled] {
+    opacity: var(--sq-disabled-opacity);
+  }
+
+  /* Key labels: a capsule hint on glass (§2) and a key cap for menus and help (DERIVED size). */
+  .sq-kbd {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    font: var(--sq-type-key);
+    font-variant-numeric: var(--sq-numeric);
+    white-space: nowrap;
+  }
+  .sq-kbd[data-variant="capsule"] {
+    height: var(--sq-control-sm);
+    padding: 0 8px;
+    border-radius: 12px;
+    background: var(--sq-fill-control);
+    color: var(--sq-text-on-glass-muted);
+  }
+  .sq-kbd[data-variant="key"] {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: var(--sq-radius-key);
+    background: var(--sq-surface-key);
+    color: var(--sq-text-primary);
+  }
+  .sq-kbd-group {
+    display: inline-flex;
+    gap: 2px;
+  }
+
+  /* §6 Tag; also the colour token inside the search field (§8). */
+  .sq-tag {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: var(--sq-control-sm);
+    padding: 0 10px;
+    box-sizing: border-box;
+    border-radius: 12px;
+    background: var(--sq-fill-control);
+    font: var(--sq-type-caption);
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .sq-tag[data-removable] {
+    padding-right: 4px; /* DERIVED */
+  }
+  .sq-tag[data-has-swatch] {
+    padding-left: 6px; /* DERIVED */
+  }
+  a.sq-tag:hover,
+  button.sq-tag:hover,
+  .sq-tag[data-preview~="hover"] {
+    background: var(--sq-button-neutral-hover);
+  }
+  .sq-tag:focus-visible {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-tag-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+  }
+  /* DERIVED: the remove button inside a tag. */
+  .sq-tag-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    color: inherit;
+  }
+  .sq-tag-remove:hover {
+    background: var(--sq-fill-control);
+  }
+  .sq-tag-remove:focus-visible {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+
+  /* §6 and §8 Colour swatches. */
+  .sq-swatch {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    min-width: 0;
+  }
+  .sq-swatch-block {
+    height: 40px;
+    border-radius: var(--sq-radius-row);
+    box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+  }
+  .sq-swatch-hex {
+    font: var(--sq-type-caption);
+    font-variant-numeric: var(--sq-numeric);
+    color: inherit;
+  }
+  .sq-swatch-button {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 16px;
+  }
+  .sq-swatch-button > span {
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+  }
+  /* The chosen colour is a selection, so it takes Ember. */
+  .sq-swatch-button[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px var(--sq-accent);
+  }
+  .sq-swatch-button:focus-visible,
+  .sq-swatch-button[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-swatch-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}

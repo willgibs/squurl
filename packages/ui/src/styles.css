@@ -1,0 +1,9 @@
+/* @squurl/ui styles: the tokens, then every recipe. Import once at the app root. */
+@import "@squurl/tokens/tokens.css";
+@import "./styles/base.css";
+@import "./styles/glass.css";
+@import "./styles/button.css";
+@import "./styles/controls.css";
+@import "./styles/overlays.css";
+@import "./styles/card.css";
+@import "./styles/layout.css";

@@ -1,0 +1,45 @@
+import { Popover as BasePopover } from "@base-ui/react/popover";
+import type { ReactElement, ReactNode } from "react";
+import { cx } from "./util.tsx";
+
+/** Root: `open`, `defaultOpen`, `onOpenChange`. Escape and an outside press close it. */
+export const Popover = BasePopover.Root;
+/** Pass your button through `render`, e.g. `<PopoverTrigger render={<IconButton …/>} />`. */
+export const PopoverTrigger = BasePopover.Trigger;
+export const PopoverClose = BasePopover.Close;
+
+export interface PopoverContentProps {
+  children: ReactNode;
+  /** A section label at the top; it also names the popup. */
+  title?: string;
+  side?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+  sideOffset?: number;
+  className?: string;
+}
+
+/**
+ * A popover that holds text (recipes §8): the 94% overlay surface with the overlay blur, never
+ * the 72% capsule tint. It grows from its trigger with the palette motion.
+ */
+export function PopoverContent({
+  children,
+  title,
+  side = "bottom",
+  align = "start",
+  sideOffset = 8,
+  className,
+}: PopoverContentProps): ReactElement {
+  return (
+    <BasePopover.Portal>
+      <BasePopover.Positioner side={side} align={align} sideOffset={sideOffset}>
+        <BasePopover.Popup className={cx("sq-glass sq-popover", className)} data-material="overlay">
+          {title ? (
+            <BasePopover.Title className="sq-popover-title">{title}</BasePopover.Title>
+          ) : null}
+          {children}
+        </BasePopover.Popup>
+      </BasePopover.Positioner>
+    </BasePopover.Portal>
+  );
+}
