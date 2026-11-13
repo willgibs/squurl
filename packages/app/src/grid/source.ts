@@ -63,6 +63,8 @@ export class RecordCache<Id, R> {
     private readonly onChange: () => void,
     private readonly schedule: FrameScheduler = rafScheduler,
     private readonly capacity = 4000,
+    /** A batch failed; its ids can be requested again. */
+    private readonly onError: (error: unknown) => void = () => {},
   ) {}
 
   get(id: Id): R | undefined {
@@ -112,8 +114,9 @@ export class RecordCache<Id, R> {
         this.evict(batch);
         this.onChange();
       },
-      () => {
+      (err) => {
         for (const id of batch) this.inflight.delete(id);
+        if (!this.abort.signal.aborted) this.onError(err);
       },
     );
   }

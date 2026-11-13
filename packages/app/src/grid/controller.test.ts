@@ -92,6 +92,21 @@ describe("GridController", () => {
     expect(Math.abs(ctl.viewTop - top)).toBeLessThanOrEqual(ctl.mapping.ratio);
   });
 
+  it("retries records for visible cards after a failed batch", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 400);
+    const s = manualSource(10);
+    s.failNextRecords(1);
+    ctl.setSource(s.source);
+    await s.deliver(rowsFor(0, 10), null);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(s.recordCalls).toHaveLength(1);
+    expect(ctl.record(0)).toBeUndefined();
+    // Nothing scrolls or changes: the grid must still try again on its own.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(ctl.record(0)).toEqual({ id: 0 });
+  });
+
   it("selection survives a relayout", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 400);

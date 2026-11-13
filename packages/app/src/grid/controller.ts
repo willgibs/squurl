@@ -70,6 +70,9 @@ export const DEFAULT_OPTIONS: GridOptions = {
   recordCapacity: 4000,
 };
 
+/** Wait before asking again for records whose batch failed. */
+const RECORD_RETRY_MS = 1000;
+
 export const MIN_COLUMNS = 2;
 export const MAX_GRID_COLUMNS = 8;
 
@@ -134,6 +137,7 @@ export class GridController<Id, R> {
   readonly imageLoaded = new Set<Id>();
   private lastScroll = { t: 0, top: 0 };
   private settleTimer = 0;
+  private retryTimer = 0;
 
   version = 0;
   private listeners = new Set<() => void>();
@@ -205,6 +209,8 @@ export class GridController<Id, R> {
     this.flights.clear();
     clearTimeout(this.settleTimer);
     clearTimeout(this.transientTimer);
+    clearTimeout(this.retryTimer);
+    this.retryTimer = 0;
     this.scroller = null;
     this.layer = null;
   }
@@ -264,6 +270,8 @@ export class GridController<Id, R> {
     if (source === this.source) return;
     this.loadAbort?.abort(new DOMException("superseded", "AbortError"));
     this.records?.dispose();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = 0;
     this.source = source;
     this.rows.clear();
     this.total = 0;
@@ -292,7 +300,13 @@ export class GridController<Id, R> {
       this.emit();
       return;
     }
-    this.records = new RecordCache(source, () => this.emit(), undefined, this.opts.recordCapacity);
+    this.records = new RecordCache(
+      source,
+      () => this.emit(),
+      undefined,
+      this.opts.recordCapacity,
+      () => this.retryRecords(),
+    );
     const ac = new AbortController();
     this.loadAbort = ac;
     this.loading = true;
@@ -320,6 +334,15 @@ export class GridController<Id, R> {
     this.callbacks.onProgress?.(this.rows.count, this.total);
     this.refreshMapping();
     this.updateWindow(true);
+  }
+
+  /** A record batch failed: ask again for whatever is mounted then. */
+  private retryRecords(): void {
+    if (this.retryTimer) return;
+    this.retryTimer = window.setTimeout(() => {
+      this.retryTimer = 0;
+      this.records?.request(this.visible.map((i) => this.rows.idAt(i)));
+    }, RECORD_RETRY_MS);
   }
 
   record(idx: number): R | undefined {
