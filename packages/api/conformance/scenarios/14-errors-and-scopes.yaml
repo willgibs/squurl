@@ -31,6 +31,10 @@ steps:
     as: adder
     params: { ids: ["${id}"] }
     expect: { error: { code: SCOPE_DENIED } }
+  - call: items.add
+    note: the pattern allows it, but it does not parse as a URL, so the core must refuse it
+    params: { inputs: [{ kind: url, url: "https://[::1" }] }
+    expect: { error: { code: INVALID } }
   - call: items.explode
     expect: { error: { code: UNKNOWN_COMMAND } }
   - call: items.get

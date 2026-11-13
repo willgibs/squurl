@@ -135,7 +135,10 @@ item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is id
 fails with SCOPE_DENIED before anything is applied), and
 `linked_elsewhere` when its content belongs to another record of the same system.
 
-**Inputs the core reads.** A `url` input and every `sourceUrl` (on items, add details, the item patch and sync records) are an `HttpUrl`: http or https with a host, so anything returned as `sourceUrl` is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. A `file`
+**Inputs the core reads.** A `url` input and every `sourceUrl` (on items, add details, the item patch and sync records) are an `HttpUrl`: http or https with a host, so anything returned as `sourceUrl` is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
+portable rule (JSON Schema and Swift `validate()` check it), but it is looser than a URL parser:
+a core must also parse every `HttpUrl` it receives and refuse, with INVALID, one it cannot parse or
+that has no host (such as `https://[::1`), as Zod does. A `file`
 input names an absolute path, and only clients of kind `app` and `cli` may send one; for an agent,
 the extension or a phone it fails with SCOPE_DENIED (per input, in `outcomes`), so a paired client
 can never make the core read a file on its behalf. Those clients send bytes as a `data` input. The
