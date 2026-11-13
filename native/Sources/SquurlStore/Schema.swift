@@ -80,6 +80,7 @@ enum Schema {
             try db.execute(sql: "CREATE INDEX changes_activity ON changes(activity_id, seq)")
         }
         migrator.registerMigration("v3", migrate: v3)
+        migrator.registerMigration("v4_ingest", migrate: v4Ingest)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

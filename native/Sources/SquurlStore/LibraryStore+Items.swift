@@ -221,7 +221,7 @@ extension LibraryStore {
             pageArguments += [cursor.key, cursor.id]
         }
         let pageSQL = """
-            SELECT id, width, height, \(keyColumn) AS sort_key FROM items
+            SELECT id, width, height, placeholder, \(keyColumn) AS sort_key FROM items
             WHERE \(pageClause)
             ORDER BY \(keyColumn) \(direction), id \(direction)
             LIMIT \(limit + 1)
@@ -234,7 +234,10 @@ extension LibraryStore {
             let page = rows.prefix(limit)
             let layout = page.map {
                 LayoutRow(
-                    id: ItemID(unchecked: $0["id"]), width: $0["width"], height: $0["height"])
+                    id: ItemID(unchecked: $0["id"]), width: $0["width"], height: $0["height"],
+                    placeholder: ($0["placeholder"] as Int64?).map {
+                        UInt32(truncatingIfNeeded: $0)
+                    })
             }
             let next =
                 rows.count > limit

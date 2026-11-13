@@ -1,0 +1,192 @@
+import CoreGraphics
+import Foundation
+import SquurlModels
+import SquurlStore
+
+/// The three steps every file goes through, each its own persistent job so the interface sees
+/// results as they land:
+///
+/// 1. `ingest.probe`: type, size, duration. Cheap; queued first for the whole batch.
+/// 2. `ingest.small`: poster (video), 256-pixel thumbnail, placeholder colour and palette. This
+///    is what the grid needs.
+/// 3. `ingest.large`: the 768 and 1536 thumbnails (and a static poster for animated images).
+///
+/// A step finishes by queueing the next in the same transaction, so a crash never loses the
+/// chain.
+struct IngestPipeline: Sendable {
+    enum Step: String, Sendable {
+        case probe = "ingest.probe"
+        case small = "ingest.small"
+        case large = "ingest.large"
+
+        var priority: Int {
+            switch self {
+            case .probe: 30
+            case .small: 20
+            case .large: 10
+            }
+        }
+    }
+
+    /// Carried from step to step in the job payload.
+    struct Payload: Codable, Sendable {
+        /// Rebuild files even if they exist.
+        var force = false
+        /// `image`, `animated`, `video` or `pdf`, set by the probe.
+        var media: String?
+        var duration: Double?
+    }
+
+    struct Outcome: Sendable {
+        var events: [IngestEvent] = []
+        var next: [JobSpec] = []
+    }
+
+    let store: LibraryStore
+    let layout: DerivedLayout
+
+    init(store: LibraryStore) {
+        self.store = store
+        self.layout = DerivedLayout(package: store.package)
+    }
+
+    static func spec(_ step: Step, _ id: ItemID, payload: Payload = Payload()) -> JobSpec {
+        JobSpec(
+            kind: step.rawValue, itemID: id, dedupeKey: "\(step.rawValue):\(id.rawValue)",
+            payload: String(
+                decoding: (try? JSONEncoder().encode(payload)) ?? Data(), as: UTF8.self),
+            priority: step.priority)
+    }
+
+    func run(_ job: JobRecord) async throws -> Outcome {
+        guard let step = Step(rawValue: job.kind), let id = job.itemID else { return Outcome() }
+        let payload =
+            job.payload.flatMap { try? JSONDecoder().decode(Payload.self, from: Data($0.utf8)) }
+            ?? Payload()
+        // The item may have been deleted since the job was queued.
+        guard let target = try await store.ingestTarget(id) else { return Outcome() }
+        guard let url = target.originalURL else {
+            return Outcome(events: [.noPreview(id)])
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw IngestError.unreadable("the stored original is missing")
+        }
+        switch step {
+        case .probe: return try await probe(id, target, url, payload)
+        case .small: return try await small(id, url, payload)
+        case .large: return try await large(id, url, payload)
+        }
+    }
+
+    // MARK: Probe
+
+    private func probe(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
+        async throws -> Outcome
+    {
+        let result = try await MediaProbe.probe(url)
+        var next = payload
+        var kind: ItemKind?
+        var preview = true
+        switch result.mediaClass {
+        case .image(let animated):
+            next.media = animated ? "animated" : "image"
+            if animated { kind = .gif } else if target.kind == .file { kind = .image }
+        case .video:
+            next.media = "video"
+            kind = .video
+        case .pdf: next.media = "pdf"
+        case .other: preview = false
+        }
+        next.duration = result.duration
+        let facts = MediaFacts(
+            kind: kind, mime: result.mime, byteSize: result.byteSize, width: result.width,
+            height: result.height, duration: result.duration)
+        try await store.recordMediaFacts(id, facts, state: preview ? nil : .noPreview)
+        guard preview else { return Outcome(events: [.metadata(id), .noPreview(id)]) }
+        return Outcome(events: [.metadata(id)], next: [Self.spec(.small, id, payload: next)])
+    }
+
+    // MARK: Small: poster, 256, colours
+
+    private func small(_ id: ItemID, _ url: URL, _ payload: Payload) async throws -> Outcome {
+        var events: [IngestEvent] = []
+        let layout = self.layout
+        let media = payload.media ?? "image"
+        let thumb: CGImage
+        if media == "video" {
+            let frame = try await Rendering.videoFrame(
+                of: url, duration: payload.duration, maxPixel: 1536)
+            try await IngestExecutor.run {
+                try Self.write(frame, id, .poster, layout: layout, quality: 0.78)
+            }
+            events.append(.variant(id, .poster))
+            thumb = try Rendering.scaled(frame, longEdge: 256)
+        } else {
+            thumb = try await IngestExecutor.run {
+                media == "pdf"
+                    ? try Rendering.pdfPage(of: url, longEdge: 256)
+                    : try Rendering.thumbnail(of: url, maxPixel: 256)
+            }
+        }
+        let appearance = try await IngestExecutor.run {
+            try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
+            return AppearanceExtractor.extract(from: thumb)
+        }
+        events.append(.variant(id, .thumb256))
+        try await store.recordAppearance(
+            id, placeholder: appearance.placeholder, palette: appearance.palette)
+        events.append(.appearance(id))
+        return Outcome(events: events, next: [Self.spec(.large, id, payload: payload)])
+    }
+
+    // MARK: Large: 768 and 1536
+
+    private func large(_ id: ItemID, _ url: URL, _ payload: Payload) async throws -> Outcome {
+        let layout = self.layout
+        let media = payload.media ?? "image"
+        if !payload.force, layout.existing(id, .thumb768) != nil,
+            layout.existing(id, .thumb1536) != nil
+        {
+            return Outcome()
+        }
+        let big: CGImage
+        if media == "video" {
+            if let poster = layout.existing(id, .poster) {
+                big = try await IngestExecutor.run {
+                    try Rendering.thumbnail(of: poster, maxPixel: 1536)
+                }
+            } else {
+                big = try await Rendering.videoFrame(
+                    of: url, duration: payload.duration, maxPixel: 1536)
+            }
+        } else {
+            big = try await IngestExecutor.run {
+                media == "pdf"
+                    ? try Rendering.pdfPage(of: url, longEdge: 1536)
+                    : try Rendering.thumbnail(of: url, maxPixel: 1536)
+            }
+        }
+        var events: [IngestEvent] = []
+        let animated = media == "animated"
+        try await IngestExecutor.run {
+            let medium = try Rendering.scaled(big, longEdge: 768)
+            try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
+            try Self.write(big, id, .thumb1536, layout: layout, quality: 0.78)
+            // A still frame for animated images, so a poster can be asked for any item.
+            if animated { try Self.write(medium, id, .poster, layout: layout, quality: 0.78) }
+        }
+        events.append(.variant(id, .thumb768))
+        events.append(.variant(id, .thumb1536))
+        if animated { events.append(.variant(id, .poster)) }
+        return Outcome(events: events)
+    }
+
+    private static func write(
+        _ image: CGImage, _ id: ItemID, _ variant: MediaVariant, layout: DerivedLayout,
+        quality: Double
+    ) throws {
+        let base = layout.folder(for: id).appending(path: variant.rawValue)
+        let ext = try DerivedEncoder.write(image, to: base, quality: quality)
+        layout.removeStale(id, variant, keeping: ext)
+    }
+}
