@@ -62,6 +62,9 @@ public enum ShellSmoke {
             let violations = page["csp"] as? [String] ?? ["?"]
             check(
                 "no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
+            check(
+                "CSP enforced (eval blocked)", page["evalBlocked"] as? Bool == true,
+                "\(page["evalBlocked"] ?? "?")")
             check("shell.ping round trip", page["ping"] as? Bool == true, "\(page["ping"] ?? "?")")
             check(
                 "core commands reach the injected handler",
@@ -120,6 +123,8 @@ public enum ShellSmoke {
         out.rootChildren = root ? root.childElementCount : -1;
         out.rendered = out.rootChildren > 0;
         out.csp = [...(window.__squurlCSPViolations || [])];
+        // Proves the policy is enforced, not merely unviolated (copied above, before this one).
+        try { new Function("return 1")(); out.evalBlocked = false; } catch { out.evalBlocked = true; }
         if (!bridge) return JSON.stringify(out);
 
         const nonce = Math.random().toString(36).slice(2);
