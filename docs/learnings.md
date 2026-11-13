@@ -42,3 +42,8 @@ Append-only. Dated, one line each, five lines or fewer per task. Things the next
 - 2026-11-13 GRDB's DatabasePool keeps the WAL after close (persistent WAL), so it can mask damage to `squurl.db`; a corruption test must delete `-wal`/`-shm` too. Restore removes them before swapping files.
 - 2026-11-13 `flock` locks belong to the open file description, so a second open of `squurl.lock` in the same process is refused too: tests that reopen a library must `close()` the first store.
 - 2026-11-13 Undo marks `activity.undone_by` through `WriteTx`, so the flip is in the feed and in the undo's own inverse; that is what keeps undo/redo/undo chains consistent. Never set it with raw SQL.
+- 2026-11-13 Grid: in-flight FLIP positions can be computed instead of read: evaluate the same sampled spring as the CSS `linear()` easing at `animation.currentTime`. The relayout and morph read no styles at all; relayout() costs about 1 ms in headless WebKit and Chromium.
+- 2026-11-13 Grid: a library taller than ~33.5 M px works by capping the spacer and scaling scrollTop; cards sit in a layer whose origin moves in 1 M px chunks, so only one transform is written per scroll frame and only in scaled mode.
+- 2026-11-13 React StrictMode runs effect cleanups once on mount: a controller disposed in a cleanup never restarts its loading. Release resources on cleanup and re-acquire in the effect instead.
+- 2026-11-13 Another lane pinned `@playwright/test` 1.65.1 (Chromium 1255) and the shared browser cache dropped 1254, so 1.65.0 cannot launch Chromium. Use 1.65.1.
+- 2026-11-13 A rAF probe loop survives `stop()` if `start()` runs before its queued frame fires; two loops then halve every interval. Tag loops with a generation number.
