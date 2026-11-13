@@ -292,6 +292,16 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
   }
 }
 
+/** Only the app and the CLI may name a file for the core to read (see AddFileInput). */
+function checkInput(ctx: Context, input: AddInput): void {
+  if (input.kind === "file" && ctx.client.kind !== "app" && ctx.client.kind !== "cli") {
+    throw new MockError(
+      "SCOPE_DENIED",
+      `a ${ctx.client.kind} client cannot add by file path; send the bytes as a data input`,
+    );
+  }
+}
+
 function findByContent(lib: MockLibrary, key: string): ItemRow | undefined {
   for (const row of lib.tables.item.values()) if (row.contentKey === key) return row;
   return undefined;
@@ -363,6 +373,7 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
     p.inputs.map((input, index): AddOutcome => {
       let described: ReturnType<typeof describe>;
       try {
+        checkInput(ctx, input);
         described = describe(input);
       } catch (error) {
         if (!(error instanceof MockError)) throw error;
@@ -617,6 +628,7 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
       const refKey = `${p.system}/${record.externalId}`;
       let described: ReturnType<typeof describe>;
       try {
+        checkInput(ctx, record.input);
         described = describe(record.input);
       } catch (error) {
         if (!(error instanceof MockError)) throw error;

@@ -1,6 +1,6 @@
 name: errors-and-scopes
 description: The core checks scopes, command names and params centrally, with the documented error codes.
-covers: [items.add, items.trash]
+covers: [items.add, items.trash, sync.upsert]
 clients:
   reader: { kind: agent, scopes: [read] }
   adder: { kind: extension, scopes: [read, add] }
@@ -13,6 +13,20 @@ steps:
     as: adder
     params: { inputs: [{ kind: note, text: allowed }] }
     save: { id: result.outcomes.0.id }
+  - call: items.add
+    as: adder
+    note: only the app and the CLI may name a file for the core to read
+    params: { inputs: [{ kind: file, path: /etc/hosts }, { kind: note, text: still added }] }
+    expect:
+      result:
+        outcomes:
+          - { status: failed, index: 0, error: { code: SCOPE_DENIED } }
+          - { status: added, index: 1 }
+  - call: sync.upsert
+    as: adder
+    params:
+      { system: evil, records: [{ externalId: "1", input: { kind: file, path: /etc/hosts } }] }
+    expect: { result: { outcomes: [{ status: failed, error: { code: SCOPE_DENIED } }] } }
   - call: items.trash
     as: adder
     params: { ids: ["${id}"] }
@@ -28,4 +42,4 @@ steps:
   - call: items.query
     note: unknown keys are ignored
     params: { someFutureOption: true }
-    expect: { result: { total: 1 } }
+    expect: { result: { total: 2 } }

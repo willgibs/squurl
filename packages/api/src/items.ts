@@ -171,8 +171,15 @@ export const AddInput = named(
       "AddFileInput",
       z.object({
         kind: z.literal("file"),
-        /** Absolute path readable by the core. The file is copied; the source is never changed. */
-        path: z.string().min(1).max(4096),
+        /**
+         * Absolute path of a regular file readable by the core. The file is copied; the source is
+         * never changed. Only clients of kind app and cli may add by path: for any other client
+         * (an agent, the extension, a phone) the input fails with SCOPE_DENIED, because the core
+         * would otherwise read any file the user can read on that client's behalf. Those clients
+         * send bytes as a data input. The core also refuses anything that is not a regular file
+         * after resolving symbolic links (a FIFO or a device would never finish hashing).
+         */
+        path: z.string().min(2).max(4096).regex(/^\//),
         ...addDetails,
       }),
     ),

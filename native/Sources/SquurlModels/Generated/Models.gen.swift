@@ -156,7 +156,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.path, at: path + ".path", min: 1, max: 4096, into: &issues)
+            APICheck.string(self.path, at: path + ".path", min: 2, max: 4096, pattern: APIPatterns.p0, into: &issues)
             if let v = self.title {
                 APICheck.string(v, at: path + ".title", max: 500, into: &issues)
             }
@@ -342,7 +342,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.url, at: path + ".url", max: 4096, pattern: APIPatterns.p0, into: &issues)
+            APICheck.string(self.url, at: path + ".url", max: 4096, pattern: APIPatterns.p1, into: &issues)
             if let v = self.title {
                 APICheck.string(v, at: path + ".title", max: 500, into: &issues)
             }
@@ -543,7 +543,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p1, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
@@ -651,7 +651,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p1, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
         }
     }
@@ -814,7 +814,7 @@ extension API {
                 APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
             }
             if case .set(let v) = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p1, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
         }
     }
@@ -1590,7 +1590,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.equal(self.v, 1, at: path + ".v", into: &issues)
             APICheck.string(self.id, at: path + ".id", min: 1, max: 64, into: &issues)
-            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p3, into: &issues)
             self.params.validate(at: path + ".params", into: &issues)
         }
     }
@@ -1779,7 +1779,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p4, into: &issues)
             APICheck.count(self.records.count, at: path + ".records", min: 1, max: 200, into: &issues)
             for (i0, e0) in self.records.enumerated() {
                 e0.validate(at: path + ".records" + "[\(i0)]", into: &issues)
@@ -1843,7 +1843,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 100, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p1, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
@@ -2338,9 +2338,10 @@ extension API {
 
     /// Compiled once; patterns come from the Zod schemas.
     enum APIPatterns {
-        static let p0 = APIPattern("^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$")
-        static let p1 = APIPattern("^#[0-9a-f]{6}$")
-        static let p2 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$")
-        static let p3 = APIPattern("^[a-z][a-z0-9-]{0,31}$")
+        static let p0 = APIPattern("^\\/")
+        static let p1 = APIPattern("^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$")
+        static let p2 = APIPattern("^#[0-9a-f]{6}$")
+        static let p3 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$")
+        static let p4 = APIPattern("^[a-z][a-z0-9-]{0,31}$")
     }
 }

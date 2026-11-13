@@ -72,7 +72,8 @@
         },
         "path": {
           "maxLength": 4096,
-          "minLength": 1,
+          "minLength": 2,
+          "pattern": "^\\/",
           "type": "string"
         },
         "sourceTitle": {

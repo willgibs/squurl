@@ -125,6 +125,7 @@ export class Sampler {
 
   private string(t: Extract<TypeRef, { k: "string" }>): string {
     if (t.format === "uri") return this.pick(["https://example.com/a?b=1", "http://x.test/"]);
+    if (t.pattern === "^\\/") return this.pick(["/tmp/x.png", "/tmp/My Pictures/é 😀.jpg"]);
     if (t.pattern?.startsWith("^https?:")) {
       return this.pick(["https://example.com/a?b=1", "http://x.test/", "https://h"]);
     }

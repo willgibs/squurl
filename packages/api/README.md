@@ -127,6 +127,12 @@ item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is id
 `edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites), and
 `linked_elsewhere` when its content belongs to another record of the same system.
 
+**Inputs the core reads.** A `url` input is http or https only (the core fetches it). A `file`
+input names an absolute path, and only clients of kind `app` and `cli` may send one; for an agent,
+the extension or a phone it fails with SCOPE_DENIED (per input, in `outcomes`), so a paired client
+can never make the core read a file on its behalf. Those clients send bytes as a `data` input. The
+core resolves symbolic links and accepts only regular files.
+
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
 records were edited afterwards; `force` never overrides that. It fails with CONFLICT
