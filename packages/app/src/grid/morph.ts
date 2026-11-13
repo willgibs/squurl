@@ -263,8 +263,14 @@ export class FocusMorph<Id> {
     this.unpin = this.host.pin(id);
     this.host.reveal(id);
     if (!this.reduced()) this.host.setHidden(id);
+    // Cancelling the opening flight rejects its settle, so settle here instead.
+    const settling = this.busy_ && this.flight !== null;
     this.flight?.anim.cancel();
     this.flight = null;
+    if (settling) {
+      this.busy_ = false;
+      this.opts.onSettled?.(true);
+    }
     this.place(id, src);
     this.el.image.style.transform = "";
     this.el.image.animate([{ opacity: 0.4 }, { opacity: 1 }], {

@@ -496,3 +496,14 @@ test("re-querying keeps keyboard focus inside the grid", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   expect(await page.evaluate(() => window.__grid.ctl?.focusIdx ?? -1)).toBeGreaterThanOrEqual(0);
 });
+
+test("moving to another item mid-flight still settles the morph", async ({ page }) => {
+  await load(page);
+  const card = (await onScreen(page))[1];
+  if (!card) throw new Error("no card");
+  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown"); // the opening flight is still running
+  await expect.poll(() => page.evaluate(() => window.__grid.morph?.busy)).toBe(false);
+  expect(await page.evaluate(() => window.__grid.morph?.openId)).not.toBeNull();
+});
