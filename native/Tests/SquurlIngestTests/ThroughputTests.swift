@@ -1,0 +1,102 @@
+import CoreGraphics
+import Foundation
+import SquurlModels
+import SquurlStore
+import Testing
+import UniformTypeIdentifiers
+
+@testable import SquurlIngest
+
+@Suite struct ThroughputTests {
+    /// A mixed set of stills: mostly photos at camera-ish sizes, some PNG graphics, HEIC and
+    /// animated GIFs. Every file is different.
+    static func makeMixed(count: Int, in scratch: Scratch) throws -> [URL] {
+        var urls: [URL] = []
+        let sizes = [
+            (1200, 800), (2400, 1600), (3000, 2000), (800, 1200), (1600, 1600), (4000, 3000),
+        ]
+        for index in 0..<count {
+            let (w, h) = sizes[index % sizes.count]
+            let seed = index + 1
+            let left: (UInt8, UInt8, UInt8) = (
+                UInt8(truncatingIfNeeded: seed &* 37), UInt8(truncatingIfNeeded: seed &* 91), 60
+            )
+            let right: (UInt8, UInt8, UInt8) = (
+                50, UInt8(truncatingIfNeeded: seed &* 13), UInt8(truncatingIfNeeded: seed &* 53)
+            )
+            switch index % 10 {
+            case 0, 1, 2, 3, 4:
+                let picture = Fixtures.image(
+                    width: w, height: h, left: left, right: right, seed: seed)
+                urls.append(
+                    try Fixtures.write(picture, to: scratch.file("m\(index).jpg"), type: .jpeg))
+            case 5, 6:
+                let picture = Fixtures.image(
+                    width: w / 2, height: h / 2, left: left, right: right, seed: seed, alpha: true)
+                urls.append(
+                    try Fixtures.write(picture, to: scratch.file("m\(index).png"), type: .png))
+            case 7, 8:
+                let picture = Fixtures.image(
+                    width: w / 2, height: h / 2, left: left, right: right, seed: seed)
+                urls.append(
+                    try Fixtures.write(picture, to: scratch.file("m\(index).heic"), type: .heic))
+            default:
+                urls.append(
+                    try Fixtures.animatedGIF(
+                        to: scratch.file("m\(index).gif"), width: 320 + seed % 50, height: 240))
+            }
+        }
+        return urls
+    }
+
+    @Test func smallBatchCompletes() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let urls = try Self.makeMixed(count: 40, in: h.scratch)
+        for url in urls { _ = try await h.worker.add(file: url) }
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle(timeout: .seconds(120)))
+        let page = try await h.store.queryLayout()
+        #expect(page.total == 40)
+        #expect(page.rows.allSatisfy { $0.placeholder != nil })
+    }
+
+    /// `SQURL_INGEST_BENCH=500 swift test --filter ThroughputTests/benchmark` prints items per second.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SQURL_INGEST_BENCH"] != nil))
+    func benchmark() async throws {
+        let count = Int(ProcessInfo.processInfo.environment["SQURL_INGEST_BENCH"] ?? "") ?? 500
+        let h = try Harness(concurrency: IngestConfiguration().concurrency)
+        defer { Task { await h.finish() } }
+        let urls = try Self.makeMixed(count: count, in: h.scratch)
+        let clock = ContinuousClock()
+        let addStart = clock.now
+        for url in urls { _ = try await h.worker.add(file: url) }
+        let addTime = clock.now - addStart
+        let log = EventLog(h.worker.events())
+        let start = clock.now
+        try await h.worker.start()
+        var firstThumbs: Duration?
+        while true {
+            if firstThumbs == nil {
+                let done = log.events.filter {
+                    if case .appearance = $0 { true } else { false }
+                }.count
+                if done >= count { firstThumbs = clock.now - start }
+            }
+            if let counts = try? await h.store.jobCounts(prefix: "ingest."), counts.isIdle { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let total = clock.now - start
+        func seconds(_ d: Duration) -> Double {
+            Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
+        }
+        print(
+            """
+            INGEST BENCH items=\(count) concurrency=\(IngestConfiguration().concurrency)
+              add (hash, clone, insert): \(String(format: "%.2f", seconds(addTime))) s = \(String(format: "%.1f", Double(count) / seconds(addTime))) items/s
+              ingest, all variants:      \(String(format: "%.2f", seconds(total))) s = \(String(format: "%.1f", Double(count) / seconds(total))) items/s
+              until every grid item had thumb256 + colour: \(String(format: "%.2f", seconds(firstThumbs ?? total))) s
+            """)
+        #expect(try await h.store.jobCounts(prefix: "ingest.").failed == 0)
+    }
+}

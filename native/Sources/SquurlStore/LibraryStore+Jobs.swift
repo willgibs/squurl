@@ -45,6 +45,12 @@ public struct JobCounts: Sendable, Hashable {
     public var running = 0
     public var failed = 0
 
+    public init(queued: Int = 0, running: Int = 0, failed: Int = 0) {
+        self.queued = queued
+        self.running = running
+        self.failed = failed
+    }
+
     public var isIdle: Bool { queued == 0 && running == 0 }
 }
 

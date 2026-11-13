@@ -1,0 +1,295 @@
+import AVFoundation
+import CoreGraphics
+import Darwin
+import Foundation
+import ImageIO
+import SquurlIngest
+import SquurlModels
+import SquurlStore
+import Synchronization
+import UniformTypeIdentifiers
+
+/// A temporary folder removed when the value is released.
+final class Scratch: Sendable {
+    let url: URL
+
+    init() throws {
+        url = FileManager.default.temporaryDirectory
+            .appending(path: "squurl-ingest-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url) }
+
+    var libraryURL: URL { url.appending(path: "Test.squurllibrary", directoryHint: .isDirectory) }
+
+    func file(_ name: String) -> URL { url.appending(path: name) }
+}
+
+enum Fixtures {
+    /// A picture whose left half is `left` and right half is `right`, with a seeded stripe so
+    /// different seeds give different bytes.
+    static func image(
+        width: Int, height: Int, left: (UInt8, UInt8, UInt8) = (220, 30, 30),
+        right: (UInt8, UInt8, UInt8) = (30, 30, 220), seed: Int = 0, alpha: Bool = false
+    ) -> CGImage {
+        let info =
+            alpha ? CGImageAlphaInfo.premultipliedLast : CGImageAlphaInfo.noneSkipLast
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info.rawValue)!
+        func color(_ c: (UInt8, UInt8, UInt8)) -> CGColor {
+            CGColor(
+                red: Double(c.0) / 255, green: Double(c.1) / 255, blue: Double(c.2) / 255, alpha: 1)
+        }
+        context.setFillColor(color(left))
+        context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
+        context.setFillColor(color(right))
+        context.fill(CGRect(x: width / 2, y: 0, width: width - width / 2, height: height))
+        let stripe = CGFloat(seed % max(1, height))
+        context.setFillColor(
+            CGColor(red: Double(seed % 7) / 7, green: Double(seed % 5) / 5, blue: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: stripe, width: CGFloat(width), height: 1))
+        return context.makeImage()!
+    }
+
+    @discardableResult
+    static func write(
+        _ image: CGImage, to url: URL, type: UTType, orientation: Int? = nil
+    ) throws -> URL {
+        let destination = CGImageDestinationCreateWithURL(
+            url as CFURL, type.identifier as CFString, 1, nil)!
+        var properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.8]
+        if let orientation { properties[kCGImagePropertyOrientation] = orientation }
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            throw FixtureError.encode(type.identifier)
+        }
+        return url
+    }
+
+    static func animatedGIF(to url: URL, width: Int = 40, height: Int = 30, frames: Int = 3)
+        throws -> URL
+    {
+        let destination = CGImageDestinationCreateWithURL(
+            url as CFURL, UTType.gif.identifier as CFString, frames, nil)!
+        CGImageDestinationSetProperties(
+            destination,
+            [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
+        for frame in 0..<frames {
+            let picture = image(
+                width: width, height: height, left: (UInt8(40 + frame * 80), 90, 40),
+                seed: frame)
+            CGImageDestinationAddImage(
+                destination, picture,
+                [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.1]]
+                    as CFDictionary)
+        }
+        guard CGImageDestinationFinalize(destination) else { throw FixtureError.encode("gif") }
+        return url
+    }
+
+    /// A 1x1 lossless WebP (ImageIO decodes WebP but cannot encode it).
+    static func webp(to url: URL) throws -> URL {
+        let data = Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")!
+        try data.write(to: url)
+        return url
+    }
+
+    static func pdf(to url: URL, width: CGFloat = 300, height: CGFloat = 400) throws -> URL {
+        var box = CGRect(x: 0, y: 0, width: width, height: height)
+        let context = CGContext(url as CFURL, mediaBox: &box, nil)!
+        context.beginPDFPage(nil)
+        context.setFillColor(CGColor(red: 0.1, green: 0.5, blue: 0.2, alpha: 1))
+        context.fill(CGRect(x: 20, y: 20, width: width - 40, height: height / 2))
+        context.endPDFPage()
+        context.closePDF()
+        return url
+    }
+
+    /// A short H.264 clip in an MP4 or MOV container, whose picture is red.
+    static func video(
+        to url: URL, width: Int = 160, height: Int = 96, seconds: Int = 2,
+        fileType: AVFileType = .mp4
+    ) async throws -> URL {
+        let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
+        let input = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width,
+                AVVideoHeightKey: height,
+            ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+            ])
+        writer.add(input)
+        guard writer.startWriting() else { throw FixtureError.encode("video") }
+        writer.startSession(atSourceTime: .zero)
+        let fps = 10
+        for frame in 0..<(seconds * fps) {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(2)) }
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, nil, &buffer)
+            guard let buffer else { throw FixtureError.encode("video buffer") }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+            let stride = CVPixelBufferGetBytesPerRow(buffer)
+            for y in 0..<height {
+                for x in 0..<width {
+                    let p = base + y * stride + x * 4
+                    p[0] = 40  // B
+                    p[1] = 40  // G
+                    p[2] = 220  // R
+                    p[3] = 255
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(
+                buffer, withPresentationTime: CMTime(value: Int64(frame), timescale: Int32(fps)))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw FixtureError.encode("video finish") }
+        return url
+    }
+
+    /// A JPEG of `width` x `height` pixels made without ever holding the pixels: the encoder
+    /// pulls rows from a procedural data provider. The test process itself stays small.
+    static func hugeJPEG(to url: URL, width: Int, height: Int) throws -> URL {
+        let bytesPerRow = width * 4
+        var callbacks = CGDataProviderDirectCallbacks(
+            version: 0, getBytePointer: nil, releaseBytePointer: nil,
+            getBytesAtPosition: { info, buffer, position, count in
+                let rowBytes = info!.load(as: Int.self) * 4
+                let out = buffer.assumingMemoryBound(to: UInt8.self)
+                var done = 0
+                while done < count {
+                    let at = Int(position) + done
+                    let y = at / rowBytes
+                    let segment = min(count - done, rowBytes - at % rowBytes)
+                    // One colour per row, so filling is a memset and the file compresses.
+                    let pattern: [UInt8] = [
+                        UInt8(truncatingIfNeeded: y >> 5), UInt8(truncatingIfNeeded: y >> 3), 128,
+                        255,
+                    ]
+                    var filled = 0
+                    if at & 3 == 0 {
+                        filled = segment & ~3
+                        pattern.withUnsafeBufferPointer {
+                            memset_pattern4(out + done, $0.baseAddress!, filled)
+                        }
+                    }
+                    for i in filled..<segment { out[done + i] = pattern[(at + i) & 3] }
+                    done += segment
+                }
+                return count
+            }, releaseInfo: nil)
+        let info = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+        info.pointee = width
+        defer { info.deallocate() }
+        guard
+            let provider = CGDataProvider(
+                directInfo: info, size: Int64(bytesPerRow) * Int64(height), callbacks: &callbacks),
+            let image = CGImage(
+                width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                bytesPerRow: bytesPerRow, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { throw FixtureError.encode("huge") }
+        let destination = CGImageDestinationCreateWithURL(
+            url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(
+            destination, image, [kCGImageDestinationLossyCompressionQuality: 0.5] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw FixtureError.encode("huge") }
+        return url
+    }
+
+    /// The decoded pixel at (x, y) of a file, as RGB.
+    static func pixel(of url: URL, x: Int, y: Int) throws -> (Int, Int, Int) {
+        let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
+        let image = CGImageSourceCreateImageAtIndex(source, 0, nil)!
+        let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+            bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let data = context.data!.assumingMemoryBound(to: UInt8.self)
+        // Memory row 0 is the top of the image.
+        let p = data + y * context.bytesPerRow + x * 4
+        return (Int(p[0]), Int(p[1]), Int(p[2]))
+    }
+
+    /// Size and type of an image file.
+    static func info(of url: URL) -> (width: Int, height: Int, type: String)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let type = CGImageSourceGetType(source) as String?,
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        return (width, height, type)
+    }
+
+    /// Current physical memory footprint of this process, in bytes.
+    static func footprint() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(
+            MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+    }
+}
+
+enum FixtureError: Error { case encode(String) }
+
+/// An open library with a worker tuned for tests.
+struct Harness {
+    let scratch: Scratch
+    let store: LibraryStore
+    let worker: IngestWorker
+
+    init(
+        pause: @escaping @Sendable () -> IngestPauseReason? = { nil }, concurrency: Int = 3,
+        maxAttempts: Int = 3
+    ) throws {
+        scratch = try Scratch()
+        store = try LibraryStore.create(at: scratch.libraryURL, name: "Test")
+        worker = IngestWorker(
+            store: store,
+            configuration: IngestConfiguration(
+                concurrency: concurrency, maxAttempts: maxAttempts, retryDelays: [0.01],
+                idlePoll: .milliseconds(20), pausedPoll: .milliseconds(20),
+                reconcileInterval: .milliseconds(200), pauseReason: pause))
+    }
+
+    func finish() async {
+        await worker.stop()
+        try? store.close()
+    }
+}
+
+/// Collects worker events as they arrive.
+final class EventLog: Sendable {
+    private final class Storage: Sendable {
+        let events = Mutex<[IngestEvent]>([])
+    }
+    private let storage_: Storage
+    private let task: Task<Void, Never>
+
+    init(_ stream: AsyncStream<IngestEvent>) {
+        let storage = Storage()
+        self.storage_ = storage
+        task = Task { for await event in stream { storage.events.withLock { $0.append(event) } } }
+    }
+
+    var events: [IngestEvent] { storage_.events.withLock { $0 } }
+    deinit { task.cancel() }
+}
