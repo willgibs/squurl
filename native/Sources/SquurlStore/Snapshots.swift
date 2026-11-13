@@ -139,6 +139,8 @@ extension LibraryStore {
         _ = try package.readManifest()
         let lock = try LibraryLock.acquire(package)
         defer { lock.release() }
+        // The restored database gets a full check on its next open.
+        try? FileManager.default.removeItem(at: package.cleanCloseURL)
         let files = FileManager.default
         guard files.fileExists(atPath: snapshot.url.path) else {
             throw StoreError.notFound(snapshot.url.lastPathComponent)

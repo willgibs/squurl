@@ -157,4 +157,27 @@ import Testing
         _ = try await store.addItem(fromFile: try dir.png("a.png"))
         #expect(LibraryStore.fileWorkRanOnFileQueue.withLock { $0 })
     }
+
+    /// `quick_check` runs at most once a day, or on the first open after an unclean close.
+    @Test func integrityCheckRunsDailyOrAfterAnUncleanClose() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let created = try makeStore(dir, clock: clock)
+        #expect(created.ranIntegrityCheck)
+        try created.close()
+
+        let quick = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(!quick.ranIntegrityCheck)
+        try quick.close()
+
+        clock.advance(25 * 3600)
+        let daily = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(daily.ranIntegrityCheck)
+        // Simulate a crash: the lock goes with the process, but close never runs.
+        daily.lock.release()
+
+        let afterCrash = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(afterCrash.ranIntegrityCheck)
+        try afterCrash.close()
+    }
 }

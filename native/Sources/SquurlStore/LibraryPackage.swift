@@ -45,6 +45,8 @@ public struct LibraryPackage: Hashable, Sendable {
     public var databaseURL: URL { root.appending(path: "squurl.db") }
     /// Held (with `flock`) while a store has the library open.
     var lockURL: URL { root.appending(path: "squurl.lock") }
+    /// Present only between a clean close and the next open.
+    var cleanCloseURL: URL { root.appending(path: "squurl.closed") }
     public var originalsURL: URL { root.appending(path: "originals", directoryHint: .isDirectory) }
     public var derivedURL: URL { root.appending(path: "derived", directoryHint: .isDirectory) }
     public var snapshotsURL: URL { root.appending(path: "snapshots", directoryHint: .isDirectory) }
