@@ -1,0 +1,306 @@
+import { z } from "zod";
+import { ApiError } from "./envelope.ts";
+import {
+  ActivityID,
+  CollectionID,
+  Cursor,
+  ItemID,
+  MAX_IDS,
+  TagID,
+  Timestamp,
+} from "./primitives.ts";
+import { named } from "./registry.ts";
+
+export const ItemKind = named(
+  "ItemKind",
+  z.enum(["image", "gif", "video", "url", "post", "note", "file"]),
+);
+
+export const TagOrigin = named("TagOrigin", z.enum(["user", "auto", "agent"]), {
+  description: "Who attached a tag: the person, on-device intelligence, or an agent.",
+});
+
+export const ItemTag = named(
+  "ItemTag",
+  z.object({
+    id: TagID,
+    name: z.string().min(1).max(100),
+    origin: TagOrigin,
+    /** For auto and agent tags: 0 to 1. */
+    confidence: z.number().min(0).max(1).optional(),
+  }),
+);
+
+/** 24-bit sRGB (0xRRGGBB). Compact enough to ride in every layout row. */
+export const RGB24 = named("RGB24", z.int().min(0).max(0xffffff), {
+  description: "A colour as a 24-bit integer, 0xRRGGBB.",
+});
+
+export const Item = named(
+  "Item",
+  z.object({
+    id: ItemID,
+    kind: ItemKind,
+    title: z.string().max(500).optional(),
+    note: z.string().max(20000).optional(),
+    sourceUrl: z.string().max(4096).optional(),
+    sourceTitle: z.string().max(500).optional(),
+    author: z.string().max(200).optional(),
+    /** The original file name when the item came from a file. */
+    fileName: z.string().max(255).optional(),
+    mime: z.string().max(127).optional(),
+    byteSize: z.int().nonnegative().optional(),
+    width: z.int().nonnegative(),
+    height: z.int().nonnegative(),
+    /** Seconds, for video and animated items. */
+    duration: z.number().nonnegative().optional(),
+    /** Dominant colour, once computed. */
+    color: RGB24.optional(),
+    capturedAt: Timestamp.optional(),
+    addedAt: Timestamp,
+    updatedAt: Timestamp,
+    viewCount: z.int().nonnegative(),
+    /** Set while the item is hidden. */
+    hiddenAt: Timestamp.optional(),
+    /** Set while the item is in the trash. */
+    trashedAt: Timestamp.optional(),
+    rev: z.int().nonnegative(),
+    tags: z.array(ItemTag),
+    collectionIds: z.array(CollectionID),
+  }),
+);
+
+// items.query --------------------------------------------------------------
+
+export const ItemScope = named(
+  "ItemScope",
+  z.enum(["library", "unsorted", "hidden", "trash", "all"]),
+  {
+    description:
+      "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
+  },
+);
+
+export const ItemSort = named("ItemSort", z.enum(["newest", "oldest", "most_viewed"]));
+
+export const ItemFilter = named(
+  "ItemFilter",
+  z.object({
+    scope: ItemScope.optional(),
+    collectionId: CollectionID.optional(),
+    tagId: TagID.optional(),
+    kinds: z.array(ItemKind).max(7).optional(),
+    /** Full-text search over title, note, item text and source. */
+    text: z.string().max(500).optional(),
+    /** Only items with no tags. */
+    untagged: z.boolean().optional(),
+    addedAfter: Timestamp.optional(),
+    addedBefore: Timestamp.optional(),
+  }),
+);
+
+/** Default and largest page of layout rows. See packages/api/README.md for the measurement. */
+export const LAYOUT_PAGE_DEFAULT = 2000;
+export const LAYOUT_PAGE_MAX = 5000;
+
+export const ItemsQueryParams = named(
+  "ItemsQueryParams",
+  z.object({
+    filter: ItemFilter.optional(),
+    sort: ItemSort.optional(),
+    /** Rows per page; default 2000. */
+    limit: z.int().min(1).max(LAYOUT_PAGE_MAX).optional(),
+    /** Continue a query. The cursor carries the filter and sort, so leave those out. */
+    cursor: Cursor.optional(),
+  }),
+);
+
+/** Compact layout row on the wire: [id, width, height, color]. A tuple keeps 50k rows small. */
+export const LayoutRow = named(
+  "LayoutRow",
+  z.tuple([ItemID, z.int().nonnegative(), z.int().nonnegative(), RGB24.nullable()]),
+  {
+    "x-fields": ["id", "width", "height", "color"],
+    description:
+      "[id, width, height, color]: color is the dominant colour as 0xRRGGBB, or null until known.",
+  },
+);
+
+export const ItemsQueryResult = named(
+  "ItemsQueryResult",
+  z.object({
+    /** Items matching the filter, across all pages. */
+    total: z.int().nonnegative(),
+    rows: z.array(LayoutRow),
+    /** Pass back to get the next page; null on the last page. */
+    cursor: Cursor.nullable(),
+  }),
+);
+
+// items.get ----------------------------------------------------------------
+
+export const ItemsGetParams = named(
+  "ItemsGetParams",
+  z.object({ ids: z.array(ItemID).min(1).max(500) }),
+);
+
+export const ItemsGetResult = named(
+  "ItemsGetResult",
+  z.object({
+    /** In the order asked for, missing ids left out. */
+    items: z.array(Item),
+    missing: z.array(ItemID),
+  }),
+);
+
+// items.add ----------------------------------------------------------------
+
+const addDetails = {
+  title: z.string().max(500).optional(),
+  note: z.string().max(20000).optional(),
+  sourceUrl: z.string().max(4096).optional(),
+  sourceTitle: z.string().max(500).optional(),
+  author: z.string().max(200).optional(),
+  capturedAt: Timestamp.optional(),
+};
+
+export const AddInput = named(
+  "AddInput",
+  z.discriminatedUnion("kind", [
+    named(
+      "AddFileInput",
+      z.object({
+        kind: z.literal("file"),
+        /** Absolute path readable by the core. The file is copied; the source is never changed. */
+        path: z.string().min(1).max(4096),
+        ...addDetails,
+      }),
+    ),
+    named(
+      "AddUrlInput",
+      z.object({
+        kind: z.literal("url"),
+        url: z.url().max(4096),
+        ...addDetails,
+      }),
+    ),
+    named(
+      "AddDataInput",
+      z.object({
+        kind: z.literal("data"),
+        mime: z.string().min(3).max(127),
+        /** The file's bytes. Keep it under about 20 MB; use a file input for anything larger. */
+        base64: z.base64().max(28_000_000),
+        fileName: z.string().max(255).optional(),
+        ...addDetails,
+      }),
+    ),
+    named(
+      "AddNoteInput",
+      z.object({
+        kind: z.literal("note"),
+        text: z.string().min(1).max(100_000),
+        ...addDetails,
+      }),
+    ),
+  ]),
+);
+
+export const ItemsAddParams = named(
+  "ItemsAddParams",
+  z.object({
+    inputs: z.array(AddInput).min(1).max(200),
+    /** Also add every new item to this collection. */
+    collectionId: CollectionID.optional(),
+    /** Also tag every new item; tags are created when missing. */
+    tags: z.array(z.string().min(1).max(100)).max(50).optional(),
+  }),
+);
+
+export const AddOutcome = named(
+  "AddOutcome",
+  z.discriminatedUnion("status", [
+    named(
+      "AddAdded",
+      z.object({ status: z.literal("added"), index: z.int().nonnegative(), id: ItemID }),
+    ),
+    named(
+      "AddDuplicate",
+      z.object({
+        status: z.literal("duplicate"),
+        index: z.int().nonnegative(),
+        /** The item that already holds these exact bytes (or this exact URL or note). */
+        id: ItemID,
+        /** The existing item is in the trash; items.restore brings it back. */
+        trashed: z.boolean(),
+        /** The existing item is hidden. */
+        hidden: z.boolean(),
+      }),
+    ),
+    named(
+      "AddFailed",
+      z.object({ status: z.literal("failed"), index: z.int().nonnegative(), error: ApiError }),
+    ),
+  ]),
+  { description: "One per input, in input order (index is the input's position)." },
+);
+
+export const ItemsAddResult = named(
+  "ItemsAddResult",
+  z.object({
+    outcomes: z.array(AddOutcome),
+    /** Undoes every item added by this call; null when nothing was added. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
+// items.update -------------------------------------------------------------
+
+export const ItemsUpdateParams = named(
+  "ItemsUpdateParams",
+  z.object({
+    id: ItemID,
+    /** Fail with CONFLICT unless the item is still at this revision. */
+    expectedRev: z.int().nonnegative().optional(),
+    // Patch convention: leave a key out to keep the value, send null to clear it, send a value to set it.
+    title: z.string().max(500).nullable().optional(),
+    note: z.string().max(20000).nullable().optional(),
+    sourceUrl: z.string().max(4096).nullable().optional(),
+    sourceTitle: z.string().max(500).nullable().optional(),
+    author: z.string().max(200).nullable().optional(),
+    capturedAt: Timestamp.nullable().optional(),
+  }),
+  {
+    description:
+      "A patch: a missing key keeps the value, null clears it, a value sets it. Empty strings are stored as cleared.",
+  },
+);
+
+export const ItemsUpdateResult = named(
+  "ItemsUpdateResult",
+  z.object({
+    item: Item,
+    /** Null when the patch changed nothing. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
+// items.trash, items.restore, items.hide, items.unhide ---------------------
+
+export const ItemIDsParams = named(
+  "ItemIDsParams",
+  z.object({ ids: z.array(ItemID).min(1).max(MAX_IDS) }),
+);
+
+export const ItemsStateResult = named(
+  "ItemsStateResult",
+  z.object({
+    /** How many items changed state. */
+    changed: z.int().nonnegative(),
+    /** Already in the requested state. */
+    unchanged: z.array(ItemID),
+    missing: z.array(ItemID),
+    /** Null when nothing changed. */
+    activityId: ActivityID.nullable(),
+  }),
+);

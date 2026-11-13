@@ -1,2 +1,15 @@
-/** Contract version. Bumped by the api lane when schemas change. */
-export const API_VERSION = "0.0.0" as const;
+// Importing every module registers every named type in `api`.
+export * from "./collections.ts";
+export * from "./commands.ts";
+export * from "./envelope.ts";
+export * from "./events.ts";
+export * from "./history.ts";
+export * from "./items.ts";
+export * from "./library.ts";
+export * from "./primitives.ts";
+export * from "./registry.ts";
+export * from "./sync.ts";
+export * from "./tags.ts";
+
+/** Contract version. Bumped on every contract change; lane briefs name the version they build on. */
+export const API_VERSION = "0.1.0" as const;
