@@ -34,8 +34,14 @@ extension LibraryStore {
         }
         let byteSize = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         let stem = source.deletingPathExtension().lastPathComponent
+        // The on-disk name keeps only a short, plain extension so it stays under 255 bytes.
+        let diskExt =
+            ext.utf8.count <= 16
+                && ext.unicodeScalars.allSatisfy({
+                    $0.isASCII && CharacterSet.alphanumerics.contains($0)
+                }) ? ext : ""
         let relativePath = Self.originalPath(
-            for: id, slug: Self.slug(options.title ?? stem), ext: ext, date: now)
+            for: id, slug: Self.slug(options.title ?? stem), ext: diskExt, date: now)
         let destination = package.url(forRelativePath: relativePath)
         try Self.cloneFile(from: source, to: destination)
 
