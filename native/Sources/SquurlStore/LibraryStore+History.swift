@@ -120,7 +120,8 @@ extension LibraryStore {
         }.first
     }
 
-    /// Undoes every not-yet-undone activity in a batch, newest first, in one transaction.
+    /// Undoes every not-yet-undone activity in a batch, newest first by change-feed order (ids
+    /// only follow commit order within one process), in one transaction.
     /// Returns the ids of the new activities (grouped in one new batch).
     @discardableResult
     public func undo(batch: BatchID, context: MutationContext? = nil) async throws -> [ActivityID] {
@@ -128,8 +129,8 @@ extension LibraryStore {
             let rows = try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT * FROM activity WHERE batch_id = ? AND undone_by IS NULL
-                    ORDER BY id DESC
+                    SELECT * FROM activity a WHERE batch_id = ? AND undone_by IS NULL
+                    ORDER BY (SELECT MIN(seq) FROM changes c WHERE c.activity_id = a.id) DESC
                     """,
                 arguments: [batch.rawValue])
             if rows.isEmpty { throw StoreError.notFound(batch.rawValue) }

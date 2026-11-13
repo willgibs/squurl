@@ -90,4 +90,28 @@ import Testing
             try await store.undo(edit)
         }
     }
+
+    /// Activity ids only follow commit order within one process; batch undo must follow the
+    /// change feed instead.
+    @Test func batchUndoFollowsFeedOrderNotIDs() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
+        let context = MutationContext(client: store.appClientID)
+        let collection = try await store.createCollection(named: "Refs", context: context)
+        try await store.addItems([item], to: collection, context: context)
+        // Give the later activity an id that sorts first, as another process's clock might.
+        let later = try #require(try await store.activity(batch: context.batch).first).id
+        let early = "act_00000000000000000000000000"
+        try await store.pool.write { db in
+            try db.execute(
+                sql: "UPDATE activity SET id = ? WHERE id = ?", arguments: [early, later.rawValue])
+            try db.execute(
+                sql: "UPDATE changes SET activity_id = ? WHERE activity_id = ?",
+                arguments: [early, later.rawValue])
+        }
+        let undone = try await store.undo(batch: context.batch)
+        #expect(undone.count == 2)
+        #expect(try await store.collections().isEmpty)
+    }
 }

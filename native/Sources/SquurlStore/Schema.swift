@@ -72,6 +72,10 @@ enum Schema {
     {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1", migrate: v1)
+        migrator.registerMigration("v2") { db in
+            // Batch undo orders activities by their first change-feed row.
+            try db.execute(sql: "CREATE INDEX changes_activity ON changes(activity_id, seq)")
+        }
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }
