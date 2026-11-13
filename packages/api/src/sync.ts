@@ -130,7 +130,11 @@ export const UpsertOutcome = named(
         status: z.literal("conflict"),
         index: z.int().nonnegative(),
         id: ItemID,
-        /** edited_locally: changed in Squurl since the last upsert. linked_elsewhere: the bytes belong to an item linked to another record. */
+        /**
+         * edited_locally: changed in Squurl since the last upsert, or already in the library
+         * (same content) with other details before this record ever named it; force overwrites.
+         * linked_elsewhere: the bytes belong to an item linked to another record.
+         */
         reason: named("UpsertConflictReason", z.enum(["edited_locally", "linked_elsewhere"])),
       }),
     ),

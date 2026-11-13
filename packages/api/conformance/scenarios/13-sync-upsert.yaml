@@ -67,3 +67,19 @@ steps:
               tags: [{ name: imported, origin: agent }],
             }
           - { title: Remote title }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://example.com/mine", title: Mine }] }
+    save: { mine: result.outcomes.0.id }
+  - call: sync.upsert
+    as: agent
+    note: a record whose content is already in the library is not taken over, since its details are the user's
+    params:
+      system: pinboard
+      records:
+        - externalId: p1
+          input: { kind: url, url: "https://example.com/mine", title: Theirs }
+    expect:
+      result: { outcomes: [{ status: conflict, id: "${mine}", reason: edited_locally }] }
+  - call: items.get
+    params: { ids: ["${mine}"] }
+    expect: { result: { items: [{ title: Mine }] } }

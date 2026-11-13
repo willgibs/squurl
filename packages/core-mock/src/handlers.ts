@@ -674,7 +674,8 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
         if (!ref || ref.itemId !== item.id) link(item);
         return { status: "unchanged", index, id: item.id };
       }
-      if (ref && ref.syncedRev !== item.rev && !p.force) {
+      // An item this record never wrote (adopted by content) counts as edited here too.
+      if ((!ref || ref.syncedRev !== item.rev) && !p.force) {
         return { status: "conflict", index, id: item.id, reason: "edited_locally" };
       }
       const updated = tx.put("item", item.id, { ...item, ...wanted, updatedAt: tx.now });
