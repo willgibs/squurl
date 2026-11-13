@@ -373,6 +373,13 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
     const onCancel = (e: PointerEvent) => finish(e, true);
 
+    // Focus that arrives without the controller (Tab, assistive tech) becomes the
+    // controller's focus, so the card is pinned and arrows start from it.
+    const onFocusIn = (e: FocusEvent) => {
+      const idx = cardIdx(e.target);
+      if (idx >= 0 && idx !== ctl.focusIdx) ctl.setFocus(idx);
+    };
+
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       if (ctl.key(e)) e.preventDefault();
@@ -383,6 +390,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onCancel);
     el.addEventListener("dblclick", onDblClick);
+    el.addEventListener("focusin", onFocusIn);
     el.addEventListener("keydown", onKey);
     return () => {
       el.removeEventListener("pointerdown", onDown);
@@ -390,6 +398,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onCancel);
       el.removeEventListener("dblclick", onDblClick);
+      el.removeEventListener("focusin", onFocusIn);
       el.removeEventListener("keydown", onKey);
       cancelAnimationFrame(raf);
     };

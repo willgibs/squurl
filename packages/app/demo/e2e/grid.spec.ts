@@ -463,3 +463,21 @@ test("a pinned card far from the window never stretches a capped scroller", asyn
   expect(m.mounted).toBe(true);
   expect(m.scrollHeight).toBe(m.spacer);
 });
+
+test("a card focused with Tab stays focused while the grid scrolls", async ({ page }) => {
+  await load(page);
+  await page.locator('.sq-grid-card[tabindex="0"]').focus();
+  const idx = await page.evaluate(() =>
+    Number((document.activeElement as HTMLElement).dataset.idx),
+  );
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(".sq-grid");
+    if (el) el.scrollTop = 80_000;
+  });
+  await page.waitForTimeout(100);
+  const after = await page.evaluate(() => ({
+    active: Number((document.activeElement as HTMLElement | null)?.dataset.idx ?? -1),
+    focusIdx: window.__grid.ctl?.focusIdx,
+  }));
+  expect(after).toEqual({ active: idx, focusIdx: idx });
+});
