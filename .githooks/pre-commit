@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Format staged files, then scan the staged diff for secrets.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+web=()
+swift=()
+while IFS= read -r -d '' f; do
+  case "$f" in
+    spikes/*) ;;
+    *.ts | *.tsx | *.js | *.mjs | *.cjs | *.json | *.jsonc | *.css) web+=("$f") ;;
+  esac
+  case "$f" in
+    native/*.swift) swift+=("$f") ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "${#web[@]}" -gt 0 ]; then
+  pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true "${web[@]}"
+  git add -- "${web[@]}"
+fi
+if [ "${#swift[@]}" -gt 0 ]; then
+  swift format -i "${swift[@]}"
+  git add -- "${swift[@]}"
+fi
+
+gitleaks protect --staged --no-banner --redact

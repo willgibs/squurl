@@ -1,0 +1,82 @@
+# Which lane owns which paths. A lane edits only its own paths; anything else goes in its report.
+# Shared append-only files (docs/learnings.md) are open to every lane.
+lanes:
+  foundations:
+    summary: Repo skeleton, toolchain, hooks, CI, decision records, parity tooling
+    paths:
+      - justfile
+      - Brewfile
+      - .nvmrc
+      - package.json
+      - pnpm-workspace.yaml
+      - pnpm-lock.yaml
+      - tsconfig.base.json
+      - tsconfig.json
+      - vitest.config.ts
+      - biome.json
+      - .editorconfig
+      - .swift-format
+      - .githooks/
+      - .github/
+      - scripts/
+      - CLAUDE.md
+      - docs/adr/
+      - docs/lanes/
+      - docs/parity.yaml
+  api:
+    summary: Core API contract, generated types, transports, mock core, conformance suite
+    paths:
+      - packages/api/
+      - packages/core-client/
+      - packages/core-mock/
+      - native/Sources/SquurlModels/Generated/
+  core:
+    summary: Swift core, store, search, ingest, IPC, MCP shim, CLI, native host
+    paths:
+      - native/Package.swift
+      - native/Sources/SquurlModels/
+      - native/Sources/SquurlStore/
+      - native/Sources/SquurlSearch/
+      - native/Sources/SquurlIngest/
+      - native/Sources/SquurlCore/
+      - native/Sources/SquurlIPC/
+      - native/Sources/SquurlMCP/
+      - native/Sources/squurl/
+      - native/Sources/SquurlNativeHost/
+      - native/Tests/
+  shell:
+    summary: AppKit app, WKWebView host, URL schemes, bridge, native UI pieces, packaging
+    paths:
+      - native/App/
+      - native/Sources/SquurlShell/
+  ui:
+    summary: Interface shell, grid, data hooks, workbench
+    paths:
+      - packages/ui/
+      - packages/app/
+      - packages/data/
+      - apps/mac-ui/
+      - apps/workbench/
+  canvas:
+    summary: Boards engine
+    paths:
+      - packages/canvas/
+  extension:
+    summary: Chrome extension and optional sources extension
+    paths:
+      - apps/extension/
+      - apps/extension-sources/
+  site:
+    summary: squurl.com static site and live demo
+    paths:
+      - apps/site/
+  brand:
+    summary: Identity, design tokens, dither kit, provenance
+    paths:
+      - brand/
+      - packages/tokens/
+      - packages/dither/
+  intelligence:
+    summary: On-device OCR, embeddings, tagging
+    paths:
+      - native/Sources/SquurlIntelligence/

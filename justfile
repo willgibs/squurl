@@ -1,0 +1,56 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+xcode_derived := "native/.build/xcode"
+
+# List recipes.
+default:
+    @just --list
+
+# One-time setup on a fresh checkout: native tools, JS dependencies, git hooks.
+bootstrap:
+    HOMEBREW_NO_AUTO_UPDATE=1 brew bundle --file=Brewfile --no-upgrade
+    command -v pnpm >/dev/null || corepack enable
+    @if [ "$(node -p 'process.versions.node.split(".")[0]')" != "$(cut -d. -f1 .nvmrc)" ]; then echo "warning: .nvmrc pins Node $(cat .nvmrc), you are on $(node -v)"; fi
+    pnpm install --frozen-lockfile
+    git config core.hooksPath .githooks
+
+# Run the interface in the browser against the mock core.
+dev:
+    pnpm --filter @squurl/mac-ui dev
+
+# Generate code from the API schemas.
+gen:
+    @echo "gen: nothing to generate yet. The api lane fills this in."
+
+# Build the interface bundle, the Swift package and Squurl.app.
+build: build-ui build-native
+
+build-ui:
+    pnpm build
+
+build-native:
+    swift build -c release --package-path native
+    xcodegen generate --spec native/App/project.yml --project native/App --quiet
+    xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Release -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath {{ xcode_derived }} -quiet build
+    @echo "built {{ xcode_derived }}/Build/Products/Release/Squurl.app"
+
+# Swift and TypeScript unit tests.
+test:
+    swift test --package-path native
+    pnpm test
+
+# Formatting, lint, types, AppKit boundary and secret scan.
+lint:
+    pnpm exec biome check .
+    pnpm run typecheck
+    swift format lint --strict --recursive native/Package.swift native/Sources native/Tests native/App/Sources
+    @if grep -rlE '^[[:space:]]*import (AppKit|Cocoa)' native/Sources --include='*.swift' | grep -vE 'SquurlShell|/squurl/|SquurlNativeHost'; then echo "error: only SquurlShell and the executables may import AppKit"; exit 1; fi
+    gitleaks detect --no-banner --redact
+
+# The merge gate.
+verify: lint test build
+
+# Feature parity status from docs/parity.yaml; fails if a done row has no tests.
+parity:
+    node scripts/parity.mjs

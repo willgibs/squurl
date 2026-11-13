@@ -1,0 +1,50 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+// Only SquurlShell and the executables may import AppKit; `just lint` enforces it.
+// Third-party dependencies are added by the lanes that need them (GRDB, Sparkle,
+// swift-argument-parser, swift-collections).
+let package = Package(
+    name: "SquurlKit",
+    platforms: [.macOS(.v26)],
+    products: [
+        .library(name: "SquurlModels", targets: ["SquurlModels"]),
+        .library(name: "SquurlStore", targets: ["SquurlStore"]),
+        .library(name: "SquurlSearch", targets: ["SquurlSearch"]),
+        .library(name: "SquurlIngest", targets: ["SquurlIngest"]),
+        .library(name: "SquurlIntelligence", targets: ["SquurlIntelligence"]),
+        .library(name: "SquurlCore", targets: ["SquurlCore"]),
+        .library(name: "SquurlIPC", targets: ["SquurlIPC"]),
+        .library(name: "SquurlMCP", targets: ["SquurlMCP"]),
+        .library(name: "SquurlShell", targets: ["SquurlShell"]),
+        .executable(name: "squurl", targets: ["squurl"]),
+        .executable(name: "SquurlNativeHost", targets: ["SquurlNativeHost"]),
+    ],
+    targets: [
+        .target(name: "SquurlModels", dependencies: []),
+        .testTarget(name: "SquurlModelsTests", dependencies: ["SquurlModels"]),
+        .target(name: "SquurlStore", dependencies: ["SquurlModels"]),
+        .testTarget(name: "SquurlStoreTests", dependencies: ["SquurlStore"]),
+        .target(name: "SquurlSearch", dependencies: ["SquurlModels"]),
+        .testTarget(name: "SquurlSearchTests", dependencies: ["SquurlSearch"]),
+        .target(name: "SquurlIngest", dependencies: ["SquurlModels"]),
+        .testTarget(name: "SquurlIngestTests", dependencies: ["SquurlIngest"]),
+        .target(name: "SquurlIntelligence", dependencies: ["SquurlModels"]),
+        .testTarget(name: "SquurlIntelligenceTests", dependencies: ["SquurlIntelligence"]),
+        .target(
+            name: "SquurlCore",
+            dependencies: [
+                "SquurlModels", "SquurlStore", "SquurlSearch", "SquurlIngest", "SquurlIntelligence",
+            ]),
+        .testTarget(name: "SquurlCoreTests", dependencies: ["SquurlCore"]),
+        .target(name: "SquurlIPC", dependencies: ["SquurlModels"]),
+        .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC"]),
+        .target(name: "SquurlMCP", dependencies: ["SquurlModels", "SquurlIPC"]),
+        .testTarget(name: "SquurlMCPTests", dependencies: ["SquurlMCP"]),
+        .target(name: "SquurlShell", dependencies: ["SquurlCore", "SquurlIPC"]),
+        .testTarget(name: "SquurlShellTests", dependencies: ["SquurlShell"]),
+        .executableTarget(name: "squurl", dependencies: ["SquurlCore", "SquurlIPC", "SquurlMCP"]),
+        .executableTarget(name: "SquurlNativeHost", dependencies: ["SquurlIPC"]),
+    ],
+    swiftLanguageModes: [.v6]
+)
