@@ -11,6 +11,8 @@ import type {
   ResponseEnvelope,
   Scope,
 } from "../generated/types.gen.ts";
+import { commandsByName } from "../src/commands.ts";
+import { ApiError } from "../src/envelope.ts";
 
 export interface ClientSpec {
   name?: string;
@@ -223,6 +225,16 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
       const response = await session.send(as, request);
       if (response.id !== request.id) {
         failures.push(`${where}: response id ${show(response.id)} != ${request.id}`);
+      }
+      // Whatever the step expects, the reply must have the contract's shape.
+      const shape =
+        response.status === "ok"
+          ? commandsByName.get(step.call)?.result.safeParse(response.result)
+          : ApiError.safeParse(response.error);
+      if (shape && !shape.success) {
+        failures.push(
+          `${where}: the reply breaks the contract: ${shape.error.message.slice(0, 500)}`,
+        );
       }
       const expected = interpolate(step.expect ?? {}, vars) as Step["expect"] & object;
       if (expected.error !== undefined) {
