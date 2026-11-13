@@ -1,0 +1,127 @@
+/* Neutral spike styling. No brand decisions are implied by anything here. */
+:root {
+  --bg: #f4f3f0;
+  --fg: #1c1c1a;
+  --muted: #6d6b66;
+  --accent: #2f6df6;
+  --card-radius: 6px;
+  color-scheme: light;
+  font: 13px/1.4 system-ui, -apple-system, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.toolbar {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid #0001;
+  flex: none;
+}
+.toolbar label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.toolbar .stat {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+.scroller {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  /* own compositing layer for the scrolled content */
+  will-change: scroll-position;
+}
+.content {
+  position: relative;
+  /* layout/paint containment: card changes never invalidate outside */
+  contain: strict;
+  margin-top: 16px;
+}
+.card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: var(--card-radius);
+  overflow: hidden;
+  transform-origin: 0 0;
+  contain: layout paint style;
+  background: #ccc;
+}
+.card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.card img.in {
+  opacity: 1;
+}
+.card.sel {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.card:has(.morph-card-img) {
+  overflow: visible;
+  z-index: 5;
+}
+.focus-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 2px solid var(--fg);
+  border-radius: calc(var(--card-radius) + 3px);
+  pointer-events: none;
+  transition: transform 100ms ease-out, width 100ms ease-out, height 100ms ease-out;
+  z-index: 4;
+}
+.lasso {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid var(--accent);
+  pointer-events: none;
+  z-index: 6;
+}
+.focus-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+}
+.focus-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(20 20 18 / 0.86);
+}
+.focus-img {
+  position: fixed;
+  transform-origin: 0 0;
+  object-fit: cover;
+  border-radius: var(--card-radius);
+  will-change: transform;
+}
