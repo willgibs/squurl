@@ -402,7 +402,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const tabStop = ctl.tabStop();
   const labelOf = props.labelOf;
   const imageOf = props.imageOf;
-  const lasso = ctl.lasso;
+  const lasso = ctl.lassoBox();
   const empty = ctl.visible.length === 0;
 
   return (
@@ -441,7 +441,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
               ctl={ctl}
               idx={idx}
               x={ctl.domX(rects[r] as number)}
-              y={ctl.domY(rects[r + 1] as number)}
+              y={ctl.cardY(idx)}
               w={rects[r + 2] as number}
               h={rects[r + 3] as number}
               colour={cssColour(ctl.rows.colourAt(idx))}

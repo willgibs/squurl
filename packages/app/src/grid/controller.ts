@@ -356,6 +356,32 @@ export class GridController<Id, R> {
     return y + this.opts.padding - this.layerBase;
   }
 
+  /**
+   * Card y inside the layer. In scaled mode a pinned card far from the window
+   * (focus, morph source) is parked just outside the mounted band: at its true
+   * place it would stretch the scroller past the capped spacer.
+   */
+  cardY(idx: number): number {
+    const r = idx * 4;
+    let y = this.layout.rects[r + 1] as number;
+    if (this.mapping.ratio !== 1) {
+      const band = this.opts.overscanPx;
+      const h = this.layout.rects[r + 3] as number;
+      y = clamp(y, this.viewTop - band - h, this.viewTop + this.viewportH + band);
+    }
+    return this.domY(y);
+  }
+
+  /** The lasso as drawn: in scaled mode clipped to the mounted band, for the same reason. */
+  lassoBox(): Rect | null {
+    const l = this.lasso;
+    if (!l || this.mapping.ratio === 1) return l;
+    const band = this.opts.overscanPx;
+    const y0 = Math.max(l.y, this.viewTop - band);
+    const y1 = Math.min(l.y + l.h, this.viewTop + this.viewportH + band);
+    return { x: l.x, y: y0, w: l.w, h: Math.max(0, y1 - y0) };
+  }
+
   /** Current visual rect in layout coordinates, following any relayout in flight. */
   visualRect(idx: number): Rect {
     const f = this.flights.get(idx);

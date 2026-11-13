@@ -438,3 +438,28 @@ test("double-click opens the card", async ({ page }) => {
   await page.mouse.dblclick(centre(card).x, centre(card).y);
   await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
 });
+
+test("a pinned card far from the window never stretches a capped scroller", async ({ page }) => {
+  await load(page, "?cols=2&maxh=2000000");
+  const card = (await onScreen(page))[0];
+  if (!card) throw new Error("no card");
+  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.keyboard.press("End"); // focus (and pin) the last card, at the bottom
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(".sq-grid");
+    if (el) el.scrollTop = 0;
+  });
+  await page.waitForTimeout(100);
+  const m = await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(".sq-grid");
+    const c = window.__grid.ctl;
+    if (!el || !c) throw new Error("missing");
+    return {
+      scrollHeight: el.scrollHeight,
+      spacer: c.mapping.spacer,
+      mounted: !!c.elementAt(c.layout.count - 1),
+    };
+  });
+  expect(m.mounted).toBe(true);
+  expect(m.scrollHeight).toBe(m.spacer);
+});
