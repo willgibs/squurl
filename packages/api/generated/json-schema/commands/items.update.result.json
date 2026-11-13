@@ -12,6 +12,12 @@
       "type": "string",
       "x-id-prefix": "col"
     },
+    "HttpUrl": {
+      "description": "An http or https URL with a host.",
+      "maxLength": 4096,
+      "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$",
+      "type": "string"
+    },
     "Item": {
       "properties": {
         "addedAt": {
@@ -78,8 +84,7 @@
           "type": "string"
         },
         "sourceUrl": {
-          "maxLength": 4096,
-          "type": "string"
+          "$ref": "#/$defs/HttpUrl"
         },
         "tags": {
           "items": {

@@ -90,6 +90,9 @@ describe("the generated JSON Schema agrees with Zod", () => {
       ["items.add", { inputs: [{ kind: "url", url: "javascript:alert(1)" }] }],
       ["items.add", { inputs: [{ kind: "url", url: "squurl-media://media/x/original" }] }],
       ["items.add", { inputs: [{ kind: "url", url: "https://" }] }],
+      // A sourceUrl is rendered as a link, so it follows the same rule.
+      ["items.add", { inputs: [{ kind: "note", text: "n", sourceUrl: "javascript:alert(1)" }] }],
+      ["items.update", { id: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", sourceUrl: "file:///etc/hosts" }],
     ];
     for (const [name, params] of cases) {
       const cmd = commands.find((c) => c.name === name);

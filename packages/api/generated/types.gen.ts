@@ -29,7 +29,7 @@ export interface AddDataInput {
   fileName?: string | undefined;
   title?: string | undefined;
   note?: string | undefined;
-  sourceUrl?: string | undefined;
+  sourceUrl?: HttpUrl | undefined;
   sourceTitle?: string | undefined;
   author?: string | undefined;
   capturedAt?: Timestamp | undefined;
@@ -54,7 +54,7 @@ export interface AddFileInput {
   path: string;
   title?: string | undefined;
   note?: string | undefined;
-  sourceUrl?: string | undefined;
+  sourceUrl?: HttpUrl | undefined;
   sourceTitle?: string | undefined;
   author?: string | undefined;
   capturedAt?: Timestamp | undefined;
@@ -67,7 +67,7 @@ export interface AddNoteInput {
   text: string;
   title?: string | undefined;
   note?: string | undefined;
-  sourceUrl?: string | undefined;
+  sourceUrl?: HttpUrl | undefined;
   sourceTitle?: string | undefined;
   author?: string | undefined;
   capturedAt?: Timestamp | undefined;
@@ -78,10 +78,10 @@ export type AddOutcome = AddAdded | AddDuplicate | AddFailed;
 
 export interface AddUrlInput {
   kind: "url";
-  url: string;
+  url: HttpUrl;
   title?: string | undefined;
   note?: string | undefined;
-  sourceUrl?: string | undefined;
+  sourceUrl?: HttpUrl | undefined;
   sourceTitle?: string | undefined;
   author?: string | undefined;
   capturedAt?: Timestamp | undefined;
@@ -262,12 +262,15 @@ export interface HistoryUndoResult {
   activityIds: ActivityID[];
 }
 
+/** An http or https URL with a host. */
+export type HttpUrl = string;
+
 export interface Item {
   id: ItemID;
   kind: ItemKind;
   title?: string | undefined;
   note?: string | undefined;
-  sourceUrl?: string | undefined;
+  sourceUrl?: HttpUrl | undefined;
   sourceTitle?: string | undefined;
   author?: string | undefined;
   fileName?: string | undefined;
@@ -369,7 +372,7 @@ export interface ItemsUpdateParams {
   expectedRev?: number | undefined;
   title?: string | null | undefined;
   note?: string | null | undefined;
-  sourceUrl?: string | null | undefined;
+  sourceUrl?: HttpUrl | null | undefined;
   sourceTitle?: string | null | undefined;
   author?: string | null | undefined;
   capturedAt?: Timestamp | null | undefined;

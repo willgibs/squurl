@@ -40,6 +40,7 @@ export type HistoryListParamsOk = Assert<Same<T.HistoryListParams, z.infer<typeo
 export type HistoryListResultOk = Assert<Same<T.HistoryListResult, z.infer<typeof S.HistoryListResult>>>;
 export type HistoryUndoParamsOk = Assert<Same<T.HistoryUndoParams, z.infer<typeof S.HistoryUndoParams>>>;
 export type HistoryUndoResultOk = Assert<Same<T.HistoryUndoResult, z.infer<typeof S.HistoryUndoResult>>>;
+export type HttpUrlOk = Assert<Same<T.HttpUrl, z.infer<typeof S.HttpUrl>>>;
 export type ItemOk = Assert<Same<T.Item, z.infer<typeof S.Item>>>;
 export type ItemFilterOk = Assert<Same<T.ItemFilter, z.infer<typeof S.ItemFilter>>>;
 export type ItemIDOk = Assert<Same<T.ItemID, z.infer<typeof S.ItemID>>>;

@@ -43,6 +43,22 @@ export const Cursor = named("Cursor", z.string().min(1).max(1024), {
   description: "Opaque page cursor. Pass it back unchanged; never parse it.",
 });
 
+/**
+ * An http or https URL with a host, at most 4096 characters. Used for every URL the core fetches
+ * (url inputs) and every URL a client renders as a link (sourceUrl), so neither can be file:,
+ * javascript:, data: or squurl-media:. The pattern is the portable rule (JSON Schema and Swift
+ * check it); Zod also parses the URL, and a core must too (see README, "Inputs the core reads").
+ */
+export const HttpUrl = named(
+  "HttpUrl",
+  z
+    .url({ protocol: /^https?$/ })
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters and space end a URL.
+    .regex(/^https?:\/\/[^/?#\x00-\x20]+([/?#][^\x00-\x20]*)?$/)
+    .max(4096),
+  { description: "An http or https URL with a host." },
+);
+
 export const HexColor = named("HexColor", z.string().regex(/^#[0-9a-f]{6}$/), {
   description: "Lowercase #rrggbb.",
 });

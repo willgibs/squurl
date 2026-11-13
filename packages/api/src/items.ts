@@ -4,6 +4,7 @@ import {
   ActivityID,
   CollectionID,
   Cursor,
+  HttpUrl,
   ItemID,
   MAX_IDS,
   TagID,
@@ -43,7 +44,7 @@ export const Item = named(
     kind: ItemKind,
     title: z.string().max(500).optional(),
     note: z.string().max(20000).optional(),
-    sourceUrl: z.string().max(4096).optional(),
+    sourceUrl: HttpUrl.optional(),
     sourceTitle: z.string().max(500).optional(),
     author: z.string().max(200).optional(),
     /** The original file name when the item came from a file. */
@@ -158,7 +159,7 @@ export const ItemsGetResult = named(
 const addDetails = {
   title: z.string().max(500).optional(),
   note: z.string().max(20000).optional(),
-  sourceUrl: z.string().max(4096).optional(),
+  sourceUrl: HttpUrl.optional(),
   sourceTitle: z.string().max(500).optional(),
   author: z.string().max(200).optional(),
   capturedAt: Timestamp.optional(),
@@ -187,16 +188,8 @@ export const AddInput = named(
       "AddUrlInput",
       z.object({
         kind: z.literal("url"),
-        /**
-         * An http or https URL with a host. The core fetches it, so no other scheme (file:,
-         * javascript:, data:, squurl-media:) is ever accepted. The pattern carries the rule to
-         * JSON Schema and Swift; Zod also parses the URL.
-         */
-        url: z
-          .url({ protocol: /^https?$/ })
-          // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters and space end a URL.
-          .regex(/^https?:\/\/[^/?#\x00-\x20]+([/?#][^\x00-\x20]*)?$/)
-          .max(4096),
+        /** The core fetches it: http or https only (HttpUrl). */
+        url: HttpUrl,
         ...addDetails,
       }),
     ),
@@ -281,7 +274,7 @@ export const ItemsUpdateParams = named(
     // Patch convention: leave a key out to keep the value, send null to clear it, send a value to set it.
     title: z.string().max(500).nullable().optional(),
     note: z.string().max(20000).nullable().optional(),
-    sourceUrl: z.string().max(4096).nullable().optional(),
+    sourceUrl: HttpUrl.nullable().optional(),
     sourceTitle: z.string().max(500).nullable().optional(),
     author: z.string().max(200).nullable().optional(),
     capturedAt: Timestamp.nullable().optional(),

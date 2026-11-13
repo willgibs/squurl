@@ -38,8 +38,7 @@
           "type": "string"
         },
         "sourceUrl": {
-          "maxLength": 4096,
-          "type": "string"
+          "$ref": "#/$defs/HttpUrl"
         },
         "title": {
           "maxLength": 500,
@@ -81,8 +80,7 @@
           "type": "string"
         },
         "sourceUrl": {
-          "maxLength": 4096,
-          "type": "string"
+          "$ref": "#/$defs/HttpUrl"
         },
         "title": {
           "maxLength": 500,
@@ -133,8 +131,7 @@
           "type": "string"
         },
         "sourceUrl": {
-          "maxLength": 4096,
-          "type": "string"
+          "$ref": "#/$defs/HttpUrl"
         },
         "text": {
           "maxLength": 100000,
@@ -174,17 +171,14 @@
           "type": "string"
         },
         "sourceUrl": {
-          "maxLength": 4096,
-          "type": "string"
+          "$ref": "#/$defs/HttpUrl"
         },
         "title": {
           "maxLength": 500,
           "type": "string"
         },
         "url": {
-          "maxLength": 4096,
-          "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$",
-          "type": "string"
+          "$ref": "#/$defs/HttpUrl"
         }
       },
       "required": [
@@ -198,6 +192,12 @@
       "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "type": "string",
       "x-id-prefix": "col"
+    },
+    "HttpUrl": {
+      "description": "An http or https URL with a host.",
+      "maxLength": 4096,
+      "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$",
+      "type": "string"
     },
     "Timestamp": {
       "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",

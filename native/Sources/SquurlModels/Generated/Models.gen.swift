@@ -97,12 +97,12 @@ extension API {
         public var fileName: String?
         public var title: String?
         public var note: String?
-        public var sourceUrl: String?
+        public var sourceUrl: HttpUrl?
         public var sourceTitle: String?
         public var author: String?
         public var capturedAt: Date?
 
-        public init(mime: String, base64: String, fileName: String? = nil, title: String? = nil, note: String? = nil, sourceUrl: String? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
+        public init(mime: String, base64: String, fileName: String? = nil, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
             self.mime = mime
             self.base64 = base64
             self.fileName = fileName
@@ -133,7 +133,7 @@ extension API {
             self.fileName = try c.decodeAbsentOrValue(String.self, forKey: .fileName)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
-            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
             self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
             self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
@@ -165,7 +165,7 @@ extension API {
                 APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
             }
             if let v = self.sourceUrl {
-                APICheck.string(v, at: path + ".sourceUrl", max: 4096, into: &issues)
+                APICheck.string(v, at: path + ".sourceUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             if let v = self.sourceTitle {
                 APICheck.string(v, at: path + ".sourceTitle", max: 500, into: &issues)
@@ -216,12 +216,12 @@ extension API {
         public var path: String
         public var title: String?
         public var note: String?
-        public var sourceUrl: String?
+        public var sourceUrl: HttpUrl?
         public var sourceTitle: String?
         public var author: String?
         public var capturedAt: Date?
 
-        public init(path: String, title: String? = nil, note: String? = nil, sourceUrl: String? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
+        public init(path: String, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
             self.path = path
             self.title = title
             self.note = note
@@ -246,7 +246,7 @@ extension API {
             self.path = try c.decode(String.self, forKey: .path)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
-            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
             self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
             self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
@@ -264,7 +264,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.path, at: path + ".path", min: 2, max: 4096, pattern: APIPatterns.p0, into: &issues)
+            APICheck.string(self.path, at: path + ".path", min: 2, max: 4096, pattern: APIPatterns.p1, into: &issues)
             if let v = self.title {
                 APICheck.string(v, at: path + ".title", max: 500, into: &issues)
             }
@@ -272,7 +272,7 @@ extension API {
                 APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
             }
             if let v = self.sourceUrl {
-                APICheck.string(v, at: path + ".sourceUrl", max: 4096, into: &issues)
+                APICheck.string(v, at: path + ".sourceUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             if let v = self.sourceTitle {
                 APICheck.string(v, at: path + ".sourceTitle", max: 500, into: &issues)
@@ -343,12 +343,12 @@ extension API {
         public var text: String
         public var title: String?
         public var note: String?
-        public var sourceUrl: String?
+        public var sourceUrl: HttpUrl?
         public var sourceTitle: String?
         public var author: String?
         public var capturedAt: Date?
 
-        public init(text: String, title: String? = nil, note: String? = nil, sourceUrl: String? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
+        public init(text: String, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
             self.text = text
             self.title = title
             self.note = note
@@ -373,7 +373,7 @@ extension API {
             self.text = try c.decode(String.self, forKey: .text)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
-            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
             self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
             self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
@@ -399,7 +399,7 @@ extension API {
                 APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
             }
             if let v = self.sourceUrl {
-                APICheck.string(v, at: path + ".sourceUrl", max: 4096, into: &issues)
+                APICheck.string(v, at: path + ".sourceUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             if let v = self.sourceTitle {
                 APICheck.string(v, at: path + ".sourceTitle", max: 500, into: &issues)
@@ -463,15 +463,15 @@ extension API {
 
     /// A case of `AddInput` (kind = "url").
     public struct AddUrlInput: APIPayload {
-        public var url: String
+        public var url: HttpUrl
         public var title: String?
         public var note: String?
-        public var sourceUrl: String?
+        public var sourceUrl: HttpUrl?
         public var sourceTitle: String?
         public var author: String?
         public var capturedAt: Date?
 
-        public init(url: String, title: String? = nil, note: String? = nil, sourceUrl: String? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
+        public init(url: HttpUrl, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
             self.url = url
             self.title = title
             self.note = note
@@ -493,10 +493,10 @@ extension API {
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            self.url = try c.decode(String.self, forKey: .url)
+            self.url = try c.decode(HttpUrl.self, forKey: .url)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
-            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
             self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
             self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
@@ -514,7 +514,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.url, at: path + ".url", max: 4096, pattern: APIPatterns.p1, into: &issues)
+            APICheck.string(self.url, at: path + ".url", max: 4096, pattern: APIPatterns.p0, into: &issues)
             if let v = self.title {
                 APICheck.string(v, at: path + ".title", max: 500, into: &issues)
             }
@@ -522,7 +522,7 @@ extension API {
                 APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
             }
             if let v = self.sourceUrl {
-                APICheck.string(v, at: path + ".sourceUrl", max: 4096, into: &issues)
+                APICheck.string(v, at: path + ".sourceUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             if let v = self.sourceTitle {
                 APICheck.string(v, at: path + ".sourceTitle", max: 500, into: &issues)
@@ -1283,12 +1283,15 @@ extension API {
         }
     }
 
+    /// An http or https URL with a host.
+    public typealias HttpUrl = String
+
     public struct Item: APIPayload {
         public var id: ItemID
         public var kind: ItemKind
         public var title: String?
         public var note: String?
-        public var sourceUrl: String?
+        public var sourceUrl: HttpUrl?
         public var sourceTitle: String?
         public var author: String?
         public var fileName: String?
@@ -1308,7 +1311,7 @@ extension API {
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, sourceUrl: String? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -1366,7 +1369,7 @@ extension API {
             self.kind = try c.decode(ItemKind.self, forKey: .kind)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
-            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
             self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
             self.fileName = try c.decodeAbsentOrValue(String.self, forKey: .fileName)
@@ -1422,7 +1425,7 @@ extension API {
                 APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
             }
             if let v = self.sourceUrl {
-                APICheck.string(v, at: path + ".sourceUrl", max: 4096, into: &issues)
+                APICheck.string(v, at: path + ".sourceUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             if let v = self.sourceTitle {
                 APICheck.string(v, at: path + ".sourceTitle", max: 500, into: &issues)
@@ -1846,12 +1849,12 @@ extension API {
         public var expectedRev: Int?
         public var title: Patch<String>
         public var note: Patch<String>
-        public var sourceUrl: Patch<String>
+        public var sourceUrl: Patch<HttpUrl>
         public var sourceTitle: Patch<String>
         public var author: Patch<String>
         public var capturedAt: Patch<Date>
 
-        public init(id: ItemID, expectedRev: Int? = nil, title: Patch<String> = .keep, note: Patch<String> = .keep, sourceUrl: Patch<String> = .keep, sourceTitle: Patch<String> = .keep, author: Patch<String> = .keep, capturedAt: Patch<Date> = .keep) {
+        public init(id: ItemID, expectedRev: Int? = nil, title: Patch<String> = .keep, note: Patch<String> = .keep, sourceUrl: Patch<HttpUrl> = .keep, sourceTitle: Patch<String> = .keep, author: Patch<String> = .keep, capturedAt: Patch<Date> = .keep) {
             self.id = id
             self.expectedRev = expectedRev
             self.title = title
@@ -1879,7 +1882,7 @@ extension API {
             self.expectedRev = try c.decodeAbsentOrValue(Int.self, forKey: .expectedRev)
             self.title = try c.decodePatch(String.self, forKey: .title)
             self.note = try c.decodePatch(String.self, forKey: .note)
-            self.sourceUrl = try c.decodePatch(String.self, forKey: .sourceUrl)
+            self.sourceUrl = try c.decodePatch(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodePatch(String.self, forKey: .sourceTitle)
             self.author = try c.decodePatch(String.self, forKey: .author)
             self.capturedAt = try c.decodePatch(Date.self, forKey: .capturedAt)
@@ -1908,7 +1911,7 @@ extension API {
                 APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
             }
             if case .set(let v) = self.sourceUrl {
-                APICheck.string(v, at: path + ".sourceUrl", max: 4096, into: &issues)
+                APICheck.string(v, at: path + ".sourceUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             if case .set(let v) = self.sourceTitle {
                 APICheck.string(v, at: path + ".sourceTitle", max: 500, into: &issues)
@@ -3026,8 +3029,8 @@ extension API {
 
     /// Compiled once; patterns come from the Zod schemas.
     enum APIPatterns {
-        static let p0 = APIPattern("^\\/")
-        static let p1 = APIPattern("^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$")
+        static let p0 = APIPattern("^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$")
+        static let p1 = APIPattern("^\\/")
         static let p2 = APIPattern("^#[0-9a-f]{6}$")
         static let p3 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$")
         static let p4 = APIPattern("^[a-z][a-z0-9-]{0,31}$")
