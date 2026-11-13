@@ -1,0 +1,152 @@
+import AppKit
+import OSLog
+import WebKit
+
+/// The page bridge.
+///
+/// - Page to native: `window.squurlBridge.request(command, payload)` posts to one
+///   `WKScriptMessageHandlerWithReply`. Commands under `shell.` are answered by the shell itself;
+///   everything else goes to the injected `BridgeCommandHandler` (the core). Payloads and
+///   replies are JSON strings: large replies are about three times cheaper that way than as
+///   object graphs, and the core can encode them off the main thread.
+/// - Native to page: `emit(_:payload:)` queues an event; queued events are delivered together
+///   once per display frame.
+@MainActor
+public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
+    public typealias LocalCommand = @MainActor (_ payload: String) async throws -> String
+
+    private let commandHandler: BridgeCommandHandler
+    private var localCommands: [String: LocalCommand] = [:]
+    private let isAllowedOrigin: @MainActor (WKSecurityOrigin) -> Bool
+    private let log = Logger(subsystem: "com.squurl.app", category: "bridge")
+
+    private weak var webView: WKWebView?
+    private var queue = BridgeEventQueue()
+    private var displayLink: CADisplayLink?
+    private var flushInFlight = false
+
+    /// Requests the page may have unanswered at once. Beyond this a request is refused with
+    /// `busy` straight away rather than queued, so a runaway page cannot pile up work.
+    public static let maxInFlight = 256
+    private var inFlight = 0
+
+    public init(
+        commandHandler: @escaping BridgeCommandHandler,
+        isAllowedOrigin: @escaping @MainActor (WKSecurityOrigin) -> Bool
+    ) {
+        self.commandHandler = commandHandler
+        self.isAllowedOrigin = isAllowedOrigin
+    }
+
+    /// Adds the message handler and the page script to `configuration`, and remembers the view
+    /// that events are delivered to.
+    func install(in configuration: WKWebViewConfiguration) {
+        let controller = configuration.userContentController
+        controller.addScriptMessageHandler(
+            self, contentWorld: .page, name: BridgeScript.messageHandlerName)
+        controller.addUserScript(
+            WKUserScript(
+                source: BridgeScript.source, injectionTime: .atDocumentStart,
+                forMainFrameOnly: true, in: .page))
+    }
+
+    func attach(to webView: WKWebView) {
+        self.webView = webView
+    }
+
+    /// Registers a shell-local command. Names must start with `shell.`.
+    public func register(_ command: String, _ body: @escaping LocalCommand) {
+        precondition(command.hasPrefix("shell.") && BridgeRequest.isValidName(command))
+        localCommands[command] = body
+    }
+
+    // MARK: Page to native
+
+    public func userContentController(
+        _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
+    ) async -> (Any?, String?) {
+        guard message.frameInfo.isMainFrame, isAllowedOrigin(message.frameInfo.securityOrigin)
+        else {
+            log.error("refused a bridge message from a frame outside the interface")
+            return (nil, BridgeError.forbidden.json)
+        }
+        return await handle(message.body)
+    }
+
+    /// Decodes and answers one message body from an allowed frame: a reply or an error JSON.
+    func handle(_ body: Any) async -> (Any?, String?) {
+        guard inFlight < Self.maxInFlight else {
+            return (nil, BridgeError.busy("more than \(Self.maxInFlight) requests in flight").json)
+        }
+        inFlight += 1
+        defer { inFlight -= 1 }
+        do {
+            let request = try BridgeRequest.decode(body)
+            return (try await answer(request), nil)
+        } catch {
+            return (nil, BridgeError.from(error).json)
+        }
+    }
+
+    /// Routes one request. Separate from the WebKit callback so the smoke check can use it.
+    func answer(_ request: BridgeRequest) async throws -> String {
+        if request.command.hasPrefix("shell.") {
+            guard let local = localCommands[request.command] else {
+                throw BridgeError.unknownCommand(request.command)
+            }
+            return try await local(request.payload)
+        }
+        return try await commandHandler(request.command, request.payload)
+    }
+
+    // MARK: Native to page
+
+    /// Queues an event for the page. Events emitted within one frame arrive together, in order.
+    public func emit(_ event: String, payload: String = "null") {
+        precondition(BridgeRequest.isValidName(event), "event names are dotted, like items.changed")
+        queue.append(event, payload: payload)
+        startDisplayLink()
+    }
+
+    /// Drops undelivered events, for example when the page navigates.
+    func reset() {
+        queue = BridgeEventQueue()
+    }
+
+    private func startDisplayLink() {
+        guard let webView else { return }
+        if displayLink == nil {
+            let link = webView.displayLink(target: self, selector: #selector(frame(_:)))
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        }
+        displayLink?.isPaused = false
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+        // One batch in flight at a time keeps order and stops a slow page from piling up calls.
+        guard !flushInFlight else { return }
+        guard let webView, let batch = queue.drain() else {
+            link.isPaused = true
+            return
+        }
+        flushInFlight = true
+        webView.callAsyncJavaScript(
+            "return window.squurlBridge ? window.squurlBridge._deliver(batch) : -1",
+            arguments: ["batch": batch], in: nil, in: .page
+        ) { [weak self] result in
+            guard let self else { return }
+            self.flushInFlight = false
+            if case .failure(let error) = result {
+                self.log.error(
+                    "event delivery failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Stops the display link; call before the web view goes away.
+    func invalidate() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+}

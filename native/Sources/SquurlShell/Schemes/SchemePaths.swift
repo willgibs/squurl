@@ -1,0 +1,120 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// The two custom schemes the shell registers.
+public enum ShellScheme {
+    /// `squurl-app://app/<path>` serves the bundled interface and is the page origin.
+    public static let app = "squurl-app"
+    public static let appHost = "app"
+    /// `squurl-media://media/<item id>/<variant>` serves library files with Range support.
+    public static let media = "squurl-media"
+    public static let mediaHost = "media"
+
+    public static var appOrigin: String { "\(app)://\(appHost)" }
+    public static var indexURL: URL { URL(string: "\(appOrigin)/index.html")! }
+
+    public static func mediaURL(itemID: String, variant: String) -> URL? {
+        guard MediaRef.isValidToken(itemID), MediaRef.isValidToken(variant) else { return nil }
+        return URL(string: "\(media)://\(mediaHost)/\(itemID)/\(variant)")
+    }
+}
+
+/// An item id plus a variant (for example `original`, `thumb`, `poster`).
+public struct MediaRef: Hashable, Sendable, Codable {
+    public var id: String
+    public var variant: String
+
+    public init(id: String, variant: String) {
+        self.id = id
+        self.variant = variant
+    }
+
+    /// Ids and variants are short tokens: letters, digits, `_`, `-` and `.`, never starting with
+    /// a dot. That rules out `..`, separators and hidden files before anything touches the disk.
+    public static func isValidToken(_ token: String) -> Bool {
+        guard (1...128).contains(token.utf8.count), !token.hasPrefix(".") else { return false }
+        return token.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "a"..."z", "A"..."Z", "0"..."9", "_", "-", ".": true
+            default: false
+            }
+        }
+    }
+
+    public var isValid: Bool { Self.isValidToken(id) && Self.isValidToken(variant) }
+
+    /// Parses `squurl-media://media/<id>/<variant>`. Anything else, including encoded separators
+    /// or dot segments, returns nil.
+    public static func parse(_ url: URL) -> MediaRef? {
+        guard url.scheme == ShellScheme.media, url.host() == ShellScheme.mediaHost else {
+            return nil
+        }
+        let parts = url.path(percentEncoded: true).split(
+            separator: "/", omittingEmptySubsequences: false)
+        // A leading "/" gives an empty first part: ["", id, variant].
+        guard parts.count == 3, parts[0].isEmpty,
+            let id = String(parts[1]).removingPercentEncoding,
+            let variant = String(parts[2]).removingPercentEncoding
+        else { return nil }
+        let ref = MediaRef(id: id, variant: variant)
+        return ref.isValid ? ref : nil
+    }
+}
+
+/// Maps `squurl-app://app/<path>` onto a file inside the bundled interface folder.
+public enum AppPath {
+    /// The file a request names, or nil when the request is not for this origin or tries to
+    /// leave `root`. The file may not exist; the handler decides what to do then.
+    public static func resolve(_ url: URL, root: URL) -> URL? {
+        guard url.scheme == ShellScheme.app, url.host() == ShellScheme.appHost else { return nil }
+        var components: [String] = []
+        for raw in url.path(percentEncoded: true).split(separator: "/") {
+            guard let part = String(raw).removingPercentEncoding,
+                part != ".", part != "..", !part.contains("/"), !part.contains("\\"),
+                !part.contains("\0")
+            else { return nil }
+            components.append(part)
+        }
+        if components.isEmpty { components = ["index.html"] }
+        let base = root.standardizedFileURL.resolvingSymlinksInPath()
+        var file = base
+        for part in components { file.append(path: part, directoryHint: .notDirectory) }
+        file = file.standardizedFileURL.resolvingSymlinksInPath()
+        return contains(file, in: base) ? file : nil
+    }
+
+    /// Single-page-app fallback: an extensionless path that is not a file serves `index.html`, so
+    /// client-side routes survive a reload.
+    public static func isClientRoute(_ url: URL) -> Bool {
+        url.lastPathComponent != "/" && url.pathExtension.isEmpty
+    }
+
+    static func contains(_ file: URL, in root: URL) -> Bool {
+        let rootPath = root.path(percentEncoded: false)
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        return file.path(percentEncoded: false).hasPrefix(prefix)
+    }
+}
+
+/// MIME types for files the schemes serve.
+public enum MIMEType {
+    public static func forFile(_ url: URL) -> String {
+        let ext = url.pathExtension.lowercased()
+        let base: String
+        switch ext {
+        case "js", "mjs": base = "text/javascript"
+        case "css": base = "text/css"
+        case "html", "htm": base = "text/html"
+        case "json", "map": base = "application/json"
+        case "wasm": base = "application/wasm"
+        case "svg": base = "image/svg+xml"
+        case "heic": base = "image/heic"
+        case "woff2": base = "font/woff2"
+        default:
+            base = UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+        }
+        let textual =
+            base.hasPrefix("text/") || base == "application/json" || base == "image/svg+xml"
+        return textual ? "\(base); charset=utf-8" : base
+    }
+}

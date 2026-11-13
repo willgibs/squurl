@@ -1,0 +1,51 @@
+import Foundation
+
+/// Everything the app decides about the shell; the host owns no policy of its own.
+public struct ShellConfiguration: Sendable {
+    /// The Vite dev server `SQUURL_UI_DEV=1` loads in Debug builds.
+    public static let devServerURL = URL(string: "http://localhost:5173/")!
+
+    /// Folder holding the bundled interface (`Contents/Resources/ui`).
+    public var interfaceRoot: URL
+    /// When set, the window loads this instead of the bundled interface.
+    public var devServerURL: URL?
+    public var mediaResolver: any MediaResolver
+    /// The core. Gets every request whose command is not under `shell.`.
+    public var commandHandler: BridgeCommandHandler
+    public var isDebugBuild: Bool
+    /// Vibrancy behind a transparent page. Off by default; the look is Will's call.
+    public var vibrancy = false
+    /// Logs native frame pacing once a second.
+    public var frameProbe = false
+    /// A throwaway website data store, for the smoke check and tests.
+    public var ephemeralDataStore = false
+    public var windowTitle = "Squurl"
+
+    public init(
+        interfaceRoot: URL, devServerURL: URL? = nil, mediaResolver: any MediaResolver,
+        commandHandler: @escaping BridgeCommandHandler, isDebugBuild: Bool
+    ) {
+        self.interfaceRoot = interfaceRoot
+        self.devServerURL = devServerURL
+        self.mediaResolver = mediaResolver
+        self.commandHandler = commandHandler
+        self.isDebugBuild = isDebugBuild
+    }
+
+    /// The dev server only in Debug builds with `SQUURL_UI_DEV=1`; Release always loads the
+    /// bundle.
+    public static func devServer(environment: [String: String], isDebugBuild: Bool) -> URL? {
+        isDebugBuild && environment["SQUURL_UI_DEV"] == "1" ? devServerURL : nil
+    }
+
+    /// `SQUURL_FRAME_PROBE=1` turns the frame probe on in any build.
+    public static func frameProbe(environment: [String: String]) -> Bool {
+        environment["SQUURL_FRAME_PROBE"] == "1"
+    }
+}
+
+/// Resolves nothing. Used until the store provides a real resolver.
+public struct NoMediaResolver: MediaResolver {
+    public init() {}
+    public func resolve(_ ref: MediaRef) async -> URL? { nil }
+}

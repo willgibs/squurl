@@ -1,0 +1,99 @@
+import Foundation
+import WebKit
+
+/// Turns an item id plus a variant into a file on disk. The store implements this later; the
+/// shell only needs the answer.
+public protocol MediaResolver: Sendable {
+    /// The file for `ref`, or nil if there is none. Must never return a file the library does
+    /// not own.
+    func resolve(_ ref: MediaRef) async -> URL?
+}
+
+/// Resolves `<root>/<item id>/<variant>.<ext>`. For tests and the demo until the store lands.
+public struct DirectoryMediaResolver: MediaResolver {
+    public let root: URL
+
+    public init(root: URL) { self.root = root }
+
+    public func resolve(_ ref: MediaRef) async -> URL? {
+        guard ref.isValid else { return nil }
+        let base = root.standardizedFileURL.resolvingSymlinksInPath()
+        let folder = base.appending(path: ref.id, directoryHint: .isDirectory)
+        guard
+            let names = try? FileManager.default.contentsOfDirectory(
+                atPath: folder.path(percentEncoded: false))
+        else { return nil }
+        for name in names.sorted() where (name as NSString).deletingPathExtension == ref.variant {
+            let file = folder.appending(path: name).resolvingSymlinksInPath()
+            // A symlink inside the root must not lead out of it.
+            if AppPath.contains(file, in: base) { return file }
+        }
+        return nil
+    }
+}
+
+/// Serves `squurl-media://media/<item id>/<variant>` with single-range `Range` support (206,
+/// `Content-Range`, 416). File IO runs off the main thread in chunks; WebKit callbacks happen on
+/// the main thread and are dropped once WebKit has stopped the task.
+@MainActor
+public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
+    public static let chunkSize = 512 * 1024
+
+    private let resolver: any MediaResolver
+    private let registry = SchemeTaskRegistry()
+    private var work: [SchemeTaskRegistry.Token: Task<Void, Never>] = [:]
+
+    public init(resolver: any MediaResolver) {
+        self.resolver = resolver
+    }
+
+    /// Tasks that have neither finished nor been stopped. For tests and the smoke check.
+    public var liveTaskCount: Int { registry.liveCount }
+
+    public func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        let token = registry.begin(task)
+        guard let url = task.request.url, let ref = MediaRef.parse(url) else {
+            registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
+            return
+        }
+        let rangeHeader = task.request.value(forHTTPHeaderField: "Range")
+        let isHead = task.request.httpMethod == "HEAD"
+        let resolver = self.resolver
+        work[token] = Task {
+            defer { work[token] = nil }
+            guard let file = await resolver.resolve(ref), let info = await SchemeFileIO.info(file)
+            else {
+                registry.complete(token, status: 404, headers: MediaResponseHead.commonHeaders)
+                return
+            }
+            let range = ByteRange.evaluate(header: rangeHeader, fileSize: info.size)
+            let head = MediaResponseHead.make(
+                range: range, fileSize: info.size, mimeType: MIMEType.forFile(file))
+            registry.respond(token, status: head.status, headers: head.headers)
+            guard !isHead, let body = head.body else {
+                registry.finish(token)
+                return
+            }
+            var offset = body.lowerBound
+            while offset <= body.upperBound {
+                guard registry.isLive(token), !Task.isCancelled else { return }
+                let count = min(Self.chunkSize, body.upperBound - offset + 1)
+                do {
+                    let data = try await SchemeFileIO.read(file, offset: offset, count: count)
+                    guard !data.isEmpty else { break }
+                    registry.send(token, data)
+                    offset += data.count
+                } catch {
+                    registry.fail(token, error)
+                    return
+                }
+            }
+            registry.finish(token)
+        }
+    }
+
+    public func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+        registry.stop(task)
+        for (token, job) in work where !registry.isLive(token) { job.cancel() }
+    }
+}

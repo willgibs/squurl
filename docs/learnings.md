@@ -34,3 +34,7 @@ Append-only. Dated, one line each, five lines or fewer per task. Things the next
 - 2026-11-13 Swift Testing: a nested `try #require(... try #require(x) ...)` fails to compile ("recursive expansion of macro"); hoist the inner one into a `let`.
 - 2026-11-13 A fresh worktree has no node_modules: run `pnpm install --frozen-lockfile` before `just verify`, or biome is "not found".
 - 2026-11-13 Workbench: Playwright WebKit on macOS does not Tab to buttons (Safari default), so focus with `locator.focus()` before key presses; finished CSS animations vanish from `document.getAnimations()`, so start motion in the filmstrip `trigger`. Screenshot matrix of 16 images takes about 5 s.
+- 2026-11-13 squurl-media error responses need the CORS headers too: a 404 without `Access-Control-Allow-Origin` reaches a cross-origin `fetch` as "TypeError: Load failed", not a status.
+- 2026-11-13 Key live WKURLSchemeTasks by a never-reused counter, not `ObjectIdentifier`: a freed task's address can be reused, so a late chunk could land on the wrong request.
+- 2026-11-13 With a transparent title bar, full-size content and an empty unified toolbar, clicks in the title-bar strip hit-test to the web view, so page drag regions and buttons there both work.
+- 2026-11-13 A non-Swift file in a SwiftPM target folder (e.g. SquurlShell/BRIDGE.md) prints "found 1 file(s) which are unhandled" until Package.swift excludes it. In zsh, `log` is a builtin: use `/usr/bin/log show`.

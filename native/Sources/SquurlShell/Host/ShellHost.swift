@@ -1,0 +1,271 @@
+import AppKit
+import OSLog
+import WebKit
+
+/// Builds and owns the main window, its web view and everything attached to it.
+@MainActor
+public final class ShellHost: NSObject {
+    public let configuration: ShellConfiguration
+    public let bridge: ShellBridge
+    public private(set) var frameRateStatus: FrameRateOverride.Status = .featureNotFound
+
+    private(set) var windowController: ShellWindowController?
+    private(set) var native: NativeCommands?
+    private var frameProbe: FrameProbe?
+    private var pendingTermination = false
+    private var loadWaiters: [CheckedContinuation<Bool, Never>] = []
+    private(set) var lastLoadError: String?
+    private var firstLoad: Bool?
+    private var reloadBudget = ReloadBudget()
+    private let log = Logger(subsystem: "com.squurl.app", category: "shell")
+
+    /// How long a quit waits for the colour sampler to close before going ahead anyway.
+    static let samplerQuitTimeout: Duration = .seconds(10)
+
+    public init(configuration: ShellConfiguration) {
+        self.configuration = configuration
+        let devOrigin = configuration.devServerURL.map(Self.origin(of:))
+        bridge = ShellBridge(
+            commandHandler: configuration.commandHandler,
+            isAllowedOrigin: { origin in
+                let value =
+                    "\(origin.protocol)://\(origin.host)"
+                    + (origin.port == 0 ? "" : ":\(origin.port)")
+                return value == ShellScheme.appOrigin || value == devOrigin
+            })
+        super.init()
+    }
+
+    public var window: NSWindow? { windowController?.window }
+    public var webView: WKWebView? { windowController?.webView }
+
+    /// The URL the window loads first.
+    public var startURL: URL { configuration.devServerURL ?? ShellScheme.indexURL }
+
+    /// Creates the window and starts loading the interface. With `activate` false the window is
+    /// shown without taking focus (the smoke check).
+    public func start(activate: Bool = true) {
+        let webConfiguration = makeWebConfiguration()
+        let controller = ShellWindowController(
+            configuration: webConfiguration, title: configuration.windowTitle,
+            vibrancy: configuration.vibrancy)
+        windowController = controller
+        let webView = controller.webView
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        webView.isInspectable = configuration.isDebugBuild
+
+        // WKWebView copies its configuration; confirm the copy kept the override.
+        if frameRateStatus.isApplied {
+            frameRateStatus = FrameRateOverride.verify(webView.configuration.preferences)
+        }
+        FrameRateOverride.report(frameRateStatus)
+
+        bridge.attach(to: webView)
+        let native = NativeCommands(webView: webView, resolver: configuration.mediaResolver)
+        native.register(on: bridge)
+        native.onSamplingEnded = { [weak self] in self?.samplingEnded() }
+        self.native = native
+        registerShellCommands()
+
+        if configuration.frameProbe {
+            let probe = FrameProbe()
+            probe.start(on: webView)
+            frameProbe = probe
+        }
+        if let dev = configuration.devServerURL {
+            log.notice("loading the interface from the dev server \(dev, privacy: .public)")
+        }
+        webView.load(URLRequest(url: startURL))
+        if activate {
+            controller.window.makeKeyAndOrderFront(nil)
+            NSApplication.shared.activate()
+        } else {
+            controller.window.orderFrontRegardless()
+        }
+    }
+
+    private func makeWebConfiguration() -> WKWebViewConfiguration {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(
+            AppSchemeHandler(root: configuration.interfaceRoot), forURLScheme: ShellScheme.app)
+        config.setURLSchemeHandler(
+            MediaSchemeHandler(resolver: configuration.mediaResolver),
+            forURLScheme: ShellScheme.media)
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.preferences.isElementFullscreenEnabled = true
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if configuration.ephemeralDataStore { config.websiteDataStore = .nonPersistent() }
+        bridge.install(in: config)
+        frameRateStatus = FrameRateOverride.apply(to: config.preferences)
+        return config
+    }
+
+    private func registerShellCommands() {
+        bridge.register("shell.ping") { payload in payload }
+        bridge.register("shell.info") { [weak self] _ in self?.info() ?? "null" }
+        bridge.register("shell.setDragRegions") { [weak self] payload in
+            let regions = try DragRegions.decode(payload)
+            self?.windowController?.webView.dragRegions = regions
+            return "null"
+        }
+    }
+
+    func info() -> String {
+        let controller = windowController
+        return ShellPayload.encode([
+            "frameRateOverride": frameRateStatus.rawValue,
+            "screenMaxFPS": controller?.window.screen?.maximumFramesPerSecond ?? 0,
+            "titlebarHeight": controller?.titlebarHeight ?? 0,
+            "trafficLights": (controller?.trafficLightFrames() ?? []).map {
+                [$0.minX, $0.minY, $0.width, $0.height]
+            },
+            "vibrancy": configuration.vibrancy,
+            "devServer": configuration.devServerURL != nil,
+        ])
+    }
+
+    /// Waits for the first navigation to finish or fail. True when it finished.
+    func waitForLoad() async -> Bool {
+        if let firstLoad { return firstLoad }
+        return await withCheckedContinuation { loadWaiters.append($0) }
+    }
+
+    private func loadSettled(_ ok: Bool) {
+        if firstLoad == nil { firstLoad = ok }
+        let waiters = loadWaiters
+        loadWaiters.removeAll()
+        for waiter in waiters { waiter.resume(returning: ok) }
+    }
+
+    // MARK: Quitting
+
+    /// Hook for `applicationShouldTerminate`. Defers quitting while the colour sampler is open,
+    /// because its system loupe outlives the app; gives up after `samplerQuitTimeout`.
+    public func terminationReply() -> NSApplication.TerminateReply {
+        guard native?.isSampling == true else { return .terminateNow }
+        log.notice("quit deferred until the colour sampler closes")
+        pendingTermination = true
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.samplerQuitTimeout)
+            self?.finishPendingTermination()
+        }
+        return .terminateLater
+    }
+
+    private func samplingEnded() {
+        finishPendingTermination()
+    }
+
+    private func finishPendingTermination() {
+        guard pendingTermination else { return }
+        pendingTermination = false
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+    }
+
+    public func tearDown() {
+        frameProbe?.stop()
+        bridge.invalidate()
+        webView?.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+
+    static func origin(of url: URL) -> String {
+        var origin = "\(url.scheme ?? "")://\(url.host() ?? "")"
+        if let port = url.port { origin += ":\(port)" }
+        return origin
+    }
+
+    func isInterfaceURL(_ url: URL) -> Bool {
+        let origin = Self.origin(of: url)
+        return origin == ShellScheme.appOrigin
+            || origin == configuration.devServerURL.map(Self.origin(of:))
+    }
+}
+
+extension ShellHost: WKNavigationDelegate, WKUIDelegate {
+    public func webView(
+        _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction
+    ) async -> WKNavigationActionPolicy {
+        guard let url = navigationAction.request.url else { return .cancel }
+        let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        if isInterfaceURL(url) {
+            // Never reload while the colour sampler is open: its loupe would be orphaned.
+            if mainFrame, native?.isSampling == true, navigationAction.navigationType == .reload {
+                return .cancel
+            }
+            return .allow
+        }
+        if url.scheme == "about" { return .allow }
+        // Links out of the interface open in the default browser, only when the user clicked.
+        if ["http", "https", "mailto"].contains(url.scheme ?? ""),
+            navigationAction.navigationType == .linkActivated
+        {
+            NSWorkspace.shared.open(url)
+        } else {
+            log.notice("blocked navigation to \(url.absoluteString, privacy: .public)")
+        }
+        return .cancel
+    }
+
+    public func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url, ["http", "https"].contains(url.scheme ?? "") {
+            NSWorkspace.shared.open(url)
+        }
+        return nil
+    }
+
+    public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        windowController?.webView.dragRegions = DragRegions()
+        native?.pageDidReload()
+        bridge.reset()
+    }
+
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let url = webView.url?.absoluteString ?? "?"
+        log.notice("interface loaded from \(url, privacy: .public)")
+        loadSettled(true)
+    }
+
+    public func webView(
+        _ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error
+    ) {
+        lastLoadError = error.localizedDescription
+        log.error("navigation failed: \(error.localizedDescription, privacy: .public)")
+        loadSettled(false)
+    }
+
+    public func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+        withError error: any Error
+    ) {
+        lastLoadError = error.localizedDescription
+        log.error("could not load the interface: \(error.localizedDescription, privacy: .public)")
+        loadSettled(false)
+    }
+
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard reloadBudget.allowsReload(at: ProcessInfo.processInfo.systemUptime) else {
+            log.error("the web content process keeps ending; stopped reloading the interface")
+            showStoppedMessage()
+            return
+        }
+        log.error("the web content process ended; reloading the interface")
+        webView.load(URLRequest(url: startURL))
+    }
+
+    /// Past the reload budget: a plain system alert with a Reload button instead of a loop.
+    private func showStoppedMessage() {
+        guard let window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "The interface stopped working"
+        alert.informativeText = "It closed unexpectedly several times in a row."
+        alert.addButton(withTitle: "Reload")
+        alert.beginSheetModal(for: window) { [weak self] _ in
+            guard let self, let webView = self.webView else { return }
+            webView.load(URLRequest(url: self.startURL))
+        }
+    }
+}
