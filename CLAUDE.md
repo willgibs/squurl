@@ -36,7 +36,13 @@ Exist now:
 - `just verify`: lint, test, build.
 - `just parity`: summary of `docs/parity.yaml`; fails if a done row has no tests.
 
-Planned, not yet present: `ui-snap`, `smoke`, `bench`, `release`. A spike documents its own commands.
+Also present, outside `verify`:
+
+- `just ui-snap`: the screenshot matrix against committed baselines, macOS only (`just ui-snap update` rewrites them; `just ui-snap film` writes motion filmstrips).
+- `just ui-test`: interaction tests in WebKit and Chromium.
+- `just smoke`: builds the app and runs it headless through the URL scheme, the bridge and the frame-rate check.
+
+Planned, not yet present: `bench`, `release`. A spike documents its own commands.
 
 ## How work is done here
 

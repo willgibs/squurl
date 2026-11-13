@@ -47,7 +47,8 @@ let package = Package(
         .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC"]),
         .target(name: "SquurlMCP", dependencies: ["SquurlModels", "SquurlIPC"]),
         .testTarget(name: "SquurlMCPTests", dependencies: ["SquurlMCP"]),
-        .target(name: "SquurlShell", dependencies: ["SquurlCore", "SquurlIPC"]),
+        .target(
+            name: "SquurlShell", dependencies: ["SquurlCore", "SquurlIPC"], exclude: ["BRIDGE.md"]),
         .testTarget(name: "SquurlShellTests", dependencies: ["SquurlShell"]),
         .executableTarget(name: "squurl", dependencies: ["SquurlCore", "SquurlIPC", "SquurlMCP"]),
         .executableTarget(name: "SquurlNativeHost", dependencies: ["SquurlIPC"]),
