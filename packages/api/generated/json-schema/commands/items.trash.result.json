@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activityId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActivityID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "changed": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    },
+    "unchanged": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "changed",
+    "unchanged",
+    "missing",
+    "activityId"
+  ],
+  "type": "object"
+}

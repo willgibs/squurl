@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "CallerInfo": {
+      "description": "The client making the request, as the core sees it.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "scopes"
+      ],
+      "type": "object"
+    },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "ClientKind": {
+      "enum": [
+        "app",
+        "agent",
+        "extension",
+        "cli",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "LibraryID": {
+      "description": "A library: \"lib_\" and a 26-character ULID.",
+      "pattern": "^lib_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "lib"
+    },
+    "Scope": {
+      "description": "What a client may do. Agents never get settings or destroy (docs/adr/0005-agent-consent-model.md).",
+      "enum": [
+        "read",
+        "add",
+        "organize",
+        "canvas",
+        "settings",
+        "destroy"
+      ],
+      "type": "string"
+    },
+    "SyncCursor": {
+      "description": "A change-feed position. A cursor from another epoch fails with CURSOR_EXPIRED; resync from scratch.",
+      "properties": {
+        "epoch": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "epoch",
+        "seq"
+      ],
+      "type": "object"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "apiVersion": {
+      "maxLength": 32,
+      "type": "string"
+    },
+    "caller": {
+      "$ref": "#/$defs/CallerInfo"
+    },
+    "collectionCount": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "createdAt": {
+      "$ref": "#/$defs/Timestamp"
+    },
+    "hiddenCount": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "id": {
+      "$ref": "#/$defs/LibraryID"
+    },
+    "itemCount": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "latestCursor": {
+      "$ref": "#/$defs/SyncCursor"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "tagCount": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "trashCount": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "createdAt",
+    "apiVersion",
+    "itemCount",
+    "hiddenCount",
+    "trashCount",
+    "collectionCount",
+    "tagCount",
+    "latestCursor",
+    "caller"
+  ],
+  "type": "object"
+}

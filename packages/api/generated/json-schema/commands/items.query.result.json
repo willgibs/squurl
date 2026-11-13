@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "Cursor": {
+      "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "LayoutRow": {
+      "description": "[id, width, height, color]: color is the dominant colour as 0xRRGGBB, or null until known.",
+      "items": false,
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/ItemID"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RGB24"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      ],
+      "type": "array",
+      "x-fields": [
+        "id",
+        "width",
+        "height",
+        "color"
+      ]
+    },
+    "RGB24": {
+      "description": "A colour as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cursor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Cursor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/LayoutRow"
+      },
+      "type": "array"
+    },
+    "total": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "total",
+    "rows",
+    "cursor"
+  ],
+  "type": "object"
+}

@@ -1,0 +1,74 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    },
+    "UndoActivity": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "kind": {
+          "const": "activity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UndoBatch": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "kind": {
+          "const": "batch",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UndoTarget": {
+      "description": "One activity, or every not-yet-undone activity in a batch (newest first).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/UndoActivity"
+        },
+        {
+          "$ref": "#/$defs/UndoBatch"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Undo one activity or a whole batch. Fails with CONFLICT if the records changed since, unless forced.",
+  "properties": {
+    "force": {
+      "type": "boolean"
+    },
+    "target": {
+      "$ref": "#/$defs/UndoTarget"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "title": "history.undo",
+  "type": "object"
+}

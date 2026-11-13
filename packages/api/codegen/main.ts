@@ -1,0 +1,127 @@
+// `node packages/api/codegen/main.ts` writes every generated file; `--check` writes nothing and
+// exits 1 on drift. Pure Node (no Swift), so the drift check runs on Linux CI.
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as src from "../src/index.ts";
+import { commands, NAMESPACES, nameOf, schemasByName } from "../src/index.ts";
+import { bundle, commandSchemas, stable } from "./bundle.ts";
+import { buildIR } from "./ir.ts";
+import { SwiftEmitter } from "./swift.ts";
+import { TS_HEADER, TsEmitter } from "./typescript.ts";
+
+/** The repository root. */
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
+const API = "packages/api/generated";
+const SWIFT = "native/Sources/SquurlModels/Generated";
+const SWIFT_TESTS = "native/Tests/SquurlModelsTests/Generated";
+/** Directories the generator owns completely: any file in them it did not produce is drift. */
+const OWNED = [API, SWIFT, SWIFT_TESTS];
+
+const json = (v: unknown): string => `${JSON.stringify(stable(v), null, 2)}\n`;
+
+/** Type names the round trip covers: standalone objects, unions and tuples, plus envelopes. */
+export function roundTripTypes(): { type: string; swift: string }[] {
+  const ir = buildIR(bundle().$defs);
+  const standalone = [...ir.defs.values()].filter(
+    (d) =>
+      (d.kind === "object" || d.kind === "union" || d.kind === "tuple") &&
+      !(d.kind === "object" && d.variantOf) &&
+      !ir.generics.get(d.name)?.length,
+  );
+  return [
+    ...standalone.map((d) => ({ type: d.name, swift: `API.${d.name}` })),
+    ...commands.flatMap((c) => [
+      {
+        type: `request:${c.name}`,
+        swift: `API.RequestEnvelope<API.${nameOf(c.params)}>`,
+      },
+      {
+        type: `response:${c.name}`,
+        swift: `API.ResponseEnvelope<API.${nameOf(c.result)}>`,
+      },
+    ]),
+  ];
+}
+
+export function render(): Map<string, string> {
+  const b = bundle();
+  const ir = buildIR(b.$defs);
+  if (schemasByName.size !== ir.defs.size) {
+    throw new Error(`registry has ${schemasByName.size} names but the IR has ${ir.defs.size}`);
+  }
+  const swift = new SwiftEmitter(ir);
+  const ts = new TsEmitter(ir);
+  const files = new Map<string, string>();
+
+  files.set(`${API}/json-schema/api.schema.json`, json(b));
+  for (const [name, s] of Object.entries(commandSchemas())) {
+    files.set(`${API}/json-schema/commands/${name}.params.json`, json(s.params));
+    files.set(`${API}/json-schema/commands/${name}.result.json`, json(s.result));
+  }
+  files.set(`${API}/types.gen.ts`, ts.types());
+  files.set(`${API}/commands.gen.ts`, ts.commands(commands, nameOf, NAMESPACES));
+
+  // Compile-time proof that each generated TS type equals z.infer of its schema.
+  const exported = new Set(Object.keys(src));
+  const checkable = [...ir.defs.values()].filter(
+    (d) => d.kind !== "generic" && exported.has(d.name) && !ir.generics.get(d.name)?.length,
+  );
+  files.set(
+    `${API}/zod-parity.gen.ts`,
+    `${TS_HEADER}// Fails to type-check if a generated type and z.infer of its schema ever disagree.
+import type { z } from "zod";
+import type * as S from "../src/index.ts";
+import type * as T from "./types.gen.ts";
+
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+export type Assert<X extends true> = X;
+
+${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.infer<typeof S.${d.name}>>>;`).join("\n")}
+`,
+  );
+
+  files.set(`${SWIFT}/APIRuntime.gen.swift`, swift.runtime());
+  const models = swift.models();
+  files.set(`${SWIFT}/Models.gen.swift`, models);
+  files.set(`${SWIFT}/Commands.gen.swift`, swift.commands(commands, nameOf));
+  files.set(`${SWIFT_TESTS}/RoundTripRegistry.gen.swift`, swift.registry(roundTripTypes()));
+  return files;
+}
+
+function listFiles(dir: string): string[] {
+  const abs = join(ROOT, dir);
+  if (!existsSync(abs)) return [];
+  return readdirSync(abs, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => relative(ROOT, join(e.parentPath, e.name)));
+}
+
+function main(): void {
+  const check = process.argv.includes("--check");
+  const t0 = performance.now();
+  const files = render();
+  const stale = OWNED.flatMap(listFiles).filter((f) => !files.has(f));
+  if (check) {
+    const changed = [...files]
+      .filter(([f, c]) => !existsSync(join(ROOT, f)) || readFileSync(join(ROOT, f), "utf8") !== c)
+      .map(([f]) => f);
+    if (changed.length || stale.length) {
+      for (const f of changed) console.error(`drift: ${f} differs from what the schemas generate`);
+      for (const f of stale) console.error(`drift: ${f} is not produced by the generator`);
+      console.error("Run `just gen` and commit the result.");
+      process.exit(1);
+    }
+    console.error(`api: no drift (${files.size} generated files match the schemas)`);
+    return;
+  }
+  for (const f of stale) rmSync(join(ROOT, f));
+  for (const [f, c] of files) {
+    mkdirSync(dirname(join(ROOT, f)), { recursive: true });
+    writeFileSync(join(ROOT, f), c);
+  }
+  const ms = (performance.now() - t0).toFixed(0);
+  console.error(`api: wrote ${files.size} files from ${commands.length} commands in ${ms} ms`);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
