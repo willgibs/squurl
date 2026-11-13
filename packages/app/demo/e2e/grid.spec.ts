@@ -235,9 +235,11 @@ test("column changes keep the anchor in place and the focus ring rides the card"
   });
 
   for (const cols of [2, 8, 3]) {
-    await page.evaluate((n) => window.__grid.setColumns(n), cols);
     // Mid-flight: the focused card itself is animating, so its ring is too.
-    const mid = await page.evaluate(() => {
+    // Sampled in the same task as the commit, so a slow round trip cannot miss the flight.
+    const mid = await page.evaluate(async (n) => {
+      window.__grid.setColumns(n);
+      while (window.__grid.ctl?.layout.cols !== n) await new Promise((r) => setTimeout(r, 0));
       const a = document.activeElement as HTMLElement | null;
       const c = window.__grid.ctl;
       return {
@@ -245,9 +247,9 @@ test("column changes keep the anchor in place and the focus ring rides the card"
         focusVisible: a?.matches(":focus-visible") ?? false,
         flights: c?.animating,
       };
-    });
+    }, cols);
     expect(mid.focusVisible).toBe(true);
-    await page.waitForTimeout(900);
+    await expect.poll(() => page.evaluate(() => window.__grid.ctl?.animating)).toBe(false);
     const after = await page.evaluate(() => {
       const c = window.__grid.ctl;
       if (!c) throw new Error("no controller");
@@ -366,15 +368,23 @@ test("the morph pins its source, survives scrolling, reverses and settles", asyn
   expect(after).toEqual({ hidden: null, pins: 0, open: null, inView: true });
   await expect(page.locator(".sq-morph")).not.toHaveAttribute("data-open", "true");
 
-  const scenario = await page.evaluate(() => window.__grid.morphScenario());
-  expect(scenario.settled).toBe(true);
+  await page.evaluate(() => window.__grid.morphScenario());
+  // Polled rather than sampled at a fixed time, which flakes under load.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const c = window.__grid.ctl;
+        return c?.pinCount === 0 && c.hiddenId === null && !window.__grid.morph?.busy;
+      }),
+    )
+    .toBe(true);
 });
 
 test("reduced motion: instant relayout and a crossfade morph", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await load(page);
   await page.evaluate(() => window.__grid.setColumns(3));
-  await page.waitForTimeout(50);
+  await expect.poll(() => page.evaluate(() => window.__grid.ctl?.layout.cols)).toBe(3);
   const anims = await page.evaluate(
     () =>
       [...document.querySelectorAll<HTMLElement>(".sq-grid-card")].filter(
