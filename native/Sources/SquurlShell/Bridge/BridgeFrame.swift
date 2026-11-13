@@ -1,0 +1,133 @@
+import Foundation
+
+/// Answers a Core command: command name and JSON payload in, JSON reply out. The core plugs in
+/// here; the shell never interprets the strings. Throw a `BridgeError` to reject with a code.
+public typealias BridgeCommandHandler =
+    @Sendable (_ command: String, _ payload: String) async throws -> String
+
+/// One page-to-native request, as posted by `window.squurlBridge.request`.
+public struct BridgeRequest: Equatable, Sendable {
+    public static let protocolVersion = 1
+    /// Payloads above this are refused before any work is done.
+    public static let maxPayloadBytes = 32 * 1024 * 1024
+
+    public var command: String
+    public var payload: String
+
+    public init(command: String, payload: String) {
+        self.command = command
+        self.payload = payload
+    }
+
+    /// Decodes a `WKScriptMessage` body: `{v: 1, cmd: string, payload: string}`.
+    public static func decode(_ body: Any) throws(BridgeError) -> BridgeRequest {
+        guard let dict = body as? [String: Any] else {
+            throw .badRequest("the message must be an object")
+        }
+        guard (dict["v"] as? Int) == protocolVersion else {
+            throw .badRequest("unsupported bridge version")
+        }
+        guard let command = dict["cmd"] as? String, isValidName(command) else {
+            throw .badRequest("cmd must be a dotted name such as items.query")
+        }
+        guard let payload = dict["payload"] as? String else {
+            throw .badRequest("payload must be a JSON string")
+        }
+        guard payload.utf8.count <= maxPayloadBytes else {
+            throw .badRequest("payload is larger than \(maxPayloadBytes) bytes")
+        }
+        return BridgeRequest(command: command, payload: payload)
+    }
+
+    /// `noun.verb` names: lowercase first segment, then one or more dotted segments of letters
+    /// and digits. Used for commands and event names alike.
+    public static func isValidName(_ name: String) -> Bool {
+        guard name.utf8.count <= 64 else { return false }
+        let segments = name.split(separator: ".", omittingEmptySubsequences: false)
+        guard segments.count >= 2 else { return false }
+        for (index, segment) in segments.enumerated() {
+            guard let first = segment.unicodeScalars.first else { return false }
+            let firstOK = index == 0 ? ("a"..."z").contains(first) : first.properties.isAlphabetic
+            guard firstOK, first.isASCII,
+                segment.unicodeScalars.allSatisfy({
+                    $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0))
+                })
+            else { return false }
+        }
+        return true
+    }
+}
+
+/// A rejected request. Crosses the bridge as the JSON string `{"code":…,"message":…}`, which the
+/// page script turns into a `SquurlBridgeError` with the same `code`.
+public struct BridgeError: Error, Equatable, Codable, Sendable {
+    public var code: String
+    public var message: String
+
+    public init(code: String, message: String) {
+        self.code = code
+        self.message = message
+    }
+
+    public static func badRequest(_ message: String) -> BridgeError {
+        BridgeError(code: "bad_request", message: message)
+    }
+    public static func unknownCommand(_ command: String) -> BridgeError {
+        BridgeError(code: "unknown_command", message: "no command named \(command)")
+    }
+    public static func unavailable(_ message: String) -> BridgeError {
+        BridgeError(code: "unavailable", message: message)
+    }
+    public static func busy(_ message: String) -> BridgeError {
+        BridgeError(code: "busy", message: message)
+    }
+    public static func failed(_ message: String) -> BridgeError {
+        BridgeError(code: "failed", message: message)
+    }
+    public static let forbidden = BridgeError(
+        code: "forbidden", message: "requests are only accepted from the interface's main frame")
+
+    /// Any error as a bridge error; non-bridge errors become `failed`.
+    public static func from(_ error: any Error) -> BridgeError {
+        (error as? BridgeError) ?? .failed(String(describing: error))
+    }
+
+    public var json: String {
+        let data = (try? JSONEncoder().encode(self)) ?? Data()
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Native-to-page events waiting for the next frame. Delivered as one JSON string per frame: an
+/// array of `[name, payload]` pairs, in the order they were emitted.
+public struct BridgeEventQueue: Sendable {
+    /// Beyond this many pending events the oldest are dropped, so a stalled page cannot make the
+    /// queue grow without bound.
+    public static let maxPending = 10_000
+
+    private(set) var pending: [[String]] = []
+    public private(set) var dropped = 0
+
+    public init() {}
+
+    public var isEmpty: Bool { pending.isEmpty }
+    public var count: Int { pending.count }
+
+    public mutating func append(_ name: String, payload: String) {
+        pending.append([name, payload])
+        if pending.count > Self.maxPending {
+            let excess = pending.count - Self.maxPending
+            pending.removeFirst(excess)
+            dropped += excess
+        }
+    }
+
+    /// The batch as a JSON string, emptying the queue; nil if there is nothing to send.
+    public mutating func drain() -> String? {
+        guard !pending.isEmpty else { return nil }
+        let batch = pending
+        pending.removeAll(keepingCapacity: true)
+        guard let data = try? JSONSerialization.data(withJSONObject: batch) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
