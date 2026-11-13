@@ -217,20 +217,73 @@ export class Tx {
   }
 }
 
-/** Checks that undoing `activity` would only reverse its own effects. */
+/** Bookkeeping fields: never a reason to refuse an undo (as the store's volatile columns). */
+const VOLATILE = new Set(["rev", "updatedAt"]);
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** What one activity did to each row: its first `before` and last `after`, newest row last. */
+function netEffects(activity: ActivityRow): RowOp[] {
+  const net = new Map<string, RowOp>();
+  for (const op of activity.ops) {
+    const id = `${op.entity}\u0000${op.key}`;
+    const first = net.get(id);
+    net.delete(id); // re-inserted below, so the map stays ordered by each row's last write
+    net.set(id, { ...op, before: first ? first.before : op.before });
+  }
+  return [...net.values()];
+}
+
+/** Fields an update changed (rev aside). */
+function changedFields(before: AnyRow, after: AnyRow): string[] {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((k) => k !== "rev" && !same((before as never)[k], (after as never)[k]));
+}
+
+/**
+ * Checks that undoing `activity` would only reverse its own effects, field by field like the
+ * store: a later write to other fields of the same row (trashing an item whose title the activity
+ * edited, or the rev a redo stamps) does not block it.
+ */
 export function undoConflicts(tables: Tables, activity: ActivityRow): string[] {
-  // A row written twice by one activity is compared with its last image.
-  const last = new Map<string, RowOp>();
-  for (const op of activity.ops) last.set(`${op.entity}\u0000${op.key}`, op);
   const out: string[] = [];
-  for (const op of last.values()) {
+  for (const op of netEffects(activity)) {
     const current = (tables.table(op.entity) as Map<string, AnyRow>).get(op.key);
-    if (!sameRow(current, op.after)) out.push(`${op.entity}/${op.key}`);
+    const where = `${op.entity}/${op.key}`;
+    if (!op.after) {
+      if (current) out.push(where); // deleted by the activity, back since
+      continue;
+    }
+    if (!current) {
+      out.push(where);
+      continue;
+    }
+    const fields = op.before
+      ? changedFields(op.before, op.after)
+      : [...new Set([...Object.keys(op.after), ...Object.keys(current)])];
+    const moved = fields.some(
+      (k) => !VOLATILE.has(k) && !same((current as never)[k], (op.after as never)[k]),
+    );
+    if (moved) out.push(where);
   }
   return out;
 }
 
-/** Applies the inverse of `activity` inside `tx`, newest row change first. */
+/** Applies the inverse of `activity` inside `tx`, newest row change first, field by field. */
 export function applyInverse(tx: Tx, activity: ActivityRow): void {
-  for (const op of [...activity.ops].reverse()) tx.restore(op.entity, op.key, op.before);
+  for (const op of netEffects(activity).reverse()) {
+    if (!op.before || !op.after) {
+      tx.restore(op.entity, op.key, op.before);
+      continue;
+    }
+    const current = tx.get(op.entity, op.key);
+    if (!current) continue;
+    const next = { ...current } as Record<string, unknown>;
+    for (const k of changedFields(op.before, op.after)) {
+      const v = (op.before as unknown as Record<string, unknown>)[k];
+      if (v === undefined) delete next[k];
+      else next[k] = v;
+    }
+    tx.put(op.entity, op.key, next as never);
+  }
 }

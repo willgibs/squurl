@@ -40,11 +40,16 @@ steps:
             }
           - { id: "${trash}", command: items.trash, undoneBy: { $absent: true } }
         hasMore: true
+  - call: history.undo
+    note: after the redo, the original is live again and can be undone again
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { result: { undone: ["${trash}"] } }
   - call: items.update
     params: { id: "${id}", title: Second }
     save: { edit: result.activityId }
   - call: items.update
     params: { id: "${id}", title: Third }
+    save: { third: result.activityId }
   - call: history.undo
     note: the item changed after the edit
     params: { target: { kind: activity, id: "${edit}" } }
@@ -56,6 +61,15 @@ steps:
     note: force does not overwrite later edits either
     params: { target: { kind: activity, id: "${edit}" }, force: true }
     expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+  - call: history.undo
+    note: trashing touched other fields than the edit, so the edit still undoes, and the item stays in the trash
+    params: { target: { kind: activity, id: "${third}" } }
+    expect: { result: { undone: ["${third}"] } }
+  - call: items.get
+    params: { ids: ["${id}"] }
+    expect: { result: { items: [{ title: Second, trashedAt: { $type: string } }] } }
   - call: items.add
     params: { inputs: [{ kind: note, text: built upon }] }
     save: { base: result.outcomes.0.id, add: result.activityId }
