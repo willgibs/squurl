@@ -1,0 +1,439 @@
+/*
+ * Squurl C1 "Quiet glass": design tokens. The single source of visual values.
+ *
+ * Source: docs/design/handoff/tokens.css (the designer's file, kept unchanged). Every name here is
+ * the handoff name with an `--sq-` prefix, so nothing collides with Tailwind's theme variables.
+ *
+ * Scheme: `data-scheme="light" | "dark"` on the root (or any subtree). With no attribute the
+ * system preference decides. Motion: `data-motion="reduce"` forces reduced motion; with no
+ * attribute (or `full`) the system preference decides.
+ *
+ * Markers:
+ *   PLACEHOLDER  the handoff says the value is not drawn on a board yet (README.md, Placeholders).
+ *   DERIVED      not in the handoff at all; the quietest value the system implies. To be settled
+ *                by the designer and Will. `grep -rn DERIVED packages/tokens packages/ui` lists them.
+ *
+ * The dark block appears twice (attribute and system preference), as does the reduced-motion
+ * block. `index.test.ts` fails if the copies drift apart.
+ */
+
+/* 1. Reference palette (raw values; never use directly in components) */
+:root {
+  /* Neutrals: no hue cast */
+  --sq-ref-white: #ffffff;
+  --sq-ref-grey-25: #fcfcfb; /* overlay tint (palette, popover) */
+  --sq-ref-grey-50: #f6f6f5; /* light ground */
+  --sq-ref-grey-75: #f1f1ef; /* icon tiles, key caps */
+  --sq-ref-grey-100: #f0f0ee; /* light glass tint */
+  --sq-ref-grey-150: #e3e3e1; /* switch track, off */
+  --sq-ref-grey-200: #d1d1d6;
+  --sq-ref-grey-300: #c7c7cc;
+  --sq-ref-grey-400: #a1a1a6; /* dark secondary text */
+  --sq-ref-grey-450: #98989d; /* dark tertiary text */
+  --sq-ref-grey-500: #8e8e93; /* acorn cap, neutral */
+  --sq-ref-grey-600: #6b6b70; /* light tertiary text */
+  --sq-ref-grey-650: #5c5c60; /* light secondary text */
+  --sq-ref-grey-700: #3a3a3c; /* text on light glass, second level */
+  --sq-ref-grey-750: #2c2c2e; /* icons on light glass */
+  --sq-ref-grey-800: #343438; /* dark glass tint */
+  --sq-ref-grey-850: #1c1c1e; /* dark raised surface */
+  --sq-ref-grey-875: #1e1e20; /* dark sidebar rail tint base */
+  --sq-ref-grey-900: #161616; /* ink */
+  --sq-ref-grey-950: #0f0f10; /* dark ground */
+  --sq-ref-grey-dark-text: #f2f2f3;
+
+  /* Ember: the one accent */
+  --sq-ref-ember-400: #ff7a3d; /* dark scheme accent */
+  --sq-ref-ember-500: #e5531a; /* light scheme accent (rings, switches) */
+  --sq-ref-ember-600: #c8460f; /* fill under white text */
+  --sq-ref-ember-700: #b8410f; /* Ember as text on light grounds */
+
+  /* Window controls (system, shown for fidelity only) */
+  --sq-ref-traffic-close: #ff5f57;
+  --sq-ref-traffic-min: #febc2e;
+  --sq-ref-traffic-zoom: #28c840;
+}
+
+/* 2. Scheme-independent tokens */
+:root {
+  /* Type: the system font, tabular figures for counts, times, sizes and hex */
+  --sq-font-ui: system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --sq-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --sq-numeric: tabular-nums;
+
+  --sq-type-label: 600 11px / 16px var(--sq-font-ui); /* section labels; the floor */
+  --sq-type-caption: 400 12px / 16px var(--sq-font-ui); /* secondary lines, counts */
+  --sq-type-ui: 400 13px / 16px var(--sq-font-ui); /* all chrome; 500 and 600 for emphasis */
+  --sq-type-body: 400 13px / 20px var(--sq-font-ui); /* descriptions, notes */
+  --sq-type-card-title: 600 15px / 20px var(--sq-font-ui);
+  --sq-type-palette-input: 400 17px / 24px var(--sq-font-ui);
+  --sq-type-title: 600 20px / 24px var(--sq-font-ui);
+  --sq-type-title-tracking: -0.2px;
+  --sq-type-display: 600 28px / 32px var(--sq-font-ui); /* first run only */
+  --sq-type-display-tracking: -0.4px;
+  --sq-type-key: 500 11px / 16px var(--sq-font-ui); /* key caps (recipes §2) */
+  --sq-type-small-button: 500 12px / 16px var(--sq-font-ui); /* neutral buttons, segments */
+  --sq-weight-regular: 400;
+  --sq-weight-medium: 500;
+  --sq-weight-semibold: 600;
+
+  /* Spacing: 4 px grid */
+  --sq-space-1: 4px;
+  --sq-space-2: 8px;
+  --sq-space-3: 12px;
+  --sq-space-4: 16px;
+  --sq-space-5: 20px;
+  --sq-space-6: 24px;
+  --sq-space-8: 32px;
+  --sq-space-10: 40px;
+  --sq-space-12: 48px;
+  --sq-space-14: 56px;
+
+  /* Layout constants used on the boards (1440 x 900 window) */
+  --sq-window-inset: 8px;
+  --sq-rail-width: 196px;
+  --sq-grid-gutter: 16px;
+  --sq-grid-left: 220px; /* window-inset + rail-width + gutter */
+  --sq-grid-columns-at-1440: 4;
+  --sq-toolbar-top: 12px;
+  --sq-control-sm: 24px;
+  --sq-control-md: 32px; /* rows 30, segments and icon buttons 32 */
+  --sq-control-lg: 40px; /* toolbar capsules */
+  --sq-control-xl: 48px; /* selection action bar */
+  --sq-search-width: 420px;
+  --sq-palette-width: 640px;
+  --sq-inspector-width: 368px;
+  --sq-dialog-width: 420px; /* DERIVED: no dialog drawn; matches the search capsule */
+  --sq-tooltip-delay: 600ms; /* DERIVED: Base UI's default; macOS help tags feel similar */
+
+  /* Radii */
+  --sq-radius-mosaic: 4px;
+  --sq-radius-key: 6px;
+  --sq-radius-row: 8px; /* rows, swatches, thumbnails, segments */
+  --sq-radius-card: 10px; /* saved items */
+  --sq-radius-cover: 12px; /* collection covers, frames on boards */
+  --sq-radius-group: 14px; /* settings groups, selection ring outer, menus (DERIVED use) */
+  --sq-radius-window: 16px; /* window, sidebar rail */
+  --sq-radius-float: 20px; /* inspector, palette, popover */
+  --sq-radius-capsule: 9999px;
+
+  /* Lines */
+  --sq-hairline: 0.5px;
+
+  /* Blur */
+  --sq-blur-glass: blur(30px) saturate(190%);
+  --sq-blur-chip: blur(30px) saturate(190%); /* identical to glass: one recipe */
+  --sq-blur-overlay: blur(30px) saturate(140%); /* palette, popovers that hold text */
+  --sq-blur-preview: blur(16px); /* PLACEHOLDER: blur-up radius */
+
+  /* States */
+  --sq-disabled-opacity: 0.4; /* DERIVED: no disabled state drawn */
+  --sq-press-scale: 0.98; /* PLACEHOLDER: button active */
+
+  /* Motion */
+  --sq-ease-standard: cubic-bezier(0.2, 0, 0, 1); /* small reveals */
+  --sq-ease-travel: cubic-bezier(0.32, 0.72, 0, 1); /* things that move */
+  --sq-dur-select: 90ms;
+  --sq-dur-hover-in: 120ms;
+  --sq-dur-hover-out: 80ms;
+  --sq-dur-crossfade: 160ms;
+  --sq-dur-palette-in: 180ms;
+  --sq-dur-palette-out: 120ms;
+  --sq-dur-bar-in: 220ms;
+  --sq-dur-bar-out: 140ms;
+  --sq-dur-focus-open: 280ms;
+  --sq-dur-agent-move: 400ms;
+  --sq-dur-image-fade: 240ms; /* PLACEHOLDER: blur-up fade */
+  --sq-dur-reduced: 120ms; /* every transition under Reduce Motion */
+  --sq-lift-hover: -2px;
+  --sq-rise-bar: 12px;
+  --sq-shift-panel: 16px; /* inspector and sheet slide in from the right (recipes §6) */
+  --sq-scale-palette-from: 0.98;
+  --sq-scale-tick-from: 0.8;
+}
+
+/* 3. Light scheme (also the default before the system preference is read) */
+:root,
+[data-scheme="light"] {
+  color-scheme: light;
+
+  /* Grounds and surfaces */
+  --sq-ground: var(--sq-ref-grey-50);
+  --sq-surface-raised: var(--sq-ref-white);
+  --sq-surface-sunken: var(--sq-ref-grey-50);
+  --sq-surface-key: var(--sq-ref-grey-75);
+
+  /* Glass */
+  --sq-glass-tint: rgba(240, 240, 238, 0.72);
+  --sq-glass-rail-tint: rgba(240, 240, 238, 0.72);
+  --sq-glass-overlay-tint: rgba(252, 252, 251, 0.94);
+  --sq-glass-chip-tint: rgba(240, 240, 238, 0.72);
+  --sq-glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+  --sq-glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
+  --sq-glass-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  --sq-glass-lift: 0 2px 4px rgba(0, 0, 0, 0.08), 0 12px 32px -8px rgba(0, 0, 0, 0.22);
+  --sq-glass-shadow:
+    var(--sq-glass-specular), var(--sq-glass-rim), var(--sq-glass-edge), var(--sq-glass-lift);
+  --sq-chip-shadow: var(--sq-glass-shadow);
+  --sq-overlay-shadow:
+    var(--sq-glass-specular), var(--sq-glass-edge), 0 2px 4px rgba(0, 0, 0, 0.08),
+    0 40px 80px -24px rgba(0, 0, 0, 0.35);
+  --sq-scrim: rgba(15, 15, 16, 0.08);
+
+  /* Text */
+  --sq-text-primary: var(--sq-ref-grey-900);
+  --sq-text-secondary: var(--sq-ref-grey-650);
+  --sq-text-tertiary: var(--sq-ref-grey-600);
+  --sq-text-on-glass: var(--sq-ref-grey-900);
+  --sq-text-on-glass-muted: var(--sq-ref-grey-700);
+  /* Placeholder on glass must reach 4.5:1 over a white image in both schemes (owner decision). */
+  --sq-text-placeholder-on-glass: var(--sq-text-on-glass-muted);
+  --sq-text-on-ink: var(--sq-ref-white);
+  --sq-icon-default: var(--sq-ref-grey-750);
+  --sq-segment-label: var(--sq-ref-grey-700);
+
+  /* Lines and fills */
+  --sq-line-hairline: rgba(0, 0, 0, 0.08);
+  --sq-line-divider: rgba(0, 0, 0, 0.12);
+  --sq-line-in-capsule: rgba(0, 0, 0, 0.16);
+  --sq-fill-current: rgba(0, 0, 0, 0.06); /* current nav row, highlighted list row */
+  --sq-fill-control: rgba(0, 0, 0, 0.05); /* neutral buttons, segment track, keys */
+  --sq-fill-segment-on: var(--sq-ref-white);
+  --sq-segment-on-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.12);
+  --sq-segmented-on-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.1);
+  --sq-switch-off: var(--sq-ref-grey-150);
+  --sq-switch-thumb: var(--sq-ref-white);
+
+  /* Buttons */
+  --sq-button-ink: var(--sq-ref-grey-900);
+  --sq-button-ink-text: var(--sq-ref-white);
+  --sq-button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --sq-button-ink-hover: brightness(1.12); /* PLACEHOLDER: button hover */
+  --sq-button-neutral-hover: var(--sq-line-divider); /* PLACEHOLDER: button hover */
+  --sq-button-outline-edge: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+
+  /* Ember: state only */
+  --sq-accent: var(--sq-ref-ember-500); /* selection ring, focus ring, switch on, agent at work */
+  --sq-accent-text: var(--sq-ref-ember-700);
+  --sq-accent-fill-under-white: var(--sq-ref-ember-600);
+  --sq-accent-on: var(--sq-ref-grey-950); /* tick inside the selection badge */
+  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), 0 0 0 3px rgba(229, 83, 26, 0.2);
+  --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
+  --sq-selection-ring-offset: -4px; /* ring sits 2 px clear of the card edge */
+  --sq-agent-capsule-edge: 0 0 0 1px rgba(229, 83, 26, 0.55);
+
+  /* Cards */
+  --sq-card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --sq-card-shadow-hover:
+    0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06),
+    0 24px 48px -12px rgba(0, 0, 0, 0.32);
+  --sq-tick-shadow: 0 0 0 2.5px var(--sq-ground), 0 2px 6px rgba(0, 0, 0, 0.5);
+  --sq-panel-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.09), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --sq-board-object-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.06),
+    0 8px 20px -8px rgba(0, 0, 0, 0.14);
+  --sq-board-grid-dot: rgba(0, 0, 0, 0.13);
+}
+
+/* 4. Dark scheme, chosen by attribute */
+:root[data-scheme="dark"],
+[data-scheme="dark"] {
+  color-scheme: dark;
+
+  --sq-ground: var(--sq-ref-grey-950);
+  --sq-surface-raised: var(--sq-ref-grey-850);
+  --sq-surface-sunken: var(--sq-ref-grey-950);
+  --sq-surface-key: rgba(255, 255, 255, 0.08);
+
+  --sq-glass-tint: rgba(52, 52, 56, 0.72);
+  --sq-glass-rail-tint: rgba(30, 30, 32, 0.72);
+  --sq-glass-overlay-tint: rgba(44, 44, 46, 0.94); /* PLACEHOLDER: dark overlay tint */
+  --sq-glass-chip-tint: rgba(52, 52, 56, 0.72);
+  --sq-glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+  --sq-glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  --sq-glass-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.8);
+  --sq-glass-lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px -8px rgba(0, 0, 0, 0.7);
+  --sq-glass-shadow:
+    var(--sq-glass-specular), var(--sq-glass-rim), var(--sq-glass-edge), var(--sq-glass-lift);
+  --sq-chip-shadow: var(--sq-glass-shadow);
+  /* PLACEHOLDER: dark overlay shadow */
+  --sq-overlay-shadow:
+    var(--sq-glass-specular), var(--sq-glass-rim), var(--sq-glass-edge),
+    0 2px 4px rgba(0, 0, 0, 0.4), 0 40px 80px -24px rgba(0, 0, 0, 0.75);
+  --sq-scrim: rgba(0, 0, 0, 0.4); /* PLACEHOLDER: dark scrim */
+
+  --sq-text-primary: var(--sq-ref-grey-dark-text);
+  --sq-text-secondary: var(--sq-ref-grey-400);
+  --sq-text-tertiary: var(--sq-ref-grey-450);
+  --sq-text-on-glass: var(--sq-ref-grey-dark-text);
+  --sq-text-on-glass-muted: var(--sq-ref-grey-dark-text);
+  --sq-text-placeholder-on-glass: var(--sq-text-on-glass-muted);
+  --sq-text-on-ink: var(--sq-ref-grey-950);
+  --sq-icon-default: #e5e5e7;
+  --sq-segment-label: var(--sq-ref-grey-dark-text); /* DERIVED: grey-700 is unreadable on dark */
+
+  --sq-line-hairline: rgba(255, 255, 255, 0.08);
+  --sq-line-divider: rgba(255, 255, 255, 0.1);
+  --sq-line-in-capsule: rgba(255, 255, 255, 0.18);
+  --sq-fill-current: rgba(255, 255, 255, 0.09);
+  --sq-fill-control: rgba(255, 255, 255, 0.08);
+  --sq-fill-segment-on: rgba(255, 255, 255, 0.16);
+  --sq-segment-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+  --sq-segmented-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2); /* DERIVED: as the mode */
+  --sq-switch-off: rgba(255, 255, 255, 0.16); /* PLACEHOLDER: dark switch-off track */
+  --sq-switch-thumb: var(--sq-ref-white);
+
+  --sq-button-ink: var(--sq-ref-grey-dark-text);
+  --sq-button-ink-text: var(--sq-ref-grey-950);
+  --sq-button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sq-button-ink-hover: brightness(0.92); /* DERIVED: 1.12 cannot brighten a near-white ink */
+  --sq-button-neutral-hover: var(--sq-line-divider); /* PLACEHOLDER: button hover */
+  --sq-button-outline-edge: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2); /* DERIVED */
+
+  --sq-accent: var(--sq-ref-ember-400);
+  --sq-accent-text: var(--sq-ref-ember-400);
+  --sq-accent-fill-under-white: var(--sq-ref-ember-600);
+  --sq-accent-on: var(--sq-ref-grey-950);
+  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), 0 0 0 3px rgba(255, 122, 61, 0.22);
+  --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
+  --sq-selection-ring-offset: -4px;
+  --sq-agent-capsule-edge: 0 0 0 1px rgba(255, 122, 61, 0.55);
+
+  --sq-card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.4);
+  /* PLACEHOLDER: dark card hover shadow */
+  --sq-card-shadow-hover:
+    0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 2px 4px rgba(0, 0, 0, 0.4),
+    0 24px 48px -12px rgba(0, 0, 0, 0.7);
+  --sq-tick-shadow: 0 0 0 2.5px var(--sq-ground), 0 2px 6px rgba(0, 0, 0, 0.5);
+  --sq-panel-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08); /* PLACEHOLDER: dark panel shadow */
+  /* PLACEHOLDER: dark board object shadow */
+  --sq-board-object-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 8px 20px -8px rgba(0, 0, 0, 0.6);
+  --sq-board-grid-dot: rgba(255, 255, 255, 0.1);
+}
+
+/* 4b. Dark scheme, chosen by the system when the root sets no scheme. Keep identical to 4. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme]) {
+    color-scheme: dark;
+
+    --sq-ground: var(--sq-ref-grey-950);
+    --sq-surface-raised: var(--sq-ref-grey-850);
+    --sq-surface-sunken: var(--sq-ref-grey-950);
+    --sq-surface-key: rgba(255, 255, 255, 0.08);
+
+    --sq-glass-tint: rgba(52, 52, 56, 0.72);
+    --sq-glass-rail-tint: rgba(30, 30, 32, 0.72);
+    --sq-glass-overlay-tint: rgba(44, 44, 46, 0.94); /* PLACEHOLDER: dark overlay tint */
+    --sq-glass-chip-tint: rgba(52, 52, 56, 0.72);
+    --sq-glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+    --sq-glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+    --sq-glass-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.8);
+    --sq-glass-lift: 0 2px 4px rgba(0, 0, 0, 0.4), 0 12px 32px -8px rgba(0, 0, 0, 0.7);
+    --sq-glass-shadow:
+      var(--sq-glass-specular), var(--sq-glass-rim), var(--sq-glass-edge), var(--sq-glass-lift);
+    --sq-chip-shadow: var(--sq-glass-shadow);
+    /* PLACEHOLDER: dark overlay shadow */
+    --sq-overlay-shadow:
+      var(--sq-glass-specular), var(--sq-glass-rim), var(--sq-glass-edge),
+      0 2px 4px rgba(0, 0, 0, 0.4), 0 40px 80px -24px rgba(0, 0, 0, 0.75);
+    --sq-scrim: rgba(0, 0, 0, 0.4); /* PLACEHOLDER: dark scrim */
+
+    --sq-text-primary: var(--sq-ref-grey-dark-text);
+    --sq-text-secondary: var(--sq-ref-grey-400);
+    --sq-text-tertiary: var(--sq-ref-grey-450);
+    --sq-text-on-glass: var(--sq-ref-grey-dark-text);
+    --sq-text-on-glass-muted: var(--sq-ref-grey-dark-text);
+    --sq-text-placeholder-on-glass: var(--sq-text-on-glass-muted);
+    --sq-text-on-ink: var(--sq-ref-grey-950);
+    --sq-icon-default: #e5e5e7;
+    --sq-segment-label: var(--sq-ref-grey-dark-text); /* DERIVED: grey-700 is unreadable on dark */
+
+    --sq-line-hairline: rgba(255, 255, 255, 0.08);
+    --sq-line-divider: rgba(255, 255, 255, 0.1);
+    --sq-line-in-capsule: rgba(255, 255, 255, 0.18);
+    --sq-fill-current: rgba(255, 255, 255, 0.09);
+    --sq-fill-control: rgba(255, 255, 255, 0.08);
+    --sq-fill-segment-on: rgba(255, 255, 255, 0.16);
+    --sq-segment-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+    --sq-segmented-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2); /* DERIVED: as the mode */
+    --sq-switch-off: rgba(255, 255, 255, 0.16); /* PLACEHOLDER: dark switch-off track */
+    --sq-switch-thumb: var(--sq-ref-white);
+
+    --sq-button-ink: var(--sq-ref-grey-dark-text);
+    --sq-button-ink-text: var(--sq-ref-grey-950);
+    --sq-button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
+    --sq-button-ink-hover: brightness(0.92); /* DERIVED: 1.12 cannot brighten a near-white ink */
+    --sq-button-neutral-hover: var(--sq-line-divider); /* PLACEHOLDER: button hover */
+    --sq-button-outline-edge: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2); /* DERIVED */
+
+    --sq-accent: var(--sq-ref-ember-400);
+    --sq-accent-text: var(--sq-ref-ember-400);
+    --sq-accent-fill-under-white: var(--sq-ref-ember-600);
+    --sq-accent-on: var(--sq-ref-grey-950);
+    --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), 0 0 0 3px rgba(255, 122, 61, 0.22);
+    --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
+    --sq-selection-ring-offset: -4px;
+    --sq-agent-capsule-edge: 0 0 0 1px rgba(255, 122, 61, 0.55);
+
+    --sq-card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.4);
+    /* PLACEHOLDER: dark card hover shadow */
+    --sq-card-shadow-hover:
+      0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 2px 4px rgba(0, 0, 0, 0.4),
+      0 24px 48px -12px rgba(0, 0, 0, 0.7);
+    --sq-tick-shadow: 0 0 0 2.5px var(--sq-ground), 0 2px 6px rgba(0, 0, 0, 0.5);
+    --sq-panel-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08); /* PLACEHOLDER: dark panel shadow */
+    /* PLACEHOLDER: dark board object shadow */
+    --sq-board-object-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 8px 20px -8px rgba(0, 0, 0, 0.6);
+    --sq-board-grid-dot: rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* 5. Reduce Motion: every transition becomes a short crossfade. Forced by attribute... */
+:root[data-motion="reduce"] {
+  --sq-dur-select: var(--sq-dur-reduced);
+  --sq-dur-hover-in: var(--sq-dur-reduced);
+  --sq-dur-hover-out: var(--sq-dur-reduced);
+  --sq-dur-palette-in: var(--sq-dur-reduced);
+  --sq-dur-palette-out: var(--sq-dur-reduced);
+  --sq-dur-bar-in: var(--sq-dur-reduced);
+  --sq-dur-bar-out: var(--sq-dur-reduced);
+  --sq-dur-focus-open: var(--sq-dur-reduced);
+  --sq-dur-image-fade: var(--sq-dur-reduced);
+  --sq-dur-agent-move: 0ms;
+  --sq-lift-hover: 0px;
+  --sq-rise-bar: 0px;
+  --sq-shift-panel: 0px;
+  --sq-scale-palette-from: 1;
+  --sq-scale-tick-from: 1;
+}
+
+/* ...or by the system, unless the root says `full`. Keep identical to the block above. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion="full"]) {
+    --sq-dur-select: var(--sq-dur-reduced);
+    --sq-dur-hover-in: var(--sq-dur-reduced);
+    --sq-dur-hover-out: var(--sq-dur-reduced);
+    --sq-dur-palette-in: var(--sq-dur-reduced);
+    --sq-dur-palette-out: var(--sq-dur-reduced);
+    --sq-dur-bar-in: var(--sq-dur-reduced);
+    --sq-dur-bar-out: var(--sq-dur-reduced);
+    --sq-dur-focus-open: var(--sq-dur-reduced);
+    --sq-dur-image-fade: var(--sq-dur-reduced);
+    --sq-dur-agent-move: 0ms;
+    --sq-lift-hover: 0px;
+    --sq-rise-bar: 0px;
+    --sq-shift-panel: 0px;
+    --sq-scale-palette-from: 1;
+    --sq-scale-tick-from: 1;
+  }
+}
+
+/* 6. Base: the system font with tabular figures where numbers line up. */
+:root {
+  font: var(--sq-type-ui);
+  color: var(--sq-text-primary);
+  background: var(--sq-ground);
+  -webkit-font-smoothing: antialiased;
+}

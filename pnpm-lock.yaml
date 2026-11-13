@@ -169,7 +169,14 @@ importers:
 
   packages/dither: {}
 
-  packages/tokens: {}
+  packages/tokens:
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+      tailwindcss:
+        specifier: 4.3.5
+        version: 4.3.5
 
   packages/ui:
     dependencies:
