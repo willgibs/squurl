@@ -141,9 +141,26 @@ extension LibraryStore {
             throw StoreError.notFound(snapshot.url.lastPathComponent)
         }
         if files.fileExists(atPath: package.databaseURL.path) {
-            let current = try DatabasePool(path: package.databaseURL.path)
-            _ = try Snapshots.take(pool: current, package: package, reason: .prerestore, now: now)
-            try current.close()
+            do {
+                let current = try DatabasePool(path: package.databaseURL.path)
+                defer { try? current.close() }
+                _ = try Snapshots.take(
+                    pool: current, package: package, reason: .prerestore, now: now)
+            } catch {
+                // A damaged database cannot be vacuumed, and it is the usual reason to restore.
+                // Keep its raw files instead so nothing is thrown away.
+                let name = Snapshots.name(date: now, reason: .prerestore)
+                let kept = package.snapshotsURL.appending(path: name)
+                try files.createDirectory(
+                    at: package.snapshotsURL, withIntermediateDirectories: true)
+                for suffix in ["", "-wal"]
+                where files.fileExists(atPath: package.databaseURL.path + suffix) {
+                    let target = URL(filePath: kept.path + suffix)
+                    try? files.removeItem(at: target)
+                    try files.copyItem(
+                        at: URL(filePath: package.databaseURL.path + suffix), to: target)
+                }
+            }
         }
         let staging = package.root.appending(path: "squurl.db.restoring")
         try? files.removeItem(at: staging)

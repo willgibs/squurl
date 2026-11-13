@@ -57,12 +57,18 @@ public final class LibraryStore: Sendable {
         guard !trimmed.isEmpty else { throw StoreError.invalid("library name is empty") }
         let package = LibraryPackage(root: url)
         _ = try package.create(name: trimmed, now: options.clock())
-        return try open(at: url, options: options)
+        return try open(at: url, options: options, creating: true)
     }
 
     /// Opens an existing library: refuses a newer format, runs `quick_check`, snapshots before
     /// any pending migration, migrates, and takes the daily snapshot if one is due.
     public static func open(at url: URL, options: OpenOptions = OpenOptions()) throws
+        -> LibraryStore
+    {
+        try open(at: url, options: options, creating: false)
+    }
+
+    private static func open(at url: URL, options: OpenOptions, creating: Bool) throws
         -> LibraryStore
     {
         let package = LibraryPackage(root: url)
@@ -71,12 +77,21 @@ public final class LibraryStore: Sendable {
             throw StoreError.newerFormat(
                 found: manifest.formatVersion, supported: Schema.formatVersion)
         }
+        // A library whose database went missing must not open as a new, empty one.
+        guard creating || FileManager.default.fileExists(atPath: package.databaseURL.path) else {
+            throw StoreError.integrityCheckFailed(["squurl.db is missing"])
+        }
         try package.ensureFolders()
 
         var configuration = Configuration()
         configuration.busyMode = .timeout(5)
         configuration.label = "squurl"
-        let pool = try DatabasePool(path: package.databaseURL.path, configuration: configuration)
+        let pool: DatabasePool
+        do {
+            pool = try DatabasePool(path: package.databaseURL.path, configuration: configuration)
+        } catch let error as DatabaseError {
+            throw damaged(error) ?? error
+        }
         do {
             let problems = try pool.read { db in try String.fetchAll(db, sql: "PRAGMA quick_check")
             }
@@ -111,8 +126,17 @@ public final class LibraryStore: Sendable {
             return store
         } catch {
             try? pool.close()
+            if let error = error as? DatabaseError, let damaged = damaged(error) { throw damaged }
             throw error
         }
+    }
+
+    /// A damaged database is reported as an integrity failure, so the app offers a restore.
+    private static func damaged(_ error: DatabaseError) -> StoreError? {
+        guard error.resultCode == .SQLITE_NOTADB || error.resultCode == .SQLITE_CORRUPT else {
+            return nil
+        }
+        return .integrityCheckFailed([error.message ?? "database is damaged"])
     }
 
     /// Closes the database. The store cannot be used afterwards.
