@@ -82,6 +82,10 @@ Notes per command:
 - **Colour sampler.** Opens the system loupe. While it is open the app defers quitting (up to 10 s) and refuses to reload, because the loupe belongs to a system service that stays on screen if the app goes away.
 - **Share.** Shows the system share picker anchored at `{x, y}`.
 
+## Links
+
+- External `http`, `https` and `mailto` links open in the default browser, never in the app's web view; every other navigation away from the interface is blocked. This is not gated on a real mouse event: a script-triggered link click opens too, which is acceptable only because the CSP forbids untrusted script and saved content is rendered as data.
+
 ## Media and the origin
 
 - The bundled interface is served from `squurl-app://app/` (a secure context). Extensionless paths that are not files serve `index.html`, so client-side routes survive a reload.
