@@ -28,15 +28,20 @@ build: build-ui build-native
 build-ui:
     pnpm build
 
-build-native:
+# Fetch Swift packages. Retried, because the first fetch in a fresh checkout is flaky under load.
+resolve-native:
+    for attempt in 1 2 3; do swift package resolve --package-path native >/dev/null 2>&1 && exit 0; sleep 3; done; echo "error: could not resolve Swift packages"; exit 1
+
+build-native: resolve-native
     swift build -c release --package-path native
     xcodegen generate --spec native/App/project.yml --project native/App --quiet
+    for attempt in 1 2 3; do xcodebuild -resolvePackageDependencies -project native/App/Squurl.xcodeproj -scheme Squurl -derivedDataPath {{ xcode_derived }} >/dev/null 2>&1 && exit 0; sleep 3; done; echo "error: could not resolve the app's Swift packages"; exit 1
     xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath {{ xcode_derived }} -quiet build
     @echo "built {{ xcode_derived }}/Build/Products/Release/Squurl.app"
 
 # Swift and TypeScript unit tests.
-test:
+test: resolve-native
     swift test --package-path native
     pnpm test
 
