@@ -72,3 +72,7 @@ ui-test:
     pnpm exec playwright install webkit chromium
     pnpm --filter @squurl/workbench build
     pnpm --filter @squurl/workbench test:ui
+
+# Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override.
+smoke: build
+    native/App/scripts/smoke.sh
