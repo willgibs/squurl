@@ -128,7 +128,8 @@ extension LibraryStore {
         return taken
     }
 
-    /// Replaces a closed library's database with a snapshot. The current database is first
+    /// Replaces a closed library's database with a snapshot. Throws `libraryLocked` while any
+    /// store has the library open. The current database is first
     /// saved as a `prerestore` snapshot, so a restore can itself be undone. Open the library
     /// again afterwards.
     public static func restore(libraryAt url: URL, from snapshot: Snapshot, now: Date = Date())
@@ -136,6 +137,8 @@ extension LibraryStore {
     {
         let package = LibraryPackage(root: url)
         _ = try package.readManifest()
+        let lock = try LibraryLock.acquire(package)
+        defer { lock.release() }
         let files = FileManager.default
         guard files.fileExists(atPath: snapshot.url.path) else {
             throw StoreError.notFound(snapshot.url.lastPathComponent)

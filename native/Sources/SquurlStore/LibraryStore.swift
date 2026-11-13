@@ -34,11 +34,13 @@ public final class LibraryStore: Sendable {
 
     let pool: DatabasePool
     let clock: @Sendable () -> Date
+    let lock: LibraryLock
 
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
-        appClientID: ClientID, clock: @escaping @Sendable () -> Date
+        appClientID: ClientID, clock: @escaping @Sendable () -> Date, lock: LibraryLock
     ) {
+        self.lock = lock
         self.package = package
         self.manifest = manifest
         self.warnings = package.warnings()
@@ -77,6 +79,19 @@ public final class LibraryStore: Sendable {
             throw StoreError.newerFormat(
                 found: manifest.formatVersion, supported: Schema.formatVersion)
         }
+        let lock = try LibraryLock.acquire(package)
+        do {
+            return try open(package, manifest, options: options, creating: creating, lock: lock)
+        } catch {
+            lock.release()
+            throw error
+        }
+    }
+
+    private static func open(
+        _ package: LibraryPackage, _ manifest: LibraryManifest, options: OpenOptions,
+        creating: Bool, lock: LibraryLock
+    ) throws -> LibraryStore {
         // A library whose database went missing must not open as a new, empty one.
         guard creating || FileManager.default.fileExists(atPath: package.databaseURL.path) else {
             throw StoreError.integrityCheckFailed(["squurl.db is missing"])
@@ -121,7 +136,7 @@ public final class LibraryStore: Sendable {
             }
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
-                clock: options.clock)
+                clock: options.clock, lock: lock)
             if options.dailySnapshot { _ = try store.snapshotIfDue() }
             return store
         } catch {
@@ -139,9 +154,10 @@ public final class LibraryStore: Sendable {
         return .integrityCheckFailed([error.message ?? "database is damaged"])
     }
 
-    /// Closes the database. The store cannot be used afterwards.
+    /// Closes the database and releases the library. The store cannot be used afterwards.
     public func close() throws {
         try pool.close()
+        lock.release()
     }
 
     /// The app's own client row is seeded with rev 0: it predates the change feed and must not
