@@ -25,6 +25,11 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var displayLink: CADisplayLink?
     private var flushInFlight = false
 
+    /// Requests the page may have unanswered at once. Beyond this a request is refused with
+    /// `busy` straight away rather than queued, so a runaway page cannot pile up work.
+    public static let maxInFlight = 256
+    private var inFlight = 0
+
     public init(
         commandHandler: @escaping BridgeCommandHandler,
         isAllowedOrigin: @escaping @MainActor (WKSecurityOrigin) -> Bool
@@ -65,8 +70,18 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
             log.error("refused a bridge message from a frame outside the interface")
             return (nil, BridgeError.forbidden.json)
         }
+        return await handle(message.body)
+    }
+
+    /// Decodes and answers one message body from an allowed frame: a reply or an error JSON.
+    func handle(_ body: Any) async -> (Any?, String?) {
+        guard inFlight < Self.maxInFlight else {
+            return (nil, BridgeError.busy("more than \(Self.maxInFlight) requests in flight").json)
+        }
+        inFlight += 1
+        defer { inFlight -= 1 }
         do {
-            let request = try BridgeRequest.decode(message.body)
+            let request = try BridgeRequest.decode(body)
             return (try await answer(request), nil)
         } catch {
             return (nil, BridgeError.from(error).json)

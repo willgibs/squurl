@@ -26,7 +26,7 @@ Feature-detect with `window.squurlBridge`; it is absent in a browser, the workbe
 - `command` is a dotted name: a lowercase first segment, then one or more segments of ASCII letters and digits (`items.query`, `canvas.applyOps`, `shell.contextMenu`). At most 64 characters.
 - `payload` and the reply are **JSON strings**, not objects. Stringify before sending and `JSON.parse` the reply. Large replies are about three times cheaper this way (measured in the spike), and the core can encode off the main thread. Payloads above 32 MB are refused.
 - Commands under `shell.` are answered by the shell itself (below). Every other command goes unchanged to the core's command handler: `(command, payloadJSON) async throws -> replyJSON`. Until the core lands, those reject with `unavailable`.
-- Requests may run in parallel; each promise settles exactly once. A request made while a native menu is open settles after the menu closes.
+- Requests may run in parallel; each promise settles exactly once. At most 256 may be unanswered at a time; beyond that a request rejects at once with `busy`. A request made while a native menu is open settles after the menu closes.
 - Only the interface's main frame may call the bridge: `squurl-app://app`, or `http://localhost:5173` in a Debug build run with `SQUURL_UI_DEV=1`. Anything else is rejected with `forbidden`.
 
 ### Errors
@@ -38,7 +38,7 @@ A rejection is a `SquurlBridgeError` with a string `code` and a `message`:
 | `bad_request` | Malformed command name or payload. |
 | `unknown_command` | No `shell.` command by that name. |
 | `unavailable` | Cannot be done right now (no core yet, no window, no mouse button held for a drag). |
-| `busy` | One-at-a-time native piece already in use (menu, drag, colour sampler). |
+| `busy` | One-at-a-time native piece already in use (menu, drag, colour sampler), or 256 requests already in flight. |
 | `forbidden` | Not from the interface's main frame. |
 | `failed` | Anything else; `message` says what. |
 
