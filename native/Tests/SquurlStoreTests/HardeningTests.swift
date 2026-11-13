@@ -295,4 +295,25 @@ import Testing
         }
         #expect(keys == [LibraryStore.tagKey("Été"), LibraryStore.tagKey("Été") + "#tag_2"])
     }
+
+    /// A copy that fails partway leaves nothing behind in the destination folder.
+    @Test func aFailedCopyLeavesNoPartialFile() throws {
+        let dir = try TempDir()
+        let source = dir.url.appending(path: "bundle", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        try Data("readable".utf8).write(to: source.appending(path: "a.txt"))
+        let locked = source.appending(path: "b.txt")
+        try Data("secret".utf8).write(to: locked)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o644], ofItemAtPath: locked.path)
+        }
+        let folder = dir.url.appending(path: "originals/2026/11", directoryHint: .isDirectory)
+        let destination = folder.appending(path: "bundle--itm_x")
+        #expect(throws: (any Error).self) {
+            try LibraryStore.cloneFile(from: source, to: destination)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
 }

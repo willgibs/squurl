@@ -169,16 +169,29 @@ extension LibraryStore {
     }
 
     /// Copies a file using an APFS clone when the volume supports it (instant, no extra space).
+    /// Writes to a temporary name in the destination folder and renames on success, so the
+    /// final name never holds a partial copy; the temporary file is removed on failure.
     static func cloneFile(from source: URL, to destination: URL) throws {
-        try FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let cloned = source.withUnsafeFileSystemRepresentation { from in
-            destination.withUnsafeFileSystemRepresentation { to in
-                guard let from, let to else { return false }
-                return clonefile(from, to, 0) == 0
+        let files = FileManager.default
+        let folder = destination.deletingLastPathComponent()
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let temporary = folder.appending(path: ".partial-\(UUID().uuidString)")
+        do {
+            let cloned = source.withUnsafeFileSystemRepresentation { from in
+                temporary.withUnsafeFileSystemRepresentation { to in
+                    guard let from, let to else { return false }
+                    return clonefile(from, to, 0) == 0
+                }
             }
+            if !cloned {
+                try? files.removeItem(at: temporary)
+                try files.copyItem(at: source, to: temporary)
+            }
+            try files.moveItem(at: temporary, to: destination)
+        } catch {
+            try? files.removeItem(at: temporary)
+            throw error
         }
-        if !cloned { try FileManager.default.copyItem(at: source, to: destination) }
     }
 
     // MARK: Windowed queries
