@@ -1,0 +1,54 @@
+name: Squurl
+options:
+  bundleIdPrefix: com.squurl
+  deploymentTarget:
+    macOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    # Free route: ad-hoc signing for now. ADR 0003 describes the self-signed certificate.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  Squurl:
+    type: application
+    platform: macOS
+    sources:
+      - Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app
+        PRODUCT_NAME: Squurl
+        MARKETING_VERSION: "0.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Squurl
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.graphics-design
+    postBuildScripts:
+      - name: Copy interface and helpers
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          UI_SRC="$SRCROOT/../../apps/mac-ui/dist"
+          BIN_SRC="$SRCROOT/../.build/release"
+          if [ ! -f "$UI_SRC/index.html" ]; then
+            echo "error: $UI_SRC is missing; run 'just build-ui' first" >&2
+            exit 1
+          fi
+          UI_DST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/ui"
+          rm -rf "$UI_DST"
+          mkdir -p "$UI_DST"
+          cp -R "$UI_SRC/." "$UI_DST/"
+          HELPERS="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
+          mkdir -p "$HELPERS"
+          for helper in squurl SquurlNativeHost; do
+            if [ ! -x "$BIN_SRC/$helper" ]; then
+              echo "error: $BIN_SRC/$helper is missing; run 'swift build -c release --package-path native' first" >&2
+              exit 1
+            fi
+            cp "$BIN_SRC/$helper" "$HELPERS/$helper"
+            /usr/bin/codesign --force --sign - "$HELPERS/$helper"
+          done

@@ -23,7 +23,20 @@ Start here: `docs/plan.md` holds the approved plan (decisions, architecture, pha
 
 ## Commands
 
-`just` is the one entry point: `bootstrap`, `dev`, `gen`, `build`, `test`, `lint`, `verify`, `ui-snap`, `smoke`, `bench`, `release`, `parity`. `just verify` is the merge gate. (Recipes land with the foundations lane; until then a spike documents its own commands.)
+`just` is the one entry point. `just verify` is the merge gate.
+
+Exist now:
+
+- `just bootstrap`: Homebrew tools (`Brewfile`), `pnpm install`, git hooks. Node is pinned by `.nvmrc`, pnpm by `packageManager`; there is no mise.
+- `just dev`: the interface in the browser against the mock core.
+- `just gen`: a no-op until the api lane lands code generation.
+- `just build`: interface bundle, Swift package and `Squurl.app` (ad-hoc signed, under `native/.build/xcode/Build/Products/Release/`).
+- `just test`: `swift test` and Vitest.
+- `just lint`: Biome, `tsc --noEmit`, `swift format lint --strict`, the AppKit boundary check, `gitleaks detect`.
+- `just verify`: lint, test, build.
+- `just parity`: summary of `docs/parity.yaml`; fails if a done row has no tests.
+
+Planned, not yet present: `ui-snap`, `smoke`, `bench`, `release`. A spike documents its own commands.
 
 ## How work is done here
 

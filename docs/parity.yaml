@@ -1,0 +1,280 @@
+# Parity checklist, derived from Appendix A of docs/plan.md.
+# A row is only "done" when it lists tests. scripts/parity.mjs enforces that.
+# status: planned | in-progress | done
+rows:
+  - id: capture.drag-drop
+    area: capture
+    title: "Drag-drop of files, zips, browser images and URLs onto the window, collection cards, a drop dock and canvases"
+    lane: ui
+    status: planned
+    tests: []
+  - id: capture.paste
+    area: capture
+    title: "Paste image; clipboard-link prompt on window focus with an Open Graph preview"
+    lane: ui
+    status: planned
+    tests: []
+  - id: capture.save-url
+    area: capture
+    title: "Save URL: load the page hidden, screenshot it, store kind=url; opening later shows a live web view"
+    lane: core
+    status: planned
+    tests: []
+  - id: capture.screen-capture
+    area: capture
+    title: "Screen capture of an area, window or full screen via a global hotkey and menu-bar item; optional drop folder"
+    lane: shell
+    status: planned
+    tests: []
+  - id: capture.system-entry
+    area: capture
+    title: "Dock-icon drops, file associations, a macOS Services item"
+    lane: shell
+    status: planned
+    tests: []
+  - id: capture.duplicates
+    area: capture
+    title: "SHA-256 duplicate detection with an 'already in your library' toast"
+    lane: core
+    status: planned
+    tests: []
+  - id: capture.media
+    area: capture
+    title: "Optional image optimization; thumbnails; videos with posters and hover-play"
+    lane: core
+    status: planned
+    tests: []
+  - id: capture.text-tweets
+    area: capture
+    title: "Text-only tweets stored with metadata and rendered as live cards"
+    lane: core
+    status: planned
+    tests: []
+  - id: capture.starter-pack
+    area: capture
+    title: "Starter pack on first run, with keep or start fresh"
+    lane: ui
+    status: planned
+    tests: []
+  - id: organize.collections
+    area: organize
+    title: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
+    lane: core
+    status: planned
+    tests: []
+  - id: organize.featured-crate
+    area: organize
+    title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
+    lane: ui
+    status: planned
+    tests: []
+  - id: organize.tags
+    area: organize
+    title: "Tags: fuzzy autocomplete, merge suggestions for near-duplicates, bulk tagging, a manager"
+    lane: core
+    status: planned
+    tests: []
+  - id: organize.smart-views
+    area: organize
+    title: "Smart views (All, Saved, Unsorted, Hidden, Trash, On this day), filters by type and source, sort, card-size slider"
+    lane: ui
+    status: planned
+    tests: []
+  - id: organize.hide-trash
+    area: organize
+    title: "Hide from library; trash with restore, delete forever, empty, and auto-empty after N days"
+    lane: core
+    status: planned
+    tests: []
+  - id: organize.multi-select
+    area: organize
+    title: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"
+    lane: ui
+    status: planned
+    tests: []
+  - id: organize.triage
+    area: organize
+    title: "Keyboard triage mode for unsorted items (press 1, 2, 3 to file)"
+    lane: ui
+    status: planned
+    tests: []
+  - id: organize.rediscover
+    area: organize
+    title: "Rediscover (Forage): shuffled swipe deck (trash, keep, file) with a recap"
+    lane: ui
+    status: planned
+    tests: []
+  - id: organize.libraries
+    area: organize
+    title: "Multiple libraries with a switcher"
+    lane: core
+    status: planned
+    tests: []
+  - id: view.grid
+    area: view
+    title: "Masonry grid: skeletons after a grace period, hover video, source badges, carousel peek, toolbar that rolls away on scroll"
+    lane: ui
+    status: planned
+    tests: []
+  - id: view.focused
+    area: view
+    title: "Focused view: card-to-fullscreen morph, zoom, J/K navigation, video seek, eyedropper with a loupe, image strip"
+    lane: ui
+    status: planned
+    tests: []
+  - id: view.quick-look
+    area: view
+    title: "Quick Look on spacebar"
+    lane: shell
+    status: planned
+    tests: []
+  - id: view.detail-panel
+    area: view
+    title: "Detail panel: title, dates, source link, palette swatches, tags, collections, boards, notes, file info, similar saves, 3D-tilt thumbnail"
+    lane: ui
+    status: planned
+    tests: []
+  - id: view.find-similar
+    area: view
+    title: "Find similar by embedding, falling back to palette distance"
+    lane: intelligence
+    status: planned
+    tests: []
+  - id: view.context-menu
+    area: view
+    title: "Context menu: copy, download, rename, collections, cover, hide, delete, restore, share sheet, open in Preview, reveal in Finder"
+    lane: shell
+    status: planned
+    tests: []
+  - id: view.drag-out
+    area: view
+    title: "Drag out of the app as a native file"
+    lane: shell
+    status: planned
+    tests: []
+  - id: search.view-chips
+    area: search
+    title: "Search with filter chips (tag, collection, color, author, date presets, untagged only) and recent searches, filtering in place"
+    lane: ui
+    status: planned
+    tests: []
+  - id: search.syntax
+    area: search
+    title: "Query syntax: tag:, from:@handle, collection:, color:, is:untagged, is:hidden, before:, after:"
+    lane: core
+    status: planned
+    tests: []
+  - id: search.full-text
+    area: search
+    title: "Full-text search over title, on-image text and tweet text"
+    lane: core
+    status: planned
+    tests: []
+  - id: search.color
+    area: search
+    title: "Color search by Delta-E in LAB against stored palettes"
+    lane: core
+    status: planned
+    tests: []
+  - id: search.semantic
+    area: search
+    title: "Semantic search by embeddings"
+    lane: intelligence
+    status: planned
+    tests: []
+  - id: search.command-palette
+    area: search
+    title: "Command palette (Cmd+K) over saves, collections, tags, boards and commands"
+    lane: ui
+    status: planned
+    tests: []
+  - id: boards.list
+    area: boards
+    title: "Boards list with canvas previews and sorting"
+    lane: canvas
+    status: planned
+    tests: []
+  - id: boards.tools
+    area: boards
+    title: "Tools: select, text (sans, serif, mono), sticky notes, frames, shapes, lines, arrows, elbow arrows, image library drawer"
+    lane: canvas
+    status: planned
+    tests: []
+  - id: boards.arrange
+    area: boards
+    title: "Align, distribute, group, z-order, lock, snap lines"
+    lane: canvas
+    status: planned
+    tests: []
+  - id: boards.export
+    area: boards
+    title: "PNG export; animated GIF moodboard export"
+    lane: canvas
+    status: planned
+    tests: []
+  - id: ai.per-save
+    area: ai
+    title: "Per-save title, description and on-image text; embeddings; auto-tag; image prompt; reindex with progress (on-device)"
+    lane: intelligence
+    status: planned
+    tests: []
+  - id: ai.variations
+    area: ai
+    title: "Generate variations (advertised but not shipped by the reference; agents supply it through MCP)"
+    lane: intelligence
+    status: planned
+    tests: []
+  - id: system.settings
+    area: system
+    title: "Settings: appearance, libraries, tags, capture shortcut and drop folder, sync toggles, update channel, storage, data, about"
+    lane: ui
+    status: planned
+    tests: []
+  - id: system.snapshots
+    area: system
+    title: "Daily snapshots; zip export; integrity check on launch"
+    lane: core
+    status: planned
+    tests: []
+  - id: system.chrome
+    area: system
+    title: "Native toast window with undo; sounds; What's New; onboarding; window-state restore; logs; single instance; auto-update"
+    lane: shell
+    status: planned
+    tests: []
+  - id: keyboard.shortcuts
+    area: keyboard
+    title: "Keyboard map: Cmd+K, Cmd+F, Cmd+1/2/3, Cmd+N, Cmd+Shift+N, Cmd+Shift+S, Cmd+Shift+R, Cmd+, Cmd+V, Cmd+A, Delete, J/K, Esc, Space, canvas tool keys"
+    lane: ui
+    status: planned
+    tests: []
+  - id: extension.save
+    area: extension
+    title: "Right-click Save on any image, keeping the source URL and page title"
+    lane: extension
+    status: planned
+    tests: []
+  - id: extension.panel
+    area: extension
+    title: "Injected shadow-DOM panel: capture visible page, capture area, save URL, open the app, connection status"
+    lane: extension
+    status: planned
+    tests: []
+  - id: extension.x-sync
+    area: extension
+    title: "X bookmark sync (optional sources extension, opt-in and visible)"
+    lane: extension
+    status: planned
+    tests: []
+  - id: extension.instagram-cosmos
+    area: extension
+    title: "Instagram saved-post and Cosmos sync (optional sources extension)"
+    lane: extension
+    status: planned
+    tests: []
+  - id: extension.bridge
+    area: extension
+    title: "Bridge: Chrome native messaging to the native host, spooling to the Inbox when the app is closed"
+    lane: core
+    status: planned
+    tests: []

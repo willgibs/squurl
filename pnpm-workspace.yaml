@@ -1,0 +1,4 @@
+# spikes/ is deliberately not part of the workspace.
+packages:
+  - "packages/*"
+  - "apps/*"

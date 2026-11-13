@@ -1,0 +1,53 @@
+name: macos
+
+# macOS minutes cost 10x on a private repo: manual runs, plus a nightly run that
+# is decided on a cheap Linux runner and only starts macOS when native code or
+# the API contract changed since the last successful run.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * *"
+
+concurrency:
+  group: macos
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide whether native code changed
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" != "schedule" ]; then exit 0; fi
+          last=$(gh run list --workflow macos.yml --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null; then
+            if [ -z "$(git diff --name-only "$last" HEAD -- 'native/**' 'packages/api/**')" ]; then
+              echo "No native or api changes since $last; skipping macOS."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  swift:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build --package-path native
+      - run: swift test --package-path native
