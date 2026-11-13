@@ -4,7 +4,7 @@ import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import { describe, expect, test } from "vitest";
 import { ROOT, render } from "../codegen/main.ts";
-import { EDGE_CASES, payloads, schemaFor } from "../codegen/payloads.ts";
+import { EDGE_CASES, everyVariant, payloads, rejects, schemaFor } from "../codegen/payloads.ts";
 import { commandTable } from "../generated/commands.gen.ts";
 import { API_VERSION, commands, ItemsUpdateParams, NAMESPACES, requestFor } from "./index.ts";
 
@@ -41,7 +41,7 @@ describe("the generated JSON Schema agrees with Zod", () => {
   );
 
   test("sampled payloads and edge cases are valid JSON Schema instances", () => {
-    for (const { type, json } of payloads(5, 7)) {
+    for (const { type, json } of [...payloads(5, 7), ...everyVariant(7)]) {
       const value = JSON.parse(json);
       const [kind, name] = type.includes(":") ? type.split(":") : ["type", type];
       const validate =
@@ -54,6 +54,19 @@ describe("the generated JSON Schema agrees with Zod", () => {
       expect(validate?.(data), `${type}: ${ajv.errorsText(validate?.errors)}`).toBe(true);
     }
     expect(EDGE_CASES.length).toBeGreaterThan(5);
+  });
+
+  test("payloads Zod refuses are refused by JSON Schema too", () => {
+    for (const { type, json } of rejects(7)) {
+      const value = JSON.parse(json);
+      const [kind, name] = type.includes(":") ? type.split(":") : ["type", type];
+      const validate =
+        kind === "type" ? ajv.getSchema(`api#/$defs/${name}`) : byCommand.get(name ?? "");
+      const data = kind === "request" ? value.params : value;
+      // A request refused only for its envelope (batchId: null) has valid params.
+      if (kind === "request") continue;
+      expect(validate?.(data), `${type} accepted ${json.slice(0, 200)}`).toBe(false);
+    }
   });
 
   test("params schemas are MCP-shaped objects with a title", () => {

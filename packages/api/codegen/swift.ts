@@ -258,10 +258,10 @@ export class SwiftEmitter {
       "    }",
     );
 
-    // Synthesized Codable omits nil optionals and tolerates a missing key for `T?`. A required
-    // nullable field must be written as null and be present when read, and a patch field has three
-    // states, so those types get explicit coding.
-    const explicit = props.some((p) => isPatch(p) || (!p.optional && p.type.k === "nullable"));
+    // Synthesized Codable reads null as nil for `T?`, but Zod refuses null for a key that is only
+    // optional; a required nullable field must be present (and written as null); a patch field has
+    // three states. So any of those gets explicit coding.
+    const explicit = props.some((p) => p.optional || p.type.k === "nullable");
     if (explicit) {
       lines.push(
         "",
@@ -278,7 +278,7 @@ export class SwiftEmitter {
             `        self.${p.name} = try c.decodePatch(${this.type(p.type.inner)}.self, forKey: .${ident(p.name)})`,
           );
         } else {
-          const fn = p.optional ? "decodeIfPresent" : "decode";
+          const fn = p.optional ? "decodeAbsentOrValue" : "decode";
           lines.push(
             `        self.${p.name} = try c.${fn}(${this.type(p.type)}.self, forKey: .${ident(p.name)})`,
           );

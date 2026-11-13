@@ -35,11 +35,27 @@ func generatedPayloadsRoundTrip() throws {
     let text = try String(contentsOf: payloadsURL, encoding: .utf8)
     var failures: [String] = []
     var count = 0
+    var refused = 0
     var types = Set<String>()
     for line in text.split(separator: "\n") {
         guard let tab = line.firstIndex(of: "\t") else { continue }
-        let type = String(line[..<tab])
+        var type = String(line[..<tab])
         let json = Data(line[line.index(after: tab)...].utf8)
+        if type.hasPrefix("!") {
+            // Zod refuses this payload, so Swift must too: decoding throws or validate() objects.
+            type.removeFirst()
+            refused += 1
+            do {
+                let issues = try withAPIType(named: type) { try roundTrip($0, json).1 }
+                if issues?.isEmpty == true {
+                    failures.append(
+                        "\(type): accepted a payload Zod refuses: \(String(decoding: json, as: UTF8.self).prefix(300))"
+                    )
+                }
+            } catch {}  // refused while decoding
+            if failures.count >= 20 { break }
+            continue
+        }
         count += 1
         types.insert(type)
         do {
@@ -61,6 +77,7 @@ func generatedPayloadsRoundTrip() throws {
         if failures.count >= 20 { break }
     }
     #expect(count > 1000)
+    #expect(refused > 100)
     #expect(types.count > 50)
     #expect(failures.isEmpty, "\(failures.count) failures:\n\(failures.joined(separator: "\n"))")
 }

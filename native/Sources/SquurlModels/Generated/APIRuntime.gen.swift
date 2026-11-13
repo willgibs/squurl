@@ -91,6 +91,21 @@ extension KeyedDecodingContainer {
     }
 }
 
+extension KeyedDecodingContainer {
+    /// An optional key that is not nullable: absent is nil, null is an error (as in Zod).
+    func decodeAbsentOrValue<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T? {
+        guard contains(key) else { return nil }
+        if try decodeNil(forKey: key) {
+            throw DecodingError.valueNotFound(
+                T.self,
+                .init(
+                    codingPath: codingPath + [key],
+                    debugDescription: "null is not allowed; leave the key out instead"))
+        }
+        return try decode(type, forKey: key)
+    }
+}
+
 extension KeyedEncodingContainer {
     mutating func encodePatch<T: Encodable & Hashable & Sendable>(
         _ patch: API.Patch<T>, forKey key: Key

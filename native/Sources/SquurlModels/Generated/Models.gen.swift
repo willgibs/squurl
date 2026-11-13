@@ -26,6 +26,44 @@ extension API {
             self.undoneBy = undoneBy
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case batchId
+            case clientId
+            case clientName
+            case command
+            case summary
+            case at
+            case undoes
+            case undoneBy
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ActivityID.self, forKey: .id)
+            self.batchId = try c.decode(BatchID.self, forKey: .batchId)
+            self.clientId = try c.decode(ClientID.self, forKey: .clientId)
+            self.clientName = try c.decodeAbsentOrValue(String.self, forKey: .clientName)
+            self.command = try c.decode(String.self, forKey: .command)
+            self.summary = try c.decodeAbsentOrValue(String.self, forKey: .summary)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.undoes = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoes)
+            self.undoneBy = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoneBy)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(batchId, forKey: .batchId)
+            try c.encode(clientId, forKey: .clientId)
+            try c.encodeIfPresent(clientName, forKey: .clientName)
+            try c.encode(command, forKey: .command)
+            try c.encodeIfPresent(summary, forKey: .summary)
+            try c.encode(at, forKey: .at)
+            try c.encodeIfPresent(undoes, forKey: .undoes)
+            try c.encodeIfPresent(undoneBy, forKey: .undoneBy)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.clientName {
                 APICheck.string(v, at: path + ".clientName", max: 120, into: &issues)
@@ -74,6 +112,44 @@ extension API {
             self.sourceTitle = sourceTitle
             self.author = author
             self.capturedAt = capturedAt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case mime
+            case base64
+            case fileName
+            case title
+            case note
+            case sourceUrl
+            case sourceTitle
+            case author
+            case capturedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.mime = try c.decode(String.self, forKey: .mime)
+            self.base64 = try c.decode(String.self, forKey: .base64)
+            self.fileName = try c.decodeAbsentOrValue(String.self, forKey: .fileName)
+            self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
+            self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
+            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
+            self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
+            self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(mime, forKey: .mime)
+            try c.encode(base64, forKey: .base64)
+            try c.encodeIfPresent(fileName, forKey: .fileName)
+            try c.encodeIfPresent(title, forKey: .title)
+            try c.encodeIfPresent(note, forKey: .note)
+            try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
+            try c.encodeIfPresent(sourceTitle, forKey: .sourceTitle)
+            try c.encodeIfPresent(author, forKey: .author)
+            try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -153,6 +229,38 @@ extension API {
             self.sourceTitle = sourceTitle
             self.author = author
             self.capturedAt = capturedAt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case path
+            case title
+            case note
+            case sourceUrl
+            case sourceTitle
+            case author
+            case capturedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.path = try c.decode(String.self, forKey: .path)
+            self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
+            self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
+            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
+            self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
+            self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(path, forKey: .path)
+            try c.encodeIfPresent(title, forKey: .title)
+            try c.encodeIfPresent(note, forKey: .note)
+            try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
+            try c.encodeIfPresent(sourceTitle, forKey: .sourceTitle)
+            try c.encodeIfPresent(author, forKey: .author)
+            try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -250,6 +358,38 @@ extension API {
             self.capturedAt = capturedAt
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case text
+            case title
+            case note
+            case sourceUrl
+            case sourceTitle
+            case author
+            case capturedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.text = try c.decode(String.self, forKey: .text)
+            self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
+            self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
+            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
+            self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
+            self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(text, forKey: .text)
+            try c.encodeIfPresent(title, forKey: .title)
+            try c.encodeIfPresent(note, forKey: .note)
+            try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
+            try c.encodeIfPresent(sourceTitle, forKey: .sourceTitle)
+            try c.encodeIfPresent(author, forKey: .author)
+            try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.text, at: path + ".text", min: 1, max: 100000, into: &issues)
             if let v = self.title {
@@ -341,6 +481,38 @@ extension API {
             self.capturedAt = capturedAt
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case url
+            case title
+            case note
+            case sourceUrl
+            case sourceTitle
+            case author
+            case capturedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.url = try c.decode(String.self, forKey: .url)
+            self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
+            self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
+            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
+            self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
+            self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(url, forKey: .url)
+            try c.encodeIfPresent(title, forKey: .title)
+            try c.encodeIfPresent(note, forKey: .note)
+            try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
+            try c.encodeIfPresent(sourceTitle, forKey: .sourceTitle)
+            try c.encodeIfPresent(author, forKey: .author)
+            try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.url, at: path + ".url", max: 4096, pattern: APIPatterns.p1, into: &issues)
             if let v = self.title {
@@ -381,6 +553,38 @@ extension API {
             self.batchId = batchId
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case clientId
+            case clientName
+            case command
+            case summary
+            case activityId
+            case batchId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.clientId = try c.decode(ClientID.self, forKey: .clientId)
+            self.clientName = try c.decode(String.self, forKey: .clientName)
+            self.command = try c.decode(String.self, forKey: .command)
+            self.summary = try c.decodeAbsentOrValue(String.self, forKey: .summary)
+            self.activityId = try c.decodeAbsentOrValue(ActivityID.self, forKey: .activityId)
+            self.batchId = try c.decodeAbsentOrValue(BatchID.self, forKey: .batchId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encode(clientId, forKey: .clientId)
+            try c.encode(clientName, forKey: .clientName)
+            try c.encode(command, forKey: .command)
+            try c.encodeIfPresent(summary, forKey: .summary)
+            try c.encodeIfPresent(activityId, forKey: .activityId)
+            try c.encodeIfPresent(batchId, forKey: .batchId)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.clientName, at: path + ".clientName", max: 120, into: &issues)
             APICheck.string(self.command, at: path + ".command", max: 64, into: &issues)
@@ -403,6 +607,32 @@ extension API {
             self.retryable = retryable
             self.issues = issues
             self.details = details
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case code
+            case message
+            case retryable
+            case issues
+            case details
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.code = try c.decode(ErrorCode.self, forKey: .code)
+            self.message = try c.decode(String.self, forKey: .message)
+            self.retryable = try c.decodeAbsentOrValue(Bool.self, forKey: .retryable)
+            self.issues = try c.decodeAbsentOrValue([ValidationIssue].self, forKey: .issues)
+            self.details = try c.decodeAbsentOrValue([String: JSONValue].self, forKey: .details)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(code, forKey: .code)
+            try c.encode(message, forKey: .message)
+            try c.encodeIfPresent(retryable, forKey: .retryable)
+            try c.encodeIfPresent(issues, forKey: .issues)
+            try c.encodeIfPresent(details, forKey: .details)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -540,6 +770,47 @@ extension API {
             self.rev = rev
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case parentId
+            case position
+            case color
+            case coverItemId
+            case itemCount
+            case createdAt
+            case updatedAt
+            case rev
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(CollectionID.self, forKey: .id)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.parentId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .parentId)
+            self.position = try c.decode(Double.self, forKey: .position)
+            self.color = try c.decodeAbsentOrValue(HexColor.self, forKey: .color)
+            self.coverItemId = try c.decodeAbsentOrValue(ItemID.self, forKey: .coverItemId)
+            self.itemCount = try c.decode(Int.self, forKey: .itemCount)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+            self.rev = try c.decode(Int.self, forKey: .rev)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encodeIfPresent(parentId, forKey: .parentId)
+            try c.encode(position, forKey: .position)
+            try c.encodeIfPresent(color, forKey: .color)
+            try c.encodeIfPresent(coverItemId, forKey: .coverItemId)
+            try c.encode(itemCount, forKey: .itemCount)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encode(updatedAt, forKey: .updatedAt)
+            try c.encode(rev, forKey: .rev)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
             if let v = self.color {
@@ -646,6 +917,26 @@ extension API {
             self.name = name
             self.parentId = parentId
             self.color = color
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name
+            case parentId
+            case color
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.parentId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .parentId)
+            self.color = try c.decodeAbsentOrValue(HexColor.self, forKey: .color)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encodeIfPresent(parentId, forKey: .parentId)
+            try c.encodeIfPresent(color, forKey: .color)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -787,12 +1078,12 @@ extension API {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.id = try c.decode(CollectionID.self, forKey: .id)
-            self.expectedRev = try c.decodeIfPresent(Int.self, forKey: .expectedRev)
-            self.name = try c.decodeIfPresent(String.self, forKey: .name)
+            self.expectedRev = try c.decodeAbsentOrValue(Int.self, forKey: .expectedRev)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
             self.parentId = try c.decodePatch(CollectionID.self, forKey: .parentId)
             self.color = try c.decodePatch(HexColor.self, forKey: .color)
             self.coverItemId = try c.decodePatch(ItemID.self, forKey: .coverItemId)
-            self.position = try c.decodeIfPresent(Double.self, forKey: .position)
+            self.position = try c.decodeAbsentOrValue(Double.self, forKey: .position)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -902,6 +1193,29 @@ extension API {
             self.limit = limit
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case batchId
+            case clientId
+            case before
+            case limit
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.batchId = try c.decodeAbsentOrValue(BatchID.self, forKey: .batchId)
+            self.clientId = try c.decodeAbsentOrValue(ClientID.self, forKey: .clientId)
+            self.before = try c.decodeAbsentOrValue(ActivityID.self, forKey: .before)
+            self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(batchId, forKey: .batchId)
+            try c.encodeIfPresent(clientId, forKey: .clientId)
+            try c.encodeIfPresent(before, forKey: .before)
+            try c.encodeIfPresent(limit, forKey: .limit)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.limit {
                 APICheck.number(Double(v), at: path + ".limit", min: 1, max: 500, into: &issues)
@@ -932,6 +1246,23 @@ extension API {
         public init(target: UndoTarget, force: Bool? = nil) {
             self.target = target
             self.force = force
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case target
+            case force
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.target = try c.decode(UndoTarget.self, forKey: .target)
+            self.force = try c.decodeAbsentOrValue(Bool.self, forKey: .force)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(target, forKey: .target)
+            try c.encodeIfPresent(force, forKey: .force)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1003,6 +1334,86 @@ extension API {
             self.collectionIds = collectionIds
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case kind
+            case title
+            case note
+            case sourceUrl
+            case sourceTitle
+            case author
+            case fileName
+            case mime
+            case byteSize
+            case width
+            case height
+            case duration
+            case color
+            case capturedAt
+            case addedAt
+            case updatedAt
+            case viewCount
+            case hiddenAt
+            case trashedAt
+            case rev
+            case tags
+            case collectionIds
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.kind = try c.decode(ItemKind.self, forKey: .kind)
+            self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
+            self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
+            self.sourceUrl = try c.decodeAbsentOrValue(String.self, forKey: .sourceUrl)
+            self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
+            self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
+            self.fileName = try c.decodeAbsentOrValue(String.self, forKey: .fileName)
+            self.mime = try c.decodeAbsentOrValue(String.self, forKey: .mime)
+            self.byteSize = try c.decodeAbsentOrValue(Int.self, forKey: .byteSize)
+            self.width = try c.decode(Int.self, forKey: .width)
+            self.height = try c.decode(Int.self, forKey: .height)
+            self.duration = try c.decodeAbsentOrValue(Double.self, forKey: .duration)
+            self.color = try c.decodeAbsentOrValue(RGB24.self, forKey: .color)
+            self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
+            self.addedAt = try c.decode(Date.self, forKey: .addedAt)
+            self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+            self.viewCount = try c.decode(Int.self, forKey: .viewCount)
+            self.hiddenAt = try c.decodeAbsentOrValue(Date.self, forKey: .hiddenAt)
+            self.trashedAt = try c.decodeAbsentOrValue(Date.self, forKey: .trashedAt)
+            self.rev = try c.decode(Int.self, forKey: .rev)
+            self.tags = try c.decode([ItemTag].self, forKey: .tags)
+            self.collectionIds = try c.decode([CollectionID].self, forKey: .collectionIds)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(kind, forKey: .kind)
+            try c.encodeIfPresent(title, forKey: .title)
+            try c.encodeIfPresent(note, forKey: .note)
+            try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
+            try c.encodeIfPresent(sourceTitle, forKey: .sourceTitle)
+            try c.encodeIfPresent(author, forKey: .author)
+            try c.encodeIfPresent(fileName, forKey: .fileName)
+            try c.encodeIfPresent(mime, forKey: .mime)
+            try c.encodeIfPresent(byteSize, forKey: .byteSize)
+            try c.encode(width, forKey: .width)
+            try c.encode(height, forKey: .height)
+            try c.encodeIfPresent(duration, forKey: .duration)
+            try c.encodeIfPresent(color, forKey: .color)
+            try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
+            try c.encode(addedAt, forKey: .addedAt)
+            try c.encode(updatedAt, forKey: .updatedAt)
+            try c.encode(viewCount, forKey: .viewCount)
+            try c.encodeIfPresent(hiddenAt, forKey: .hiddenAt)
+            try c.encodeIfPresent(trashedAt, forKey: .trashedAt)
+            try c.encode(rev, forKey: .rev)
+            try c.encode(tags, forKey: .tags)
+            try c.encode(collectionIds, forKey: .collectionIds)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.title {
                 APICheck.string(v, at: path + ".title", max: 500, into: &issues)
@@ -1065,6 +1476,41 @@ extension API {
             self.addedBefore = addedBefore
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case scope
+            case collectionId
+            case tagId
+            case kinds
+            case text
+            case untagged
+            case addedAfter
+            case addedBefore
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.scope = try c.decodeAbsentOrValue(ItemScope.self, forKey: .scope)
+            self.collectionId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .collectionId)
+            self.tagId = try c.decodeAbsentOrValue(TagID.self, forKey: .tagId)
+            self.kinds = try c.decodeAbsentOrValue([ItemKind].self, forKey: .kinds)
+            self.text = try c.decodeAbsentOrValue(String.self, forKey: .text)
+            self.untagged = try c.decodeAbsentOrValue(Bool.self, forKey: .untagged)
+            self.addedAfter = try c.decodeAbsentOrValue(Date.self, forKey: .addedAfter)
+            self.addedBefore = try c.decodeAbsentOrValue(Date.self, forKey: .addedBefore)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(scope, forKey: .scope)
+            try c.encodeIfPresent(collectionId, forKey: .collectionId)
+            try c.encodeIfPresent(tagId, forKey: .tagId)
+            try c.encodeIfPresent(kinds, forKey: .kinds)
+            try c.encodeIfPresent(text, forKey: .text)
+            try c.encodeIfPresent(untagged, forKey: .untagged)
+            try c.encodeIfPresent(addedAfter, forKey: .addedAfter)
+            try c.encodeIfPresent(addedBefore, forKey: .addedBefore)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.kinds {
                 APICheck.count(v.count, at: path + ".kinds", max: 7, into: &issues)
@@ -1125,6 +1571,29 @@ extension API {
             self.confidence = confidence
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case origin
+            case confidence
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(TagID.self, forKey: .id)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.origin = try c.decode(TagOrigin.self, forKey: .origin)
+            self.confidence = try c.decodeAbsentOrValue(Double.self, forKey: .confidence)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encode(origin, forKey: .origin)
+            try c.encodeIfPresent(confidence, forKey: .confidence)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 100, into: &issues)
             if let v = self.confidence {
@@ -1142,6 +1611,26 @@ extension API {
             self.inputs = inputs
             self.collectionId = collectionId
             self.tags = tags
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case inputs
+            case collectionId
+            case tags
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.inputs = try c.decode([AddInput].self, forKey: .inputs)
+            self.collectionId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .collectionId)
+            self.tags = try c.decodeAbsentOrValue([String].self, forKey: .tags)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(inputs, forKey: .inputs)
+            try c.encodeIfPresent(collectionId, forKey: .collectionId)
+            try c.encodeIfPresent(tags, forKey: .tags)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1230,6 +1719,29 @@ extension API {
             self.sort = sort
             self.limit = limit
             self.cursor = cursor
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case filter
+            case sort
+            case limit
+            case cursor
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.filter = try c.decodeAbsentOrValue(ItemFilter.self, forKey: .filter)
+            self.sort = try c.decodeAbsentOrValue(ItemSort.self, forKey: .sort)
+            self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+            self.cursor = try c.decodeAbsentOrValue(Cursor.self, forKey: .cursor)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(filter, forKey: .filter)
+            try c.encodeIfPresent(sort, forKey: .sort)
+            try c.encodeIfPresent(limit, forKey: .limit)
+            try c.encodeIfPresent(cursor, forKey: .cursor)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1364,7 +1876,7 @@ extension API {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.id = try c.decode(ItemID.self, forKey: .id)
-            self.expectedRev = try c.decodeIfPresent(Int.self, forKey: .expectedRev)
+            self.expectedRev = try c.decodeAbsentOrValue(Int.self, forKey: .expectedRev)
             self.title = try c.decodePatch(String.self, forKey: .title)
             self.note = try c.decodePatch(String.self, forKey: .note)
             self.sourceUrl = try c.decodePatch(String.self, forKey: .sourceUrl)
@@ -1456,6 +1968,38 @@ extension API {
             self.done = done
             self.total = total
             self.message = message
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case jobId
+            case kind
+            case state
+            case done
+            case total
+            case message
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.jobId = try c.decode(Int.self, forKey: .jobId)
+            self.kind = try c.decode(String.self, forKey: .kind)
+            self.state = try c.decode(JobState.self, forKey: .state)
+            self.done = try c.decode(Int.self, forKey: .done)
+            self.total = try c.decode(Int.self, forKey: .total)
+            self.message = try c.decodeAbsentOrValue(String.self, forKey: .message)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encode(jobId, forKey: .jobId)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(state, forKey: .state)
+            try c.encode(done, forKey: .done)
+            try c.encode(total, forKey: .total)
+            try c.encodeIfPresent(message, forKey: .message)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1587,6 +2131,32 @@ extension API {
             self.batchId = batchId
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case v
+            case id
+            case command
+            case params
+            case batchId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.v = try c.decode(Int.self, forKey: .v)
+            self.id = try c.decode(RequestID.self, forKey: .id)
+            self.command = try c.decode(String.self, forKey: .command)
+            self.params = try c.decode(Params.self, forKey: .params)
+            self.batchId = try c.decodeAbsentOrValue(BatchID.self, forKey: .batchId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(v, forKey: .v)
+            try c.encode(id, forKey: .id)
+            try c.encode(command, forKey: .command)
+            try c.encode(params, forKey: .params)
+            try c.encodeIfPresent(batchId, forKey: .batchId)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.equal(self.v, 1, at: path + ".v", into: &issues)
             APICheck.string(self.id, at: path + ".id", min: 1, max: 64, into: &issues)
@@ -1716,6 +2286,29 @@ extension API {
             self.entities = entities
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case cursor
+            case limit
+            case excludeOwn
+            case entities
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.cursor = try c.decodeAbsentOrValue(SyncCursor.self, forKey: .cursor)
+            self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+            self.excludeOwn = try c.decodeAbsentOrValue(Bool.self, forKey: .excludeOwn)
+            self.entities = try c.decodeAbsentOrValue([ChangeEntity].self, forKey: .entities)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(cursor, forKey: .cursor)
+            try c.encodeIfPresent(limit, forKey: .limit)
+            try c.encodeIfPresent(excludeOwn, forKey: .excludeOwn)
+            try c.encodeIfPresent(entities, forKey: .entities)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             if let v = self.cursor {
                 v.validate(at: path + ".cursor", into: &issues)
@@ -1776,6 +2369,29 @@ extension API {
             self.records = records
             self.collectionId = collectionId
             self.force = force
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case system
+            case records
+            case collectionId
+            case force
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.system = try c.decode(SystemSlug.self, forKey: .system)
+            self.records = try c.decode([UpsertRecord].self, forKey: .records)
+            self.collectionId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .collectionId)
+            self.force = try c.decodeAbsentOrValue(Bool.self, forKey: .force)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(system, forKey: .system)
+            try c.encode(records, forKey: .records)
+            try c.encodeIfPresent(collectionId, forKey: .collectionId)
+            try c.encodeIfPresent(force, forKey: .force)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1840,6 +2456,35 @@ extension API {
             self.rev = rev
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case color
+            case itemCount
+            case createdAt
+            case rev
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(TagID.self, forKey: .id)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.color = try c.decodeAbsentOrValue(HexColor.self, forKey: .color)
+            self.itemCount = try c.decode(Int.self, forKey: .itemCount)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.rev = try c.decode(Int.self, forKey: .rev)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encodeIfPresent(color, forKey: .color)
+            try c.encode(itemCount, forKey: .itemCount)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encode(rev, forKey: .rev)
+        }
+
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 100, into: &issues)
             if let v = self.color {
@@ -1866,6 +2511,26 @@ extension API {
             self.name = name
             self.itemIds = itemIds
             self.confidence = confidence
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case name
+            case itemIds
+            case confidence
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.itemIds = try c.decode([ItemID].self, forKey: .itemIds)
+            self.confidence = try c.decodeAbsentOrValue(Double.self, forKey: .confidence)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(name, forKey: .name)
+            try c.encode(itemIds, forKey: .itemIds)
+            try c.encodeIfPresent(confidence, forKey: .confidence)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -2274,6 +2939,29 @@ extension API {
             self.externalUrl = externalUrl
             self.input = input
             self.tags = tags
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case externalId
+            case externalUrl
+            case input
+            case tags
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.externalId = try c.decode(String.self, forKey: .externalId)
+            self.externalUrl = try c.decodeAbsentOrValue(String.self, forKey: .externalUrl)
+            self.input = try c.decode(AddInput.self, forKey: .input)
+            self.tags = try c.decodeAbsentOrValue([String].self, forKey: .tags)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(externalId, forKey: .externalId)
+            try c.encodeIfPresent(externalUrl, forKey: .externalUrl)
+            try c.encode(input, forKey: .input)
+            try c.encodeIfPresent(tags, forKey: .tags)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
