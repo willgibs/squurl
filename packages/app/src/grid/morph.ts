@@ -1,0 +1,302 @@
+// Card-to-focused-view morph: a hand-rolled FLIP on the Web Animations API.
+// The flying image lives in a fixed overlay for the whole flight (never
+// clipped by the scroller), runs a compositor transform with a sampled spring,
+// and the source card is pinned so windowing cannot unmount it mid-flight.
+// Interruptions start from the current position, computed from the flight
+// record rather than read from computed style. Reduced motion crossfades.
+import type { Rect } from "./layout.ts";
+import {
+  easeOut,
+  lerp,
+  type SampledEasing,
+  SPRING_MORPH,
+  type Spring,
+  springEasing,
+} from "./spring.ts";
+
+/** What the morph needs from a grid (or any other source of rectangles). */
+export interface MorphHost<Id> {
+  /** Viewport rectangle of the item's card, from the model. */
+  sourceRect(id: Id): Rect | null;
+  /** Natural size of the item, for fitting the focused view. */
+  naturalSize(id: Id): { w: number; h: number } | null;
+  /** Scrolls the item into view synchronously. */
+  reveal(id: Id): void;
+  /** Keeps the card mounted; returns the unpin function. */
+  pin(id: Id): () => void;
+  /** Hides the card while the overlay image stands in for it. */
+  setHidden(id: Id | null): void;
+}
+
+export interface MorphElements {
+  /** Fixed, full-window layer. */
+  root: HTMLElement;
+  backdrop: HTMLElement;
+  image: HTMLImageElement;
+}
+
+export interface MorphOptions {
+  spring?: Spring;
+  reducedMotion?: () => boolean;
+  /** Where the focused image sits; defaults to fitting the window with a margin. */
+  targetRect?: (natural: { w: number; h: number }, viewport: { w: number; h: number }) => Rect;
+  viewport?: () => { w: number; h: number };
+  /** Called when a flight settles: open (true) or closed (false). */
+  onSettled?: (open: boolean) => void;
+}
+
+/** Fits a size into the viewport with a margin; placeholder value for the design system to own. */
+export function fitRect(
+  natural: { w: number; h: number },
+  viewport: { w: number; h: number },
+  margin = 40,
+): Rect {
+  const W = Math.max(1, viewport.w - margin * 2);
+  const H = Math.max(1, viewport.h - margin * 2);
+  const nw = natural.w > 0 ? natural.w : 1;
+  const nh = natural.h > 0 ? natural.h : 1;
+  const s = Math.min(W / nw, H / nh);
+  const w = Math.round(nw * s);
+  const h = Math.round(nh * s);
+  return { x: Math.round((viewport.w - w) / 2), y: Math.round((viewport.h - h) / 2), w, h };
+}
+
+interface Flight {
+  from: Rect;
+  to: Rect;
+  ease: SampledEasing;
+  anim: Animation;
+}
+
+interface Fade {
+  from: number;
+  to: number;
+  ease: SampledEasing;
+  anim: Animation;
+}
+
+const CROSSFADE_MS = 160;
+
+const transformFor = (r: Rect, base: Rect) =>
+  `translate(${r.x - base.x}px, ${r.y - base.y}px) scale(${r.w / base.w}, ${r.h / base.h})`;
+
+const progress = (a: Animation, e: SampledEasing) =>
+  e.at(typeof a.currentTime === "number" ? a.currentTime : 0);
+
+export class FocusMorph<Id> {
+  private id: Id | null = null;
+  private open_ = false;
+  private busy_ = false;
+  private base: Rect = { x: 0, y: 0, w: 1, h: 1 };
+  private flight: Flight | null = null;
+  private fade: Fade | null = null;
+  private imageFade: Fade | null = null;
+  private unpin: (() => void) | null = null;
+
+  constructor(
+    private readonly host: MorphHost<Id>,
+    private readonly el: MorphElements,
+    private readonly opts: MorphOptions = {},
+  ) {}
+
+  get openId(): Id | null {
+    return this.open_ ? this.id : null;
+  }
+
+  /** True while a flight or fade is running. */
+  get busy(): boolean {
+    return this.busy_;
+  }
+
+  private reduced(): boolean {
+    return this.opts.reducedMotion?.() ?? false;
+  }
+
+  private viewport(): { w: number; h: number } {
+    return this.opts.viewport?.() ?? { w: window.innerWidth, h: window.innerHeight };
+  }
+
+  private target(id: Id): Rect {
+    const n = this.host.naturalSize(id) ?? { w: 1, h: 1 };
+    const vp = this.viewport();
+    return this.opts.targetRect ? this.opts.targetRect(n, vp) : fitRect(n, vp);
+  }
+
+  /** Current rect of the flying image, from the flight record (no style reads). */
+  private currentRect(): Rect {
+    const f = this.flight;
+    if (!f) return this.base;
+    const p = progress(f.anim, f.ease);
+    return {
+      x: lerp(f.from.x, f.to.x, p),
+      y: lerp(f.from.y, f.to.y, p),
+      w: lerp(f.from.w, f.to.w, p),
+      h: lerp(f.from.h, f.to.h, p),
+    };
+  }
+
+  private currentFade(f: Fade | null, fallback: number): number {
+    return f ? lerp(f.from, f.to, progress(f.anim, f.ease)) : fallback;
+  }
+
+  private place(id: Id, src: string): void {
+    this.base = this.target(id);
+    const img = this.el.image;
+    if (img.getAttribute("src") !== src) img.src = src;
+    const s = img.style;
+    s.left = `${this.base.x}px`;
+    s.top = `${this.base.y}px`;
+    s.width = `${this.base.w}px`;
+    s.height = `${this.base.h}px`;
+  }
+
+  private fadeBackdrop(to: number, duration: number): void {
+    const from = this.currentFade(this.fade, to === 1 ? 0 : 1);
+    this.fade?.anim.cancel();
+    const ease = easeOut(duration);
+    const anim = this.el.backdrop.animate([{ opacity: from }, { opacity: to }], {
+      duration,
+      easing: ease.easing,
+      fill: "both",
+    });
+    this.fade = { from, to, ease, anim };
+  }
+
+  private fly(from: Rect, to: Rect): Animation {
+    this.flight?.anim.cancel();
+    const ease = springEasing(this.opts.spring ?? SPRING_MORPH);
+    const anim = this.el.image.animate(
+      [{ transform: transformFor(from, this.base) }, { transform: transformFor(to, this.base) }],
+      { duration: ease.duration, easing: ease.easing, fill: "both" },
+    );
+    this.flight = { from, to, ease, anim };
+    return anim;
+  }
+
+  private fadeImage(to: number): Animation {
+    const from = this.currentFade(this.imageFade, to === 1 ? 0 : 1);
+    this.imageFade?.anim.cancel();
+    this.flight?.anim.cancel();
+    this.flight = null;
+    const ease = easeOut(CROSSFADE_MS);
+    const anim = this.el.image.animate([{ opacity: from }, { opacity: to }], {
+      duration: CROSSFADE_MS,
+      easing: ease.easing,
+      fill: "both",
+    });
+    this.imageFade = { from, to, ease, anim };
+    return anim;
+  }
+
+  private settle(anim: Animation, open: boolean, after?: () => void): void {
+    anim.finished.then(
+      () => {
+        if (this.flight?.anim !== anim && this.imageFade?.anim !== anim) return;
+        this.busy_ = false;
+        after?.();
+        this.opts.onSettled?.(open);
+      },
+      () => {},
+    );
+  }
+
+  open(id: Id, src: string): void {
+    const reversing = this.busy_ && !this.open_ && this.id === id;
+    if (this.open_ && this.id === id) return;
+    if (!reversing && this.id !== null) this.finishClose();
+    const from = reversing ? this.currentRect() : this.host.sourceRect(id);
+    if (!from) return;
+    if (!reversing) {
+      this.id = id;
+      this.unpin = this.host.pin(id);
+      this.place(id, src);
+    }
+    this.open_ = true;
+    this.busy_ = true;
+    const root = this.el.root.style;
+    root.visibility = "visible";
+    root.pointerEvents = "auto";
+    this.el.root.dataset.open = "true";
+    if (this.reduced()) {
+      this.el.image.style.transform = "";
+      this.fadeBackdrop(1, CROSSFADE_MS);
+      this.settle(this.fadeImage(1), true);
+      return;
+    }
+    this.host.setHidden(id);
+    this.imageFade?.anim.cancel();
+    this.imageFade = null;
+    this.fadeBackdrop(1, 240);
+    this.settle(this.fly(from, this.base), true);
+  }
+
+  close(): void {
+    const id = this.id;
+    if (id === null || !this.open_) return;
+    this.open_ = false;
+    this.busy_ = true;
+    this.el.root.style.pointerEvents = "none";
+    delete this.el.root.dataset.open;
+    if (this.reduced()) {
+      this.fadeBackdrop(0, CROSSFADE_MS);
+      this.settle(this.fadeImage(0), false, () => this.finishClose());
+      return;
+    }
+    const from = this.currentRect();
+    // The card may have scrolled away while focused: bring it back first.
+    this.host.reveal(id);
+    const to = this.host.sourceRect(id);
+    this.fadeBackdrop(0, 200);
+    if (!to) {
+      this.settle(this.fadeImage(0), false, () => this.finishClose());
+      return;
+    }
+    this.host.setHidden(id);
+    this.settle(this.fly(from, to), false, () => this.finishClose());
+  }
+
+  /** Switches the focused item while open (arrow keys in the focused view). */
+  go(id: Id, src: string): void {
+    if (!this.open_ || this.id === id) return;
+    this.unpin?.();
+    this.id = id;
+    this.unpin = this.host.pin(id);
+    this.host.reveal(id);
+    if (!this.reduced()) this.host.setHidden(id);
+    // Cancelling the opening flight rejects its settle, so settle here instead.
+    const settling = this.busy_ && this.flight !== null;
+    this.flight?.anim.cancel();
+    this.flight = null;
+    if (settling) {
+      this.busy_ = false;
+      this.opts.onSettled?.(true);
+    }
+    this.place(id, src);
+    this.el.image.style.transform = "";
+    this.el.image.animate([{ opacity: 0.4 }, { opacity: 1 }], {
+      duration: 160,
+      easing: "ease-out",
+    });
+  }
+
+  private finishClose(): void {
+    this.flight?.anim.cancel();
+    this.flight = null;
+    this.imageFade?.anim.cancel();
+    this.imageFade = null;
+    this.fade?.anim.cancel();
+    this.fade = null;
+    this.el.root.style.visibility = "hidden";
+    this.el.root.style.pointerEvents = "none";
+    this.el.backdrop.style.opacity = "0";
+    this.host.setHidden(null);
+    this.unpin?.();
+    this.unpin = null;
+    this.id = null;
+    this.busy_ = false;
+  }
+
+  destroy(): void {
+    if (this.id !== null) this.finishClose();
+  }
+}

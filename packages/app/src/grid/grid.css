@@ -1,0 +1,134 @@
+/*
+ * Grid and morph structure. Every visual value is a custom property with a
+ * neutral placeholder, so the design system can restyle it without touching
+ * this file. At rest only the images show (docs/design/principles.md).
+ */
+.sq-grid {
+  --sq-grid-bg: transparent;
+  --sq-card-radius: 0px;
+  --sq-card-placeholder-fallback: #808080;
+  --sq-image-fade: 220ms;
+  --sq-image-blur: 12px;
+  --sq-focus-ring: 2px solid Highlight;
+  --sq-focus-ring-offset: 2px;
+  --sq-selected-ring: 2px solid Highlight;
+  --sq-selected-ring-offset: 2px;
+  --sq-lasso-fill: color-mix(in srgb, Highlight 15%, transparent);
+  --sq-lasso-border: 1px solid Highlight;
+
+  position: relative;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--sq-grid-bg);
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: strict;
+}
+
+.sq-grid-spacer {
+  width: 1px;
+  pointer-events: none;
+}
+
+.sq-grid-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+}
+
+.sq-grid-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+  border-radius: var(--sq-card-radius);
+  background-color: var(--sq-card-placeholder-fallback);
+  outline: none;
+  contain: layout paint style;
+}
+
+/* Rings are drawn by the card itself, so they ride every card animation. */
+.sq-grid-card[aria-selected="true"] {
+  outline: var(--sq-selected-ring);
+  outline-offset: var(--sq-selected-ring-offset);
+}
+
+.sq-grid-card:focus-visible {
+  outline: var(--sq-focus-ring);
+  outline-offset: var(--sq-focus-ring-offset);
+}
+
+/* Blur up from the placeholder colour. */
+.sq-grid-card > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  filter: blur(var(--sq-image-blur));
+  transition:
+    opacity var(--sq-image-fade) ease-out,
+    filter var(--sq-image-fade) ease-out;
+}
+
+.sq-grid-card > img[data-loaded] {
+  opacity: 1;
+  filter: none;
+}
+
+/* Screen-reader only: the polite selection announcement. */
+.sq-grid-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sq-grid-lasso {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: var(--sq-lasso-fill);
+  border: var(--sq-lasso-border);
+  pointer-events: none;
+}
+
+.sq-morph {
+  --sq-morph-backdrop: rgb(0 0 0 / 0.85);
+
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+
+.sq-morph-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--sq-morph-backdrop);
+}
+
+.sq-morph-image {
+  position: absolute;
+  transform-origin: 0 0;
+  object-fit: cover;
+  will-change: transform;
+}
+
+/* The reducedMotion prop, when the host overrides the media query. */
+.sq-grid[data-reduced-motion] .sq-grid-card > img {
+  transition: none;
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-grid-card > img {
+    transition: none;
+    filter: none;
+  }
+}

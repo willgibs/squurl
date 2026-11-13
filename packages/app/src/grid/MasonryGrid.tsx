@@ -1,0 +1,499 @@
+// The React view of the grid. State lives in GridController; this renders the
+// mounted window, wires native input to the controller, and calls
+// `afterCommit()` after every commit so writes land in the same frame.
+import {
+  type CSSProperties,
+  memo,
+  type ReactElement,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { flushSync } from "react-dom";
+import { GridController, type GridOptions } from "./controller.ts";
+import type { MorphHost } from "./morph.ts";
+import { cssColour } from "./rows.ts";
+import type { Selection } from "./selection.ts";
+import type { GridSource } from "./source.ts";
+import { autoscrollVelocity } from "./window.ts";
+
+export interface ItemDragStart<Id> {
+  /** The card the drag started on. */
+  id: Id;
+  /** The dragged items: the selection if the card is selected, else just the card. */
+  selection: Selection<Id>;
+  clientX: number;
+  clientY: number;
+}
+
+/** Returned from `onItemDragStart` to follow the rest of the gesture. */
+export interface ItemDragSession {
+  move?(e: PointerEvent): void;
+  end?(e: PointerEvent, cancelled: boolean): void;
+}
+
+export interface MasonryGridProps<Id, R> {
+  source: GridSource<Id, R> | null;
+  /** 2 to 8. Changes animate the mounted cards only. */
+  columns: number;
+  /** Thumbnail URL for a record; undefined shows the placeholder colour only. */
+  imageOf(record: R): string | undefined;
+  /** Accessible name for a card. */
+  labelOf?(record: R | undefined, id: Id): string;
+  options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
+  /** Defaults to the `prefers-reduced-motion` media query. */
+  reducedMotion?: boolean;
+  onSelectionChange?(selection: Selection<Id>): void;
+  onFocusChange?(id: Id | null): void;
+  /** Double-click, Enter or Space. */
+  onOpen?(id: Id): void;
+  onItemDragStart?(info: ItemDragStart<Id>, e: PointerEvent): ItemDragSession | undefined;
+  onProgress?(loaded: number, total: number): void;
+  /** Layout pages failed after the automatic retries; `GridHandle.retry()` resumes. */
+  onError?(error: unknown): void;
+  "aria-label"?: string;
+  className?: string;
+  style?: CSSProperties;
+  ref?: Ref<GridHandle<Id, R>>;
+}
+
+export interface GridHandle<Id, R> {
+  readonly controller: GridController<Id, R>;
+  /** Viewport rect of an item's card, from the model. */
+  rectOf(id: Id): { x: number; y: number; w: number; h: number } | null;
+  scrollToId(id: Id, align?: "nearest" | "center"): void;
+  /** Keeps an item mounted; returns the unpin function. */
+  pin(id: Id): () => void;
+  setHidden(id: Id | null): void;
+  /** Resumes loading layout pages after the automatic retries gave up (`onError`). */
+  retry(): void;
+  /** Host for FocusMorph. */
+  morphHost(): MorphHost<Id>;
+  focus(): void;
+}
+
+function useReducedMotion(override: boolean | undefined): boolean {
+  const [media, setMedia] = useState(
+    () =>
+      typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  useEffect(() => {
+    if (typeof matchMedia !== "function") return;
+    const mq = matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => setMedia(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return override ?? media;
+}
+
+interface CardProps<Id, R> {
+  ctl: GridController<Id, R>;
+  idx: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  colour: string;
+  src: string | undefined;
+  loaded: boolean;
+  selected: boolean;
+  tabStop: boolean;
+  hidden: boolean;
+  label: string;
+  /** The query total, for aria-setsize. */
+  setSize: number;
+}
+
+function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
+  const { ctl, idx } = p;
+  // Stable ref: a new callback per render would unregister the card (and cancel its flight).
+  const ref = useCallback(
+    (el: HTMLDivElement | null) => {
+      if (!el) return;
+      ctl.register(idx, el);
+      return () => ctl.unregister(idx, el);
+    },
+    [ctl, idx],
+  );
+  return (
+    <div
+      ref={ref}
+      role="option"
+      aria-posinset={idx + 1}
+      aria-setsize={p.setSize}
+      aria-selected={p.selected}
+      aria-label={p.label}
+      tabIndex={p.tabStop ? 0 : -1}
+      data-idx={idx}
+      className="sq-grid-card"
+      style={{
+        transform: `translate(${p.x}px, ${p.y}px)`,
+        width: p.w,
+        height: p.h,
+        backgroundColor: p.colour,
+        visibility: p.hidden ? "hidden" : undefined,
+      }}
+    >
+      {p.src ? (
+        <img
+          src={p.src}
+          alt=""
+          decoding="async"
+          draggable={false}
+          data-loaded={p.loaded ? "" : undefined}
+          onLoad={(e) => {
+            ctl.markLoaded(ctl.rows.idAt(idx));
+            e.currentTarget.dataset.loaded = "";
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+const Card = memo(CardImpl) as typeof CardImpl;
+
+type Pointer =
+  | { kind: "card"; idx: number; x: number; y: number; deferredSelect: boolean; dragging: boolean }
+  | {
+      kind: "space";
+      x: number;
+      y: number;
+      start: { x: number; y: number };
+      additive: boolean;
+      lasso: boolean;
+    };
+
+const DRAG_SLOP = 4;
+/** Quiet time before a selection count is announced. */
+const ANNOUNCE_MS = 400;
+
+export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement {
+  const reducedMotion = useReducedMotion(props.reducedMotion);
+  const ctlRef = useRef<GridController<Id, R> | null>(null);
+  if (!ctlRef.current) {
+    ctlRef.current = new GridController<Id, R>({
+      ...props.options,
+      columns: props.columns,
+      reducedMotion,
+    });
+  }
+  const ctl = ctlRef.current;
+  ctl.opts.reducedMotion = reducedMotion;
+  ctl.sync = flushSync;
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  ctl.callbacks = {
+    onSelectionChange: (s) => propsRef.current.onSelectionChange?.(s),
+    onFocusChange: (id) => propsRef.current.onFocusChange?.(id),
+    onOpen: (id) => propsRef.current.onOpen?.(id),
+    onProgress: (a, b) => propsRef.current.onProgress?.(a, b),
+    onError: (e) => propsRef.current.onError?.(e),
+  };
+
+  useSyncExternalStore(ctl.subscribe, ctl.getSnapshot, ctl.getSnapshot);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const liveRef = useRef<HTMLDivElement>(null);
+  const announced = useRef(0);
+  const layerRef = useRef<HTMLDivElement>(null);
+
+  // Writes queued by the controller (scroll position, FLIP, DOM focus) land
+  // after every commit and before paint.
+  useLayoutEffect(() => {
+    ctl.afterCommit();
+  });
+
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    const layer = layerRef.current;
+    if (!el || !layer) return;
+    ctl.attach(el, layer);
+    ctl.batch(() => ctl.measure());
+    const ro = new ResizeObserver(() => ctl.measure());
+    ro.observe(el);
+    const onScroll = () => ctl.onScroll();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", onScroll);
+      ctl.detach();
+    };
+  }, [ctl]);
+
+  // Released on cleanup (not disposed), so StrictMode's remount restarts loading.
+  useLayoutEffect(() => {
+    ctl.batch(() => ctl.setSource(props.source));
+    return () => ctl.batch(() => ctl.setSource(null));
+  }, [ctl, props.source]);
+
+  useLayoutEffect(() => {
+    ctl.batch(() => ctl.setColumns(props.columns));
+  }, [ctl, props.columns]);
+
+  useImperativeHandle(
+    props.ref,
+    (): GridHandle<Id, R> => ({
+      controller: ctl,
+      rectOf: (id) => ctl.viewportRect(ctl.rows.indexOf(id)),
+      scrollToId: (id, align) => ctl.scrollToIndex(ctl.rows.indexOf(id), align),
+      pin: (id) => ctl.pin(id),
+      setHidden: (id) => ctl.setHidden(id),
+      retry: () => ctl.retry(),
+      focus: () => {
+        const stop = ctl.tabStop();
+        if (stop >= 0) ctl.setFocus(stop, { scroll: true, domFocus: true });
+        else scrollerRef.current?.focus();
+      },
+      morphHost: () => ({
+        sourceRect: (id) => ctl.viewportRect(ctl.rows.indexOf(id)),
+        naturalSize: (id) => {
+          const i = ctl.rows.indexOf(id);
+          if (i < 0) return null;
+          const row = ctl.rows.rows[i];
+          return row ? { w: row[1], h: row[2] } : null;
+        },
+        reveal: (id) => ctl.scrollToIndex(ctl.rows.indexOf(id)),
+        pin: (id) => ctl.pin(id),
+        setHidden: (id) => ctl.setHidden(id),
+      }),
+    }),
+    [ctl],
+  );
+
+  // Pointer and keyboard input on native listeners, so commits can be synchronous.
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    let down: Pointer | null = null;
+    let drag: ItemDragSession | undefined;
+    let client = { x: 0, y: 0 };
+    let raf = 0;
+    let lastT = 0;
+
+    const cardIdx = (t: EventTarget | null): number => {
+      const card = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-idx]");
+      return card ? Number(card.dataset.idx) : -1;
+    };
+    const lassoRect = (d: Extract<Pointer, { kind: "space" }>) => {
+      const p = ctl.toLayout(client.x, client.y);
+      return {
+        x: Math.min(d.start.x, p.x),
+        y: Math.min(d.start.y, p.y),
+        w: Math.abs(p.x - d.start.x),
+        h: Math.abs(p.y - d.start.y),
+      };
+    };
+    let lassoBase = ctl.selection;
+    const autoscroll = (t: number) => {
+      raf = 0;
+      if (down?.kind !== "space" || !down.lasso) return;
+      const dt = lastT ? Math.min(50, t - lastT) : 16;
+      lastT = t;
+      const v = autoscrollVelocity(client.y, ctl.box.top, ctl.box.top + ctl.viewportH);
+      if (v !== 0 && ctl.scrollBy(v * dt) !== 0)
+        ctl.setLasso(lassoRect(down), lassoBase, down.additive);
+      raf = requestAnimationFrame(autoscroll);
+    };
+
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      ctl.measureBox();
+      client = { x: e.clientX, y: e.clientY };
+      const idx = cardIdx(e.target);
+      const mods = { toggle: e.metaKey || e.ctrlKey, shift: e.shiftKey };
+      if (idx >= 0) {
+        const selected = ctl.selection.has(ctl.rows.idAt(idx));
+        const plain = !mods.toggle && !mods.shift;
+        // A plain press on a selected card keeps the selection, so it can be dragged as a whole.
+        const deferredSelect = plain && selected;
+        if (!deferredSelect) ctl.click(idx, mods);
+        else ctl.setFocus(idx, { domFocus: true });
+        down = { kind: "card", idx, x: e.clientX, y: e.clientY, deferredSelect, dragging: false };
+      } else {
+        lassoBase = ctl.selection;
+        down = {
+          kind: "space",
+          x: e.clientX,
+          y: e.clientY,
+          start: ctl.toLayout(e.clientX, e.clientY),
+          additive: mods.toggle || mods.shift,
+          lasso: false,
+        };
+        el.focus({ preventScroll: true });
+        e.preventDefault();
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      if (!down) return;
+      client = { x: e.clientX, y: e.clientY };
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > DRAG_SLOP;
+      if (down.kind === "card") {
+        if (!down.dragging && moved) {
+          down.dragging = true;
+          el.setPointerCapture(e.pointerId);
+          const id = ctl.rows.idAt(down.idx);
+          drag = propsRef.current.onItemDragStart?.(
+            { id, selection: ctl.selection, clientX: e.clientX, clientY: e.clientY },
+            e,
+          );
+        } else if (down.dragging) drag?.move?.(e);
+        return;
+      }
+      if (!down.lasso && moved) {
+        down.lasso = true;
+        el.setPointerCapture(e.pointerId);
+        lastT = 0;
+        raf = requestAnimationFrame(autoscroll);
+      }
+      if (down.lasso) ctl.setLasso(lassoRect(down), lassoBase, down.additive);
+    };
+
+    const finish = (e: PointerEvent, cancelled: boolean) => {
+      const d = down;
+      if (!d) return;
+      down = null;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (d.kind === "card") {
+        if (d.dragging) {
+          drag?.end?.(e, cancelled);
+          drag = undefined;
+          return;
+        }
+        if (cancelled) return;
+        if (d.deferredSelect) ctl.click(d.idx, { toggle: false, shift: false });
+        return;
+      }
+      if (d.lasso) ctl.setLasso(null, ctl.selection, true);
+      else if (!cancelled && !d.additive) ctl.clearSelection();
+    };
+    const onUp = (e: PointerEvent) => finish(e, false);
+    // Pointer events carry no click count in Chromium (detail is 0), so open on dblclick.
+    const onDblClick = (e: MouseEvent) => {
+      const idx = cardIdx(e.target);
+      if (idx >= 0) propsRef.current.onOpen?.(ctl.rows.idAt(idx));
+    };
+    const onCancel = (e: PointerEvent) => finish(e, true);
+
+    // Focus that arrives without the controller (Tab, assistive tech) becomes the
+    // controller's focus, so the card is pinned and arrows start from it.
+    const onFocusIn = (e: FocusEvent) => {
+      const idx = cardIdx(e.target);
+      if (idx >= 0 && idx !== ctl.focusIdx) ctl.setFocus(idx);
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (ctl.key(e)) e.preventDefault();
+    };
+
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onCancel);
+    el.addEventListener("dblclick", onDblClick);
+    el.addEventListener("focusin", onFocusIn);
+    el.addEventListener("keydown", onKey);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onCancel);
+      el.removeEventListener("dblclick", onDblClick);
+      el.removeEventListener("focusin", onFocusIn);
+      el.removeEventListener("keydown", onKey);
+      cancelAnimationFrame(raf);
+    };
+  }, [ctl]);
+
+  const L = ctl.layout;
+  const rects = L.rects;
+  const sel = ctl.selection;
+  const allowImages = ctl.imagesAllowed;
+  const tabStop = ctl.tabStop();
+  const labelOf = props.labelOf;
+  const imageOf = props.imageOf;
+  const lasso = ctl.lassoBox();
+  const empty = ctl.visible.length === 0;
+  const selectedCount = sel.size(ctl.total);
+
+  // Selection count changes are announced once they settle, so a lasso or a
+  // run of Shift-arrows is read out once, with its final count.
+  useEffect(() => {
+    if (selectedCount === announced.current) return;
+    const t = setTimeout(() => {
+      announced.current = selectedCount;
+      const el = liveRef.current;
+      if (el) el.textContent = `${selectedCount.toLocaleString()} selected`;
+    }, ANNOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [selectedCount]);
+
+  return (
+    <>
+      <div
+        ref={scrollerRef}
+        className={props.className ? `sq-grid ${props.className}` : "sq-grid"}
+        style={props.style}
+        role="listbox"
+        aria-multiselectable="true"
+        aria-label={props["aria-label"] ?? "Library"}
+        aria-busy={ctl.loading}
+        tabIndex={empty ? 0 : -1}
+        data-columns={L.cols}
+        data-reduced-motion={reducedMotion ? "" : undefined}
+      >
+        <div className="sq-grid-spacer" aria-hidden="true" style={{ height: ctl.mapping.spacer }} />
+        {/* The controller writes this layer's transform directly in scaled scroll mode. */}
+        <div ref={layerRef} className="sq-grid-layer" role="none">
+          {ctl.visible.map((idx) => {
+            const id = ctl.rows.idAt(idx);
+            const r = idx * 4;
+            const rec = ctl.records?.get(id);
+            const loaded = ctl.imageLoaded.has(id);
+            const src = rec !== undefined && (allowImages || loaded) ? imageOf(rec) : undefined;
+            return (
+              <Card
+                key={String(id)}
+                ctl={ctl}
+                idx={idx}
+                x={ctl.domX(rects[r] as number)}
+                y={ctl.cardY(idx)}
+                w={rects[r + 2] as number}
+                h={rects[r + 3] as number}
+                colour={cssColour(ctl.rows.colourAt(idx))}
+                src={src}
+                loaded={loaded}
+                selected={sel.has(id)}
+                tabStop={idx === tabStop}
+                hidden={ctl.hiddenId === id}
+                label={labelOf ? labelOf(rec, id) : `Item ${idx + 1}`}
+                setSize={ctl.total}
+              />
+            );
+          })}
+          {lasso ? (
+            <div
+              className="sq-grid-lasso"
+              aria-hidden="true"
+              style={{
+                transform: `translate(${ctl.domX(lasso.x)}px, ${ctl.domY(lasso.y)}px)`,
+                width: lasso.w,
+                height: lasso.h,
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
+      <div ref={liveRef} className="sq-grid-live" aria-live="polite" aria-atomic="true" />
+    </>
+  );
+}

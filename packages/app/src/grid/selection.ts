@@ -1,0 +1,134 @@
+// The selection model. A Selection stays O(changes), not O(library): select
+// all is a flag plus an exception set, so Cmd-A on 50,000 items allocates
+// nothing. Pure values; every operation returns a new Selection.
+
+export class Selection<Id> {
+  private constructor(
+    /** When true, everything is selected except `set`. */
+    readonly all: boolean,
+    readonly set: ReadonlySet<Id>,
+  ) {}
+
+  static none<Id>(): Selection<Id> {
+    return new Selection<Id>(false, new Set());
+  }
+
+  static everything<Id>(): Selection<Id> {
+    return new Selection<Id>(true, new Set());
+  }
+
+  static of<Id>(ids: Iterable<Id>): Selection<Id> {
+    return new Selection<Id>(false, new Set(ids));
+  }
+
+  has(id: Id): boolean {
+    return this.all ? !this.set.has(id) : this.set.has(id);
+  }
+
+  size(total: number): number {
+    return this.all ? Math.max(0, total - this.set.size) : this.set.size;
+  }
+
+  isEmpty(total: number): boolean {
+    return this.size(total) === 0;
+  }
+
+  toggle(id: Id): Selection<Id> {
+    const next = new Set(this.set);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return new Selection(this.all, next);
+  }
+
+  /** Adds ids to the selection. */
+  union(ids: Iterable<Id>): Selection<Id> {
+    const next = new Set(this.set);
+    for (const id of ids) {
+      if (this.all) next.delete(id);
+      else next.add(id);
+    }
+    return new Selection(this.all, next);
+  }
+
+  /** Materialises the selected ids in query order (use sparingly; select all walks every id). */
+  toArray(ids: Iterable<Id>): Id[] {
+    if (!this.all) {
+      const out: Id[] = [];
+      for (const id of ids) if (this.set.has(id)) out.push(id);
+      return out;
+    }
+    const out: Id[] = [];
+    for (const id of ids) if (!this.set.has(id)) out.push(id);
+    return out;
+  }
+}
+
+export interface SelectionState<Id> {
+  selection: Selection<Id>;
+  /** Layout index that Shift-ranges extend from, or -1. */
+  anchor: number;
+}
+
+export interface Modifiers {
+  /** Cmd on macOS (Ctrl elsewhere). */
+  toggle: boolean;
+  shift: boolean;
+}
+
+/** Ids for the inclusive index range between a and b, in query order. */
+export function rangeIds<Id>(idAt: (i: number) => Id, a: number, b: number): Id[] {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  const out: Id[] = new Array(hi - lo + 1);
+  for (let i = lo; i <= hi; i++) out[i - lo] = idAt(i);
+  return out;
+}
+
+/**
+ * Click semantics, Finder style:
+ * - plain click selects only that item and moves the anchor;
+ * - Cmd-click toggles it and moves the anchor;
+ * - Shift-click selects the range from the anchor (Cmd-Shift adds the range).
+ */
+export function clickSelect<Id>(
+  state: SelectionState<Id>,
+  idx: number,
+  idAt: (i: number) => Id,
+  mods: Modifiers,
+): SelectionState<Id> {
+  const id = idAt(idx);
+  if (mods.shift && state.anchor >= 0) {
+    const ids = rangeIds(idAt, state.anchor, idx);
+    const selection = mods.toggle ? state.selection.union(ids) : Selection.of(ids);
+    return { selection, anchor: state.anchor };
+  }
+  if (mods.toggle) return { selection: state.selection.toggle(id), anchor: idx };
+  return { selection: Selection.of([id]), anchor: idx };
+}
+
+/**
+ * Keyboard focus moves: plain selects the new item; Shift extends the range
+ * from the anchor; Cmd moves focus only.
+ */
+export function keyboardSelect<Id>(
+  state: SelectionState<Id>,
+  idx: number,
+  idAt: (i: number) => Id,
+  mods: Modifiers,
+): SelectionState<Id> {
+  if (mods.toggle && !mods.shift) return state;
+  if (mods.shift) {
+    const anchor = state.anchor >= 0 ? state.anchor : idx;
+    return { selection: Selection.of(rangeIds(idAt, anchor, idx)), anchor };
+  }
+  return { selection: Selection.of([idAt(idx)]), anchor: idx };
+}
+
+/** Lasso: the hits replace the selection, or are added to `base` when additive. */
+export function lassoSelect<Id>(
+  base: Selection<Id>,
+  hits: Iterable<Id>,
+  additive: boolean,
+): Selection<Id> {
+  return additive ? base.union(hits) : Selection.of(hits);
+}

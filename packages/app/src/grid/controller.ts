@@ -1,0 +1,956 @@
+// Grid state lives here, outside React. A view (the React grid) renders a
+// snapshot and calls `afterCommit()` once its DOM is up to date. Every
+// position comes from the layout model; the only DOM reads are the scroller's
+// scrollTop on scroll and its box on resize or pointer down. Writes (scroll
+// position, Web Animations) happen after the commit, never interleaved with
+// reads.
+import { commandForKey, type GridCommand, type KeyInput, moveFocus } from "./keyboard.ts";
+import {
+  computeLayout,
+  contentHeight,
+  createLayout,
+  type Layout,
+  appendRows as layoutAppend,
+  queryRect,
+  type Rect,
+} from "./layout.ts";
+import { RowStore } from "./rows.ts";
+import {
+  clickSelect,
+  keyboardSelect,
+  lassoSelect,
+  type Modifiers,
+  Selection,
+  type SelectionState,
+} from "./selection.ts";
+import { type GridSource, type LayoutPage, loadAllPages, RecordCache } from "./source.ts";
+import { lerp, type SampledEasing, SPRING_RELAYOUT, springEasing } from "./spring.ts";
+import {
+  DEFAULT_MAX_SCROLL_HEIGHT,
+  estimatedHeight,
+  layerPlacement,
+  type ScrollMapping,
+  sameIndices,
+  scrollMapping,
+  scrollSpeed,
+  toContent,
+  toScroll,
+  visibleIndices,
+} from "./window.ts";
+
+export interface GridOptions {
+  /** Column count, 2 to 8 in the library. */
+  columns: number;
+  /** Placeholder spacing; the design system will own these. */
+  gap: number;
+  padding: number;
+  /** Extra px mounted above and below the viewport. */
+  overscanPx: number;
+  /** Above this scroll speed (px/ms) newly mounted cards do not request images. */
+  fastScrollPxPerMs: number;
+  /** Idle time after which a fast scroll counts as settled. */
+  settleMs: number;
+  /** Cap for the scroll spacer; beyond it scrolling is scaled. */
+  maxScrollHeight: number;
+  /** Relayout jumps instead of animating; morphs crossfade. */
+  reducedMotion: boolean;
+  /** Most full records kept in memory. */
+  recordCapacity: number;
+}
+
+export const DEFAULT_OPTIONS: GridOptions = {
+  columns: 5,
+  gap: 12,
+  padding: 16,
+  overscanPx: 600,
+  fastScrollPxPerMs: 4,
+  settleMs: 90,
+  maxScrollHeight: DEFAULT_MAX_SCROLL_HEIGHT,
+  reducedMotion: false,
+  recordCapacity: 4000,
+};
+
+/** Wait before asking again for records whose batch failed. */
+const RECORD_RETRY_MS = 1000;
+/** A failed layout page is retried this many times, after 1, 2, 4, 8 and 16 s. */
+const PAGE_RETRIES = 5;
+const PAGE_RETRY_BASE_MS = 1000;
+
+export const MIN_COLUMNS = 2;
+export const MAX_GRID_COLUMNS = 8;
+
+export interface GridCallbacks<Id> {
+  onSelectionChange?(selection: Selection<Id>): void;
+  onFocusChange?(id: Id | null): void;
+  onOpen?(id: Id): void;
+  onProgress?(loaded: number, total: number): void;
+  onError?(error: unknown): void;
+}
+
+interface Flight {
+  from: Rect;
+  to: Rect;
+  ease: SampledEasing;
+  anim: Animation;
+}
+
+interface PendingRelayout {
+  /** Screen-relative rectangles (y relative to the viewport's top in layout coords). */
+  from: Map<number, Rect>;
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+export class GridController<Id, R> {
+  opts: GridOptions;
+  callbacks: GridCallbacks<Id> = {};
+
+  readonly rows = new RowStore<Id>();
+  layout: Layout;
+  total = 0;
+  loading = false;
+  /** The automatic page retries gave up; `retry()` resumes. */
+  loadFailed = false;
+  private resumeCursor: string | null = null;
+  private pageAttempts = 0;
+  private pageRetryTimer: ReturnType<typeof setTimeout> | undefined;
+  private source: GridSource<Id, R> | null = null;
+  private loadAbort: AbortController | null = null;
+  records: RecordCache<Id, R> | null = null;
+
+  /** Inner content width (scroller width minus padding). */
+  width = 0;
+  viewportW = 0;
+  viewportH = 0;
+  /** The scroller's scrollTop (DOM coordinates). */
+  scrollTop = 0;
+  /** Layout y at the top of the viewport. */
+  viewTop = 0;
+  mapping: ScrollMapping = { spacer: 0, ratio: 1 };
+  layerBase = 0;
+  layerOffset = 0;
+
+  visible: number[] = [];
+  private pins = new Map<Id, number>();
+  private transientPins: ReadonlySet<number> = new Set();
+  private transientTimer = 0;
+  hiddenId: Id | null = null;
+
+  sel: SelectionState<Id> = { selection: Selection.none(), anchor: -1 };
+  focusIdx = -1;
+  /** Lasso rectangle in layout coordinates, or null. */
+  lasso: Rect | null = null;
+
+  fast = false;
+  readonly imageLoaded = new Set<Id>();
+  private lastScroll = { t: 0, top: 0 };
+  private settleTimer = 0;
+  private retryTimer = 0;
+
+  version = 0;
+  private listeners = new Set<() => void>();
+  /** Commits listeners synchronously; the React view sets this to flushSync. */
+  sync: (fn: () => void) => void = (fn) => fn();
+  private deferSync = 0;
+
+  scroller: HTMLElement | null = null;
+  layer: HTMLElement | null = null;
+  /** Scroller box in viewport coordinates, measured on resize and pointer down. */
+  box = { left: 0, top: 0 };
+  private els = new Map<number, HTMLElement>();
+  private flights = new Map<number, Flight>();
+  private pendingScroll: number | null = null;
+  private pendingRelayout: PendingRelayout | null = null;
+  private pendingFocus = -1;
+  private focusScroller = false;
+  /** The item focused before a new query, while its pages are still arriving. */
+  private refocus: { id: Id; scroll: boolean; domFocus: boolean } | null = null;
+
+  /** Timing of the last relayout, ms, for probes. */
+  lastRelayoutMs = 0;
+  /** Optional probe: receives the duration of each commit (React render and DOM update), ms. */
+  probe: ((ms: number) => void) | null = null;
+
+  constructor(opts: Partial<GridOptions> = {}) {
+    this.opts = { ...DEFAULT_OPTIONS, ...opts };
+    this.opts.columns = clamp(Math.round(this.opts.columns), MIN_COLUMNS, MAX_GRID_COLUMNS);
+    this.layout = createLayout(this.opts.columns, this.opts.gap, 1);
+  }
+
+  // ---------------------------------------------------------------- store
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getSnapshot = (): number => this.version;
+
+  private emit(): void {
+    this.version++;
+    const notify = () => {
+      for (const l of this.listeners) l();
+    };
+    const t = this.probe ? performance.now() : 0;
+    if (this.deferSync > 0) notify();
+    else this.sync(notify);
+    if (this.probe) this.probe(performance.now() - t);
+  }
+
+  /** Runs `fn` without synchronous commits (for calls made from inside React effects). */
+  batch(fn: () => void): void {
+    this.deferSync++;
+    try {
+      fn();
+    } finally {
+      this.deferSync--;
+    }
+  }
+
+  // ----------------------------------------------------------------- DOM
+
+  attach(scroller: HTMLElement, layer: HTMLElement): void {
+    this.scroller = scroller;
+    this.layer = layer;
+  }
+
+  detach(): void {
+    for (const f of this.flights.values()) f.anim.cancel();
+    this.flights.clear();
+    clearTimeout(this.settleTimer);
+    clearTimeout(this.transientTimer);
+    clearTimeout(this.retryTimer);
+    this.retryTimer = 0;
+    this.scroller = null;
+    this.layer = null;
+  }
+
+  register(idx: number, el: HTMLElement): void {
+    this.els.set(idx, el);
+  }
+
+  unregister(idx: number, el: HTMLElement): void {
+    if (this.els.get(idx) === el) this.els.delete(idx);
+    const f = this.flights.get(idx);
+    if (f) {
+      f.anim.cancel();
+      this.flights.delete(idx);
+    }
+  }
+
+  elementAt(idx: number): HTMLElement | undefined {
+    return this.els.get(idx);
+  }
+
+  /** Reads the scroller's box and size (one batch of reads), then updates. */
+  measure(): void {
+    const el = this.scroller;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    this.box = { left: r.left + el.clientLeft, top: r.top + el.clientTop };
+    this.setViewport(w, h);
+  }
+
+  /** Re-reads only the box (pointer down, before any writes). */
+  measureBox(): void {
+    const el = this.scroller;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    this.box = { left: r.left + el.clientLeft, top: r.top + el.clientTop };
+  }
+
+  setViewport(clientW: number, clientH: number): void {
+    const width = Math.max(1, clientW - this.opts.padding * 2);
+    this.viewportW = clientW;
+    this.viewportH = clientH;
+    if (width !== this.width) {
+      this.width = width;
+      this.relayout(this.opts.columns, false);
+    } else {
+      this.refreshMapping();
+      this.updateWindow(true);
+    }
+  }
+
+  // ---------------------------------------------------------------- data
+
+  setSource(source: GridSource<Id, R> | null): void {
+    if (source === this.source) return;
+    this.loadAbort?.abort(new DOMException("superseded", "AbortError"));
+    this.records?.dispose();
+    clearTimeout(this.retryTimer);
+    this.retryTimer = 0;
+    this.cancelPageRetry();
+    // The focused card is about to unmount: keep keyboard focus in the grid.
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
+    if (domFocus) this.focusScroller = true;
+    // If the focused item comes back in the new results, focus returns to it.
+    if (this.focusIdx >= 0 && this.focusIdx < this.layout.count) {
+      const y = this.layout.rects[this.focusIdx * 4 + 1] as number;
+      const h = this.layout.rects[this.focusIdx * 4 + 3] as number;
+      this.refocus = {
+        id: this.rows.idAt(this.focusIdx),
+        scroll: y + h > this.viewTop && y < this.viewTop + this.viewportH,
+        domFocus,
+      };
+    }
+    // (Otherwise a refocus still pending from the previous query carries over.)
+    this.focusIdx = -1;
+    this.source = source;
+    this.rows.clear();
+    this.total = 0;
+    this.layout = createLayout(this.opts.columns, this.opts.gap, Math.max(1, this.width));
+    this.cancelFlights();
+    // The host mirrors selection and focus, so tell it they are gone.
+    const had = this.sel.selection;
+    this.sel = { selection: Selection.none(), anchor: -1 };
+    if (had.all || had.set.size > 0) this.callbacks.onSelectionChange?.(this.sel.selection);
+    this.lasso = null;
+    this.imageLoaded.clear();
+    this.visible = [];
+    this.records = null;
+    if (!source) {
+      this.loading = false;
+      this.refreshMapping();
+      this.emit();
+      return;
+    }
+    this.records = new RecordCache(
+      source,
+      () => this.emit(),
+      undefined,
+      this.opts.recordCapacity,
+      () => this.retryRecords(),
+    );
+    this.loadPages(null);
+    this.refreshMapping();
+    this.emit();
+  }
+
+  /** Fetches pages from `cursor` on; a failure retries with backoff, then gives up. */
+  private loadPages(cursor: string | null): void {
+    const source = this.source;
+    if (!source) return;
+    const ac = new AbortController();
+    this.loadAbort = ac;
+    this.loading = true;
+    this.loadFailed = false;
+    loadAllPages(source, ac.signal, (page) => this.appendPage(page), cursor).then(
+      () => {
+        if (this.loadAbort !== ac) return;
+        this.loading = false;
+        this.dropRefocus();
+        this.emit();
+      },
+      (err) => {
+        if (ac.signal.aborted || this.loadAbort !== ac) return;
+        if (this.pageAttempts < PAGE_RETRIES) {
+          // Still loading: keep the estimate, try again from the failed page.
+          const delay = PAGE_RETRY_BASE_MS * 2 ** this.pageAttempts++;
+          this.pageRetryTimer = setTimeout(() => {
+            this.pageRetryTimer = undefined;
+            this.loadPages(this.resumeCursor);
+          }, delay);
+          return;
+        }
+        // Give up: count and scroll only what arrived, until retry().
+        this.loading = false;
+        this.loadFailed = true;
+        this.total = this.rows.count;
+        this.callbacks.onProgress?.(this.rows.count, this.total);
+        this.callbacks.onError?.(err);
+        this.dropRefocus();
+        this.refreshMapping();
+        this.updateWindow(true);
+      },
+    );
+  }
+
+  /** Resumes loading after the automatic retries gave up. */
+  retry(): void {
+    if (!this.loadFailed) return;
+    this.pageAttempts = 0;
+    this.loadPages(this.resumeCursor);
+    this.emit();
+  }
+
+  private cancelPageRetry(): void {
+    clearTimeout(this.pageRetryTimer);
+    this.pageRetryTimer = undefined;
+    this.pageAttempts = 0;
+    this.loadFailed = false;
+    this.resumeCursor = null;
+  }
+
+  private appendPage(page: LayoutPage<Id>): void {
+    this.resumeCursor = page.nextCursor;
+    this.pageAttempts = 0;
+    this.total = page.total;
+    this.rows.append(page.rows);
+    layoutAppend(this.layout, page.rows);
+    this.callbacks.onProgress?.(this.rows.count, this.total);
+    this.refreshMapping();
+    const rf = this.refocus;
+    const idx = rf ? this.rows.indexOf(rf.id) : -1;
+    if (rf && idx >= 0) {
+      this.refocus = null;
+      if (rf.domFocus) this.focusScroller = false;
+      this.setFocus(idx, { scroll: rf.scroll, domFocus: rf.domFocus });
+    } else {
+      this.updateWindow(true);
+    }
+  }
+
+  /** Loading ended without the item focused before the query: focus stays on the grid. */
+  private dropRefocus(): void {
+    if (!this.refocus) return;
+    this.refocus = null;
+    this.callbacks.onFocusChange?.(null);
+  }
+
+  /** A record batch failed: ask again for whatever is mounted then. */
+  private retryRecords(): void {
+    if (this.retryTimer) return;
+    this.retryTimer = window.setTimeout(() => {
+      this.retryTimer = 0;
+      this.records?.request(this.visible.map((i) => this.rows.idAt(i)));
+    }, RECORD_RETRY_MS);
+  }
+
+  record(idx: number): R | undefined {
+    return this.records?.get(this.rows.idAt(idx));
+  }
+
+  // ------------------------------------------------------------ geometry
+
+  /** Height of the scrolled document, estimated until every page has arrived. */
+  docHeight(): number {
+    const laid = contentHeight(this.layout);
+    return estimatedHeight(laid, this.layout.count, this.total) + this.opts.padding * 2;
+  }
+
+  private refreshMapping(): void {
+    const old = this.mapping;
+    this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
+    if (this.mapping.ratio === old.ratio || this.scrollTop === 0) {
+      this.placeFromScroll(this.scrollTop);
+      return;
+    }
+    // A new ratio (estimate converging, resize) would move the content under a
+    // fixed scrollTop: keep the content still and move the scrollbar instead.
+    const top = clamp(
+      Math.round(toScroll(this.mapping, toContent(old, this.scrollTop))),
+      0,
+      this.maxScrollTop(),
+    );
+    this.placeFromScroll(top);
+    this.lastScroll = { t: performance.now(), top };
+    this.pendingScroll = this.scroller ? top : null;
+  }
+
+  private maxScrollTop(): number {
+    return Math.max(0, this.mapping.spacer - this.viewportH);
+  }
+
+  /** Derives the content position and card layer placement from a scrollTop. */
+  private placeFromScroll(top: number): boolean {
+    this.scrollTop = top;
+    this.viewTop = toContent(this.mapping, top) - this.opts.padding;
+    const { base, offset } = layerPlacement(this.mapping, top);
+    const baseChanged = base !== this.layerBase;
+    this.layerBase = base;
+    if (offset !== this.layerOffset) {
+      this.layerOffset = offset;
+      // Scaled mode only: one compositor write per scroll; cards stay put inside the layer.
+      if (this.layer) this.layer.style.transform = offset ? `translateY(${offset}px)` : "";
+    }
+    if (baseChanged) this.cancelFlights();
+    return baseChanged;
+  }
+
+  /** Card position inside the layer for a layout rect. */
+  domX(x: number): number {
+    return x + this.opts.padding;
+  }
+
+  domY(y: number): number {
+    return y + this.opts.padding - this.layerBase;
+  }
+
+  /**
+   * Card y inside the layer. In scaled mode a pinned card far from the window
+   * (focus, morph source) is parked just outside the mounted band: at its true
+   * place it would stretch the scroller past the capped spacer.
+   */
+  cardY(idx: number): number {
+    const r = idx * 4;
+    let y = this.layout.rects[r + 1] as number;
+    if (this.mapping.ratio !== 1) {
+      const band = this.opts.overscanPx;
+      const h = this.layout.rects[r + 3] as number;
+      y = clamp(y, this.viewTop - band - h, this.viewTop + this.viewportH + band);
+    }
+    return this.domY(y);
+  }
+
+  /** The lasso as drawn: in scaled mode clipped to the mounted band, for the same reason. */
+  lassoBox(): Rect | null {
+    const l = this.lasso;
+    if (!l || this.mapping.ratio === 1) return l;
+    const band = this.opts.overscanPx;
+    const y0 = Math.max(l.y, this.viewTop - band);
+    const y1 = Math.min(l.y + l.h, this.viewTop + this.viewportH + band);
+    return { x: l.x, y: y0, w: l.w, h: Math.max(0, y1 - y0) };
+  }
+
+  /** Current visual rect in layout coordinates, following any relayout in flight. */
+  visualRect(idx: number): Rect {
+    const f = this.flights.get(idx);
+    const r = idx * 4;
+    const rs = this.layout.rects;
+    const base: Rect = {
+      x: rs[r] as number,
+      y: rs[r + 1] as number,
+      w: rs[r + 2] as number,
+      h: rs[r + 3] as number,
+    };
+    if (!f) return base;
+    const t = typeof f.anim.currentTime === "number" ? f.anim.currentTime : 0;
+    const p = f.ease.at(t);
+    return {
+      x: lerp(f.from.x, f.to.x, p),
+      y: lerp(f.from.y, f.to.y, p),
+      w: lerp(f.from.w, f.to.w, p),
+      h: lerp(f.from.h, f.to.h, p),
+    };
+  }
+
+  /** Viewport (client) rectangle of an item from the model, or null if unknown. */
+  viewportRect(idx: number): Rect | null {
+    if (idx < 0 || idx >= this.layout.count) return null;
+    const v = this.visualRect(idx);
+    return {
+      x: this.box.left + this.opts.padding + v.x,
+      y: this.box.top + v.y - this.viewTop,
+      w: v.w,
+      h: v.h,
+    };
+  }
+
+  /** Client point to layout coordinates. */
+  toLayout(clientX: number, clientY: number): { x: number; y: number } {
+    return {
+      x: clientX - this.box.left - this.opts.padding,
+      y: clientY - this.box.top + this.viewTop,
+    };
+  }
+
+  // ----------------------------------------------------------- windowing
+
+  onScroll(): void {
+    if (!this.scroller) return;
+    this.handleScroll(this.scroller.scrollTop);
+  }
+
+  handleScroll(top: number, now = performance.now()): void {
+    const v = scrollSpeed(this.lastScroll.top, this.lastScroll.t, top, now);
+    this.lastScroll = { t: now, top };
+    const wasFast = this.fast;
+    this.fast = v > this.opts.fastScrollPxPerMs;
+    clearTimeout(this.settleTimer);
+    if (this.fast) {
+      this.settleTimer = window.setTimeout(() => {
+        this.fast = false;
+        this.emit();
+      }, this.opts.settleMs);
+    }
+    const baseChanged = this.placeFromScroll(top);
+    this.updateWindow(baseChanged || wasFast !== this.fast);
+  }
+
+  private pinnedIndices(): number[] {
+    const out: number[] = [];
+    for (const id of this.pins.keys()) out.push(this.rows.indexOf(id));
+    for (const i of this.transientPins) out.push(i);
+    if (this.focusIdx >= 0) out.push(this.focusIdx);
+    return out;
+  }
+
+  updateWindow(force = false): void {
+    const next = visibleIndices(
+      this.layout,
+      this.viewTop,
+      this.viewportH,
+      this.opts.overscanPx,
+      this.pinnedIndices(),
+    ).filter((i) => i < this.layout.count);
+    if (!force && sameIndices(next, this.visible)) return;
+    this.visible = next;
+    if (this.records) this.records.request(next.map((i) => this.rows.idAt(i)));
+    this.emit();
+  }
+
+  /** Images are requested only while not scrolling fast. */
+  get imagesAllowed(): boolean {
+    return !this.fast;
+  }
+
+  markLoaded(id: Id): void {
+    this.imageLoaded.add(id);
+  }
+
+  /** Scrolls so that layout y range [y, y + h] is in view. Writes, never reads. */
+  scrollToRange(y: number, h: number, align: "nearest" | "center" = "nearest"): void {
+    const vt = this.viewTop;
+    const pad = this.opts.padding;
+    let top = vt;
+    if (align === "center") top = y + h / 2 - this.viewportH / 2;
+    else if (y < vt + pad) top = y - pad;
+    else if (y + h > vt + this.viewportH - pad) top = y + h - this.viewportH + pad;
+    if (top === vt) return;
+    const s = clamp(Math.round(toScroll(this.mapping, top + pad)), 0, this.maxScrollTop());
+    this.writeScroll(s);
+  }
+
+  scrollToIndex(idx: number, align: "nearest" | "center" = "nearest"): void {
+    if (idx < 0 || idx >= this.layout.count) return;
+    const r = this.visualRect(idx);
+    this.scrollToRange(r.y, r.h, align);
+  }
+
+  /** Relative scroll (lasso autoscroll). Returns the applied delta in scroll px. */
+  scrollBy(dy: number): number {
+    const s = clamp(this.scrollTop + dy, 0, this.maxScrollTop());
+    const d = s - this.scrollTop;
+    if (d !== 0) this.writeScroll(s);
+    return d;
+  }
+
+  private writeScroll(s: number): void {
+    if (this.scroller) this.scroller.scrollTop = s;
+    // Do not read back: use the value we wrote (it is already clamped).
+    this.handleScroll(s);
+  }
+
+  // ------------------------------------------------------------- relayout
+
+  setColumns(cols: number): void {
+    const n = clamp(Math.round(cols), MIN_COLUMNS, MAX_GRID_COLUMNS);
+    if (n === this.opts.columns && n === this.layout.cols) return;
+    this.relayout(n, !this.opts.reducedMotion && this.scroller !== null);
+  }
+
+  /**
+   * Recomputes every rectangle for a column count, keeps the anchor item at the
+   * same screen position, and animates only the mounted cards (FLIP). No DOM
+   * reads: in-flight positions come from the flight records.
+   */
+  relayout(cols: number, animate: boolean): void {
+    const t0 = performance.now();
+    const old = this.layout;
+    const oldViewTop = this.viewTop;
+
+    // 1. Where each mounted card is now, relative to the viewport top.
+    const from = new Map<number, Rect>();
+    if (animate) {
+      for (const idx of this.visible) {
+        const r = this.visualRect(idx);
+        from.set(idx, { x: r.x, y: r.y - oldViewTop, w: r.w, h: r.h });
+      }
+    }
+    this.cancelFlights();
+
+    // 2. Anchor: the focused card if on screen, else the card nearest the top edge.
+    let anchor = -1;
+    let anchorOffset = 0;
+    const onScreen = (i: number) => {
+      const y = old.rects[i * 4 + 1] as number;
+      return y + (old.rects[i * 4 + 3] as number) > oldViewTop && y < oldViewTop + this.viewportH;
+    };
+    if (this.focusIdx >= 0 && this.focusIdx < old.count && onScreen(this.focusIdx)) {
+      anchor = this.focusIdx;
+    } else {
+      let best = Number.POSITIVE_INFINITY;
+      for (const i of this.visible) {
+        if (!onScreen(i)) continue;
+        const d = Math.abs((old.rects[i * 4 + 1] as number) - oldViewTop);
+        if (d < best) {
+          best = d;
+          anchor = i;
+        }
+      }
+    }
+    if (anchor >= 0) anchorOffset = (old.rects[anchor * 4 + 1] as number) - oldViewTop;
+
+    // 3. New layout (about 1 ms for 50k), new scroll position from the anchor.
+    this.opts.columns = cols;
+    this.layout = computeLayout(this.rows.rows, cols, this.opts.gap, Math.max(1, this.width));
+    this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
+    let newScroll = this.scrollTop;
+    if (anchor >= 0) {
+      const ay = this.layout.rects[anchor * 4 + 1] as number;
+      const contentTop = ay - anchorOffset + this.opts.padding;
+      newScroll = Math.round(toScroll(this.mapping, contentTop));
+    }
+    newScroll = clamp(newScroll, 0, this.maxScrollTop());
+    this.placeFromScroll(newScroll);
+    this.lastScroll = { t: performance.now(), top: newScroll };
+    this.pendingScroll = this.scroller ? newScroll : null;
+
+    // 4. Leavers stay mounted while they fly to their new (off-screen) place.
+    clearTimeout(this.transientTimer);
+    this.transientPins = new Set(from.keys());
+    this.pendingRelayout = animate ? { from } : null;
+    this.updateWindow(true);
+    this.lastRelayoutMs = performance.now() - t0;
+  }
+
+  private cancelFlights(): void {
+    for (const f of this.flights.values()) f.anim.cancel();
+    this.flights.clear();
+  }
+
+  /**
+   * Called by the view after it commits a render, before paint. Applies the
+   * pending scroll position, starts relayout animations and moves DOM focus.
+   * Writes only.
+   */
+  afterCommit(): void {
+    if (this.pendingScroll !== null && this.scroller) {
+      // The spacer height changed in this commit, so the write is not clamped.
+      this.scroller.scrollTop = this.pendingScroll;
+    }
+    this.pendingScroll = null;
+    const pending = this.pendingRelayout;
+    this.pendingRelayout = null;
+    if (pending) this.startRelayoutFlights(pending);
+    if (this.pendingFocus >= 0) {
+      this.els.get(this.pendingFocus)?.focus({ preventScroll: true });
+      this.pendingFocus = -1;
+    }
+    if (this.focusScroller) {
+      this.focusScroller = false;
+      this.scroller?.focus({ preventScroll: true });
+    }
+  }
+
+  private startRelayoutFlights(p: PendingRelayout): void {
+    const ease = springEasing(SPRING_RELAYOUT);
+    const L = this.layout;
+    let longest = 0;
+    for (const idx of this.visible) {
+      const el = this.els.get(idx);
+      if (!el) continue;
+      const r = idx * 4;
+      const to: Rect = {
+        x: L.rects[r] as number,
+        y: L.rects[r + 1] as number,
+        w: L.rects[r + 2] as number,
+        h: L.rects[r + 3] as number,
+      };
+      const f = p.from.get(idx);
+      if (!f) {
+        el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+        continue;
+      }
+      const from: Rect = { x: f.x, y: f.y + this.viewTop, w: f.w, h: f.h };
+      if (from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) continue;
+      const anim = el.animate(
+        [
+          {
+            transform: `translate(${this.domX(from.x)}px, ${this.domY(from.y)}px) scale(${from.w / to.w}, ${from.h / to.h})`,
+          },
+          { transform: `translate(${this.domX(to.x)}px, ${this.domY(to.y)}px)` },
+        ],
+        { duration: ease.duration, easing: ease.easing },
+      );
+      const flight: Flight = { from, to, ease, anim };
+      this.flights.set(idx, flight);
+      anim.finished.then(
+        () => {
+          if (this.flights.get(idx) === flight) this.flights.delete(idx);
+        },
+        () => {},
+      );
+      longest = ease.duration;
+    }
+    const pins = this.transientPins;
+    this.transientTimer = window.setTimeout(() => {
+      if (this.transientPins !== pins) return;
+      this.transientPins = new Set();
+      this.updateWindow();
+    }, longest + 32);
+  }
+
+  /** True while any relayout card is in flight. */
+  get animating(): boolean {
+    return this.flights.size > 0;
+  }
+
+  // -------------------------------------------------- selection and focus
+
+  private setSel(next: SelectionState<Id>): void {
+    if (next === this.sel) return;
+    this.sel = next;
+    this.callbacks.onSelectionChange?.(next.selection);
+  }
+
+  get selection(): Selection<Id> {
+    return this.sel.selection;
+  }
+
+  setSelection(selection: Selection<Id>, anchor = this.sel.anchor): void {
+    this.setSel({ selection, anchor });
+    this.emit();
+  }
+
+  selectAll(): void {
+    this.setSelection(Selection.everything());
+  }
+
+  clearSelection(): void {
+    this.setSelection(Selection.none(), -1);
+  }
+
+  /** Pointer click on a card. */
+  click(idx: number, mods: Modifiers): void {
+    this.setSel(clickSelect(this.sel, idx, (i) => this.rows.idAt(i), mods));
+    this.setFocus(idx, { scroll: false, domFocus: true });
+  }
+
+  /** Moves focus; the focused card is pinned so it is never unmounted. */
+  setFocus(idx: number, o: { scroll?: boolean; domFocus?: boolean } = {}): void {
+    if (idx >= 0) this.refocus = null;
+    const prev = this.focusIdx;
+    this.focusIdx = idx;
+    if (o.domFocus && idx >= 0) this.pendingFocus = idx;
+    if (prev !== idx) {
+      this.callbacks.onFocusChange?.(idx >= 0 ? this.rows.idAt(idx) : null);
+    }
+    if (o.scroll && idx >= 0) this.scrollToIndex(idx);
+    this.updateWindow(true);
+  }
+
+  /** Keyboard input. Returns true when the key was handled. */
+  key(e: KeyInput): boolean {
+    const cmd = commandForKey(e);
+    if (!cmd) return false;
+    return this.exec(cmd);
+  }
+
+  exec(cmd: GridCommand): boolean {
+    switch (cmd.type) {
+      case "selectAll":
+        this.selectAll();
+        return true;
+      case "clear":
+        if (this.sel.selection.isEmpty(this.layout.count)) return false;
+        this.clearSelection();
+        return true;
+      case "open":
+        if (this.focusIdx < 0) return false;
+        this.callbacks.onOpen?.(this.rows.idAt(this.focusIdx));
+        return true;
+      case "move": {
+        if (this.layout.count === 0) return false;
+        const next = moveFocus(
+          this.layout,
+          this.focusIdx,
+          cmd.move,
+          this.viewportH - this.opts.padding * 2,
+          this.firstOnScreen(),
+        );
+        if (next < 0) return false;
+        if (!cmd.focusOnly) {
+          this.setSel(
+            keyboardSelect(this.sel, next, (i) => this.rows.idAt(i), {
+              toggle: false,
+              shift: cmd.extend,
+            }),
+          );
+        }
+        this.setFocus(next, { scroll: true, domFocus: true });
+        return true;
+      }
+    }
+  }
+
+  /** The top-left item in the viewport (reading order), or 0. */
+  firstOnScreen(): number {
+    let best = -1;
+    let by = Number.POSITIVE_INFINITY;
+    const L = this.layout;
+    for (const i of this.visible) {
+      const y = L.rects[i * 4 + 1] as number;
+      if (y + (L.rects[i * 4 + 3] as number) <= this.viewTop) continue;
+      if (y >= this.viewTop + this.viewportH) continue;
+      if (y < by || (y === by && i < best)) {
+        by = y;
+        best = i;
+      }
+    }
+    return Math.max(best, 0);
+  }
+
+  /** The roving tab stop: the focused card, else the first card on screen. */
+  tabStop(): number {
+    return this.focusIdx >= 0 ? this.focusIdx : this.visible.length ? this.firstOnScreen() : -1;
+  }
+
+  // ---------------------------------------------------------------- lasso
+
+  /** Lasso in layout coordinates; hit testing reads the model, never the DOM. */
+  setLasso(rect: Rect | null, base: Selection<Id>, additive: boolean): void {
+    this.lasso = rect;
+    if (rect) {
+      const hits = queryRect(this.layout, rect.x, rect.y, rect.x + rect.w, rect.y + rect.h);
+      this.setSel({
+        selection: lassoSelect(
+          base,
+          hits.map((i) => this.rows.idAt(i)),
+          additive,
+        ),
+        anchor: this.sel.anchor,
+      });
+    }
+    this.emit();
+  }
+
+  // ------------------------------------------------------- pins and morph
+
+  /** Keeps an item mounted whatever the scroll position. Returns the unpin function. */
+  pin(id: Id): () => void {
+    this.pins.set(id, (this.pins.get(id) ?? 0) + 1);
+    this.updateWindow(true);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const n = (this.pins.get(id) ?? 1) - 1;
+      if (n <= 0) this.pins.delete(id);
+      else this.pins.set(id, n);
+      this.updateWindow();
+    };
+  }
+
+  get pinCount(): number {
+    return this.pins.size;
+  }
+
+  setHidden(id: Id | null): void {
+    if (this.hiddenId === id) return;
+    this.hiddenId = id;
+    this.emit();
+  }
+
+  dispose(): void {
+    this.loadAbort?.abort(new DOMException("disposed", "AbortError"));
+    this.cancelPageRetry();
+    this.records?.dispose();
+    this.detach();
+    this.listeners.clear();
+  }
+}

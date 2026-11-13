@@ -1,0 +1,252 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GridController } from "./controller.ts";
+import { contentHeight, type LayoutRow } from "./layout.ts";
+import { Selection } from "./selection.ts";
+import type { GridSource, LayoutPage } from "./source.ts";
+
+// The controller runs without a DOM here: no scroller, frames are timers.
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("requestAnimationFrame", (fn: (t: number) => void) => setTimeout(() => fn(0), 16));
+  vi.stubGlobal("cancelAnimationFrame", (h: number) => clearTimeout(h));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const rowsFor = (start: number, n: number, h = 100): LayoutRow<number>[] =>
+  Array.from({ length: n }, (_, i) => [start + i, 100, h, 0]);
+
+/** A source whose pages resolve only when the test says so. */
+function manualSource(total: number) {
+  const pending: ((p: LayoutPage<number>) => void)[] = [];
+  const recordCalls: number[][] = [];
+  let failRecords = 0;
+  const source: GridSource<number, { id: number }> = {
+    page: () => new Promise((resolve) => pending.push(resolve)),
+    async records(ids) {
+      recordCalls.push([...ids]);
+      if (failRecords > 0) {
+        failRecords--;
+        throw new Error("bridge down");
+      }
+      return new Map(ids.map((id) => [id, { id }]));
+    },
+  };
+  const deliver = async (rows: LayoutRow<number>[], next: string | null) => {
+    await vi.waitFor(() => expect(pending.length).toBeGreaterThan(0));
+    pending.shift()?.({ total, rows, nextCursor: next });
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  return {
+    source,
+    deliver,
+    recordCalls,
+    failNextRecords: (n: number) => {
+      failRecords = n;
+    },
+  };
+}
+
+describe("GridController", () => {
+  it("tells the host when a new query clears the selection and focus", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    const selections: Selection<number>[] = [];
+    const focus: (number | null)[] = [];
+    ctl.callbacks = {
+      onSelectionChange: (s) => selections.push(s),
+      onFocusChange: (id) => focus.push(id),
+    };
+    ctl.setViewport(200, 400);
+    const a = manualSource(10);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 10), null);
+    ctl.click(3, { toggle: false, shift: false });
+    expect(selections.at(-1)?.has(3)).toBe(true);
+    expect(focus.at(-1)).toBe(3);
+
+    const b = manualSource(10);
+    ctl.setSource(b.source);
+    expect(selections.at(-1)?.isEmpty(10)).toBe(true);
+    // Focus is dropped once the new results are in without the focused item.
+    await b.deliver(rowsFor(100, 10), null);
+    expect(focus.at(-1)).toBeNull();
+  });
+
+  it("keeps the content still when pages arriving change the scaled scroll ratio", async () => {
+    const ctl = new GridController<number, { id: number }>({
+      columns: 2,
+      padding: 0,
+      gap: 0,
+      maxScrollHeight: 20_000,
+    });
+    ctl.setViewport(200, 500);
+    const s = manualSource(4000);
+    ctl.setSource(s.source);
+    await s.deliver(rowsFor(0, 1000, 100), "1000");
+    expect(ctl.mapping.ratio).toBeGreaterThan(1);
+    ctl.handleScroll(5000);
+    const top = ctl.viewTop;
+    // Taller items in the next page raise the estimate, and with it the ratio.
+    await s.deliver(rowsFor(1000, 1000, 300), "2000");
+    // Within one scroll pixel's worth of content (scrollTop is a whole number).
+    expect(Math.abs(ctl.viewTop - top)).toBeLessThanOrEqual(ctl.mapping.ratio);
+  });
+
+  it("retries records for visible cards after a failed batch", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 400);
+    const s = manualSource(10);
+    s.failNextRecords(1);
+    ctl.setSource(s.source);
+    await s.deliver(rowsFor(0, 10), null);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(s.recordCalls).toHaveLength(1);
+    expect(ctl.record(0)).toBeUndefined();
+    // Nothing scrolls or changes: the grid must still try again on its own.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(ctl.record(0)).toEqual({ id: 0 });
+  });
+
+  it("selection survives a relayout", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 400);
+    const s = manualSource(10);
+    ctl.setSource(s.source);
+    await s.deliver(rowsFor(0, 10), null);
+    ctl.setSelection(Selection.of([2, 5]));
+    ctl.setColumns(4);
+    expect(ctl.selection.has(2) && ctl.selection.has(5)).toBe(true);
+  });
+});
+
+/** Pages of 100 rows; page k fails while `failing(k)` says so. */
+function flakySource(total: number, failing: (k: number) => boolean) {
+  const calls: (string | null)[] = [];
+  const source: GridSource<number, { id: number }> = {
+    async page(cursor) {
+      calls.push(cursor);
+      const start = cursor === null ? 0 : Number(cursor);
+      if (failing(start / 100)) throw new Error("bridge down");
+      const end = Math.min(total, start + 100);
+      return {
+        total,
+        rows: rowsFor(start, end - start),
+        nextCursor: end < total ? String(end) : null,
+      };
+    },
+    records: async (ids) => new Map(ids.map((id) => [id, { id }])),
+  };
+  return { source, calls };
+}
+
+describe("GridController page failures", () => {
+  const make = () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    const errors: unknown[] = [];
+    ctl.callbacks = { onError: (e) => errors.push(e) };
+    ctl.setViewport(200, 400);
+    return { ctl, errors };
+  };
+
+  it("retries a failed page with backoff and resumes where it stopped", async () => {
+    const { ctl, errors } = make();
+    let failures = 2;
+    const s = flakySource(300, (k) => k === 1 && failures-- > 0);
+    ctl.setSource(s.source);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctl.layout.count).toBe(100);
+    expect(ctl.loading).toBe(true); // still loading: a retry is scheduled
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ctl.layout.count).toBe(300);
+    expect(ctl.loading).toBe(false);
+    expect(errors).toEqual([]);
+    // Page 0 was never fetched twice: the retries resumed from the failed cursor.
+    expect(s.calls.filter((c) => c === null)).toHaveLength(1);
+  });
+
+  it("gives up after capped retries with an honest total and height, and retry() resumes", async () => {
+    const { ctl, errors } = make();
+    let down = true;
+    const s = flakySource(300, (k) => k === 1 && down);
+    ctl.setSource(s.source);
+    await vi.advanceTimersByTimeAsync(120_000);
+    const attempts = s.calls.filter((c) => c === "100").length;
+    expect(attempts).toBeGreaterThan(1);
+    expect(attempts).toBeLessThan(10);
+    expect(ctl.loading).toBe(false);
+    expect(errors).toHaveLength(1);
+    // Only what arrived is counted and scrollable.
+    expect(ctl.total).toBe(100);
+    expect(ctl.docHeight()).toBe(contentHeight(ctl.layout));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(s.calls.filter((c) => c === "100").length).toBe(attempts); // capped: no more tries
+
+    down = false;
+    ctl.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctl.layout.count).toBe(300);
+    expect(ctl.total).toBe(300);
+  });
+
+  it("a new query cancels a pending page retry", async () => {
+    const { ctl } = make();
+    const s = flakySource(300, (k) => k === 1);
+    ctl.setSource(s.source);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = s.calls.length;
+    ctl.setSource(flakySource(10, () => false).source);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(s.calls.length).toBe(before);
+  });
+});
+
+describe("GridController re-query focus", () => {
+  const setup = async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    const focus: (number | null)[] = [];
+    ctl.callbacks = { onFocusChange: (id) => focus.push(id) };
+    ctl.setViewport(200, 400);
+    const a = manualSource(300);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 300), null);
+    return { ctl, focus };
+  };
+  /** Same ids in reverse order, delivered in two pages. */
+  const reversed = async (ctl: GridController<number, { id: number }>, ids = 300) => {
+    const b = manualSource(ids);
+    ctl.setSource(b.source);
+    const rows = rowsFor(0, ids).reverse();
+    await b.deliver(rows.slice(0, ids / 2), "next");
+    await b.deliver(rows.slice(ids / 2), null);
+  };
+
+  it("keeps focus on the item when it is still in the results, scrolling to it if it was visible", async () => {
+    const { ctl, focus } = await setup();
+    ctl.setFocus(4);
+    await reversed(ctl);
+    expect(ctl.focusIdx).toBe(ctl.rows.indexOf(4));
+    expect(focus).not.toContain(null);
+    const r = ctl.viewportRect(ctl.focusIdx);
+    expect(r && r.y >= 0 && r.y + r.h <= ctl.viewportH).toBe(true);
+  });
+
+  it("does not scroll to a refocused item that was off screen", async () => {
+    const { ctl } = await setup();
+    ctl.setFocus(250, { scroll: false }); // focused, but far below the viewport
+    const top = ctl.scrollTop;
+    await reversed(ctl);
+    expect(ctl.focusIdx).toBe(ctl.rows.indexOf(250));
+    expect(ctl.scrollTop).toBe(top);
+  });
+
+  it("drops focus once the results are in and the item is not among them", async () => {
+    const { ctl, focus } = await setup();
+    ctl.setFocus(299, { scroll: false });
+    await reversed(ctl, 100); // ids 0..99 only
+    expect(ctl.focusIdx).toBe(-1);
+    expect(focus.at(-1)).toBeNull();
+  });
+});
