@@ -37,6 +37,10 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: node scripts/parity.mjs
+      # Interaction tests only; screenshot baselines are macOS-only and skip on Linux.
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm --filter @squurl/workbench build
+      - run: pnpm --filter @squurl/workbench test:ui
       - name: Secret scan
         run: |
           curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks

@@ -1,0 +1,26 @@
+import { expect, test } from "@playwright/test";
+import { listStories, openStory, type Scheme } from "../helpers/story.ts";
+
+// Every story x scheme x reduced motion. Baseline: baselines/<story-id>--<scheme>--<motion>.png
+// where motion is `full` (no preference) or `reduced` (prefers-reduced-motion: reduce).
+const schemes: Scheme[] = ["light", "dark"];
+const motions = [
+  { name: "full", reducedMotion: "no-preference" },
+  { name: "reduced", reducedMotion: "reduce" },
+] as const;
+
+for (const story of listStories().filter((s) => !s.tags.includes("no-snap"))) {
+  for (const scheme of schemes) {
+    for (const motion of motions) {
+      test.describe(`${story.id} ${scheme} ${motion.name}`, () => {
+        test.use({ colorScheme: scheme, reducedMotion: motion.reducedMotion });
+        test("matches baseline", async ({ page }) => {
+          await openStory(page, story.id, scheme);
+          await expect(page).toHaveScreenshot(`${story.id}--${scheme}--${motion.name}.png`, {
+            animations: "disabled",
+          });
+        });
+      });
+    }
+  }
+}
