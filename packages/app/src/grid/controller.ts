@@ -163,6 +163,8 @@ export class GridController<Id, R> {
   private pendingRelayout: PendingRelayout | null = null;
   private pendingFocus = -1;
   private focusScroller = false;
+  /** The item focused before a new query, while its pages are still arriving. */
+  private refocus: { id: Id; scroll: boolean; domFocus: boolean } | null = null;
 
   /** Timing of the last relayout, ms, for probes. */
   lastRelayoutMs = 0;
@@ -281,6 +283,22 @@ export class GridController<Id, R> {
     clearTimeout(this.retryTimer);
     this.retryTimer = 0;
     this.cancelPageRetry();
+    // The focused card is about to unmount: keep keyboard focus in the grid.
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
+    if (domFocus) this.focusScroller = true;
+    // If the focused item comes back in the new results, focus returns to it.
+    if (this.focusIdx >= 0 && this.focusIdx < this.layout.count) {
+      const y = this.layout.rects[this.focusIdx * 4 + 1] as number;
+      const h = this.layout.rects[this.focusIdx * 4 + 3] as number;
+      this.refocus = {
+        id: this.rows.idAt(this.focusIdx),
+        scroll: y + h > this.viewTop && y < this.viewTop + this.viewportH,
+        domFocus,
+      };
+    }
+    // (Otherwise a refocus still pending from the previous query carries over.)
+    this.focusIdx = -1;
     this.source = source;
     this.rows.clear();
     this.total = 0;
@@ -290,15 +308,6 @@ export class GridController<Id, R> {
     const had = this.sel.selection;
     this.sel = { selection: Selection.none(), anchor: -1 };
     if (had.all || had.set.size > 0) this.callbacks.onSelectionChange?.(this.sel.selection);
-    if (this.focusIdx >= 0) {
-      this.focusIdx = -1;
-      this.callbacks.onFocusChange?.(null);
-    }
-    // The focused card is about to unmount: keep keyboard focus in the grid.
-    const active = typeof document === "undefined" ? null : document.activeElement;
-    if (this.scroller && active !== this.scroller && this.scroller.contains(active)) {
-      this.focusScroller = true;
-    }
     this.lasso = null;
     this.imageLoaded.clear();
     this.visible = [];
@@ -333,6 +342,7 @@ export class GridController<Id, R> {
       () => {
         if (this.loadAbort !== ac) return;
         this.loading = false;
+        this.dropRefocus();
         this.emit();
       },
       (err) => {
@@ -352,6 +362,7 @@ export class GridController<Id, R> {
         this.total = this.rows.count;
         this.callbacks.onProgress?.(this.rows.count, this.total);
         this.callbacks.onError?.(err);
+        this.dropRefocus();
         this.refreshMapping();
         this.updateWindow(true);
       },
@@ -382,7 +393,22 @@ export class GridController<Id, R> {
     layoutAppend(this.layout, page.rows);
     this.callbacks.onProgress?.(this.rows.count, this.total);
     this.refreshMapping();
-    this.updateWindow(true);
+    const rf = this.refocus;
+    const idx = rf ? this.rows.indexOf(rf.id) : -1;
+    if (rf && idx >= 0) {
+      this.refocus = null;
+      if (rf.domFocus) this.focusScroller = false;
+      this.setFocus(idx, { scroll: rf.scroll, domFocus: rf.domFocus });
+    } else {
+      this.updateWindow(true);
+    }
+  }
+
+  /** Loading ended without the item focused before the query: focus stays on the grid. */
+  private dropRefocus(): void {
+    if (!this.refocus) return;
+    this.refocus = null;
+    this.callbacks.onFocusChange?.(null);
   }
 
   /** A record batch failed: ask again for whatever is mounted then. */
@@ -797,6 +823,7 @@ export class GridController<Id, R> {
 
   /** Moves focus; the focused card is pinned so it is never unmounted. */
   setFocus(idx: number, o: { scroll?: boolean; domFocus?: boolean } = {}): void {
+    if (idx >= 0) this.refocus = null;
     const prev = this.focusIdx;
     this.focusIdx = idx;
     if (o.domFocus && idx >= 0) this.pendingFocus = idx;

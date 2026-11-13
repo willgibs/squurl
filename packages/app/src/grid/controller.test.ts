@@ -67,8 +67,11 @@ describe("GridController", () => {
     expect(selections.at(-1)?.has(3)).toBe(true);
     expect(focus.at(-1)).toBe(3);
 
-    ctl.setSource(manualSource(10).source);
+    const b = manualSource(10);
+    ctl.setSource(b.source);
     expect(selections.at(-1)?.isEmpty(10)).toBe(true);
+    // Focus is dropped once the new results are in without the focused item.
+    await b.deliver(rowsFor(100, 10), null);
     expect(focus.at(-1)).toBeNull();
   });
 
@@ -197,5 +200,53 @@ describe("GridController page failures", () => {
     ctl.setSource(flakySource(10, () => false).source);
     await vi.advanceTimersByTimeAsync(120_000);
     expect(s.calls.length).toBe(before);
+  });
+});
+
+describe("GridController re-query focus", () => {
+  const setup = async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    const focus: (number | null)[] = [];
+    ctl.callbacks = { onFocusChange: (id) => focus.push(id) };
+    ctl.setViewport(200, 400);
+    const a = manualSource(300);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 300), null);
+    return { ctl, focus };
+  };
+  /** Same ids in reverse order, delivered in two pages. */
+  const reversed = async (ctl: GridController<number, { id: number }>, ids = 300) => {
+    const b = manualSource(ids);
+    ctl.setSource(b.source);
+    const rows = rowsFor(0, ids).reverse();
+    await b.deliver(rows.slice(0, ids / 2), "next");
+    await b.deliver(rows.slice(ids / 2), null);
+  };
+
+  it("keeps focus on the item when it is still in the results, scrolling to it if it was visible", async () => {
+    const { ctl, focus } = await setup();
+    ctl.setFocus(4);
+    await reversed(ctl);
+    expect(ctl.focusIdx).toBe(ctl.rows.indexOf(4));
+    expect(focus).not.toContain(null);
+    const r = ctl.viewportRect(ctl.focusIdx);
+    expect(r && r.y >= 0 && r.y + r.h <= ctl.viewportH).toBe(true);
+  });
+
+  it("does not scroll to a refocused item that was off screen", async () => {
+    const { ctl } = await setup();
+    ctl.setFocus(250, { scroll: false }); // focused, but far below the viewport
+    const top = ctl.scrollTop;
+    await reversed(ctl);
+    expect(ctl.focusIdx).toBe(ctl.rows.indexOf(250));
+    expect(ctl.scrollTop).toBe(top);
+  });
+
+  it("drops focus once the results are in and the item is not among them", async () => {
+    const { ctl, focus } = await setup();
+    ctl.setFocus(299, { scroll: false });
+    await reversed(ctl, 100); // ids 0..99 only
+    expect(ctl.focusIdx).toBe(-1);
+    expect(focus.at(-1)).toBeNull();
   });
 });

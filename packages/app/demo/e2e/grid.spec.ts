@@ -496,17 +496,17 @@ test("a card focused with Tab stays focused while the grid scrolls", async ({ pa
   expect(after).toEqual({ active: idx, focusIdx: idx });
 });
 
-test("re-querying keeps keyboard focus inside the grid", async ({ page }) => {
+test("re-querying returns keyboard focus to the same item", async ({ page }) => {
   await load(page);
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");
   await page.mouse.click(centre(card).x, centre(card).y);
   await page.evaluate(() => window.__grid.reload());
   await page.evaluate(() => window.__grid.ready());
-  const inGrid = await page.evaluate(
-    () => !!document.querySelector(".sq-grid")?.contains(document.activeElement),
-  );
-  expect(inGrid).toBe(true);
+  // The same items come back, so focus returns to the same card.
+  await expect
+    .poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.idx))
+    .toBe(String(card.idx));
   await page.keyboard.press("ArrowRight");
   expect(await page.evaluate(() => window.__grid.ctl?.focusIdx ?? -1)).toBeGreaterThanOrEqual(0);
 });
