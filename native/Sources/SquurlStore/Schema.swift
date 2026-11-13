@@ -55,6 +55,15 @@ enum Schema {
         }
     }
 
+    /// Columns the database would set to NULL when a parent row is deleted (`ON DELETE SET
+    /// NULL`): (child table, child column, parent column). The write path clears them itself.
+    static func nullified(by table: String) -> [(String, String, String)] {
+        switch table {
+        case "items": [("collections", "cover_item_id", "id")]
+        default: []
+        }
+    }
+
     /// The migrator. `extra` lets tests append migrations to exercise the upgrade path.
     static func migrator(extra: [(String, @Sendable (Database) throws -> Void)] = [])
         -> DatabaseMigrator

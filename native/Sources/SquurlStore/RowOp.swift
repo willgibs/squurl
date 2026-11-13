@@ -215,6 +215,20 @@ struct WriteTx {
             if checkExpectations { throw StoreError.undoConflict("\(table) row is gone") }
             return
         }
+        for (childTable, column, parentColumn) in Schema.nullified(by: table) {
+            guard let parentValue = before[parentColumn] else { continue }
+            let children = try Row.fetchAll(
+                db,
+                sql: "SELECT * FROM \(childTable.quotedDatabaseIdentifier) WHERE \(column) = ?",
+                arguments: [parentValue.databaseValue])
+            for child in children {
+                var childRow = SQLRow()
+                for (name, value) in child { childRow[name] = SQLValue(value) }
+                try update(
+                    childTable, key: try self.key(of: childTable, row: childRow),
+                    set: [column: .null])
+            }
+        }
         for (childTable, column, parentColumn) in Schema.dependents(of: table) {
             guard let parentValue = before[parentColumn] else { continue }
             let children = try Row.fetchAll(

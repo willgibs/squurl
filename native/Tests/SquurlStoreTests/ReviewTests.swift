@@ -43,6 +43,44 @@ import Testing
         #expect(try await store.queryLayout().total == 1)
     }
 
+    /// A legal source name with a long extension must not push the stored name past the
+    /// 255-byte file-name limit.
+    @Test func addsAFileWithAVeryLongExtension() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let source = dir.url.appending(path: "x." + String(repeating: "é", count: 120))
+        try Data("hello".utf8).write(to: source)
+        let id = try await store.addItem(fromFile: source).itemID
+        let record = try #require(try await store.items([id]).first)
+        let path = try #require(record.originalPath)
+        #expect(
+            FileManager.default.fileExists(atPath: store.package.url(forRelativePath: path).path))
+    }
+
+    /// Deleting an item (here by undoing its add) used to clear a collection cover through
+    /// the foreign key, outside the change feed and the inverse, so a redo lost the cover.
+    @Test func coverClearedByADeleteIsFedAndRestored() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
+        let add = try #require(try await store.activity().first)
+        let collection = try await store.createCollection(named: "Refs")
+        try await store.write("test.cover", nil) { tx in
+            try tx.update(
+                "collections", key: ["id": .text(collection.rawValue)],
+                set: ["cover_item_id": .text(item.rawValue)])
+        }
+        let before = try await store.latestChangeSeq()
+        let removal = try #require(try await store.undo(add.id))
+        let fed = try await store.changes(after: before)
+        #expect(fed.changes.contains { $0.entity == "collections" })
+        try await store.undo(removal)
+        let cover = try await store.pool.read { db in
+            try String.fetchOne(db, sql: "SELECT cover_item_id FROM collections")
+        }
+        #expect(cover == item.rawValue)
+    }
+
     /// A package whose database went missing (moved, eaten by a sync client) must not open as
     /// an empty library that then writes over the user's history.
     @Test func refusesToOpenWhenTheDatabaseIsMissing() async throws {
