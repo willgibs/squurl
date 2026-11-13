@@ -1,0 +1,10 @@
+{
+  // www.squurl.com: a one-line redirect to the apex. Kept separate from the
+  // site so the site itself stays script-free.
+  "name": "squurl-www",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "www.squurl.com", "custom_domain": true }]
+}
