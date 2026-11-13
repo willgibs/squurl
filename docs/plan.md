@@ -35,14 +35,14 @@ Squurl's angle: everything runs on the user's Mac for free (on-device AI, no acc
 
 | Topic | Default | Why |
 |---|---|---|
-| Brand direction | A "Paper + Phosphor" as the working assumption. Final pick at Checkpoint 1 from full explorations in Claude Design. | The token system supports A, B and C, so early work doesn't depend on it. |
+| Brand direction | **Decided at Checkpoint 1: C "Glass + grid"**, with a second round of mockups to refine it. See `docs/design/principles.md` and `docs/adr/0006-brand-direction-content-first.md`. | Will: the interface should recede behind the content, with feature-rich minimalism and polished refinement. |
 | Minimum macOS | 26 | It is what we can test; it has the web engine features the motion relies on. |
 | squurl.com hosting | Cloudflare (static assets), replacing the old Vercel project | Unmetered static traffic and the domain is already there. Vercel Hobby pauses a site that exceeds its limits. |
 | Downloads | A public releases-only repo `willgibs/squurl-releases`, created when the first build ships, behind stable URLs `squurl.com/download` and `squurl.com/appcast.xml` | Free, and independent of the main repo's visibility. |
 | Signing on the free route | One stable self-signed certificate (not ad-hoc) | macOS then keeps Screen Recording and Photos permissions across updates. |
 | Social sync (X, Instagram, Cosmos) | Included, opt-in and visible, shipped as a separate optional extension in a later phase | It relies on those sites' private data, which breaks their terms and can get a store listing pulled. Keeping it separate protects the main extension. |
 | Agent connects while Squurl is closed | A clear "Open Squurl to continue" error, plus an optional setting that lets agents open Squurl visibly | Nothing runs hidden. |
-| Names (proposed, confirmed at Checkpoint 1) | **Cache** (the library), **Forage** (rediscover), **Kernel** (the on-device engine); **Boards** instead of GatherOS's "Spaces"; everything else plain | Each themed word has a real computing meaning. Code identifiers stay plain. |
+| Names | Plain words in the interface: Library, Collections, Boards, Inbox, Rediscover. The themed names proposed earlier (Cache, Forage, Kernel) are dropped unless Will asks for them. | Follows the Checkpoint 1 decision against opinionated branding inside the experience. Code identifiers were always plain. |
 | Visual search model | SigLIP 2 (Apache-2.0) as an optional ~200 to 400 MB download; Apple's built-in vision works with no download | Apple's MobileCLIP is research-only, so it can't ship. |
 | Default library location | `~/Pictures/Squurl/Main.squurllibrary` | A real, movable package of real files. |
 | Schedule | Phases gated by exit criteria, no calendar dates | Agent lanes don't map to weeks. |
@@ -158,6 +158,8 @@ Vector search is a brute-force scan over compact vectors with Apple's Accelerate
 - **No telemetry.** The only automatic network call is the update check, which is disclosed and can be turned off.
 
 ## 6. Brand and design system
+
+> Superseded in part at Checkpoint 1. Will chose direction C, so the dither motifs, pixel numerals and Geist-first type described below are no longer part of the interface. The standing brief is `docs/design/principles.md`. The token layers and the motion rules below still apply.
 
 - **Identity:** a pixel acorn whose cap is an ordered-dither pattern; lowercase wordmark; Geist Sans, Mono and Pixel (all open-licensed).
 - **Tokens in three layers** (reference palettes, semantic roles, component values), switched by `data-direction` and `data-scheme` on the root. Components never branch on direction. Direction B is A with the accent set to ink and no glow, so it costs almost nothing to keep.

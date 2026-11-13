@@ -10,7 +10,7 @@ Start here: `docs/plan.md` holds the approved plan (decisions, architecture, pha
 - **$0 running cost.** No servers, paid APIs, accounts or telemetry. The only automatic network call is the update check.
 - **Agent access is intentional.** Off by default, paired per client, scoped, logged, undoable. Nothing runs hidden; nothing launches the app in the background.
 - **Build as if this repo goes public.** No secrets, personal data, machine-specific paths or large binaries in git. Every sample image needs a line in `brand/PROVENANCE.md`.
-- **Visual decisions belong to Will** (owner and art director) and are made from mockups, screenshots or recordings, never from written descriptions. If your task needs a visual decision that hasn't been made, stop and report it.
+- **Visual decisions belong to Will** (owner and art director) and are made from mockups, screenshots or recordings, never from written descriptions. If your task needs a visual decision that hasn't been made, stop and report it. The standing brief is `docs/design/principles.md`: content takes the stage, the interface recedes, and polish comes from refinement rather than branding.
 - **Every feature is a Core API command first.** The UI, MCP, CLI and extension are all clients. Never give one client a private path into the data.
 
 ## Architecture in brief
