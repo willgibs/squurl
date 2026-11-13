@@ -227,6 +227,9 @@ struct WriteTx {
             arguments: arguments)
         var restorable = before
         restorable["rev"] = nil
+        // `rid` is a rowid alias that SQLite may hand to a later insert; a restored row takes a
+        // fresh one (the full-text triggers follow it).
+        restorable["rid"] = nil
         forward.append(.delete(table: table, key: key))
         inverse.append(.insert(table: table, row: restorable))
     }
