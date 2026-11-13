@@ -222,6 +222,8 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let url = webView.url?.absoluteString ?? "?"
+        log.notice("interface loaded from \(url, privacy: .public)")
         loadSettled(true)
     }
 
