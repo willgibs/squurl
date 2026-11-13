@@ -18,9 +18,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@faker-js/faker": "10.6.0",
     "ajv": "8.20.0",
-    "ajv-formats": "3.0.1",
-    "zod-schema-faker": "3.0.1"
+    "ajv-formats": "3.0.1"
   }
 }
