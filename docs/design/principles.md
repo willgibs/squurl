@@ -28,6 +28,19 @@ These are interpretations, not Will's decisions. Each is shown in the round 2 bo
 
 Section 6 of `docs/plan.md` describes the earlier working assumption (direction A, with dithered fades, dither-in loading, a dither theme switch and pixel numerals). Those motifs are no longer part of the interface. The token architecture in that section still stands: three layers, switched on the root, and components never branch on direction.
 
+## Round 2 decision (2026-11-13)
+
+Will chose **C1 "Quiet glass"** over C2 "Gallery wall". C1 keeps a slim sidebar rail and runs the grid under floating glass capsules for mode, search and actions; detail appears on hover, and selection brings a floating action bar.
+
+What came with that choice, shown on the boards and not overruled:
+
+- Neutral grounds, with no colour cast.
+- One warm accent, "Ember", used only for selection, keyboard focus, a switch that is on, and an agent that is working.
+- The system font. Cards at 10 px radius, the window at 16 px, floating panels at 20 px.
+- A working agent gets a visible named cursor on boards.
+
+Still being polished before values are frozen: the light-mode glass (too faint over pale images), the command palette layering, and the agent settings page. Search by colour moves from C2 into C1. Tokens are frozen in `packages/tokens` from the designer's handoff after that polish.
+
 ## Where the mockups live
 
-The Claude Design canvas "Squurl brand directions". Round 1 holds directions A, B and C. Round 2 refines C.
+The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
