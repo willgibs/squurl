@@ -271,6 +271,19 @@ struct WriteTx {
                 try delete(childTable, key: try self.key(of: childTable, row: childRow))
             }
         }
+        // External references point at rows by entity and id, with no foreign key.
+        if table != "external_refs" {
+            let references = try Row.fetchAll(
+                db, sql: "SELECT * FROM external_refs WHERE entity = ? AND entity_id = ?",
+                arguments: [table, try entityID(table, key: key)])
+            for reference in references {
+                var referenceRow = SQLRow()
+                for (name, value) in reference { referenceRow[name] = SQLValue(value) }
+                try checkDependent("external_refs", referenceRow)
+                try delete(
+                    "external_refs", key: try self.key(of: "external_refs", row: referenceRow))
+            }
+        }
         _ = try recordChange(table: table, key: key, op: "delete")
         let (clause, arguments) = whereClause(key)
         try db.execute(

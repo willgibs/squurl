@@ -225,4 +225,34 @@ import Testing
         #expect(try await store.addItem(fromFile: file) == .duplicateInTrash(id))
         #expect(AddItemResult.duplicateInTrash(id).itemID == id)
     }
+
+    /// Removing an item takes its external references with it, through the feed, and a redo
+    /// brings them back.
+    @Test func hardDeleteRemovesExternalReferences() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
+        let add = try #require(try await store.activity().first)
+        try await store.write("test.ref", nil) { tx in
+            try tx.insert(
+                "external_refs",
+                [
+                    "system": .text("pinterest"), "external_id": .text("123"),
+                    "entity": .text("items"), "entity_id": .text(item.rawValue),
+                    "synced_at": .int(tx.now),
+                ])
+        }
+        func refs() async throws -> Int {
+            try await store.pool.read { db in
+                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM external_refs") ?? 0
+            }
+        }
+        let cursor = try await store.feedCursor()
+        let removal = try #require(try await store.undo(add.id))
+        #expect(try await refs() == 0)
+        let fed = try await store.changes(after: cursor)
+        #expect(fed.changes.contains { $0.entity == "external_refs" && $0.op == .delete })
+        try await store.undo(removal)
+        #expect(try await refs() == 1)
+    }
 }
