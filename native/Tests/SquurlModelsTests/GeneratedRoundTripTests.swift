@@ -119,6 +119,7 @@ func generatedPayloadsRoundTrip() throws {
     #expect(API.Commands.info(named: "items.trash")?.scope == .organize)
     #expect(API.Commands.info(named: "boards.list") == nil)
     #expect(API.Commands.ItemsQuery.info.mutates == false)
+    #expect(API.Limits.maxRequestBytes == 32 * 1024 * 1024)
 }
 
 @Test func unknownKeysAreIgnoredAndBadIDsRejected() throws {

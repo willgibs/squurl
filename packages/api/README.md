@@ -67,6 +67,12 @@ UNKNOWN_COMMAND, NOT_FOUND, CONFLICT (`details.reason`: `stale_rev`, `nesting`, 
 APP_NOT_RUNNING (raised by transports, retryable), INTERNAL. Events are `{ event: "changes" |
 "job.progress" | "agent.activity", at, ... }` and carry positions and ids, never records.
 
+**Request size.** An encoded request envelope (UTF-8 JSON) is at most 32 MiB on every transport
+(`MAX_REQUEST_BYTES`; `API.Limits.maxRequestBytes` in Swift). A larger request fails with INVALID
+and one issue at `$`. `core-client` transports refuse before sending and the core refuses on
+receipt. Bulk byte adds (`data` inputs, each at most about 20 MB, 200 inputs per call) go in several
+calls under the limit.
+
 **Patches.** In update commands a missing key keeps the value, `null` clears it, and a value sets
 it (JSON Merge Patch semantics). In Zod that is `.nullable().optional()`; TypeScript sees
 `T | null | undefined`; Swift gets `API.Patch<T>` (`.keep`, `.clear`, `.set(value)`, plus

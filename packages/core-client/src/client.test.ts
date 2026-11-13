@@ -1,3 +1,4 @@
+import { MAX_REQUEST_BYTES } from "@squurl/api";
 import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
 import { expect, test, vi } from "vitest";
 import {
@@ -209,4 +210,18 @@ test("bridge events that are not JSON objects are dropped, not thrown", () => {
     expect(() => emit("changes", payload)).not.toThrow();
   }
   expect(seen).not.toHaveBeenCalled();
+});
+
+test("transports refuse a request envelope over MAX_REQUEST_BYTES before sending", async () => {
+  const junk = "é".repeat(MAX_REQUEST_BYTES / 2); // 2 bytes each in UTF-8: just over the limit
+  const core = echoCore();
+  const inProcess = createCoreClient(inProcessTransport(core));
+  const tooBig = { code: "INVALID", error: { issues: [{ path: "$" }] } };
+  await expect(inProcess.call("tags.list", { junk } as never)).rejects.toMatchObject(tooBig);
+  expect(core.seen).toHaveLength(0);
+  const sent = vi.fn(async () => "{}");
+  const viaBridge = createCoreClient(bridgeTransport(fakeBridge(sent).bridge));
+  await expect(viaBridge.call("tags.list", { junk } as never)).rejects.toMatchObject(tooBig);
+  expect(sent).not.toHaveBeenCalled();
+  expect(await viaBridge.call("tags.list", { junk: "x".repeat(1000) } as never)).toEqual({});
 });

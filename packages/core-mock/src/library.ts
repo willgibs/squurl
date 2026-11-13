@@ -1,6 +1,6 @@
 // The mock core: one in-memory library, any number of connected clients, the Core API's
 // envelope, validation, scopes, events and latency. Command logic lives in handlers.ts.
-import { API_VERSION, commandsByName, requestFor } from "@squurl/api";
+import { API_VERSION, commandsByName, requestFor, requestTooLarge } from "@squurl/api";
 import type { CommandName } from "@squurl/api/commands";
 import type {
   ActivityID,
@@ -153,6 +153,13 @@ export class MockLibrary {
         : this.latency;
     if (latency && latency > 0) await new Promise((r) => setTimeout(r, latency));
     else await Promise.resolve();
+    // On receipt, as a real core reads it off the wire.
+    const tooLarge = requestTooLarge(JSON.stringify(raw) ?? "");
+    if (tooLarge) {
+      const rawId = (raw as { id?: unknown } | null)?.id;
+      const id = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 ? rawId : null;
+      return { status: "error", id, error: tooLarge };
+    }
     return this.dispatch(client, raw);
   }
 

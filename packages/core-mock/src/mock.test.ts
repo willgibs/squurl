@@ -1,3 +1,4 @@
+import { MAX_REQUEST_BYTES } from "@squurl/api";
 import type { Event } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";
 import { expect, test } from "vitest";
@@ -78,4 +79,20 @@ test("a restarted feed expires old sync cursors", async () => {
   await expect(core.call("sync.changes", { cursor: latestCursor })).rejects.toMatchObject({
     code: "CURSOR_EXPIRED",
   });
+});
+
+test("the mock refuses a request envelope over MAX_REQUEST_BYTES on receipt", async () => {
+  const app = new MockLibrary({ items: 0 }).connect();
+  const reply = await app.handle({
+    v: 1,
+    id: "big",
+    command: "library.info",
+    params: { junk: "x".repeat(MAX_REQUEST_BYTES) },
+  });
+  expect(reply).toMatchObject({
+    status: "error",
+    id: "big",
+    error: { code: "INVALID", issues: [{ path: "$" }] },
+  });
+  expect(reply.status === "error" && reply.error.issues).toHaveLength(1);
 });

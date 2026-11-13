@@ -1,3 +1,4 @@
+import { requestTooLarge } from "@squurl/api";
 import type { ApiError, Event, ResponseEnvelope } from "@squurl/api/types";
 import type { Transport } from "./client.ts";
 
@@ -22,7 +23,11 @@ export function inProcessTransport(core: CoreHandler, options: InProcessOptions 
   const copy =
     options.serialize === false ? <T>(v: T) => v : <T>(v: T): T => JSON.parse(JSON.stringify(v));
   return {
-    send: async (request) => copy(await core.handle(copy(request))),
+    send: async (request) => {
+      const tooLarge = requestTooLarge(JSON.stringify(request));
+      if (tooLarge) return { status: "error", id: request.id, error: tooLarge };
+      return copy(await core.handle(copy(request)));
+    },
     subscribe: (handler) => core.subscribe((event) => handler(copy(event))),
   };
 }
@@ -168,6 +173,8 @@ export function bridgeTransport(
           retryable: true,
         });
       }
+      const tooLarge = requestTooLarge(JSON.stringify(request));
+      if (tooLarge) return fail(tooLarge);
       if (request.batchId) {
         // BRIDGE.md carries the command and its params only; see packages/api/README.md.
         return fail({ code: "INVALID", message: "the Mac bridge cannot carry batchId yet" });
