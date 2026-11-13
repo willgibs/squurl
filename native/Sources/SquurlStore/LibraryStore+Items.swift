@@ -4,6 +4,7 @@ import Foundation
 import GRDB
 import ImageIO
 import SquurlModels
+import Synchronization
 import UniformTypeIdentifiers
 
 extension LibraryStore {
@@ -16,7 +17,7 @@ extension LibraryStore {
         fromFile source: URL, options: AddItemOptions = AddItemOptions(),
         context: MutationContext? = nil
     ) async throws -> AddItemResult {
-        let digest = try Self.sha256(of: source)
+        let digest = try await Self.fileWork { try Self.sha256(of: source) }
         if let existing = try await itemID(forSHA256: digest) { return .duplicate(existing) }
 
         let now = clock()
@@ -43,7 +44,7 @@ extension LibraryStore {
         let relativePath = Self.originalPath(
             for: id, slug: Self.slug(options.title ?? stem), ext: diskExt, date: now)
         let destination = package.url(forRelativePath: relativePath)
-        try Self.cloneFile(from: source, to: destination)
+        try await Self.fileWork { try Self.cloneFile(from: source, to: destination) }
 
         let row: SQLRow = [
             "id": .text(id.rawValue), "kind": .text(kind.rawValue),
@@ -76,6 +77,31 @@ extension LibraryStore {
                 db, sql: "SELECT id FROM items WHERE sha256 = ?", arguments: [digest]
             )
             .map(ItemID.init(unchecked:))
+        }
+    }
+
+    /// Where hashing and copying run: blocking file I/O on big files must not hold one of the
+    /// few cooperative-pool threads.
+    static let fileQueue: DispatchQueue = {
+        let queue = DispatchQueue(
+            label: "squurl.store.files", qos: .userInitiated, attributes: .concurrent)
+        queue.setSpecific(key: fileQueueKey, value: true)
+        return queue
+    }()
+    private static let fileQueueKey = DispatchSpecificKey<Bool>()
+    /// Test probe: set once file work has run on `fileQueue`.
+    static let fileWorkRanOnFileQueue = Mutex(false)
+
+    static func fileWork<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws
+        -> T
+    {
+        try await withCheckedThrowingContinuation { continuation in
+            fileQueue.async {
+                if DispatchQueue.getSpecific(key: fileQueueKey) == true {
+                    fileWorkRanOnFileQueue.withLock { $0 = true }
+                }
+                continuation.resume(with: Result { try body() })
+            }
         }
     }
 

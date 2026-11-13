@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import Synchronization
 import Testing
 
 @testable import SquurlStore
@@ -147,5 +148,13 @@ import Testing
         try await store.addTag(named: "red", to: [other], context: session)
         let undone = try await store.undo(batch: session.batch)
         #expect(undone.count == 2)
+    }
+
+    /// Hashing a large file must not hold a cooperative-pool thread.
+    @Test func hashesFilesOffTheCooperativePool() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        _ = try await store.addItem(fromFile: try dir.png("a.png"))
+        #expect(LibraryStore.fileWorkRanOnFileQueue.withLock { $0 })
     }
 }
