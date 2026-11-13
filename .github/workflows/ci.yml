@@ -32,6 +32,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: API drift check (generated code matches the Zod schemas)
+        run: node packages/api/codegen/main.ts --check
       - run: pnpm exec biome check .
       - run: pnpm run typecheck
       - run: pnpm test

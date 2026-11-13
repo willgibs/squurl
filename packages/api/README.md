@@ -1,0 +1,154 @@
+# @squurl/api
+
+The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
+generated from them or tested against them. Contract version: `API_VERSION` in `src/index.ts`
+(0.1.0, version 0 of the commands).
+
+```
+src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
+codegen/        the generator (main.ts), the Swift runtime template, the round-trip payload sampler
+generated/      committed output: types.gen.ts, commands.gen.ts, zod-parity.gen.ts, json-schema/
+conformance/    scenarios/*.yaml, runner.ts, adapters (in-process, stdio), run.ts
+```
+
+Swift output goes to `native/Sources/SquurlModels/Generated/` (and a test registry to
+`native/Tests/SquurlModelsTests/Generated/`).
+
+| Command | What it does |
+|---|---|
+| `just gen` | Regenerate everything (about 50 ms) |
+| `node packages/api/codegen/main.ts --check` | Drift check, Node only; runs first in `just lint` and in CI |
+| `just test` | Writes round-trip payloads, then `swift test` decodes, validates and re-encodes them; Vitest runs Zod, JSON Schema and the conformance suite against the mock |
+| `node packages/api/conformance/run.ts --stdio <squurl>` | The conformance suite against the real core |
+
+Clients import types from `@squurl/api/types`, the command table from `@squurl/api/commands`, and
+schemas from `@squurl/api`.
+
+## How to add a command
+
+1. Define its types in `src/<noun>.ts`. Wrap every object, enum, union and tuple in
+   `named("TypeName", schema)`; the generator stops and names the field if you inline one. Name
+   params and result `<Noun><Verb>Params` and `<Noun><Verb>Result` (a shared type such as
+   `ItemIDsParams` is fine when commands really take the same thing). Both must be objects.
+2. Add an entry to `commands` in `src/commands.ts`: `name` (`noun.verb`, the noun from
+   `NAMESPACES`), `summary` (agents read it), `params`, `result`, `scope`, `mutates`, `mcp`.
+3. Run `just gen`. Commit the schema and the generated files together, as their own change, and
+   bump `API_VERSION`.
+4. Implement it in `packages/core-mock/src/handlers.ts` (the handler table is typed, so a missing
+   command does not compile) and add a scenario in `conformance/scenarios/` that calls it and lists
+   it in `covers`. A command without a scenario is not done; a test enforces it.
+5. In Swift the core implements `API.Commands.<NounVerb>.Params -> .Result`; routing and scope
+   checks read `API.Commands.info(named:)`.
+
+## Conventions
+
+**Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
+`library`, `items`, `collections`, `tags`, `boards` (the canvas feature; reserved, no commands
+yet), `history`, `sync`, `clients` (reserved). Type and property names are the same in TypeScript
+and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
+store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
+SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
+
+**Ids.** `itm_`, `col_`, `tag_`, `cli_`, `act_`, `bat_`, `lib_` plus a 26-character ULID. They are
+branded strings in TypeScript and the hand-written `ItemID`, `CollectionID`... structs in Swift
+(`SquurlModels/Identifiers.swift`); the generator refuses an id type Swift does not have.
+
+**Scopes.** Every command declares one of read, add, organize, canvas, settings, destroy; whether
+it mutates (writes go to the activity log and can be undone); and whether MCP exposes it. Agents
+never get settings or destroy, so no MCP command needs them (a test checks). Undoable deletions
+(collections, tags) are organize; destroy is for permanent deletion only.
+
+**Envelope.** Request `{ v: 1, id, command, params, batchId? }`: `id` is the caller's (1-64
+characters) and comes back on the response; `batchId` groups calls so they undo together.
+Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
+`{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`),
+UNKNOWN_COMMAND, NOT_FOUND, CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`,
+`already_undone`, `changed_since`), SCOPE_DENIED, CURSOR_EXPIRED, LIBRARY_LOCKED (retryable),
+APP_NOT_RUNNING (raised by transports, retryable), INTERNAL. Events are `{ event: "changes" |
+"job.progress" | "agent.activity", at, ... }` and carry positions and ids, never records.
+
+**Patches.** In update commands a missing key keeps the value, `null` clears it, and a value sets
+it (JSON Merge Patch semantics). In Zod that is `.nullable().optional()`; TypeScript sees
+`T | null | undefined`; Swift gets `API.Patch<T>` (`.keep`, `.clear`, `.set(value)`, plus
+`applied(to:)`). Fields that cannot be cleared (a collection's name) are plain `.optional()`. Empty
+strings are stored as cleared. `expectedRev` makes an update fail with CONFLICT if the record
+moved on. Optional-and-nullable means a patch everywhere, so do not use it for anything else.
+
+**Absent and null elsewhere.** An optional field is left out when it has no value. `null` is only
+for a required field that is always sent, such as `cursor: null` on the last page.
+
+**Unknown keys** are ignored everywhere: Zod strips them, Swift skips them and the JSON Schema
+allows them, so an older core keeps working with a newer client.
+
+**Timestamps** are exactly `yyyy-MM-ddTHH:mm:ss.SSSZ` (UTC, three digits). Swift models use
+`Date` and every transport must code them with `APICoders` (our own coder: Foundation's ISO 8601
+formatter uses the Julian calendar before 1582).
+
+**String lengths** count Unicode code points, as Zod 4 and JSON Schema do; Swift uses
+`unicodeScalars.count`. Patterns never use `\d` or `\w` (JavaScript and ICU disagree on them);
+the generator rejects them.
+
+**Validation.** Swift decoding checks shape, required keys, enum values, discriminators, id
+prefixes and timestamps. Lengths, ranges, counts, patterns and formats are checked by the
+generated `validate()`, which the core runs once, centrally, on every request (and can return its
+`API.ValidationIssue`s in an INVALID error unchanged).
+
+**Windowed queries.** `items.query` returns `{ total, rows, cursor }`. Rows are
+`[id, width, height, color]`, with `color` the dominant colour as a 24-bit integer (`0xRRGGBB`) or
+null until known, so the first painted frame need not be grey. Continue with `{ cursor }` alone
+(the cursor carries the filter and sort); the last page has `cursor: null`. Fetch layout pages
+eagerly and in order (masonry placement depends on every earlier item), then records for what is
+on screen with `items.get` (500 at most).
+
+**Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
+(release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
+31 on a shared machine):
+
+| Rows | JSON | Encode | Decode |
+|---|---|---|---|
+| 1,000 | 51 KB | 0.9 ms | 1.1 ms |
+| 2,000 | 102 KB | 1.9 ms | 3.1 ms |
+| 3,000 | 153 KB | 4.4 ms | 6.0 ms |
+| 5,000 | 255 KB | 7.9 ms | 8.6 ms |
+| 50,000 | 2.5 MB | 129 ms | 207 ms |
+
+2,000 rows encode in about 2 ms, a quarter of a 120 Hz frame, and grow superlinearly above that,
+so 50,000 items arrive as 25 small pages instead of one 130 ms stall.
+
+**Change feed.** `sync.changes` takes a cursor `{ epoch, seq }`. The epoch names one unbroken
+history of the feed; after a snapshot restore or rebuild it changes and old cursors fail with
+CURSOR_EXPIRED (as does a seq past the end): resync from scratch. `excludeOwn` hides the caller's
+own writes. The returned cursor moves past skipped rows too. `library.info` gives the current
+position. Query cursors expire the same way when the core cannot honour them.
+
+**Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
+item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by
+`(system, externalId)` and reports `created`, `updated`, `unchanged` or `conflict` per record:
+`edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites), and
+`linked_elsewhere` when its content belongs to another record of the same system.
+
+**Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`).
+It fails with CONFLICT `changed_since` (and changes nothing) if the records changed afterwards,
+unless `force`; undoing an undo redoes. Mutating results return `activityId` (null when nothing
+changed) so callers can undo exactly what they did.
+
+## Conformance
+
+A scenario is a YAML file: `name`, `description`, `covers` (commands), `clients` (besides `app`,
+which has every scope: `{ kind, scopes }`), and `steps`. A step has `call`, `as` (client), `params`,
+`batch`, `expect: { result | error }`, `save: { var: "result.path.0.to.value" }` and `note`.
+`"${var}"` substitutes a saved value (keeping its type); `{ $repeat: n, each: ... }` repeats with
+`${i}`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
+`$type`, `$len`, `$gte`, `$lte`, `$contains`, `$not`, `$eq`. Each scenario starts from an empty
+library and stops at its first failing step.
+
+Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:
+0 })`; run by Vitest in `packages/core-mock`) and `stdioAdapter` for the real core.
+
+**Stdio framing.** Newline-delimited JSON, UTF-8. The client writes one request envelope per line;
+the core writes one line per response (has `status`) or event (has `event`), in any order,
+matched by id. Logs go to stderr; closing stdin ends the process. Each scenario gets a new library
+in a temporary directory and one process per client, started as
+`squurl rpc --stdio --library <dir> --client-name <name> --client-kind <kind> --scopes <a,b>`
+(the app client first; it creates the library). Pass `args` to `stdioAdapter` if the core lane
+chooses a different command line.
