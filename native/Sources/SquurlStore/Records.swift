@@ -1,0 +1,285 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+/// What an item is. Stored as text so later lanes can add kinds without a migration.
+public enum ItemKind: String, Codable, Hashable, Sendable, CaseIterable {
+    case image, gif, video, url, post, note, file
+}
+
+/// Who attached a tag.
+public enum TagOrigin: String, Codable, Hashable, Sendable {
+    case user, auto, agent
+}
+
+/// Where a block of item text came from.
+public enum TextSource: String, Codable, Hashable, Sendable {
+    case ocr, post, page, ai
+}
+
+/// The kind of client attributed with a write.
+public enum ClientKind: String, Codable, Hashable, Sendable {
+    case app, agent, `extension`, cli, phone
+}
+
+/// Who is making a change and which undo group it belongs to. Pass the same batch to several
+/// calls (one agent session, one bulk action) to undo them together.
+public struct MutationContext: Hashable, Sendable {
+    public var client: ClientID
+    public var batch: BatchID
+    /// A short human description for the activity log, such as "Imported 12 bookmarks".
+    public var summary: String?
+
+    public init(client: ClientID, batch: BatchID = .generate(), summary: String? = nil) {
+        self.client = client
+        self.batch = batch
+        self.summary = summary
+    }
+}
+
+/// A field in a patch: leave it, or set it (possibly to nil).
+public enum Edit<Value: Sendable & Hashable>: Sendable, Hashable {
+    case keep
+    case set(Value)
+}
+
+/// Changes to an item's user-editable fields. New fields can be added without breaking callers.
+public struct ItemPatch: Sendable, Hashable {
+    public var title: Edit<String?> = .keep
+    public var note: Edit<String?> = .keep
+
+    public init(title: Edit<String?> = .keep, note: Edit<String?> = .keep) {
+        self.title = title
+        self.note = note
+    }
+}
+
+/// Optional details for `addItem(fromFile:)`. Anything left nil is detected from the file.
+public struct AddItemOptions: Sendable, Hashable {
+    public var title: String?
+    public var note: String?
+    public var kind: ItemKind?
+    public var sourceURL: String?
+    public var sourceTitle: String?
+    public var author: String?
+    public var width: Int?
+    public var height: Int?
+    public var duration: Double?
+    public var capturedAt: Date?
+
+    public init(
+        title: String? = nil, note: String? = nil, kind: ItemKind? = nil,
+        sourceURL: String? = nil, sourceTitle: String? = nil, author: String? = nil,
+        width: Int? = nil, height: Int? = nil, duration: Double? = nil, capturedAt: Date? = nil
+    ) {
+        self.title = title
+        self.note = note
+        self.kind = kind
+        self.sourceURL = sourceURL
+        self.sourceTitle = sourceTitle
+        self.author = author
+        self.width = width
+        self.height = height
+        self.duration = duration
+        self.capturedAt = capturedAt
+    }
+}
+
+/// The outcome of adding a file.
+public enum AddItemResult: Hashable, Sendable {
+    case added(ItemID)
+    /// The exact bytes are already in the library (possibly hidden or in the trash).
+    case duplicate(ItemID)
+
+    public var itemID: ItemID {
+        switch self {
+        case .added(let id), .duplicate(let id): id
+        }
+    }
+}
+
+/// A tag on an item.
+public struct ItemTag: Hashable, Sendable {
+    public var tagID: TagID
+    public var name: String
+    public var origin: TagOrigin
+    public var confidence: Double?
+}
+
+/// A full item record, for the items on screen or in a detail panel.
+public struct ItemRecord: Hashable, Sendable, Identifiable {
+    public var id: ItemID
+    public var kind: ItemKind
+    public var title: String?
+    public var note: String?
+    public var sourceURL: String?
+    public var sourceTitle: String?
+    public var author: String?
+    /// Relative to the package root; resolve with `LibraryPackage.url(forRelativePath:)`.
+    public var originalPath: String?
+    public var originalName: String?
+    public var fileExtension: String?
+    public var mimeType: String?
+    public var byteSize: Int64?
+    public var sha256: String?
+    public var width: Int
+    public var height: Int
+    public var duration: Double?
+    public var capturedAt: Date?
+    public var addedAt: Date
+    public var updatedAt: Date
+    public var viewCount: Int
+    public var hiddenAt: Date?
+    public var trashedAt: Date?
+    public var rev: Int64
+    public var tags: [ItemTag]
+    public var collectionIDs: [CollectionID]
+}
+
+/// The compact row the grid needs to lay out an item without loading it.
+public struct LayoutRow: Hashable, Sendable {
+    public var id: ItemID
+    public var width: Int
+    public var height: Int
+}
+
+/// Which items a windowed query covers.
+public struct ItemFilter: Hashable, Sendable {
+    public enum Scope: String, Hashable, Sendable {
+        /// Not hidden and not trashed.
+        case library
+        /// In the library and in no collection.
+        case unsorted
+        case hidden
+        case trash
+        /// Everything not trashed, hidden included.
+        case all
+    }
+
+    public var scope: Scope
+    public var collection: CollectionID?
+    public var tag: TagID?
+    public var kinds: Set<ItemKind>?
+    /// Full-text search over title, note, item text and source.
+    public var text: String?
+    public var untagged: Bool
+    public var addedAfter: Date?
+    public var addedBefore: Date?
+
+    public init(
+        scope: Scope = .library, collection: CollectionID? = nil, tag: TagID? = nil,
+        kinds: Set<ItemKind>? = nil, text: String? = nil, untagged: Bool = false,
+        addedAfter: Date? = nil, addedBefore: Date? = nil
+    ) {
+        self.scope = scope
+        self.collection = collection
+        self.tag = tag
+        self.kinds = kinds
+        self.text = text
+        self.untagged = untagged
+        self.addedAfter = addedAfter
+        self.addedBefore = addedBefore
+    }
+}
+
+/// Sort order for a windowed query. Every order ends with the id, so pages are stable.
+public enum ItemSort: String, Hashable, Sendable, Codable {
+    case newest, oldest, mostViewed
+}
+
+/// Where the next page starts. Opaque to clients; `token` is safe to send over the wire.
+public struct PageCursor: Hashable, Sendable, Codable {
+    var key: Int64
+    var id: String
+
+    public var token: String {
+        (try? JSONEncoder().encode(self))?.base64EncodedString() ?? ""
+    }
+
+    public init?(token: String) {
+        guard let data = Data(base64Encoded: token),
+            let cursor = try? JSONDecoder().decode(PageCursor.self, from: data)
+        else { return nil }
+        self = cursor
+    }
+
+    init(key: Int64, id: String) {
+        self.key = key
+        self.id = id
+    }
+}
+
+/// One page of a windowed query.
+public struct ItemPage: Hashable, Sendable {
+    public var rows: [LayoutRow]
+    /// How many items match the filter in total.
+    public var total: Int
+    /// Nil on the last page.
+    public var next: PageCursor?
+}
+
+/// A collection.
+public struct CollectionRecord: Hashable, Sendable, Identifiable {
+    public var id: CollectionID
+    public var name: String
+    public var parentID: CollectionID?
+    public var position: Double
+    public var itemCount: Int
+    public var rev: Int64
+}
+
+/// A tag.
+public struct TagRecord: Hashable, Sendable, Identifiable {
+    public var id: TagID
+    public var name: String
+    public var itemCount: Int
+    public var rev: Int64
+}
+
+/// One row of the change feed.
+public struct Change: Hashable, Sendable {
+    public var seq: Int64
+    /// The table, such as `items` or `collection_items`.
+    public var entity: String
+    /// The row key; composite keys are joined with `/`.
+    public var entityID: String
+    public var op: Op
+    public var clientID: ClientID
+    public var activityID: ActivityID
+    public var at: Date
+
+    public enum Op: String, Hashable, Sendable {
+        case upsert, delete
+    }
+}
+
+/// A slice of the change feed.
+public struct ChangeBatch: Hashable, Sendable {
+    public var changes: [Change]
+    /// Pass back as `after` to continue. Advances past skipped (excluded) rows too.
+    public var cursor: Int64
+    public var hasMore: Bool
+}
+
+/// An activity log entry (the inverse itself stays internal).
+public struct ActivityRecord: Hashable, Sendable, Identifiable {
+    public var id: ActivityID
+    public var batchID: BatchID
+    public var clientID: ClientID
+    public var kind: String
+    public var summary: String?
+    public var at: Date
+    public var undoes: ActivityID?
+    public var undoneBy: ActivityID?
+}
+
+extension Date {
+    var millis: Int64 { Int64((timeIntervalSince1970 * 1000).rounded()) }
+    init(millis: Int64) { self.init(timeIntervalSince1970: Double(millis) / 1000) }
+}
+
+extension SQLValue {
+    static func of(_ value: (some DatabaseValueConvertible)?) -> SQLValue {
+        SQLValue(value?.databaseValue ?? .null)
+    }
+}

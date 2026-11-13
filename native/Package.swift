@@ -2,8 +2,8 @@
 import PackageDescription
 
 // Only SquurlShell and the executables may import AppKit; `just lint` enforces it.
-// Third-party dependencies are added by the lanes that need them (GRDB, Sparkle,
-// swift-argument-parser, swift-collections).
+// Third-party dependencies are added by the lanes that need them (Sparkle,
+// swift-argument-parser, swift-collections still to come).
 let package = Package(
     name: "SquurlKit",
     platforms: [.macOS(.v26)],
@@ -20,11 +20,17 @@ let package = Package(
         .executable(name: "squurl", targets: ["squurl"]),
         .executable(name: "SquurlNativeHost", targets: ["SquurlNativeHost"]),
     ],
+    dependencies: [
+        // SQLite toolkit. MIT. Pinned exactly; bump deliberately.
+        .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.0")
+    ],
     targets: [
         .target(name: "SquurlModels", dependencies: []),
         .testTarget(name: "SquurlModelsTests", dependencies: ["SquurlModels"]),
-        .target(name: "SquurlStore", dependencies: ["SquurlModels"]),
-        .testTarget(name: "SquurlStoreTests", dependencies: ["SquurlStore"]),
+        .target(
+            name: "SquurlStore",
+            dependencies: ["SquurlModels", .product(name: "GRDB", package: "GRDB.swift")]),
+        .testTarget(name: "SquurlStoreTests", dependencies: ["SquurlStore", "SquurlModels"]),
         .target(name: "SquurlSearch", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlSearchTests", dependencies: ["SquurlSearch"]),
         .target(name: "SquurlIngest", dependencies: ["SquurlModels"]),

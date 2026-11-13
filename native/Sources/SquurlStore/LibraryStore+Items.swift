@@ -1,0 +1,384 @@
+import CryptoKit
+import Darwin
+import Foundation
+import GRDB
+import ImageIO
+import SquurlModels
+import UniformTypeIdentifiers
+
+extension LibraryStore {
+    // MARK: Add
+
+    /// Adds a file as a new item: hashes it (SHA-256), returns the existing item for an exact
+    /// duplicate, otherwise clones it into `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it.
+    /// The source file is never modified.
+    public func addItem(
+        fromFile source: URL, options: AddItemOptions = AddItemOptions(),
+        context: MutationContext? = nil
+    ) async throws -> AddItemResult {
+        let digest = try Self.sha256(of: source)
+        if let existing = try await itemID(forSHA256: digest) { return .duplicate(existing) }
+
+        let now = clock()
+        let id = ItemID.generate(at: now)
+        let ext = source.pathExtension.lowercased()
+        let type = UTType(filenameExtension: ext)
+        let kind = options.kind ?? Self.kind(for: type)
+        var width = options.width ?? 0
+        var height = options.height ?? 0
+        if options.width == nil || options.height == nil, kind == .image || kind == .gif,
+            let size = Self.imageSize(of: source)
+        {
+            width = options.width ?? size.width
+            height = options.height ?? size.height
+        }
+        let byteSize = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        let stem = source.deletingPathExtension().lastPathComponent
+        // The on-disk name keeps only a short, plain extension so it stays under 255 bytes.
+        let diskExt =
+            ext.utf8.count <= 16
+                && ext.unicodeScalars.allSatisfy({
+                    $0.isASCII && CharacterSet.alphanumerics.contains($0)
+                }) ? ext : ""
+        let relativePath = Self.originalPath(
+            for: id, slug: Self.slug(options.title ?? stem), ext: diskExt, date: now)
+        let destination = package.url(forRelativePath: relativePath)
+        try Self.cloneFile(from: source, to: destination)
+
+        let row: SQLRow = [
+            "id": .text(id.rawValue), "kind": .text(kind.rawValue),
+            "title": .of(options.title), "note": .of(options.note),
+            "source_url": .of(options.sourceURL), "source_title": .of(options.sourceTitle),
+            "author": .of(options.author), "original_path": .text(relativePath),
+            "original_name": .text(source.lastPathComponent), "ext": .of(ext.isEmpty ? nil : ext),
+            "mime": .of(type?.preferredMIMEType), "byte_size": .int(Int64(byteSize)),
+            "sha256": .text(digest), "width": .int(Int64(width)), "height": .int(Int64(height)),
+            "duration": .of(options.duration), "captured_at": .of(options.capturedAt?.millis),
+            "added_at": .int(now.millis), "updated_at": .int(now.millis),
+        ]
+        do {
+            try await write("items.add", context) { tx in try tx.insert("items", row) }
+            return .added(id)
+        } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
+            // Lost a race with an identical add.
+            try? FileManager.default.removeItem(at: destination)
+            if let existing = try await itemID(forSHA256: digest) { return .duplicate(existing) }
+            throw error
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+    }
+
+    func itemID(forSHA256 digest: String) async throws -> ItemID? {
+        try await pool.read { db in
+            try String.fetchOne(
+                db, sql: "SELECT id FROM items WHERE sha256 = ?", arguments: [digest]
+            )
+            .map(ItemID.init(unchecked:))
+        }
+    }
+
+    static func sha256(of url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func kind(for type: UTType?) -> ItemKind {
+        guard let type else { return .file }
+        if type.conforms(to: .gif) { return .gif }
+        if type.conforms(to: .image) { return .image }
+        if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
+        if type.conforms(to: .internetShortcut) || type.conforms(to: .url) { return .url }
+        return .file
+    }
+
+    /// Pixel size with EXIF orientation applied.
+    static func imageSize(of url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
+        return orientation >= 5 ? (height, width) : (width, height)
+    }
+
+    /// A short, readable, file-system-safe name: lowercase ASCII letters, digits and dashes.
+    static func slug(_ text: String) -> String {
+        let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .lowercased()
+        var result = ""
+        var pendingDash = false
+        for scalar in folded.unicodeScalars {
+            if scalar.isASCII, CharacterSet.alphanumerics.contains(scalar) {
+                if pendingDash, !result.isEmpty { result.append("-") }
+                pendingDash = false
+                result.unicodeScalars.append(scalar)
+            } else {
+                pendingDash = true
+            }
+            if result.count >= 40 { break }
+        }
+        return result.isEmpty ? "item" : result
+    }
+
+    static func originalPath(for id: ItemID, slug: String, ext: String, date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        let folder = String(format: "originals/%04d/%02d", parts.year ?? 1970, parts.month ?? 1)
+        let name = "\(slug)--\(id.rawValue)" + (ext.isEmpty ? "" : ".\(ext)")
+        return "\(folder)/\(name)"
+    }
+
+    /// Copies a file using an APFS clone when the volume supports it (instant, no extra space).
+    static func cloneFile(from source: URL, to destination: URL) throws {
+        try FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let cloned = source.withUnsafeFileSystemRepresentation { from in
+            destination.withUnsafeFileSystemRepresentation { to in
+                guard let from, let to else { return false }
+                return clonefile(from, to, 0) == 0
+            }
+        }
+        if !cloned { try FileManager.default.copyItem(at: source, to: destination) }
+    }
+
+    // MARK: Windowed queries
+
+    /// One page of compact layout rows for a filter and sort, with the total match count.
+    /// Pages are keyset-paginated: pass the returned `next` to continue.
+    public func queryLayout(
+        _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
+        after cursor: PageCursor? = nil,
+        limit: Int = 200
+    ) async throws -> ItemPage {
+        let limit = max(1, min(limit, 5000))
+        let (clause, arguments) = Self.whereClause(for: filter)
+        let (keyColumn, descending) =
+            switch sort {
+            case .newest: ("added_at", true)
+            case .oldest: ("added_at", false)
+            case .mostViewed: ("view_count", true)
+            }
+        let direction = descending ? "DESC" : "ASC"
+        var pageClause = clause
+        var pageArguments = arguments
+        if let cursor {
+            pageClause += " AND (\(keyColumn), id) \(descending ? "<" : ">") (?, ?)"
+            pageArguments += [cursor.key, cursor.id]
+        }
+        let pageSQL = """
+            SELECT id, width, height, \(keyColumn) AS sort_key FROM items
+            WHERE \(pageClause)
+            ORDER BY \(keyColumn) \(direction), id \(direction)
+            LIMIT \(limit + 1)
+            """
+        let countSQL = "SELECT COUNT(*) FROM items WHERE \(clause)"
+        let finalArguments = pageArguments
+        return try await pool.read { db in
+            let rows = try Row.fetchAll(db, sql: pageSQL, arguments: finalArguments)
+            let total = try Int.fetchOne(db, sql: countSQL, arguments: arguments) ?? 0
+            let page = rows.prefix(limit)
+            let layout = page.map {
+                LayoutRow(
+                    id: ItemID(unchecked: $0["id"]), width: $0["width"], height: $0["height"])
+            }
+            let next =
+                rows.count > limit
+                ? page.last.map { PageCursor(key: $0["sort_key"], id: $0["id"]) } : nil
+            return ItemPage(rows: layout, total: total, next: next)
+        }
+    }
+
+    static func whereClause(for filter: ItemFilter) -> (String, StatementArguments) {
+        var parts: [String]
+        var arguments = StatementArguments()
+        switch filter.scope {
+        case .library: parts = ["trashed_at IS NULL AND hidden_at IS NULL"]
+        case .unsorted:
+            parts = [
+                "trashed_at IS NULL AND hidden_at IS NULL",
+                "NOT EXISTS (SELECT 1 FROM collection_items c WHERE c.item_id = items.id)",
+            ]
+        case .hidden: parts = ["trashed_at IS NULL AND hidden_at IS NOT NULL"]
+        case .trash: parts = ["trashed_at IS NOT NULL"]
+        case .all: parts = ["trashed_at IS NULL"]
+        }
+        if let collection = filter.collection {
+            parts.append(
+                """
+                EXISTS (SELECT 1 FROM collection_items c
+                        WHERE c.item_id = items.id AND c.collection_id = ?)
+                """)
+            arguments += [collection.rawValue]
+        }
+        if let tag = filter.tag {
+            parts.append(
+                "EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = items.id AND t.tag_id = ?)")
+            arguments += [tag.rawValue]
+        }
+        if filter.untagged {
+            parts.append("NOT EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = items.id)")
+        }
+        if let kinds = filter.kinds, !kinds.isEmpty {
+            let sorted = kinds.map(\.rawValue).sorted()
+            parts.append(
+                "kind IN (\(Array(repeating: "?", count: sorted.count).joined(separator: ", ")))")
+            arguments += StatementArguments(sorted)
+        }
+        if let text = filter.text, let match = Self.ftsQuery(text) {
+            parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
+            arguments += [match]
+        }
+        if let after = filter.addedAfter {
+            parts.append("added_at >= ?")
+            arguments += [after.millis]
+        }
+        if let before = filter.addedBefore {
+            parts.append("added_at < ?")
+            arguments += [before.millis]
+        }
+        return (parts.joined(separator: " AND "), arguments)
+    }
+
+    /// Turns user text into a safe FTS5 query: every word must match, as a prefix.
+    static func ftsQuery(_ text: String) -> String? {
+        let words = text.split { !$0.isLetter && !$0.isNumber }
+        guard !words.isEmpty else { return nil }
+        return words.map { "\"\($0)\"*" }.joined(separator: " ")
+    }
+
+    // MARK: Records
+
+    /// Full records for the given ids, in the same order. Missing ids are skipped.
+    public func items(_ ids: [ItemID]) async throws -> [ItemRecord] {
+        guard !ids.isEmpty else { return [] }
+        let raw = ids.map(\.rawValue)
+        return try await pool.read { db in
+            var byID: [String: ItemRecord] = [:]
+            for chunk in stride(from: 0, to: raw.count, by: 500).map({
+                Array(raw[$0..<min($0 + 500, raw.count)])
+            }) {
+                let marks = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+                let arguments = StatementArguments(chunk)
+                for row in try Row.fetchAll(
+                    db, sql: "SELECT * FROM items WHERE id IN (\(marks))", arguments: arguments)
+                {
+                    let record = Self.itemRecord(row)
+                    byID[record.id.rawValue] = record
+                }
+                for row in try Row.fetchAll(
+                    db,
+                    sql: """
+                        SELECT it.item_id, it.tag_id, t.name, it.origin, it.confidence
+                        FROM item_tags it JOIN tags t ON t.id = it.tag_id
+                        WHERE it.item_id IN (\(marks)) ORDER BY t.name
+                        """, arguments: arguments)
+                {
+                    let tag = ItemTag(
+                        tagID: TagID(unchecked: row["tag_id"]), name: row["name"],
+                        origin: TagOrigin(rawValue: row["origin"]) ?? .user,
+                        confidence: row["confidence"])
+                    byID[row["item_id"]]?.tags.append(tag)
+                }
+                for row in try Row.fetchAll(
+                    db,
+                    sql: """
+                        SELECT item_id, collection_id FROM collection_items
+                        WHERE item_id IN (\(marks)) ORDER BY added_at
+                        """, arguments: arguments)
+                {
+                    byID[row["item_id"]]?.collectionIDs.append(
+                        CollectionID(unchecked: row["collection_id"]))
+                }
+            }
+            return raw.compactMap { byID[$0] }
+        }
+    }
+
+    static func itemRecord(_ row: Row) -> ItemRecord {
+        func date(_ column: String) -> Date? { (row[column] as Int64?).map(Date.init(millis:)) }
+        return ItemRecord(
+            id: ItemID(unchecked: row["id"]), kind: ItemKind(rawValue: row["kind"]) ?? .file,
+            title: row["title"], note: row["note"], sourceURL: row["source_url"],
+            sourceTitle: row["source_title"], author: row["author"],
+            originalPath: row["original_path"], originalName: row["original_name"],
+            fileExtension: row["ext"], mimeType: row["mime"], byteSize: row["byte_size"],
+            sha256: row["sha256"], width: row["width"], height: row["height"],
+            duration: row["duration"], capturedAt: date("captured_at"),
+            addedAt: Date(millis: row["added_at"]), updatedAt: Date(millis: row["updated_at"]),
+            viewCount: row["view_count"], hiddenAt: date("hidden_at"),
+            trashedAt: date("trashed_at"),
+            rev: row["rev"], tags: [], collectionIDs: [])
+    }
+
+    // MARK: Edits
+
+    /// Updates an item's title and note.
+    public func updateItem(_ id: ItemID, _ patch: ItemPatch, context: MutationContext? = nil)
+        async throws
+    {
+        var values = SQLRow()
+        if case .set(let title) = patch.title { values["title"] = .of(Self.clean(title)) }
+        if case .set(let note) = patch.note { values["note"] = .of(Self.clean(note)) }
+        guard !values.isEmpty else { return }
+        let set = values
+        try await write("items.update", context) { tx in
+            var row = set
+            row["updated_at"] = .int(tx.now)
+            try tx.update("items", key: ["id": .text(id.rawValue)], set: row)
+        }
+    }
+
+    /// Moves items to the trash. Files stay on disk until the trash is emptied.
+    public func trash(_ ids: [ItemID], context: MutationContext? = nil) async throws {
+        try await setTimestamp("trashed_at", on: ids, to: true, kind: "items.trash", context)
+    }
+
+    /// Takes items out of the trash.
+    public func restore(_ ids: [ItemID], context: MutationContext? = nil) async throws {
+        try await setTimestamp("trashed_at", on: ids, to: false, kind: "items.restore", context)
+    }
+
+    /// Hides items from the library (or shows them again).
+    public func setHidden(_ ids: [ItemID], _ hidden: Bool, context: MutationContext? = nil)
+        async throws
+    {
+        try await setTimestamp(
+            "hidden_at", on: ids, to: hidden, kind: hidden ? "items.hide" : "items.unhide", context)
+    }
+
+    private func setTimestamp(
+        _ column: String, on ids: [ItemID], to enabled: Bool, kind: String,
+        _ context: MutationContext?
+    ) async throws {
+        try await write(kind, context) { tx in
+            for id in ids {
+                let key: SQLRow = ["id": .text(id.rawValue)]
+                guard let row = try tx.fetchRow("items", key: key) else {
+                    throw StoreError.notFound(id.rawValue)
+                }
+                let isSet = (row[column] ?? .null) != .null
+                guard isSet != enabled else { continue }
+                try tx.update(
+                    "items", key: key,
+                    set: [column: enabled ? .int(tx.now) : .null, "updated_at": .int(tx.now)])
+            }
+        }
+    }
+
+    static func clean(_ text: String?) -> String? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !trimmed.isEmpty
+        else { return nil }
+        return trimmed
+    }
+}
