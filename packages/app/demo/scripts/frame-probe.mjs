@@ -13,19 +13,17 @@ import { createServer } from "vite";
 
 const engines = process.argv.slice(2).length ? process.argv.slice(2) : ["webkit", "chromium"];
 const RUNS = Number(process.env.RUNS ?? 3);
-const PORT = 4318;
-const base = `http://localhost:${PORT}/`;
 
-async function ensureServer() {
-  try {
-    const r = await fetch(base);
-    if (r.ok) return null;
-  } catch {}
+/** Its own server on a free port: never one already running, which may serve another checkout. */
+async function startServer() {
   const server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
+    server: { port: 0, strictPort: false },
   });
   await server.listen();
-  return server;
+  const url = server.resolvedUrls?.local[0];
+  if (!url) throw new Error("demo server has no local URL");
+  return { server, base: url };
 }
 
 const load = () =>
@@ -51,7 +49,7 @@ const summarize = (runs) => ({
 const fmt = (name, s) =>
   `${name.padEnd(22)} frame p50 ${s.p50} p95 ${s.p95} p99 ${s.p99} worst ${s.worst} ms | dropped ${s.dropped}/${s.frames} | grid commit p50 ${s.workP50} p95 ${s.workP95} worst ${s.workWorst} ms${s.settled !== undefined ? ` | settled ${s.settled}` : ""}`;
 
-const server = await ensureServer();
+const { server, base } = await startServer();
 const report = {
   date: new Date().toISOString(),
   cpu: cpus()[0]?.model,
@@ -128,5 +126,5 @@ try {
   report.loadAfter = load();
   console.log(`\nload average after: ${report.loadAfter}`);
   if (process.env.JSON) console.log(JSON.stringify(report, null, 2));
-  await server?.close();
+  await server.close();
 }
