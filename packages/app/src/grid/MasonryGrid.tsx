@@ -427,6 +427,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       aria-colcount={ctl.total}
       tabIndex={empty ? 0 : -1}
       data-columns={L.cols}
+      data-reduced-motion={reducedMotion ? "" : undefined}
     >
       <div className="sq-grid-spacer" style={{ height: ctl.mapping.spacer }} />
       {/* biome-ignore lint/a11y/useSemanticElements: one row holds every mounted cell */}

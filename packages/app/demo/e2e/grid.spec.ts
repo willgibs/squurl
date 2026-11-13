@@ -507,3 +507,12 @@ test("moving to another item mid-flight still settles the morph", async ({ page 
   await expect.poll(() => page.evaluate(() => window.__grid.morph?.busy)).toBe(false);
   expect(await page.evaluate(() => window.__grid.morph?.openId)).not.toBeNull();
 });
+
+test("the reducedMotion prop also stops the image fade-in", async ({ page }) => {
+  await load(page, "?reduced=1"); // the prop, without the media query
+  const t = await page
+    .locator(".sq-grid-card img")
+    .first()
+    .evaluate((img) => getComputedStyle(img).transitionDuration);
+  expect(t.split(",").every((d) => Number.parseFloat(d) === 0)).toBe(true);
+});

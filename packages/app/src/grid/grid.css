@@ -110,6 +110,12 @@
   will-change: transform;
 }
 
+/* The reducedMotion prop, when the host overrides the media query. */
+.sq-grid[data-reduced-motion] .sq-grid-card > img {
+  transition: none;
+  filter: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sq-grid-card > img {
     transition: none;
