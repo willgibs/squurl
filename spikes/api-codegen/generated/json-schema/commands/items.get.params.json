@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "ItemId": {
+      "description": "Prefixed ULID, \"itm_\" + 26 Crockford base32 characters.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Fetch full records for up to 500 items.",
+  "properties": {
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/ItemId"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "title": "items.get",
+  "type": "object"
+}

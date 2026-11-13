@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "Cursor": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ItemId": {
+      "description": "Prefixed ULID, \"itm_\" + 26 Crockford base32 characters.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "LayoutRow": {
+      "items": false,
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/ItemId"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "type": "array",
+      "x-fields": [
+        "id",
+        "width",
+        "height"
+      ]
+    },
+    "QueryId": {
+      "description": "Prefixed ULID, \"qry_\" + 26 Crockford base32 characters.",
+      "pattern": "^qry_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "qry"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "nextCursor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Cursor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "queryId": {
+      "$ref": "#/$defs/QueryId"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/LayoutRow"
+      },
+      "type": "array"
+    },
+    "total": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "queryId",
+    "total",
+    "rows",
+    "nextCursor"
+  ],
+  "type": "object"
+}

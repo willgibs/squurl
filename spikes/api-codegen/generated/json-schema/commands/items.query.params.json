@@ -1,0 +1,160 @@
+{
+  "$defs": {
+    "CollectionId": {
+      "description": "Prefixed ULID, \"col_\" + 26 Crockford base32 characters.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "ColorFilter": {
+      "properties": {
+        "hex": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "tolerance": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hex"
+      ],
+      "type": "object"
+    },
+    "Cursor": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "ItemFilter": {
+      "properties": {
+        "addedAfter": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "addedBefore": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "anyOf": {
+          "items": {
+            "$ref": "#/$defs/ItemFilter"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionId"
+          },
+          "type": "array"
+        },
+        "colors": {
+          "items": {
+            "$ref": "#/$defs/ColorFilter"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "inInbox": {
+          "type": "boolean"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "type": "array"
+        },
+        "sourceSystem": {
+          "$ref": "#/$defs/SystemSlug"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagId"
+          },
+          "type": "array"
+        },
+        "tagMode": {
+          "$ref": "#/$defs/TagMatchMode"
+        },
+        "text": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "trashed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "video",
+        "gif",
+        "link",
+        "text",
+        "pdf"
+      ],
+      "type": "string"
+    },
+    "ItemSort": {
+      "enum": [
+        "added_desc",
+        "added_asc",
+        "updated_desc",
+        "title_asc",
+        "relevance",
+        "random"
+      ],
+      "type": "string"
+    },
+    "SystemSlug": {
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "TagId": {
+      "description": "Prefixed ULID, \"tag_\" + 26 Crockford base32 characters.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    },
+    "TagMatchMode": {
+      "enum": [
+        "any",
+        "all"
+      ],
+      "type": "string"
+    },
+    "Timestamp": {
+      "description": "UTC ISO 8601 timestamp with millisecond precision.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Run a filtered, sorted query and return compact layout rows plus a cursor.",
+  "properties": {
+    "cursor": {
+      "$ref": "#/$defs/Cursor"
+    },
+    "filter": {
+      "$ref": "#/$defs/ItemFilter"
+    },
+    "pageSize": {
+      "maximum": 5000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "sort": {
+      "$ref": "#/$defs/ItemSort"
+    }
+  },
+  "title": "items.query",
+  "type": "object"
+}

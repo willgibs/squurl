@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "AddDataInput": {
+      "properties": {
+        "base64": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "filename": {
+          "maxLength": 255,
+          "type": "string"
+        },
+        "kind": {
+          "const": "data",
+          "type": "string"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "mime",
+        "base64"
+      ],
+      "type": "object"
+    },
+    "AddFileInput": {
+      "properties": {
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "kind": {
+          "const": "file",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "AddInput": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddUrlInput"
+        },
+        {
+          "$ref": "#/$defs/AddFileInput"
+        },
+        {
+          "$ref": "#/$defs/AddDataInput"
+        },
+        {
+          "$ref": "#/$defs/AddTextInput"
+        }
+      ]
+    },
+    "AddTextInput": {
+      "properties": {
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "kind": {
+          "const": "text",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "AddUrlInput": {
+      "properties": {
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "kind": {
+          "const": "url",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "type": "object"
+    },
+    "CollectionId": {
+      "description": "Prefixed ULID, \"col_\" + 26 Crockford base32 characters.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "ExternalRef": {
+      "description": "Identifies the same thing in another system so imports are idempotent.",
+      "properties": {
+        "externalId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "system": {
+          "$ref": "#/$defs/SystemSlug"
+        }
+      },
+      "required": [
+        "system",
+        "externalId"
+      ],
+      "type": "object"
+    },
+    "SystemSlug": {
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "TagId": {
+      "description": "Prefixed ULID, \"tag_\" + 26 Crockford base32 characters.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Add items from URLs, files, inline data or text; idempotent by external reference.",
+  "properties": {
+    "collectionId": {
+      "$ref": "#/$defs/CollectionId"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/AddInput"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+    },
+    "tagIds": {
+      "items": {
+        "$ref": "#/$defs/TagId"
+      },
+      "type": "array"
+    },
+    "toInbox": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "inputs"
+  ],
+  "title": "items.add",
+  "type": "object"
+}

@@ -1,0 +1,1930 @@
+{
+  "$defs": {
+    "AddConflict": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "status": {
+          "const": "conflict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "AddCreated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "created",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "AddDataInput": {
+      "properties": {
+        "base64": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "filename": {
+          "maxLength": 255,
+          "type": "string"
+        },
+        "kind": {
+          "const": "data",
+          "type": "string"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "mime",
+        "base64"
+      ],
+      "type": "object"
+    },
+    "AddFailed": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "failed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "error"
+      ],
+      "type": "object"
+    },
+    "AddFileInput": {
+      "properties": {
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "kind": {
+          "const": "file",
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "AddInput": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddUrlInput"
+        },
+        {
+          "$ref": "#/$defs/AddFileInput"
+        },
+        {
+          "$ref": "#/$defs/AddDataInput"
+        },
+        {
+          "$ref": "#/$defs/AddTextInput"
+        }
+      ]
+    },
+    "AddOutcome": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddCreated"
+        },
+        {
+          "$ref": "#/$defs/AddUpdated"
+        },
+        {
+          "$ref": "#/$defs/AddUnchanged"
+        },
+        {
+          "$ref": "#/$defs/AddConflict"
+        },
+        {
+          "$ref": "#/$defs/AddFailed"
+        }
+      ]
+    },
+    "AddTextInput": {
+      "properties": {
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "kind": {
+          "const": "text",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "AddUnchanged": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "unchanged",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "AddUpdated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "updated",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "AddUrlInput": {
+      "properties": {
+        "externalRef": {
+          "$ref": "#/$defs/ExternalRef"
+        },
+        "kind": {
+          "const": "url",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "url": {
+          "format": "uri",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "type": "object"
+    },
+    "AgentActivityEvent": {
+      "properties": {
+        "clientId": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "command": {
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "type": {
+          "const": "agent.activity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "clientId",
+        "command",
+        "summary"
+      ],
+      "type": "object"
+    },
+    "ApiError": {
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "details": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "message": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "type": "object"
+    },
+    "CanvasAddNodeOp": {
+      "properties": {
+        "node": {
+          "$ref": "#/$defs/CanvasNode"
+        },
+        "op": {
+          "const": "add_node",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "node"
+      ],
+      "type": "object"
+    },
+    "CanvasApplyOpsParams": {
+      "properties": {
+        "baseRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "canvasId": {
+          "$ref": "#/$defs/CanvasId"
+        },
+        "ops": {
+          "items": {
+            "$ref": "#/$defs/CanvasOp"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "canvasId",
+        "baseRev",
+        "ops"
+      ],
+      "type": "object"
+    },
+    "CanvasApplyOpsResult": {
+      "properties": {
+        "applied": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rev",
+        "applied"
+      ],
+      "type": "object"
+    },
+    "CanvasChangedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "canvasId": {
+          "$ref": "#/$defs/CanvasId"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "canvas.changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "canvasId",
+        "rev",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "CanvasChangedEvent": {
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "canvasId": {
+          "$ref": "#/$defs/CanvasId"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "canvas.changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "canvasId",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "CanvasConnectOp": {
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/CanvasNodeId"
+        },
+        "head": {
+          "$ref": "#/$defs/ConnectorEnd"
+        },
+        "op": {
+          "const": "connect",
+          "type": "string"
+        },
+        "tail": {
+          "$ref": "#/$defs/ConnectorEnd"
+        },
+        "to": {
+          "$ref": "#/$defs/CanvasNodeId"
+        }
+      },
+      "required": [
+        "op",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "CanvasGroupNode": {
+      "properties": {
+        "childIds": {
+          "items": {
+            "$ref": "#/$defs/CanvasNodeId"
+          },
+          "type": "array"
+        },
+        "frame": {
+          "$ref": "#/$defs/Rect"
+        },
+        "id": {
+          "$ref": "#/$defs/CanvasNodeId"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "rotation": {
+          "maximum": 360,
+          "minimum": -360,
+          "type": "number"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "type": {
+          "const": "group",
+          "type": "string"
+        },
+        "z": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "childIds",
+        "id",
+        "frame",
+        "z"
+      ],
+      "type": "object"
+    },
+    "CanvasId": {
+      "description": "Prefixed ULID, \"cnv_\" + 26 Crockford base32 characters.",
+      "pattern": "^cnv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cnv"
+    },
+    "CanvasImageNode": {
+      "properties": {
+        "frame": {
+          "$ref": "#/$defs/Rect"
+        },
+        "id": {
+          "$ref": "#/$defs/CanvasNodeId"
+        },
+        "itemId": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "rotation": {
+          "maximum": 360,
+          "minimum": -360,
+          "type": "number"
+        },
+        "type": {
+          "const": "image",
+          "type": "string"
+        },
+        "z": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "itemId",
+        "id",
+        "frame",
+        "z"
+      ],
+      "type": "object"
+    },
+    "CanvasMoveNodesOp": {
+      "properties": {
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        },
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/CanvasNodeId"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "op": {
+          "const": "move_nodes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "ids",
+        "dx",
+        "dy"
+      ],
+      "type": "object"
+    },
+    "CanvasNode": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CanvasImageNode"
+        },
+        {
+          "$ref": "#/$defs/CanvasNoteNode"
+        },
+        {
+          "$ref": "#/$defs/CanvasGroupNode"
+        }
+      ]
+    },
+    "CanvasNodeId": {
+      "description": "Prefixed ULID, \"nod_\" + 26 Crockford base32 characters.",
+      "pattern": "^nod_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "nod"
+    },
+    "CanvasNoteNode": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "frame": {
+          "$ref": "#/$defs/Rect"
+        },
+        "id": {
+          "$ref": "#/$defs/CanvasNodeId"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "rotation": {
+          "maximum": 360,
+          "minimum": -360,
+          "type": "number"
+        },
+        "style": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "text": {
+          "maxLength": 10000,
+          "type": "string"
+        },
+        "type": {
+          "const": "note",
+          "type": "string"
+        },
+        "z": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "text",
+        "id",
+        "frame",
+        "z"
+      ],
+      "type": "object"
+    },
+    "CanvasOp": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CanvasAddNodeOp"
+        },
+        {
+          "$ref": "#/$defs/CanvasMoveNodesOp"
+        },
+        {
+          "$ref": "#/$defs/CanvasSetFrameOp"
+        },
+        {
+          "$ref": "#/$defs/CanvasSetTextOp"
+        },
+        {
+          "$ref": "#/$defs/CanvasRemoveNodesOp"
+        },
+        {
+          "$ref": "#/$defs/CanvasConnectOp"
+        }
+      ]
+    },
+    "CanvasRemoveNodesOp": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/CanvasNodeId"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "op": {
+          "const": "remove_nodes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "ids"
+      ],
+      "type": "object"
+    },
+    "CanvasSetFrameOp": {
+      "properties": {
+        "frame": {
+          "$ref": "#/$defs/Rect"
+        },
+        "id": {
+          "$ref": "#/$defs/CanvasNodeId"
+        },
+        "op": {
+          "const": "set_frame",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "frame"
+      ],
+      "type": "object"
+    },
+    "CanvasSetTextOp": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CanvasNodeId"
+        },
+        "op": {
+          "const": "set_text",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 10000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "ChangeRecord": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ItemUpsertedChange"
+        },
+        {
+          "$ref": "#/$defs/ItemDeletedChange"
+        },
+        {
+          "$ref": "#/$defs/CollectionUpsertedChange"
+        },
+        {
+          "$ref": "#/$defs/CollectionDeletedChange"
+        },
+        {
+          "$ref": "#/$defs/TagUpsertedChange"
+        },
+        {
+          "$ref": "#/$defs/TagDeletedChange"
+        },
+        {
+          "$ref": "#/$defs/CanvasChangedChange"
+        }
+      ]
+    },
+    "ClientId": {
+      "description": "Prefixed ULID, \"cli_\" + 26 Crockford base32 characters.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "Collection": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "itemCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentId": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "itemCount",
+        "rev",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "CollectionChangedEvent": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "collection.changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "CollectionDeletedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "id": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "collection.deleted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "CollectionId": {
+      "description": "Prefixed ULID, \"col_\" + 26 Crockford base32 characters.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "CollectionUpsertedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "collection": {
+          "$ref": "#/$defs/Collection"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "collection.upserted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "collection",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "CollectionsAddItemsParams": {
+      "properties": {
+        "collectionId": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "collectionId",
+        "itemIds"
+      ],
+      "type": "object"
+    },
+    "CollectionsAddItemsResult": {
+      "properties": {
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "alreadyPresent": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "added",
+        "alreadyPresent",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "ColorFilter": {
+      "properties": {
+        "hex": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "tolerance": {
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hex"
+      ],
+      "type": "object"
+    },
+    "ConnectorEnd": {
+      "enum": [
+        "none",
+        "arrow",
+        "dot"
+      ],
+      "type": "string"
+    },
+    "Cursor": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ErrorCode": {
+      "enum": [
+        "invalid_params",
+        "unknown_command",
+        "not_found",
+        "forbidden_scope",
+        "conflict",
+        "stale_revision",
+        "unavailable",
+        "internal"
+      ],
+      "type": "string"
+    },
+    "Event": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ItemsAddedEvent"
+        },
+        {
+          "$ref": "#/$defs/ItemsChangedEvent"
+        },
+        {
+          "$ref": "#/$defs/ItemsTrashedEvent"
+        },
+        {
+          "$ref": "#/$defs/CollectionChangedEvent"
+        },
+        {
+          "$ref": "#/$defs/CanvasChangedEvent"
+        },
+        {
+          "$ref": "#/$defs/QueryInvalidatedEvent"
+        },
+        {
+          "$ref": "#/$defs/AgentActivityEvent"
+        }
+      ]
+    },
+    "EventEnvelope": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "$ref": "#/$defs/Event"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "at",
+        "event"
+      ],
+      "type": "object"
+    },
+    "ExternalRef": {
+      "description": "Identifies the same thing in another system so imports are idempotent.",
+      "properties": {
+        "externalId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "system": {
+          "$ref": "#/$defs/SystemSlug"
+        }
+      },
+      "required": [
+        "system",
+        "externalId"
+      ],
+      "type": "object"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "Item": {
+      "properties": {
+        "addedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "attributes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionId"
+          },
+          "type": "array"
+        },
+        "durationMs": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "externalRefs": {
+          "items": {
+            "$ref": "#/$defs/ExternalRef"
+          },
+          "type": "array"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "inInbox": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "palette": {
+          "items": {
+            "$ref": "#/$defs/HexColor"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sourceUrl": {
+          "format": "uri",
+          "type": "string"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagId"
+          },
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "width",
+        "height",
+        "mime",
+        "byteSize",
+        "addedAt",
+        "updatedAt",
+        "rev",
+        "inInbox",
+        "collectionIds",
+        "tagIds",
+        "externalRefs",
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "ItemDeletedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "item.deleted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ItemFilter": {
+      "properties": {
+        "addedAfter": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "addedBefore": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "anyOf": {
+          "items": {
+            "$ref": "#/$defs/ItemFilter"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionId"
+          },
+          "type": "array"
+        },
+        "colors": {
+          "items": {
+            "$ref": "#/$defs/ColorFilter"
+          },
+          "maxItems": 4,
+          "type": "array"
+        },
+        "inInbox": {
+          "type": "boolean"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "type": "array"
+        },
+        "sourceSystem": {
+          "$ref": "#/$defs/SystemSlug"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagId"
+          },
+          "type": "array"
+        },
+        "tagMode": {
+          "$ref": "#/$defs/TagMatchMode"
+        },
+        "text": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "trashed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ItemId": {
+      "description": "Prefixed ULID, \"itm_\" + 26 Crockford base32 characters.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "video",
+        "gif",
+        "link",
+        "text",
+        "pdf"
+      ],
+      "type": "string"
+    },
+    "ItemSort": {
+      "enum": [
+        "added_desc",
+        "added_asc",
+        "updated_desc",
+        "title_asc",
+        "relevance",
+        "random"
+      ],
+      "type": "string"
+    },
+    "ItemUpsertedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "item": {
+          "$ref": "#/$defs/Item"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "item.upserted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "item",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ItemsAddParams": {
+      "properties": {
+        "collectionId": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/AddInput"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagId"
+          },
+          "type": "array"
+        },
+        "toInbox": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "inputs"
+      ],
+      "type": "object"
+    },
+    "ItemsAddResult": {
+      "properties": {
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/AddOutcome"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "outcomes"
+      ],
+      "type": "object"
+    },
+    "ItemsAddedEvent": {
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "items.added",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsChangedEvent": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "items.changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsGetParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsGetResult": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsQueryParams": {
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        },
+        "pageSize": {
+          "maximum": 5000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sort": {
+          "$ref": "#/$defs/ItemSort"
+        }
+      },
+      "type": "object"
+    },
+    "ItemsQueryResult": {
+      "properties": {
+        "nextCursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "queryId": {
+          "$ref": "#/$defs/QueryId"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/LayoutRow"
+          },
+          "type": "array"
+        },
+        "total": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "queryId",
+        "total",
+        "rows",
+        "nextCursor"
+      ],
+      "type": "object"
+    },
+    "ItemsTrashParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsTrashResult": {
+      "properties": {
+        "alreadyTrashed": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        },
+        "trashed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "trashed",
+        "alreadyTrashed",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsTrashedEvent": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        },
+        "type": {
+          "const": "items.trashed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "ids"
+      ],
+      "type": "object"
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "LayoutRow": {
+      "items": false,
+      "maxItems": 3,
+      "minItems": 3,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/ItemId"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "type": "array",
+      "x-fields": [
+        "id",
+        "width",
+        "height"
+      ]
+    },
+    "Params": {
+      "x-generic": "Params"
+    },
+    "Provenance": {
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/ProvenanceSource"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "type": "object"
+    },
+    "ProvenanceSource": {
+      "enum": [
+        "user",
+        "agent",
+        "extension",
+        "phone",
+        "import"
+      ],
+      "type": "string"
+    },
+    "QueryId": {
+      "description": "Prefixed ULID, \"qry_\" + 26 Crockford base32 characters.",
+      "pattern": "^qry_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "qry"
+    },
+    "QueryInvalidatedEvent": {
+      "properties": {
+        "queryId": {
+          "$ref": "#/$defs/QueryId"
+        },
+        "type": {
+          "const": "query.invalidated",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "queryId"
+      ],
+      "type": "object"
+    },
+    "Rect": {
+      "properties": {
+        "h": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "w": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "RequestEnvelope": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "command": {
+          "pattern": "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$",
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "params": {
+          "$ref": "#/$defs/Params"
+        },
+        "v": {
+          "const": 1,
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "command",
+        "params"
+      ],
+      "type": "object"
+    },
+    "RequestId": {
+      "description": "Prefixed ULID, \"req_\" + 26 Crockford base32 characters.",
+      "pattern": "^req_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "req"
+    },
+    "ResponseEnvelope": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ResponseOk"
+        },
+        {
+          "$ref": "#/$defs/ResponseError"
+        }
+      ]
+    },
+    "ResponseError": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "status": {
+          "const": "error",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "id",
+        "error"
+      ],
+      "type": "object"
+    },
+    "ResponseOk": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RequestId"
+        },
+        "result": {
+          "$ref": "#/$defs/Result"
+        },
+        "status": {
+          "const": "ok",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "Result": {
+      "x-generic": "Result"
+    },
+    "Scope": {
+      "enum": [
+        "read",
+        "add",
+        "organize",
+        "canvas",
+        "settings",
+        "destroy"
+      ],
+      "type": "string"
+    },
+    "SyncChangesParams": {
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/SyncEntity"
+          },
+          "type": "array"
+        },
+        "excludeOwn": {
+          "type": "boolean"
+        },
+        "limit": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "SyncChangesResult": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ChangeRecord"
+          },
+          "type": "array"
+        },
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "hasMore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "changes",
+        "cursor",
+        "hasMore"
+      ],
+      "type": "object"
+    },
+    "SyncEntity": {
+      "enum": [
+        "item",
+        "collection",
+        "tag",
+        "canvas"
+      ],
+      "type": "string"
+    },
+    "SystemSlug": {
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "Tag": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "id": {
+          "$ref": "#/$defs/TagId"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "TagDeletedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "id": {
+          "$ref": "#/$defs/TagId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "tag.deleted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "TagId": {
+      "description": "Prefixed ULID, \"tag_\" + 26 Crockford base32 characters.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    },
+    "TagMatchMode": {
+      "enum": [
+        "any",
+        "all"
+      ],
+      "type": "string"
+    },
+    "TagUpsertedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tag": {
+          "$ref": "#/$defs/Tag"
+        },
+        "type": {
+          "const": "tag.upserted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "tag",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Timestamp": {
+      "description": "UTC ISO 8601 timestamp with millisecond precision.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

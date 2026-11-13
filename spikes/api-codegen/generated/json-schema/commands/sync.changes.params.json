@@ -1,0 +1,41 @@
+{
+  "$defs": {
+    "Cursor": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "SyncEntity": {
+      "enum": [
+        "item",
+        "collection",
+        "tag",
+        "canvas"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Return changes since a cursor, optionally hiding the caller's own changes.",
+  "properties": {
+    "cursor": {
+      "$ref": "#/$defs/Cursor"
+    },
+    "entities": {
+      "items": {
+        "$ref": "#/$defs/SyncEntity"
+      },
+      "type": "array"
+    },
+    "excludeOwn": {
+      "type": "boolean"
+    },
+    "limit": {
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "title": "sync.changes",
+  "type": "object"
+}
