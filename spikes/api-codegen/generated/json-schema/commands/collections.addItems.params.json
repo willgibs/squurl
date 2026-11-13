@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "CollectionId": {
+      "description": "Prefixed ULID, \"col_\" + 26 Crockford base32 characters.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "ItemId": {
+      "description": "Prefixed ULID, \"itm_\" + 26 Crockford base32 characters.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Add existing items to a collection.",
+  "properties": {
+    "collectionId": {
+      "$ref": "#/$defs/CollectionId"
+    },
+    "itemIds": {
+      "items": {
+        "$ref": "#/$defs/ItemId"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "collectionId",
+    "itemIds"
+  ],
+  "title": "collections.addItems",
+  "type": "object"
+}

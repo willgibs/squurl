@@ -1,0 +1,229 @@
+{
+  "$defs": {
+    "AddConflict": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "status": {
+          "const": "conflict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "AddCreated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "created",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "AddFailed": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "failed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "error"
+      ],
+      "type": "object"
+    },
+    "AddOutcome": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddCreated"
+        },
+        {
+          "$ref": "#/$defs/AddUpdated"
+        },
+        {
+          "$ref": "#/$defs/AddUnchanged"
+        },
+        {
+          "$ref": "#/$defs/AddConflict"
+        },
+        {
+          "$ref": "#/$defs/AddFailed"
+        }
+      ]
+    },
+    "AddUnchanged": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "unchanged",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "AddUpdated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "updated",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "ApiError": {
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "details": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "message": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable"
+      ],
+      "type": "object"
+    },
+    "ErrorCode": {
+      "enum": [
+        "invalid_params",
+        "unknown_command",
+        "not_found",
+        "forbidden_scope",
+        "conflict",
+        "stale_revision",
+        "unavailable",
+        "internal"
+      ],
+      "type": "string"
+    },
+    "ItemId": {
+      "description": "Prefixed ULID, \"itm_\" + 26 Crockford base32 characters.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "outcomes": {
+      "items": {
+        "$ref": "#/$defs/AddOutcome"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "outcomes"
+  ],
+  "type": "object"
+}

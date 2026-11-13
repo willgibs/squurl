@@ -1,0 +1,543 @@
+{
+  "$defs": {
+    "CanvasChangedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "canvasId": {
+          "$ref": "#/$defs/CanvasId"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "canvas.changed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "canvasId",
+        "rev",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "CanvasId": {
+      "description": "Prefixed ULID, \"cnv_\" + 26 Crockford base32 characters.",
+      "pattern": "^cnv_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cnv"
+    },
+    "ChangeRecord": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ItemUpsertedChange"
+        },
+        {
+          "$ref": "#/$defs/ItemDeletedChange"
+        },
+        {
+          "$ref": "#/$defs/CollectionUpsertedChange"
+        },
+        {
+          "$ref": "#/$defs/CollectionDeletedChange"
+        },
+        {
+          "$ref": "#/$defs/TagUpsertedChange"
+        },
+        {
+          "$ref": "#/$defs/TagDeletedChange"
+        },
+        {
+          "$ref": "#/$defs/CanvasChangedChange"
+        }
+      ]
+    },
+    "ClientId": {
+      "description": "Prefixed ULID, \"cli_\" + 26 Crockford base32 characters.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "Collection": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "itemCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentId": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "itemCount",
+        "rev",
+        "updatedAt"
+      ],
+      "type": "object"
+    },
+    "CollectionDeletedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "id": {
+          "$ref": "#/$defs/CollectionId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "collection.deleted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "CollectionId": {
+      "description": "Prefixed ULID, \"col_\" + 26 Crockford base32 characters.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "CollectionUpsertedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "collection": {
+          "$ref": "#/$defs/Collection"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "collection.upserted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "collection",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Cursor": {
+      "maxLength": 512,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ExternalRef": {
+      "description": "Identifies the same thing in another system so imports are idempotent.",
+      "properties": {
+        "externalId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "system": {
+          "$ref": "#/$defs/SystemSlug"
+        }
+      },
+      "required": [
+        "system",
+        "externalId"
+      ],
+      "type": "object"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "Item": {
+      "properties": {
+        "addedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "attributes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionId"
+          },
+          "type": "array"
+        },
+        "durationMs": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "externalRefs": {
+          "items": {
+            "$ref": "#/$defs/ExternalRef"
+          },
+          "type": "array"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "inInbox": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "palette": {
+          "items": {
+            "$ref": "#/$defs/HexColor"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sourceUrl": {
+          "format": "uri",
+          "type": "string"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagId"
+          },
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "width",
+        "height",
+        "mime",
+        "byteSize",
+        "addedAt",
+        "updatedAt",
+        "rev",
+        "inInbox",
+        "collectionIds",
+        "tagIds",
+        "externalRefs",
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "ItemDeletedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "item.deleted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ItemId": {
+      "description": "Prefixed ULID, \"itm_\" + 26 Crockford base32 characters.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "video",
+        "gif",
+        "link",
+        "text",
+        "pdf"
+      ],
+      "type": "string"
+    },
+    "ItemUpsertedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "item": {
+          "$ref": "#/$defs/Item"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "item.upserted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "item",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Provenance": {
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/ProvenanceSource"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "type": "object"
+    },
+    "ProvenanceSource": {
+      "enum": [
+        "user",
+        "agent",
+        "extension",
+        "phone",
+        "import"
+      ],
+      "type": "string"
+    },
+    "SystemSlug": {
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "Tag": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "id": {
+          "$ref": "#/$defs/TagId"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "TagDeletedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "id": {
+          "$ref": "#/$defs/TagId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "tag.deleted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "TagId": {
+      "description": "Prefixed ULID, \"tag_\" + 26 Crockford base32 characters.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    },
+    "TagUpsertedChange": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "by": {
+          "$ref": "#/$defs/ClientId"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tag": {
+          "$ref": "#/$defs/Tag"
+        },
+        "type": {
+          "const": "tag.upserted",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "tag",
+        "seq",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Timestamp": {
+      "description": "UTC ISO 8601 timestamp with millisecond precision.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/ChangeRecord"
+      },
+      "type": "array"
+    },
+    "cursor": {
+      "$ref": "#/$defs/Cursor"
+    },
+    "hasMore": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "changes",
+    "cursor",
+    "hasMore"
+  ],
+  "type": "object"
+}
