@@ -1,0 +1,277 @@
+import AppKit
+import OSLog
+import Quartz
+import WebKit
+
+/// Payload shapes for the `shell.*` commands. BRIDGE.md documents them for the page.
+enum ShellPayload {
+    struct MenuItem: Decodable {
+        var id: String?
+        var title: String?
+        var enabled: Bool?
+        var checked: Bool?
+        var separator: Bool?
+        var items: [MenuItem]?
+    }
+    struct ContextMenu: Decodable {
+        var x: Double
+        var y: Double
+        var items: [MenuItem]
+    }
+    struct Items: Decodable {
+        var items: [MediaRef]
+        var index: Int?
+    }
+    struct Share: Decodable {
+        var items: [MediaRef]?
+        var urls: [String]?
+        var text: String?
+        var x: Double
+        var y: Double
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type, _ payload: String) throws -> T {
+        do {
+            return try JSONDecoder().decode(type, from: Data(payload.utf8))
+        } catch {
+            throw BridgeError.badRequest("payload does not match \(type): \(error)")
+        }
+    }
+
+    static func encode(_ object: Any) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return "null" }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// The native pieces the page drives: context menu, file drag-out, Quick Look, colour sampler
+/// and share sheet. Each guards against the failure modes the spike found.
+@MainActor
+final class NativeCommands {
+    static let maxMenuItems = 200
+    /// A file drag must start from a mouse event this recent, with the button still down.
+    static let dragEventMaxAge: TimeInterval = 2
+
+    private weak var webView: ShellWebView?
+    private let resolver: any MediaResolver
+    private let log = Logger(subsystem: "com.squurl.app", category: "native")
+
+    private var menuOpen = false
+    private var dragActive = false
+    private(set) var isSampling = false
+    /// Called once the colour sampler has closed, so a deferred quit can go ahead.
+    var onSamplingEnded: (() -> Void)?
+
+    init(webView: ShellWebView, resolver: any MediaResolver) {
+        self.webView = webView
+        self.resolver = resolver
+    }
+
+    func register(on bridge: ShellBridge) {
+        bridge.register("shell.contextMenu") { [weak self] in try self?.contextMenu($0) ?? "null" }
+        bridge.register("shell.beginFileDrag") { [weak self] in
+            try await self?.beginFileDrag($0) ?? "null"
+        }
+        bridge.register("shell.quickLook") { [weak self] in try await self?.quickLook($0) ?? "null"
+        }
+        bridge.register("shell.sampleColor") { [weak self] _ in
+            try await self?.sampleColor() ?? "null"
+        }
+        bridge.register("shell.share") { [weak self] in try await self?.share($0) ?? "null" }
+    }
+
+    private func requireWebView() throws -> ShellWebView {
+        guard let webView, webView.window != nil else {
+            throw BridgeError.unavailable("the interface has no window")
+        }
+        return webView
+    }
+
+    // MARK: shell.contextMenu
+
+    /// Pops a real NSMenu at a page point and replies with the chosen id, or null if dismissed.
+    /// `popUp` runs a nested tracking loop, so only one menu can be open at a time.
+    func contextMenu(_ payload: String) throws -> String {
+        let request = try ShellPayload.decode(ShellPayload.ContextMenu.self, payload)
+        let webView = try requireWebView()
+        guard !menuOpen else { throw BridgeError.busy("a menu is already open") }
+        guard request.x.isFinite, request.y.isFinite else {
+            throw BridgeError.badRequest("x and y must be finite")
+        }
+        var count = 0
+        final class Picker: NSObject {
+            var chosen: String?
+            @objc func pick(_ sender: NSMenuItem) { chosen = sender.representedObject as? String }
+        }
+        let picker = Picker()
+        func build(_ items: [ShellPayload.MenuItem], depth: Int) throws -> NSMenu {
+            guard depth <= 4 else { throw BridgeError.badRequest("menus nest at most 4 deep") }
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            for item in items {
+                count += 1
+                guard count <= Self.maxMenuItems else {
+                    throw BridgeError.badRequest("at most \(Self.maxMenuItems) menu items")
+                }
+                if item.separator == true {
+                    menu.addItem(.separator())
+                    continue
+                }
+                let entry = NSMenuItem(
+                    title: item.title ?? "", action: #selector(Picker.pick(_:)), keyEquivalent: "")
+                entry.target = picker
+                entry.representedObject = item.id
+                entry.isEnabled = item.enabled ?? true
+                entry.state = item.checked == true ? .on : .off
+                if let children = item.items, !children.isEmpty {
+                    entry.action = nil
+                    entry.submenu = try build(children, depth: depth + 1)
+                }
+                menu.addItem(entry)
+            }
+            return menu
+        }
+        let menu = try build(request.items, depth: 0)
+        let point = webView.viewPoint(fromPage: CGPoint(x: request.x, y: request.y))
+        menuOpen = true
+        defer { menuOpen = false }
+        menu.popUp(positioning: nil, at: point, in: webView)
+        return ShellPayload.encode(["id": picker.chosen.map { $0 as Any } ?? NSNull()])
+    }
+
+    // MARK: shell.beginFileDrag
+
+    /// Starts an AppKit file drag from the mouse event the web view last saw. The page calls this
+    /// from a `mousedown` plus a few pixels of movement (or a cancelled `dragstart`). Replies when
+    /// the session ends with the operation, `copy` or `none`.
+    func beginFileDrag(_ payload: String) async throws -> String {
+        let request = try ShellPayload.decode(ShellPayload.Items.self, payload)
+        let webView = try requireWebView()
+        guard !dragActive else { throw BridgeError.busy("a drag is already in progress") }
+        guard let event = webView.lastMouseDragged ?? webView.lastMouseDown,
+            ProcessInfo.processInfo.systemUptime - event.timestamp < Self.dragEventMaxAge,
+            NSEvent.pressedMouseButtons & 1 == 1
+        else { throw BridgeError.unavailable("a drag needs the mouse button held down") }
+        guard !request.items.isEmpty, request.items.count <= 500 else {
+            throw BridgeError.badRequest("drag 1 to 500 items")
+        }
+        let files = try await resolveFiles(request.items)
+        // The drag must start while this mouse event is current; bail if the button came up
+        // while the files were resolved.
+        guard NSEvent.pressedMouseButtons & 1 == 1, self.webView === webView else {
+            return ShellPayload.encode(["operation": "none"])
+        }
+        let start = webView.convert(event.locationInWindow, from: nil)
+        let items = files.enumerated().map { index, url in
+            // Pasteboard writers need absolute file URLs, or AppKit throws "0 items".
+            let item = NSDraggingItem(pasteboardWriter: url.absoluteURL as NSURL)
+            let icon = NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false))
+            icon.size = NSSize(width: 64, height: 64)
+            let offset = CGFloat(min(index, 5) * 6)
+            item.setDraggingFrame(
+                NSRect(x: start.x - 32 + offset, y: start.y - 32 - offset, width: 64, height: 64),
+                contents: icon)
+            return item
+        }
+        dragActive = true
+        let operation = await withCheckedContinuation { continuation in
+            webView.dragEnded = { continuation.resume(returning: $0) }
+            let session = webView.beginDraggingSession(with: items, event: event, source: webView)
+            session.animatesToStartingPositionsOnCancelOrFail = true
+            session.draggingFormation = .pile
+        }
+        dragActive = false
+        return ShellPayload.encode(["operation": operation.isEmpty ? "none" : "copy"])
+    }
+
+    // MARK: shell.quickLook
+
+    /// Shows the Quick Look panel for items; an empty list closes it.
+    func quickLook(_ payload: String) async throws -> String {
+        let request = try ShellPayload.decode(ShellPayload.Items.self, payload)
+        guard let panel = QLPreviewPanel.shared() else {
+            throw BridgeError.unavailable("Quick Look is not available")
+        }
+        if request.items.isEmpty {
+            if QLPreviewPanel.sharedPreviewPanelExists(), panel.isVisible { panel.orderOut(nil) }
+            return ShellPayload.encode(["shown": false])
+        }
+        let files = try await resolveFiles(request.items)
+        let webView = try requireWebView()
+        webView.quickLookURLs = files
+        webView.quickLookIndex = min(max(request.index ?? 0, 0), files.count - 1)
+        webView.window?.makeFirstResponder(webView)
+        panel.updateController()
+        panel.reloadData()
+        panel.currentPreviewItemIndex = webView.quickLookIndex
+        panel.makeKeyAndOrderFront(nil)
+        return ShellPayload.encode(["shown": true])
+    }
+
+    // MARK: shell.sampleColor
+
+    /// Runs the system colour sampler. Its loupe lives in a system XPC service that stays on
+    /// screen if the app quits mid-sample, so the host defers quitting while `isSampling`.
+    func sampleColor() async throws -> String {
+        guard !isSampling else { throw BridgeError.busy("the colour sampler is already open") }
+        isSampling = true
+        let color: NSColor? = await withCheckedContinuation { continuation in
+            NSColorSampler().show { continuation.resume(returning: $0) }
+        }
+        isSampling = false
+        onSamplingEnded?()
+        guard let srgb = color?.usingColorSpace(.sRGB) else {
+            return ShellPayload.encode(["cancelled": true])
+        }
+        let r = srgb.redComponent
+        let g = srgb.greenComponent
+        let b = srgb.blueComponent
+        let byte = { (v: CGFloat) in Int((min(max(v, 0), 1) * 255).rounded()) }
+        return ShellPayload.encode([
+            "cancelled": false, "r": r, "g": g, "b": b, "a": srgb.alphaComponent,
+            "hex": String(format: "#%02x%02x%02x", byte(r), byte(g), byte(b)),
+        ])
+    }
+
+    // MARK: shell.share
+
+    /// Shows the share picker next to a page point. Replies once it is on screen.
+    func share(_ payload: String) async throws -> String {
+        let request = try ShellPayload.decode(ShellPayload.Share.self, payload)
+        guard request.x.isFinite, request.y.isFinite else {
+            throw BridgeError.badRequest("x and y must be finite")
+        }
+        var objects: [Any] = []
+        if let items = request.items, !items.isEmpty {
+            objects += try await resolveFiles(items).map { $0 as NSURL }
+        }
+        for string in request.urls ?? [] {
+            guard let url = URL(string: string), ["http", "https"].contains(url.scheme ?? "") else {
+                throw BridgeError.badRequest("only http and https links can be shared")
+            }
+            objects.append(url as NSURL)
+        }
+        if let text = request.text, !text.isEmpty { objects.append(text as NSString) }
+        guard !objects.isEmpty else { throw BridgeError.badRequest("nothing to share") }
+        let webView = try requireWebView()
+        let point = webView.viewPoint(fromPage: CGPoint(x: request.x, y: request.y))
+        let picker = NSSharingServicePicker(items: objects)
+        picker.show(
+            relativeTo: NSRect(x: point.x, y: point.y, width: 1, height: 1), of: webView,
+            preferredEdge: .minY)
+        return ShellPayload.encode(["shown": true])
+    }
+
+    // MARK: Helpers
+
+    private func resolveFiles(_ refs: [MediaRef]) async throws -> [URL] {
+        var files: [URL] = []
+        for ref in refs {
+            guard ref.isValid, let url = await resolver.resolve(ref), url.isFileURL,
+                FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+            else { throw BridgeError.badRequest("no file for \(ref.id)/\(ref.variant)") }
+            files.append(url.absoluteURL)
+        }
+        return files
+    }
+}
