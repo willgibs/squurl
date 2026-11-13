@@ -213,6 +213,18 @@ final class NativeCommands {
         return ShellPayload.encode(["shown": true])
     }
 
+    /// The page reloaded or navigated: the old page's Quick Look items are no longer its own.
+    func pageDidReload() {
+        guard let webView else { return }
+        if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+            panel.isVisible, (panel.dataSource as AnyObject?) === webView
+        {
+            panel.orderOut(nil)
+        }
+        webView.quickLookURLs = []
+        webView.quickLookIndex = 0
+    }
+
     // MARK: shell.sampleColor
 
     /// Runs the system colour sampler. Its loupe lives in a system XPC service that stays on

@@ -42,3 +42,16 @@ final class CountingResolver: MediaResolver, @unchecked Sendable {
         #expect(resolver.count == 0)
     }
 }
+
+extension NativeCommandLimitTests {
+    /// A reload must not leave the previous page's files in the Quick Look panel.
+    @Test func reloadClearsQuickLookItems() {
+        let webView = ShellWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let native = NativeCommands(webView: webView, resolver: NoMediaResolver())
+        webView.quickLookURLs = [URL(filePath: "/tmp/a.jpg"), URL(filePath: "/tmp/b.jpg")]
+        webView.quickLookIndex = 1
+        native.pageDidReload()
+        #expect(webView.quickLookURLs.isEmpty)
+        #expect(webView.quickLookIndex == 0)
+    }
+}

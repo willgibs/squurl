@@ -219,6 +219,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         windowController?.webView.dragRegions = DragRegions()
+        native?.pageDidReload()
         bridge.reset()
     }
 
