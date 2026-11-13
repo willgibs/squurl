@@ -1,0 +1,69 @@
+name: sync-upsert
+description: sync.upsert is idempotent by (system, externalId) and reports created, updated, unchanged or conflict.
+covers: [sync.upsert]
+clients:
+  agent: { kind: agent, scopes: [read, add] }
+steps:
+  - call: sync.upsert
+    as: agent
+    params:
+      system: raindrop
+      records:
+        - externalId: "1"
+          externalUrl: https://raindrop.example/1
+          input: { kind: url, url: "https://example.com/a", title: A }
+          tags: [imported]
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: B }
+    expect:
+      result:
+        outcomes: [{ status: created, index: 0 }, { status: created, index: 1 }]
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id }
+  - call: sync.upsert
+    as: agent
+    note: the same records again change nothing
+    params:
+      system: raindrop
+      records:
+        - externalId: "1"
+          input: { kind: url, url: "https://example.com/a", title: A }
+    expect: { result: { outcomes: [{ status: unchanged, id: "${a}" }], activityId: null } }
+  - call: sync.upsert
+    as: agent
+    params:
+      system: raindrop
+      records:
+        - externalId: "1"
+          input: { kind: url, url: "https://example.com/a", title: A renamed }
+    expect: { result: { outcomes: [{ status: updated, id: "${a}" }] } }
+  - call: items.update
+    note: edited in Squurl since the last upsert
+    params: { id: "${b}", title: Local title }
+  - call: sync.upsert
+    as: agent
+    params:
+      system: raindrop
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: Remote title }
+    expect: { result: { outcomes: [{ status: conflict, id: "${b}", reason: edited_locally }] } }
+  - call: sync.upsert
+    as: agent
+    params:
+      system: raindrop
+      force: true
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: Remote title }
+    expect: { result: { outcomes: [{ status: updated }] } }
+  - call: items.get
+    params: { ids: ["${a}", "${b}"] }
+    expect:
+      result:
+        items:
+          - {
+              title: A renamed,
+              sourceUrl: "https://example.com/a",
+              tags: [{ name: imported, origin: agent }],
+            }
+          - { title: Remote title }

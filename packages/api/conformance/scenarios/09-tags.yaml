@@ -1,0 +1,50 @@
+name: tags
+description: Tag items by name (created on first use, names ignore case), rename, untag and delete; agent tags are marked as agent tags.
+covers: [tags.list, tags.add, tags.remove, tags.rename, tags.delete]
+clients:
+  agent: { kind: agent, scopes: [read, organize] }
+steps:
+  - call: items.add
+    params:
+      inputs: { $repeat: 2, each: { kind: note, text: "tagged ${i}" } }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id }
+  - call: tags.add
+    params: { name: Grain, itemIds: ["${a}"] }
+    expect: { result: { tag: { name: Grain, itemCount: 1 }, created: true, added: 1 } }
+    save: { grain: result.tag.id }
+  - call: tags.add
+    as: agent
+    params: { name: grain, itemIds: ["${a}", "${b}"], confidence: 0.8 }
+    expect:
+      {
+        result:
+          { tag: { id: "${grain}", itemCount: 2 }, created: false, added: 1, alreadyTagged: 1 },
+      }
+  - call: items.get
+    params: { ids: ["${b}"] }
+    expect: { result: { items: [{ tags: [{ id: "${grain}", origin: agent, confidence: 0.8 }] }] } }
+  - call: tags.add
+    params: { name: Blue, itemIds: ["${b}"] }
+    save: { blue: result.tag.id }
+  - call: tags.list
+    expect: { result: { tags: [{ name: Blue, itemCount: 1 }, { name: Grain, itemCount: 2 }] } }
+  - call: tags.rename
+    params: { id: "${blue}", name: GRAIN }
+    expect: { error: { code: CONFLICT, details: { existingId: "${grain}" } } }
+  - call: tags.rename
+    params: { id: "${blue}", name: Cobalt }
+    expect: { result: { tag: { name: Cobalt } } }
+  - call: tags.remove
+    params: { id: "${grain}", itemIds: ["${a}", "${a}"] }
+    expect: { result: { removed: 1, notTagged: 0 } }
+  - call: items.query
+    params: { filter: { tagId: "${grain}" } }
+    expect: { result: { total: 1 } }
+  - call: tags.delete
+    params: { id: "${grain}" }
+    expect: { result: { untagged: 1 } }
+  - call: tags.list
+    expect: { result: { tags: [{ name: Cobalt }] } }
+  - call: tags.delete
+    params: { id: "${grain}" }
+    expect: { error: { code: NOT_FOUND } }

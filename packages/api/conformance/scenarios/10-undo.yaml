@@ -1,0 +1,60 @@
+name: undo
+description: Any activity can be undone, an undo can itself be undone (redo), and undo refuses to overwrite later changes unless forced.
+covers: [history.undo, history.list]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: undo me, title: First }] }
+    save: { id: result.outcomes.0.id }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+    save: { trash: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { result: { undone: ["${trash}"], activityIds: { $len: 1 } } }
+    save: { undo: result.activityIds.0 }
+  - call: items.query
+    expect: { result: { total: 1 } }
+  - call: history.undo
+    note: already undone
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { error: { code: CONFLICT, details: { reason: already_undone } } }
+  - call: history.undo
+    note: undoing the undo trashes the item again
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { result: { undone: ["${undo}"] } }
+  - call: items.query
+    expect: { result: { total: 0 } }
+  - call: history.list
+    params: { limit: 3 }
+    expect:
+      result:
+        activities:
+          - { command: history.undo, undoes: "${undo}" }
+          - {
+              id: "${undo}",
+              command: history.undo,
+              undoes: "${trash}",
+              undoneBy: { $type: string },
+            }
+          - { id: "${trash}", command: items.trash, undoneBy: { $absent: true } }
+        hasMore: true
+  - call: items.update
+    params: { id: "${id}", title: Second }
+    save: { edit: result.activityId }
+  - call: items.update
+    params: { id: "${id}", title: Third }
+  - call: history.undo
+    note: the item changed after the edit
+    params: { target: { kind: activity, id: "${edit}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.get
+    params: { ids: ["${id}"] }
+    expect: { result: { items: [{ title: Third }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${edit}" }, force: true }
+  - call: items.get
+    params: { ids: ["${id}"] }
+    expect: { result: { items: [{ title: First }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: act_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } }
+    expect: { error: { code: NOT_FOUND } }

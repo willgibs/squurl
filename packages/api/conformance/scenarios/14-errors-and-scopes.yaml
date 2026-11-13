@@ -1,0 +1,31 @@
+name: errors-and-scopes
+description: The core checks scopes, command names and params centrally, with the documented error codes.
+covers: [items.add, items.trash]
+clients:
+  reader: { kind: agent, scopes: [read] }
+  adder: { kind: extension, scopes: [read, add] }
+steps:
+  - call: items.add
+    as: reader
+    params: { inputs: [{ kind: note, text: nope }] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: items.add
+    as: adder
+    params: { inputs: [{ kind: note, text: allowed }] }
+    save: { id: result.outcomes.0.id }
+  - call: items.trash
+    as: adder
+    params: { ids: ["${id}"] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: items.explode
+    expect: { error: { code: UNKNOWN_COMMAND } }
+  - call: items.get
+    params: { ids: [] }
+    expect: { error: { code: INVALID, issues: { $len: 1 } } }
+  - call: items.query
+    params: { limit: 5001, sort: sideways }
+    expect: { error: { code: INVALID, issues: { $len: 2 } } }
+  - call: items.query
+    note: unknown keys are ignored
+    params: { someFutureOption: true }
+    expect: { result: { total: 1 } }

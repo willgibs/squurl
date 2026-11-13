@@ -1,0 +1,42 @@
+name: query-paging
+description: items.query returns the total, a first page of [id, width, height, color] rows and a cursor; following the cursor reaches every item once, newest first.
+covers: [items.query, items.add]
+steps:
+  - call: items.add
+    params:
+      inputs: { $repeat: 25, each: { kind: note, text: "note ${i}" } }
+    save: { oldest: result.outcomes.0.id, newest: result.outcomes.24.id }
+  - call: items.query
+    params: { limit: 10 }
+    expect:
+      result:
+        total: 25
+        rows: { $len: 10 }
+        cursor: { $type: string }
+    save: { first: result.rows.0.0, page2: result.cursor }
+  - call: items.query
+    note: the first row is the newest item
+    params: { limit: 1 }
+    expect:
+      result:
+        rows: [["${newest}", { $type: number }, { $type: number }, { $any: true }]]
+  - call: items.query
+    params: { cursor: "${page2}", limit: 10 }
+    expect:
+      result: { total: 25, rows: { $len: 10 }, cursor: { $type: string } }
+    save: { page3: result.cursor }
+  - call: items.query
+    params: { cursor: "${page3}", limit: 10 }
+    expect:
+      result:
+        total: 25
+        rows: { $len: 5 }
+        cursor: null
+  - call: items.query
+    note: oldest first, filtered to notes
+    params: { sort: oldest, filter: { kinds: [note], text: "note 0" }, limit: 50 }
+    expect:
+      result:
+        total: 1
+        rows: [["${oldest}", { $any: true }, { $any: true }, { $any: true }]]
+        cursor: null

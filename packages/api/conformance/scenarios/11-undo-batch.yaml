@@ -1,0 +1,36 @@
+name: undo-batch
+description: Calls sent with the same batchId undo together, newest first, as one agent session would.
+covers: [history.undo, history.list]
+clients:
+  agent: { kind: agent }
+steps:
+  - call: items.add
+    params: { inputs: { $repeat: 2, each: { kind: note, text: "batch ${i}" } } }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id }
+  - call: tags.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E
+    params: { name: session, itemIds: ["${a}", "${b}"] }
+  - call: items.trash
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E
+    params: { ids: ["${a}"] }
+  - call: history.list
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect:
+      result:
+        activities: [{ command: items.trash }, { command: tags.add }]
+  - call: history.undo
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } }
+    expect: { result: { undone: { $len: 2 }, activityIds: { $len: 2 } } }
+  - call: items.get
+    params: { ids: ["${a}", "${b}"] }
+    expect:
+      result:
+        items:
+          - { trashedAt: { $absent: true }, tags: [] }
+          - { tags: [] }
+  - call: history.undo
+    note: nothing left to undo in the batch
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } }
+    expect: { error: { code: NOT_FOUND } }

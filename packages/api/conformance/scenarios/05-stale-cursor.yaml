@@ -1,0 +1,17 @@
+name: stale-cursor
+description: A cursor the core cannot honour fails with CURSOR_EXPIRED, for both query pages and the change feed.
+covers: [items.query, sync.changes]
+steps:
+  - call: items.query
+    params: { cursor: not-a-cursor-from-this-library }
+    expect: { error: { code: CURSOR_EXPIRED } }
+  - call: sync.changes
+    note: a cursor from another epoch of the feed
+    params: { cursor: { epoch: some-other-epoch, seq: 0 } }
+    expect: { error: { code: CURSOR_EXPIRED } }
+  - call: library.info
+    save: { epoch: result.latestCursor.epoch }
+  - call: sync.changes
+    note: a position past the end of the feed
+    params: { cursor: { epoch: "${epoch}", seq: 999999999 } }
+    expect: { error: { code: CURSOR_EXPIRED } }
