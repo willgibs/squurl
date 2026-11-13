@@ -153,6 +153,8 @@ export class GridController<Id, R> {
 
   /** Timing of the last relayout, ms, for probes. */
   lastRelayoutMs = 0;
+  /** Optional probe: receives the duration of each commit (React render and DOM update), ms. */
+  probe: ((ms: number) => void) | null = null;
 
   constructor(opts: Partial<GridOptions> = {}) {
     this.opts = { ...DEFAULT_OPTIONS, ...opts };
@@ -174,8 +176,10 @@ export class GridController<Id, R> {
     const notify = () => {
       for (const l of this.listeners) l();
     };
+    const t = this.probe ? performance.now() : 0;
     if (this.deferSync > 0) notify();
     else this.sync(notify);
+    if (this.probe) this.probe(performance.now() - t);
   }
 
   /** Runs `fn` without synchronous commits (for calls made from inside React effects). */

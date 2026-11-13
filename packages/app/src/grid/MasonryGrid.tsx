@@ -217,15 +217,15 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
   }, [ctl]);
 
+  // Released on cleanup (not disposed), so StrictMode's remount restarts loading.
   useLayoutEffect(() => {
     ctl.batch(() => ctl.setSource(props.source));
+    return () => ctl.batch(() => ctl.setSource(null));
   }, [ctl, props.source]);
 
   useLayoutEffect(() => {
     ctl.batch(() => ctl.setColumns(props.columns));
   }, [ctl, props.columns]);
-
-  useEffect(() => () => ctl.dispose(), [ctl]);
 
   useImperativeHandle(
     props.ref,
