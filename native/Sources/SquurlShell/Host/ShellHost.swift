@@ -16,6 +16,7 @@ public final class ShellHost: NSObject {
     private var loadWaiters: [CheckedContinuation<Bool, Never>] = []
     private(set) var lastLoadError: String?
     private var firstLoad: Bool?
+    private var reloadBudget = ReloadBudget()
     private let log = Logger(subsystem: "com.squurl.app", category: "shell")
 
     /// How long a quit waits for the colour sampler to close before going ahead anyway.
@@ -245,7 +246,25 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard reloadBudget.allowsReload(at: ProcessInfo.processInfo.systemUptime) else {
+            log.error("the web content process keeps ending; stopped reloading the interface")
+            showStoppedMessage()
+            return
+        }
         log.error("the web content process ended; reloading the interface")
         webView.load(URLRequest(url: startURL))
+    }
+
+    /// Past the reload budget: a plain system alert with a Reload button instead of a loop.
+    private func showStoppedMessage() {
+        guard let window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "The interface stopped working"
+        alert.informativeText = "It closed unexpectedly several times in a row."
+        alert.addButton(withTitle: "Reload")
+        alert.beginSheetModal(for: window) { [weak self] _ in
+            guard let self, let webView = self.webView else { return }
+            webView.load(URLRequest(url: self.startURL))
+        }
     }
 }
