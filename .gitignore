@@ -1,0 +1,58 @@
+# OS and editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Node
+node_modules/
+dist/
+.vite/
+.turbo/
+.next/
+out/
+coverage/
+storybook-static/
+*.tsbuildinfo
+.pnpm-store/
+
+# Tests
+playwright-report/
+test-results/
+blob-report/
+
+# Swift and Xcode
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+*.xcresult
+
+# Release output
+dist-release/
+*.dmg
+*.app
+*.dSYM/
+
+# Hosting
+.wrangler/
+.vercel/
+
+# Secrets and keys: never commit these
+.env
+.env.*
+!.env.example
+*.p12
+*.pem
+*.key
+*.mobileprovision
+sparkle_private_key*
+*eddsa*private*
+
+# Local, machine-specific notes
+docs/private/
+.claude/settings.local.json
+.claude/worktrees/
