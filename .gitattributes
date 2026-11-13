@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# The learnings log is append-only and every lane adds to it: keep both sides.
+docs/learnings.md merge=union
