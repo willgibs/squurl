@@ -4,20 +4,21 @@ import Foundation
 import GRDB
 import ImageIO
 import SquurlModels
+import Synchronization
 import UniformTypeIdentifiers
 
 extension LibraryStore {
     // MARK: Add
 
     /// Adds a file as a new item: hashes it (SHA-256), returns the existing item for an exact
-    /// duplicate, otherwise clones it into `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it.
+    /// duplicate (`duplicateInTrash` when that item is in the trash), otherwise clones it into `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it.
     /// The source file is never modified.
     public func addItem(
         fromFile source: URL, options: AddItemOptions = AddItemOptions(),
         context: MutationContext? = nil
     ) async throws -> AddItemResult {
-        let digest = try Self.sha256(of: source)
-        if let existing = try await itemID(forSHA256: digest) { return .duplicate(existing) }
+        let digest = try await Self.fileWork { try Self.sha256(of: source) }
+        if let existing = try await duplicate(ofSHA256: digest) { return existing }
 
         let now = clock()
         let id = ItemID.generate(at: now)
@@ -43,7 +44,7 @@ extension LibraryStore {
         let relativePath = Self.originalPath(
             for: id, slug: Self.slug(options.title ?? stem), ext: diskExt, date: now)
         let destination = package.url(forRelativePath: relativePath)
-        try Self.cloneFile(from: source, to: destination)
+        try await Self.fileWork { try Self.cloneFile(from: source, to: destination) }
 
         let row: SQLRow = [
             "id": .text(id.rawValue), "kind": .text(kind.rawValue),
@@ -62,7 +63,7 @@ extension LibraryStore {
         } catch let error as DatabaseError where error.resultCode == .SQLITE_CONSTRAINT {
             // Lost a race with an identical add.
             try? FileManager.default.removeItem(at: destination)
-            if let existing = try await itemID(forSHA256: digest) { return .duplicate(existing) }
+            if let existing = try await duplicate(ofSHA256: digest) { return existing }
             throw error
         } catch {
             try? FileManager.default.removeItem(at: destination)
@@ -70,12 +71,41 @@ extension LibraryStore {
         }
     }
 
-    func itemID(forSHA256 digest: String) async throws -> ItemID? {
+    /// The existing item with these bytes, as a duplicate result (in the trash or not).
+    func duplicate(ofSHA256 digest: String) async throws -> AddItemResult? {
         try await pool.read { db in
-            try String.fetchOne(
-                db, sql: "SELECT id FROM items WHERE sha256 = ?", arguments: [digest]
-            )
-            .map(ItemID.init(unchecked:))
+            guard
+                let row = try Row.fetchOne(
+                    db, sql: "SELECT id, trashed_at FROM items WHERE sha256 = ?",
+                    arguments: [digest])
+            else { return nil }
+            let id = ItemID(unchecked: row["id"])
+            return (row["trashed_at"] as Int64?) == nil ? .duplicate(id) : .duplicateInTrash(id)
+        }
+    }
+
+    /// Where hashing and copying run: blocking file I/O on big files must not hold one of the
+    /// few cooperative-pool threads.
+    static let fileQueue: DispatchQueue = {
+        let queue = DispatchQueue(
+            label: "squurl.store.files", qos: .userInitiated, attributes: .concurrent)
+        queue.setSpecific(key: fileQueueKey, value: true)
+        return queue
+    }()
+    private static let fileQueueKey = DispatchSpecificKey<Bool>()
+    /// Test probe: set once file work has run on `fileQueue`.
+    static let fileWorkRanOnFileQueue = Mutex(false)
+
+    static func fileWork<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws
+        -> T
+    {
+        try await withCheckedThrowingContinuation { continuation in
+            fileQueue.async {
+                if DispatchQueue.getSpecific(key: fileQueueKey) == true {
+                    fileWorkRanOnFileQueue.withLock { $0 = true }
+                }
+                continuation.resume(with: Result { try body() })
+            }
         }
     }
 
@@ -139,22 +169,37 @@ extension LibraryStore {
     }
 
     /// Copies a file using an APFS clone when the volume supports it (instant, no extra space).
+    /// Writes to a temporary name in the destination folder and renames on success, so the
+    /// final name never holds a partial copy; the temporary file is removed on failure.
     static func cloneFile(from source: URL, to destination: URL) throws {
-        try FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let cloned = source.withUnsafeFileSystemRepresentation { from in
-            destination.withUnsafeFileSystemRepresentation { to in
-                guard let from, let to else { return false }
-                return clonefile(from, to, 0) == 0
+        let files = FileManager.default
+        let folder = destination.deletingLastPathComponent()
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let temporary = folder.appending(path: ".partial-\(UUID().uuidString)")
+        do {
+            let cloned = source.withUnsafeFileSystemRepresentation { from in
+                temporary.withUnsafeFileSystemRepresentation { to in
+                    guard let from, let to else { return false }
+                    return clonefile(from, to, 0) == 0
+                }
             }
+            if !cloned {
+                try? files.removeItem(at: temporary)
+                try files.copyItem(at: source, to: temporary)
+            }
+            try files.moveItem(at: temporary, to: destination)
+        } catch {
+            try? files.removeItem(at: temporary)
+            throw error
         }
-        if !cloned { try FileManager.default.copyItem(at: source, to: destination) }
     }
 
     // MARK: Windowed queries
 
     /// One page of compact layout rows for a filter and sort, with the total match count.
-    /// Pages are keyset-paginated: pass the returned `next` to continue.
+    /// Pages are keyset-paginated: pass the returned `next` to continue. Each page and its
+    /// total are read in one snapshot, but pages are separate reads; under `mostViewed` a
+    /// changing count can shift an item between pages (see `ItemSort`).
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
         after cursor: PageCursor? = nil,

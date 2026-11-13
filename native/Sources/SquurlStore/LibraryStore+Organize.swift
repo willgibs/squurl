@@ -120,7 +120,8 @@ extension LibraryStore {
 
     // MARK: Tags
 
-    /// Tags items, creating the tag if no tag has that name (names ignore case). A user tag
+    /// Tags items, creating the tag if no tag has that name (names ignore case and Unicode
+    /// normalisation). A user tag
     /// replaces an automatic or agent suggestion on the same item. Returns the tag's id.
     @discardableResult
     public func addTag(
@@ -134,15 +135,19 @@ extension LibraryStore {
         let newID = TagID.generate(at: clock())
         return try await write("tags.add", context) { tx in
             let tagID: TagID
+            let key = Self.tagKey(name)
             if let existing = try String.fetchOne(
-                tx.db, sql: "SELECT id FROM tags WHERE name = ?", arguments: [name])
+                tx.db, sql: "SELECT id FROM tags WHERE name_key = ?", arguments: [key])
             {
                 tagID = TagID(unchecked: existing)
             } else {
                 tagID = newID
                 try tx.insert(
                     "tags",
-                    ["id": .text(newID.rawValue), "name": .text(name), "created_at": .int(tx.now)])
+                    [
+                        "id": .text(newID.rawValue), "name": .text(name), "name_key": .text(key),
+                        "created_at": .int(tx.now),
+                    ])
             }
             for id in ids {
                 guard try tx.fetchRow("items", key: ["id": .text(id.rawValue)]) != nil else {
@@ -165,6 +170,12 @@ extension LibraryStore {
             }
             return tagID
         }
+    }
+
+    /// The key tag names are unique on: case-folded, then NFC-normalised.
+    static func tagKey(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+            .precomposedStringWithCanonicalMapping
     }
 
     /// Removes a tag from items. The tag itself stays (with fewer items).

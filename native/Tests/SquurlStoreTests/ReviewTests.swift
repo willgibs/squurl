@@ -70,7 +70,7 @@ import Testing
                 "collections", key: ["id": .text(collection.rawValue)],
                 set: ["cover_item_id": .text(item.rawValue)])
         }
-        let before = try await store.latestChangeSeq()
+        let before = try await store.feedCursor()
         let removal = try #require(try await store.undo(add.id))
         let fed = try await store.changes(after: before)
         #expect(fed.changes.contains { $0.entity == "collections" })

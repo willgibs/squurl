@@ -34,11 +34,20 @@ public final class LibraryStore: Sendable {
 
     let pool: DatabasePool
     let clock: @Sendable () -> Date
+    let lock: LibraryLock
+    /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
+    let ranIntegrityCheck: Bool
+
+    /// How often `quick_check` runs on open, in milliseconds.
+    static let integrityCheckInterval: Int64 = 24 * 3600 * 1000
 
     private init(
         package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
-        appClientID: ClientID, clock: @escaping @Sendable () -> Date
+        appClientID: ClientID, clock: @escaping @Sendable () -> Date, lock: LibraryLock,
+        ranIntegrityCheck: Bool
     ) {
+        self.lock = lock
+        self.ranIntegrityCheck = ranIntegrityCheck
         self.package = package
         self.manifest = manifest
         self.warnings = package.warnings()
@@ -60,7 +69,8 @@ public final class LibraryStore: Sendable {
         return try open(at: url, options: options, creating: true)
     }
 
-    /// Opens an existing library: refuses a newer format, runs `quick_check`, snapshots before
+    /// Opens an existing library: refuses a newer format, runs `quick_check` (at most once a
+    /// day, or after an unclean close), snapshots before
     /// any pending migration, migrates, and takes the daily snapshot if one is due.
     public static func open(at url: URL, options: OpenOptions = OpenOptions()) throws
         -> LibraryStore
@@ -77,6 +87,19 @@ public final class LibraryStore: Sendable {
             throw StoreError.newerFormat(
                 found: manifest.formatVersion, supported: Schema.formatVersion)
         }
+        let lock = try LibraryLock.acquire(package)
+        do {
+            return try open(package, manifest, options: options, creating: creating, lock: lock)
+        } catch {
+            lock.release()
+            throw error
+        }
+    }
+
+    private static func open(
+        _ package: LibraryPackage, _ manifest: LibraryManifest, options: OpenOptions,
+        creating: Bool, lock: LibraryLock
+    ) throws -> LibraryStore {
         // A library whose database went missing must not open as a new, empty one.
         guard creating || FileManager.default.fileExists(atPath: package.databaseURL.path) else {
             throw StoreError.integrityCheckFailed(["squurl.db is missing"])
@@ -92,10 +115,27 @@ public final class LibraryStore: Sendable {
         } catch let error as DatabaseError {
             throw damaged(error) ?? error
         }
+        // The marker exists only between a clean close and the next open; a crash leaves none.
+        let closedCleanly = FileManager.default.fileExists(atPath: package.cleanCloseURL.path)
+        try? FileManager.default.removeItem(at: package.cleanCloseURL)
+        let now = options.clock()
         do {
-            let problems = try pool.read { db in try String.fetchAll(db, sql: "PRAGMA quick_check")
+            let lastCheck = try pool.read { db -> Int64? in
+                guard try db.tableExists("settings") else { return nil }
+                return try String.fetchOne(
+                    db, sql: "SELECT value FROM settings WHERE key = 'integrity.checked_at'"
+                ).flatMap { Int64($0) }
             }
-            guard problems == ["ok"] else { throw StoreError.integrityCheckFailed(problems) }
+            let checkDue =
+                !closedCleanly
+                || lastCheck.map { now.millis - $0 >= integrityCheckInterval }
+                    ?? true
+            if checkDue {
+                let problems = try pool.read { db in
+                    try String.fetchAll(db, sql: "PRAGMA quick_check")
+                }
+                guard problems == ["ok"] else { throw StoreError.integrityCheckFailed(problems) }
+            }
 
             let migrator = Schema.migrator(extra: options.extraMigrations)
             let (superseded, applied, complete) = try pool.read { db in
@@ -112,16 +152,30 @@ public final class LibraryStore: Sendable {
                 if !applied.isEmpty {
                     _ = try Snapshots.take(
                         pool: pool, package: package, reason: .premigration, now: options.clock())
+                    try Snapshots.prune(package, calendar: .current)
                 }
                 try migrator.migrate(pool)
             }
 
             let appClientID = try pool.write { db in
-                try bootstrapAppClient(db, now: options.clock())
+                if try String.fetchOne(
+                    db, sql: "SELECT value FROM settings WHERE key = 'feed.epoch'") == nil
+                {
+                    try renewFeedEpoch(db)
+                }
+                if checkDue {
+                    // Bookkeeping, not a synced change: written directly with rev 0.
+                    try db.execute(
+                        sql: """
+                            INSERT OR REPLACE INTO settings (key, value, rev)
+                            VALUES ('integrity.checked_at', ?, 0)
+                            """, arguments: [String(now.millis)])
+                }
+                return try bootstrapAppClient(db, now: options.clock())
             }
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
-                clock: options.clock)
+                clock: options.clock, lock: lock, ranIntegrityCheck: checkDue)
             if options.dailySnapshot { _ = try store.snapshotIfDue() }
             return store
         } catch {
@@ -139,9 +193,12 @@ public final class LibraryStore: Sendable {
         return .integrityCheckFailed([error.message ?? "database is damaged"])
     }
 
-    /// Closes the database. The store cannot be used afterwards.
+    /// Closes the database and releases the library. The store cannot be used afterwards.
     public func close() throws {
         try pool.close()
+        // Lets the next open skip `quick_check` if one ran in the last day.
+        FileManager.default.createFile(atPath: package.cleanCloseURL.path, contents: nil)
+        lock.release()
     }
 
     /// The app's own client row is seeded with rev 0: it predates the change feed and must not

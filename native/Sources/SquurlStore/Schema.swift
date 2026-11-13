@@ -25,8 +25,13 @@ enum Schema {
         "dismissed_social": ["system", "external_id"],
         "external_refs": ["system", "external_id"],
         "clients": ["id"],
+        // Jobs are the internal work queue, not user data: they are not written through the
+        // write path, never appear in the change feed and are not undoable. Deleting an item
+        // drops its jobs through the foreign key.
         "jobs": ["id"],
         "settings": ["key"],
+        // Only `undone_by` is written through the write path; rows are inserted directly.
+        "activity": ["id"],
     ]
 
     static func keyColumns(_ table: String) throws -> [String] {
@@ -70,8 +75,28 @@ enum Schema {
     {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1", migrate: v1)
+        migrator.registerMigration("v2") { db in
+            // Batch undo orders activities by their first change-feed row.
+            try db.execute(sql: "CREATE INDEX changes_activity ON changes(activity_id, seq)")
+        }
+        migrator.registerMigration("v3", migrate: v3)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
+    }
+
+    /// Tag names become unique on a case-folded, Unicode-normalised key (`NOCASE` folds
+    /// ASCII only). Existing clashes keep a disambiguated key rather than failing the upgrade.
+    private static func v3(_ db: Database) throws {
+        try db.execute(sql: "ALTER TABLE tags ADD COLUMN name_key TEXT")
+        var seen = Set<String>()
+        for row in try Row.fetchAll(db, sql: "SELECT id, name FROM tags ORDER BY created_at, id") {
+            let id: String = row["id"]
+            var key = LibraryStore.tagKey(row["name"])
+            if !seen.insert(key).inserted { key += "#" + id }
+            try db.execute(
+                sql: "UPDATE tags SET name_key = ? WHERE id = ?", arguments: [key, id])
+        }
+        try db.execute(sql: "CREATE UNIQUE INDEX tags_name_key ON tags(name_key)")
     }
 
     // Times are INTEGER milliseconds since 1970. `rev` is the change-feed sequence of the

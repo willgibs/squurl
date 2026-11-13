@@ -99,7 +99,23 @@ enum Snapshots {
             weeks.insert(week)
             keep.insert(snapshot.url)
         }
-        return daily.filter { !keep.contains($0.url) }
+        // Safety snapshots keep the newest few of each reason; manual ones are never pruned.
+        let safety = [Snapshot.Reason.premigration, .prerestore].flatMap { reason in
+            snapshots.filter { $0.reason == reason }.sorted { $0.date > $1.date }
+                .dropFirst(keptPerSafetyReason)
+        }
+        return daily.filter { !keep.contains($0.url) } + safety
+    }
+
+    /// How many premigration and how many prerestore snapshots are kept.
+    static let keptPerSafetyReason = 3
+
+    /// Deletes expired snapshots (and the WAL a raw snapshot may carry).
+    static func prune(_ package: LibraryPackage, calendar: Calendar) throws {
+        for snapshot in expired(try list(in: package), calendar: calendar) {
+            try FileManager.default.removeItem(at: snapshot.url)
+            try? FileManager.default.removeItem(at: URL(filePath: snapshot.url.path + "-wal"))
+        }
     }
 }
 
@@ -113,8 +129,8 @@ extension LibraryStore {
     /// All snapshots, newest first.
     public func snapshots() throws -> [Snapshot] { try Snapshots.list(in: package) }
 
-    /// Takes today's daily snapshot if there is none yet, then prunes daily snapshots to 7
-    /// daily and 4 weekly. Returns the new snapshot, if one was taken.
+    /// Takes today's daily snapshot if there is none yet, then prunes: daily snapshots to 7
+    /// daily and 4 weekly, premigration and prerestore to the newest 3 each, manual never. Returns the new snapshot, if one was taken.
     @discardableResult
     public func snapshotIfDue(calendar: Calendar = .current) throws -> Snapshot? {
         let now = clock()
@@ -122,13 +138,12 @@ extension LibraryStore {
         let taken: Snapshot? =
             existing.contains { $0.reason == .daily && calendar.isDate($0.date, inSameDayAs: now) }
             ? nil : try snapshot(reason: .daily)
-        for snapshot in Snapshots.expired(try snapshots(), calendar: calendar) {
-            try FileManager.default.removeItem(at: snapshot.url)
-        }
+        try Snapshots.prune(package, calendar: calendar)
         return taken
     }
 
-    /// Replaces a closed library's database with a snapshot. The current database is first
+    /// Replaces a closed library's database with a snapshot. Throws `libraryLocked` while any
+    /// store has the library open. The current database is first
     /// saved as a `prerestore` snapshot, so a restore can itself be undone. Open the library
     /// again afterwards.
     public static func restore(libraryAt url: URL, from snapshot: Snapshot, now: Date = Date())
@@ -136,6 +151,10 @@ extension LibraryStore {
     {
         let package = LibraryPackage(root: url)
         _ = try package.readManifest()
+        let lock = try LibraryLock.acquire(package)
+        defer { lock.release() }
+        // The restored database gets a full check on its next open.
+        try? FileManager.default.removeItem(at: package.cleanCloseURL)
         let files = FileManager.default
         guard files.fileExists(atPath: snapshot.url.path) else {
             throw StoreError.notFound(snapshot.url.lastPathComponent)
@@ -164,7 +183,21 @@ extension LibraryStore {
         }
         let staging = package.root.appending(path: "squurl.db.restoring")
         try? files.removeItem(at: staging)
+        try? files.removeItem(at: URL(filePath: staging.path + "-wal"))
         try files.copyItem(at: snapshot.url, to: staging)
+        // A raw snapshot (kept from a damaged database) may carry its WAL beside it.
+        if files.fileExists(atPath: snapshot.url.path + "-wal") {
+            try files.copyItem(
+                at: URL(filePath: snapshot.url.path + "-wal"),
+                to: URL(filePath: staging.path + "-wal"))
+        }
+        // The restored feed rewinds, so it gets a new epoch and old cursors expire.
+        let queue = try DatabaseQueue(path: staging.path)
+        try queue.write { db in try LibraryStore.renewFeedEpoch(db) }
+        try queue.close()
+        for suffix in ["-wal", "-shm"] {
+            try? files.removeItem(at: URL(filePath: staging.path + suffix))
+        }
         for suffix in ["-wal", "-shm"] {
             try? files.removeItem(at: URL(filePath: package.databaseURL.path + suffix))
         }
@@ -173,5 +206,6 @@ extension LibraryStore {
         } else {
             try files.moveItem(at: staging, to: package.databaseURL)
         }
+        try Snapshots.prune(package, calendar: .current)
     }
 }

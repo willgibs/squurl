@@ -37,7 +37,7 @@ import Testing
         try FileManager.default.copyItem(at: source, to: copy)
         #expect(try await store.addItem(fromFile: copy) == .duplicate(id))
         try await store.trash([id])
-        #expect(try await store.addItem(fromFile: copy) == .duplicate(id))
+        #expect(try await store.addItem(fromFile: copy) == .duplicateInTrash(id))
         let originals = try FileManager.default.subpathsOfDirectory(
             atPath: store.package.originalsURL.path)
         #expect(originals.filter { $0.hasSuffix(".png") }.count == 1)

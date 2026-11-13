@@ -88,12 +88,14 @@ public struct AddItemOptions: Sendable, Hashable {
 /// The outcome of adding a file.
 public enum AddItemResult: Hashable, Sendable {
     case added(ItemID)
-    /// The exact bytes are already in the library (possibly hidden or in the trash).
+    /// The exact bytes are already in the library (possibly hidden).
     case duplicate(ItemID)
+    /// The exact bytes are already here, in the trash. Offer to restore it.
+    case duplicateInTrash(ItemID)
 
     public var itemID: ItemID {
         switch self {
-        case .added(let id), .duplicate(let id): id
+        case .added(let id), .duplicate(let id), .duplicateInTrash(let id): id
         }
     }
 }
@@ -183,6 +185,10 @@ public struct ItemFilter: Hashable, Sendable {
 }
 
 /// Sort order for a windowed query. Every order ends with the id, so pages are stable.
+///
+/// `mostViewed` keys on a count that changes as items are viewed: an item whose count changes
+/// between two page reads can move across the cursor and be skipped or shown twice. Refresh
+/// the query after views rather than relying on it across pages.
 public enum ItemSort: String, Hashable, Sendable, Codable {
     case newest, oldest, mostViewed
 }
@@ -253,11 +259,35 @@ public struct Change: Hashable, Sendable {
     }
 }
 
+/// A position in the change feed. The epoch changes whenever the library is restored from a
+/// snapshot (which rewinds the feed); a cursor from another epoch is refused with
+/// `cursorExpired`. Opaque to clients; `token` is safe to send over the wire.
+public struct FeedCursor: Hashable, Sendable, Codable {
+    public let epoch: String
+    public let seq: Int64
+
+    init(epoch: String, seq: Int64) {
+        self.epoch = epoch
+        self.seq = seq
+    }
+
+    public var token: String {
+        (try? JSONEncoder().encode(self))?.base64EncodedString() ?? ""
+    }
+
+    public init?(token: String) {
+        guard let data = Data(base64Encoded: token),
+            let cursor = try? JSONDecoder().decode(FeedCursor.self, from: data)
+        else { return nil }
+        self = cursor
+    }
+}
+
 /// A slice of the change feed.
 public struct ChangeBatch: Hashable, Sendable {
     public var changes: [Change]
     /// Pass back as `after` to continue. Advances past skipped (excluded) rows too.
-    public var cursor: Int64
+    public var cursor: FeedCursor
     public var hasMore: Bool
 }
 

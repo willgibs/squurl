@@ -84,6 +84,9 @@ struct WriteTx {
     let now: Int64
     /// When true (during undo), expectations are checked before each operation.
     var checkExpectations = false
+    /// During an undo that is not forced: the undone activity's client and batch. A delete
+    /// refuses to cascade into rows another client wrote outside that batch.
+    var undoGuard: (client: String, batch: String)?
     private(set) var forward: [RowOp] = []
     private(set) var inverse: [RowOp] = []
     private(set) var lastSeq: Int64 = 0
@@ -99,8 +102,8 @@ struct WriteTx {
 
     // MARK: Change feed
 
-    private mutating func recordChange(table: String, key: SQLRow, op: String) throws -> Int64 {
-        let entityID = try Schema.keyColumns(table).map { column -> String in
+    private func entityID(_ table: String, key: SQLRow) throws -> String {
+        try Schema.keyColumns(table).map { column -> String in
             switch key[column] ?? .null {
             case .text(let text): text
             case .int(let int): String(int)
@@ -108,6 +111,31 @@ struct WriteTx {
             case .null, .blob: ""
             }
         }.joined(separator: "/")
+    }
+
+    /// Refuses (during a guarded undo) to cascade into a row whose last write came from another
+    /// client outside the undone batch.
+    private func checkDependent(_ table: String, _ row: SQLRow) throws {
+        guard let undoGuard, case .int(let rev) = row["rev"] ?? .null, rev > 0 else { return }
+        guard
+            let writer = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT c.client_id, a.batch_id FROM changes c
+                    LEFT JOIN activity a ON a.id = c.activity_id
+                    WHERE c.seq = ?
+                    """, arguments: [rev])
+        else { return }
+        let client: String = writer["client_id"]
+        let batch: String? = writer["batch_id"]
+        if client != undoGuard.client, batch != undoGuard.batch {
+            let id = try entityID(table, key: try key(of: table, row: row))
+            throw StoreError.undoConflict("\(table) \(id) was added later by another client")
+        }
+    }
+
+    private mutating func recordChange(table: String, key: SQLRow, op: String) throws -> Int64 {
+        let entityID = try entityID(table, key: key)
         try db.execute(
             sql: """
                 INSERT INTO changes (entity, entity_id, op, client_id, activity_id, at)
@@ -224,6 +252,7 @@ struct WriteTx {
             for child in children {
                 var childRow = SQLRow()
                 for (name, value) in child { childRow[name] = SQLValue(value) }
+                try checkDependent(childTable, childRow)
                 try update(
                     childTable, key: try self.key(of: childTable, row: childRow),
                     set: [column: .null])
@@ -238,7 +267,21 @@ struct WriteTx {
             for child in children {
                 var childRow = SQLRow()
                 for (name, value) in child { childRow[name] = SQLValue(value) }
+                try checkDependent(childTable, childRow)
                 try delete(childTable, key: try self.key(of: childTable, row: childRow))
+            }
+        }
+        // External references point at rows by entity and id, with no foreign key.
+        if table != "external_refs" {
+            let references = try Row.fetchAll(
+                db, sql: "SELECT * FROM external_refs WHERE entity = ? AND entity_id = ?",
+                arguments: [table, try entityID(table, key: key)])
+            for reference in references {
+                var referenceRow = SQLRow()
+                for (name, value) in reference { referenceRow[name] = SQLValue(value) }
+                try checkDependent("external_refs", referenceRow)
+                try delete(
+                    "external_refs", key: try self.key(of: "external_refs", row: referenceRow))
             }
         }
         _ = try recordChange(table: table, key: key, op: "delete")

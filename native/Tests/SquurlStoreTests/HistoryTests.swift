@@ -27,7 +27,7 @@ import Testing
         #expect(all.changes.map(\.seq) == all.changes.map(\.seq).sorted())
         #expect(all.changes[3].entityID == "\(collection.rawValue)/\(item.rawValue)")
         #expect(all.hasMore == false)
-        #expect(all.cursor == (try await store.latestChangeSeq()))
+        #expect(all.cursor.seq == (try await store.latestChangeSeq()))
 
         // Every row's rev is the sequence of its last write.
         let record = try #require(try await store.items([item]).first)
@@ -42,7 +42,7 @@ import Testing
         #expect(forAgent.cursor == all.cursor)
 
         // Cursors resume where they left off, in small pages.
-        var cursor: Int64 = 0
+        var cursor: FeedCursor? = nil
         var paged: [Change] = []
         while true {
             let batch = try await store.changes(after: cursor, limit: 2)
@@ -52,9 +52,10 @@ import Testing
         }
         #expect(paged == all.changes)
         let excludedPage = try await store.changes(
-            after: all.changes[1].seq, limit: 2, excluding: agent)
+            after: FeedCursor(epoch: all.cursor.epoch, seq: all.changes[1].seq), limit: 2,
+            excluding: agent)
         #expect(excludedPage.changes.isEmpty)
-        #expect(excludedPage.cursor == all.changes[3].seq)
+        #expect(excludedPage.cursor.seq == all.changes[3].seq)
 
         try await store.updateItem(item, ItemPatch(note: .set("later")))
         let fresh = try await store.changes(after: all.cursor)
@@ -64,7 +65,7 @@ import Testing
 
         // A no-op write records nothing.
         try await store.updateItem(item, ItemPatch(note: .set("later")))
-        #expect(try await store.latestChangeSeq() == fresh.cursor)
+        #expect(try await store.latestChangeSeq() == fresh.cursor.seq)
     }
 
     @Test func undoesAndRedoesSingleActivities() async throws {

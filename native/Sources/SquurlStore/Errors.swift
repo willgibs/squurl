@@ -20,6 +20,11 @@ public enum StoreError: Error, Equatable, Sendable {
     case alreadyUndone(String)
     /// Invalid input, such as an empty name.
     case invalid(String)
+    /// Another store (in this or another process) has the library open.
+    case libraryLocked
+    /// A change-feed cursor from another epoch (the library was restored since). Discard local
+    /// state and read the feed again from the start.
+    case cursorExpired
     /// The store is closed.
     case closed
     /// Internal: a table missing from the schema key map.
