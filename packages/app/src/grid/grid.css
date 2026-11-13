@@ -80,6 +80,16 @@
   filter: none;
 }
 
+/* Screen-reader only: the polite selection announcement. */
+.sq-grid-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .sq-grid-lasso {
   position: absolute;
   top: 0;

@@ -103,6 +103,8 @@ interface CardProps<Id, R> {
   tabStop: boolean;
   hidden: boolean;
   label: string;
+  /** The query total, for aria-setsize. */
+  setSize: number;
 }
 
 function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
@@ -117,11 +119,11 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
     [ctl, idx],
   );
   return (
-    // biome-ignore lint/a11y/useSemanticElements: A windowed masonry of absolutely positioned cards cannot be a table
     <div
       ref={ref}
-      role="gridcell"
-      aria-colindex={idx + 1}
+      role="option"
+      aria-posinset={idx + 1}
+      aria-setsize={p.setSize}
       aria-selected={p.selected}
       aria-label={p.label}
       tabIndex={p.tabStop ? 0 : -1}
@@ -166,6 +168,8 @@ type Pointer =
     };
 
 const DRAG_SLOP = 4;
+/** Quiet time before a selection count is announced. */
+const ANNOUNCE_MS = 400;
 
 export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement {
   const reducedMotion = useReducedMotion(props.reducedMotion);
@@ -192,6 +196,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
 
   useSyncExternalStore(ctl.subscribe, ctl.getSnapshot, ctl.getSnapshot);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const liveRef = useRef<HTMLDivElement>(null);
+  const announced = useRef(0);
   const layerRef = useRef<HTMLDivElement>(null);
 
   // Writes queued by the controller (scroll position, FLIP, DOM focus) land
@@ -413,69 +419,77 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const imageOf = props.imageOf;
   const lasso = ctl.lassoBox();
   const empty = ctl.visible.length === 0;
+  const selectedCount = sel.size(ctl.total);
+
+  // Selection count changes are announced once they settle, so a lasso or a
+  // run of Shift-arrows is read out once, with its final count.
+  useEffect(() => {
+    if (selectedCount === announced.current) return;
+    const t = setTimeout(() => {
+      announced.current = selectedCount;
+      const el = liveRef.current;
+      if (el) el.textContent = `${selectedCount.toLocaleString()} selected`;
+    }, ANNOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [selectedCount]);
 
   return (
-    // biome-ignore lint/a11y/useSemanticElements: A windowed masonry of absolutely positioned cards cannot be a table
-    <div
-      ref={scrollerRef}
-      className={props.className ? `sq-grid ${props.className}` : "sq-grid"}
-      style={props.style}
-      role="grid"
-      aria-multiselectable="true"
-      aria-label={props["aria-label"] ?? "Library"}
-      aria-busy={ctl.loading}
-      aria-colcount={ctl.total}
-      tabIndex={empty ? 0 : -1}
-      data-columns={L.cols}
-      data-reduced-motion={reducedMotion ? "" : undefined}
-    >
-      <div className="sq-grid-spacer" style={{ height: ctl.mapping.spacer }} />
-      {/* biome-ignore lint/a11y/useSemanticElements: one row holds every mounted cell */}
-      {/* biome-ignore lint/a11y/useFocusableInteractive: focus is on the cells (roving tab stop) */}
+    <>
       <div
-        ref={layerRef}
-        className="sq-grid-layer"
-        role="row"
-        aria-rowindex={1}
-        // The controller writes this layer's transform directly in scaled scroll mode.
+        ref={scrollerRef}
+        className={props.className ? `sq-grid ${props.className}` : "sq-grid"}
+        style={props.style}
+        role="listbox"
+        aria-multiselectable="true"
+        aria-label={props["aria-label"] ?? "Library"}
+        aria-busy={ctl.loading}
+        tabIndex={empty ? 0 : -1}
+        data-columns={L.cols}
+        data-reduced-motion={reducedMotion ? "" : undefined}
       >
-        {ctl.visible.map((idx) => {
-          const id = ctl.rows.idAt(idx);
-          const r = idx * 4;
-          const rec = ctl.records?.get(id);
-          const loaded = ctl.imageLoaded.has(id);
-          const src = rec !== undefined && (allowImages || loaded) ? imageOf(rec) : undefined;
-          return (
-            <Card
-              key={String(id)}
-              ctl={ctl}
-              idx={idx}
-              x={ctl.domX(rects[r] as number)}
-              y={ctl.cardY(idx)}
-              w={rects[r + 2] as number}
-              h={rects[r + 3] as number}
-              colour={cssColour(ctl.rows.colourAt(idx))}
-              src={src}
-              loaded={loaded}
-              selected={sel.has(id)}
-              tabStop={idx === tabStop}
-              hidden={ctl.hiddenId === id}
-              label={labelOf ? labelOf(rec, id) : `Item ${idx + 1}`}
+        <div className="sq-grid-spacer" aria-hidden="true" style={{ height: ctl.mapping.spacer }} />
+        {/* The controller writes this layer's transform directly in scaled scroll mode. */}
+        <div ref={layerRef} className="sq-grid-layer" role="none">
+          {ctl.visible.map((idx) => {
+            const id = ctl.rows.idAt(idx);
+            const r = idx * 4;
+            const rec = ctl.records?.get(id);
+            const loaded = ctl.imageLoaded.has(id);
+            const src = rec !== undefined && (allowImages || loaded) ? imageOf(rec) : undefined;
+            return (
+              <Card
+                key={String(id)}
+                ctl={ctl}
+                idx={idx}
+                x={ctl.domX(rects[r] as number)}
+                y={ctl.cardY(idx)}
+                w={rects[r + 2] as number}
+                h={rects[r + 3] as number}
+                colour={cssColour(ctl.rows.colourAt(idx))}
+                src={src}
+                loaded={loaded}
+                selected={sel.has(id)}
+                tabStop={idx === tabStop}
+                hidden={ctl.hiddenId === id}
+                label={labelOf ? labelOf(rec, id) : `Item ${idx + 1}`}
+                setSize={ctl.total}
+              />
+            );
+          })}
+          {lasso ? (
+            <div
+              className="sq-grid-lasso"
+              aria-hidden="true"
+              style={{
+                transform: `translate(${ctl.domX(lasso.x)}px, ${ctl.domY(lasso.y)}px)`,
+                width: lasso.w,
+                height: lasso.h,
+              }}
             />
-          );
-        })}
-        {lasso ? (
-          <div
-            className="sq-grid-lasso"
-            aria-hidden="true"
-            style={{
-              transform: `translate(${ctl.domX(lasso.x)}px, ${ctl.domY(lasso.y)}px)`,
-              width: lasso.w,
-              height: lasso.h,
-            }}
-          />
-        ) : null}
+          ) : null}
+        </div>
       </div>
-    </div>
+      <div ref={liveRef} className="sq-grid-live" aria-live="polite" aria-atomic="true" />
+    </>
   );
 }

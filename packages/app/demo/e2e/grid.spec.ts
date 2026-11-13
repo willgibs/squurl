@@ -48,18 +48,22 @@ test("lays out 50,000 items and mounts only a window of them", async ({ page }) 
     if (!el || !c) throw new Error("missing");
     return {
       count: c.layout.count,
-      cards: el.querySelectorAll('[role="gridcell"]').length,
+      cards: el.querySelectorAll('[role="option"]').length,
       scrollHeight: el.scrollHeight,
       spacer: c.mapping.spacer,
       role: el.getAttribute("role"),
-      tabStops: el.querySelectorAll('[role="gridcell"][tabindex="0"]').length,
+      multi: el.getAttribute("aria-multiselectable"),
+      rows: el.querySelectorAll('[role="row"]').length,
+      tabStops: el.querySelectorAll('[role="option"][tabindex="0"]').length,
     };
   });
   expect(info.count).toBe(N);
   expect(info.cards).toBeGreaterThan(5);
   expect(info.cards).toBeLessThan(200);
   expect(info.scrollHeight).toBe(info.spacer);
-  expect(info.role).toBe("grid");
+  expect(info.role).toBe("listbox");
+  expect(info.multi).toBe("true");
+  expect(info.rows).toBe(0);
   expect(info.tabStops).toBe(1);
   await expect(page.locator(".sq-grid-card img[data-loaded]").first()).toBeAttached();
   expect(errors).toEqual([]);
@@ -525,4 +529,48 @@ test("the reducedMotion prop also stops the image fade-in", async ({ page }) => 
     .first()
     .evaluate((img) => getComputedStyle(img).transitionDuration);
   expect(t.split(",").every((d) => Number.parseFloat(d) === 0)).toBe(true);
+});
+
+test("options carry their position in the whole query as the window moves", async ({ page }) => {
+  await load(page);
+  const check = () =>
+    page.evaluate(() => {
+      const c = window.__grid.ctl;
+      if (!c) throw new Error("no controller");
+      const options = [...document.querySelectorAll<HTMLElement>('.sq-grid [role="option"]')];
+      return (
+        options.length > 5 &&
+        options.every(
+          (el) =>
+            el.getAttribute("aria-posinset") === String(Number(el.dataset.idx) + 1) &&
+            el.getAttribute("aria-setsize") === String(c.total),
+        )
+      );
+    });
+  expect(await check()).toBe(true);
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(".sq-grid");
+    if (el) el.scrollTop = 500_000;
+  });
+  await page.waitForTimeout(100);
+  expect(await check()).toBe(true);
+  expect(await page.locator('.sq-grid [aria-posinset="1"]').count()).toBe(0);
+});
+
+test("selection changes are announced politely, once they settle", async ({ page }) => {
+  await load(page);
+  const live = page.locator('[aria-live="polite"]');
+  await expect(live).toHaveCount(1);
+  await expect(live).toHaveText("");
+  const cards = await onScreen(page);
+  const [a, b] = [cards[0], cards[2]];
+  if (!a || !b) throw new Error("not enough cards on screen");
+  await page.mouse.click(centre(a).x, centre(a).y);
+  await page.keyboard.down("Meta");
+  await page.mouse.click(centre(b).x, centre(b).y);
+  await page.keyboard.up("Meta");
+  // Debounced: the burst of changes is announced once, with the final count.
+  await expect(live).toHaveText("2 selected");
+  await page.keyboard.press("Meta+a");
+  await expect(live).toHaveText("50,000 selected");
 });
