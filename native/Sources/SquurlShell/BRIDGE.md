@@ -85,8 +85,8 @@ Notes per command:
 ## Media and the origin
 
 - The bundled interface is served from `squurl-app://app/` (a secure context). Extensionless paths that are not files serve `index.html`, so client-side routes survive a reload.
-- Library files are `squurl-media://media/<item id>/<variant>`; ids and variants are letters, digits, `_`, `-` and `.`, not starting with a dot. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
-- Content-Security-Policy for the bundled interface: scripts only from `'self'` (no inline, no eval), styles from `'self'` plus inline, images, video and `fetch` from `'self'` and `squurl-media:`, no frames, no plugins, no network. If the interface needs more (a WebAssembly module, say), the shell lane changes `ContentSecurityPolicy.bundledInterface`.
+- Library files are `squurl-media://media/<item id>/<variant>`; ids and variants are letters, digits, `_`, `-` and `.`, not starting with a dot. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and `Content-Security-Policy: sandbox; default-src 'none'` (a saved SVG or HTML file stays inert even as a document), expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
+- Content-Security-Policy for the bundled interface, sent on every `squurl-app` response: scripts and workers only from `'self'` (no inline, no eval, no `blob:` workers), styles from `'self'` plus inline, images, video and `fetch` from `'self'` and `squurl-media:`, no frames, no plugins, no network. If the interface needs more (a WebAssembly module, say), the shell lane changes `ContentSecurityPolicy.bundledInterface`.
 
 ## Timing guidance from the spike
 

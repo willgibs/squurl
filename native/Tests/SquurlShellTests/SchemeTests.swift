@@ -211,3 +211,18 @@ final class TempDir {
         }
     }
 }
+
+extension SchemeCSPTests {
+    /// The policy rides on every squurl-app response, so an SVG or XHTML document loaded from the
+    /// bundle is covered too.
+    @Test(arguments: ["index.html", "a.svg", "a.xhtml", "a.js", "a.css", "a.zzz"])
+    func everyAppResponseCarriesThePolicy(_ name: String) {
+        let headers = AppSchemeHandler.headers(
+            for: URL(filePath: "/ui/\(name)"), length: 1, policy: "p")
+        #expect(headers["Content-Security-Policy"] == "p")
+    }
+
+    @Test func workersOnlyFromTheBundle() {
+        #expect(ContentSecurityPolicy.bundledInterface.contains("worker-src 'self';"))
+    }
+}
