@@ -26,12 +26,21 @@ private func roundTrip<T: APIPayload>(_: T.Type, _ data: Data) throws -> (
     return (try APICoders.encoder().encode(value), value.validationIssues())
 }
 
+/// `just test` names the payload file in SQUURL_API_PAYLOADS, so there a missing file fails the
+/// test; a bare `swift test` without payloads shows the test as skipped, with the reason.
+private let payloadsRequired = ProcessInfo.processInfo.environment["SQUURL_API_PAYLOADS"] != nil
+
 @Test(
     "Schema-generated payloads survive decode, validate and encode unchanged",
     .enabled(
-        if: FileManager.default.fileExists(atPath: payloadsURL.path),
-        "run `just test` (or node packages/api/codegen/payloads.ts) to generate the payloads"))
+        if: payloadsRequired || FileManager.default.fileExists(atPath: payloadsURL.path),
+        "SKIPPED, schema payloads not generated: run `just test` (or node packages/api/codegen/payloads.ts)"
+    ))
 func generatedPayloadsRoundTrip() throws {
+    guard FileManager.default.fileExists(atPath: payloadsURL.path) else {
+        Issue.record("SQUURL_API_PAYLOADS names \(payloadsURL.path), which does not exist")
+        return
+    }
     let text = try String(contentsOf: payloadsURL, encoding: .utf8)
     var failures: [String] = []
     var count = 0

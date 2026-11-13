@@ -43,7 +43,7 @@ build-native: resolve-native
 # Swift and TypeScript unit tests.
 test: resolve-native
     node packages/api/codegen/payloads.ts native/.build/api-roundtrip/payloads.jsonl
-    swift test --package-path native
+    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --package-path native
     pnpm test
 
 # Formatting, lint, types, AppKit boundary and secret scan.
