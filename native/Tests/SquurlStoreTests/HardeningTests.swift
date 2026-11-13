@@ -180,4 +180,37 @@ import Testing
         #expect(afterCrash.ranIntegrityCheck)
         try afterCrash.close()
     }
+
+    /// Premigration and prerestore snapshots keep the newest 3 of each; manual ones all stay.
+    @Test func prunesSafetySnapshotsToThreeEach() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let manual = try store.snapshot()
+        let files = FileManager.default
+        for index in 1...5 {
+            for reason in [Snapshot.Reason.premigration, .prerestore, .manual] {
+                let date = clock.now.addingTimeInterval(Double(-index * 3600))
+                try files.copyItem(
+                    at: manual.url,
+                    to: store.package.snapshotsURL.appending(
+                        path: Snapshots.name(date: date, reason: reason)))
+            }
+        }
+        try store.snapshotIfDue()
+        let kept = try store.snapshots()
+        #expect(kept.filter { $0.reason == .premigration }.count == 3)
+        #expect(kept.filter { $0.reason == .prerestore }.count == 3)
+        #expect(kept.filter { $0.reason == .manual }.count == 6)
+        // The newest of each are the ones kept.
+        let newest = kept.filter { $0.reason == .prerestore }.map(\.date).max()
+        #expect(newest == clock.now.addingTimeInterval(-3600))
+
+        // A restore prunes too, without waiting for the next daily snapshot.
+        try store.close()
+        try LibraryStore.restore(libraryAt: dir.libraryURL, from: manual, now: clock.now)
+        let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(try reopened.snapshots().filter { $0.reason == .prerestore }.count == 3)
+        try reopened.close()
+    }
 }

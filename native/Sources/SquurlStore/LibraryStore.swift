@@ -152,6 +152,7 @@ public final class LibraryStore: Sendable {
                 if !applied.isEmpty {
                     _ = try Snapshots.take(
                         pool: pool, package: package, reason: .premigration, now: options.clock())
+                    try Snapshots.prune(package, calendar: .current)
                 }
                 try migrator.migrate(pool)
             }

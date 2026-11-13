@@ -99,7 +99,23 @@ enum Snapshots {
             weeks.insert(week)
             keep.insert(snapshot.url)
         }
-        return daily.filter { !keep.contains($0.url) }
+        // Safety snapshots keep the newest few of each reason; manual ones are never pruned.
+        let safety = [Snapshot.Reason.premigration, .prerestore].flatMap { reason in
+            snapshots.filter { $0.reason == reason }.sorted { $0.date > $1.date }
+                .dropFirst(keptPerSafetyReason)
+        }
+        return daily.filter { !keep.contains($0.url) } + safety
+    }
+
+    /// How many premigration and how many prerestore snapshots are kept.
+    static let keptPerSafetyReason = 3
+
+    /// Deletes expired snapshots (and the WAL a raw snapshot may carry).
+    static func prune(_ package: LibraryPackage, calendar: Calendar) throws {
+        for snapshot in expired(try list(in: package), calendar: calendar) {
+            try FileManager.default.removeItem(at: snapshot.url)
+            try? FileManager.default.removeItem(at: URL(filePath: snapshot.url.path + "-wal"))
+        }
     }
 }
 
@@ -113,8 +129,8 @@ extension LibraryStore {
     /// All snapshots, newest first.
     public func snapshots() throws -> [Snapshot] { try Snapshots.list(in: package) }
 
-    /// Takes today's daily snapshot if there is none yet, then prunes daily snapshots to 7
-    /// daily and 4 weekly. Returns the new snapshot, if one was taken.
+    /// Takes today's daily snapshot if there is none yet, then prunes: daily snapshots to 7
+    /// daily and 4 weekly, premigration and prerestore to the newest 3 each, manual never. Returns the new snapshot, if one was taken.
     @discardableResult
     public func snapshotIfDue(calendar: Calendar = .current) throws -> Snapshot? {
         let now = clock()
@@ -122,9 +138,7 @@ extension LibraryStore {
         let taken: Snapshot? =
             existing.contains { $0.reason == .daily && calendar.isDate($0.date, inSameDayAs: now) }
             ? nil : try snapshot(reason: .daily)
-        for snapshot in Snapshots.expired(try snapshots(), calendar: calendar) {
-            try FileManager.default.removeItem(at: snapshot.url)
-        }
+        try Snapshots.prune(package, calendar: calendar)
         return taken
     }
 
@@ -192,5 +206,6 @@ extension LibraryStore {
         } else {
             try files.moveItem(at: staging, to: package.databaseURL)
         }
+        try Snapshots.prune(package, calendar: .current)
     }
 }
