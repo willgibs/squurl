@@ -1,0 +1,217 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+/// One open library: its package on disk and its database. This facade is the only writer, and
+/// every mutation goes through `write(_:_:_:)`, which records change-feed rows, stamps `rev` and
+/// stores the activity with its inverse in the same transaction.
+///
+/// Later lanes (thumbnails, palettes, OCR, embeddings, the command bus) add methods in their
+/// own extensions; existing signatures do not need to change for them.
+public final class LibraryStore: Sendable {
+    /// Options for opening a library.
+    public struct OpenOptions: Sendable {
+        /// Take the daily snapshot (and prune old ones) while opening.
+        public var dailySnapshot: Bool
+        /// The time source. Tests pass a fixed clock.
+        public var clock: @Sendable () -> Date
+        /// Test hook: migrations appended after the shipped ones.
+        var extraMigrations: [(String, @Sendable (Database) throws -> Void)] = []
+
+        public init(dailySnapshot: Bool = true, clock: @escaping @Sendable () -> Date = { Date() })
+        {
+            self.dailySnapshot = dailySnapshot
+            self.clock = clock
+        }
+    }
+
+    public let package: LibraryPackage
+    public let manifest: LibraryManifest
+    /// Things to tell the user that did not stop the library opening.
+    public let warnings: [LibraryWarning]
+    /// The client id the app's own interface writes as.
+    public let appClientID: ClientID
+
+    let pool: DatabasePool
+    let clock: @Sendable () -> Date
+
+    private init(
+        package: LibraryPackage, manifest: LibraryManifest, pool: DatabasePool,
+        appClientID: ClientID, clock: @escaping @Sendable () -> Date
+    ) {
+        self.package = package
+        self.manifest = manifest
+        self.warnings = package.warnings()
+        self.pool = pool
+        self.appClientID = appClientID
+        self.clock = clock
+    }
+
+    // MARK: Create and open
+
+    /// Creates a new library package at `url` (which should end in `.squurllibrary`) and opens it.
+    public static func create(
+        at url: URL, name: String, options: OpenOptions = OpenOptions(dailySnapshot: false)
+    ) throws -> LibraryStore {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw StoreError.invalid("library name is empty") }
+        let package = LibraryPackage(root: url)
+        _ = try package.create(name: trimmed, now: options.clock())
+        return try open(at: url, options: options)
+    }
+
+    /// Opens an existing library: refuses a newer format, runs `quick_check`, snapshots before
+    /// any pending migration, migrates, and takes the daily snapshot if one is due.
+    public static func open(at url: URL, options: OpenOptions = OpenOptions()) throws
+        -> LibraryStore
+    {
+        let package = LibraryPackage(root: url)
+        let manifest = try package.readManifest()
+        guard manifest.formatVersion <= Schema.formatVersion else {
+            throw StoreError.newerFormat(
+                found: manifest.formatVersion, supported: Schema.formatVersion)
+        }
+        try package.ensureFolders()
+
+        var configuration = Configuration()
+        configuration.busyMode = .timeout(5)
+        configuration.label = "squurl"
+        let pool = try DatabasePool(path: package.databaseURL.path, configuration: configuration)
+        do {
+            let problems = try pool.read { db in try String.fetchAll(db, sql: "PRAGMA quick_check")
+            }
+            guard problems == ["ok"] else { throw StoreError.integrityCheckFailed(problems) }
+
+            let migrator = Schema.migrator(extra: options.extraMigrations)
+            let (superseded, applied, complete) = try pool.read { db in
+                (
+                    try migrator.hasBeenSuperseded(db), try migrator.appliedIdentifiers(db),
+                    try migrator.hasCompletedMigrations(db)
+                )
+            }
+            guard !superseded else {
+                throw StoreError.newerFormat(
+                    found: Schema.formatVersion + 1, supported: Schema.formatVersion)
+            }
+            if !complete {
+                if !applied.isEmpty {
+                    _ = try Snapshots.take(
+                        pool: pool, package: package, reason: .premigration, now: options.clock())
+                }
+                try migrator.migrate(pool)
+            }
+
+            let appClientID = try pool.write { db in
+                try bootstrapAppClient(db, now: options.clock())
+            }
+            let store = LibraryStore(
+                package: package, manifest: manifest, pool: pool, appClientID: appClientID,
+                clock: options.clock)
+            if options.dailySnapshot { _ = try store.snapshotIfDue() }
+            return store
+        } catch {
+            try? pool.close()
+            throw error
+        }
+    }
+
+    /// Closes the database. The store cannot be used afterwards.
+    public func close() throws {
+        try pool.close()
+    }
+
+    /// The app's own client row is seeded with rev 0: it predates the change feed and must not
+    /// be undoable.
+    private static func bootstrapAppClient(_ db: Database, now: Date) throws -> ClientID {
+        if let raw = try String.fetchOne(
+            db, sql: "SELECT value FROM settings WHERE key = 'app.client_id'"),
+            let id = ClientID(raw)
+        {
+            return id
+        }
+        let id = ClientID.generate(at: now)
+        try db.execute(
+            sql: """
+                INSERT INTO clients (id, name, kind, scopes, created_at, rev)
+                VALUES (?, 'Squurl', 'app', '["*"]', ?, 0)
+                """,
+            arguments: [id.rawValue, now.millis])
+        try db.execute(
+            sql: "INSERT INTO settings (key, value, rev) VALUES ('app.client_id', ?, 0)",
+            arguments: [id.rawValue])
+        return id
+    }
+
+    // MARK: Write path
+
+    /// Runs one mutation in a transaction and records its activity. A mutation that changes no
+    /// rows records nothing.
+    func write<T: Sendable>(
+        _ kind: String, _ context: MutationContext?,
+        _ body: @escaping @Sendable (inout WriteTx) throws -> T
+    ) async throws -> T {
+        let context = context ?? MutationContext(client: appClientID)
+        let now = clock()
+        do {
+            return try await pool.write { db in
+                var tx = WriteTx(
+                    db: db, activityID: .generate(at: now), client: context.client,
+                    now: now.millis)
+                let result = try body(&tx)
+                try Self.recordActivity(db, tx: tx, kind: kind, context: context, undoes: nil)
+                return result
+            }
+        } catch let error as DatabaseError {
+            throw Self.translate(error)
+        }
+    }
+
+    static func recordActivity(
+        _ db: Database, tx: WriteTx, kind: String, context: MutationContext,
+        undoes: ActivityID?
+    ) throws {
+        guard !tx.isEmpty else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        try db.execute(
+            sql: """
+                INSERT INTO activity
+                    (id, batch_id, client_id, kind, summary, at, forward, inverse, undoes, rev)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+            arguments: [
+                tx.activityID.rawValue, context.batch.rawValue, context.client.rawValue, kind,
+                context.summary, tx.now,
+                String(decoding: try encoder.encode(tx.forward), as: UTF8.self),
+                String(decoding: try encoder.encode(tx.inverse), as: UTF8.self),
+                undoes?.rawValue, tx.lastSeq,
+            ])
+    }
+
+    static func translate(_ error: DatabaseError) -> Error {
+        if let message = error.message, message.contains("collections nest one level only") {
+            return StoreError.nestingTooDeep
+        }
+        return error
+    }
+
+    // MARK: Clients
+
+    /// Registers a client (a paired agent, the extension, the CLI). Pairing and tokens belong to
+    /// the IPC lane; this only creates the row writes are attributed to.
+    public func registerClient(
+        name: String, kind: ClientKind, scopes: [String], context: MutationContext? = nil
+    ) async throws -> ClientID {
+        let id = ClientID.generate(at: clock())
+        let scopesJSON = String(decoding: try JSONEncoder().encode(scopes), as: UTF8.self)
+        try await write("clients.register", context) { tx in
+            try tx.insert(
+                "clients",
+                [
+                    "id": .text(id.rawValue), "name": .text(name), "kind": .text(kind.rawValue),
+                    "scopes": .text(scopesJSON), "created_at": .int(tx.now),
+                ])
+        }
+        return id
+    }
+}
