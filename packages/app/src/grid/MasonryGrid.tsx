@@ -54,6 +54,7 @@ export interface MasonryGridProps<Id, R> {
   onOpen?(id: Id): void;
   onItemDragStart?(info: ItemDragStart<Id>, e: PointerEvent): ItemDragSession | undefined;
   onProgress?(loaded: number, total: number): void;
+  /** Layout pages failed after the automatic retries; `GridHandle.retry()` resumes. */
   onError?(error: unknown): void;
   "aria-label"?: string;
   className?: string;
@@ -69,6 +70,8 @@ export interface GridHandle<Id, R> {
   /** Keeps an item mounted; returns the unpin function. */
   pin(id: Id): () => void;
   setHidden(id: Id | null): void;
+  /** Resumes loading layout pages after the automatic retries gave up (`onError`). */
+  retry(): void;
   /** Host for FocusMorph. */
   morphHost(): MorphHost<Id>;
   focus(): void;
@@ -241,6 +244,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       scrollToId: (id, align) => ctl.scrollToIndex(ctl.rows.indexOf(id), align),
       pin: (id) => ctl.pin(id),
       setHidden: (id) => ctl.setHidden(id),
+      retry: () => ctl.retry(),
       focus: () => {
         const stop = ctl.tabStop();
         if (stop >= 0) ctl.setFocus(stop, { scroll: true, domFocus: true });

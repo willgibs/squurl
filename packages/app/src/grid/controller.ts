@@ -72,6 +72,9 @@ export const DEFAULT_OPTIONS: GridOptions = {
 
 /** Wait before asking again for records whose batch failed. */
 const RECORD_RETRY_MS = 1000;
+/** A failed layout page is retried this many times, after 1, 2, 4, 8 and 16 s. */
+const PAGE_RETRIES = 5;
+const PAGE_RETRY_BASE_MS = 1000;
 
 export const MIN_COLUMNS = 2;
 export const MAX_GRID_COLUMNS = 8;
@@ -106,6 +109,11 @@ export class GridController<Id, R> {
   layout: Layout;
   total = 0;
   loading = false;
+  /** The automatic page retries gave up; `retry()` resumes. */
+  loadFailed = false;
+  private resumeCursor: string | null = null;
+  private pageAttempts = 0;
+  private pageRetryTimer: ReturnType<typeof setTimeout> | undefined;
   private source: GridSource<Id, R> | null = null;
   private loadAbort: AbortController | null = null;
   records: RecordCache<Id, R> | null = null;
@@ -272,6 +280,7 @@ export class GridController<Id, R> {
     this.records?.dispose();
     clearTimeout(this.retryTimer);
     this.retryTimer = 0;
+    this.cancelPageRetry();
     this.source = source;
     this.rows.clear();
     this.total = 0;
@@ -307,27 +316,67 @@ export class GridController<Id, R> {
       this.opts.recordCapacity,
       () => this.retryRecords(),
     );
+    this.loadPages(null);
+    this.refreshMapping();
+    this.emit();
+  }
+
+  /** Fetches pages from `cursor` on; a failure retries with backoff, then gives up. */
+  private loadPages(cursor: string | null): void {
+    const source = this.source;
+    if (!source) return;
     const ac = new AbortController();
     this.loadAbort = ac;
     this.loading = true;
-    this.refreshMapping();
-    this.emit();
-    loadAllPages(source, ac.signal, (page) => this.appendPage(page)).then(
+    this.loadFailed = false;
+    loadAllPages(source, ac.signal, (page) => this.appendPage(page), cursor).then(
       () => {
         if (this.loadAbort !== ac) return;
         this.loading = false;
         this.emit();
       },
       (err) => {
-        if (ac.signal.aborted) return;
+        if (ac.signal.aborted || this.loadAbort !== ac) return;
+        if (this.pageAttempts < PAGE_RETRIES) {
+          // Still loading: keep the estimate, try again from the failed page.
+          const delay = PAGE_RETRY_BASE_MS * 2 ** this.pageAttempts++;
+          this.pageRetryTimer = setTimeout(() => {
+            this.pageRetryTimer = undefined;
+            this.loadPages(this.resumeCursor);
+          }, delay);
+          return;
+        }
+        // Give up: count and scroll only what arrived, until retry().
         this.loading = false;
+        this.loadFailed = true;
+        this.total = this.rows.count;
+        this.callbacks.onProgress?.(this.rows.count, this.total);
         this.callbacks.onError?.(err);
-        this.emit();
+        this.refreshMapping();
+        this.updateWindow(true);
       },
     );
   }
 
+  /** Resumes loading after the automatic retries gave up. */
+  retry(): void {
+    if (!this.loadFailed) return;
+    this.pageAttempts = 0;
+    this.loadPages(this.resumeCursor);
+    this.emit();
+  }
+
+  private cancelPageRetry(): void {
+    clearTimeout(this.pageRetryTimer);
+    this.pageRetryTimer = undefined;
+    this.pageAttempts = 0;
+    this.loadFailed = false;
+    this.resumeCursor = null;
+  }
+
   private appendPage(page: LayoutPage<Id>): void {
+    this.resumeCursor = page.nextCursor;
+    this.pageAttempts = 0;
     this.total = page.total;
     this.rows.append(page.rows);
     layoutAppend(this.layout, page.rows);
@@ -872,6 +921,7 @@ export class GridController<Id, R> {
 
   dispose(): void {
     this.loadAbort?.abort(new DOMException("disposed", "AbortError"));
+    this.cancelPageRetry();
     this.records?.dispose();
     this.detach();
     this.listeners.clear();

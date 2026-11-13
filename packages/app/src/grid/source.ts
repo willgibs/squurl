@@ -27,8 +27,10 @@ export async function loadAllPages<Id>(
   source: GridSource<Id, unknown>,
   signal: AbortSignal,
   onPage: (page: LayoutPage<Id>) => void,
+  /** Where to start: null for the first page, or the cursor of a page that failed. */
+  from: string | null = null,
 ): Promise<void> {
-  let cursor: string | null = null;
+  let cursor: string | null = from;
   do {
     const page: LayoutPage<Id> = await source.page(cursor, signal);
     signal.throwIfAborted();

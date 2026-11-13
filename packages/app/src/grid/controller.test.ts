@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GridController } from "./controller.ts";
-import type { LayoutRow } from "./layout.ts";
+import { contentHeight, type LayoutRow } from "./layout.ts";
 import { Selection } from "./selection.ts";
 import type { GridSource, LayoutPage } from "./source.ts";
 
@@ -116,5 +116,86 @@ describe("GridController", () => {
     ctl.setSelection(Selection.of([2, 5]));
     ctl.setColumns(4);
     expect(ctl.selection.has(2) && ctl.selection.has(5)).toBe(true);
+  });
+});
+
+/** Pages of 100 rows; page k fails while `failing(k)` says so. */
+function flakySource(total: number, failing: (k: number) => boolean) {
+  const calls: (string | null)[] = [];
+  const source: GridSource<number, { id: number }> = {
+    async page(cursor) {
+      calls.push(cursor);
+      const start = cursor === null ? 0 : Number(cursor);
+      if (failing(start / 100)) throw new Error("bridge down");
+      const end = Math.min(total, start + 100);
+      return {
+        total,
+        rows: rowsFor(start, end - start),
+        nextCursor: end < total ? String(end) : null,
+      };
+    },
+    records: async (ids) => new Map(ids.map((id) => [id, { id }])),
+  };
+  return { source, calls };
+}
+
+describe("GridController page failures", () => {
+  const make = () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    const errors: unknown[] = [];
+    ctl.callbacks = { onError: (e) => errors.push(e) };
+    ctl.setViewport(200, 400);
+    return { ctl, errors };
+  };
+
+  it("retries a failed page with backoff and resumes where it stopped", async () => {
+    const { ctl, errors } = make();
+    let failures = 2;
+    const s = flakySource(300, (k) => k === 1 && failures-- > 0);
+    ctl.setSource(s.source);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctl.layout.count).toBe(100);
+    expect(ctl.loading).toBe(true); // still loading: a retry is scheduled
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(ctl.layout.count).toBe(300);
+    expect(ctl.loading).toBe(false);
+    expect(errors).toEqual([]);
+    // Page 0 was never fetched twice: the retries resumed from the failed cursor.
+    expect(s.calls.filter((c) => c === null)).toHaveLength(1);
+  });
+
+  it("gives up after capped retries with an honest total and height, and retry() resumes", async () => {
+    const { ctl, errors } = make();
+    let down = true;
+    const s = flakySource(300, (k) => k === 1 && down);
+    ctl.setSource(s.source);
+    await vi.advanceTimersByTimeAsync(120_000);
+    const attempts = s.calls.filter((c) => c === "100").length;
+    expect(attempts).toBeGreaterThan(1);
+    expect(attempts).toBeLessThan(10);
+    expect(ctl.loading).toBe(false);
+    expect(errors).toHaveLength(1);
+    // Only what arrived is counted and scrollable.
+    expect(ctl.total).toBe(100);
+    expect(ctl.docHeight()).toBe(contentHeight(ctl.layout));
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(s.calls.filter((c) => c === "100").length).toBe(attempts); // capped: no more tries
+
+    down = false;
+    ctl.retry();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctl.layout.count).toBe(300);
+    expect(ctl.total).toBe(300);
+  });
+
+  it("a new query cancels a pending page retry", async () => {
+    const { ctl } = make();
+    const s = flakySource(300, (k) => k === 1);
+    ctl.setSource(s.source);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = s.calls.length;
+    ctl.setSource(flakySource(10, () => false).source);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(s.calls.length).toBe(before);
   });
 });
