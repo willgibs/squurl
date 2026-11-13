@@ -49,6 +49,8 @@ enum ShellPayload {
 @MainActor
 final class NativeCommands {
     static let maxMenuItems = 200
+    /// Most items one drag, Quick Look or share may name; each one is a resolver lookup.
+    static let maxItems = 500
     /// A file drag must start from a mouse event this recent, with the button still down.
     static let dragEventMaxAge: TimeInterval = 2
 
@@ -265,6 +267,9 @@ final class NativeCommands {
     // MARK: Helpers
 
     private func resolveFiles(_ refs: [MediaRef]) async throws -> [URL] {
+        guard refs.count <= Self.maxItems else {
+            throw BridgeError.badRequest("at most \(Self.maxItems) items")
+        }
         var files: [URL] = []
         for ref in refs {
             guard ref.isValid, let url = await resolver.resolve(ref), url.isFileURL,
