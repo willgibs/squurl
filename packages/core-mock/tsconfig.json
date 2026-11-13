@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src"]
+  "include": ["src"],
+  "compilerOptions": {
+    // The conformance test loads scenario files through Node; the mock itself uses no Node APIs.
+    "types": ["node"]
+  }
 }

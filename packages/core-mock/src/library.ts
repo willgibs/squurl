@@ -1,0 +1,297 @@
+// The mock core: one in-memory library, any number of connected clients, the Core API's
+// envelope, validation, scopes, events and latency. Command logic lives in handlers.ts.
+import { API_VERSION, commandsByName, requestFor } from "@squurl/api";
+import type { CommandName } from "@squurl/api/commands";
+import type {
+  ActivityID,
+  BatchID,
+  ClientID,
+  ClientKind,
+  Event,
+  ItemID,
+  LibraryID,
+  ResponseEnvelope,
+  Scope,
+} from "@squurl/api/types";
+import type { CoreHandler } from "@squurl/core-client";
+import { seedLibrary } from "./fixtures.ts";
+import { handlers } from "./handlers.ts";
+import { rng, UlidFactory } from "./ids.ts";
+import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
+
+export interface MockOptions {
+  /** Fixture seed. The same seed gives the same library, ids included. Default 1. */
+  seed?: number;
+  /** Seeded items. Default 200; 0 for an empty library (conformance scenarios use 0). */
+  items?: number;
+  /** Library name. */
+  name?: string;
+  /** Milliseconds before each reply, or a function of the command. Default 0. */
+  latency?: number | ((command: string) => number);
+  /** The mock clock's start, in ms since 1970. Each call advances it by 1 ms. Default 2026-11-13. */
+  startTime?: number;
+}
+
+export interface MockClientSpec {
+  name?: string;
+  kind?: ClientKind;
+  /** Default: every scope for the app; read, add and organize for anything else. */
+  scopes?: Scope[];
+}
+
+export interface MockClient {
+  id: ClientID;
+  name: string;
+  kind: ClientKind;
+  scopes: Scope[];
+}
+
+/** A connection to the mock library. Satisfies `CoreHandler`, so `inProcessTransport` takes it. */
+export interface MockConnection extends CoreHandler {
+  readonly client: MockClient;
+}
+
+const ALL_SCOPES: Scope[] = ["read", "add", "organize", "canvas", "settings", "destroy"];
+const AGENT_SCOPES: Scope[] = ["read", "add", "organize"];
+
+/** What a handler sees for one request. */
+export interface Context {
+  readonly lib: MockLibrary;
+  readonly client: MockClient;
+  readonly command: string;
+  readonly batchId: BatchID;
+  /** Runs a mutation. Rolls back on throw; records nothing when no row changed. */
+  write<T>(summary: string, body: (tx: Tx) => T): { value: T; activityId: ActivityID | null };
+}
+
+export class MockLibrary {
+  readonly tables = new Tables();
+  readonly id: LibraryID;
+  readonly name: string;
+  readonly createdAt: number;
+  epoch: string;
+  locked = false;
+  private clock: number;
+  private readonly ids: UlidFactory;
+  private latency: MockOptions["latency"];
+  private readonly listeners = new Set<(event: Event) => void>();
+  private readonly queries = new Map<string, unknown>();
+  private queryCount = 0;
+
+  constructor(options: MockOptions = {}) {
+    const seed = options.seed ?? 1;
+    this.clock = options.startTime ?? Date.UTC(2026, 10, 13, 9, 0, 0);
+    this.ids = new UlidFactory(rng(seed * 7919 + 1));
+    this.latency = options.latency ?? 0;
+    this.name = options.name ?? "Mock Library";
+    this.createdAt = this.clock - 2 * 365 * 86_400_000;
+    this.id = this.ids.make("lib", this.createdAt) as LibraryID;
+    this.epoch = this.ids.make("ep", this.createdAt).slice(3, 15).toLowerCase();
+    seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
+  }
+
+  /** The mock clock: every read advances it by 1 ms, so timestamps are distinct and ordered. */
+  now(): number {
+    return ++this.clock;
+  }
+
+  makeId<T extends string>(prefix: string): T {
+    return this.ids.make(prefix, this.now()) as T;
+  }
+
+  setLatency(latency: MockOptions["latency"]): void {
+    this.latency = latency;
+  }
+
+  /** Starts a new change-feed epoch, as a snapshot restore would: old sync cursors expire. */
+  restartFeed(): void {
+    this.epoch = this.makeId<string>("ep").slice(3, 15).toLowerCase();
+    this.queries.clear();
+  }
+
+  /** Remembers a query's filter and sort, so its cursor can stay short. */
+  rememberQuery(query: unknown): string {
+    const id = `q${++this.queryCount}`;
+    this.queries.set(id, query);
+    if (this.queries.size > 200) this.queries.delete(this.queries.keys().next().value as string);
+    return id;
+  }
+
+  recallQuery(id: string): unknown {
+    return this.queries.get(id);
+  }
+
+  connect(spec: MockClientSpec = {}): MockConnection {
+    const kind = spec.kind ?? "app";
+    const client: MockClient = {
+      id: this.makeId<ClientID>("cli"),
+      name: spec.name ?? (kind === "app" ? "Squurl" : `Mock ${kind}`),
+      kind,
+      scopes: spec.scopes ?? (kind === "app" ? ALL_SCOPES : AGENT_SCOPES),
+    };
+    return {
+      client,
+      handle: (request) => this.handle(client, request),
+      subscribe: (handler) => {
+        this.listeners.add(handler);
+        return () => this.listeners.delete(handler);
+      },
+    };
+  }
+
+  emit(event: Event): void {
+    const listeners = [...this.listeners];
+    queueMicrotask(() => {
+      for (const l of listeners) l(event);
+    });
+  }
+
+  private async handle(client: MockClient, raw: unknown): Promise<ResponseEnvelope> {
+    const latency =
+      typeof this.latency === "function"
+        ? this.latency(String((raw as { command?: unknown })?.command))
+        : this.latency;
+    if (latency && latency > 0) await new Promise((r) => setTimeout(r, latency));
+    else await Promise.resolve();
+    return this.dispatch(client, raw);
+  }
+
+  /** Synchronous core of a request: validate, check scope, run the handler. */
+  dispatch(client: MockClient, raw: unknown): ResponseEnvelope {
+    const rawId = (raw as { id?: unknown } | null)?.id;
+    const id = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 ? rawId : null;
+    const fail = (
+      code: MockError["code"],
+      message: string,
+      extra: Partial<Extract<ResponseEnvelope, { status: "error" }>["error"]> = {},
+    ): ResponseEnvelope => ({ status: "error", id, error: { code, message, ...extra } });
+
+    const command = (raw as { command?: unknown } | null)?.command;
+    const def = typeof command === "string" ? commandsByName.get(command) : undefined;
+    if (!def) return fail("UNKNOWN_COMMAND", `unknown command ${String(command)}`);
+    const parsed = requestFor(def.params).safeParse(raw);
+    if (!parsed.success || id === null) {
+      return fail("INVALID", `${def.name}: invalid request`, {
+        issues: (parsed.error?.issues ?? []).slice(0, 100).map((i) => ({
+          path: `$${i.path.map((p) => (typeof p === "number" ? `[${p}]` : `.${String(p)}`)).join("")}`,
+          message: i.message.slice(0, 500),
+        })),
+      });
+    }
+    if (!client.scopes.includes(def.scope)) {
+      return fail("SCOPE_DENIED", `${def.name} needs the ${def.scope} scope`, {
+        details: { scope: def.scope },
+      });
+    }
+    if (this.locked) {
+      return fail("LIBRARY_LOCKED", "The library is busy; try again shortly.", { retryable: true });
+    }
+    const batchId = parsed.data.batchId ?? this.makeId<BatchID>("bat");
+    let lastActivity: ActivityID | undefined;
+    const ctx: Context = {
+      lib: this,
+      client,
+      command: def.name,
+      batchId,
+      write: (summary, body) => {
+        const result = this.write(client, def.name, batchId, summary, body);
+        if (result.activityId) lastActivity = result.activityId;
+        return result;
+      },
+    };
+    try {
+      const handler = handlers[def.name as CommandName] as (c: Context, p: unknown) => unknown;
+      const result = handler(ctx, parsed.data.params);
+      if (client.kind === "agent") {
+        this.emit({
+          event: "agent.activity",
+          at: this.iso(this.now()),
+          clientId: client.id,
+          clientName: client.name,
+          command: def.name,
+          ...(lastActivity ? { activityId: lastActivity, batchId } : {}),
+        });
+      }
+      return { status: "ok", id, result };
+    } catch (error) {
+      if (error instanceof MockError) {
+        return fail(error.code, error.message, error.details ? { details: error.details } : {});
+      }
+      return fail("INTERNAL", `mock core bug: ${String(error)}`);
+    }
+  }
+
+  private write<T>(
+    client: MockClient,
+    command: string,
+    batchId: BatchID,
+    summary: string,
+    body: (tx: Tx) => T,
+  ): { value: T; activityId: ActivityID | null } {
+    const tx = new Tx(this.tables, this.now());
+    let value: T;
+    try {
+      value = body(tx);
+    } catch (error) {
+      tx.rollback();
+      throw error;
+    }
+    if (tx.ops.length === 0) return { value, activityId: null };
+    const activity: ActivityRow = {
+      id: this.makeId<ActivityID>("act"),
+      batchId,
+      clientId: client.id,
+      clientName: client.name,
+      command,
+      summary,
+      at: tx.now,
+      ops: tx.ops,
+    };
+    this.record(activity);
+    return { value, activityId: activity.id };
+  }
+
+  /** Appends an activity and its feed rows, then tells listeners. */
+  record(activity: ActivityRow): void {
+    this.tables.activities.push(activity);
+    const itemIds = new Set<ItemID>();
+    const entities = new Set<string>();
+    for (const op of activity.ops) {
+      this.tables.feed.push({
+        seq: op.seq,
+        entity: op.entity,
+        key: op.key,
+        op: op.after ? "upsert" : "delete",
+        clientId: activity.clientId,
+        activityId: activity.id,
+        at: activity.at,
+      });
+      entities.add(op.entity);
+      const itemKey = op.key.split("/").find((k) => k.startsWith("itm_"));
+      if (itemKey && op.entity !== "external_ref") itemIds.add(itemKey as ItemID);
+      if (op.entity === "external_ref") {
+        const row = (op.after ?? op.before) as { itemId: ItemID };
+        itemIds.add(row.itemId);
+      }
+    }
+    const ids = [...itemIds];
+    this.emit({
+      event: "changes",
+      at: this.iso(activity.at),
+      cursor: { epoch: this.epoch, seq: this.tables.seq },
+      entities: [...entities] as never,
+      itemIds: ids.slice(0, 1000),
+      truncated: ids.length > 1000,
+      clientId: activity.clientId,
+      activityId: activity.id,
+    });
+  }
+
+  iso(ms: number): string {
+    return new Date(ms).toISOString();
+  }
+
+  get apiVersion(): string {
+    return API_VERSION;
+  }
+}

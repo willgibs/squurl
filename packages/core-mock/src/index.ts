@@ -1,10 +1,32 @@
-import type { CoreClient } from "@squurl/core-client";
+import {
+  type ClientOptions,
+  type CoreClient,
+  createCoreClient,
+  inProcessTransport,
+} from "@squurl/core-client";
+import { type MockClientSpec, MockLibrary, type MockOptions } from "./library.ts";
 
-/** In-browser stand-in for the core. The real implementation lands with the api lane. */
-export function createMockCore(): CoreClient {
-  return {
-    async call(command) {
-      throw new Error(`core-mock: "${command}" is not implemented yet`);
-    },
-  };
+export {
+  type MockClient,
+  type MockClientSpec,
+  type MockConnection,
+  MockLibrary,
+  type MockOptions,
+} from "./library.ts";
+
+export interface MockCoreOptions extends MockOptions, ClientOptions {
+  /** Who the client is. Default: the app, with every scope. */
+  client?: MockClientSpec;
+}
+
+/**
+ * An in-memory core with seeded fixtures behind a `CoreClient`, for development, tests and the
+ * site demo. For several clients on one library, use `new MockLibrary()` and `connect()`.
+ */
+export function createMockCore(
+  options: MockCoreOptions = {},
+): CoreClient & { library: MockLibrary } {
+  const library = new MockLibrary(options);
+  const client = createCoreClient(inProcessTransport(library.connect(options.client)), options);
+  return Object.assign(client, { library });
 }

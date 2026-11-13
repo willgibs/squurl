@@ -1,0 +1,949 @@
+// Every version 0 command against the in-memory tables.
+import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
+import type {
+  ActivityID,
+  AddInput,
+  AddOutcome,
+  ChangeEntity,
+  Collection,
+  CollectionID,
+  Item,
+  ItemFilter,
+  ItemID,
+  ItemKind,
+  ItemSort,
+  LayoutRow,
+  SyncCursor,
+  Tag,
+  TagID,
+  TagOrigin,
+  UpsertOutcome,
+} from "@squurl/api/types";
+import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
+import type { Context, MockLibrary } from "./library.ts";
+import {
+  type ActivityRow,
+  applyInverse,
+  type CollectionRow,
+  type ItemRow,
+  MockError,
+  type TagRow,
+  Tx,
+  undoConflicts,
+} from "./store.ts";
+
+type Handlers = { [K in CommandName]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K> };
+
+const DEFAULT_PAGE = 2000;
+const iso = (ms: number): string => new Date(ms).toISOString();
+const clean = (s: string | null | undefined): string | undefined => {
+  const t = s?.trim();
+  return t ? t : undefined;
+};
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// Views ----------------------------------------------------------------------
+
+function itemView(lib: MockLibrary, row: ItemRow): Item {
+  const tags = [...lib.tables.item_tag.values()]
+    .filter((t) => t.itemId === row.id)
+    .map((t) => {
+      const tag = lib.tables.tag.get(t.tagId) as TagRow;
+      return {
+        id: t.tagId,
+        name: tag.name,
+        origin: t.origin,
+        ...(t.confidence !== undefined ? { confidence: t.confidence } : {}),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const collectionIds = [...lib.tables.collection_item.values()]
+    .filter((m) => m.itemId === row.id)
+    .map((m) => m.collectionId);
+  const { contentKey: _k, capturedAt, addedAt, updatedAt, hiddenAt, trashedAt, ...rest } = row;
+  return {
+    ...rest,
+    ...(capturedAt !== undefined ? { capturedAt: iso(capturedAt) } : {}),
+    addedAt: iso(addedAt),
+    updatedAt: iso(updatedAt),
+    ...(hiddenAt !== undefined ? { hiddenAt: iso(hiddenAt) } : {}),
+    ...(trashedAt !== undefined ? { trashedAt: iso(trashedAt) } : {}),
+    tags,
+    collectionIds,
+  };
+}
+
+function liveCount(lib: MockLibrary, ids: Iterable<ItemID>): number {
+  let n = 0;
+  for (const id of ids) if (lib.tables.item.get(id)?.trashedAt === undefined) n++;
+  return n;
+}
+
+function collectionView(lib: MockLibrary, row: CollectionRow): Collection {
+  const members = [...lib.tables.collection_item.values()]
+    .filter((m) => m.collectionId === row.id)
+    .map((m) => m.itemId);
+  const { createdAt, updatedAt, ...rest } = row;
+  return {
+    ...rest,
+    itemCount: liveCount(lib, members),
+    createdAt: iso(createdAt),
+    updatedAt: iso(updatedAt),
+  };
+}
+
+function tagView(lib: MockLibrary, row: TagRow): Tag {
+  const tagged = [...lib.tables.item_tag.values()]
+    .filter((t) => t.tagId === row.id)
+    .map((t) => t.itemId);
+  const { createdAt, ...rest } = row;
+  return { ...rest, itemCount: liveCount(lib, tagged), createdAt: iso(createdAt) };
+}
+
+function mustGet<T>(value: T | undefined, what: string, id: string): T {
+  if (value === undefined) throw new MockError("NOT_FOUND", `${what} ${id} does not exist`, { id });
+  return value;
+}
+
+function checkRev(rev: number, expected: number | undefined): void {
+  if (expected !== undefined && expected !== rev) {
+    throw new MockError("CONFLICT", `the record is at revision ${rev}, not ${expected}`, {
+      reason: "stale_rev",
+      rev,
+    });
+  }
+}
+
+// items.query -----------------------------------------------------------------
+
+interface Query {
+  filter: ItemFilter;
+  sort: ItemSort;
+}
+
+function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
+  const scope = f.scope ?? "library";
+  const inLibrary = row.trashedAt === undefined && row.hiddenAt === undefined;
+  const memberships = () =>
+    [...lib.tables.collection_item.values()].filter((m) => m.itemId === row.id);
+  switch (scope) {
+    case "library":
+      if (!inLibrary) return false;
+      break;
+    case "unsorted":
+      if (!inLibrary || memberships().length > 0) return false;
+      break;
+    case "hidden":
+      if (row.trashedAt !== undefined || row.hiddenAt === undefined) return false;
+      break;
+    case "trash":
+      if (row.trashedAt === undefined) return false;
+      break;
+    case "all":
+      if (row.trashedAt !== undefined) return false;
+  }
+  if (f.collectionId && !lib.tables.collection_item.has(`${f.collectionId}/${row.id}`)) {
+    return false;
+  }
+  if (f.tagId && !lib.tables.item_tag.has(`${row.id}/${f.tagId}`)) return false;
+  if (f.kinds && !f.kinds.includes(row.kind)) return false;
+  if (f.untagged && [...lib.tables.item_tag.values()].some((t) => t.itemId === row.id)) {
+    return false;
+  }
+  if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
+  if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
+  if (f.text) {
+    const needle = f.text.toLowerCase();
+    const hay = [row.title, row.note, row.sourceTitle, row.sourceUrl, row.author, row.fileName]
+      .filter(Boolean)
+      .join("\n")
+      .toLowerCase();
+    if (!hay.includes(needle)) return false;
+  }
+  return true;
+}
+
+function sortKey(row: ItemRow, sort: ItemSort): number {
+  return sort === "most_viewed" ? row.viewCount : row.addedAt;
+}
+
+function compare(sort: ItemSort, a: [number, string], b: [number, string]): number {
+  const dir = sort === "oldest" ? 1 : -1;
+  if (a[0] !== b[0]) return (a[0] - b[0]) * dir;
+  return a[1] < b[1] ? -dir : a[1] > b[1] ? dir : 0;
+}
+
+/** Cursor: `<epoch>.<query id>.<sort key>.<item id>`; unknown or foreign ones expire. */
+function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.query"> {
+  const lib = ctx.lib;
+  let query: Query;
+  let queryId: string;
+  let after: [number, string] | undefined;
+  if (p.cursor) {
+    const [epoch, qid, key, id] = p.cursor.split(".");
+    const known = qid ? (lib.recallQuery(qid) as Query | undefined) : undefined;
+    if (epoch !== lib.epoch || !known || key === undefined || !id || Number.isNaN(Number(key))) {
+      throw new MockError("CURSOR_EXPIRED", "this cursor can no longer be used; query again");
+    }
+    query = known;
+    queryId = qid as string;
+    after = [Number(key), id];
+  } else {
+    query = { filter: p.filter ?? {}, sort: p.sort ?? "newest" };
+    queryId = lib.rememberQuery(query);
+  }
+  const all = [...lib.tables.item.values()]
+    .filter((r) => matches(lib, r, query.filter))
+    .map((r) => ({ row: r, key: [sortKey(r, query.sort), r.id] as [number, string] }))
+    .sort((a, b) => compare(query.sort, a.key, b.key));
+  const start = after
+    ? all.findIndex((x) => compare(query.sort, x.key, after as [number, string]) > 0)
+    : 0;
+  const limit = p.limit ?? DEFAULT_PAGE;
+  const page = start < 0 ? [] : all.slice(start, start + limit);
+  const last = page.at(-1);
+  const more = start >= 0 && start + limit < all.length;
+  return {
+    total: all.length,
+    rows: page.map(({ row }): LayoutRow => [row.id, row.width, row.height, row.color ?? null]),
+    cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0]}.${last.key[1]}` : null,
+  };
+}
+
+// items.add and sync.upsert ----------------------------------------------------
+
+function kindOfMime(mime: string): ItemKind {
+  if (mime === "image/gif") return "gif";
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  return "file";
+}
+
+const EXT_KIND: Record<string, ItemKind> = {
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  webp: "image",
+  heic: "image",
+  gif: "gif",
+  mp4: "video",
+  mov: "video",
+};
+
+/** The new item a valid input describes, without id and times. */
+function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt" | "rev"> {
+  const details: Partial<ItemRow> & { viewCount: number } = { viewCount: 0 };
+  for (const k of ["title", "note", "sourceUrl", "sourceTitle", "author"] as const) {
+    const v = clean(input[k]);
+    if (v !== undefined) details[k] = v;
+  }
+  if (input.capturedAt) details.capturedAt = Date.parse(input.capturedAt);
+  // Pseudo-dimensions for inputs the mock cannot measure, stable per content.
+  const dims = (key: string) => {
+    const h = Number.parseInt(contentHash(textBytes(key)).slice(0, 6), 16);
+    return { width: 800 + (h % 800), height: 600 + ((h >> 10) % 900) };
+  };
+  switch (input.kind) {
+    case "file": {
+      if (!input.path.startsWith("/")) {
+        throw new MockError("INVALID", "file paths must be absolute", { path: input.path });
+      }
+      const name = input.path.split("/").pop() ?? input.path;
+      const kind = EXT_KIND[name.split(".").pop()?.toLowerCase() ?? ""] ?? "file";
+      return {
+        kind,
+        fileName: name,
+        contentKey: `file:${input.path}`,
+        ...dims(input.path),
+        ...details,
+      };
+    }
+    case "url":
+      return {
+        kind: "url",
+        sourceUrl: input.url,
+        contentKey: `url:${input.url}`,
+        ...dims(input.url),
+        ...details,
+      };
+    case "data": {
+      const bytes = base64Bytes(input.base64);
+      const size = imageSize(bytes) ?? { width: 0, height: 0 };
+      return {
+        kind: kindOfMime(input.mime),
+        mime: input.mime,
+        byteSize: bytes.length,
+        ...(input.fileName ? { fileName: input.fileName } : {}),
+        contentKey: `data:${contentHash(bytes)}`,
+        ...size,
+        ...details,
+      };
+    }
+    case "note":
+      return {
+        kind: "note",
+        note: input.text,
+        contentKey: `note:${contentHash(textBytes(input.text))}`,
+        width: 800,
+        height: 600,
+        ...details,
+      };
+  }
+}
+
+function findByContent(lib: MockLibrary, key: string): ItemRow | undefined {
+  for (const row of lib.tables.item.values()) if (row.contentKey === key) return row;
+  return undefined;
+}
+
+function tagOrigin(ctx: Context): TagOrigin {
+  return ctx.client.kind === "agent" ? "agent" : "user";
+}
+
+function ensureTag(ctx: Context, tx: Tx, name: string): { row: TagRow; created: boolean } {
+  const wanted = clean(name);
+  if (!wanted) throw new MockError("INVALID", "tag name is empty");
+  for (const row of ctx.lib.tables.tag.values()) {
+    if (row.name.toLowerCase() === wanted.toLowerCase()) return { row, created: false };
+  }
+  const id = ctx.lib.makeId<TagID>("tag");
+  const row = tx.put("tag", id, { id, name: wanted, createdAt: tx.now, rev: 0 });
+  return { row, created: true };
+}
+
+function tagItem(ctx: Context, tx: Tx, itemId: ItemID, tagId: TagID, confidence?: number): boolean {
+  const key = `${itemId}/${tagId}`;
+  if (tx.get("item_tag", key)) return false;
+  const origin = tagOrigin(ctx);
+  tx.put("item_tag", key, {
+    itemId,
+    tagId,
+    origin,
+    ...(confidence !== undefined && origin !== "user" ? { confidence } : {}),
+    addedAt: tx.now,
+    rev: 0,
+  });
+  return true;
+}
+
+function addToCollection(
+  lib: MockLibrary,
+  tx: Tx,
+  collectionId: CollectionID,
+  itemId: ItemID,
+): boolean {
+  const key = `${collectionId}/${itemId}`;
+  if (tx.get("collection_item", key)) return false;
+  let position = 0;
+  for (const m of lib.tables.collection_item.values()) {
+    if (m.collectionId === collectionId) position = Math.max(position, m.position);
+  }
+  tx.put("collection_item", key, {
+    collectionId,
+    itemId,
+    position: position + 1,
+    addedAt: tx.now,
+    rev: 0,
+  });
+  return true;
+}
+
+function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
+  const id = ctx.lib.makeId<ItemID>("itm");
+  return tx.put("item", id, { id, ...describe(input), addedAt: tx.now, updatedAt: tx.now, rev: 0 });
+}
+
+function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add"> {
+  const lib = ctx.lib;
+  if (p.collectionId)
+    mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
+  const added: ItemID[] = [];
+  const { value: outcomes, activityId } = ctx.write("", (tx) =>
+    p.inputs.map((input, index): AddOutcome => {
+      let described: ReturnType<typeof describe>;
+      try {
+        described = describe(input);
+      } catch (error) {
+        if (!(error instanceof MockError)) throw error;
+        return { status: "failed", index, error: { code: error.code, message: error.message } };
+      }
+      const existing = findByContent(lib, described.contentKey);
+      if (existing) {
+        return {
+          status: "duplicate",
+          index,
+          id: existing.id,
+          trashed: existing.trashedAt !== undefined,
+          hidden: existing.hiddenAt !== undefined,
+        };
+      }
+      const row = insertItem(ctx, tx, input);
+      if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
+      for (const name of p.tags ?? []) tagItem(ctx, tx, row.id, ensureTag(ctx, tx, name).row.id);
+      added.push(row.id);
+      return { status: "added", index, id: row.id };
+    }),
+  );
+  if (activityId) {
+    setSummary(lib, activityId, `Added ${plural(added.length, "item")}`);
+    const job = lib.tables.seq;
+    lib.emit({
+      event: "job.progress",
+      at: iso(lib.now()),
+      jobId: job,
+      kind: "thumbnails",
+      state: "done",
+      done: added.length,
+      total: added.length,
+    });
+  }
+  return { outcomes, activityId };
+}
+
+function setSummary(lib: MockLibrary, id: ActivityID, summary: string): void {
+  const a = lib.tables.activities.find((x) => x.id === id);
+  if (a) a.summary = summary;
+}
+
+// Item state changes -------------------------------------------------------------
+
+function itemState(
+  verb: string,
+  field: "trashedAt" | "hiddenAt",
+  set: boolean,
+): (ctx: Context, p: ParamsOf<"items.trash">) => ResultOf<"items.trash"> {
+  return (ctx, p) => {
+    const unchanged: ItemID[] = [];
+    const missing: ItemID[] = [];
+    const { value: changed, activityId } = ctx.write("", (tx) => {
+      let n = 0;
+      for (const id of new Set(p.ids)) {
+        const row = tx.get("item", id);
+        if (!row) {
+          missing.push(id);
+          continue;
+        }
+        if ((row[field] !== undefined) === set) {
+          unchanged.push(id);
+          continue;
+        }
+        const { [field]: _old, ...rest } = row;
+        tx.put("item", id, {
+          ...rest,
+          ...(set ? { [field]: tx.now } : {}),
+          updatedAt: tx.now,
+        } as ItemRow);
+        n++;
+      }
+      return n;
+    });
+    if (activityId) setSummary(ctx.lib, activityId, `${verb} ${plural(changed, "item")}`);
+    return { changed, unchanged, missing, activityId };
+  };
+}
+
+// History ------------------------------------------------------------------------
+
+function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"history.undo"> {
+  const lib = ctx.lib;
+  const activities = lib.tables.activities;
+  let targets: ActivityRow[];
+  if (p.target.kind === "activity") {
+    const id = p.target.id;
+    const target = mustGet(
+      activities.find((a) => a.id === id),
+      "activity",
+      id,
+    );
+    if (target.undoneBy) {
+      throw new MockError("CONFLICT", `activity ${id} is already undone`, {
+        reason: "already_undone",
+        undoneBy: target.undoneBy,
+      });
+    }
+    targets = [target];
+  } else {
+    const id = p.target.id;
+    targets = activities.filter((a) => a.batchId === id && !a.undoneBy).reverse();
+    if (targets.length === 0)
+      throw new MockError("NOT_FOUND", `no undoable activity in batch ${id}`, { id });
+  }
+  const tx = new Tx(lib.tables, lib.now());
+  const ranges: { target: ActivityRow; from: number; to: number }[] = [];
+  for (const target of targets) {
+    const conflicts = undoConflicts(lib.tables, target);
+    if (conflicts.length > 0 && !p.force) {
+      tx.rollback();
+      throw new MockError(
+        "CONFLICT",
+        `records changed since ${target.id}: ${conflicts.slice(0, 5).join(", ")}`,
+        {
+          reason: "changed_since",
+          activityId: target.id,
+        },
+      );
+    }
+    const from = tx.ops.length;
+    applyInverse(tx, target);
+    ranges.push({ target, from, to: tx.ops.length });
+  }
+  const undone: ActivityID[] = [];
+  const created: ActivityID[] = [];
+  for (const { target, from, to } of ranges) {
+    if (from === to) continue;
+    const activity: ActivityRow = {
+      id: lib.makeId<ActivityID>("act"),
+      batchId: ctx.batchId,
+      clientId: ctx.client.id,
+      clientName: ctx.client.name,
+      command: "history.undo",
+      summary: `Undid ${target.summary ?? target.command}`,
+      at: tx.now,
+      ops: tx.ops.slice(from, to),
+      undoes: target.id,
+    };
+    lib.record(activity);
+    target.undoneBy = activity.id;
+    // Undoing an undo is a redo: the original counts as live again.
+    if (target.undoes) {
+      const original = activities.find((a) => a.id === target.undoes);
+      if (original) delete original.undoneBy;
+    }
+    undone.push(target.id);
+    created.push(activity.id);
+  }
+  return { undone, activityIds: created };
+}
+
+// Sync ------------------------------------------------------------------------------
+
+const SYNC_ENTITIES = new Set<ChangeEntity>([
+  "item",
+  "collection",
+  "collection_item",
+  "tag",
+  "item_tag",
+  "external_ref",
+]);
+
+function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.changes"> {
+  const lib = ctx.lib;
+  const feed = lib.tables.feed;
+  const latest = lib.tables.seq;
+  const from = p.cursor?.seq ?? 0;
+  if (p.cursor && (p.cursor.epoch !== lib.epoch || from > latest)) {
+    throw new MockError("CURSOR_EXPIRED", "the change feed restarted; resync from scratch", {
+      epoch: lib.epoch,
+    });
+  }
+  const limit = p.limit ?? 500;
+  const window = feed.filter((c) => c.seq > from).slice(0, limit);
+  const wanted = p.entities ? new Set(p.entities) : SYNC_ENTITIES;
+  const changes = window
+    .filter((c) => wanted.has(c.entity) && !(p.excludeOwn && c.clientId === ctx.client.id))
+    .map((c) => ({ ...c, at: iso(c.at) }));
+  const last = window.at(-1)?.seq ?? from;
+  const cursor: SyncCursor = { epoch: lib.epoch, seq: last };
+  return { changes, cursor, hasMore: window.length === limit && last < latest };
+}
+
+type Details = Pick<
+  ItemRow,
+  "title" | "note" | "sourceUrl" | "sourceTitle" | "author" | "capturedAt"
+>;
+const DETAIL_KEYS = ["title", "note", "sourceUrl", "sourceTitle", "author", "capturedAt"] as const;
+
+function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.upsert"> {
+  const lib = ctx.lib;
+  if (p.collectionId)
+    mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
+  let changed = 0;
+  const { value: outcomes, activityId } = ctx.write("", (tx) =>
+    p.records.map((record, index): UpsertOutcome => {
+      const refKey = `${p.system}/${record.externalId}`;
+      let described: ReturnType<typeof describe>;
+      try {
+        described = describe(record.input);
+      } catch (error) {
+        if (!(error instanceof MockError)) throw error;
+        return { status: "failed", index, error: { code: error.code, message: error.message } };
+      }
+      const ref = tx.get("external_ref", refKey);
+      let item = ref ? tx.get("item", ref.itemId) : undefined;
+      const link = (row: ItemRow) =>
+        tx.put("external_ref", refKey, {
+          system: p.system,
+          externalId: record.externalId,
+          itemId: row.id,
+          ...(record.externalUrl ? { url: record.externalUrl } : {}),
+          syncedRev: row.rev,
+          rev: 0,
+        });
+      const applyTags = (id: ItemID) => {
+        for (const name of record.tags ?? []) tagItem(ctx, tx, id, ensureTag(ctx, tx, name).row.id);
+      };
+      if (!item) {
+        const existing = findByContent(lib, described.contentKey);
+        if (existing) {
+          const other = [...lib.tables.external_ref.values()].find(
+            (r) => r.itemId === existing.id && r.system === p.system,
+          );
+          if (other)
+            return { status: "conflict", index, id: existing.id, reason: "linked_elsewhere" };
+          item = existing; // adopt the item that already holds this content
+        } else {
+          const row = insertItem(ctx, tx, record.input);
+          if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
+          applyTags(row.id);
+          link(row);
+          changed++;
+          return { status: "created", index, id: row.id };
+        }
+      }
+      const wanted: Details = {};
+      for (const k of DETAIL_KEYS)
+        if (described[k] !== undefined) (wanted as Record<string, unknown>)[k] = described[k];
+      const differs = DETAIL_KEYS.some((k) => wanted[k] !== undefined && wanted[k] !== item[k]);
+      if (!differs) {
+        if (!ref || ref.itemId !== item.id) link(item);
+        return { status: "unchanged", index, id: item.id };
+      }
+      if (ref && ref.syncedRev !== item.rev && !p.force) {
+        return { status: "conflict", index, id: item.id, reason: "edited_locally" };
+      }
+      const updated = tx.put("item", item.id, { ...item, ...wanted, updatedAt: tx.now });
+      applyTags(updated.id);
+      link(updated);
+      changed++;
+      return { status: "updated", index, id: item.id };
+    }),
+  );
+  if (activityId) setSummary(lib, activityId, `Synced ${plural(changed, "item")} from ${p.system}`);
+  return { outcomes, activityId };
+}
+
+// The table -------------------------------------------------------------------------
+
+export const handlers: Handlers = {
+  "library.info": (ctx) => {
+    const lib = ctx.lib;
+    let itemCount = 0;
+    let hiddenCount = 0;
+    let trashCount = 0;
+    for (const r of lib.tables.item.values()) {
+      if (r.trashedAt !== undefined) trashCount++;
+      else if (r.hiddenAt !== undefined) hiddenCount++;
+      else itemCount++;
+    }
+    return {
+      id: lib.id,
+      name: lib.name,
+      createdAt: iso(lib.createdAt),
+      apiVersion: lib.apiVersion,
+      itemCount,
+      hiddenCount,
+      trashCount,
+      collectionCount: lib.tables.collection.size,
+      tagCount: lib.tables.tag.size,
+      latestCursor: { epoch: lib.epoch, seq: lib.tables.seq },
+      caller: { ...ctx.client },
+    };
+  },
+
+  "items.query": itemsQuery,
+
+  "items.get": (ctx, p) => {
+    const items: Item[] = [];
+    const missing: ItemID[] = [];
+    for (const id of p.ids) {
+      const row = ctx.lib.tables.item.get(id);
+      if (row) items.push(itemView(ctx.lib, row));
+      else missing.push(id);
+    }
+    return { items, missing };
+  },
+
+  "items.add": itemsAdd,
+
+  "items.update": (ctx, p) => {
+    const lib = ctx.lib;
+    const row = mustGet(lib.tables.item.get(p.id), "item", p.id);
+    checkRev(row.rev, p.expectedRev);
+    const { activityId } = ctx.write(`Edited ${row.title ?? "an item"}`, (tx) => {
+      const next: ItemRow = { ...row };
+      for (const k of ["title", "note", "sourceUrl", "sourceTitle", "author"] as const) {
+        const v = p[k];
+        if (v === undefined) continue;
+        const c = clean(v);
+        if (c === undefined) delete next[k];
+        else next[k] = c;
+      }
+      if (p.capturedAt === null) delete next.capturedAt;
+      else if (p.capturedAt !== undefined) next.capturedAt = Date.parse(p.capturedAt);
+      const { updatedAt: _a, rev: _b, ...before } = row;
+      const { updatedAt: _c, rev: _d, ...after } = next;
+      if (JSON.stringify(before) !== JSON.stringify(after))
+        tx.put("item", row.id, { ...next, updatedAt: tx.now });
+    });
+    return { item: itemView(lib, lib.tables.item.get(p.id) as ItemRow), activityId };
+  },
+
+  "items.trash": itemState("Trashed", "trashedAt", true),
+  "items.restore": itemState("Restored", "trashedAt", false),
+  "items.hide": itemState("Hid", "hiddenAt", true),
+  "items.unhide": itemState("Unhid", "hiddenAt", false),
+
+  "collections.list": (ctx) => {
+    const rows = [...ctx.lib.tables.collection.values()];
+    const byPos = (a: CollectionRow, b: CollectionRow) =>
+      a.position - b.position || (a.id < b.id ? -1 : 1);
+    const out: Collection[] = [];
+    for (const top of rows.filter((r) => !r.parentId).sort(byPos)) {
+      out.push(collectionView(ctx.lib, top));
+      for (const child of rows.filter((r) => r.parentId === top.id).sort(byPos)) {
+        out.push(collectionView(ctx.lib, child));
+      }
+    }
+    return { collections: out };
+  },
+
+  "collections.create": (ctx, p) => {
+    const lib = ctx.lib;
+    const name = clean(p.name);
+    if (!name) throw new MockError("INVALID", "collection name is empty");
+    if (p.parentId) {
+      const parent = mustGet(lib.tables.collection.get(p.parentId), "collection", p.parentId);
+      if (parent.parentId)
+        throw new MockError("CONFLICT", "collections nest one level only", { reason: "nesting" });
+    }
+    const id = lib.makeId<CollectionID>("col");
+    const { activityId } = ctx.write(`Created collection ${name}`, (tx) => {
+      let position = 0;
+      for (const c of lib.tables.collection.values()) {
+        if (c.parentId === p.parentId) position = Math.max(position, c.position);
+      }
+      tx.put("collection", id, {
+        id,
+        name,
+        ...(p.parentId ? { parentId: p.parentId } : {}),
+        position: position + 1,
+        ...(p.color ? { color: p.color } : {}),
+        createdAt: tx.now,
+        updatedAt: tx.now,
+        rev: 0,
+      });
+    });
+    return {
+      collection: collectionView(lib, lib.tables.collection.get(id) as CollectionRow),
+      activityId,
+    };
+  },
+
+  "collections.update": (ctx, p) => {
+    const lib = ctx.lib;
+    const row = mustGet(lib.tables.collection.get(p.id), "collection", p.id);
+    checkRev(row.rev, p.expectedRev);
+    const next: CollectionRow = { ...row };
+    if (p.name !== undefined) {
+      const name = clean(p.name);
+      if (!name) throw new MockError("INVALID", "collection name is empty");
+      next.name = name;
+    }
+    if (p.parentId === null) delete next.parentId;
+    else if (p.parentId !== undefined) {
+      const parent = mustGet(lib.tables.collection.get(p.parentId), "collection", p.parentId);
+      const hasChildren = [...lib.tables.collection.values()].some((c) => c.parentId === row.id);
+      if (parent.id === row.id || parent.parentId || hasChildren) {
+        throw new MockError("CONFLICT", "collections nest one level only", { reason: "nesting" });
+      }
+      next.parentId = parent.id;
+    }
+    if (p.color === null) delete next.color;
+    else if (p.color !== undefined) next.color = p.color;
+    if (p.coverItemId === null) delete next.coverItemId;
+    else if (p.coverItemId !== undefined) {
+      mustGet(lib.tables.item.get(p.coverItemId), "item", p.coverItemId);
+      next.coverItemId = p.coverItemId;
+    }
+    if (p.position !== undefined) next.position = p.position;
+    const { activityId } = ctx.write(`Edited collection ${next.name}`, (tx) => {
+      const { updatedAt: _a, rev: _b, ...before } = row;
+      const { updatedAt: _c, rev: _d, ...after } = next;
+      if (JSON.stringify(before) !== JSON.stringify(after))
+        tx.put("collection", row.id, { ...next, updatedAt: tx.now });
+    });
+    return {
+      collection: collectionView(lib, lib.tables.collection.get(p.id) as CollectionRow),
+      activityId,
+    };
+  },
+
+  "collections.delete": (ctx, p) => {
+    const lib = ctx.lib;
+    const row = mustGet(lib.tables.collection.get(p.id), "collection", p.id);
+    const ids = [
+      row.id,
+      ...[...lib.tables.collection.values()].filter((c) => c.parentId === row.id).map((c) => c.id),
+    ];
+    const { activityId } = ctx.write(`Deleted collection ${row.name}`, (tx) => {
+      for (const [key, m] of lib.tables.collection_item) {
+        if (ids.includes(m.collectionId)) tx.delete("collection_item", key);
+      }
+      for (const id of [...ids].reverse()) tx.delete("collection", id);
+    });
+    return { deletedIds: ids, activityId: activityId as ActivityID };
+  },
+
+  "collections.addItems": (ctx, p) => {
+    const lib = ctx.lib;
+    const col = mustGet(lib.tables.collection.get(p.id), "collection", p.id);
+    const missing: ItemID[] = [];
+    let alreadyPresent = 0;
+    const { value: added, activityId } = ctx.write("", (tx) => {
+      let n = 0;
+      for (const id of new Set(p.itemIds)) {
+        if (!lib.tables.item.has(id)) missing.push(id);
+        else if (addToCollection(lib, tx, col.id, id)) n++;
+        else alreadyPresent++;
+      }
+      return n;
+    });
+    if (activityId) setSummary(lib, activityId, `Added ${plural(added, "item")} to ${col.name}`);
+    return { added, alreadyPresent, missing, activityId };
+  },
+
+  "collections.removeItems": (ctx, p) => {
+    const lib = ctx.lib;
+    const col = mustGet(lib.tables.collection.get(p.id), "collection", p.id);
+    let notPresent = 0;
+    const { value: removed, activityId } = ctx.write("", (tx) => {
+      let n = 0;
+      for (const id of new Set(p.itemIds)) {
+        const key = `${col.id}/${id}`;
+        if (tx.get("collection_item", key)) {
+          tx.delete("collection_item", key);
+          n++;
+        } else notPresent++;
+      }
+      return n;
+    });
+    if (activityId)
+      setSummary(lib, activityId, `Removed ${plural(removed, "item")} from ${col.name}`);
+    return { removed, notPresent, activityId };
+  },
+
+  "tags.list": (ctx) => ({
+    tags: [...ctx.lib.tables.tag.values()]
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
+      .map((t) => tagView(ctx.lib, t)),
+  }),
+
+  "tags.add": (ctx, p) => {
+    const lib = ctx.lib;
+    const missing: ItemID[] = [];
+    let alreadyTagged = 0;
+    let created = false;
+    let tagId: TagID | undefined;
+    const { value: added, activityId } = ctx.write("", (tx) => {
+      const tag = ensureTag(ctx, tx, p.name);
+      created = tag.created;
+      tagId = tag.row.id;
+      let n = 0;
+      for (const id of new Set(p.itemIds)) {
+        if (!lib.tables.item.has(id)) missing.push(id);
+        else if (tagItem(ctx, tx, id, tag.row.id, p.confidence)) n++;
+        else alreadyTagged++;
+      }
+      return n;
+    });
+    const tag = lib.tables.tag.get(tagId as TagID) as TagRow;
+    if (activityId) setSummary(lib, activityId, `Tagged ${plural(added, "item")} ${tag.name}`);
+    return { tag: tagView(lib, tag), created, added, alreadyTagged, missing, activityId };
+  },
+
+  "tags.remove": (ctx, p) => {
+    const lib = ctx.lib;
+    const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
+    let notTagged = 0;
+    const { value: removed, activityId } = ctx.write("", (tx) => {
+      let n = 0;
+      for (const id of new Set(p.itemIds)) {
+        const key = `${id}/${tag.id}`;
+        if (tx.get("item_tag", key)) {
+          tx.delete("item_tag", key);
+          n++;
+        } else notTagged++;
+      }
+      return n;
+    });
+    if (activityId)
+      setSummary(lib, activityId, `Removed ${tag.name} from ${plural(removed, "item")}`);
+    return { removed, notTagged, activityId };
+  },
+
+  "tags.rename": (ctx, p) => {
+    const lib = ctx.lib;
+    const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
+    const name = clean(p.name);
+    if (!name) throw new MockError("INVALID", "tag name is empty");
+    for (const other of lib.tables.tag.values()) {
+      if (other.id !== tag.id && other.name.toLowerCase() === name.toLowerCase()) {
+        throw new MockError("CONFLICT", `a tag named ${other.name} exists`, {
+          reason: "name_taken",
+          existingId: other.id,
+        });
+      }
+    }
+    const { activityId } = ctx.write(`Renamed tag ${tag.name} to ${name}`, (tx) => {
+      tx.put("tag", tag.id, { ...tag, name });
+    });
+    return { tag: tagView(lib, lib.tables.tag.get(tag.id) as TagRow), activityId };
+  },
+
+  "tags.delete": (ctx, p) => {
+    const lib = ctx.lib;
+    const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
+    const { value: untagged, activityId } = ctx.write(`Deleted tag ${tag.name}`, (tx) => {
+      let n = 0;
+      for (const [key, t] of lib.tables.item_tag) {
+        if (t.tagId === tag.id) {
+          tx.delete("item_tag", key);
+          n++;
+        }
+      }
+      tx.delete("tag", tag.id);
+      return n;
+    });
+    return { untagged, activityId: activityId as ActivityID };
+  },
+
+  "history.list": (ctx, p) => {
+    const limit = p.limit ?? 50;
+    const rows = ctx.lib.tables.activities
+      .filter(
+        (a) =>
+          (!p.batchId || a.batchId === p.batchId) &&
+          (!p.clientId || a.clientId === p.clientId) &&
+          (!p.before || a.id < p.before),
+      )
+      .sort((a, b) => (a.id < b.id ? 1 : -1));
+    return {
+      activities: rows.slice(0, limit).map((a) => ({
+        id: a.id,
+        batchId: a.batchId,
+        clientId: a.clientId,
+        clientName: a.clientName,
+        command: a.command,
+        ...(a.summary ? { summary: a.summary } : {}),
+        at: iso(a.at),
+        ...(a.undoes ? { undoes: a.undoes } : {}),
+        ...(a.undoneBy ? { undoneBy: a.undoneBy } : {}),
+      })),
+      hasMore: rows.length > limit,
+    };
+  },
+
+  "history.undo": historyUndo,
+  "sync.changes": syncChanges,
+  "sync.upsert": syncUpsert,
+};
