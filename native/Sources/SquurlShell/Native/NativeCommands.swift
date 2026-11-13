@@ -157,6 +157,11 @@ final class NativeCommands {
         guard !request.items.isEmpty, request.items.count <= 500 else {
             throw BridgeError.badRequest("drag 1 to 500 items")
         }
+        // Claim the drag before the first await: a second request arriving while files resolve
+        // would otherwise pass the busy check too, replace `dragEnded` and leave the first
+        // request's promise unsettled forever.
+        dragActive = true
+        defer { dragActive = false }
         let files = try await resolveFiles(request.items)
         // The drag must start while this mouse event is current; bail if the button came up
         // while the files were resolved.
@@ -175,14 +180,12 @@ final class NativeCommands {
                 contents: icon)
             return item
         }
-        dragActive = true
         let operation = await withCheckedContinuation { continuation in
             webView.dragEnded = { continuation.resume(returning: $0) }
             let session = webView.beginDraggingSession(with: items, event: event, source: webView)
             session.animatesToStartingPositionsOnCancelOrFail = true
             session.draggingFormation = .pile
         }
-        dragActive = false
         return ShellPayload.encode(["operation": operation.isEmpty ? "none" : "copy"])
     }
 
