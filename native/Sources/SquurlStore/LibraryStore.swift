@@ -132,7 +132,12 @@ public final class LibraryStore: Sendable {
             }
 
             let appClientID = try pool.write { db in
-                try bootstrapAppClient(db, now: options.clock())
+                if try String.fetchOne(
+                    db, sql: "SELECT value FROM settings WHERE key = 'feed.epoch'") == nil
+                {
+                    try renewFeedEpoch(db)
+                }
+                return try bootstrapAppClient(db, now: options.clock())
             }
             let store = LibraryStore(
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,

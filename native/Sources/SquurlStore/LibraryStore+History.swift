@@ -5,21 +5,25 @@ import SquurlModels
 extension LibraryStore {
     // MARK: Change feed
 
-    /// Changes after `cursor` (0 for the beginning), oldest first. Pass `excluding` to skip a
+    /// Changes after `cursor` (nil for the beginning), oldest first. Pass `excluding` to skip a
     /// client's own writes (echo suppression); the returned cursor still moves past them.
+    /// Throws `cursorExpired` for a cursor from before a restore.
     public func changes(
-        after cursor: Int64 = 0, limit: Int = 500, excluding client: ClientID? = nil
+        after cursor: FeedCursor? = nil, limit: Int = 500, excluding client: ClientID? = nil
     )
         async throws -> ChangeBatch
     {
         let limit = max(1, min(limit, 10_000))
         return try await pool.read { db in
+            let epoch = try Self.feedEpoch(db)
+            if let cursor, cursor.epoch != epoch { throw StoreError.cursorExpired }
+            let start = cursor?.seq ?? 0
             // Scan a bounded window of sequence numbers so a long run of excluded rows
             // cannot make one call unbounded.
             let window = try Row.fetchAll(
                 db,
                 sql: "SELECT * FROM changes WHERE seq > ? ORDER BY seq LIMIT ?",
-                arguments: [cursor, limit])
+                arguments: [start, limit])
             let changes = window.compactMap { row -> Change? in
                 let clientID = ClientID(unchecked: row["client_id"])
                 if let client, clientID == client { return nil }
@@ -29,9 +33,36 @@ extension LibraryStore {
                     activityID: ActivityID(unchecked: row["activity_id"]),
                     at: Date(millis: row["at"]))
             }
-            let last: Int64 = window.last?["seq"] ?? cursor
-            return ChangeBatch(changes: changes, cursor: last, hasMore: window.count == limit)
+            let last: Int64 = window.last?["seq"] ?? start
+            return ChangeBatch(
+                changes: changes, cursor: FeedCursor(epoch: epoch, seq: last),
+                hasMore: window.count == limit)
         }
+    }
+
+    /// A cursor at the newest change, for a client that only wants what happens from now on.
+    public func feedCursor() async throws -> FeedCursor {
+        try await pool.read { db in
+            FeedCursor(
+                epoch: try Self.feedEpoch(db),
+                seq: try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0)
+        }
+    }
+
+    static func feedEpoch(_ db: Database) throws -> String {
+        guard
+            let epoch = try String.fetchOne(
+                db, sql: "SELECT value FROM settings WHERE key = 'feed.epoch'")
+        else { throw StoreError.notFound("feed.epoch") }
+        return epoch
+    }
+
+    /// Gives the feed a new epoch. Seeded at creation, replaced on every restore. Written with
+    /// rev 0: it is library bookkeeping, not a change clients sync.
+    static func renewFeedEpoch(_ db: Database) throws {
+        try db.execute(
+            sql: "INSERT OR REPLACE INTO settings (key, value, rev) VALUES ('feed.epoch', ?, 0)",
+            arguments: [UUID().uuidString])
     }
 
     /// The newest change-feed sequence number (0 for an empty feed).

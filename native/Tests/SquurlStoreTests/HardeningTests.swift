@@ -25,4 +25,30 @@ import Testing
         try LibraryStore.restore(libraryAt: dir.libraryURL, from: snapshot, now: clock.now)
         try LibraryStore.open(at: dir.libraryURL, options: clock.options).close()
     }
+
+    /// A restore rewinds the change feed, so cursors from before it must be refused.
+    @Test func restoreExpiresFeedCursors() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        _ = try await store.addItem(fromFile: try dir.png("a.png", seed: 1))
+        let snapshot = try store.snapshot()
+        _ = try await store.addItem(fromFile: try dir.png("b.png", seed: 2))
+        let before = try await store.changes().cursor
+        #expect(try await store.changes(after: before).changes.isEmpty)
+        let token = before.token
+        #expect(FeedCursor(token: token) == before)
+        try store.close()
+
+        try LibraryStore.restore(libraryAt: dir.libraryURL, from: snapshot, now: clock.now)
+        let restored = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        await #expect(throws: StoreError.cursorExpired) {
+            try await restored.changes(after: before)
+        }
+        let fresh = try await restored.changes()
+        #expect(fresh.cursor.epoch != before.epoch)
+        #expect(try await restored.changes(after: fresh.cursor).changes.isEmpty)
+        #expect(try await restored.feedCursor() == fresh.cursor)
+        try restored.close()
+    }
 }

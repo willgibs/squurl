@@ -167,7 +167,21 @@ extension LibraryStore {
         }
         let staging = package.root.appending(path: "squurl.db.restoring")
         try? files.removeItem(at: staging)
+        try? files.removeItem(at: URL(filePath: staging.path + "-wal"))
         try files.copyItem(at: snapshot.url, to: staging)
+        // A raw snapshot (kept from a damaged database) may carry its WAL beside it.
+        if files.fileExists(atPath: snapshot.url.path + "-wal") {
+            try files.copyItem(
+                at: URL(filePath: snapshot.url.path + "-wal"),
+                to: URL(filePath: staging.path + "-wal"))
+        }
+        // The restored feed rewinds, so it gets a new epoch and old cursors expire.
+        let queue = try DatabaseQueue(path: staging.path)
+        try queue.write { db in try LibraryStore.renewFeedEpoch(db) }
+        try queue.close()
+        for suffix in ["-wal", "-shm"] {
+            try? files.removeItem(at: URL(filePath: staging.path + suffix))
+        }
         for suffix in ["-wal", "-shm"] {
             try? files.removeItem(at: URL(filePath: package.databaseURL.path + suffix))
         }

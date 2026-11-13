@@ -253,11 +253,35 @@ public struct Change: Hashable, Sendable {
     }
 }
 
+/// A position in the change feed. The epoch changes whenever the library is restored from a
+/// snapshot (which rewinds the feed); a cursor from another epoch is refused with
+/// `cursorExpired`. Opaque to clients; `token` is safe to send over the wire.
+public struct FeedCursor: Hashable, Sendable, Codable {
+    public let epoch: String
+    public let seq: Int64
+
+    init(epoch: String, seq: Int64) {
+        self.epoch = epoch
+        self.seq = seq
+    }
+
+    public var token: String {
+        (try? JSONEncoder().encode(self))?.base64EncodedString() ?? ""
+    }
+
+    public init?(token: String) {
+        guard let data = Data(base64Encoded: token),
+            let cursor = try? JSONDecoder().decode(FeedCursor.self, from: data)
+        else { return nil }
+        self = cursor
+    }
+}
+
 /// A slice of the change feed.
 public struct ChangeBatch: Hashable, Sendable {
     public var changes: [Change]
     /// Pass back as `after` to continue. Advances past skipped (excluded) rows too.
-    public var cursor: Int64
+    public var cursor: FeedCursor
     public var hasMore: Bool
 }
 
