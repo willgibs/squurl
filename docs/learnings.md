@@ -14,3 +14,8 @@ Append-only. Dated, one line each, five lines or fewer per task. Things the next
 - 2026-11-13 Inserting ~500 <img> in one frame stalls the WKWebView page 100-400 ms; 25 per frame is clean. Big bridge replies are ~3x faster as a JSON string than as an object graph.
 - 2026-11-13 COOP/COEP on a custom scheme does not make the page crossOriginIsolated; performance.now() stays at 1 ms. Use a native display link for frame probes.
 - 2026-11-13 NSColorSampler runs in a system XPC service that stays on screen if the app quits mid-sample; NSDraggingItem file writers need absolute file URLs.
+- 2026-11-13 Masonry: 50k-item shortest-column layout costs about 1 ms in WebKit and Chromium, so recompute it on every column change. Lay out compact pages strictly in order (placement depends on every earlier item), so fetch all layout pages eagerly; they total about 1 MB.
+- 2026-11-13 WebKit: reading getComputedStyle(el).transform then cancelling animations card by card forces a style recalc per card (35-56 ms for about 40 cards). Read everything first, then cancel.
+- 2026-11-13 WebKit clamps performance.now() to 1 ms unless the page is cross-origin isolated (COOP same-origin plus COEP require-corp) and has no Long Tasks API, so frame probes need the isolation headers or native signposts.
+- 2026-11-13 Morph: Motion layoutId flies the returning image inside the scroller, where it is clipped and stacked under the overlay, and it dropped more frames in WebKit. A WAAPI FLIP from a fixed overlay with a linear() spring is the pick (docs/spikes/masonry.md).
+- 2026-11-13 Several lanes running headless browsers at once pushed load average above 130 and inflated WebKit frame times by 2-5x. Note the load average next to any perf number.
