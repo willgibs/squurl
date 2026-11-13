@@ -55,7 +55,10 @@ Three separate capsules floating over the grid. They never form a bar.
                color: var(--icon-default); }
 .icon-button:hover { background: var(--fill-control); }
 
-.search input::placeholder { color: var(--text-on-glass-muted); }
+.search input::placeholder { color: var(--text-on-glass-muted); } /* 3A3A3C light, F2F2F3 dark: 4.5:1 or better over any image */
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.search .clear { width: 20px; height: 20px; border-radius: 10px; background: var(--fill-control);
+                 color: var(--text-on-glass-muted); }               /* neutral clear button; never the system blue one */
 .search:focus-within { box-shadow: var(--focus-ring), var(--glass-lift); }
 .search kbd { height: 24px; padding: 0 8px; border-radius: 12px; background: var(--fill-control);
               font: 500 11px/16px var(--font-ui); color: var(--text-on-glass-muted); }
@@ -110,7 +113,8 @@ The grid runs under the toolbar. Cards have no caption at rest.
 .card .overlay { opacity: 0; transition: opacity var(--dur-hover-out) var(--ease-standard); }
 .card:hover .overlay, .card:focus-within .overlay { opacity: 1; transition-duration: var(--dur-hover-in); }
 
-.chip { background: var(--glass-chip-tint); -webkit-backdrop-filter: var(--blur-chip); backdrop-filter: var(--blur-chip);
+.chip { /* the glass recipe exactly, at a smaller size */
+        background: var(--glass-chip-tint); -webkit-backdrop-filter: var(--blur-chip); backdrop-filter: var(--blur-chip);
         box-shadow: var(--chip-shadow); color: var(--text-on-glass); }
 .card .actions { position: absolute; top: 10px; right: 10px; display: flex; gap: 2px; padding: 2px;
                  border-radius: 16px; }                        /* .chip; three 28 px buttons: Open, Add to collection, More */
@@ -181,7 +185,7 @@ Order: count, Clear, divider, Add to collection, Add to board, Tag, divider, the
 .palette { position: absolute; top: var(--toolbar-top); width: var(--palette-width);
            left: calc(/* centre of the search capsule */ 50% - var(--palette-width) / 2);
            border-radius: var(--radius-float); background: var(--glass-overlay-tint);
-           -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+           -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay);
            box-shadow: var(--overlay-shadow);
            transform-origin: 50% 0; transform: scale(var(--scale-palette-from)); opacity: 0;
            transition: transform var(--dur-palette-out) var(--ease-travel), opacity var(--dur-palette-out) var(--ease-travel); }
@@ -196,7 +200,7 @@ Order: count, Clear, divider, Add to collection, Add to board, Tag, divider, the
    the overlay can sit above a black tile, where tertiary drops to 3.8:1. */
 ```
 
-The palette replaces the search capsule. It grows from the capsule's position, so the capsule is hidden while the palette is open. The scrim is a light neutral dim, not a white wash, so the library keeps its true colour.
+The palette replaces the search capsule. It grows from the capsule's position, so the capsule is hidden while the palette is open. The scrim is an 8% neutral dim, so the library keeps its true colour. The overlay is 94% opaque at saturate 140%, so it reads as clean glass rather than a milky blur. Popovers that hold text use the same opaque overlay, never the 72% capsule tint.
 
 ## 8. Popover (search by colour)
 
@@ -204,7 +208,7 @@ The palette replaces the search capsule. It grows from the capsule's position, s
 .popover { position: absolute; top: calc(100% + 8px); left: 0; width: var(--search-width); padding: 16px;
            display: flex; flex-direction: column; gap: var(--space-3);
            border-radius: var(--radius-float); background: var(--glass-overlay-tint);
-           -webkit-backdrop-filter: var(--blur-glass); backdrop-filter: var(--blur-glass);
+           -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay);
            box-shadow: var(--overlay-shadow);
            transform-origin: 50% 0; transform: scale(var(--scale-palette-from)); opacity: 0;
            transition: transform var(--dur-palette-out) var(--ease-travel), opacity var(--dur-palette-out) var(--ease-travel); }

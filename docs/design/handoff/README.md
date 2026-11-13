@@ -11,8 +11,9 @@ The three principles behind all of it: the grounds are neutral so saved work rea
 ## Settled (drawn on the boards; implement as written)
 
 - Light and dark grounds, raised surfaces and all text greys (`--ground` … `--text-tertiary`).
-- The glass recipe in both schemes: tint at 72%, blur 30 px with saturate 190%, 0.5 px specular top edge, 0.5 px inner rim, 0.5 px hairline edge, and a two-step lift. The light chip (card hover overlay) is the same recipe at blur 20 px.
-- The overlay recipe (palette, popover) in light: tint `#FCFCFB` at 86%, plus a scrim of `#0F0F10` at 16% behind the palette.
+- The glass recipe in both schemes: tint at 72%, blur 30 px with saturate 190%, 0.5 px specular top edge, 0.5 px inner rim, 0.5 px hairline edge, and a two-step lift. The card hover chip uses exactly the same recipe; there is one glass.
+- The overlay recipe (palette, and any popover that holds text) in light: tint `#FCFCFB` at 94%, blur 30 px with saturate 140%, plus a scrim of `#0F0F10` at 8% behind the palette.
+- Search placeholders: `#3A3A3C` in light and `#F2F2F3` in dark. The system clear button is hidden and replaced with a neutral one.
 - Ember: `#E5531A` light and `#FF7A3D` dark for rings, switches and agent state; `#B8410F` for Ember text on light grounds; `#C8460F` for fills under white text. Its use is limited to selection, keyboard focus, a switch that is on, and an agent that is working.
 - The focus ring (1.5 px inset plus a 3 px halo at 20% light or 22% dark) and the selection ring (2 px, 2 px clear of the card, radius 14) with a 24 px tick on the ring's top-right corner.
 - Type: the system font, sizes 11 / 12 / 13 / 15 / 17 / 20 / 28, weights 400 / 500 / 600, tabular figures. 11 px is only for section labels, key caps and the board size readout.
@@ -22,7 +23,7 @@ The three principles behind all of it: the grounds are neutral so saved work rea
 
 ## Placeholders (not drawn on a board; the system implies them but they are unconfirmed)
 
-- Dark scrim (`rgba(0,0,0,.40)`), dark overlay shadow, dark card hover shadow, dark board object shadow, dark switch-off track, dark `--panel-shadow`.
+- Dark scrim (`rgba(0,0,0,.40)`), dark overlay tint (`rgba(44,44,46,.94)`), dark overlay shadow, dark card hover shadow, dark board object shadow, dark switch-off track, dark `--panel-shadow`.
 - Blur-up image load: a 16 px blur on a 32 px preview with a 240 ms fade.
 - Hover and active treatments for buttons (brightness 1.12, scale .98).
 - Reduce Transparency fallback (solid `--surface-raised`).
@@ -38,7 +39,9 @@ Glass ratios give the **worst case**: glass directly over a solid black or solid
 | Ink `#161616` | raised `#FFFFFF` | 18.1:1 |
 | Ink `#161616` | light glass over black (worst) / over white | 8.1:1 / 16.4:1 |
 | Secondary `#5C5C60` | ground / raised | 6.2:1 / 6.7:1 |
-| Secondary `#5C5C60` | light overlay (86%) over black (worst) | 4.7:1 |
+| Secondary `#5C5C60` | light overlay (94%) over black (worst) | 5.7:1 |
+| Placeholder `#3A3A3C` | light glass over black (worst) | 5.1:1 |
+| Placeholder `#F2F2F3` | dark glass over white (worst) | 4.6:1 |
 | Tertiary `#6B6B70` | ground / raised | 4.9:1 / 5.3:1 |
 | On-glass muted `#3A3A3C` | ground | 10.5:1 |
 | On-glass muted `#3A3A3C` | light glass over black (worst) | 5.1:1 |
@@ -57,11 +60,10 @@ Glass ratios give the **worst case**: glass directly over a solid black or solid
 | Tick `#0F0F10` | Ember `#FF7A3D` | 7.4:1 |
 | Dark Ember `#FF7A3D` | ground | 7.4:1 |
 
-**Exception:** the dark search placeholder (`#A1A1A6` on dark glass) falls to about 2.0:1 over a solid white tile. Light placeholders use `#3A3A3C` and pass. See the decision below.
+There are no exceptions: every text pairing reaches 4.5:1 in its worst case.
 
 ## Decisions for the owner
 
-1. **Dark search placeholder:** accept the worst case (it is placeholder text and the glass rarely sits on pure white), or render it at `#F2F2F3` at weight 400 and rely on the caret and the ⌘K hint to show the field is empty.
-2. **"Start a stash"** as the first-run headline (a light squirrel nod at the one brand moment), or a plainer "Start your library".
-3. **Agent names** on the boards (Juniper, Kestrel, Nightly export) are invented stand-ins. Real paired apps will show their own names and icons. Confirm that the 30-day activity history on the Agents board is a real product policy.
-4. **Agents access levels:** Read, Add, Organise per app, with fixed always-ask rules for Trash, pairing and export. Confirm that this coarse model is enough, or say if per-capability permissions are needed behind a "Custom" option.
+1. **"Start a stash"** as the first-run headline (a light squirrel nod at the one brand moment), or a plainer "Start your library".
+2. **Agent names** on the boards (Juniper, Kestrel, Nightly export) are invented stand-ins. Real paired apps will show their own names and icons. Confirm that the 30-day activity history on the Agents board is a real product policy.
+3. **Agents access levels:** Read, Add, Organise per app, with fixed always-ask rules for Trash, pairing and export. Confirm that this coarse model is enough, or say if per-capability permissions are needed behind a "Custom" option.

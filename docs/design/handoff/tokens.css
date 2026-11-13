@@ -110,7 +110,8 @@
 
   /* Blur */
   --blur-glass: blur(30px) saturate(190%);
-  --blur-chip: blur(20px) saturate(190%);
+  --blur-chip: blur(30px) saturate(190%);     /* identical to glass: one recipe */
+  --blur-overlay: blur(30px) saturate(140%);  /* palette, popover: lower saturation reads as clean, not milky */
 
   /* Motion */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);      /* small reveals */
@@ -148,18 +149,17 @@
   /* Glass */
   --glass-tint: rgba(240, 240, 238, 0.72);
   --glass-rail-tint: rgba(240, 240, 238, 0.72);
-  --glass-overlay-tint: rgba(252, 252, 251, 0.86);
+  --glass-overlay-tint: rgba(252, 252, 251, 0.94);
   --glass-chip-tint: rgba(240, 240, 238, 0.72);
   --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
   --glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
   --glass-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.20);
   --glass-lift: 0 2px 4px rgba(0, 0, 0, 0.08), 0 12px 32px -8px rgba(0, 0, 0, 0.22);
   --glass-shadow: var(--glass-specular), var(--glass-rim), var(--glass-edge), var(--glass-lift);
-  --chip-shadow: var(--glass-specular), var(--glass-rim), var(--glass-edge),
-    0 2px 4px rgba(0, 0, 0, 0.08), 0 4px 12px -4px rgba(0, 0, 0, 0.28);
+  --chip-shadow: var(--glass-shadow);
   --overlay-shadow: var(--glass-specular), var(--glass-edge),
     0 2px 4px rgba(0, 0, 0, 0.08), 0 40px 80px -24px rgba(0, 0, 0, 0.35);
-  --scrim: rgba(15, 15, 16, 0.16);
+  --scrim: rgba(15, 15, 16, 0.08);
 
   /* Text */
   --text-primary: var(--ref-grey-900);
@@ -215,7 +215,7 @@
 
   --glass-tint: rgba(52, 52, 56, 0.72);
   --glass-rail-tint: rgba(30, 30, 32, 0.72);
-  --glass-overlay-tint: rgba(52, 52, 56, 0.72);
+  --glass-overlay-tint: rgba(44, 44, 46, 0.94);  /* PLACEHOLDER: no dark overlay drawn */
   --glass-chip-tint: rgba(52, 52, 56, 0.72);
   --glass-specular: inset 0 0.5px 0 rgba(255, 255, 255, 0.20);
   --glass-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.10);
