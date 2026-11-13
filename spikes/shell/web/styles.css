@@ -1,0 +1,17 @@
+:root { color-scheme: light dark; font: 13px -apple-system, system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; background: transparent; }
+body { overflow: hidden; display: flex; flex-direction: column; }
+.titlebar {
+  height: 52px; flex: none; display: flex; align-items: center; gap: 12px;
+  padding-left: 84px; padding-right: 12px; user-select: none; -webkit-user-select: none;
+}
+.title { font-weight: 600; opacity: .7; }
+.tb-search { margin-left: auto; width: 200px; }
+main { flex: 1; overflow: auto; position: relative; }
+.panel { background: Canvas; margin: 0 12px 12px; border-radius: 10px; padding: 12px; }
+.grid { position: relative; }
+.grid img { position: absolute; width: 100px; display: block; border-radius: 4px; }
+.box { width: 80px; height: 80px; border-radius: 12px; background: #e33; position: absolute; }
+.spin { animation: spin 1s linear infinite; left: 40px; top: 40px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tile { display: inline-block; width: 120px; padding: 8px; margin: 4px; border-radius: 8px; background: color-mix(in srgb, Canvas 70%, transparent); cursor: default; }
