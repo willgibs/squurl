@@ -186,3 +186,27 @@ test("without a bridge, calls fail with APP_NOT_RUNNING", async () => {
     retryable: true,
   });
 });
+
+test("retryable core codes stay retryable through the bridge; bad replies are INTERNAL", async () => {
+  let reply: () => Promise<string> = async () => {
+    throw Object.assign(new Error("migrating"), { code: "LIBRARY_LOCKED" });
+  };
+  const { bridge } = fakeBridge(() => reply());
+  const api = createApi(createCoreClient(bridgeTransport(bridge)));
+  await expect(api.library.info()).rejects.toMatchObject({
+    code: "LIBRARY_LOCKED",
+    retryable: true,
+  });
+  reply = async () => "{not json";
+  await expect(api.library.info()).rejects.toMatchObject({ code: "INTERNAL" });
+});
+
+test("bridge events that are not JSON objects are dropped, not thrown", () => {
+  const { bridge, emit } = fakeBridge(async () => "{}");
+  const seen = vi.fn();
+  createCoreClient(bridgeTransport(bridge)).subscribe(seen);
+  for (const payload of ["null", "5", '"x"', "[1]"]) {
+    expect(() => emit("changes", payload)).not.toThrow();
+  }
+  expect(seen).not.toHaveBeenCalled();
+});

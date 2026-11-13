@@ -93,7 +93,16 @@ export function bridgeError(error: unknown): ApiError {
       // a plain message that happens to start with a brace
     }
   }
-  if (API_CODES.has(code)) return { code: code as ApiError["code"], message, ...extra };
+  if (API_CODES.has(code)) {
+    // The contract makes these retryable even when the core sends only a code and a message.
+    const retryable = code === "LIBRARY_LOCKED" || code === "APP_NOT_RUNNING";
+    return {
+      code: code as ApiError["code"],
+      message,
+      ...(retryable ? { retryable: true } : {}),
+      ...extra,
+    };
+  }
   const mapped = BRIDGE_CODES[code] ?? { code: "INTERNAL" as const };
   return {
     code: mapped.code,
@@ -136,7 +145,8 @@ export function bridgeTransport(
   const deliver = (name: string, payload: string) => {
     let event: Event;
     try {
-      const parsed = JSON.parse(payload) as Record<string, unknown>;
+      const parsed = JSON.parse(payload) as unknown;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
       event = ("event" in parsed ? parsed : { event: name, ...parsed }) as unknown as Event;
     } catch {
       return; // a malformed event is dropped; requests carry their own errors
