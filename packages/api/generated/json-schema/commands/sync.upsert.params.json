@@ -242,7 +242,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Create or update items by external reference; reports created, updated, unchanged or conflict per record. Idempotent by (system, externalId): sending the same record twice is unchanged.",
+  "description": "Create or update items by external reference; reports created, updated, unchanged or conflict per record. force (overwrite local edits) also needs the organize scope. Idempotent by (system, externalId): sending the same record twice is unchanged.",
   "properties": {
     "collectionId": {
       "$ref": "#/$defs/CollectionID"

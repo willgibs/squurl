@@ -171,7 +171,7 @@ extension API {
             public static let info = CommandInfo(name: "sync.changes", scope: .read, mutates: false, mcp: true)
         }
 
-        /// Create or update items by external reference; reports created, updated, unchanged or conflict per record.
+        /// Create or update items by external reference; reports created, updated, unchanged or conflict per record. force (overwrite local edits) also needs the organize scope.
         public enum SyncUpsert: APICommand {
             public typealias Params = API.SyncUpsertParams
             public typealias Result = API.SyncUpsertResult

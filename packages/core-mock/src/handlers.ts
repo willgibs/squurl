@@ -637,6 +637,11 @@ const DETAIL_KEYS = ["title", "note", "sourceUrl", "sourceTitle", "author", "cap
 
 function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.upsert"> {
   const lib = ctx.lib;
+  if (p.force && !ctx.client.scopes.includes("organize")) {
+    throw new MockError("SCOPE_DENIED", "sync.upsert with force needs the organize scope", {
+      scope: "organize",
+    });
+  }
   if (p.collectionId)
     mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
   let changed = 0;

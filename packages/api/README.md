@@ -131,7 +131,8 @@ position. Query cursors expire the same way when the core cannot honour them.
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
 item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by
 `(system, externalId)` and reports `created`, `updated`, `unchanged` or `conflict` per record:
-`edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites), and
+`edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites, and needs the organize scope as well as add: without it the whole request
+fails with SCOPE_DENIED before anything is applied), and
 `linked_elsewhere` when its content belongs to another record of the same system.
 
 **Inputs the core reads.** A `url` input and every `sourceUrl` (on items, add details, the item patch and sync records) are an `HttpUrl`: http or https with a host, so anything returned as `sourceUrl` is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. A `file`

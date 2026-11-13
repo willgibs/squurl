@@ -300,7 +300,7 @@ export const commands = [
   command({
     name: "sync.upsert",
     summary:
-      "Create or update items by external reference; reports created, updated, unchanged or conflict per record.",
+      "Create or update items by external reference; reports created, updated, unchanged or conflict per record. force (overwrite local edits) also needs the organize scope.",
     params: SyncUpsertParams,
     result: SyncUpsertResult,
     scope: "add",

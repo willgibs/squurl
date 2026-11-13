@@ -101,7 +101,11 @@ export const SyncUpsertParams = named(
     records: z.array(UpsertRecord).min(1).max(200),
     /** New items are also added to this collection. */
     collectionId: CollectionID.optional(),
-    /** Overwrite items edited in Squurl since their last upsert instead of reporting conflict. */
+    /**
+     * Overwrite items edited in Squurl since their last upsert instead of reporting conflict.
+     * Needs the organize scope as well as add: without it the whole request fails with
+     * SCOPE_DENIED (details.scope "organize") before anything is applied.
+     */
     force: z.boolean().optional(),
   }),
   {

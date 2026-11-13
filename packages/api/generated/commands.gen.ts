@@ -177,7 +177,7 @@ export const commandTable = {
   },
   "sync.upsert": {
     name: "sync.upsert",
-    summary: "Create or update items by external reference; reports created, updated, unchanged or conflict per record.",
+    summary: "Create or update items by external reference; reports created, updated, unchanged or conflict per record. force (overwrite local edits) also needs the organize scope.",
     scope: "add",
     mutates: true,
     mcp: true,

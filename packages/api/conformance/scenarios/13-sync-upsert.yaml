@@ -3,6 +3,7 @@ description: sync.upsert is idempotent by (system, externalId) and reports creat
 covers: [sync.upsert]
 clients:
   agent: { kind: agent, scopes: [read, add] }
+  organizer: { kind: agent, scopes: [read, add, organize] }
 steps:
   - call: sync.upsert
     as: agent
@@ -49,6 +50,19 @@ steps:
     expect: { result: { outcomes: [{ status: conflict, id: "${b}", reason: edited_locally }] } }
   - call: sync.upsert
     as: agent
+    note: force overwrites the user's edits, so it needs the organize scope too
+    params:
+      system: raindrop
+      force: true
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: Remote title }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: organize } } }
+  - call: items.get
+    params: { ids: ["${b}"] }
+    expect: { result: { items: [{ title: Local title }] } }
+  - call: sync.upsert
+    as: organizer
     params:
       system: raindrop
       force: true
