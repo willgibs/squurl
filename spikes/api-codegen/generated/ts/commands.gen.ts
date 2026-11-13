@@ -14,6 +14,7 @@ export const commands = {
   "items.query": { name: "items.query", scope: "read", mutates: false, mcp: true },
   "items.get": { name: "items.get", scope: "read", mutates: false, mcp: true },
   "items.add": { name: "items.add", scope: "add", mutates: true, mcp: true },
+  "items.trash": { name: "items.trash", scope: "organize", mutates: true, mcp: true },
   "collections.addItems": { name: "collections.addItems", scope: "organize", mutates: true, mcp: true },
   "sync.changes": { name: "sync.changes", scope: "read", mutates: false, mcp: true },
   "canvas.applyOps": { name: "canvas.applyOps", scope: "canvas", mutates: true, mcp: true },
@@ -26,6 +27,7 @@ export interface CommandMap {
   "items.query": { params: T.ItemsQueryParams; result: T.ItemsQueryResult };
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
+  "items.trash": { params: T.ItemsTrashParams; result: T.ItemsTrashResult };
   "collections.addItems": { params: T.CollectionsAddItemsParams; result: T.CollectionsAddItemsResult };
   "sync.changes": { params: T.SyncChangesParams; result: T.SyncChangesResult };
   "canvas.applyOps": { params: T.CanvasApplyOpsParams; result: T.CanvasApplyOpsResult };

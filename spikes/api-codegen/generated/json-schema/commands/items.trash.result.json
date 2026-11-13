@@ -1,0 +1,36 @@
+{
+  "$defs": {
+    "ItemId": {
+      "description": "Prefixed ULID, \"itm_\" + 26 Crockford base32 characters.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "alreadyTrashed": {
+      "items": {
+        "$ref": "#/$defs/ItemId"
+      },
+      "type": "array"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/ItemId"
+      },
+      "type": "array"
+    },
+    "trashed": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "trashed",
+    "alreadyTrashed",
+    "missing"
+  ],
+  "type": "object"
+}

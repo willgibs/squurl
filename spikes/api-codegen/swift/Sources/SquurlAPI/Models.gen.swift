@@ -1053,6 +1053,7 @@ public struct Item: APIPayload {
     public var updatedAt: Date
     public var rev: Int
     public var inInbox: Bool
+    public var trashedAt: Date?
     public var collectionIds: [CollectionId]
     public var tagIds: [TagId]
     public var palette: [HexColor]?
@@ -1060,7 +1061,7 @@ public struct Item: APIPayload {
     public var provenance: Provenance
     public var attributes: [String: String]?
 
-    public init(id: ItemId, kind: ItemKind, title: String? = nil, note: String? = nil, sourceUrl: String? = nil, width: Int, height: Int, durationMs: Int? = nil, mime: String, byteSize: Int, addedAt: Date, updatedAt: Date, rev: Int, inInbox: Bool, collectionIds: [CollectionId], tagIds: [TagId], palette: [HexColor]? = nil, externalRefs: [ExternalRef], provenance: Provenance, attributes: [String: String]? = nil) {
+    public init(id: ItemId, kind: ItemKind, title: String? = nil, note: String? = nil, sourceUrl: String? = nil, width: Int, height: Int, durationMs: Int? = nil, mime: String, byteSize: Int, addedAt: Date, updatedAt: Date, rev: Int, inInbox: Bool, trashedAt: Date? = nil, collectionIds: [CollectionId], tagIds: [TagId], palette: [HexColor]? = nil, externalRefs: [ExternalRef], provenance: Provenance, attributes: [String: String]? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
@@ -1075,6 +1076,7 @@ public struct Item: APIPayload {
         self.updatedAt = updatedAt
         self.rev = rev
         self.inInbox = inInbox
+        self.trashedAt = trashedAt
         self.collectionIds = collectionIds
         self.tagIds = tagIds
         self.palette = palette
@@ -1388,6 +1390,34 @@ public struct ItemsQueryResult: APIPayload {
         if let n0 = nextCursor {
             V.string(n0, at: path + ".nextCursor", min: 1, max: 512, into: &issues)
         }
+    }
+}
+
+public struct ItemsTrashParams: APIPayload {
+    public var ids: [ItemId]
+
+    public init(ids: [ItemId]) {
+        self.ids = ids
+    }
+
+    public func validate(at path: String, into issues: inout [APIValidationIssue]) {
+        V.count(ids.count, at: path + ".ids", min: 1, max: 5000, into: &issues)
+    }
+}
+
+public struct ItemsTrashResult: APIPayload {
+    public var trashed: Int
+    public var alreadyTrashed: [ItemId]
+    public var missing: [ItemId]
+
+    public init(trashed: Int, alreadyTrashed: [ItemId], missing: [ItemId]) {
+        self.trashed = trashed
+        self.alreadyTrashed = alreadyTrashed
+        self.missing = missing
+    }
+
+    public func validate(at path: String, into issues: inout [APIValidationIssue]) {
+        V.number(Double(trashed), at: path + ".trashed", min: 0, max: 9007199254740991, into: &issues)
     }
 }
 

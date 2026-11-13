@@ -10,6 +10,8 @@ import {
   ItemsGetResult,
   ItemsQueryParams,
   ItemsQueryResult,
+  ItemsTrashParams,
+  ItemsTrashResult,
 } from "./items.ts";
 import { SyncChangesParams, SyncChangesResult } from "./sync.ts";
 
@@ -55,6 +57,15 @@ export const commands = [
     params: ItemsAddParams,
     result: ItemsAddResult,
     scope: "add",
+    mutates: true,
+    mcp: true,
+  }),
+  command({
+    name: "items.trash",
+    summary: "Move items to the trash. Undoable; nothing is deleted permanently.",
+    params: ItemsTrashParams,
+    result: ItemsTrashResult,
+    scope: "organize",
     mutates: true,
     mcp: true,
   }),

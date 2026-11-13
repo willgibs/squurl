@@ -23,6 +23,13 @@ public enum Commands {
         public static let info = CommandInfo(name: "items.add", scope: .add, mutates: true, mcp: true)
     }
 
+    /// Move items to the trash. Undoable; nothing is deleted permanently.
+    public enum ItemsTrash: APICommand {
+        public typealias Params = ItemsTrashParams
+        public typealias Result = ItemsTrashResult
+        public static let info = CommandInfo(name: "items.trash", scope: .organize, mutates: true, mcp: true)
+    }
+
     /// Add existing items to a collection.
     public enum CollectionsAddItems: APICommand {
         public typealias Params = CollectionsAddItemsParams
@@ -48,6 +55,7 @@ public enum Commands {
         ItemsQuery.info,
         ItemsGet.info,
         ItemsAdd.info,
+        ItemsTrash.info,
         CollectionsAddItems.info,
         SyncChanges.info,
         CanvasApplyOps.info,

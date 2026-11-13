@@ -1121,6 +1121,9 @@
           "maxLength": 500,
           "type": "string"
         },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
         "updatedAt": {
           "$ref": "#/$defs/Timestamp"
         },
@@ -1464,6 +1467,49 @@
         "total",
         "rows",
         "nextCursor"
+      ],
+      "type": "object"
+    },
+    "ItemsTrashParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsTrashResult": {
+      "properties": {
+        "alreadyTrashed": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemId"
+          },
+          "type": "array"
+        },
+        "trashed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "trashed",
+        "alreadyTrashed",
+        "missing"
       ],
       "type": "object"
     },

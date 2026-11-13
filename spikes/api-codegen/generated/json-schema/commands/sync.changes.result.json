@@ -288,6 +288,9 @@
           "maxLength": 500,
           "type": "string"
         },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
         "updatedAt": {
           "$ref": "#/$defs/Timestamp"
         },

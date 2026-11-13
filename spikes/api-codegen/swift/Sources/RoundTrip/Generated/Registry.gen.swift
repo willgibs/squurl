@@ -27,6 +27,8 @@ func withType<R>(named name: String, _ body: (any APIPayload.Type) throws -> R) 
     case "ItemsGetResult": return try body(ItemsGetResult.self)
     case "ItemsQueryParams": return try body(ItemsQueryParams.self)
     case "ItemsQueryResult": return try body(ItemsQueryResult.self)
+    case "ItemsTrashParams": return try body(ItemsTrashParams.self)
+    case "ItemsTrashResult": return try body(ItemsTrashResult.self)
     case "LayoutRow": return try body(LayoutRow.self)
     case "Provenance": return try body(Provenance.self)
     case "Rect": return try body(Rect.self)
@@ -39,6 +41,8 @@ func withType<R>(named name: String, _ body: (any APIPayload.Type) throws -> R) 
     case "response:items.get": return try body(ResponseEnvelope<ItemsGetResult>.self)
     case "request:items.add": return try body(RequestEnvelope<ItemsAddParams>.self)
     case "response:items.add": return try body(ResponseEnvelope<ItemsAddResult>.self)
+    case "request:items.trash": return try body(RequestEnvelope<ItemsTrashParams>.self)
+    case "response:items.trash": return try body(ResponseEnvelope<ItemsTrashResult>.self)
     case "request:collections.addItems": return try body(RequestEnvelope<CollectionsAddItemsParams>.self)
     case "response:collections.addItems": return try body(ResponseEnvelope<CollectionsAddItemsResult>.self)
     case "request:sync.changes": return try body(RequestEnvelope<SyncChangesParams>.self)
@@ -73,6 +77,8 @@ let registeredTypeNames: [String] = [
     "ItemsGetResult",
     "ItemsQueryParams",
     "ItemsQueryResult",
+    "ItemsTrashParams",
+    "ItemsTrashResult",
     "LayoutRow",
     "Provenance",
     "Rect",
@@ -85,6 +91,8 @@ let registeredTypeNames: [String] = [
     "response:items.get",
     "request:items.add",
     "response:items.add",
+    "request:items.trash",
+    "response:items.trash",
     "request:collections.addItems",
     "response:collections.addItems",
     "request:sync.changes",

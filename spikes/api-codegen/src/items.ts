@@ -42,6 +42,8 @@ export const Item = named(
     updatedAt: Timestamp,
     rev: z.int().nonnegative(),
     inInbox: z.boolean(),
+    /** Set while the item is in the trash. */
+    trashedAt: Timestamp.optional(),
     collectionIds: z.array(CollectionId),
     tagIds: z.array(TagId),
     palette: z.array(HexColor).max(8).optional(),
@@ -174,3 +176,12 @@ export const AddOutcome = named(
 );
 
 export const ItemsAddResult = named("ItemsAddResult", z.object({ outcomes: z.array(AddOutcome) }));
+
+// items.trash --------------------------------------------------------------
+
+export const ItemsTrashParams = named("ItemsTrashParams", z.object({ ids: z.array(ItemId).min(1).max(5000) }));
+
+export const ItemsTrashResult = named(
+  "ItemsTrashResult",
+  z.object({ trashed: z.int().nonnegative(), alreadyTrashed: z.array(ItemId), missing: z.array(ItemId) }),
+);

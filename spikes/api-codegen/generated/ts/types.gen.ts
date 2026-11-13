@@ -282,6 +282,7 @@ export interface Item {
   updatedAt: Timestamp;
   rev: number;
   inInbox: boolean;
+  trashedAt?: Timestamp;
   collectionIds: CollectionId[];
   tagIds: TagId[];
   palette?: HexColor[];
@@ -373,6 +374,16 @@ export interface ItemsQueryResult {
   total: number;
   rows: LayoutRow[];
   nextCursor: Cursor | null;
+}
+
+export interface ItemsTrashParams {
+  ids: ItemId[];
+}
+
+export interface ItemsTrashResult {
+  trashed: number;
+  alreadyTrashed: ItemId[];
+  missing: ItemId[];
 }
 
 export interface ItemsTrashedEvent {
