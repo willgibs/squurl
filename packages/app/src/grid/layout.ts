@@ -83,10 +83,18 @@ function grow<T extends Int32Array | Uint8Array>(a: T, min: number): T {
   return next;
 }
 
+/**
+ * Tallest card, as a multiple of its width. Only absurd sizes reach it; without
+ * it one bad row can overflow the Int32 rectangles and break every query.
+ */
+export const MAX_CARD_ASPECT = 100;
+
 /** Card height for a column width and a natural size; degenerate sizes fall back to square. */
 export function cardHeight(colWidth: number, width: number, height: number): number {
-  if (!(width > 0) || !(height > 0)) return colWidth;
-  return Math.max(1, Math.round((colWidth * height) / width));
+  if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) {
+    return colWidth;
+  }
+  return Math.max(1, Math.min(colWidth * MAX_CARD_ASPECT, Math.round((colWidth * height) / width)));
 }
 
 /**

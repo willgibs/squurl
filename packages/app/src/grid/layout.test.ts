@@ -91,6 +91,29 @@ describe("layout", () => {
     expect(cardHeight(200, 1000, 1)).toBe(1);
   });
 
+  it("keeps absurd and non-finite sizes from corrupting the layout", () => {
+    expect(cardHeight(200, Number.POSITIVE_INFINITY, 100)).toBe(200);
+    expect(cardHeight(200, 100, Number.POSITIVE_INFINITY)).toBe(200);
+    const l = computeLayout<number>(
+      [
+        [1, 1, 1e12, 0],
+        [2, 100, 100, 0],
+        [3, 100, 100, 0],
+      ],
+      2,
+      10,
+      210,
+    );
+    // Every rectangle stays a positive, finite Int32 and the columns stay ordered.
+    for (let i = 0; i < l.count; i++) {
+      const r = rectOf(l, i);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.h).toBeGreaterThan(0);
+    }
+    expect(contentHeight(l)).toBeLessThan(2 ** 31);
+    expect(rectOf(l, 0).y + rectOf(l, 0).h).toBe(contentHeight(l));
+  });
+
   it("rejects bad column counts", () => {
     expect(() => createLayout(0, 0, 100)).toThrow(RangeError);
     expect(() => createLayout(2.5, 0, 100)).toThrow(RangeError);
