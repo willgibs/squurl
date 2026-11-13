@@ -114,4 +114,38 @@ import Testing
         #expect(undone.count == 2)
         #expect(try await store.collections().isEmpty)
     }
+
+    /// Undoing an add must not quietly take another client's later work with it.
+    @Test func undoRefusesToCascadeAnotherClientsLaterRows() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let agent = try await store.registerClient(name: "Agent", kind: .agent, scopes: ["*"])
+        let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
+        let add = try #require(try await store.activity().first { $0.kind == "items.add" })
+        let tag = try await store.addTag(
+            named: "blue", to: [item], context: MutationContext(client: agent))
+
+        await #expect(
+            throws: StoreError.undoConflict(
+                "item_tags \(item.rawValue)/\(tag.rawValue) was added later by another client")
+        ) {
+            try await store.undo(add.id)
+        }
+        #expect(try await store.items([item]).count == 1)
+
+        // Forcing cascades as before, and the cascade is redoable.
+        let removal = try #require(try await store.undo(add.id, force: true))
+        #expect(try await store.items([item]).isEmpty)
+        try await store.undo(removal)
+        #expect(try await store.items([item]).first?.tags.map(\.name) == ["blue"])
+
+        // Rows from the same batch go quietly.
+        let session = MutationContext(client: agent)
+        let other = try await store.addItem(
+            fromFile: try dir.png("b.png", seed: 9), context: session
+        ).itemID
+        try await store.addTag(named: "red", to: [other], context: session)
+        let undone = try await store.undo(batch: session.batch)
+        #expect(undone.count == 2)
+    }
 }

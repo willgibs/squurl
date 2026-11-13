@@ -103,12 +103,14 @@ extension LibraryStore {
 
     /// Undoes one activity by replaying its inverse. The undo is itself an activity, so undoing
     /// it again redoes the original. Throws `undoConflict` (and changes nothing) if the rows were
-    /// changed since. Returns the new activity's id, or nil if there was nothing to change.
+    /// changed since, or if rows another client added later (outside this activity's batch)
+    /// depend on what it would remove; `force` removes those too (the cascade is itself
+    /// undoable). Returns the new activity's id, or nil if there was nothing to change.
     @discardableResult
-    public func undo(_ activity: ActivityID, context: MutationContext? = nil) async throws
-        -> ActivityID?
-    {
-        try await undo(context: context) { db in
+    public func undo(
+        _ activity: ActivityID, context: MutationContext? = nil, force: Bool = false
+    ) async throws -> ActivityID? {
+        try await undo(context: context, force: force) { db in
             guard
                 let row = try Row.fetchOne(
                     db, sql: "SELECT * FROM activity WHERE id = ?", arguments: [activity.rawValue])
@@ -124,8 +126,10 @@ extension LibraryStore {
     /// only follow commit order within one process), in one transaction.
     /// Returns the ids of the new activities (grouped in one new batch).
     @discardableResult
-    public func undo(batch: BatchID, context: MutationContext? = nil) async throws -> [ActivityID] {
-        try await undo(context: context) { db in
+    public func undo(batch: BatchID, context: MutationContext? = nil, force: Bool = false)
+        async throws -> [ActivityID]
+    {
+        try await undo(context: context, force: force) { db in
             let rows = try Row.fetchAll(
                 db,
                 sql: """
@@ -139,7 +143,8 @@ extension LibraryStore {
     }
 
     private func undo(
-        context: MutationContext?, targets: @escaping @Sendable (Database) throws -> [Row]
+        context: MutationContext?, force: Bool,
+        targets: @escaping @Sendable (Database) throws -> [Row]
     ) async throws -> [ActivityID] {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
@@ -154,6 +159,7 @@ extension LibraryStore {
                         db: db, activityID: .generate(at: now), client: context.client,
                         now: now.millis)
                     tx.checkExpectations = true
+                    if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
                     for op in inverse.reversed() { try tx.apply(op) }
                     guard !tx.isEmpty else { continue }
                     // Marked through the write path, so the flip is in the feed and in this
