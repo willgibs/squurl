@@ -150,6 +150,7 @@ export class GridController<Id, R> {
   private pendingScroll: number | null = null;
   private pendingRelayout: PendingRelayout | null = null;
   private pendingFocus = -1;
+  private focusScroller = false;
 
   /** Timing of the last relayout, ms, for probes. */
   lastRelayoutMs = 0;
@@ -268,8 +269,19 @@ export class GridController<Id, R> {
     this.total = 0;
     this.layout = createLayout(this.opts.columns, this.opts.gap, Math.max(1, this.width));
     this.cancelFlights();
+    // The host mirrors selection and focus, so tell it they are gone.
+    const had = this.sel.selection;
     this.sel = { selection: Selection.none(), anchor: -1 };
-    this.focusIdx = -1;
+    if (had.all || had.set.size > 0) this.callbacks.onSelectionChange?.(this.sel.selection);
+    if (this.focusIdx >= 0) {
+      this.focusIdx = -1;
+      this.callbacks.onFocusChange?.(null);
+    }
+    // The focused card is about to unmount: keep keyboard focus in the grid.
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    if (this.scroller && active !== this.scroller && this.scroller.contains(active)) {
+      this.focusScroller = true;
+    }
     this.lasso = null;
     this.imageLoaded.clear();
     this.visible = [];
@@ -606,6 +618,10 @@ export class GridController<Id, R> {
     if (this.pendingFocus >= 0) {
       this.els.get(this.pendingFocus)?.focus({ preventScroll: true });
       this.pendingFocus = -1;
+    }
+    if (this.focusScroller) {
+      this.focusScroller = false;
+      this.scroller?.focus({ preventScroll: true });
     }
   }
 
