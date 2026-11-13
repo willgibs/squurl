@@ -230,7 +230,7 @@ export interface CollectionsUpdateParams {
 /** Opaque page cursor. Pass it back unchanged; never parse it. */
 export type Cursor = string;
 
-/** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client lacks the command's scope. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug. */
+/** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, force_not_allowed). CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug. */
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL"] as const;
 
@@ -574,7 +574,7 @@ export interface UndoBatch {
   id: BatchID;
 }
 
-/** One activity, or every not-yet-undone activity in a batch (newest first). */
+/** One activity, or every not-yet-undone activity in a batch (newest first). A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes. */
 export type UndoTarget = UndoActivity | UndoBatch;
 
 export interface UpsertConflict {

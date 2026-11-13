@@ -496,6 +496,11 @@ function creatorOf(lib: MockLibrary, entity: Entity, key: string): ActivityRow |
 function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"history.undo"> {
   const lib = ctx.lib;
   const activities = lib.tables.activities;
+  if (p.force && ctx.client.kind !== "app" && ctx.client.kind !== "cli") {
+    throw new MockError("SCOPE_DENIED", `a ${ctx.client.kind} client cannot undo with force`, {
+      reason: "force_not_allowed",
+    });
+  }
   let targets: ActivityRow[];
   if (p.target.kind === "activity") {
     const id = p.target.id;
@@ -516,6 +521,18 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     targets = activities.filter((a) => a.batchId === id && !a.undoneBy).reverse();
     if (targets.length === 0)
       throw new MockError("NOT_FOUND", `no undoable activity in batch ${id}`, { id });
+  }
+  // Only the app and the CLI undo other clients' work or force (README, "Undo").
+  if (ctx.client.kind !== "app" && ctx.client.kind !== "cli") {
+    const inScope =
+      p.target.kind === "batch" ? activities.filter((a) => a.batchId === p.target.id) : targets;
+    const foreign = inScope.find((a) => a.clientId !== ctx.client.id);
+    if (foreign) {
+      throw new MockError("SCOPE_DENIED", `${foreign.id} belongs to another client`, {
+        reason: "not_own_activity",
+        activityId: foreign.id,
+      });
+    }
   }
   const tx = new Tx(lib.tables, lib.now());
   const ranges: { target: ActivityRow; from: number; to: number }[] = [];

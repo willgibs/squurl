@@ -157,7 +157,7 @@ extension API {
             public static let info = CommandInfo(name: "history.list", scope: .read, mutates: false, mcp: true)
         }
 
-        /// Undo one activity or a whole batch. Fails with CONFLICT if the records were edited since; force also removes what others added on top.
+        /// Undo one activity or a whole batch of your own. Fails with CONFLICT if the records were edited since. Agents and the extension can undo only their own activities and cannot use force.
         public enum HistoryUndo: APICommand {
             public typealias Params = API.HistoryUndoParams
             public typealias Result = API.HistoryUndoResult

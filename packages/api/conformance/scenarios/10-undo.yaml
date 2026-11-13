@@ -76,6 +76,17 @@ steps:
   - call: tags.add
     as: agent
     params: { name: agent-tag, itemIds: ["${base}"] }
+    save: { agentTag: result.activityId }
+  - call: history.undo
+    as: agent
+    note: an agent undoes only its own activities
+    params: { target: { kind: activity, id: "${add}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+  - call: history.undo
+    as: agent
+    note: and never with force
+    params: { target: { kind: activity, id: "${agentTag}" }, force: true }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: force_not_allowed } } }
   - call: history.undo
     note: the agent tagged the item since it was added
     params: { target: { kind: activity, id: "${add}" } }
@@ -89,3 +100,23 @@ steps:
   - call: history.undo
     params: { target: { kind: activity, id: act_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } }
     expect: { error: { code: NOT_FOUND } }
+  - call: items.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+    params: { inputs: [{ kind: note, text: the agent's own }] }
+    save: { own: result.outcomes.0.id, ownAdd: result.activityId }
+  - call: items.add
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+    params: { inputs: [{ kind: note, text: the app's, in the same batch }] }
+  - call: history.undo
+    as: agent
+    note: a batch holding someone else's activity is refused whole
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+  - call: items.get
+    params: { ids: ["${own}"] }
+    expect: { result: { missing: [] } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${ownAdd}" } }
+    expect: { result: { undone: ["${ownAdd}"] } }

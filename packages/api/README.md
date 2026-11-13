@@ -63,7 +63,8 @@ characters) and comes back on the response; `batchId` groups calls so they undo 
 Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`),
 UNKNOWN_COMMAND, NOT_FOUND, CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`,
-`already_undone`, `changed_since`), SCOPE_DENIED, CURSOR_EXPIRED, LIBRARY_LOCKED (retryable),
+`already_undone`, `changed_since`), SCOPE_DENIED (`details.reason`: `not_own_activity`,
+`force_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable),
 APP_NOT_RUNNING (raised by transports, retryable), INTERNAL. Events are `{ event: "changes" |
 "job.progress" | "agent.activity", at, ... }` and carry positions and ids, never records.
 
@@ -144,6 +145,10 @@ undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes noth
 records were edited afterwards; `force` never overrides that. It fails with CONFLICT
 `depends_on_later` when another client added rows on top of what the undo removes (an agent's tag
 on an item whose add is undone); `force` removes those too, in the same undoable activity.
+Clients other than the app and the CLI (agents, the extension, a phone) may undo only their own
+activities, and a batch only when every activity in it is theirs; otherwise SCOPE_DENIED with
+`details.reason: "not_own_activity"`, and nothing changes. They cannot use `force` (SCOPE_DENIED,
+`"force_not_allowed"`). `history.list` stays readable with the read scope.
 Mutating results return `activityId` (null when nothing changed) so callers can undo exactly
 what they did.
 

@@ -281,7 +281,7 @@ export const commands = [
   command({
     name: "history.undo",
     summary:
-      "Undo one activity or a whole batch. Fails with CONFLICT if the records were edited since; force also removes what others added on top.",
+      "Undo one activity or a whole batch of your own. Fails with CONFLICT if the records were edited since. Agents and the extension can undo only their own activities and cannot use force.",
     params: HistoryUndoParams,
     result: HistoryUndoResult,
     scope: "organize",

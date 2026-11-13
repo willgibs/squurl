@@ -46,7 +46,10 @@ export const UndoTarget = named(
     named("UndoActivity", z.object({ kind: z.literal("activity"), id: ActivityID })),
     named("UndoBatch", z.object({ kind: z.literal("batch"), id: BatchID })),
   ]),
-  { description: "One activity, or every not-yet-undone activity in a batch (newest first)." },
+  {
+    description:
+      'One activity, or every not-yet-undone activity in a batch (newest first). A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes.',
+  },
 );
 
 export const HistoryUndoParams = named(
@@ -58,6 +61,8 @@ export const HistoryUndoParams = named(
      * an item whose add is undone); that cascade is itself undoable. Without it the core fails
      * with CONFLICT (details.reason "depends_on_later"). Records edited since the change always
      * fail with CONFLICT "changed_since", force or not: undo never overwrites later edits.
+     * Only the app and the CLI may force; any other client gets SCOPE_DENIED
+     * (details.reason "force_not_allowed").
      */
     force: z.boolean().optional(),
   }),
