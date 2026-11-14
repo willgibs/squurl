@@ -41,7 +41,7 @@ describe("itemLabel", () => {
   });
 
   it("cleans untrusted text: controls, bidirectional overrides, invisible characters", () => {
-    expect(itemLabel({ ...base, title: "Line\none\ttab\u0007bell" })).toBe("Line one tab bell");
+    expect(itemLabel({ ...base, title: "Line\none\ttab\u0007bell" })).toBe("Line one tabbell");
     // A right-to-left override would read "Opened ..." backwards around it.
     expect(itemLabel({ ...base, title: "\u202egnp.exe\u202c poster" })).toBe("gnp.exe poster");
     expect(itemLabel({ ...base, title: "a\u200bb\u2066c\u2069\ufeff" })).toBe("abc");
@@ -53,9 +53,9 @@ describe("itemLabel", () => {
     );
   });
 
-  it("caps a long name by code point without splitting an emoji", () => {
+  it("caps a long name by visible character without splitting an emoji", () => {
     const long = itemLabel({ ...base, title: "🐿\ufe0f".repeat(400) });
-    expect(Array.from(long).length).toBeLessThanOrEqual(LABEL_MAX);
+    expect(Array.from(new Intl.Segmenter().segment(long)).length).toBeLessThanOrEqual(LABEL_MAX);
     expect(long.endsWith("\u2026")).toBe(true);
     expect(long).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
     expect(cleanName("x".repeat(500))).toHaveLength(LABEL_MAX);

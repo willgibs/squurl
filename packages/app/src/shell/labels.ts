@@ -3,6 +3,7 @@
 // they are cleaned and shortened before they become a name. Names only ever reach attributes and
 // textContent, never markup.
 import type { Item, ItemKind } from "@squurl/api/types";
+import { cleanUntrustedText } from "@squurl/ui";
 
 const KINDS: Record<ItemKind, string> = {
   image: "Image",
@@ -18,28 +19,12 @@ const KINDS: Record<ItemKind, string> = {
 const MACHINE_NAME =
   /^(?:[0-9a-f]{16,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.[a-z0-9]{1,8})?$/i;
 
-// Control characters become spaces; bidirectional controls, zero-width and other invisible
-// format characters go, so a name cannot reverse or hide the words around it.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point.
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
-const INVISIBLE =
-  /[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/g;
-
-/** Longest name, in code points: enough to tell items apart, short enough to listen to. */
+/** Longest name, in characters as the person sees them: enough to tell items apart, short to hear. */
 export const LABEL_MAX = 120;
 
-/** Untrusted text as a one-line name: no controls or invisible characters, at most `max` code points. */
+/** Untrusted text as a one-line name, through the shared cleaner in `@squurl/ui`. */
 export function cleanName(text: string | undefined, max = LABEL_MAX): string {
-  if (!text) return "";
-  const flat = text.replace(INVISIBLE, "").replace(CONTROL, " ").replace(/\s+/g, " ").trim();
-  // By code point, so a cut never splits a surrogate pair.
-  const points = Array.from(flat);
-  return points.length > max
-    ? `${points
-        .slice(0, max - 1)
-        .join("")
-        .trimEnd()}…`
-    : flat;
+  return text ? cleanUntrustedText(text, max) : "";
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
