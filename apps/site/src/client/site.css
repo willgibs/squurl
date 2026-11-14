@@ -1,0 +1,245 @@
+/*
+ * squurl.com, content pages. STAND-IN: a deliberately plain, neutral layout so the engineering can
+ * be tested; the page design is the design lane's. Every colour, font and duration comes from
+ * @squurl/tokens, so light and dark follow prefers-color-scheme and motion respects Reduce Motion.
+ * The system font only: no web fonts are downloaded.
+ */
+@import "@squurl/tokens/tokens.css";
+
+:root {
+  --site-measure: 40rem;
+  --site-wide: 72rem;
+  --site-gutter: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--sq-ground);
+  color: var(--sq-text-primary);
+  font: 400 17px / 1.5 var(--sq-font-ui);
+}
+
+a {
+  color: inherit;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--sq-accent, Highlight);
+  outline-offset: 2px;
+}
+
+.site-header,
+.site-footer,
+main > section,
+.stub {
+  max-width: var(--site-wide);
+  margin: 0 auto;
+  padding: 0 var(--site-gutter);
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+
+.wordmark {
+  font-weight: 600;
+  text-decoration: none;
+  letter-spacing: -0.02em;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+nav a {
+  color: var(--sq-text-secondary);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--sq-text-primary);
+}
+
+h1 {
+  margin: 0;
+  max-width: 20ch;
+  font-size: clamp(32px, 6vw, 56px);
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+p {
+  max-width: var(--site-measure);
+  margin: 0 0 12px;
+}
+
+.lede,
+.demo-note {
+  color: var(--sq-text-secondary);
+}
+
+.hero {
+  padding-top: 48px;
+  padding-bottom: 32px;
+}
+
+.hero .lede {
+  margin-top: 16px;
+}
+
+main > section:not(.hero) {
+  padding-top: 40px;
+  padding-bottom: 8px;
+}
+
+.site-footer {
+  margin-top: 64px;
+  padding-top: 24px;
+  padding-bottom: 40px;
+  color: var(--sq-text-secondary);
+  font-size: 15px;
+}
+
+.stub {
+  padding-top: 48px;
+  min-height: 50vh;
+}
+
+.stub h1 {
+  margin-bottom: 24px;
+  font-size: clamp(28px, 5vw, 44px);
+}
+
+/* The window. Its box is fixed by aspect ratio before anything loads, so swapping the still for
+ * the live app shifts nothing. The demo is 1280 x 800 CSS px, scaled to the frame. */
+.demo {
+  position: relative;
+  margin: 32px 0 12px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--sq-radius-window);
+  background: var(--sq-ground);
+  box-shadow: var(--sq-glass-edge), var(--sq-glass-lift);
+  isolation: isolate;
+}
+
+.still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.still-ground {
+  fill: var(--sq-ground);
+}
+
+.still-card {
+  fill: var(--sq-surface-key);
+}
+
+.still-rail,
+.still-bar {
+  fill: var(--sq-glass-rail-tint);
+  stroke: var(--sq-text-tertiary);
+  stroke-opacity: 0.2;
+}
+
+.demo-app {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1280px;
+  height: 800px;
+  border: 0;
+  transform: scale(var(--demo-scale, 1));
+  transform-origin: 0 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+
+.demo[data-state="live"] .demo-app {
+  opacity: 1;
+}
+
+.demo[data-active] .demo-app {
+  pointer-events: auto;
+}
+
+/* Covers the window until the visitor chooses to use the app, so the page's wheel and clicks are
+ * never taken by it on the way past. STAND-IN look. */
+.demo-use {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  padding: 0 0 24px;
+  background: transparent;
+  color: var(--sq-text-on-glass);
+  font: 500 15px / 1 var(--sq-font-ui);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
+}
+
+.demo-use:hover,
+.demo-use:focus-visible {
+  opacity: 1;
+}
+
+.demo[data-active] .demo-use {
+  display: none;
+}
+
+.send-to-mac {
+  font: inherit;
+  padding: 8px 16px;
+  border-radius: var(--sq-radius-capsule);
+  border: var(--sq-hairline) solid var(--sq-text-tertiary);
+  background: var(--sq-surface-raised);
+  color: var(--sq-text-primary);
+}
+
+.send-to-mac[hidden] {
+  display: none;
+}
+
+/* Phones: the still only (the shell never loads the demo there). Keep in step with PHONE_QUERY. */
+@media (max-width: 767px), (pointer: coarse) {
+  .demo-note {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-app,
+  .demo-use {
+    transition: none;
+  }
+}
