@@ -31,17 +31,18 @@ public final class Session: Sendable {
 
     /// Runs one request envelope (UTF-8 JSON) and returns the response envelope.
     public func handle(_ request: Data) async -> Data {
-        let header = RequestDecoding.header(request)
+        // The limit applies before parsing: an oversized request is only scanned for its id.
         if request.count > API.Limits.maxRequestBytes {
             let message =
                 "the request is \(request.count) bytes; the limit is \(API.Limits.maxRequestBytes) (send bulk adds in several calls)"
             return Self.encode(
-                id: header.id,
+                id: RequestDecoding.scanID(request),
                 CoreError.invalid(
                     message, issues: [API.ValidationIssue(path: "$", message: message)]
                 )
                 .error)
         }
+        let header = RequestDecoding.header(request)
         guard header.isObject else {
             return Self.encode(
                 id: nil,

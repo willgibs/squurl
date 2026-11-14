@@ -41,6 +41,24 @@ import Testing
         #expect(reply.issues.count == 1 && reply.issues.first?["path"] as? String == "$")
     }
 
+    @Test func anOversizedRequestIsOnlyScannedForItsID() {
+        func id(_ text: String) -> String? { RequestDecoding.scanID(Data(text.utf8)) }
+        #expect(id(#"{"v":1,"id":"a"}"#) == "a")
+        // Only the top-level id counts, wherever it is and whatever comes before it.
+        #expect(
+            id(
+                #" { "params" : {"id":"inner","x":[1,{"id":"deeper"}],"s":"\"id\":\"no\""}, "n": -1.5e3, "t": true, "id" : "outer" } "#
+            )
+                == "outer")
+        #expect(id(#"{"id":"A\"b"}"#) == #"A"b"#)
+        #expect(id(#"{"params":{"id":"inner"}}"#) == nil)
+        #expect(id(#"{"id":7}"#) == nil)
+        #expect(id(#"{"id":""}"#) == nil)
+        #expect(id("{\"id\":\"\(String(repeating: "x", count: 65))\"}") == nil)
+        #expect(id(#"["id","a"]"#) == nil)
+        #expect(id(#"{"params":{"text":"unterminated"#) == nil)
+    }
+
     @Test func everyValidationProblemIsReported() async throws {
         let h = try Harness()
         let app = try await h.session()
