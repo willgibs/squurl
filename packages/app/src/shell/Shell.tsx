@@ -11,6 +11,7 @@ import {
   changeState,
   type IngestFile,
   type LibraryStoreOptions,
+  PartialChangeError,
   undo,
   withOptimisticRemoval,
 } from "@squurl/data";
@@ -36,6 +37,7 @@ import {
 import { browserHost, type HostServices } from "../host.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
+import { failureMessage, plural } from "./messages.ts";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
@@ -83,9 +85,6 @@ const PAD = 16;
 const PAD_TOP = 64;
 const INSPECTOR = 368 + 24; // --sq-inspector-width plus its 12 px insets
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
-
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
@@ -228,38 +227,50 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     async (action: BarAction) => {
       const ids = selectedIds();
       if (ids.length === 0) return;
-      const n = plural(ids.length, "item");
+      const done = (k: number) => {
+        const n = plural(k, "item");
+        switch (action.kind) {
+          case "trash":
+            return `Moved ${n} to Trash`;
+          case "restore":
+            return `Restored ${n}`;
+          case "hide":
+            return `Hid ${n}`;
+          case "unhide":
+            return `Showed ${n} in the library`;
+          case "collection":
+            return `Added ${n} to ${action.name}`;
+          case "tag":
+            return `Tagged ${n} “${action.name}”`;
+        }
+      };
       try {
+        let r: { activityIds: ActivityID[] };
         switch (action.kind) {
           case "trash":
           case "restore":
           case "hide":
-          case "unhide": {
-            const r = await withOptimisticRemoval(query, ids, () =>
+          case "unhide":
+            r = await withOptimisticRemoval(query, ids, () =>
               changeState(client, action.kind, ids),
             );
-            const verb = {
-              trash: `Moved ${n} to Trash`,
-              restore: `Restored ${n}`,
-              hide: `Hid ${n}`,
-              unhide: `Showed ${n} in the library`,
-            }[action.kind];
-            toast(verb, r.activityIds);
             break;
-          }
-          case "collection": {
-            const r = await addToCollection(client, action.id, ids);
-            toast(`Added ${n} to ${action.name}`, r.activityIds);
+          case "collection":
+            r = await addToCollection(client, action.id, ids);
             break;
-          }
-          case "tag": {
-            const r = await addTag(client, action.name, ids);
-            toast(`Tagged ${n} “${action.name}”`, r.activityIds);
+          case "tag":
+            r = await addTag(client, action.name, ids);
             break;
-          }
         }
+        toast(done(ids.length), r.activityIds);
       } catch (e) {
-        toast(`Could not change ${n}: ${message(e)}`);
+        if (e instanceof PartialChangeError) {
+          // Part of a large selection went through: say how much, and offer to undo that part.
+          const rest = plural(e.requested - e.doneIds.length, "item");
+          toast(`${done(e.doneIds.length)}. ${rest} could not be changed: ${message(e)}`, [
+            ...e.done.activityIds,
+          ]);
+        } else toast(`Could not change ${plural(ids.length, "item")}: ${message(e)}`);
       }
     },
     [client, query, selectedIds, toast],
@@ -290,20 +301,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             : `${plural(duplicates.length, "item")} already in your library`,
         );
       }
-      if (failed.length > 0) {
-        const f = failed[0];
-        const why =
-          f?.reason === "too_large"
-            ? "it is larger than 20 MB"
-            : f?.reason === "unsupported"
-              ? "only images and videos can be added"
-              : (f?.message ?? "the library refused it");
-        toast(
-          failed.length === 1
-            ? `Could not add ${f?.name}: ${why}`
-            : `Could not add ${plural(failed.length, "file")}`,
-        );
-      }
+      if (failed.length > 0) toast(failureMessage(failed));
     },
     [client, toast],
   );
