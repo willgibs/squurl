@@ -100,61 +100,65 @@ extension LibraryStore {
         return resolved.hasPrefix(root) ? url : nil
     }
 
-    /// Records what the file turned out to be. Goes through the write path (so it is in the
-    /// change feed) but leaves `updated_at` alone: it is not a user edit.
+    /// Ingest results are derived from the stored file, not edits: they bypass the write path,
+    /// so they add no activity (undo history belongs to people and agents), leave `rev` alone
+    /// (sync must not see `edited_locally` because thumbnails were made) and stay out of the
+    /// change feed. Only ingest's own columns and `item_colors` are written here; palette rows
+    /// carry rev 0 like other bookkeeping. Clients learn of them through the worker's events.
+    private func systemWrite(_ body: @escaping @Sendable (Database) throws -> Void) async throws {
+        try await pool.write { db in try body(db) }
+    }
+
+    /// Records what the file turned out to be. A system write (see `systemWrite`).
     public func recordMediaFacts(
         _ id: ItemID, _ facts: MediaFacts, state: IngestState? = nil
     ) async throws {
-        try await write("ingest.probe", nil) { tx in
-            var set: SQLRow = [
-                "width": .int(Int64(facts.width)), "height": .int(Int64(facts.height)),
-                "mime": .of(facts.mime), "byte_size": .of(facts.byteSize),
-                "duration": .of(facts.duration),
-            ]
-            if let kind = facts.kind { set["kind"] = .text(kind.rawValue) }
-            if let state { set["ingest_state"] = .text(state.rawValue) }
-            try tx.update("items", key: ["id": .text(id.rawValue)], set: set)
+        try await systemWrite { db in
+            try db.execute(
+                sql: """
+                    UPDATE items SET width = ?, height = ?, mime = ?, byte_size = ?, duration = ?,
+                        kind = COALESCE(?, kind), ingest_state = COALESCE(?, ingest_state)
+                    WHERE id = ?
+                    """,
+                arguments: [
+                    facts.width, facts.height, facts.mime, facts.byteSize, facts.duration,
+                    facts.kind?.rawValue, state?.rawValue, id.rawValue,
+                ])
         }
     }
 
+    /// A system write (see `systemWrite`).
     public func setIngestState(_ id: ItemID, _ state: IngestState) async throws {
-        try await write("ingest.state", nil) { tx in
-            try tx.update(
-                "items", key: ["id": .text(id.rawValue)],
-                set: ["ingest_state": .text(state.rawValue)])
+        try await systemWrite { db in
+            try db.execute(
+                sql: "UPDATE items SET ingest_state = ? WHERE id = ?",
+                arguments: [state.rawValue, id.rawValue])
         }
     }
 
     /// Stores the placeholder colour and the palette (replacing any earlier one) and marks the
-    /// item ready.
+    /// item ready. A system write (see `systemWrite`).
     public func recordAppearance(
         _ id: ItemID, placeholder: UInt32, palette: [PaletteColor]
     ) async throws {
         let colors = Array(palette.prefix(8))
-        try await write("ingest.appearance", nil) { tx in
-            let itemKey: SQLRow = ["id": .text(id.rawValue)]
-            try tx.update(
-                "items", key: itemKey,
-                set: [
-                    "placeholder": .int(Int64(placeholder)),
-                    "ingest_state": .text(IngestState.ready.rawValue),
-                ])
+        try await systemWrite { db in
+            try db.execute(
+                sql: "UPDATE items SET placeholder = ?, ingest_state = ? WHERE id = ?",
+                arguments: [Int64(placeholder), IngestState.ready.rawValue, id.rawValue])
+            // The item may have gone meanwhile; colours of a missing item would break the FK.
+            guard db.changesCount > 0 else { return }
+            try db.execute(
+                sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id.rawValue])
             for (index, color) in colors.enumerated() {
-                let key: SQLRow = ["item_id": .text(id.rawValue), "idx": .int(Int64(index))]
-                let values: SQLRow = [
-                    "hex": .text(color.hex), "l": .real(color.l), "a": .real(color.a),
-                    "b": .real(color.b), "weight": .real(color.weight),
-                ]
-                if try tx.fetchRow("item_colors", key: key) != nil {
-                    try tx.update("item_colors", key: key, set: values)
-                } else {
-                    try tx.insert("item_colors", key.merging(values) { $1 })
-                }
-            }
-            for index in colors.count..<8 {
-                try tx.delete(
-                    "item_colors",
-                    key: ["item_id": .text(id.rawValue), "idx": .int(Int64(index))])
+                try db.execute(
+                    sql: """
+                        INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                        """,
+                    arguments: [
+                        id.rawValue, index, color.hex, color.l, color.a, color.b, color.weight,
+                    ])
             }
         }
     }
