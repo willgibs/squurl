@@ -70,8 +70,8 @@ public final class ShellHost: NSObject {
         native.register(on: bridge)
         native.onSamplingEnded = { [weak self] in self?.samplingEnded() }
         self.native = native
+        FileIntake.removeStale()
         let intake = FileIntake(webView: webView, temporaryRoot: FileIntake.defaultTemporaryRoot())
-        intake.removeAllPasted()
         intake.register(on: bridge)
         self.intake = intake
         registerShellCommands()
@@ -91,6 +91,15 @@ public final class ShellHost: NSObject {
         } else {
             controller.window.orderFrontRegardless()
         }
+    }
+
+    /// Brings the main window back after Close Window (the Dock icon, `applicationShouldHandleReopen`).
+    /// The window is kept when closed, so the page and its state are still there.
+    public func showWindow() {
+        guard let window = windowController?.window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
     }
 
     private func makeWebConfiguration() -> WKWebViewConfiguration {

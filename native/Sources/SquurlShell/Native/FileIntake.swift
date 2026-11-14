@@ -32,10 +32,38 @@ final class FileIntake {
         self.temporaryRoot = temporaryRoot
     }
 
-    /// The folder pasted data is written to; emptied at launch and quit.
-    static func defaultTemporaryRoot() -> URL {
+    /// Where every running copy keeps its pasted data, one folder per process, inside the user's
+    /// private temporary folder.
+    nonisolated static func pastedParent() -> URL {
         FileManager.default.temporaryDirectory.appending(
             path: "com.squurl.app.pasted", directoryHint: .isDirectory)
+    }
+
+    /// This process's folder for pasted data; removed at quit. Per process, so a second copy of
+    /// the app (or the smoke check) never removes a file another copy is still adding.
+    static func defaultTemporaryRoot(
+        parent: URL = pastedParent(), pid: Int32 = ProcessInfo.processInfo.processIdentifier
+    ) -> URL {
+        parent.appending(path: "\(pid)", directoryHint: .isDirectory)
+    }
+
+    /// Removes the folders of copies that are no longer running (a crash, a forced quit), and
+    /// anything else in `parent` that is not a running process's folder. Run at launch.
+    static func removeStale(
+        in parent: URL = pastedParent(), isRunning: (Int32) -> Bool = FileIntake.isRunning
+    ) {
+        let names =
+            (try? FileManager.default.contentsOfDirectory(
+                atPath: parent.path(percentEncoded: false)))
+            ?? []
+        for name in names {
+            if let pid = Int32(name), pid > 0, isRunning(pid) { continue }
+            try? FileManager.default.removeItem(at: parent.appending(path: name))
+        }
+    }
+
+    nonisolated static func isRunning(_ pid: Int32) -> Bool {
+        kill(pid, 0) == 0 || errno == EPERM
     }
 
     func register(on bridge: ShellBridge) {
@@ -146,7 +174,7 @@ final class FileIntake {
         try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
     }
 
-    /// Removes every pasted file, released or not (launch and quit).
+    /// Removes every pasted file of this process, released or not (launch and quit).
     func removeAllPasted() {
         pasted.removeAll()
         try? FileManager.default.removeItem(at: temporaryRoot)

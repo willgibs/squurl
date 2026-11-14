@@ -36,6 +36,10 @@ import WebKit
         let path = try #require((reply["paths"] as? [String])?.first)
         let token = try #require(reply["release"] as? String)
         #expect(path.hasPrefix(root.path(percentEncoded: false)) && path.hasSuffix(".png"))
+        // Private to the user: the token folder is 0700.
+        let folder = (path as NSString).deletingLastPathComponent
+        let mode = try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions]
+        #expect((mode as? NSNumber)?.intValue == 0o700)
         #expect(FileManager.default.contents(atPath: path) == Data([0x89, 0x50, 0x4E, 0x47]))
         try intake.releasePasted(#"{"release":"\#(token)"}"#)
         #expect(!FileManager.default.fileExists(atPath: path))
@@ -45,6 +49,29 @@ import WebKit
         let files = try json(try intake.pasteFiles())
         #expect(files["paths"] as? [String] == ["/tmp/copied in Finder.jpg"])
         #expect(files["release"] is NSNull)
+    }
+
+    /// Each running copy has its own folder; launch removes only the folders of copies that are
+    /// gone, so a second copy (or the smoke check) never deletes a file another is adding.
+    @Test func launchRemovesOnlyFoldersOfCopiesThatAreGone() throws {
+        let parent = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-pasted-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let running = FileIntake.defaultTemporaryRoot(parent: parent, pid: 111)
+        let gone = FileIntake.defaultTemporaryRoot(parent: parent, pid: 222)
+        let junk = parent.appending(path: "junk", directoryHint: .isDirectory)
+        for folder in [running, gone, junk] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: folder.appending(path: "Pasted image.png"))
+        }
+        FileIntake.removeStale(in: parent) { $0 == 111 }
+        #expect(FileManager.default.fileExists(atPath: running.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: gone.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: junk.path(percentEncoded: false)))
+        #expect(FileIntake.isRunning(ProcessInfo.processInfo.processIdentifier))
+        #expect(
+            FileIntake.defaultTemporaryRoot().lastPathComponent
+                == "\(ProcessInfo.processInfo.processIdentifier)")
     }
 
     /// Release goes by token; a page-supplied path never selects a file to remove.
