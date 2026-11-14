@@ -107,8 +107,9 @@ public enum AddressPolicy {
                 UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15])
             let zeroHead = (0..<4).allSatisfy { group($0) == 0 }
             if zeroHead, group(4) == 0, group(5) == 0 { return true }  // ::, ::1, compatible
-            if zeroHead, group(4) == 0, group(5) == 0xffff { return refusesIPv4(embedded) }  // mapped
-            if zeroHead, group(4) == 0xffff, group(5) == 0 { return refusesIPv4(embedded) }  // translated
+            // IPv4-mapped (::ffff:a.b.c.d) and IPv4-translated (::ffff:0:a.b.c.d).
+            if zeroHead, group(4) == 0, group(5) == 0xffff { return refusesIPv4(embedded) }
+            if zeroHead, group(4) == 0xffff, group(5) == 0 { return refusesIPv4(embedded) }
             if group(0) == 0x64, group(1) == 0xff9b, (2..<6).allSatisfy({ group($0) == 0 }) {
                 return refusesIPv4(embedded)  // NAT64
             }
