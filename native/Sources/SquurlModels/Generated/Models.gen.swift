@@ -2933,11 +2933,11 @@ extension API {
 
     public struct UpsertRecord: APIPayload {
         public var externalId: String
-        public var externalUrl: String?
+        public var externalUrl: HttpUrl?
         public var input: AddInput
         public var tags: [String]?
 
-        public init(externalId: String, externalUrl: String? = nil, input: AddInput, tags: [String]? = nil) {
+        public init(externalId: String, externalUrl: HttpUrl? = nil, input: AddInput, tags: [String]? = nil) {
             self.externalId = externalId
             self.externalUrl = externalUrl
             self.input = input
@@ -2954,7 +2954,7 @@ extension API {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.externalId = try c.decode(String.self, forKey: .externalId)
-            self.externalUrl = try c.decodeAbsentOrValue(String.self, forKey: .externalUrl)
+            self.externalUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .externalUrl)
             self.input = try c.decode(AddInput.self, forKey: .input)
             self.tags = try c.decodeAbsentOrValue([String].self, forKey: .tags)
         }
@@ -2970,7 +2970,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.externalId, at: path + ".externalId", min: 1, max: 256, into: &issues)
             if let v = self.externalUrl {
-                APICheck.string(v, at: path + ".externalUrl", max: 4096, into: &issues)
+                APICheck.string(v, at: path + ".externalUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             self.input.validate(at: path + ".input", into: &issues)
             if let v = self.tags {

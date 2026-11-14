@@ -218,8 +218,7 @@
           "type": "string"
         },
         "externalUrl": {
-          "maxLength": 4096,
-          "type": "string"
+          "$ref": "#/$defs/HttpUrl"
         },
         "input": {
           "$ref": "#/$defs/AddInput"

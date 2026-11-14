@@ -604,7 +604,7 @@ export type UpsertOutcome = UpsertCreated | UpsertUpdated | UpsertUnchanged | Up
 
 export interface UpsertRecord {
   externalId: string;
-  externalUrl?: string | undefined;
+  externalUrl?: HttpUrl | undefined;
   input: AddInput;
   tags?: string[] | undefined;
 }

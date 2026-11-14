@@ -1,7 +1,15 @@
 import { z } from "zod";
 import { ApiError } from "./envelope.ts";
 import { AddInput } from "./items.ts";
-import { ActivityID, ClientID, CollectionID, ItemID, SystemSlug, Timestamp } from "./primitives.ts";
+import {
+  ActivityID,
+  ClientID,
+  CollectionID,
+  HttpUrl,
+  ItemID,
+  SystemSlug,
+  Timestamp,
+} from "./primitives.ts";
 import { named } from "./registry.ts";
 
 /**
@@ -86,8 +94,11 @@ export const UpsertRecord = named(
   z.object({
     /** The record's id in the external system. */
     externalId: z.string().min(1).max(256),
-    /** Where the record lives in the external system. */
-    externalUrl: z.string().max(4096).optional(),
+    /**
+     * Where the record lives in the external system: http or https only (HttpUrl), so it is safe
+     * to render as a link. A system that only has app links leaves it out.
+     */
+    externalUrl: HttpUrl.optional(),
     /** Used to create the item; on later upserts only its details (title, note...) are compared. */
     input: AddInput,
     tags: z.array(z.string().min(1).max(100)).max(50).optional(),
