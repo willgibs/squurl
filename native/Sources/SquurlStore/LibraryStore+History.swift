@@ -224,7 +224,7 @@ extension LibraryStore {
 
     /// Undoing an insert deletes the row, which must not throw away edits made since: every
     /// row the activity inserted must still hold what the activity left in it (bookkeeping
-    /// columns aside). Otherwise `undoConflict`, force or not.
+    /// columns, and what ingest owns, aside). Otherwise `undoConflict`, force or not.
     static func checkInsertedRowsUnchanged(_ db: Database, forward: [RowOp]) throws {
         var expected: [String: (table: String, key: SQLRow, row: SQLRow)] = [:]
         func id(_ table: String, _ key: SQLRow) -> String {
@@ -249,7 +249,7 @@ extension LibraryStore {
             "rev", "rid", "updated_at", "last_seen_at", "last_viewed_at", "view_count",
             "undone_by",
         ]
-        for (table, key, row) in expected.values {
+        for (table, key, row) in expected.values where !ingestOwnedTables.contains(table) {
             let columns = key.keys.sorted()
             let clause = columns.map { "\($0.quotedDatabaseIdentifier) = ?" }
                 .joined(separator: " AND ")

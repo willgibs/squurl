@@ -1,6 +1,7 @@
 #if DEBUG
     import Foundation
     import SquurlCore
+    import SquurlIngest
     import SquurlModels
     import SquurlStore
     import Synchronization
@@ -37,7 +38,11 @@
                 log("cannot open the library: \(error)")
                 return 1
             }
-            let core = Core(store: store, log: log)
+            // A test host: conformance expects an add to be sized, so the header probe gets
+            // minutes, not the app's 2 s, which a loaded machine can outlast.
+            let core = Core(
+                store: store, ingest: IngestConfiguration(headerProbeLimit: .seconds(120)), log: log
+            )
             do { try await core.start() } catch { log("ingest did not start: \(error)") }
             let host = Host(core: core)
             await withTaskGroup(of: Void.self) { group in

@@ -240,7 +240,11 @@ struct WriteTx {
     /// Deletes a row and, first, the rows that depend on it, so every removed row has an inverse.
     mutating func delete(_ table: String, key: SQLRow) throws {
         guard let before = try fetchRow(table, key: key) else {
-            if checkExpectations { throw StoreError.undoConflict("\(table) row is gone") }
+            // Ingest may have replaced its own rows (a regenerate rewrites the palette), so
+            // one of those being gone is not a conflict.
+            if checkExpectations, !LibraryStore.ingestOwnedTables.contains(table) {
+                throw StoreError.undoConflict("\(table) row is gone")
+            }
             return
         }
         for (childTable, column, parentColumn) in Schema.nullified(by: table) {
