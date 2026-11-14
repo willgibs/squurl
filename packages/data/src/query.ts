@@ -12,6 +12,7 @@ import type {
   LayoutRow,
 } from "@squurl/api/types";
 import { type CoreClient, CoreError } from "@squurl/core-client";
+import { PartialChangeError } from "./actions.ts";
 import { chunk, LIMITS } from "./limits.ts";
 
 export interface ViewQuery {
@@ -69,6 +70,8 @@ export class ItemQuery {
   private readonly listeners = new Set<RowsListener>();
   private disposed = false;
   private readonly pageSize: number;
+  /** Counts first-page loads, so a refresh that overlaps a reload is not applied. */
+  private generation = 0;
 
   constructor(
     readonly client: CoreClient,
@@ -87,6 +90,11 @@ export class ItemQuery {
 
   /** One page of layout rows; `cursor` null starts the query. */
   async page(cursor: string | null, signal: AbortSignal): Promise<RowPage> {
+    if (cursor === null) {
+      // The grid starts over (a retry or a remount): nothing is emitted until it has every page.
+      this.generation++;
+      this.loaded = false;
+    }
     const res = await this.client.call(
       "items.query",
       cursor === null
@@ -164,9 +172,15 @@ export class ItemQuery {
     this.refreshing = true;
     this.refreshWanted = false;
     const seq = ++this.refreshSeq;
+    const generation = this.generation;
     try {
       const fresh = await this.fetchAll();
       if (this.disposed) return;
+      if (generation !== this.generation) {
+        // The grid reloaded meanwhile and owns `base` until it is done; refresh after that.
+        this.refreshWanted = true;
+        return;
+      }
       // Removals the core confirmed before this refresh started are now in its answer.
       let dropped = false;
       for (const [token, r] of this.removals) {
@@ -222,11 +236,18 @@ export class ItemQuery {
     return token;
   }
 
-  /** The core confirmed the change: keep hiding the ids until a refresh shows them gone. */
-  commit(token: number): void {
+  /**
+   * The core confirmed the change: keep hiding the ids until a refresh shows them gone. `only`
+   * narrows it to the ids that did change (part of a batch failed); the others show again.
+   */
+  commit(token: number, only?: Iterable<ItemID>): void {
     const r = this.removals.get(token);
     if (!r) return;
     r.committedAt = this.refreshSeq + 1;
+    if (only) {
+      r.ids = new Set(only);
+      this.emit();
+    }
     void this.refresh().catch(() => {});
   }
 
@@ -243,7 +264,8 @@ export class ItemQuery {
 
 /**
  * Runs a change that takes `ids` out of the current view (trash, restore, hide, unhide): they
- * leave the grid at once, come back if the core refuses, and stay gone once it confirms.
+ * leave the grid at once, come back if the core refuses, and stay gone once it confirms. When
+ * only part of a split change went through, that part stays gone and the rest comes back.
  */
 export async function withOptimisticRemoval<T>(
   query: ItemQuery | null,
@@ -256,7 +278,8 @@ export async function withOptimisticRemoval<T>(
     query?.commit(token);
     return result;
   } catch (error) {
-    query?.rollback(token);
+    if (error instanceof PartialChangeError) query?.commit(token, error.doneIds);
+    else query?.rollback(token);
     throw error;
   }
 }

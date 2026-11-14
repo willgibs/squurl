@@ -15,8 +15,15 @@ export interface IngestFile {
 export interface AddReport {
   added: ItemID[];
   duplicates: { id: ItemID; name: string; trashed: boolean; hidden: boolean }[];
-  /** Refused before sending (too large, not an image or video) or by the core. */
-  failed: { name: string; reason: "too_large" | "unsupported" | "refused"; message?: string }[];
+  /**
+   * Refused before sending (too large, not an image or video, could not be read: a folder, or a
+   * file that moved) or by the core.
+   */
+  failed: {
+    name: string;
+    reason: "too_large" | "unsupported" | "unreadable" | "refused";
+    message?: string;
+  }[];
   activityIds: ActivityID[];
 }
 
@@ -50,6 +57,9 @@ export function toBase64(bytes: Uint8Array): string {
   }
   return btoa(binary);
 }
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /** Bytes of envelope and keys around the inputs; generous, so a batch never meets the limit. */
 const OVERHEAD = 64 * 1024;
@@ -87,7 +97,7 @@ export async function addFiles(
       }
     } catch (error) {
       for (const b of sent) {
-        report.failed.push({ name: b.file.name, reason: "refused", message: String(error) });
+        report.failed.push({ name: b.file.name, reason: "refused", message: messageOf(error) });
       }
     }
   };
@@ -103,7 +113,13 @@ export async function addFiles(
       report.failed.push({ name: file.name, reason: "too_large" });
       continue;
     }
-    const base64 = toBase64(new Uint8Array(await file.arrayBuffer()));
+    let base64: string;
+    try {
+      base64 = toBase64(new Uint8Array(await file.arrayBuffer()));
+    } catch (error) {
+      report.failed.push({ name: file.name, reason: "unreadable", message: messageOf(error) });
+      continue;
+    }
     const input: AddDataInput = {
       kind: "data",
       mime,

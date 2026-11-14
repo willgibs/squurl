@@ -74,6 +74,12 @@ export class LibraryStore {
   private readonly debounceMs: number;
   /** The id of this window's client, once library.info says it. */
   private selfId: string | null = null;
+  /**
+   * Loads started per list. Loads overlap (an event arrives while one is in flight) and can
+   * finish out of order; only the latest one started may write, so an old answer never
+   * replaces a newer one.
+   */
+  private readonly started = { info: 0, collections: 0, tags: 0, inbox: 0 };
 
   constructor(
     readonly client: CoreClient,
@@ -161,13 +167,16 @@ export class LibraryStore {
   }
 
   private async loadInfo(): Promise<void> {
+    const n = ++this.started.info;
     const info = await this.client.call("library.info");
     this.selfId = info.caller.id;
-    this.set({ info });
+    if (n === this.started.info) this.set({ info });
   }
 
   private async loadCollections(): Promise<void> {
+    const n = ++this.started.collections;
     const { collections } = await this.client.call("collections.list");
+    if (n !== this.started.collections) return;
     const sorted = [...collections].sort((a, b) => a.position - b.position);
     this.set({ collections: sorted });
     const mosaics = new Map<CollectionID, (RGB24 | null)[]>();
@@ -184,20 +193,23 @@ export class LibraryStore {
         );
       }),
     );
-    this.set({ mosaics });
+    if (n === this.started.collections) this.set({ mosaics });
   }
 
   private async loadTags(): Promise<void> {
+    const n = ++this.started.tags;
     const { tags } = await this.client.call("tags.list");
+    if (n !== this.started.tags) return;
     this.set({ tags: [...tags].sort((a, b) => a.name.localeCompare(b.name)) });
   }
 
   private async loadInbox(): Promise<void> {
+    const n = ++this.started.inbox;
     const res = await this.client.call("items.query", {
       filter: { scope: "unsorted" },
       limit: 1,
     });
-    this.set({ inboxCount: res.total });
+    if (n === this.started.inbox) this.set({ inboxCount: res.total });
   }
 
   dispose(): void {

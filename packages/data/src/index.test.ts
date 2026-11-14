@@ -15,6 +15,7 @@ import {
   ItemQuery,
   LIMITS,
   LibraryStore,
+  PartialChangeError,
   queryKey,
   undo,
   withOptimisticRemoval,
@@ -39,6 +40,35 @@ async function loadAll(q: ItemQuery): Promise<LayoutRow[]> {
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/**
+ * Wraps a client so calls to one command wait until the test releases them, one by one in any
+ * order: for answers that arrive late or out of order.
+ */
+function heldClient(real: CoreClient, command: string) {
+  const held: { release: () => void }[] = [];
+  let holding = false;
+  const client: CoreClient = {
+    subscribe: real.subscribe,
+    call: (async (c: string, ...args: unknown[]) => {
+      const result = await (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+        c,
+        ...args,
+      );
+      if (holding && c === command) {
+        await new Promise<void>((release) => held.push({ release }));
+      }
+      return result;
+    }) as CoreClient["call"],
+  };
+  return {
+    client,
+    hold: (on: boolean) => {
+      holding = on;
+    },
+    held,
+  };
+}
 
 test("builds query keys", () => {
   expect(queryKey("items.query")).toEqual(["items.query"]);
@@ -115,6 +145,66 @@ describe("ItemQuery", () => {
     expect(q.rows().length).toBe(rows.length - 3); // rolled back
   });
 
+  it("a refresh that overlaps a reload of the first page is not applied on top of it", async () => {
+    const lib = new MockLibrary({ items: 30 });
+    const h = heldClient(connect(lib), "items.query");
+    const q = new ItemQuery(h.client, { filter: {}, sort: "newest" }, { pageSize: 10 });
+    const rows = await loadAll(q);
+    h.hold(true);
+    const refresh = q.refresh();
+    await vi.waitFor(() => expect(h.held.length).toBe(1));
+    h.hold(false);
+    // The grid starts over while the refresh's first page is still on its way.
+    const first = await q.page(null, signal);
+    h.held[0]?.release();
+    // Let the stale refresh finish its later pages; the reload is still on its first page.
+    await refresh;
+    let cursor = first.nextCursor;
+    while (cursor !== null) cursor = (await q.page(cursor, signal)).nextCursor;
+    await vi.waitFor(() => expect(q.complete).toBe(true));
+    const ids = q.rows().map((r) => r[0]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBe(rows.length);
+  });
+
+  it("when part of a split change fails, that part stays gone and can be undone", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const real = connect(lib);
+    const inputs = Array.from({ length: 30 }, (_, i) => ({ kind: "note" as const, text: `p${i}` }));
+    await real.call("items.add", { inputs });
+    let trashCalls = 0;
+    const client: CoreClient = {
+      subscribe: real.subscribe,
+      call: (async (c: string, ...args: unknown[]) => {
+        if (c === "items.trash" && ++trashCalls === 2) {
+          throw new CoreError({ code: "LIBRARY_LOCKED", message: "busy" });
+        }
+        return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(c, ...args);
+      }) as CoreClient["call"],
+    };
+    const q = new ItemQuery(client, { filter: {}, sort: "newest" });
+    const rows = await loadAll(q);
+    const ids = rows.map((r) => r[0]);
+    const original = LIMITS.ids;
+    (LIMITS as { ids: number }).ids = 10;
+    try {
+      const run = withOptimisticRemoval(q, ids, () => changeState(client, "trash", ids));
+      const error = await run.catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(PartialChangeError);
+      const partial = error as PartialChangeError;
+      expect(partial.doneIds).toEqual(ids.slice(0, 10));
+      expect(partial.done.activityIds).toHaveLength(1);
+      expect(partial.requested).toBe(30);
+      // The first ten went to the Trash and stay out of the view; the other twenty are back.
+      expect(q.rows().map((r) => r[0])).toEqual(ids.slice(10));
+      await vi.waitFor(async () => expect((await real.call("library.info")).trashCount).toBe(10));
+      await undo(real, partial.done.activityIds);
+      expect((await real.call("library.info")).trashCount).toBe(0);
+    } finally {
+      (LIMITS as { ids: number }).ids = original;
+    }
+  });
+
   it("a refresh during an in-flight removal does not bring the items back", async () => {
     const lib = new MockLibrary({ items: 10 });
     const client = connect(lib);
@@ -168,6 +258,30 @@ describe("LibraryStore", () => {
     );
     await agent.call("items.add", { inputs: [{ kind: "note", text: "x" }] });
     await vi.waitFor(() => expect(changes).toEqual([false]));
+    store.dispose();
+  });
+
+  it("an older answer that arrives late never replaces a newer one", async () => {
+    const lib = new MockLibrary({ items: 10 });
+    const h = heldClient(connect(lib), "tags.list");
+    const store = new LibraryStore(h.client, { debounceMs: 0, countInbox: false });
+    await store.start();
+    const agent = connect(lib, "agent");
+    const ids = (await agent.call("items.query", { limit: 1 })).rows.map((r) => r[0]);
+    h.hold(true);
+    await agent.call("tags.add", { name: "first", itemIds: ids });
+    await vi.waitFor(() => expect(h.held.length).toBe(1));
+    await agent.call("tags.add", { name: "second", itemIds: ids });
+    await vi.waitFor(() => expect(h.held.length).toBe(2));
+    // The newer load answers first, then the older one.
+    h.held[1]?.release();
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().tags.some((t) => t.name === "second")).toBe(true),
+    );
+    h.held[0]?.release();
+    await tick();
+    await tick();
+    expect(store.getSnapshot().tags.some((t) => t.name === "second")).toBe(true);
     store.dispose();
   });
 
@@ -244,6 +358,24 @@ describe("addFiles", () => {
       { id: first.added[0], name: "a-copy.png", trashed: false, hidden: false },
     ]);
     expect(again.failed.map((f) => f.reason)).toEqual(["unsupported", "too_large"]);
+  });
+
+  it("reports a file that cannot be read and still adds the others", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    const gone = {
+      name: "moved.png",
+      type: "image/png",
+      size: 10,
+      arrayBuffer: async (): Promise<ArrayBuffer> => {
+        throw new Error("NotReadableError");
+      },
+    };
+    const r = await addFiles(client, [gone, png("ok.png", 9)]);
+    expect(r.added).toHaveLength(1);
+    expect(r.failed).toEqual([
+      { name: "moved.png", reason: "unreadable", message: "NotReadableError" },
+    ]);
   });
 
   it("sends in several calls when a batch would pass the input limit", async () => {
