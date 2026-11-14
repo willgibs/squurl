@@ -29,13 +29,13 @@ func within<T: Sendable>(
                 return slot
             }?.resume(with: result)
         }
-        let work = Task {
-            do { finish(.success(try await body())) } catch { finish(.failure(error)) }
+        let timer = Task {
+            guard (try? await Task.sleep(for: patience)) != nil else { return }
+            finish(.failure(TestTimeout(what: what)))
         }
         Task {
-            try? await Task.sleep(for: patience)
-            finish(.failure(TestTimeout(what: what)))
-            work.cancel()
+            do { finish(.success(try await body())) } catch { finish(.failure(error)) }
+            timer.cancel()
         }
     }
 }
@@ -172,11 +172,43 @@ final class FakeSession: SocketSession {
 }
 
 /// Accepts every token except `revoked`; the identity's label and kind come from `hello`.
-struct FakeAuthenticator: SocketAuthenticator {
-    func authenticate(_ hello: SocketHello, peer: SocketPeer) async -> SocketAuthentication {
+/// Without a token it runs the pairing exchange: `unpaired`, a `pair` line, `pairing`, then
+/// `paired` once `decision` opens (pairing label `cursor` is declined). Token `slow` waits on
+/// `decision` before answering.
+final class FakeAuthenticator: SocketAuthenticator {
+    let decision = Gate()
+    let asked = Probe()
+    let cancelled = Probe()
+
+    func authenticate(
+        _ hello: SocketHello, peer: SocketPeer, handshake: SocketHandshake
+    ) async -> SocketAuthentication {
         if hello.token == "revoked" {
             return .refused(
                 SocketRefusal(reason: "revoked", message: "Access for this tool was turned off."))
+        }
+        if hello.token == "slow" {
+            asked.hit()
+            await withTaskCancellationHandler {
+                await decision.wait()
+            } onCancel: {
+                self.cancelled.hit()
+            }
+        }
+        if hello.token == nil {
+            handshake.send(control: Data(#"{"control":"unpaired","canRequest":true}"#.utf8))
+            guard case .line(let line) = await handshake.receive(within: .seconds(30)),
+                json(line)["control"] as? String == "pair"
+            else {
+                return .refused(SocketRefusal(reason: "pairing_timeout", message: "No pair."))
+            }
+            handshake.send(control: Data(#"{"control":"pairing","state":"pending"}"#.utf8))
+            asked.hit()
+            await decision.wait()
+            if hello.label == "cursor" {
+                return .refused(SocketRefusal(reason: "denied", message: "Not allowed."))
+            }
+            handshake.send(control: Data(#"{"control":"paired","label":"\#(hello.label)"}"#.utf8))
         }
         return .client(
             SocketClientIdentity(
@@ -188,10 +220,16 @@ struct FakeAuthenticator: SocketAuthenticator {
 final class FakeSessions: SocketSessionProvider {
     let gate = Gate()
     let opened = Probe()
+    /// Opening waits on this gate when `holdOpening` is set.
+    let openingGate = Gate()
+    let holdOpening: Bool
     private let made = Mutex<[FakeSession]>([])
     private let eventSource: (@Sendable () -> AsyncStream<Data>)?
 
-    init(events: (@Sendable () -> AsyncStream<Data>)? = nil) { eventSource = events }
+    init(events: (@Sendable () -> AsyncStream<Data>)? = nil, holdOpening: Bool = false) {
+        eventSource = events
+        self.holdOpening = holdOpening
+    }
 
     var sessions: [FakeSession] { made.withLock { $0 } }
 
@@ -205,8 +243,16 @@ final class FakeSessions: SocketSessionProvider {
         let session = FakeSession(label: client.label, gate: gate, events: eventSource?())
         made.withLock { $0.append(session) }
         opened.hit()
+        if holdOpening { await openingGate.wait() }
         return .opened(session, library: SocketLibrary(id: "lib_main", name: "Main", root: "/r"))
     }
+}
+
+/// Connection changes in the order they were reported.
+final class Changes: Sendable {
+    private let list = Mutex<[String]>([])
+    func add(_ change: String) { list.withLock { $0.append(change) } }
+    var all: [String] { list.withLock { $0 } }
 }
 
 /// A server on a fresh place, with a recorder of connection changes.
@@ -215,7 +261,11 @@ struct Rig {
     let lock: InstanceLock
     let server: SocketServer
     let sessions: FakeSessions
+    let authenticator = FakeAuthenticator()
+    let openedConnections = Probe()
     let closedConnections = Probe()
+    /// `opened` and `closed` changes in the order they were reported.
+    let changes = Changes()
 
     init(
         place: Place = Place(), configuration: SocketServer.Configuration = .init(),
@@ -224,12 +274,19 @@ struct Rig {
         self.place = place
         self.sessions = sessions
         lock = try InstanceLock.acquire(place.location)
-        let closed = closedConnections
+        let (opened, closed, changes) = (openedConnections, closedConnections, changes)
         server = try SocketServer.start(
-            location: place.location, lock: lock, authenticator: FakeAuthenticator(),
+            location: place.location, lock: lock, authenticator: authenticator,
             sessions: sessions, configuration: configuration
         ) { change in
-            if case .closed = change { closed.hit() }
+            switch change {
+            case .opened(let connection):
+                changes.add("opened \(connection.client?.label ?? "?")")
+                opened.hit()
+            case .closed(let connection):
+                changes.add("closed \(connection.client?.label ?? "?")")
+                closed.hit()
+            }
         }
     }
 
@@ -240,8 +297,10 @@ struct Rig {
     }
 
     func connect(_ label: String = "tool", events: Set<String> = []) async throws -> SocketClient {
-        try await SocketClient.connect(
-            location: place.location, hello: hello(label, events: events))
+        try await within("connect \(label)") {
+            try await SocketClient.connect(
+                location: place.location, hello: hello(label, events: events))
+        }
     }
 
     func finish() {
@@ -255,6 +314,25 @@ func request(_ id: String, _ command: String = "test.echo", size: Int? = nil) ->
     if let size { params["size"] = size }
     return try! JSONSerialization.data(
         withJSONObject: ["v": 1, "id": id, "command": command, "params": params])
+}
+
+/// A request's answer, failing the test (not stalling it) if none comes.
+func answer(_ client: SocketClient, _ envelope: Data) async throws -> [String: Any] {
+    let line = try await within("an answer") { try await client.request(envelope) }
+    return json(line)
+}
+
+/// The next element of a stream, failing the test if none comes.
+func next(_ stream: AsyncStream<Data>, _ what: String = "an event") async throws -> Data? {
+    try await within(what) {
+        var iterator = stream.makeAsyncIterator()
+        return await iterator.next()
+    }
+}
+
+/// Waits for a task's value, failing the test if it never ends.
+func value<T: Sendable>(_ task: Task<T, any Error>, _ what: String = "a task") async throws -> T {
+    try await within(what) { try await task.value }
 }
 
 func json(_ line: Data) -> [String: Any] {
@@ -292,8 +370,8 @@ final class RawSocket: Sendable {
     func writeLine(_ data: Data) async throws { try await write(data + Data([0x0A])) }
 
     /// The next line, or nil at end of file.
-    func readLine() async throws -> Data? {
-        try await within("a line") {
+    func readLine(_ what: String = "a line") async throws -> Data? {
+        try await within(what) {
             await self.offThread { self.blockingReadLine() }
         }
     }
@@ -308,6 +386,9 @@ final class RawSocket: Sendable {
                 return line
             }
             if let line { return line }
+            // A bounded poll first: macOS can lose the wake-up of a blocked read (see
+            // `LineChannel.recheckMilliseconds`); a read after a ready poll does not block.
+            while !Posix.waitReadable(fd, milliseconds: 1000) {}
             let count = chunk.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress!, $0.count) }
             if count < 0 && errno == EINTR { continue }
             guard count > 0 else { return nil }
@@ -321,5 +402,9 @@ final class RawSocket: Sendable {
         return json(try #require(try await readLine()))
     }
 
-    func shutdownWrite() { shutdown(fd, SHUT_WR) }
+    func shutdownWrite() {
+        let result = shutdown(fd, SHUT_WR)
+        let code = errno
+        #expect(result == 0, "shutdown(SHUT_WR) failed: errno \(code)")
+    }
 }

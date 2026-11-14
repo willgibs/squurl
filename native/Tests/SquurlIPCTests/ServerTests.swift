@@ -119,7 +119,7 @@ import Testing
             Issue.record("connected")
         } catch {
             #expect(error == .appNotRunning)
-            #expect(error.code == "APP_NOT_RUNNING")
+            #expect(error.code == .appNotRunning)
             #expect(error.retryable)
         }
     }
@@ -194,11 +194,11 @@ import Testing
         try await rig.sessions.sessions.first!.entered.wait()
         rig.server.stop()
         do {
-            _ = try await pending.value
+            _ = try await value(pending, "the pending request")
             Issue.record("answered")
         } catch let error as SocketClientError {
             #expect(error == .closed(reason: "quitting", message: nil))
-            #expect(error.code == "APP_NOT_RUNNING")
+            #expect(error.code == .appNotRunning)
             #expect(error.retryable)
         }
         #expect(Posix.lstatus(rig.place.location.primarySocket) == nil)
@@ -213,7 +213,7 @@ import Testing
         defer { rig.finish() }
         let client = try await rig.connect(events: ["changes", "agent.activity"])
         defer { client.close() }
-        let response = json(try await client.request(request("r-1")))
+        let response = try await answer(client, request("r-1"))
         #expect(response["id"] as? String == "r-1")
         #expect((response["result"] as? [String: Any])?["client"] as? String == "tool")
         let session = try #require(rig.sessions.sessions.first)
@@ -221,8 +221,7 @@ import Testing
         for name in ["agent.activity", "job.progress", "changes"] {
             session.eventSink?.yield(Data(#"{"event":"\#(name)","at":"x"}"#.utf8))
         }
-        var events = client.events.makeAsyncIterator()
-        let first = try #require(await events.next())
+        let first = try #require(try await next(client.events))
         #expect(json(first)["event"] as? String == "changes")
     }
 
@@ -271,7 +270,7 @@ import Testing
         #expect(answer["control"] as? String == "bye")
         #expect(answer["reason"] as? String == "frame_too_large")
         #expect(try await socket.readLine() == nil)
-        _ = await writer.value
+        _ = try await within("the writer") { await writer.value }
         try await rig.sessions.sessions.first!.closed.wait()
     }
 
@@ -283,11 +282,13 @@ import Testing
         let line = request("r-1")
         try await socket.write(line.prefix(10))
         try await socket.write(line.dropFirst(10) + Data([0x0A]))
-        #expect(json(try #require(try await socket.readLine()))["id"] as? String == "r-1")
+        #expect(
+            json(try #require(try await socket.readLine("the answer to r-1")))["id"] as? String
+                == "r-1")
         // A half line followed by a close never reaches the session.
         try await socket.write(request("r-2").prefix(12))
         socket.shutdownWrite()
-        #expect(try await socket.readLine() == nil)
+        #expect(try await socket.readLine("the end after a half line") == nil)
         let session = try #require(rig.sessions.sessions.first)
         try await session.closed.wait()
         #expect(session.handled.count == 1)
@@ -301,7 +302,7 @@ import Testing
         let session = try #require(rig.sessions.sessions.first)
         try await session.entered.wait()
         first.close()
-        _ = await pending.value
+        _ = try await within("the pending request") { await pending.value }
         // The request is still running; the session stays open until it ends.
         #expect(session.closed.count == 0)
         rig.sessions.gate.open()
@@ -309,7 +310,7 @@ import Testing
         try await rig.closedConnections.wait()
         // The server goes on serving.
         let second = try await rig.connect("next")
-        #expect(json(try await second.request(request("r-2")))["id"] as? String == "r-2")
+        #expect(try await answer(second, request("r-2"))["id"] as? String == "r-2")
         second.close()
     }
 
@@ -322,26 +323,28 @@ import Testing
             one.close()
             two.close()
         }
-        try await withThrowingTaskGroup(of: Void.self) { group in
-            for (client, label) in [(one, "one"), (two, "two")] {
-                for index in 0..<40 {
-                    group.addTask {
-                        let line = try await client.request(
-                            request("\(label)-\(index)", size: 5000))
-                        let answer = json(line)
-                        #expect(answer["id"] as? String == "\(label)-\(index)")
-                        #expect((answer["result"] as? [String: Any])?["client"] as? String == label)
+        try await within("80 answers") {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for (client, label) in [(one, "one"), (two, "two")] {
+                    for index in 0..<40 {
+                        group.addTask {
+                            let line = try await client.request(
+                                request("\(label)-\(index)", size: 5000))
+                            let answer = json(line)
+                            #expect(answer["id"] as? String == "\(label)-\(index)")
+                            #expect(
+                                (answer["result"] as? [String: Any])?["client"] as? String == label)
+                        }
                     }
                 }
+                try await group.waitForAll()
             }
-            try await group.waitForAll()
         }
         for session in rig.sessions.sessions {
             session.eventSink?.yield(Data(#"{"event":"changes","for":"\#(session.label)"}"#.utf8))
         }
         for (client, label) in [(one, "one"), (two, "two")] {
-            var events = client.events.makeAsyncIterator()
-            #expect(json(try #require(await events.next()))["for"] as? String == label)
+            #expect(json(try #require(try await next(client.events)))["for"] as? String == label)
         }
     }
 
@@ -355,15 +358,15 @@ import Testing
         }
         let session = try #require(rig.sessions.sessions.first)
         try await session.entered.wait(for: 64, "64 requests running")
-        let busy = json(try await client.request(request("r-64")))
+        let busy = try await answer(client, request("r-64"))
         let error = try #require(busy["error"] as? [String: Any])
         #expect(busy["id"] as? String == "r-64")
         #expect(error["code"] as? String == "LIBRARY_LOCKED")
         #expect(error["retryable"] as? Bool == true)
         #expect((error["details"] as? [String: Any])?["reason"] as? String == "busy")
         rig.sessions.gate.open()
-        for task in waiting { _ = try await task.value }
-        #expect(json(try await client.request(request("r-65")))["status"] as? String == "ok")
+        for task in waiting { _ = try await value(task) }
+        #expect(try await answer(client, request("r-65"))["status"] as? String == "ok")
     }
 
     @Test func cancelReachesTheRunningRequest() async throws {
@@ -377,14 +380,14 @@ import Testing
         pending.cancel()
         try await session.cancelled.wait()
         do {
-            _ = try await pending.value
+            _ = try await value(pending, "the pending request")
             Issue.record("answered")
         } catch let error as SocketClientError {
             #expect(error == .cancelled)
         }
         rig.sessions.gate.open()
         // The late answer is ignored; the connection still works.
-        #expect(json(try await client.request(request("r-2")))["id"] as? String == "r-2")
+        #expect(try await answer(client, request("r-2"))["id"] as? String == "r-2")
     }
 
     @Test func aByeFailsUnansweredRequests() async throws {
@@ -398,16 +401,16 @@ import Testing
         connection.send(control: Data(#"{"control":"state","state":"paused"}"#.utf8))
         connection.bye(reason: "revoked", message: "Turned off in Squurl.")
         do {
-            _ = try await pending.value
+            _ = try await value(pending, "the pending request")
             Issue.record("answered")
         } catch let error as SocketClientError {
             #expect(error == .closed(reason: "revoked", message: "Turned off in Squurl."))
-            #expect(error.code == "ACCESS_DENIED")
+            #expect(error.code == .accessDenied)
             #expect(!error.retryable)
         }
-        var notices = client.notices.makeAsyncIterator()
-        #expect(json(try #require(await notices.next()))["control"] as? String == "state")
-        #expect(json(try #require(await notices.next()))["reason"] as? String == "revoked")
+        #expect(json(try #require(try await next(client.notices)))["control"] as? String == "state")
+        #expect(
+            json(try #require(try await next(client.notices)))["reason"] as? String == "revoked")
         rig.sessions.gate.open()
         try await session.closed.wait()
     }
@@ -486,13 +489,14 @@ final class CountingEvents: Sendable {
                 await Task.yield()
             }
         }
-        let line = try await client.request(request("big", size: 20_000_000))
+        let line = try await within("the big answer") {
+            try await client.request(request("big", size: 20_000_000))
+        }
         let blob = (json(line)["result"] as? [String: Any])?["blob"] as? String
         #expect(blob?.utf8.count == 20_000_000)
-        await feeder.value
-        var events = client.events.makeAsyncIterator()
+        _ = try await within("the feeder") { await feeder.value }
         for index in 0..<2000 {
-            #expect(json(try #require(await events.next()))["n"] as? Int == index)
+            #expect(json(try #require(try await next(client.events)))["n"] as? Int == index)
         }
     }
 }
