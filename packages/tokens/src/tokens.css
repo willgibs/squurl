@@ -105,6 +105,13 @@
   --sq-inspector-width: 368px;
   --sq-dialog-width: 420px; /* dialog (recipes §14) */
 
+  /* Stacking of portalled surfaces (structural, not visual): menus and popovers open from
+     inside dialogs, toasts stay visible over a dialog, tooltips over everything. */
+  --sq-layer-modal: 100;
+  --sq-layer-popup: 200;
+  --sq-layer-toast: 300;
+  --sq-layer-tooltip: 400;
+
   /* Radii */
   --sq-radius-mosaic: 4px;
   --sq-radius-key: 6px;

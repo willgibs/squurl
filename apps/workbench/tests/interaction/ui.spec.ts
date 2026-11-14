@@ -255,3 +255,63 @@ test.describe("Card", () => {
     await expect.poll(blur).toBe("none");
   });
 });
+
+test.describe("Stacking and overflow", () => {
+  test("a toast raised during a dialog sits above the scrim and the dialog", async ({ page }) => {
+    await openStory(page, "ui-overlays--toast-over-dialog");
+    const toast = page.locator(".sq-toast");
+    await expect(toast).toBeVisible();
+    const onTop = await toast.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 24, r.top + r.height / 2);
+      return hit !== null && el.contains(hit);
+    });
+    expect(onTop).toBe(true);
+  });
+
+  test("with the selection bar open the toast sits 8 px above it", async ({ page }) => {
+    await openStory(page, "ui-overlays--toast-above-selection-bar");
+    const toast = page.locator(".sq-toast");
+    await expect(toast).toBeVisible();
+    // Poll: the toast rises into place.
+    await expect
+      .poll(() => toast.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom))
+      .toBe(24 + 48 + 8);
+  });
+
+  test("a long menu item ends in an ellipsis inside the window", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 600 });
+    await openStory(page, "ui-overlays--menu-over-pale");
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    const box = await menu.boundingBox();
+    const width = page.viewportSize()?.width ?? 0;
+    expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+    const clipped = await page
+      .locator(".sq-menu-label", { hasText: "Mid-century" })
+      .evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(clipped).toBe(true);
+  });
+});
+
+test.describe("Modal surfaces", () => {
+  test("the sheet is modal and dims the stage with the scrim", async ({ page }) => {
+    await openStory(page, "ui-overlays--sheet-closed");
+    await page.getByRole("button", { name: "Inspect" }).click();
+    await expect(page.getByRole("dialog", { name: "Form und Zeit" })).toBeVisible();
+    await expect(page.locator(".sq-scrim")).toBeVisible();
+  });
+});
+
+test.describe("Tooltip group", () => {
+  test("once one tooltip has shown, its neighbour opens without the delay", async ({ page }) => {
+    await openStory(page, "ui-overlays--tooltip-neighbours");
+    await page.getByRole("button", { name: "Search by colour" }).hover();
+    await expect(page.locator(".sq-tooltip", { hasText: "Search by colour" })).toBeVisible();
+    await page.getByRole("button", { name: "Duplicate" }).hover();
+    // Well under the 600 ms delay: the group is warm.
+    await expect(page.locator(".sq-tooltip", { hasText: "Duplicate" })).toBeVisible({
+      timeout: 300,
+    });
+  });
+});

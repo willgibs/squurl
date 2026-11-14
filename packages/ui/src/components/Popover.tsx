@@ -32,7 +32,12 @@ export function PopoverContent({
 }: PopoverContentProps): ReactElement {
   return (
     <BasePopover.Portal>
-      <BasePopover.Positioner side={side} align={align} sideOffset={sideOffset}>
+      <BasePopover.Positioner
+        className="sq-layer-popup"
+        side={side}
+        align={align}
+        sideOffset={sideOffset}
+      >
         <BasePopover.Popup className={cx("sq-glass sq-popover", className)} data-material="overlay">
           {title ? (
             <BasePopover.Title className="sq-popover-title">{title}</BasePopover.Title>

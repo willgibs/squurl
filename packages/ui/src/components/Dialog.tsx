@@ -20,8 +20,8 @@ export interface DialogContentProps {
 }
 
 /**
- * A modal dialog. DERIVED: no dialog is drawn. It is the overlay recipe (§7) centred over the
- * scrim, at the search capsule's width, with the palette's scale-and-fade.
+ * A modal dialog (recipes §14): the overlay recipe centred over the scrim, 420 px wide, with the
+ * palette's scale-and-fade.
  */
 export function DialogContent({
   title,
@@ -56,12 +56,13 @@ export interface SheetContentProps {
 }
 
 /**
- * A side sheet: the inspector recipe (§6) as a modal panel at the right, slid 16 px in. No scrim
- * (DERIVED), so the stage stays visible; an outside press or Escape closes it.
+ * A side sheet: the inspector recipe (§6) as a modal panel at the right, slid 16 px in. It is
+ * modal, so it gets the scrim (recipes §14); an outside press or Escape closes it.
  */
 export function SheetContent({ title, children, className }: SheetContentProps): ReactElement {
   return (
     <BaseDialog.Portal>
+      <BaseDialog.Backdrop className="sq-scrim" />
       <BaseDialog.Popup className={cx("sq-glass sq-sheet", className)} data-shape="float">
         <div className="sq-sheet-header">
           <BaseDialog.Title className="sq-sheet-title">{title}</BaseDialog.Title>

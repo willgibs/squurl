@@ -109,6 +109,9 @@ function ItemMenu({ tone, open }: { tone: Tone; open?: boolean }) {
             Duplicate
           </MenuItem>
           <MenuItem disabled>Export original</MenuItem>
+          <MenuItem icon={<Icon icon={FolderPlus} />}>
+            Move to “Mid-century Swiss posters, type specimens and everything in between”
+          </MenuItem>
           <MenuSeparator />
           <MenuGroup>
             <MenuGroupLabel>Danger</MenuGroupLabel>
@@ -144,6 +147,27 @@ export const TooltipOverPale: Story = { render: () => <Tip tone="pale" open /> }
 export const TooltipOverDark: Story = { render: () => <Tip tone="dark" open /> };
 export const TooltipClosed: Story = { render: () => <Tip tone="pale" /> };
 
+/** Two neighbours: once one tooltip has shown, the next opens without the delay. */
+export const TooltipNeighbours: Story = {
+  tags: ["no-snap"],
+  render: () => (
+    <Stage tone="pale">
+      <Glass style={{ padding: 4, display: "flex", gap: 2 }}>
+        <Tooltip content="Search by colour">
+          <IconButton label="Search by colour">
+            <Icon icon={Palette} />
+          </IconButton>
+        </Tooltip>
+        <Tooltip content="Duplicate">
+          <IconButton label="Duplicate">
+            <Icon icon={Copy} />
+          </IconButton>
+        </Tooltip>
+      </Glass>
+    </Stage>
+  ),
+};
+
 function TrashDialog({ tone, open }: { tone: Tone; open?: boolean }) {
   return (
     <Stage tone={tone}>
@@ -164,7 +188,7 @@ function TrashDialog({ tone, open }: { tone: Tone; open?: boolean }) {
   );
 }
 
-/** DERIVED: no dialog is drawn. The overlay recipe over the scrim. */
+/** The overlay recipe over the scrim (recipes §14). */
 export const DialogOverPale: Story = { render: () => <TrashDialog tone="pale" open /> };
 export const DialogOverDark: Story = { render: () => <TrashDialog tone="dark" open /> };
 export const DialogClosed: Story = { render: () => <TrashDialog tone="pale" /> };
@@ -222,9 +246,17 @@ function ToastDemo({ auto }: { auto: boolean }) {
   );
 }
 
-function Toasts({ tone, auto }: { tone: Tone; auto: boolean }) {
+function Toasts({
+  tone,
+  auto,
+  aboveSelectionBar = false,
+}: {
+  tone: Tone;
+  auto: boolean;
+  aboveSelectionBar?: boolean;
+}) {
   return (
-    <ToastProvider timeout={0}>
+    <ToastProvider timeout={0} aboveSelectionBar={aboveSelectionBar}>
       <Stage tone={tone}>
         <ToastDemo auto={auto} />
       </Stage>
@@ -232,7 +264,38 @@ function Toasts({ tone, auto }: { tone: Tone; auto: boolean }) {
   );
 }
 
-/** DERIVED: no toast is drawn. A glass capsule that rises like the selection bar. */
+/** A glass capsule that rises like the selection bar (recipes §14). */
 export const ToastOverPale: Story = { render: () => <Toasts tone="pale" auto /> };
 export const ToastOverDark: Story = { render: () => <Toasts tone="dark" auto /> };
 export const ToastIdle: Story = { render: () => <Toasts tone="pale" auto={false} /> };
+/** With the selection bar open the toast sits 8 px above it. */
+export const ToastAboveSelectionBar: Story = {
+  tags: ["no-snap"],
+  render: () => <Toasts tone="pale" auto aboveSelectionBar />,
+};
+
+/**
+ * A toast raised while a dialog is open stays on top of the scrim and the dialog. As in the app,
+ * the toast region mounts first (at the root) and the dialog opens later.
+ */
+function DialogThenToast() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(true), []);
+  return (
+    <Stage tone="pale">
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent title="Empty the Trash?" description="12 items will be deleted for good." />
+      </Dialog>
+      {open ? <ToastDemo auto /> : null}
+    </Stage>
+  );
+}
+
+export const ToastOverDialog: Story = {
+  tags: ["no-snap"],
+  render: () => (
+    <ToastProvider timeout={0}>
+      <DialogThenToast />
+    </ToastProvider>
+  ),
+};

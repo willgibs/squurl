@@ -17,7 +17,7 @@ export interface MenuContentProps {
 }
 
 /**
- * A menu of actions. DERIVED: no menu is drawn; it uses the overlay surface with 30 px rows like
+ * A menu of actions (recipes §14): the overlay surface with 30 px rows like
  * the rail, highlighted with the neutral current fill. Arrow keys move, Enter picks, typing
  * jumps to a matching item, Escape closes and returns focus to the trigger.
  */
@@ -30,7 +30,12 @@ export function MenuContent({
 }: MenuContentProps): ReactElement {
   return (
     <BaseMenu.Portal>
-      <BaseMenu.Positioner side={side} align={align} sideOffset={sideOffset}>
+      <BaseMenu.Positioner
+        className="sq-layer-popup"
+        side={side}
+        align={align}
+        sideOffset={sideOffset}
+      >
         <BaseMenu.Popup className={cx("sq-glass sq-menu", className)} data-material="overlay">
           {children}
         </BaseMenu.Popup>
@@ -65,7 +70,7 @@ export function MenuItem({
       {...(label ? { label } : {})}
     >
       {icon}
-      <span>{children}</span>
+      <span className="sq-menu-label">{children}</span>
       {shortcut ? <span className="sq-menu-shortcut">{shortcut}</span> : null}
     </BaseMenu.Item>
   );

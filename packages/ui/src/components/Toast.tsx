@@ -1,4 +1,5 @@
 import { Toast as BaseToast } from "@base-ui/react/toast";
+import { timing } from "@squurl/tokens";
 import { X } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { IconButton } from "./Button.tsx";
@@ -10,26 +11,33 @@ export const createToastManager = BaseToast.createToastManager;
 
 export interface ToastProviderProps {
   children?: ReactNode;
-  /** DERIVED: 5 s before a toast leaves on its own (Base UI's default); 0 keeps it. */
+  /** How long before a toast leaves on its own (`--sq-toast-timeout`); 0 keeps it. */
   timeout?: number;
+  /** True while the selection bar is open: toasts then sit 8 px above it (recipes §14). */
+  aboveSelectionBar?: boolean;
   toastManager?: ReturnType<typeof BaseToast.createToastManager>;
 }
 
 /**
- * Toasts. DERIVED: not drawn. One glass capsule at the bottom centre that rises and drops like
- * the selection bar (§5); a newer toast replaces the older one. The region is announced politely;
- * F6 moves focus into it, and its action and close buttons are real buttons.
+ * Toasts (recipes §14). One glass capsule at the bottom centre that rises and drops like the
+ * selection bar (§5); a newer toast replaces the older one, and the timer pauses while hovered.
+ * The region is announced politely; F6 moves focus into it, and its action and close buttons are
+ * real buttons. Toasts stack above dialogs and sheets.
  */
 export function ToastProvider({
   children,
-  timeout = 5000,
+  timeout = timing.toastTimeout,
+  aboveSelectionBar = false,
   toastManager,
 }: ToastProviderProps): ReactElement {
   return (
     <BaseToast.Provider timeout={timeout} limit={1} {...(toastManager ? { toastManager } : {})}>
       {children}
       <BaseToast.Portal>
-        <BaseToast.Viewport className="sq-toast-viewport">
+        <BaseToast.Viewport
+          className="sq-toast-viewport"
+          data-above-selection-bar={aboveSelectionBar ? "" : undefined}
+        >
           <ToastList />
         </BaseToast.Viewport>
       </BaseToast.Portal>
