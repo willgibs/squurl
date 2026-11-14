@@ -378,3 +378,25 @@ Source: board R4-Pairing, option B (light scheme). Shown when an agent app asks 
 - Whether the 150 px top offset changes with window height.
 - Behaviour when a second request arrives while one is open.
 - The real app icon's size and masking inside the 44 px tile.
+
+### 15a. Requesting program’s location (board R4-Pairing, “B2”, chosen by Will on 2026-11-13)
+
+Part of the chosen pairing panel; build it with §15. The program asking chooses its own name, so B2 adds the file that is actually asking, as quiet supporting detail. It uses no Ember, no warning icon and no fear language.
+
+**Placement.** A two-line block directly under the header. Its left edge lines up with the title: `margin-left: 58px` (tile 44 + gap 14). The header block (header row plus this block) uses an internal gap of 10 px; the panel's 16 px gap follows.
+
+```css
+.pairing-origin { display: flex; flex-direction: column; gap: 2px; margin-left: 58px; min-width: 0; }
+.pairing-path { font: 400 12px/16px var(--font-mono); color: var(--text-primary);
+                white-space: nowrap; overflow: hidden; }          /* truncation is done in code, see below */
+.pairing-origin-note { font: var(--type-caption); color: var(--text-secondary); }
+```
+
+- **Path:** the executable’s full path as Squurl resolves it, for example `/Applications/Claude.app` or, for a command-line tool with no app bundle, `/usr/local/bin/squurl`. The full path goes in a tooltip and in the accessible name.
+- **Truncation:** in the middle, never at the end, so the final component (the app or binary name) always shows in full. Keep the first two components and the last two, joined by `…`. Example: `/Users/you/Projects/…/Release/Claude.app`. Measure against the available width (354 px at the 460 px panel width).
+- **Caption** (fixed copy): “Apps choose their own names. This is the file asking.”
+- **Command-line requests:** the title uses the tool’s own name (“squurl wants to connect”), the subtitle reads “A command-line tool on this Mac”, and the tile shows the terminal glyph from the icon set on `#3A3A3C` in place of an app icon.
+- **Dark:** same rules with the dark tokens. The unselected radio in dark is drawn here as `#2C2C2E` with an inset 1 px edge of `rgba(255,255,255,0.28)`.
+- **New values in this addition:** 58 px indent, 10 px header-block gap, mono 12/16 path, `#3A3A3C` tile for command-line tools, and the dark radio above.
+- **Decided at build (2026-11-13):** a program inside an app bundle shows the bundle (`/Applications/Claude.app`), the outermost one when bundles nest. With no path, “Unknown file” shows in the path’s place and the caption stays (wording for Will to confirm). The path is ordinary selectable text, with no copy button. When even the last part does not fit, its end is kept.
+- **Not specified:** how the service resolves the path (signing identity, helper binaries).
