@@ -1,12 +1,14 @@
 # The `squurl` command line, version 0
 
-Status: proposed (protocols lane, 2026-11-13). Contract: Core API 0.1.0. Depends on `socket.md`.
+Status: accepted (2026-11-13). Contract: Core API 0.1.0, plus the 0.2 additions in `socket.md`. Depends on `socket.md`.
 
 `squurl` is the helper at `Squurl.app/Contents/Helpers/squurl`, built with swift-argument-parser. Every subcommand except `mcp` and the test-only `rpc --library` is a thin client of the running app's socket, as kind `cli`. It never opens the database and never launches the app. Settings can offer to link it as `~/.local/bin/squurl` (owner's call whether and where; the CLI works from its bundle path either way).
 
 ## Identity
 
-The CLI is one client, label `cli`, kind `cli`. It pairs once with `squurl pair`, which sends a Flow B request (`socket.md`); the user allows it in the app. The token lands in `credentials/cli.token`. Until then, every subcommand except `status`, `pair`, `help` and `--version` fails with exit code 4 and "Squurl hasn't allowed the command line yet. Run `squurl pair`." It never asks for pairing on its own, so an agent running `squurl` in a shell cannot raise a prompt by accident; it has to run `squurl pair`, and the prompt then names the app it runs under.
+The CLI is one client, label `cli`, kind `cli`. It pairs only with `squurl pair`, which sends a Flow B request (`socket.md`); the user allows it in the app. The token lands in `credentials/cli.token`. Until then, every subcommand except `status`, `pair`, `help` and `--version` fails with exit code 4 and "Squurl hasn't allowed the command line yet. Run `squurl pair`." No other subcommand ever sends `pair`, so an agent running `squurl` in a shell cannot raise a prompt by accident; it has to run `squurl pair`. The prompt shows the declared name ("Command line"), the label and the executable path of `squurl` itself; it cannot show which app ran it, and says names are self-declared.
+
+The agent-access switch does not apply to the CLI (it is set up by its own pairing); the pause switch does, so pausing stops agents that drive the CLI from a shell too. Each invocation is one connection and so one batch: `squurl undo --last` undoes the previous invocation's changes.
 
 The `cli` kind may add files by path (the contract allows `app` and `cli`). Scopes as in `socket.md`: read, add and organize by default, canvas when granted, never settings or destroy. Like the app, and unlike agents, the CLI may undo any client's activities and may pass `force` (`squurl undo --force`, `squurl rpc`), as the contract allows for `app` and `cli`.
 
@@ -37,7 +39,7 @@ The `cli` kind may add files by path (the contract allows `app` and `cli`). Scop
 |---|---|
 | `--json` | Print the core result object exactly as the API returns it, one JSON document on stdout. On error, print `{"error": ApiError}` on stdout and the human sentence on stderr. For `search`, the result is `{ total, items, cursor }` with full `Item` records. |
 | `--quiet` | Print nothing on success; errors still go to stderr. |
-| `--client <label>` | Use another credential label (for tests and scripts with their own pairing). Default `cli`. |
+| `--client <label>` | Use another `cli` credential label (for tests and scripts with their own pairing; `squurl pair --client <label>` creates it). Default `cli`. A label paired as another kind is refused (`client_mismatch`, exit 4). |
 | `--version` | `squurl 0.1.0 (api 0.1.0)`. |
 
 Human output goes to stdout; diagnostics and errors to stderr. Colour and `→` arrows appear only when stdout is a terminal and `NO_COLOR` is unset.
@@ -48,8 +50,8 @@ Human output goes to stdout; diagnostics and errors to stderr. Colour and `→` 
 |---|---|
 | 0 | Success. |
 | 1 | INTERNAL, or anything unexpected. |
-| 3 | APP_NOT_RUNNING: "Squurl isn't open. Open Squurl to continue." |
-| 4 | ACCESS_DENIED (proposed): not paired, declined, revoked or paused; the message says which. |
+| 3 | APP_NOT_RUNNING, or the socket refused with `library_closed`: "Squurl isn't open. Open Squurl to continue." |
+| 4 | ACCESS_DENIED (proposed 0.2) or a socket refusal: not paired, declined, revoked, paused, `client_mismatch`, `pairing_busy`, `pairing_timeout`, `label_taken`; the app's `message` goes to stderr. |
 | 5 | SCOPE_DENIED. |
 | 6 | NOT_FOUND, including an unknown collection name. |
 | 7 | CONFLICT; the message carries `details.reason`. |
@@ -75,6 +77,16 @@ $ squurl search "swiss poster" --limit 2 --json
 ```
 
 ```
+$ squurl pair
+Waiting for you to allow the command line in Squurl…
+Allowed: read, add, organize.
+$ echo $?
+0
+```
+
+`squurl pair` waits up to 120 seconds; a decline exits 4 with the app's message, a timeout exits 4 with "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it."
+
+```
 $ squurl trash itm_01JD3V8M2K4N6P8Q0R2S4T6V8W
 Squurl isn't open. Open Squurl to continue.
 $ echo $?
@@ -88,7 +100,7 @@ $ squurl rpc library.info
 
 ## `rpc --stdio --library` (tests only)
 
-The conformance suite starts `squurl rpc --stdio --library <dir> --client-name <name> --client-kind <kind> --scopes <a,b>` (`packages/api/README.md`): a headless core over a library in a temporary folder, with the client identity taken from flags. That mode opens the database itself and lets the caller claim any kind and scope, so it is compiled only into debug and test builds; a release `squurl` answers it with exit 64 and "Not available in this build." `squurl rpc --stdio` without `--library` is in every build and goes through the socket like any other subcommand.
+The conformance suite starts `squurl rpc --stdio --library <dir> --client-name <name> --client-kind <kind> --scopes <a,b>` (`packages/api/README.md`): a headless core over a library in a temporary folder, with the client identity taken from flags. That mode opens the database itself and lets the caller claim any kind and scope, so it is compiled only into debug builds (the conformance suite runs against a debug build); a release `squurl` answers it with exit 64 and "Not available in this build." `squurl rpc --stdio` without `--library` is in every build and goes through the socket like any other subcommand.
 
 ## Not in version 0
 
