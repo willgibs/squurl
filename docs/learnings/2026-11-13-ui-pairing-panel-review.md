@@ -1,0 +1,5 @@
+- 2026-11-13 Pairing review: arm a consent button from the popup's own mount and per press (pointerdown or keydown), not from the root's open; a press begun unarmed and released later, or a panel reopened mid-exit, otherwise answers at once.
+- 2026-11-13 Pairing review: block shell shortcuts on "an alertdialog exists" (document query), not "the key's target is inside it"; a blur drops focus to the body and Cmd+Z then reached the library.
+- 2026-11-13 Pairing review: `\p{Default_Ignorable_Code_Point}` catches zero-width spaces, fillers and tag characters; keep ZWJ only between pictographs and VS15/16 only after one, and cap by grapheme (Intl.Segmenter) so emoji are never cut.
+- 2026-11-13 Pairing review: the Edit/Write tools and biome both leave `\u` escapes alone only when written through a shell heredoc or python; the Edit tool turned them into raw characters again. Grep new files with `grep -nP '[^\x00-\x7F]'`.
+- 2026-11-13 Pairing review: the real core answers `clients.list` with UNKNOWN_COMMAND (no service layer); PairingStore.poll goes quiet on any non-retryable failure until window focus or a client.presence event.
