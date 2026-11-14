@@ -1,10 +1,28 @@
 // Settings over the window, opened and closed with Cmd+, or by the host (its menu). Holds the
 // Agents page, wired to the clients store. Nothing here opens while a consent prompt (the pairing
 // panel, an alert dialog) is on screen; the panel itself still appears above Settings.
-import type { ClientRecord } from "@squurl/api/types";
+//
+// Settings never answers a pairing request: "Review request" asks the shell's pairing store to
+// show that request in the panel, the one consent surface. And it never shows an access change
+// as done before the core confirms it; a refusal leaves an error on the page until dismissed.
+import type { ClientRecord, PairingRequestID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type ClientsSnapshot, ClientsStore, isAgentClient, levelOf } from "@squurl/data";
-import { type AgentAppView, AgentsPage, cleanUntrustedText, SettingsSurface } from "@squurl/ui";
+import {
+  type ClientsSnapshot,
+  ClientsStore,
+  isAgentClient,
+  levelOf,
+  type PairingSnapshot,
+  type PairingStore,
+} from "@squurl/data";
+import {
+  type AgentAppView,
+  type AgentRequestView,
+  type AgentsNotice,
+  AgentsPage,
+  cleanUntrustedText,
+  SettingsSurface,
+} from "@squurl/ui";
 import {
   type ReactElement,
   useCallback,
@@ -66,8 +84,10 @@ export function useClients(
   return { store, snap };
 }
 
-function view(c: ClientRecord, working: ReadonlySet<string>): AgentAppView {
+function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
+  const working = snap?.working ?? new Set<string>();
   return {
+    change: snap?.changing.clients.get(c.id),
     id: c.id,
     name: c.name,
     kind: c.kind,
@@ -78,11 +98,24 @@ function view(c: ClientRecord, working: ReadonlySet<string>): AgentAppView {
   };
 }
 
+/** The pairing store's snapshot, or null without one. */
+function usePairingSnap(pairing: PairingStore | null | undefined): PairingSnapshot | null {
+  return useSyncExternalStore(
+    pairing ? pairing.subscribe : noop,
+    () => pairing?.getSnapshot() ?? null,
+    () => pairing?.getSnapshot() ?? null,
+  );
+}
+
 export interface SettingsProps {
   client: CoreClient;
   host: HostServices;
-  /** Shows a failure the app's usual way (a toast). */
-  onError: (message: string) => void;
+  /**
+   * The shell's pairing store. "Review request" asks it to show a waiting request in the pairing
+   * panel; its pending list is the one shown here. Without it (a story of the page on its own)
+   * the page lists what clients.list says and "Review request" does nothing.
+   */
+  pairing?: PairingStore | null;
   /** Open from the start (stories and tests). */
   initialOpen?: boolean;
   /** Clock and time zone for "last used" (stories pin both). */
@@ -95,7 +128,7 @@ export interface SettingsProps {
 export function Settings({
   client,
   host,
-  onError,
+  pairing = null,
   initialOpen = false,
   now,
   timeZone,
@@ -108,6 +141,8 @@ export function Settings({
   const returnTo = useRef<HTMLElement | null>(null);
   const openRef = useRef(open);
   openRef.current = open;
+  const [notices, setNotices] = useState<AgentsNotice[]>([]);
+  const noticeId = useRef(0);
 
   const show = useCallback(() => {
     if (openRef.current || consentPromptOpen()) return;
@@ -115,6 +150,7 @@ export function Settings({
     returnTo.current = a instanceof HTMLElement && a !== document.body ? a : null;
     setMounted(true);
     setOpen(true);
+    setNotices([]);
   }, []);
   const hide = useCallback(() => {
     if (!openRef.current || consentPromptOpen()) return;
@@ -147,29 +183,44 @@ export function Settings({
 
   const { store, snap } = useClients(client, mounted, workingMs);
 
-  // Requests answered in the pairing panel above change the lists here; nothing announces that,
-  // so read again whenever an alert dialog closes while Settings is open.
+  const pairingSnap = usePairingSnap(pairing);
+  // A request answered in the pairing panel (allowed: a new app) changes the lists here; nothing
+  // in the contract announces that, so read again whenever a request leaves the pairing list.
+  const pendingKey = (pairingSnap?.pending ?? []).map((r) => r.requestId).join(" ");
+  const lastKey = useRef(pendingKey);
   useEffect(() => {
-    if (!store || !open) return;
-    let prompt = consentPromptOpen();
-    const mo = new MutationObserver(() => {
-      const now = consentPromptOpen();
-      if (prompt && !now) void store.refresh();
-      prompt = now;
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-    return () => mo.disconnect();
-  }, [store, open]);
+    if (lastKey.current === pendingKey) return;
+    lastKey.current = pendingKey;
+    if (store) void store.refresh();
+  }, [store, pendingKey]);
+
+  // A control that disappears (Turn on agents, once agents are on; a row once revoked) drops
+  // focus to the page body. Bring it back to the heading, never to a control that grants access.
+  useEffect(() => {
+    if (!open) return;
+    const a = document.activeElement;
+    if ((a === null || a === document.body) && !consentPromptOpen()) heading.current?.focus();
+  });
 
   if (!mounted) return null;
 
-  const fail = (what: string) => (e: unknown) => onError(`Could not ${what}: ${message(e)}`);
+  // A refusal stays on the page until dismissed: a toast that fades could be missed, and the
+  // state it leaves (agents still on, an app still paired) matters.
+  const fail = (what: string) => (e: unknown) => {
+    const text = `Could not ${what}. ${cleanUntrustedText(message(e), 200)}`.trim();
+    setNotices((list) => [...list, { id: String(noticeId.current++), text }]);
+  };
   const nameOf = (id: string) => {
     const c = snap?.clients.find((x) => x.id === id);
     return c ? cleanUntrustedText(c.name) || c.label : "the app";
   };
   const agents = (snap?.clients ?? []).filter(isAgentClient);
-  const working = snap?.working ?? new Set<string>();
+  const requests: AgentRequestView[] = (pairingSnap?.pending ?? snap?.pending ?? []).map((r) => ({
+    id: r.requestId,
+    name: r.name,
+    kind: r.kind,
+    requestedAt: r.requestedAt,
+  }));
 
   return (
     <SettingsSurface
@@ -186,14 +237,12 @@ export function Settings({
         errorMessage={snap?.error ? message(snap.error) : undefined}
         agentAccess={snap?.agentAccess ?? false}
         agentsPaused={snap?.agentsPaused ?? false}
-        apps={agents.filter((c) => c.state === "active").map((c) => view(c, working))}
-        revoked={agents.filter((c) => c.state === "revoked").map((c) => view(c, working))}
-        requests={(snap?.pending ?? []).map((r) => ({
-          id: r.requestId,
-          name: r.name,
-          kind: r.kind,
-          requestedAt: r.requestedAt,
-        }))}
+        apps={agents.filter((c) => c.state === "active").map((c) => view(c, snap))}
+        revoked={agents.filter((c) => c.state === "revoked").map((c) => view(c, snap))}
+        requests={requests}
+        changing={snap?.changing ?? {}}
+        notices={notices}
+        onDismissNotice={(id) => setNotices((list) => list.filter((n) => n.id !== id))}
         {...(now === undefined ? {} : { now })}
         timeZone={timeZone}
         onRetry={() => void store?.refresh()}
@@ -204,16 +253,16 @@ export function Settings({
           store?.setAgentsPaused(false).catch(fail("resume agents"));
         }}
         onLevelChange={(id, level) => {
-          store?.setLevel(id as ClientRecord["id"], level).catch(fail(`change ${nameOf(id)}`));
+          store
+            ?.setLevel(id as ClientRecord["id"], level)
+            .catch(fail(`change what ${nameOf(id)} can do`));
         }}
         onRevoke={(id) => {
           const name = nameOf(id);
           store?.revoke(id as ClientRecord["id"]).catch(fail(`revoke ${name}`));
         }}
-        onAnswer={(id, answer) => {
-          const r = snap?.pending.find((p) => p.requestId === id);
-          const name = r ? cleanUntrustedText(r.name) || r.label : "the app";
-          store?.answer(id, answer).catch(fail(`${answer.allow ? "allow" : "decline"} ${name}`));
+        onReview={(id) => {
+          void pairing?.review(id as PairingRequestID);
         }}
       />
     </SettingsSurface>

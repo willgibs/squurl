@@ -51,7 +51,7 @@ import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { itemLabel } from "./labels.ts";
 import { failureMessage, modalPanelOpen, plural } from "./messages.ts";
-import { PairingPrompt } from "./Pairing.tsx";
+import { PairingPrompt, usePairing } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import { Settings } from "./Settings.tsx";
@@ -142,6 +142,8 @@ function placeOf(view: ViewId): "library" | "hidden" | "trash" {
 
 export function Shell({ client, host = browserHost, initial, library }: AppProps): ReactElement {
   const { store, snap } = useLibrary(client, library);
+  // One pairing store for the panel and for Settings, whose "Review request" brings the panel up.
+  const pairing = usePairing(client);
   const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
   const [view, setView] = useState<ViewId>(initial?.view ?? "all");
   const [search, setSearch] = useState(initial?.search ?? "");
@@ -1007,8 +1009,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             },
           }}
         />
-        <PairingPrompt client={client} onError={toast} />
-        <Settings client={client} host={host} onError={toast} />
+        <PairingPrompt client={client} pairing={pairing} onError={toast} />
+        <Settings client={client} host={host} pairing={pairing.store} />
         {announcer}
       </div>
     </ToastProvider>

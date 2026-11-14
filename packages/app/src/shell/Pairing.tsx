@@ -16,13 +16,19 @@ const noop = () => () => {};
  */
 export const PAIRING_POLL_MS = 2000;
 
-/** The pairing store for a client, created in an effect so StrictMode gets a live one. */
-export function usePairing(client: CoreClient): {
+export interface Pairing {
   store: PairingStore | null;
   snap: PairingSnapshot | null;
-} {
+}
+
+/**
+ * The pairing store for a client, created in an effect so StrictMode gets a live one. The shell
+ * owns it, so Settings can ask the panel to show a waiting request; null makes no store.
+ */
+export function usePairing(client: CoreClient | null): Pairing {
   const [store, setStore] = useState<PairingStore | null>(null);
   useEffect(() => {
+    if (!client) return;
     const s = new PairingStore(client);
     setStore(s);
     void s.start();
@@ -38,6 +44,8 @@ export function usePairing(client: CoreClient): {
 
 export interface PairingPromptProps {
   client: CoreClient;
+  /** The shell's pairing store, shared with Settings; without it the prompt makes its own. */
+  pairing?: Pairing;
   /** Shows a failure the app's usual way (a toast). */
   onError: (message: string) => void;
   /** Reads the pending list this often while the window is visible; 0 never. */
@@ -53,11 +61,13 @@ function message(error: unknown): string {
 
 export function PairingPrompt({
   client,
+  pairing,
   onError,
   pollMs = PAIRING_POLL_MS,
   now,
 }: PairingPromptProps): ReactElement | null {
-  const { store, snap } = usePairing(client);
+  const own = usePairing(pairing ? null : client);
+  const { store, snap } = pairing ?? own;
   // The request on screen. It stays set through the exit motion, so the panel never swaps one
   // app's name for another's while open: the next request opens a fresh panel.
   const [shown, setShown] = useState<PairingRequest | null>(null);
