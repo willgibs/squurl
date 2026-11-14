@@ -44,7 +44,7 @@ public enum AddressPolicy {
     public static func refuses(host: String) -> Bool {
         var h = host.lowercased()
         if h.hasPrefix("["), h.hasSuffix("]") { h = String(h.dropFirst().dropLast()) }
-        if h.hasSuffix(".") { h.removeLast() }
+        while h.hasSuffix(".") { h.removeLast() }
         if h.isEmpty || h == "localhost" || h.hasSuffix(".localhost") || h == "local"
             || h.hasSuffix(".local")
         {
@@ -94,7 +94,9 @@ public enum AddressPolicy {
 
     /// Loopback, link-local, private, unique-local, shared (CGNAT), multicast, broadcast,
     /// reserved and unspecified addresses. IPv6 forms that carry an IPv4 address (mapped,
-    /// compatible, NAT64, 6to4) are judged by that address.
+    /// translated, well-known NAT64, 6to4) are judged by that address; the deprecated
+    /// IPv4-compatible form (`::a.b.c.d`), local-use NAT64 (`64:ff9b:1::/48`) and discard-only
+    /// (`100::/64`) are refused outright.
     public static func refuses(_ address: IPAddress) -> Bool {
         switch address {
         case .v4(let n): return refusesIPv4(n)
@@ -103,12 +105,15 @@ public enum AddressPolicy {
             let group = { (i: Int) in UInt16(b[2 * i]) << 8 | UInt16(b[2 * i + 1]) }
             let embedded =
                 UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15])
-            let zeroHead = (0..<5).allSatisfy { group($0) == 0 }
-            if zeroHead, group(5) == 0, group(6) == 0 { return true }  // ::, ::1, ::/112
-            if zeroHead, group(5) == 0 || group(5) == 0xffff { return refusesIPv4(embedded) }
+            let zeroHead = (0..<4).allSatisfy { group($0) == 0 }
+            if zeroHead, group(4) == 0, group(5) == 0 { return true }  // ::, ::1, compatible
+            if zeroHead, group(4) == 0, group(5) == 0xffff { return refusesIPv4(embedded) }  // mapped
+            if zeroHead, group(4) == 0xffff, group(5) == 0 { return refusesIPv4(embedded) }  // translated
             if group(0) == 0x64, group(1) == 0xff9b, (2..<6).allSatisfy({ group($0) == 0 }) {
                 return refusesIPv4(embedded)  // NAT64
             }
+            if group(0) == 0x64, group(1) == 0xff9b, group(2) == 1 { return true }  // local NAT64
+            if group(0) == 0x100, (1..<4).allSatisfy({ group($0) == 0 }) { return true }  // discard
             if group(0) == 0x2002 {  // 6to4 carries the IPv4 address in bytes 2 to 5
                 return refusesIPv4(
                     UInt32(b[2]) << 24 | UInt32(b[3]) << 16 | UInt32(b[4]) << 8 | UInt32(b[5]))

@@ -60,7 +60,9 @@ func leftovers(_ dir: TempDir) -> [String] {
         "::ffff:7f00:1", "::ffff:10.0.0.1", "::127.0.0.1", "::ffff:169.254.169.254",
         "64:ff9b::7f00:1", "64:ff9b::a00:1", "2002:7f00:1::1", "2002:c0a8:101::1", "fe80::1",
         "fe80::1%en0", "febf::1", "fc00::1", "fd12:3456::1", "fec0::1", "ff02::1", "ff05::2",
-        "", "1:2:3", "[::1",
+        "", "1:2:3", "[::1", "localhost..", "127.0.0.1.", "127.0.0.1..", "::ffff:0:7f00:1",
+        "::ffff:0:a00:1", "::8.8.8.8", "::808:808", "64:ff9b:1::808:808", "100::1",
+        "[fe80::1%25en0]", "0x0a.0x0.0x0.0x01", "012.0.0.1", "167772161",
     ])
     func refused(_ host: String) {
         #expect(AddressPolicy.refuses(host: host), "\(host)")
@@ -147,7 +149,10 @@ func leftovers(_ dir: TempDir) -> [String] {
             "http://router.local/a.png", "https://user:pw@cdn.example/a.png",
             "https://user@cdn.example/a.png",
         ] {
-            #expect(await fetch(transport, url, in: dir) == .failure(.blockedAddress), "\(url)")
+            // An http address is fetched over https, so its failure is final.
+            let refused: FetchFailure =
+                url.hasPrefix("http:") ? .afterUpgrade(.blockedAddress) : .blockedAddress
+            #expect(await fetch(transport, url, in: dir) == .failure(refused), "\(url)")
         }
         #expect(
             await fetch(transport, "https://u:p@cdn.example/a.png", guarded: false, in: dir)
@@ -334,78 +339,418 @@ func leftovers(_ dir: TempDir) -> [String] {
     }
 }
 
-@Suite struct URLSessionTransportTests {
-    @Test func sessionsKeepNothingAndUseNoProxy() {
-        let c = URLSessionTransport.configuration(timeout: 30)
-        #expect(c.httpCookieStorage == nil)
-        #expect(c.httpShouldSetCookies == false)
-        #expect(c.urlCredentialStorage == nil)
-        #expect(c.urlCache == nil)
-        #expect(c.connectionProxyDictionary?.isEmpty == true)
-        #expect(c.requestCachePolicy == .reloadIgnoringLocalAndRemoteCacheData)
-        #expect(URLSessionTransport.userAgent == "Squurl")
-    }
-
-    @Test func aNameThatResolvesInwardIsRefusedBeforeConnecting() async throws {
-        // `localhost` resolves from /etc/hosts, so this needs no network; the request is
-        // refused before any connection (the listener sees nothing).
-        let server = try await LoopbackServer(response: LoopbackServer.png)
+@Suite struct FetchPolicyTests {
+    @Test func plainHTTPIsFetchedOverHTTPSAndItsFailuresAreFinal() async throws {
         let dir = try TempDir()
-        let (_, handle) = try MediaFetcher.createPrivateFile(in: dir.url)
-        let sink = BodySink(handle: handle, limit: 1000)
-        await #expect(throws: FetchFailure.blockedAddress) {
-            _ = try await URLSessionTransport().exchange(
-                URL(string: "http://localhost:\(server.port)/a.png")!, guarded: true,
-                timeout: .seconds(30), sink: sink)
+        let png = serving(FakeFetchTransport.png)
+        let media = try await fetch(png, "http://cdn.example:80/a.png?x=1", in: dir).get()
+        #expect(media.finalURL.absoluteString == "https://cdn.example/a.png?x=1")
+        #expect(png.urls == ["https://cdn.example/a.png?x=1"])
+        // Another port cannot be upgraded: refused, and nothing is asked for.
+        let never = serving(FakeFetchTransport.png)
+        #expect(
+            await fetch(never, "http://cdn.example:8080/a.png", in: dir)
+                == .failure(.afterUpgrade(.blockedAddress)))
+        #expect(never.urls.isEmpty)
+        // A failure that would be retryable over https is final once upgraded.
+        let down = ScriptedTransport { _, _ in throw FetchFailure.unreachable }
+        let failure = await fetch(down, "http://cdn.example/a.png", in: dir)
+        #expect(failure == .failure(.afterUpgrade(.unreachable)))
+        if case .failure(let f) = failure {
+            #expect(f.apiError.code == .fetchFailed)
+            #expect(f.apiError.retryable == nil)
+            #expect(f.apiError.details?["reason"] == .string("unreachable"))
         }
-        #expect(server.requests.isEmpty)
+        #expect(
+            FetchFailure.afterUpgrade(.httpStatus(503)).apiError.details?["status"] == .number(503))
+        #expect(FetchFailure.httpStatus(503).apiError.retryable == true)
     }
 
-    @Test func theTransportReportsTheAddressItConnectedTo() async throws {
+    @Test func aRedirectToHTTPIsRefused() async throws {
+        let dir = try TempDir()
+        #expect(
+            await fetch(FakeFetchTransport(), "https://media.squurl.test/redirect-to-http", in: dir)
+                == .failure(.blockedAddress))
+        #expect(
+            await fetch(FakeFetchTransport(), "https://media.squurl.test/empty", in: dir)
+                == .failure(.notMedia))
+    }
+
+    @Test func aFailureToWriteIsAStorageFailureNotAFetchFailure() async throws {
+        let dir = try TempDir()
+        let full = ScriptedTransport { _, _ in throw FetchFailure.storage }
+        #expect(await fetch(full, "https://cdn.example/a.png", in: dir) == .failure(.storage))
+        // The download folder must be a real folder of ours: a link there is refused.
+        let target = try TempDir()
+        let tmp = dir.url.appending(path: "linked")
+        try FileManager.default.createSymbolicLink(at: tmp, withDestinationURL: target.url)
+        #expect(throws: (any Error).self) { _ = try MediaFetcher.createPrivateFile(in: tmp) }
+        let result = await MediaFetcher(transport: serving(FakeFetchTransport.png)).fetch(
+            "https://cdn.example/a.png", guarded: true, into: tmp)
+        #expect(result == .failure(.storage))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.url.path).isEmpty)
+        // A folder left open to others is closed again before use.
+        let open = dir.url.appending(path: "open")
+        try FileManager.default.createDirectory(
+            at: open, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o777])
+        _ = try MediaFetcher.createPrivateFile(in: open)
+        let mode = try FileManager.default.attributesOfItem(atPath: open.path)[.posixPermissions]
+        #expect((mode as? NSNumber)?.intValue == 0o700)
+    }
+
+    @Test func oneSessionNeverHoldsEverySlot() async throws {
+        let dir = try TempDir()
+        let open = Mutex(false)
+        let transport = ScriptedTransport { _, sink in
+            while !open.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
+            sink.append(FakeFetchTransport.png)
+            return FetchExchange(status: 200, connectedAddresses: [publicAddress])
+        }
+        let fetcher = MediaFetcher(transport: transport, concurrency: 4, perSession: 2)
+        let into = dir.url.appending(path: "tmp")
+        let greedy = UUID()
+        let other = UUID()
+        let all = Task {
+            await withTaskGroup(of: Bool.self) { group in
+                for session in Array(repeating: greedy, count: 6) + [other] {
+                    group.addTask {
+                        (try? await fetcher.fetch(
+                            "https://cdn.example/a.png", guarded: true, into: into,
+                            session: session
+                        ).get()) != nil
+                    }
+                }
+                var ok = 0
+                for await success in group where success { ok += 1 }
+                return ok
+            }
+        }
+        // The greedy session runs two and waits behind its own; the other runs at once.
+        while true {
+            let greedyLoad = await fetcher.slots(for: greedy).load
+            if transport.urls.count >= 3, greedyLoad == (2, 4) { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(await fetcher.slots.load == (3, 0))
+        #expect(await fetcher.slots(for: other).load == (1, 0))
+        open.withLock { $0 = true }
+        #expect(await all.value == 7)
+    }
+}
+
+/// A byte source that hands out fixed chunks, for the HTTP reader.
+final class Chunks: ByteSource, @unchecked Sendable {
+    private var chunks: [Data]
+    init(_ chunks: [Data]) { self.chunks = chunks }
+    convenience init(_ text: String, every size: Int = .max) {
+        let bytes = Data(text.utf8)
+        self.init(
+            stride(from: 0, to: bytes.count, by: min(size, max(bytes.count, 1))).map {
+                Data(bytes[$0..<min($0 + size, bytes.count)])
+            })
+    }
+    func next() async throws -> Data? { chunks.isEmpty ? nil : chunks.removeFirst() }
+}
+
+/// Reads a whole response from `text` into a sink of `limit` bytes.
+func readResponse(_ text: String, every size: Int = .max, limit: Int = 1000) async throws -> (
+    HTTPHead, Data
+) {
+    let dir = try TempDir()
+    let (file, handle) = try MediaFetcher.createPrivateFile(in: dir.url)
+    let sink = BodySink(handle: handle, limit: limit)
+    var reader = HTTPResponseReader(source: Chunks(text, every: size))
+    let head = try await reader.readHead()
+    try await reader.readBody(head.framing, into: sink)
+    sink.close()
+    return (head, try Data(contentsOf: file))
+}
+
+@Suite struct HTTPResponseReaderTests {
+    @Test(arguments: [1, 3, 1000])
+    func framings(_ every: Int) async throws {
+        let length = try await readResponse(
+            "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhelloEXTRA", every: every)
+        #expect(length.0.status == 200)
+        #expect(String(decoding: length.1, as: UTF8.self) == "hello")
+        let chunked = try await readResponse(
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip, chunked\r\nContent-Length: 99\r\n\r\n"
+                + "5;ext=1\r\nhello\r\nA\r\n0123456789\r\n0\r\nX-Trailer: 1\r\n\r\n",
+            every: every)
+        #expect(String(decoding: chunked.1, as: UTF8.self) == "hello0123456789")
+        let untilClose = try await readResponse(
+            "HTTP/1.0 200 OK\r\nServer: x\r\n\r\nall of it", every: every)
+        #expect(String(decoding: untilClose.1, as: UTF8.self) == "all of it")
+        // Interim responses are skipped.
+        let interim = try await readResponse(
+            "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+            every: every)
+        #expect(interim.0.status == 200 && interim.1 == Data("ok".utf8))
+    }
+
+    @Test func theHeadIsReadAsHeaders() throws {
+        let head = try HTTPResponseReader<Chunks>.parse(
+            Data(
+                "HTTP/1.1 302 Found\r\nLOCATION: /next\r\nLocation: /other\r\nContent-Length: 0, 0"
+                    .utf8))
+        #expect(head == HTTPHead(status: 302, location: "/next", framing: .length(0)))
+    }
+
+    @Test(arguments: [
+        "HTTP/2 200 OK", "HTTP/1.1 2000 OK", "HTTP/1.1 ２00 OK", "ICY 200 OK",
+        "HTTP/1.1 200 OK\r\nBad Header: x",
+        "HTTP/1.1 200 OK\r\nX: a\r\n folded", "HTTP/1.1 200 OK\r\nNoColon",
+        "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6",
+        "HTTP/1.1 200 OK\r\nContent-Length: -1", "HTTP/1.1 200 OK\r\nContent-Length: 0x10",
+        "HTTP/1.1 200 OK\r\nX: a\u{0}b", "HTTP/1.1 200 OK\r\nX: a\rb", "HTTP/1.1 200 OK\nX: a",
+    ])
+    func malformedHeadsAreRefused(_ head: String) {
+        #expect(throws: FetchFailure.unreachable) {
+            _ = try HTTPResponseReader<Chunks>.parse(Data(head.utf8))
+        }
+    }
+
+    @Test func aSwitchOrAHeadWithoutEndFails() async {
+        await #expect(throws: FetchFailure.unreachable) {
+            _ = try await readResponse("HTTP/1.1 101 Switching Protocols\r\n\r\n")
+        }
+        await #expect(throws: FetchFailure.unreachable) {
+            _ = try await readResponse(
+                "HTTP/1.1 200 OK\r\nX: " + String(repeating: "a", count: 70_000))
+        }
+    }
+
+    @Test func truncatedOrMalformedBodiesFail() async {
+        for text in [
+            "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-5\r\nhello\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+5\r\nhello\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhelloXX0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n",
+        ] {
+            await #expect(throws: FetchFailure.unreachable, "\(text)") {
+                _ = try await readResponse(text)
+            }
+        }
+    }
+
+    @Test func theLimitCountsTheBytesStoredWhateverTheFraming() async {
+        for text in [
+            "HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n0123456789A",
+            "HTTP/1.1 200 OK\r\nContent-Length: 99999999999\r\n\r\n",
+            "HTTP/1.1 200 OK\r\n\r\n0123456789A",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n6\r\n012345\r\n5\r\n6789A\r\n0\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nFFFFFFFFFFFFFF\r\n",
+            // Compressed bytes are never decoded: what is counted is what is written.
+            "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 11\r\n\r\n0123456789A",
+        ] {
+            await #expect(throws: FetchFailure.tooLarge, "\(text)") {
+                _ = try await readResponse(text, every: 3, limit: 10)
+            }
+        }
+    }
+
+    @Test func aFullDiskIsAStorageFailure() async throws {
+        let dir = try TempDir()
+        let path = dir.url.appending(path: "read-only").path
+        FileManager.default.createFile(atPath: path, contents: Data())
+        let sink = BodySink(
+            handle: try FileHandle(forReadingFrom: URL(fileURLWithPath: path)), limit: 100)
+        var reader = HTTPResponseReader(
+            source: Chunks("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc"))
+        let head = try await reader.readHead()
+        await #expect(throws: FetchFailure.storage) {
+            try await reader.readBody(head.framing, into: sink)
+        }
+        #expect(sink.writeFailed && !sink.overflowed)
+        #expect(FetchFailure.storage.apiError.code == .internal)
+    }
+}
+
+/// A resolver for tests: a fixed answer per name, and a count of lookups.
+final class FixedResolver: Sendable {
+    let answers: [String: [SquurlCore.IPAddress]]
+    let lookups = Mutex<[String]>([])
+    init(_ answers: [String: [SquurlCore.IPAddress]]) { self.answers = answers }
+    var resolve: NetworkTransport.Resolver {
+        { name in
+            self.lookups.withLock { $0.append(name) }
+            return self.answers[name] ?? []
+        }
+    }
+}
+
+let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
+
+@Suite struct NetworkTransportTests {
+    func sink(_ dir: TempDir, limit: Int = 1000) throws -> BodySink {
+        let (_, handle) = try MediaFetcher.createPrivateFile(in: dir.url)
+        return BodySink(handle: handle, limit: limit)
+    }
+
+    @Test func aNameIsResolvedOnceAndTheCheckedAddressIsWhatItConnectsTo() async throws {
         let server = try await LoopbackServer(response: LoopbackServer.png)
         let dir = try TempDir()
-        let (_, handle) = try MediaFetcher.createPrivateFile(in: dir.url)
-        let sink = BodySink(handle: handle, limit: 1000)
-        let exchange = try await URLSessionTransport().exchange(
-            URL(string: "http://127.0.0.1:\(server.port)/a.png")!, guarded: false,
-            timeout: .seconds(60), sink: sink)
+        let names = FixedResolver(["images.example": [loopback]])
+        // Loopback stands in for a public address here: the policy refuses nothing.
+        let transport = NetworkTransport(resolve: names.resolve, refuses: { _ in false })
+        let body = try sink(dir)
+        let exchange = try await transport.exchange(
+            URL(string: "http://Images.Example:\(server.port)/a%20b.png?x=1#frag")!,
+            guarded: true, timeout: .seconds(60), sink: body)
         #expect(exchange.status == 200)
-        #expect(exchange.connectedAddresses == [.v4(0x7F00_0001)])
-        #expect(sink.count == FakeFetchTransport.png.count)
+        #expect(exchange.connectedAddresses == [loopback])
+        #expect(body.count == FakeFetchTransport.png.count)
+        #expect(names.lookups.withLock { $0 } == ["images.example"])
         let request = server.requests.first ?? ""
-        #expect(request.contains("User-Agent: Squurl\r\n"))
-        #expect(!request.lowercased().contains("cookie"))
-        #expect(!request.lowercased().contains("authorization"))
-        // So a guarded download of the same address would be discarded.
-        #expect(exchange.connectedAddresses.allSatisfy(AddressPolicy.refuses))
+        #expect(request.hasPrefix("GET /a%20b.png?x=1 HTTP/1.1\r\n"))
+        #expect(request.contains("\r\nHost: images.example:\(server.port)\r\n"))
+        #expect(request.contains("\r\nUser-Agent: Squurl\r\n"))
+        #expect(request.contains("\r\nAccept-Encoding: identity\r\n"))
+        for header in ["cookie", "authorization", "referer", "proxy-", "frag"] {
+            #expect(!request.lowercased().contains(header), "\(header)")
+        }
     }
 
-    @Test func redirectsComeBackUnfollowed() async throws {
-        let server = try await LoopbackServer(
-            response: Data(
-                "HTTP/1.1 302 Found\r\nLocation: http://10.0.0.1/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                    .utf8))
+    @Test func aNameWithAnyRefusedAddressIsRefusedBeforeConnecting() async throws {
+        let server = try await LoopbackServer(response: LoopbackServer.png)
         let dir = try TempDir()
-        let (_, handle) = try MediaFetcher.createPrivateFile(in: dir.url)
-        let exchange = try await URLSessionTransport().exchange(
-            URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
-            timeout: .seconds(60), sink: BodySink(handle: handle, limit: 1000))
-        #expect(exchange.status == 302)
-        #expect(exchange.location == "http://10.0.0.1/x")
-        #expect(server.requests.count == 1)
+        let names = FixedResolver([
+            "inward.example": [loopback], "mixed.example": [publicAddress, .v4(0x0A00_0001)],
+            "nowhere.example": [],
+        ])
+        let transport = NetworkTransport(resolve: names.resolve)
+        for (name, failure) in [
+            ("inward.example", FetchFailure.blockedAddress),
+            ("mixed.example", .blockedAddress), ("nowhere.example", .unreachable),
+            ("127.0.0.1", .blockedAddress), ("0x7f.1", .blockedAddress),
+            ("[::ffff:127.0.0.1]", .blockedAddress),
+        ] {
+            await #expect(throws: failure, "\(name)") {
+                _ = try await transport.exchange(
+                    URL(string: "http://\(name):\(server.port)/a.png")!, guarded: true,
+                    timeout: .seconds(60), sink: try sink(dir))
+            }
+        }
+        #expect(server.connections == 0)
+        // Numeric hosts are never looked up.
+        #expect(
+            names.lookups.withLock { $0 } == ["inward.example", "mixed.example", "nowhere.example"])
+    }
+
+    @Test func theConnectedAddressIsCheckedAgainBeforeAnyByteIsSent() async throws {
+        let server = try await LoopbackServer(response: LoopbackServer.png)
+        let dir = try TempDir()
+        let names = FixedResolver(["rebind.example": [loopback]])
+        // Allowed when resolved, refused once connected: nothing is sent.
+        let checks = Mutex(0)
+        let transport = NetworkTransport(
+            resolve: names.resolve,
+            refuses: { _ in
+                checks.withLock { n in
+                    n += 1
+                    return n > 1
+                }
+            })
+        await #expect(throws: FetchFailure.blockedAddress) {
+            _ = try await transport.exchange(
+                URL(string: "http://rebind.example:\(server.port)/a.png")!, guarded: true,
+                timeout: .seconds(60), sink: try sink(dir))
+        }
+        #expect(checks.withLock { $0 } == 2)
+        #expect(server.requests.allSatisfy { !$0.contains("GET") })
+    }
+
+    @Test func namesThatCannotBeSentAreRefused() {
+        for url in [
+            "https://exa%00mple.com/", "https://exa%20mple.com/", "https://a..b/",
+            "https://example.com:0/", "ftp://example.com/",
+        ] {
+            #expect(throws: FetchFailure.blockedAddress, "\(url)") {
+                _ = try Target(URL(string: url)!)
+            }
+        }
+        let idn = try? Target(URL(string: "https://bücher.example./x")!)
+        #expect(idn?.host == "xn--bcher-kva.example.")
+        #expect(idn?.tlsName == "xn--bcher-kva.example")
+        #expect(
+            idn.map { String(decoding: $0.request, as: UTF8.self) }?.contains(
+                "Host: xn--bcher-kva.example.\r\n") == true)
+        #expect((try? Target(URL(string: "https://[2606:4700::1]:8443/")!))?.literal != nil)
+    }
+
+    @Test func redirectsAndErrorsComeBackUnreadAndChallengesUnanswered() async throws {
+        for (response, status) in [
+            (
+                "HTTP/1.1 302 Found\r\nLocation: https://10.0.0.1/x\r\nContent-Length: 5\r\n\r\nbody!",
+                302
+            ),
+            (
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=x\r\nContent-Length: 5\r\n\r\nbody!",
+                401
+            ),
+            ("HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n", 407),
+        ] {
+            let server = try await LoopbackServer(response: Data(response.utf8))
+            let dir = try TempDir()
+            let body = try sink(dir)
+            let exchange = try await NetworkTransport(resolve: { _ in [] }).exchange(
+                URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
+                timeout: .seconds(60), sink: body)
+            #expect(exchange.status == status)
+            #expect(body.count == 0)
+            #expect(server.requests.count == 1)
+            #expect(server.requests.allSatisfy { !$0.lowercased().contains("authorization") })
+        }
     }
 
     @Test func aBodyPastTheLimitIsCutOffWhateverItsDeclaredLength() async throws {
-        var body = Data("HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n".utf8)
-        body.append(Data(repeating: 0x41, count: 10))
-        let server = try await LoopbackServer(response: body)
+        var response = Data("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\n".utf8)
+        response.append(Data(repeating: 0x41, count: 10))
+        let server = try await LoopbackServer(response: response)
         let dir = try TempDir()
-        let (_, handle) = try MediaFetcher.createPrivateFile(in: dir.url)
+        let body = try sink(dir, limit: 5)
+        // Four bytes are read, as declared; the rest is never written.
+        _ = try await NetworkTransport(resolve: { _ in [] }).exchange(
+            URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
+            timeout: .seconds(60), sink: body)
+        #expect(body.count == 4)
+        var past = Data("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".utf8)
+        past.append(Data(repeating: 0x41, count: 10))
+        let endless = try await LoopbackServer(response: past)
         await #expect(throws: FetchFailure.tooLarge) {
-            _ = try await URLSessionTransport().exchange(
-                URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
-                timeout: .seconds(60), sink: BodySink(handle: handle, limit: 5))
+            _ = try await NetworkTransport(resolve: { _ in [] }).exchange(
+                URL(string: "http://127.0.0.1:\(endless.port)/")!, guarded: false,
+                timeout: .seconds(60), sink: try sink(dir, limit: 5))
         }
+    }
+
+    @Test func anEndpointThatRefusesTheConnectionIsUnreachable() async throws {
+        // A port nothing listens on (the listener is gone), on loopback.
+        let port = try await LoopbackServer(response: Data()).port
+        let dir = try TempDir()
+        await #expect(throws: FetchFailure.unreachable) {
+            _ = try await NetworkTransport(resolve: { _ in [] }).exchange(
+                URL(string: "http://127.0.0.1:\(port)/")!, guarded: false,
+                timeout: .seconds(60), sink: try sink(dir))
+        }
+    }
+
+    @Test func cancelEndsATricklingResponse() async throws {
+        let server = try await LoopbackServer(
+            response: Data("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nabc".utf8),
+            keepOpen: true)
+        let dir = try TempDir()
+        let body = try sink(dir)
+        let task = Task {
+            try await NetworkTransport(resolve: { _ in [] }).exchange(
+                URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
+                timeout: .seconds(60), sink: body)
+        }
+        while body.count < 3 { try await Task.sleep(for: .milliseconds(1)) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
     }
 }
 
@@ -421,16 +766,22 @@ final class LoopbackServer: Sendable {
 
     let listener: NWListener
     let port: UInt16
-    final class Received: Sendable { let list = Mutex<[String]>([]) }
+    final class Received: Sendable {
+        let list = Mutex<[String]>([])
+        let connections = Mutex(0)
+    }
     private let received = Received()
     var requests: [String] { received.list.withLock { $0 } }
+    var connections: Int { received.connections.withLock { $0 } }
 
-    init(response: Data) async throws {
+    /// `keepOpen`: send the response and leave the connection open (a body that never ends).
+    init(response: Data, keepOpen: Bool = false) async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         let received = self.received
         listener.newConnectionHandler = { connection in
+            received.connections.withLock { $0 += 1 }
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
                 received.list.withLock {
@@ -438,7 +789,9 @@ final class LoopbackServer: Sendable {
                 }
                 connection.send(
                     content: response,
-                    completion: .contentProcessed { _ in connection.cancel() })
+                    completion: .contentProcessed { _ in
+                        if !keepOpen { connection.cancel() }
+                    })
             }
         }
         let ready = AsyncStream<UInt16?>.makeStream()
@@ -528,6 +881,54 @@ final class LoopbackServer: Sendable {
         open.withLock { $0 = true }
         #expect(try await download.value == "added")
         #expect(fetchFolder(h).isEmpty)
+    }
+
+    @Test func closingASessionOrStoppingTheCoreCancelsItsDownloads() async throws {
+        let stalled = ScriptedTransport { _, _ in
+            try await Task.sleep(for: .seconds(3600))
+            throw FetchFailure.unreachable
+        }
+        let h = try Harness(fetcher: MediaFetcher(transport: stalled))
+        let ext = try await h.session(.extension, scopes: [.read, .add])
+        /// The outcome statuses of an items.add with `count` media inputs.
+        @Sendable func add(_ session: Session, _ count: Int) async throws -> [String] {
+            let input: [String: Any] = [
+                "kind": "url", "url": "https://cdn.example/a", "expect": "media",
+            ]
+            let reply = try await session.send(
+                "items.add", ["inputs": Array(repeating: input, count: count)])
+            return (reply.result["outcomes"] as? [[String: Any]] ?? []).compactMap {
+                $0["status"] as? String
+            }
+        }
+        let download = Task { try await add(ext, 2) }
+        while stalled.urls.count < 2 { try await Task.sleep(for: .milliseconds(1)) }
+        ext.close()
+        #expect(try await download.value == ["failed", "failed"])
+        #expect(fetchFolder(h).isEmpty)
+        #expect(h.core.downloadsRunning == 0)
+        // A closed session starts no more downloads.
+        #expect(try await add(ext, 1) == ["failed"])
+        #expect(stalled.urls.count == 2)
+
+        let agent = try await h.session(.agent, scopes: [.read, .add])
+        let pending = Task { try await add(agent, 1) }
+        while stalled.urls.count < 3 { try await Task.sleep(for: .milliseconds(1)) }
+        await h.core.stop()
+        #expect(try await pending.value == ["failed"])
+        #expect(fetchFolder(h).isEmpty)
+    }
+
+    @Test func aWriteFailureIsAnInternalOutcome() async throws {
+        let full = ScriptedTransport { _, _ in throw FetchFailure.storage }
+        let h = try Harness(fetcher: MediaFetcher(transport: full))
+        let app = try await h.session()
+        let reply = try await app.send(
+            "items.add",
+            ["inputs": [["kind": "url", "url": "https://cdn.example/a", "expect": "media"]]])
+        let error =
+            (reply.result["outcomes"] as? [[String: Any]])?.first?["error"] as? [String: Any]
+        #expect(error?["code"] as? String == "INTERNAL")
     }
 
     @Test func syncUpsertNeverFetches() async throws {

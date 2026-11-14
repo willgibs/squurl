@@ -15,9 +15,17 @@ public enum FetchFailure: Error, Hashable, Sendable {
     case tooLarge
     case notMedia
     case tooManyRedirects
+    /// The download could not be written to disk (full, or the folder is unusable). Not a
+    /// fetch failure: the outcome is INTERNAL.
+    case storage
+    /// The address was plain http and was fetched over https instead: whatever went wrong will
+    /// not change by retrying, so the failure is never retryable.
+    indirect case afterUpgrade(FetchFailure)
 
     public var reason: String {
         switch self {
+        case .afterUpgrade(let inner): inner.reason
+        case .storage: "storage"
         case .blockedAddress: "blocked_address"
         case .unreachable: "unreachable"
         case .timedOut: "timed_out"
@@ -30,6 +38,14 @@ public enum FetchFailure: Error, Hashable, Sendable {
 
     /// The outcome's error. It never carries a response body, a header or an address.
     var apiError: API.ApiError {
+        if case .afterUpgrade(let inner) = self {
+            var error = inner.apiError
+            error.retryable = nil
+            return error
+        }
+        if case .storage = self {
+            return CoreError(.internal, "the download could not be written to disk").error
+        }
         var details: [String: API.JSONValue] = ["reason": .string(reason)]
         let message: String
         var retryable = false
@@ -48,6 +64,7 @@ public enum FetchFailure: Error, Hashable, Sendable {
         case .tooLarge: message = "the file is larger than the download limit"
         case .notMedia: message = "the address is not an image or video"
         case .tooManyRedirects: message = "the address redirected too many times"
+        case .storage, .afterUpgrade: message = ""  // answered above
         }
         return CoreError(
             .fetchFailed, message, details: details, retryable: retryable ? true : nil
@@ -80,24 +97,25 @@ public struct FetchLimits: Sendable, Hashable {
 /// limit, so a Content-Length is never trusted. Thread-safe.
 public final class BodySink: Sendable {
     let limit: Int
-    private let state: Mutex<(handle: FileHandle?, count: Int, overflowed: Bool)>
+    private let state: Mutex<(handle: FileHandle?, count: Int, overflowed: Bool, writeFailed: Bool)>
 
     init(handle: FileHandle, limit: Int) {
         self.limit = limit
-        state = Mutex((handle, 0, false))
+        state = Mutex((handle, 0, false, false))
     }
 
-    /// Appends a chunk; false (and nothing written) once the body would pass the limit.
+    /// Appends a chunk; false (and nothing more written) once the body would pass the limit
+    /// or a write failed (a full disk).
     @discardableResult
     public func append(_ data: Data) -> Bool {
         state.withLock { s in
-            guard !s.overflowed, let handle = s.handle else { return false }
+            guard !s.overflowed, !s.writeFailed, let handle = s.handle else { return false }
             guard data.count <= limit - s.count else {
                 s.overflowed = true
                 return false
             }
             do { try handle.write(contentsOf: data) } catch {
-                s.overflowed = true
+                s.writeFailed = true
                 return false
             }
             s.count += data.count
@@ -106,6 +124,8 @@ public final class BodySink: Sendable {
     }
 
     public var overflowed: Bool { state.withLock { $0.overflowed } }
+    /// A write failed: the disk is full or the file is gone. Reported as `storage`.
+    public var writeFailed: Bool { state.withLock { $0.writeFailed } }
     var count: Int { state.withLock { $0.count } }
 
     /// Empties the file (the body of a redirect is not kept).
@@ -156,32 +176,55 @@ struct FetchedMedia: Sendable, Hashable {
     var finalURL: URL
 }
 
-/// Downloads `expect: media` url inputs: address rules, redirects, limits, deadline, the
-/// type from the bytes. At most `concurrency` downloads run at once across every session;
-/// later ones wait their turn (first come, first served), and each one's deadline starts
-/// when it begins.
+/// Downloads `expect: media` url inputs: address rules, https only, redirects, limits,
+/// deadline, the type from the bytes. At most `concurrency` downloads run at once across every
+/// session, and at most `perSession` for any one session, so a session with many slow
+/// downloads waits behind its own and never holds every slot; later ones wait their turn
+/// (first come, first served), and each one's deadline starts when it begins.
 public final class MediaFetcher: Sendable {
     let transport: any FetchTransport
     let limits: FetchLimits
     let slots: FetchSlots
+    let perSession: Int
+    private let sessionSlots = Mutex<[UUID: FetchSlots]>([:])
 
     public init(
-        transport: any FetchTransport = URLSessionTransport(), limits: FetchLimits = FetchLimits(),
-        concurrency: Int = 4
+        transport: any FetchTransport = NetworkTransport(), limits: FetchLimits = FetchLimits(),
+        concurrency: Int = 4, perSession: Int = 2
     ) {
         self.transport = transport
         self.limits = limits
         slots = FetchSlots(limit: max(1, concurrency))
+        self.perSession = max(1, perSession)
     }
 
-    /// Downloads into a new file in `directory` (created 0700). On failure or cancel nothing
-    /// is left behind; on success the caller removes the file.
-    func fetch(_ address: String, guarded: Bool, into directory: URL) async -> Result<
-        FetchedMedia, FetchFailure
-    > {
-        guard await slots.acquire() else { return .failure(.timedOut) }
-        let result = await fetchHoldingSlot(address, guarded: guarded, into: directory)
-        await slots.release()
+    /// Forgets a session's slots once it is closed.
+    func forget(session: UUID) { _ = sessionSlots.withLock { $0.removeValue(forKey: session) } }
+
+    func slots(for session: UUID) -> FetchSlots {
+        sessionSlots.withLock { all in
+            if let existing = all[session] { return existing }
+            let new = FetchSlots(limit: perSession)
+            all[session] = new
+            return new
+        }
+    }
+
+    /// Downloads into a new file in `directory` (0700). On failure or cancel nothing is left
+    /// behind; on success the caller removes the file. `session` bounds one client's share.
+    func fetch(_ address: String, guarded: Bool, into directory: URL, session: UUID? = nil)
+        async -> Result<FetchedMedia, FetchFailure>
+    {
+        let own = session.map(slots(for:))
+        if let own {
+            guard await own.acquire() else { return .failure(.timedOut) }
+        }
+        var result: Result<FetchedMedia, FetchFailure> = .failure(.timedOut)
+        if await slots.acquire() {
+            result = await fetchHoldingSlot(address, guarded: guarded, into: directory)
+            await slots.release()
+        }
+        if let own { await own.release() }
         return result
     }
 
@@ -191,7 +234,7 @@ public final class MediaFetcher: Sendable {
         let file: URL
         let handle: FileHandle
         do { (file, handle) = try Self.createPrivateFile(in: directory) } catch {
-            return .failure(.unreachable)
+            return .failure(.storage)
         }
         let sink = BodySink(handle: handle, limit: limits.maxBytes)
         let downloaded = await withDeadline(limits.timeout) {
@@ -214,10 +257,26 @@ public final class MediaFetcher: Sendable {
     }
 
     /// Follows redirects by hand so each hop is checked; the body of the last goes to `sink`.
+    /// Plain http is never requested: an http address on the default port is fetched over
+    /// https (any failure then is not retryable), any other http address is refused, and so is
+    /// a redirect to http.
     func download(_ address: String, guarded: Bool, sink: BodySink) async -> Result<
         URL, FetchFailure
     > {
-        guard var url = URL(string: address) else { return .failure(.blockedAddress) }
+        guard let given = URL(string: address) else { return .failure(.blockedAddress) }
+        let upgraded = given.scheme?.lowercased() == "http"
+        guard let url = Self.httpsURL(given) else {
+            return .failure(upgraded ? .afterUpgrade(.blockedAddress) : .blockedAddress)
+        }
+        let result = await follow(url, guarded: guarded, sink: sink)
+        if upgraded, case .failure(let failure) = result { return .failure(.afterUpgrade(failure)) }
+        return result
+    }
+
+    private func follow(_ start: URL, guarded: Bool, sink: BodySink) async -> Result<
+        URL, FetchFailure
+    > {
+        var url = start
         var redirects = 0
         while true {
             if let refused = Self.refused(url, guarded: guarded) { return .failure(refused) }
@@ -230,20 +289,21 @@ public final class MediaFetcher: Sendable {
             } catch {
                 return .failure(Task.isCancelled ? .timedOut : .unreachable)
             }
-            if sink.overflowed { return .failure(.tooLarge) }
-            // A response from a refused address is never used, not even its Location.
+            // A response from a refused address is never used, not even its size or Location,
+            // and the failure says nothing else about it.
             if guarded,
                 exchange.connectedAddresses.isEmpty
                     || exchange.connectedAddresses.contains(where: AddressPolicy.refuses)
             {
                 return .failure(.blockedAddress)
             }
+            if sink.writeFailed { return .failure(.storage) }
+            if sink.overflowed { return .failure(.tooLarge) }
             if (300...399).contains(exchange.status), let location = exchange.location {
                 redirects += 1
                 if redirects > limits.maxRedirects { return .failure(.tooManyRedirects) }
                 guard let next = URL(string: location, relativeTo: url)?.absoluteURL,
-                    let scheme = next.scheme?.lowercased(), scheme == "http" || scheme == "https",
-                    !(url.scheme?.lowercased() == "https" && scheme == "http"),
+                    next.scheme?.lowercased() == "https",
                     next.absoluteString.utf8.count <= 4096
                 else { return .failure(.blockedAddress) }
                 sink.reset()
@@ -257,9 +317,25 @@ public final class MediaFetcher: Sendable {
         }
     }
 
+    /// The https form of an address: https unchanged, http on its default port as https with
+    /// the same host, path and query; nil for anything else.
+    static func httpsURL(_ url: URL) -> URL? {
+        switch url.scheme?.lowercased() {
+        case "https": return url
+        case "http":
+            guard url.port == nil || url.port == 80,
+                var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            else { return nil }
+            parts.scheme = "https"
+            parts.port = nil
+            return parts.url
+        default: return nil
+        }
+    }
+
     /// Why a url is refused before any connection, or nil.
     static func refused(_ url: URL, guarded: Bool) -> FetchFailure? {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+        guard url.scheme?.lowercased() == "https",
             let host = url.host(percentEncoded: false), !host.isEmpty
         else { return .blockedAddress }
         if url.user(percentEncoded: true) != nil || url.password(percentEncoded: true) != nil {
@@ -338,11 +414,22 @@ public final class MediaFetcher: Sendable {
         return ("video/mp4", "mp4")
     }
 
-    /// A new file only this user can read, opened without following links.
+    /// A new file only this user can read, opened without following links, in a folder that
+    /// must be a real directory of this user's with mode 0700 (a link there is refused).
     static func createPrivateFile(in directory: URL) throws -> (URL, FileHandle) {
         try FileManager.default.createDirectory(
             at: directory, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
+        var info = stat()
+        guard lstat(directory.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+            info.st_uid == getuid()
+        else { throw CocoaError(.fileWriteUnknown) }
+        if info.st_mode & 0o777 != 0o700 {
+            guard chmod(directory.path, 0o700) == 0 else {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+        }
+        // The name is ours, never the server's.
         let file = directory.appending(path: "fetch-\(UUID().uuidString)")
         let fd = open(file.path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }

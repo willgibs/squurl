@@ -64,6 +64,8 @@ public struct FakeFetchTransport: FetchTransport {
             return (200, nil, Data("<!doctype html><title>Not media</title>".utf8), ok)
         case "/redirect-to-private": return (302, "https://10.0.0.1/image.png", Data(), ok)
         case "/redirect-to-ftp": return (302, "ftp://media.squurl.test/image.png", Data(), ok)
+        case "/redirect-to-http": return (302, "http://media.squurl.test/image.png", Data(), ok)
+        case "/empty": return (200, nil, Data(), ok)
         case "/rebind": return (200, nil, Self.png, .v4(0x7F00_0001))
         case "/slow": throw FetchFailure.timedOut
         default: return (404, nil, Data("not found".utf8), ok)

@@ -136,7 +136,7 @@ enum Handlers {
     {
         // Downloads first, outside any store transaction, so they never hold up other sessions.
         let downloads = await call.core.download(
-            params.inputs, guarded: call.caller.kind != .app)
+            params.inputs, guarded: call.caller.kind != .app, session: call.session.token)
         defer {
             for case .success(let media) in downloads.values {
                 try? FileManager.default.removeItem(at: media.file)
