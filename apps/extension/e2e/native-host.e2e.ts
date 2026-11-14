@@ -1,14 +1,20 @@
 // Loads the built extension (`pnpm build:e2e`) in Playwright's Chromium and talks to a stub native
-// host. The host manifest lives inside the test's own temporary user-data directory; nothing is
-// written to a real browser profile.
+// host. The browser profile and the host manifest live in the test's own temporary user-data
+// directory (Chromium reads `<user-data-dir>/NativeMessagingHosts/`); nothing is written to a real
+// browser profile. The development key pins the extension id, so the manifest is written before
+// the browser starts.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, chromium, expect, test, type Worker } from "@playwright/test";
+import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const extensionDir = resolve(here, "../.output/chrome-mv3-e2e");
+const DEV_ID = extensionIdFromKey(
+  pemBody(readFileSync(resolve(here, "../dev-public-key.txt"), "utf8")),
+);
 
 // A stub of SquurlNativeHost: length-prefixed JSON on stdin/stdout. `mode` (a file beside it)
 // picks the answers; every message it receives is appended to `received.jsonl`.
@@ -17,6 +23,12 @@ const fs = require("fs");
 const path = require("path");
 const dir = __dirname;
 let buf = Buffer.alloc(0);
+function reply(obj) {
+  const body = Buffer.from(typeof obj === "string" ? obj : JSON.stringify(obj));
+  const head = Buffer.alloc(4);
+  head.writeUInt32LE(body.length, 0);
+  process.stdout.write(Buffer.concat([head, body]));
+}
 process.stdin.on("data", (chunk) => {
   buf = Buffer.concat([buf, chunk]);
   while (buf.length >= 4 && buf.length >= 4 + buf.readUInt32LE(0)) {
@@ -25,20 +37,19 @@ process.stdin.on("data", (chunk) => {
     buf = buf.subarray(4 + len);
     fs.appendFileSync(path.join(dir, "received.jsonl"), JSON.stringify(msg) + "\\n");
     const mode = fs.readFileSync(path.join(dir, "mode"), "utf8").trim();
-    let reply;
+    if (mode === "crash") process.exit(3);
+    if (mode === "silent") continue;
     if (msg.host === "status") {
-      reply = mode === "running"
-        ? { host: "status", app: "running", paired: true, spooled: 0 }
-        : { host: "status", app: "closed", paired: true, spooled: 0 };
+      reply({ host: "status", app: mode === "closed" ? "closed" : "running", paired: true, spooled: 0 });
     } else if (mode === "running") {
-      reply = { status: "ok", id: msg.id, result: { outcomes: [{ status: "added", index: 0, id: "itm_01JD3V0000000000000000000A" }] } };
-    } else {
-      reply = { host: "queued", id: msg.id, entry: "01JD3T6W2K8M4N6P8Q0R2S4T6V" };
+      reply({ status: "ok", id: msg.id, result: { outcomes: [{ status: "added", index: 0, id: "itm_01JD3V0000000000000000000A" }] } });
+    } else if (mode === "closed") {
+      reply({ host: "queued", id: msg.id, entry: "01JD3T6W2K8M4N6P8Q0R2S4T6V" });
+    } else if (mode === "wrong-id") {
+      reply({ status: "ok", id: "x-someone-else", result: { outcomes: [{ status: "added", index: 0, id: "itm_01JD3V0000000000000000000A" }] } });
+    } else if (mode === "lying") {
+      reply({ status: "ok", id: msg.id, result: "<img src=x onerror=alert(1)>" });
     }
-    const body = Buffer.from(JSON.stringify(reply));
-    const head = Buffer.alloc(4);
-    head.writeUInt32LE(body.length, 0);
-    process.stdout.write(Buffer.concat([head, body]));
   }
 });
 `;
@@ -60,6 +71,26 @@ const badge = () =>
     title: await chrome.action.getTitle({}),
   }));
 
+type Hooks = {
+  __squurlTestSave(
+    k: string,
+    i: object,
+    t: string | undefined,
+    ms?: number,
+  ): Promise<{ text: string; title: string }>;
+  __squurlTestStatus(): Promise<void>;
+};
+const testSave = (kind: string, info: object, title?: string, ms?: number) =>
+  worker.evaluate(([k, i, t, m]) => (globalThis as never as Hooks).__squurlTestSave(k, i, t, m), [
+    kind,
+    info,
+    title,
+    ms,
+  ] as const);
+const testStatus = () => worker.evaluate(() => (globalThis as never as Hooks).__squurlTestStatus());
+
+const hostManifest = () => join(root, "profile", "NativeMessagingHosts", "com.squurl.host.json");
+
 test.beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "squurl-ext-e2e-"));
   const userData = join(root, "profile");
@@ -70,25 +101,23 @@ test.beforeAll(async () => {
   writeFileSync(join(root, "host", "received.jsonl"), "");
   setMode("running");
 
-  context = await chromium.launchPersistentContext(userData, {
-    channel: "chromium",
-    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
-  });
-  worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-  const id = new URL(worker.url()).host;
-
-  // Chrome reads host manifests from <user-data-dir>/NativeMessagingHosts.
   mkdirSync(join(userData, "NativeMessagingHosts"), { recursive: true });
   writeFileSync(
-    join(userData, "NativeMessagingHosts", "com.squurl.host.json"),
+    hostManifest(),
     JSON.stringify({
       name: "com.squurl.host",
       description: "Squurl test host",
       path: hostPath,
       type: "stdio",
-      allowed_origins: [`chrome-extension://${id}/`],
+      allowed_origins: [`chrome-extension://${DEV_ID}/`],
     }),
   );
+
+  context = await chromium.launchPersistentContext(userData, {
+    channel: "chromium",
+    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
+  });
+  worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
 });
 
 test.afterAll(async () => {
@@ -96,61 +125,113 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test("manifest asks only for contextMenus and nativeMessaging", async () => {
+test("the development key pins the id; only contextMenus and nativeMessaging", async () => {
+  expect(new URL(worker.url()).host).toBe(DEV_ID);
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
   expect(manifest.permissions?.slice().sort()).toEqual(["contextMenus", "nativeMessaging"]);
   expect(manifest.host_permissions ?? []).toEqual([]);
   expect(manifest.content_scripts ?? []).toEqual([]);
   expect(manifest.externally_connectable).toBeUndefined();
+  expect(manifest.web_accessible_resources).toBeUndefined();
 });
 
-test("status and saves reach the stub host through real native messaging", async () => {
+test("no badge at rest, a brief check after a save, through real native messaging", async () => {
   setMode("running");
-  await worker.evaluate(() =>
-    (globalThis as never as { __squurlTestStatus(): Promise<void> }).__squurlTestStatus(),
-  );
-  expect(await badge()).toMatchObject({ text: "OK", title: "Squurl: connected." });
+  await testStatus();
+  expect(await badge()).toEqual({ text: "", title: "Squurl" });
 
-  await worker.evaluate(() =>
-    (
-      globalThis as never as { __squurlTestSave(k: string, i: object, t: string): Promise<void> }
-    ).__squurlTestSave(
+  expect(
+    await testSave(
       "image",
       { srcUrl: "https://cdn.example.com/a.png", pageUrl: "https://example.com/work" },
       "Work",
     ),
-  );
-  expect(await badge()).toMatchObject({ text: "OK", title: "Squurl: saved." });
+  ).toEqual({ text: "✓", title: "Saved to Squurl" });
   const last = received().at(-1);
   expect(last.command).toBe("items.add");
-  expect(last.params.inputs[0]).toEqual({
+  expect(last.params.inputs).toEqual([
+    {
+      kind: "url",
+      url: "https://cdn.example.com/a.png",
+      sourceUrl: "https://example.com/work",
+      sourceTitle: "Work",
+    },
+  ]);
+  // Back to rest after about two seconds (generous bound: the machine may be loaded).
+  await expect.poll(badge, { timeout: 20_000 }).toEqual({ text: "", title: "Squurl" });
+
+  await testSave("link", { linkUrl: "https://a.example/x", pageUrl: "https://example.com/w" }, "W");
+  expect(received().at(-1).params.inputs[0]).toEqual({
     kind: "url",
-    url: "https://cdn.example.com/a.png",
-    sourceUrl: "https://example.com/work",
-    sourceTitle: "Work",
+    url: "https://a.example/x",
+    sourceUrl: "https://example.com/w",
+    sourceTitle: "W",
+  });
+});
+
+test("app closed: the save is queued and still shows as saved; at rest there is no badge", async () => {
+  setMode("closed");
+  await testStatus();
+  expect(await badge()).toEqual({ text: "", title: "Squurl" });
+  expect(await testSave("page", { pageUrl: "https://example.com/p" }, "P")).toEqual({
+    text: "✓",
+    title: "Saved. Squurl will add it when it next opens.",
+  });
+});
+
+test("a crashed, lying or silent host ends in a problem, never a hang", async () => {
+  for (const mode of ["crash", "wrong-id", "lying"]) {
+    setMode(mode);
+    expect(await testSave("page", { pageUrl: "https://example.com/p" }, "P"), mode).toEqual({
+      text: "!",
+      title: "Could not save. Try again.",
+    });
+  }
+  setMode("silent");
+  expect(await testSave("page", { pageUrl: "https://example.com/p" }, "P", 1500)).toEqual({
+    text: "!",
+    title: "Could not save. Try again.",
   });
 
-  // App closed: the host queues the save.
-  setMode("closed");
-  await worker.evaluate(() =>
-    (
-      globalThis as never as { __squurlTestSave(k: string, i: object, t: string): Promise<void> }
-    ).__squurlTestSave("page", { pageUrl: "https://example.com/p" }, "P"),
+  // A click on the button asks for status again and clears the problem.
+  setMode("running");
+  await testStatus();
+  expect(await badge()).toEqual({ text: "", title: "Squurl" });
+});
+
+test("hostile addresses never reach the host", async () => {
+  setMode("running");
+  const before = received().length;
+  for (const url of ["javascript:alert(1)", "data:image/png;base64,AAAA", "file:///etc/passwd"]) {
+    expect(await testSave("image", { srcUrl: url, pageUrl: "https://example.com/" }, "t")).toEqual({
+      text: "!",
+      title: "Could not save this address.",
+    });
+  }
+  expect(received().length).toBe(before);
+});
+
+test("without the tabs permission Chrome gives the extension no tab title", async () => {
+  const page = await context.newPage();
+  await page.setContent("<title>Secret title</title>");
+  const titles = await worker.evaluate(async () =>
+    (await chrome.tabs.query({})).map((tab) => tab.title ?? null),
   );
-  expect(await badge()).toMatchObject({ text: "WAIT" });
+  expect(titles.length).toBeGreaterThan(0);
+  expect(titles).not.toContain("Secret title");
+  await page.close();
 });
 
 test("a host that is not registered shows as not installed", async () => {
-  // Same browser, a host name nothing has registered: temporarily remove the manifest.
-  const manifest = join(root, "profile", "NativeMessagingHosts", "com.squurl.host.json");
-  const saved = readFileSync(manifest);
-  rmSync(manifest);
+  const saved = readFileSync(hostManifest());
+  rmSync(hostManifest());
   try {
-    await worker.evaluate(() =>
-      (globalThis as never as { __squurlTestStatus(): Promise<void> }).__squurlTestStatus(),
-    );
-    expect(await badge()).toMatchObject({ text: "NO" });
+    await testStatus();
+    expect(await badge()).toEqual({
+      text: "!",
+      title: "Squurl is not installed, or has not been opened yet",
+    });
   } finally {
-    writeFileSync(manifest, saved);
+    writeFileSync(hostManifest(), saved);
   }
 });
