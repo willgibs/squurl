@@ -1,0 +1,265 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// The pairing panel end to end on the mock core (App/Pairing), with real keys and pointer, in
+// WebKit and Chromium. Time is Playwright's clock: it flows on its own, and the 500 ms arming is
+// checked with it paused, so nothing here depends on how fast the machine is.
+
+const panel = (page: Page) => page.getByRole("alertdialog", { name: "Pairing request" });
+const radio = (page: Page, name: string) => panel(page).getByRole("radio", { name });
+const allow = (page: Page) => panel(page).getByRole("button", { name: "Allow", exact: true });
+const decline = (page: Page) => panel(page).getByRole("button", { name: "Don’t Allow" });
+
+const pending = (page: Page) =>
+  page.evaluate(async () => (await window.__pairingMock?.pending())?.map((r) => r.name) ?? []);
+const registry = (page: Page) =>
+  page.evaluate(async () => {
+    const r = await window.__pairingMock?.registry();
+    return {
+      clients: r?.clients.map((c) => ({ name: c.name, scopes: c.scopes })) ?? [],
+      declined: r?.declined ?? [],
+    };
+  });
+const ask = (page: Page, name: string) => page.evaluate((n) => window.__pairingMock?.ask(n), name);
+
+async function open(page: Page, story: "request" | "two-requests" | "idle"): Promise<void> {
+  await page.clock.install();
+  await openStory(page, `app-pairing--${story}`);
+}
+
+/** Waits for the panel, then lets the arming time pass on the page's clock. */
+async function armed(page: Page, title: string): Promise<void> {
+  await expect(panel(page).getByRole("heading")).toHaveText(`${title} wants to connect`);
+  await page.clock.fastForward(600);
+}
+
+test("a request shows the panel with Read chosen and focus off Allow", async ({ page }) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await expect(panel(page)).toContainText("Through Squurl’s built-in MCP server, on this Mac");
+  await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
+  await expect(radio(page, "Read")).toBeFocused();
+  await expect(allow(page)).not.toBeFocused();
+  await expect(panel(page).getByRole("radiogroup", { name: "What it can do" })).toBeVisible();
+});
+
+test("Return and Space never allow from a radio", async ({ page }) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await radio(page, "Read").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press(" ");
+  await page.keyboard.press("ArrowDown");
+  await expect(radio(page, "Add")).toBeFocused();
+  await expect(radio(page, "Add")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press(" ");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown"); // wraps to Read
+  await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("ArrowUp"); // wraps to Organise
+  await expect(radio(page, "Organise")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+});
+
+test("neither button takes input for the first 500 ms", async ({ page }) => {
+  await open(page, "idle");
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 1000);
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(100);
+  await allow(page).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press(" ");
+  await allow(page).click({ force: true });
+  await decline(page).click({ force: true });
+  await page.clock.runFor(399); // 499 ms
+  await allow(page).focus();
+  await page.keyboard.press("Enter");
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(1); // 500 ms
+  await allow(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => pending(page)).toEqual([]);
+  expect((await registry(page)).clients).toContainEqual({
+    name: "Claude Desktop",
+    scopes: ["read"],
+  });
+});
+
+test("typing that was meant for search cannot answer", async ({ page }) => {
+  await open(page, "idle");
+  const search = page.getByRole("searchbox").first();
+  await search.focus();
+  await page.keyboard.type("poster");
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.type(" type\n \n");
+  await page.clock.fastForward(600);
+  await page.keyboard.type("more\n ");
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+});
+
+test("Escape closes without answering; the request returns when the window is active", async ({
+  page,
+}) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  expect((await registry(page)).declined).toEqual([]);
+  // A later read of the list (here a presence hint, and the poll) does not bring it back.
+  await ask(page, "Story agent nudge");
+  await page.clock.fastForward(5000);
+  await expect(panel(page).getByRole("heading")).not.toHaveText(/Claude Desktop/);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  // The window becomes active again.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(panel(page).getByRole("heading")).toHaveText("Claude Desktop wants to connect");
+});
+
+test("focus returns where it was when the panel closes", async ({ page }) => {
+  await open(page, "idle");
+  const search = page.getByRole("searchbox").first();
+  await search.focus();
+  await ask(page, "Claude Desktop");
+  await armed(page, "Claude Desktop");
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
+test("Don’t Allow declines", async ({ page }) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await decline(page).click();
+  await expect(panel(page)).toHaveCount(0);
+  expect(await pending(page)).toEqual([]);
+  const r = await registry(page);
+  expect(r.declined).toEqual(["claude-desktop"]);
+  expect(r.clients.some((c) => c.name === "Claude Desktop")).toBe(false);
+});
+
+for (const [level, scopes] of [
+  ["Read", ["read"]],
+  ["Add", ["read", "add"]],
+  ["Organise", ["read", "add", "organize"]],
+] as const) {
+  test(`Allow at ${level}`, async ({ page }) => {
+    await open(page, "request");
+    await armed(page, "Claude Desktop");
+    await radio(page, level).click();
+    await expect(radio(page, level)).toHaveAttribute("aria-checked", "true");
+    await allow(page).click();
+    await expect(panel(page)).toHaveCount(0);
+    expect(await pending(page)).toEqual([]);
+    expect((await registry(page)).clients).toContainEqual({ name: "Claude Desktop", scopes });
+  });
+}
+
+test("Allow from the keyboard only with Allow focused", async ({ page }) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await radio(page, "Read").focus();
+  await page.keyboard.press("ArrowDown");
+  await allow(page).focus();
+  await page.keyboard.press(" ");
+  await expect.poll(() => pending(page)).toEqual([]);
+  expect((await registry(page)).clients).toContainEqual({
+    name: "Claude Desktop",
+    scopes: ["read", "add"],
+  });
+});
+
+test("a second request waits its turn", async ({ page }) => {
+  await open(page, "two-requests");
+  await armed(page, "Claude Desktop");
+  await expect(page.getByRole("alertdialog")).toHaveCount(1);
+  await allow(page).click();
+  await armed(page, "Cursor");
+  await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
+  await decline(page).click();
+  await expect(panel(page)).toHaveCount(0);
+  expect(await pending(page)).toEqual([]);
+});
+
+test("a failed answer keeps the panel open and says so", async ({ page }) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await page.evaluate(() => window.__pairingMock?.failAnswers(true));
+  await allow(page).click();
+  await expect(
+    page.getByText("Could not allow Claude Desktop: The pairing service did not answer"),
+  ).toBeVisible();
+  await expect(panel(page)).toBeVisible();
+  await expect(allow(page)).not.toHaveAttribute("aria-disabled", "true");
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  await page.evaluate(() => window.__pairingMock?.failAnswers(false));
+  await allow(page).click();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("a hostile app name is shown as plain, capped text", async ({ page }) => {
+  await open(page, "idle");
+  const hostile = `\u202E<img src=x onerror="window.__pwned=1">${"W".repeat(60)}\u0007\nSquurl`;
+  await ask(page, hostile);
+  const heading = panel(page).getByRole("heading");
+  await expect(heading).toBeVisible();
+  const text = (await heading.textContent()) ?? "";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: asserting they are gone.
+  expect(text).not.toMatch(/[\u0000-\u001F\u202A-\u202E\u2066-\u2069]/u);
+  expect(text.startsWith('<img src=x onerror="window.__pwned=1">W')).toBe(true);
+  expect(text).toContain("… wants to connect");
+  expect(Array.from(text.replace(" wants to connect", ""))).toHaveLength(40);
+  await expect(panel(page).locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
+  // The panel stays inside its 460 px width however long the name is.
+  const box = await panel(page).boundingBox();
+  expect(box?.width).toBe(460);
+});
+
+test("150 px from the top, and never closer than 24 px to an edge", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  const box = await panel(page).boundingBox();
+  expect(box?.y).toBe(150);
+  expect(box?.x).toBe((1280 - 460) / 2);
+  await page.setViewportSize({ width: 420, height: 360 });
+  const small = await panel(page).boundingBox();
+  expect(small?.y).toBe(24);
+  expect(small?.x).toBe(24);
+  expect(small?.width).toBe(420 - 48);
+  // The rest is reached by scrolling inside the window.
+  const scrolls = await page.evaluate(() => {
+    const v = document.querySelector(".sq-pairing-viewport");
+    return v ? v.scrollHeight > v.clientHeight : false;
+  });
+  expect(scrolls).toBe(true);
+});
+
+test("keys pressed in the panel never reach the library behind it", async ({ page }) => {
+  await open(page, "idle");
+  const first = page.getByRole("option").first();
+  await first.click();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await ask(page, "Claude Desktop");
+  await armed(page, "Claude Desktop");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByText(/to Trash/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("option", { selected: true })).toHaveCount(1);
+});

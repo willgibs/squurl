@@ -1,0 +1,4 @@
+- 2026-11-13 Nothing in contract 0.2 announces a new pairing request (`client.presence` needs a registered client id), so the app reads `clients.list` on a 2 s poll while visible, on presence and on window focus.
+- 2026-11-13 The shell's window keydown listeners (one in the capture phase) run before any dialog's own handlers; a modal must be excluded there (`inModalPanel` in Shell.tsx) or Space, arrows and Delete act on the grid behind it.
+- 2026-11-13 Playwright `page.clock.pauseAt` then `runFor` controls `performance.now`, so the 500 ms arming is tested to the millisecond; Base UI's portal still mounts while the clock is paused.
+- 2026-11-13 The file-writing tool turned `\u202E`-style escapes into raw invisible characters in some files; scan new files for non-ASCII before committing.

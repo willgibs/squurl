@@ -39,6 +39,7 @@ import { browserHost, type HostFiles, type HostServices, type MediaUse } from ".
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { failureMessage, plural } from "./messages.ts";
+import { PairingPrompt } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
@@ -117,6 +118,11 @@ export function withVersion(url: string | undefined, version: number): string | 
   const hash = url.indexOf("#");
   const [base, frag] = hash < 0 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];
   return `${base}${base.includes("?") ? "&" : "?"}v=${version}${frag}`;
+}
+
+/** Keys inside a modal panel (the pairing request) belong to it, never to the shell. */
+function inModalPanel(target: EventTarget | null): boolean {
+  return !!(target as HTMLElement | null)?.closest?.("[role='alertdialog']");
 }
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
@@ -502,6 +508,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     // Capture: the focused view and Quick Look take keys before the grid sees them.
     const onCapture = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      if (inModalPanel(t)) return;
       const typing = isTextField(t);
       if (state.current.focusId) {
         if (typing) return;
@@ -548,7 +555,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || inModalPanel(e.target)) return;
       const t = e.target as HTMLElement;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {
@@ -808,6 +815,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             void ingest(files);
           }}
         />
+        <PairingPrompt client={client} onError={toast} />
       </div>
     </ToastProvider>
   );
