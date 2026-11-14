@@ -412,11 +412,7 @@ extension LibraryStore {
         try await pool.read { db in
             let epoch = try Self.feedEpoch(db)
             let rows = try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT activity_id, client_id, MAX(seq) AS last FROM changes
-                    WHERE seq > ? GROUP BY activity_id ORDER BY last LIMIT ?
-                    """, arguments: [seq, max(1, limit)])
+                db, sql: Self.feedActivitiesSQL, arguments: [seq, max(1, limit)])
             let activities = try rows.map { row in
                 let id = ActivityID(unchecked: row["activity_id"])
                 let changes = try Self.changes(db, of: [id])
@@ -429,10 +425,38 @@ extension LibraryStore {
         }
     }
 
+    /// `+activity_id` keeps SQLite from grouping through the `changes_activity` index, which
+    /// scans the whole feed; this way it reads only the rows past `seq` by rowid.
+    static let feedActivitiesSQL = """
+        SELECT activity_id, client_id, MAX(seq) AS last FROM changes
+        WHERE seq > ? GROUP BY +activity_id ORDER BY last LIMIT ?
+        """
+
     /// What the given activities changed: tables, items touched and the feed position right
     /// after the last of them.
     public func changes(of activities: [ActivityID]) async throws -> ActivityChanges {
         try await pool.read { db in try Self.changes(db, of: activities) }
+    }
+
+    /// The item an external reference points at, from its feed key `system/externalId`
+    /// (either part may hold a slash), by primary key rather than a scan of every reference.
+    static func externalRefItem(_ db: Database, _ key: String) throws -> String? {
+        var index = key.startIndex
+        while let slash = key[index...].firstIndex(of: "/") {
+            let system = String(key[..<slash])
+            let external = String(key[key.index(after: slash)...])
+            if let target = try String.fetchOne(
+                db,
+                sql: """
+                    SELECT entity_id FROM external_refs
+                    WHERE system = ? AND external_id = ? AND entity = 'items'
+                    """, arguments: [system, external])
+            {
+                return target
+            }
+            index = key.index(after: slash)
+        }
+        return nil
     }
 
     static func changes(_ db: Database, of activities: [ActivityID]) throws -> ActivityChanges {
@@ -458,13 +482,7 @@ extension LibraryStore {
                         items.append(ItemID(unchecked: String(part)))
                     }
                 }
-                if table == "external_refs",
-                    let target = try String.fetchOne(
-                        db,
-                        sql: """
-                            SELECT entity_id FROM external_refs
-                            WHERE system || '/' || external_id = ? AND entity = 'items'
-                            """, arguments: [key]),
+                if table == "external_refs", let target = try externalRefItem(db, key),
                     seen.insert(target).inserted
                 {
                     items.append(ItemID(unchecked: target))

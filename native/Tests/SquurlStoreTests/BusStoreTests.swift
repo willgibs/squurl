@@ -16,6 +16,40 @@ import Testing
         return id
     }
 
+    @Test func feedActivitiesReadOnlyTheTailOfTheFeed() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let plan = try await store.pool.read { db in
+            try Row.fetchAll(
+                db, sql: "EXPLAIN QUERY PLAN " + LibraryStore.feedActivitiesSQL,
+                arguments: [0, 100]
+            ).map { $0["detail"] as String }
+        }
+        #expect(
+            plan.contains { $0.contains("SEARCH changes USING INTEGER PRIMARY KEY") }, "\(plan)")
+        #expect(!plan.contains { $0.hasPrefix("SCAN changes") }, "\(plan)")
+
+        // Each activity once, in commit order, with its own last seq; an external reference
+        // names its item, also when the system or the external id holds a slash.
+        let start = try await store.feedCursor()
+        let a = try await note(store, "a")
+        let (upserted, _) = try await store.upsert(
+            system: "drive/x", [UpsertInput(externalID: "folder/1", item: NewItem(.note("b")))])
+        guard case .created(let b) = upserted.first else {
+            Issue.record("not created")
+            return
+        }
+        let (_, activities) = try await store.feedActivities(after: start.seq)
+        #expect(activities.count == 2)
+        #expect(activities.first?.itemIDs == [a])
+        #expect(
+            activities.last?.itemIDs == [b]
+                && activities.last?.tables.contains("external_refs") == true)
+        #expect(activities.last?.cursor == (try await store.feedCursor()))
+        #expect(
+            try await store.feedActivities(after: activities[0].cursor.seq).activities.count == 1)
+    }
+
     @Test func aBatchBelongsToTheClientThatWroteInItFirst() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
