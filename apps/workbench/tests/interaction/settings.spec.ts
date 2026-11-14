@@ -261,6 +261,10 @@ test("keys pressed in Settings never reach the library behind it", async ({ page
   await open(page, "paired");
   const first = page.getByRole("option").first();
   await first.click();
+  // The selection exists before Settings opens, so its survival below means something.
+  await expect(
+    page.getByRole("toolbar", { name: "Selection" }).getByText("1 selected"),
+  ).toBeVisible();
   await toggleKey(page);
   await expect(settings(page)).toBeVisible();
   await page.keyboard.press("Delete");
