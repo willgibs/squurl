@@ -1,6 +1,12 @@
 // The mock core: one in-memory library, any number of connected clients, the Core API's
 // envelope, validation, scopes, events and latency. Command logic lives in handlers.ts.
-import { API_VERSION, commandsByName, requestFor, requestTooLarge } from "@squurl/api";
+import {
+  API_VERSION,
+  commandsByName,
+  GRANTABLE_SCOPES,
+  requestFor,
+  requestTooLarge,
+} from "@squurl/api";
 import type { CommandName } from "@squurl/api/commands";
 import type {
   ActivityID,
@@ -17,6 +23,7 @@ import type { CoreHandler } from "@squurl/core-client";
 import { seedLibrary } from "./fixtures.ts";
 import { handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
+import { grantable, labelFrom, MockService } from "./service.ts";
 import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
 
 export interface MockOptions {
@@ -30,29 +37,73 @@ export interface MockOptions {
   latency?: number | ((command: string) => number);
   /** The mock clock's start, in ms since 1970. Each call advances it by 1 ms. Default 2026-11-13. */
   startTime?: number;
+  /**
+   * Agent access (Settings → Agents) when the library opens. The product starts with it off;
+   * this fixture defaults to on, a library whose user already turned it on, so samples and
+   * tests can use agents. Pass false to start as the product does: agent sessions then get
+   * ACCESS_DENIED `agents_off`. Either way nothing a client does turns it on; only the app's
+   * `clients.setAccess` changes it.
+   */
+  agentAccess?: boolean;
 }
 
 export interface MockClientSpec {
   name?: string;
   kind?: ClientKind;
-  /** Default: every scope for the app; read, add and organize for anything else. */
+  /**
+   * Default: every scope for the app, read and add for the extension, add for a phone, and read,
+   * add and organize for anything else. Scopes the kind cannot hold are dropped.
+   */
   scopes?: Scope[];
+  /** Names its credential file in the registry. Default: derived from the name. */
+  label?: string;
+  /**
+   * paired (default): an active client in the registry, created on first connect. unpaired:
+   * connected without a valid token. pending: unpaired, and has asked to pair (agent or cli).
+   */
+  state?: "paired" | "unpaired" | "pending";
+  /**
+   * Host-only session option: the only commands this session may call. Extension sessions get
+   * `EXTENSION_COMMANDS` unless this says otherwise.
+   */
+  allowedCommands?: readonly string[];
 }
 
+/** One session. The service updates it as pairing, scopes and names change. */
 export interface MockClient {
   id: ClientID;
   name: string;
   kind: ClientKind;
   scopes: Scope[];
+  label: string;
+  state: "paired" | "unpaired" | "pending" | "declined";
+  pairingRequest?: string;
+  allowedCommands?: readonly string[];
 }
 
 /** A connection to the mock library. Satisfies `CoreHandler`, so `inProcessTransport` takes it. */
 export interface MockConnection extends CoreHandler {
   readonly client: MockClient;
+  /** Closes the session (client.presence follows for a paired client). */
+  close(): void;
 }
 
-const ALL_SCOPES: Scope[] = ["read", "add", "organize", "canvas", "settings", "destroy"];
-const AGENT_SCOPES: Scope[] = ["read", "add", "organize"];
+/** The commands the app-level service lets the extension's sessions call (native-host.md). */
+export const EXTENSION_COMMANDS: readonly string[] = [
+  "library.info",
+  "collections.list",
+  "tags.list",
+  "items.add",
+  "sync.upsert",
+];
+
+const DEFAULT_SCOPES: Record<ClientKind, readonly Scope[]> = {
+  app: GRANTABLE_SCOPES.app,
+  agent: ["read", "add", "organize"],
+  cli: ["read", "add", "organize"],
+  extension: GRANTABLE_SCOPES.extension,
+  phone: GRANTABLE_SCOPES.phone,
+};
 
 /** What a handler sees for one request. */
 export interface Context {
@@ -66,6 +117,10 @@ export interface Context {
 
 export class MockLibrary {
   readonly tables = new Tables();
+  /** The app-level service: client registry, pairing and the Inbox. */
+  readonly service: MockService;
+  /** Where the library package would be; only `items.media` paths use it. */
+  readonly root: string;
   readonly id: LibraryID;
   readonly name: string;
   readonly createdAt: number;
@@ -87,6 +142,8 @@ export class MockLibrary {
     this.createdAt = this.clock - 2 * 365 * 86_400_000;
     this.id = this.ids.make("lib", this.createdAt) as LibraryID;
     this.epoch = this.ids.make("ep", this.createdAt).slice(3, 15).toLowerCase();
+    this.root = `/mock/${this.id}.squurllibrary`;
+    this.service = new MockService(this, { agentAccess: options.agentAccess ?? true });
     seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
   }
 
@@ -123,18 +180,46 @@ export class MockLibrary {
 
   connect(spec: MockClientSpec = {}): MockConnection {
     const kind = spec.kind ?? "app";
+    const name = spec.name ?? (kind === "app" ? "Squurl" : `Mock ${kind}`);
     const client: MockClient = {
       id: this.makeId<ClientID>("cli"),
-      name: spec.name ?? (kind === "app" ? "Squurl" : `Mock ${kind}`),
+      name,
       kind,
-      scopes: spec.scopes ?? (kind === "app" ? ALL_SCOPES : AGENT_SCOPES),
+      scopes: grantable(kind, spec.scopes ?? DEFAULT_SCOPES[kind]),
+      label: spec.label ?? labelFrom(name),
+      state: kind === "app" ? "paired" : (spec.state ?? "paired"),
+      ...(spec.allowedCommands
+        ? { allowedCommands: spec.allowedCommands }
+        : kind === "extension"
+          ? { allowedCommands: EXTENSION_COMMANDS }
+          : {}),
     };
+    if (kind !== "app") {
+      if (client.state === "paired") {
+        const row =
+          this.service.active(client.label) ??
+          this.service.create(
+            { kind, label: client.label, name, scopes: client.scopes },
+            kind === "extension" ? "extension" : "manual",
+          );
+        client.id = row.id;
+      } else if (client.state === "pending") {
+        client.state = "unpaired";
+        this.service.request(client);
+      }
+    }
+    this.service.sessions.add(client);
+    if (kind !== "app" && client.state === "paired") this.service.presence(client.id);
     return {
       client,
       handle: (request) => this.handle(client, request),
       subscribe: (handler) => {
         this.listeners.add(handler);
         return () => this.listeners.delete(handler);
+      },
+      close: () => {
+        if (!this.service.sessions.delete(client)) return;
+        if (kind !== "app" && client.state === "paired") this.service.presence(client.id);
       },
     };
   }
@@ -173,9 +258,23 @@ export class MockLibrary {
       extra: Partial<Extract<ResponseEnvelope, { status: "error" }>["error"]> = {},
     ): ResponseEnvelope => ({ status: "error", id, error: { code, message, ...extra } });
 
+    // The app-level service refuses the client itself before any command runs.
+    const denied = this.service.access(client);
+    if (denied) {
+      const { reason, message, retryable } = denied;
+      return fail("ACCESS_DENIED", message, {
+        details: { reason },
+        ...(retryable ? { retryable } : {}),
+      });
+    }
     const command = (raw as { command?: unknown } | null)?.command;
     const def = typeof command === "string" ? commandsByName.get(command) : undefined;
     if (!def) return fail("UNKNOWN_COMMAND", `unknown command ${String(command)}`);
+    if (client.allowedCommands && !client.allowedCommands.includes(def.name)) {
+      return fail("SCOPE_DENIED", `this session may not call ${def.name}`, {
+        details: { reason: "command_not_allowed" },
+      });
+    }
     const parsed = requestFor(def.params).safeParse(raw);
     if (!parsed.success || id === null) {
       return fail("INVALID", `${def.name}: invalid request`, {

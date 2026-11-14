@@ -7,10 +7,12 @@ export interface CommandInfo {
   readonly scope: T.Scope;
   readonly mutates: boolean;
   readonly mcp: boolean;
+  /** Which layer answers it: the per-library core or the app-level service. */
+  readonly layer: T.CommandLayer;
 }
 
-/** Command namespaces; `boards` and `clients` are reserved and have no commands yet. */
-export const namespaces = ["library", "items", "collections", "tags", "boards", "history", "sync", "clients"] as const;
+/** Command namespaces; `boards` is reserved and has no commands yet. */
+export const namespaces = ["library", "items", "collections", "tags", "boards", "history", "sync", "clients", "inbox"] as const;
 
 /** The command table. */
 export const commandTable = {
@@ -20,6 +22,7 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   },
   "items.query": {
     name: "items.query",
@@ -27,6 +30,7 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   },
   "items.get": {
     name: "items.get",
@@ -34,6 +38,15 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  },
+  "items.media": {
+    name: "items.media",
+    summary: "Describe a media variant (thumbnail, large or original) for up to 50 items; host-side agent and cli sessions also get a local file path to read. Never available to the extension.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
   },
   "items.add": {
     name: "items.add",
@@ -41,6 +54,7 @@ export const commandTable = {
     scope: "add",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "items.update": {
     name: "items.update",
@@ -48,6 +62,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "items.trash": {
     name: "items.trash",
@@ -55,6 +70,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "items.restore": {
     name: "items.restore",
@@ -62,6 +78,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "items.hide": {
     name: "items.hide",
@@ -69,6 +86,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: false,
+    layer: "core",
   },
   "items.unhide": {
     name: "items.unhide",
@@ -76,6 +94,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: false,
+    layer: "core",
   },
   "collections.list": {
     name: "collections.list",
@@ -83,6 +102,7 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   },
   "collections.create": {
     name: "collections.create",
@@ -90,6 +110,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "collections.update": {
     name: "collections.update",
@@ -97,6 +118,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "collections.delete": {
     name: "collections.delete",
@@ -104,6 +126,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "collections.addItems": {
     name: "collections.addItems",
@@ -111,6 +134,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "collections.removeItems": {
     name: "collections.removeItems",
@@ -118,6 +142,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "tags.list": {
     name: "tags.list",
@@ -125,6 +150,7 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   },
   "tags.add": {
     name: "tags.add",
@@ -132,6 +158,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "tags.remove": {
     name: "tags.remove",
@@ -139,6 +166,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "tags.rename": {
     name: "tags.rename",
@@ -146,6 +174,15 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  },
+  "tags.update": {
+    name: "tags.update",
+    summary: "Set or clear a tag's colour.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
   },
   "tags.delete": {
     name: "tags.delete",
@@ -153,6 +190,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "history.list": {
     name: "history.list",
@@ -160,6 +198,7 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   },
   "history.undo": {
     name: "history.undo",
@@ -167,6 +206,7 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   },
   "sync.changes": {
     name: "sync.changes",
@@ -174,6 +214,7 @@ export const commandTable = {
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   },
   "sync.upsert": {
     name: "sync.upsert",
@@ -181,6 +222,79 @@ export const commandTable = {
     scope: "add",
     mutates: true,
     mcp: true,
+    layer: "core",
+  },
+  "clients.list": {
+    name: "clients.list",
+    summary: "List paired and revoked clients, pending pairing requests, declined labels and the agent access switches.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.create": {
+    name: "clients.create",
+    summary: "Set up a client from Settings and write its credential file.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.update": {
+    name: "clients.update",
+    summary: "Rename a client or change its scopes.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.revoke": {
+    name: "clients.revoke",
+    summary: "Revoke a client: delete its credential file and close its sessions.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.answerPairing": {
+    name: "clients.answerPairing",
+    summary: "Allow or decline a pending pairing request.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.setAccess": {
+    name: "clients.setAccess",
+    summary: "Turn agent access on or off, pause or resume agents and the CLI, or clear declined labels.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "inbox.failed": {
+    name: "inbox.failed",
+    summary: "List Inbox entries that could not be imported.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "inbox.retry": {
+    name: "inbox.retry",
+    summary: "Queue a failed Inbox entry for import again.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "inbox.discard": {
+    name: "inbox.discard",
+    summary: "Delete a failed Inbox entry and its payload.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
   },
 } as const satisfies Record<string, CommandInfo>;
 
@@ -191,6 +305,7 @@ export interface CommandMap {
   "library.info": { params: T.LibraryInfoParams; result: T.LibraryInfoResult };
   "items.query": { params: T.ItemsQueryParams; result: T.ItemsQueryResult };
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
+  "items.media": { params: T.ItemsMediaParams; result: T.ItemsMediaResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };
   "items.trash": { params: T.ItemIDsParams; result: T.ItemsStateResult };
@@ -207,11 +322,21 @@ export interface CommandMap {
   "tags.add": { params: T.TagsAddParams; result: T.TagsAddResult };
   "tags.remove": { params: T.TagsRemoveParams; result: T.TagsRemoveResult };
   "tags.rename": { params: T.TagsRenameParams; result: T.TagsRenameResult };
+  "tags.update": { params: T.TagsUpdateParams; result: T.TagsUpdateResult };
   "tags.delete": { params: T.TagsDeleteParams; result: T.TagsDeleteResult };
   "history.list": { params: T.HistoryListParams; result: T.HistoryListResult };
   "history.undo": { params: T.HistoryUndoParams; result: T.HistoryUndoResult };
   "sync.changes": { params: T.SyncChangesParams; result: T.SyncChangesResult };
   "sync.upsert": { params: T.SyncUpsertParams; result: T.SyncUpsertResult };
+  "clients.list": { params: T.ClientsListParams; result: T.ClientsListResult };
+  "clients.create": { params: T.ClientsCreateParams; result: T.ClientResult };
+  "clients.update": { params: T.ClientsUpdateParams; result: T.ClientResult };
+  "clients.revoke": { params: T.ClientsRevokeParams; result: T.ClientResult };
+  "clients.answerPairing": { params: T.ClientsAnswerPairingParams; result: T.ClientsAnswerPairingResult };
+  "clients.setAccess": { params: T.ClientsSetAccessParams; result: T.ClientsSetAccessResult };
+  "inbox.failed": { params: T.InboxFailedParams; result: T.InboxFailedResult };
+  "inbox.retry": { params: T.InboxEntryParams; result: T.InboxRetryResult };
+  "inbox.discard": { params: T.InboxEntryParams; result: T.InboxDiscardResult };
 }
 
 export type ParamsOf<K extends CommandName> = CommandMap[K]["params"];

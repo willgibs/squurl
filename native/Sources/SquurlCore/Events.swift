@@ -4,10 +4,11 @@ import SquurlStore
 import Synchronization
 
 /// Sends events in commit order. Each request that wrote something (or came from an agent)
-/// queues one job; a single consumer handles jobs one at a time, so events are never
-/// reordered by task scheduling. A job first announces every activity the feed holds past the
-/// last one announced (whoever committed it), in feed order and each with the cursor right
-/// after it, then the agent's `agent.activity` event.
+/// queues one job, as does each coalesced `media.ready`; a single consumer handles jobs one at
+/// a time, so events are never reordered by task scheduling. A job first announces every
+/// activity the feed holds past the last one announced (whoever committed it), in feed order
+/// and each with the cursor right after it, then its own event. So a `media.ready` always
+/// follows the `changes` event of the add that made its items.
 final class Announcer: Sendable {
     struct AgentCall: Sendable {
         var caller: API.CallerInfo
@@ -16,13 +17,20 @@ final class Announcer: Sendable {
         var batch: BatchID
     }
 
-    private let jobs: AsyncStream<AgentCall?>.Continuation
-    private let stream: AsyncStream<AgentCall?>
+    enum Job: Sendable {
+        case request(AgentCall?)
+        case media(API.MediaReadyEvent)
+        /// Resumed once every job queued before it has been sent.
+        case barrier(CheckedContinuation<Void, Never>)
+    }
+
+    private let jobs: AsyncStream<Job>.Continuation
+    private let stream: AsyncStream<Job>
     /// The feed position announced so far (epoch and seq); nil until the first session opens.
     private let position = Mutex<FeedCursor?>(nil)
 
     init() {
-        (stream, jobs) = AsyncStream.makeStream(of: AgentCall?.self)
+        (stream, jobs) = AsyncStream.makeStream(of: Job.self)
     }
 
     /// Starts the consumer. It holds the core weakly and ends with the stream.
@@ -30,9 +38,19 @@ final class Announcer: Sendable {
         let stream = stream
         Task { [weak core] in
             for await job in stream {
-                guard let core else { return }
+                guard let core else {
+                    if case .barrier(let waiter) = job { waiter.resume() }
+                    continue
+                }
                 await core.announcer.flush(core)
-                if let job { core.broadcastAgentActivity(job) }
+                switch job {
+                case .request(let agent):
+                    if let agent { core.broadcastAgentActivity(agent) }
+                case .media(let event):
+                    core.broadcast(.mediaReady(event))
+                case .barrier(let waiter):
+                    waiter.resume()
+                }
             }
         }
     }
@@ -45,7 +63,17 @@ final class Announcer: Sendable {
     }
 
     /// Queues the events for one finished request.
-    func requestFinished(_ agent: AgentCall?) { jobs.yield(agent) }
+    func requestFinished(_ agent: AgentCall?) { jobs.yield(.request(agent)) }
+
+    /// Queues a `media.ready` event, sent after the changes committed before it.
+    func mediaReady(_ event: API.MediaReadyEvent) { jobs.yield(.media(event)) }
+
+    /// Waits until every job queued so far has been sent.
+    func drain() async {
+        await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+            if case .terminated = jobs.yield(.barrier(waiter)) { waiter.resume() }
+        }
+    }
 
     func finish() { jobs.finish() }
 

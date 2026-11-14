@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "TagID": {
+      "description": "A tag: \"tag_\" and a 26-character ULID.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Set or clear a tag's colour. A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename.",
+  "properties": {
+    "color": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HexColor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expectedRev": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "id": {
+      "$ref": "#/$defs/TagID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "tags.update",
+  "type": "object"
+}

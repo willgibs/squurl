@@ -1,0 +1,27 @@
+name: inbox
+description: The Inbox lists entries that failed to import; retry and discard name one by id. Only the app can see or touch them.
+layer: service
+covers: [inbox.failed, inbox.retry, inbox.discard]
+clients:
+  agent: { kind: agent }
+  extension: { kind: extension }
+steps:
+  - call: inbox.failed
+    expect: { result: { entries: [] } }
+  - call: inbox.retry
+    params: { id: 01JD3T6W2K8M4N6P8Q0R2S4T6V }
+    expect: { error: { code: NOT_FOUND } }
+  - call: inbox.discard
+    params: { id: 20261113-093000-123456 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: inbox.discard
+    note: an id is also a folder name, so no slashes or dots first
+    params: { id: ../failed }
+    expect: { error: { code: INVALID } }
+  - call: inbox.failed
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: inbox.retry
+    as: extension
+    params: { id: 01JD3T6W2K8M4N6P8Q0R2S4T6V }
+    expect: { error: { code: SCOPE_DENIED } }

@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./types": "./generated/types.gen.ts",
     "./commands": "./generated/commands.gen.ts",
+    "./limits": "./src/limits.ts",
     "./conformance": "./conformance/index.ts"
   },
   "scripts": {

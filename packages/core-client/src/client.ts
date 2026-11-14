@@ -1,4 +1,3 @@
-import { commandsByName, requestFor } from "@squurl/api";
 import { type CommandName, commandTable, type ParamsOf, type ResultOf } from "@squurl/api/commands";
 import type {
   ApiError,
@@ -67,8 +66,7 @@ export function createCoreClient(transport: Transport, options: ClientOptions = 
   return {
     async call(command, ...args) {
       const [params = {}, callOptions = {}] = args as [unknown?, CallOptions?];
-      const def = commandsByName.get(command);
-      if (!def) {
+      if (!Object.hasOwn(commandTable, command)) {
         throw new CoreError({ code: "UNKNOWN_COMMAND", message: `unknown command ${command}` });
       }
       const request: RequestEnvelope = {
@@ -78,8 +76,11 @@ export function createCoreClient(transport: Transport, options: ClientOptions = 
         params,
         ...(callOptions.batchId ? { batchId: callOptions.batchId } : {}),
       };
-      if (options.validate) {
-        const parsed = requestFor(def.params).safeParse(request);
+      // The Zod schemas load only when validating, so production bundles never carry them.
+      const schemas = options.validate ? await import("@squurl/api") : undefined;
+      const def = schemas?.commandsByName.get(command);
+      if (schemas && def) {
+        const parsed = schemas.requestFor(def.params).safeParse(request);
         if (!parsed.success) {
           throw new CoreError({
             code: "INVALID",
@@ -93,7 +94,7 @@ export function createCoreClient(transport: Transport, options: ClientOptions = 
       }
       const response = await transport.send(request);
       if (response.status === "error") throw new CoreError(response.error);
-      if (options.validate) {
+      if (def) {
         const parsed = def.result.safeParse(response.result);
         if (!parsed.success) {
           throw new CoreError({

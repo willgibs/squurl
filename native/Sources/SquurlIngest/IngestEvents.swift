@@ -39,6 +39,13 @@ public struct IngestStatus: Sendable, Hashable {
 /// the worker: its buffer is bounded and drops the oldest events.
 final class IngestEventHub: Sendable {
     private let continuations = Mutex<[UUID: AsyncStream<IngestEvent>.Continuation]>([:])
+    private let observers = Mutex<[@Sendable (IngestEvent) -> Void]>([])
+
+    /// Calls `handler` with every event, synchronously on the sending worker, before stream
+    /// subscribers see it. It must be quick and must not block.
+    func observe(_ handler: @escaping @Sendable (IngestEvent) -> Void) {
+        observers.withLock { $0.append(handler) }
+    }
 
     func stream() -> AsyncStream<IngestEvent> {
         let id = UUID()
@@ -52,6 +59,7 @@ final class IngestEventHub: Sendable {
     }
 
     func send(_ event: IngestEvent) {
+        for observer in observers.withLock({ $0 }) { observer(event) }
         let targets = continuations.withLock { Array($0.values) }
         for continuation in targets { continuation.yield(event) }
     }

@@ -13,6 +13,8 @@ import type {
   ItemKind,
   ItemSort,
   LayoutRow,
+  MediaFile,
+  MediaVariant,
   SyncCursor,
   Tag,
   TagID,
@@ -46,8 +48,8 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" 
 // Views ----------------------------------------------------------------------
 
 function itemView(lib: MockLibrary, row: ItemRow): Item {
-  const tags = [...lib.tables.item_tag.values()]
-    .filter((t) => t.itemId === row.id)
+  const tags = lib.tables.item_tag
+    .forItem(row.id)
     .map((t) => {
       const tag = lib.tables.tag.get(t.tagId) as TagRow;
       return {
@@ -58,9 +60,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const collectionIds = [...lib.tables.collection_item.values()]
-    .filter((m) => m.itemId === row.id)
-    .map((m) => m.collectionId);
+  const collectionIds = lib.tables.collection_item.forItem(row.id).map((m) => m.collectionId);
   const { contentKey: _k, capturedAt, addedAt, updatedAt, hiddenAt, trashedAt, ...rest } = row;
   return {
     ...rest,
@@ -81,9 +81,7 @@ function liveCount(lib: MockLibrary, ids: Iterable<ItemID>): number {
 }
 
 function collectionView(lib: MockLibrary, row: CollectionRow): Collection {
-  const members = [...lib.tables.collection_item.values()]
-    .filter((m) => m.collectionId === row.id)
-    .map((m) => m.itemId);
+  const members = lib.tables.collection_item.forOwner(row.id).map(([, m]) => m.itemId);
   const { createdAt, updatedAt, ...rest } = row;
   return {
     ...rest,
@@ -94,9 +92,7 @@ function collectionView(lib: MockLibrary, row: CollectionRow): Collection {
 }
 
 function tagView(lib: MockLibrary, row: TagRow): Tag {
-  const tagged = [...lib.tables.item_tag.values()]
-    .filter((t) => t.tagId === row.id)
-    .map((t) => t.itemId);
+  const tagged = lib.tables.item_tag.forOwner(row.id).map(([, t]) => t.itemId);
   const { createdAt, ...rest } = row;
   return { ...rest, itemCount: liveCount(lib, tagged), createdAt: iso(createdAt) };
 }
@@ -125,14 +121,13 @@ interface Query {
 function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
   const scope = f.scope ?? "library";
   const inLibrary = row.trashedAt === undefined && row.hiddenAt === undefined;
-  const memberships = () =>
-    [...lib.tables.collection_item.values()].filter((m) => m.itemId === row.id);
+  const inCollections = () => lib.tables.collection_item.countForItem(row.id) > 0;
   switch (scope) {
     case "library":
       if (!inLibrary) return false;
       break;
     case "unsorted":
-      if (!inLibrary || memberships().length > 0) return false;
+      if (!inLibrary || inCollections()) return false;
       break;
     case "hidden":
       if (row.trashedAt !== undefined || row.hiddenAt === undefined) return false;
@@ -148,9 +143,7 @@ function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
   }
   if (f.tagId && !lib.tables.item_tag.has(`${row.id}/${f.tagId}`)) return false;
   if (f.kinds && !f.kinds.includes(row.kind)) return false;
-  if (f.untagged && [...lib.tables.item_tag.values()].some((t) => t.itemId === row.id)) {
-    return false;
-  }
+  if (f.untagged && lib.tables.item_tag.countForItem(row.id) > 0) return false;
   if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
   if (f.text) {
@@ -346,8 +339,8 @@ function addToCollection(
   const key = `${collectionId}/${itemId}`;
   if (tx.get("collection_item", key)) return false;
   let position = 0;
-  for (const m of lib.tables.collection_item.values()) {
-    if (m.collectionId === collectionId) position = Math.max(position, m.position);
+  for (const [, m] of lib.tables.collection_item.forOwner(collectionId)) {
+    position = Math.max(position, m.position);
   }
   tx.put("collection_item", key, {
     collectionId,
@@ -408,8 +401,72 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
       done: added.length,
       total: added.length,
     });
+    // The mock makes derived media at once; the real core does it in its ingest worker.
+    const withMedia = added.filter((id) => hasMedia(lib.tables.item.get(id)));
+    if (withMedia.length) {
+      lib.emit({
+        event: "media.ready",
+        at: iso(lib.now()),
+        itemIds: withMedia.slice(0, 1000),
+        truncated: withMedia.length > 1000,
+        variants: ["thumbnail", "large"],
+      });
+    }
   }
   return { outcomes, activityId };
+}
+
+// items.media ----------------------------------------------------------------------
+
+const MEDIA_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
+const LONG_EDGE: Record<Exclude<MediaVariant, "original">, number> = {
+  // The real core's files: ingest's 256 and 1536 px thumbnails.
+  thumbnail: 256,
+  large: 1536,
+};
+
+function hasMedia(row: ItemRow | undefined): row is ItemRow {
+  return row !== undefined && MEDIA_KINDS.has(row.kind) && row.width > 0 && row.height > 0;
+}
+
+function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.media"> {
+  const lib = ctx.lib;
+  const media: MediaFile[] = [];
+  const missing: ItemID[] = [];
+  // Host-side programs read the file themselves; nobody else gets a path.
+  const withPath = ctx.client.kind === "agent" || ctx.client.kind === "cli";
+  for (const id of p.ids) {
+    const row = lib.tables.item.get(id);
+    if (!hasMedia(row)) {
+      missing.push(id);
+      continue;
+    }
+    const original = p.variant === "original";
+    const scale = original
+      ? 1
+      : Math.min(1, LONG_EDGE[p.variant as "thumbnail"] / Math.max(row.width, row.height));
+    const width = Math.max(1, Math.round(row.width * scale));
+    const height = Math.max(1, Math.round(row.height * scale));
+    const mime = original ? (row.mime ?? "image/jpeg") : "image/jpeg";
+    const ext = mime.split("/")[1] ?? "bin";
+    media.push({
+      id,
+      variant: p.variant,
+      ...(withPath
+        ? {
+            path: original
+              ? `${lib.root}/originals/${id}.${ext}`
+              : `${lib.root}/derived/${id}/${p.variant}.jpg`,
+          }
+        : {}),
+      mime,
+      width,
+      height,
+      byteSize:
+        original && row.byteSize !== undefined ? row.byteSize : Math.ceil((width * height) / 8),
+    });
+  }
+  return { media, missing, pending: [] };
 }
 
 function setSummary(lib: MockLibrary, id: ActivityID, summary: string): void {
@@ -469,15 +526,14 @@ function dependentsOf(lib: MockLibrary, target: ActivityRow): { entity: Entity; 
   for (const op of removed) {
     const id = op.key;
     if (op.entity === "item") {
-      for (const [k, m] of lib.tables.collection_item)
-        if (m.itemId === id) add("collection_item", k);
-      for (const [k, t] of lib.tables.item_tag) if (t.itemId === id) add("item_tag", k);
+      for (const m of lib.tables.collection_item.forItem(id))
+        add("collection_item", `${m.collectionId}/${id}`);
+      for (const t of lib.tables.item_tag.forItem(id)) add("item_tag", `${id}/${t.tagId}`);
       for (const [k, r] of lib.tables.external_ref) if (r.itemId === id) add("external_ref", k);
     } else if (op.entity === "collection") {
-      for (const [k, m] of lib.tables.collection_item)
-        if (m.collectionId === id) add("collection_item", k);
+      for (const [k] of lib.tables.collection_item.forOwner(id)) add("collection_item", k);
     } else if (op.entity === "tag") {
-      for (const [k, t] of lib.tables.item_tag) if (t.tagId === id) add("item_tag", k);
+      for (const [k] of lib.tables.item_tag.forOwner(id)) add("item_tag", k);
     }
   }
   return out;
@@ -607,15 +663,6 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
 
 // Sync ------------------------------------------------------------------------------
 
-const SYNC_ENTITIES = new Set<ChangeEntity>([
-  "item",
-  "collection",
-  "collection_item",
-  "tag",
-  "item_tag",
-  "external_ref",
-]);
-
 function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.changes"> {
   const lib = ctx.lib;
   const feed = lib.tables.feed;
@@ -628,9 +675,12 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
   }
   const limit = p.limit ?? 500;
   const window = feed.filter((c) => c.seq > from).slice(0, limit);
-  const wanted = p.entities ? new Set(p.entities) : SYNC_ENTITIES;
+  // Left out, every entity is included (as in the Swift core).
+  const wanted = p.entities ? new Set<ChangeEntity>(p.entities) : undefined;
   const changes = window
-    .filter((c) => wanted.has(c.entity) && !(p.excludeOwn && c.clientId === ctx.client.id))
+    .filter(
+      (c) => (!wanted || wanted.has(c.entity)) && !(p.excludeOwn && c.clientId === ctx.client.id),
+    )
     .map((c) => ({ ...c, at: iso(c.at) }));
   const last = window.at(-1)?.seq ?? from;
   const cursor: SyncCursor = { epoch: lib.epoch, seq: last };
@@ -743,7 +793,12 @@ export const handlers: Handlers = {
       collectionCount: lib.tables.collection.size,
       tagCount: lib.tables.tag.size,
       latestCursor: { epoch: lib.epoch, seq: lib.tables.seq },
-      caller: { ...ctx.client },
+      caller: {
+        id: ctx.client.id,
+        name: ctx.client.name,
+        kind: ctx.client.kind,
+        scopes: [...ctx.client.scopes],
+      },
     };
   },
 
@@ -761,6 +816,7 @@ export const handlers: Handlers = {
   },
 
   "items.add": itemsAdd,
+  "items.media": itemsMedia,
 
   "items.update": (ctx, p) => {
     const lib = ctx.lib;
@@ -883,8 +939,10 @@ export const handlers: Handlers = {
       ...[...lib.tables.collection.values()].filter((c) => c.parentId === row.id).map((c) => c.id),
     ];
     const { activityId } = ctx.write(`Deleted collection ${row.name}`, (tx) => {
-      for (const [key, m] of lib.tables.collection_item) {
-        if (ids.includes(m.collectionId)) tx.delete("collection_item", key);
+      for (const id of ids) {
+        for (const [key] of lib.tables.collection_item.forOwner(id)) {
+          tx.delete("collection_item", key);
+        }
       }
       for (const id of [...ids].reverse()) tx.delete("collection", id);
     });
@@ -1001,16 +1059,31 @@ export const handlers: Handlers = {
     return { tag: tagView(lib, lib.tables.tag.get(tag.id) as TagRow), activityId };
   },
 
+  "tags.update": (ctx, p) => {
+    const lib = ctx.lib;
+    const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
+    checkRev(tag.rev, p.expectedRev);
+    let activityId: ActivityID | null = null;
+    if (p.color !== undefined) {
+      const { color: _old, ...rest } = tag;
+      const next: TagRow = p.color === null ? rest : { ...rest, color: p.color };
+      const summary =
+        p.color === null ? `Cleared the colour of ${tag.name}` : `Recoloured ${tag.name}`;
+      activityId = ctx.write(summary, (tx) => {
+        tx.put("tag", tag.id, next);
+      }).activityId;
+    }
+    return { tag: tagView(lib, lib.tables.tag.get(tag.id) as TagRow), activityId };
+  },
+
   "tags.delete": (ctx, p) => {
     const lib = ctx.lib;
     const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
     const { value: untagged, activityId } = ctx.write(`Deleted tag ${tag.name}`, (tx) => {
       let n = 0;
-      for (const [key, t] of lib.tables.item_tag) {
-        if (t.tagId === tag.id) {
-          tx.delete("item_tag", key);
-          n++;
-        }
+      for (const [key] of lib.tables.item_tag.forOwner(tag.id)) {
+        tx.delete("item_tag", key);
+        n++;
       }
       tx.delete("tag", tag.id);
       return n;
@@ -1047,4 +1120,15 @@ export const handlers: Handlers = {
   "history.undo": historyUndo,
   "sync.changes": syncChanges,
   "sync.upsert": syncUpsert,
+
+  // The app-level service.
+  "clients.list": (ctx) => ctx.lib.service.handlers["clients.list"](),
+  "clients.create": (ctx, p) => ctx.lib.service.handlers["clients.create"](ctx, p),
+  "clients.update": (ctx, p) => ctx.lib.service.handlers["clients.update"](ctx, p),
+  "clients.revoke": (ctx, p) => ctx.lib.service.handlers["clients.revoke"](ctx, p),
+  "clients.answerPairing": (ctx, p) => ctx.lib.service.handlers["clients.answerPairing"](ctx, p),
+  "clients.setAccess": (ctx, p) => ctx.lib.service.handlers["clients.setAccess"](ctx, p),
+  "inbox.failed": (ctx) => ctx.lib.service.handlers["inbox.failed"](),
+  "inbox.retry": (ctx, p) => ctx.lib.service.handlers["inbox.retry"](ctx, p),
+  "inbox.discard": (ctx, p) => ctx.lib.service.handlers["inbox.discard"](ctx, p),
 };

@@ -71,6 +71,31 @@ test("validation catches bad params before they leave", async () => {
   expect(core.seen).toHaveLength(0);
 });
 
+test("unknown commands fail before sending, with validation off and on", async () => {
+  for (const validate of [false, true]) {
+    const core = echoCore();
+    const client = createCoreClient(inProcessTransport(core), { validate });
+    for (const name of ["items.nope", "toString", "__proto__", "constructor"]) {
+      const call = client.call as (c: string, p?: unknown) => Promise<unknown>;
+      await expect(call(name, {})).rejects.toMatchObject({ code: "UNKNOWN_COMMAND" });
+    }
+    expect(core.seen).toHaveLength(0);
+    // A known command behaves the same either way when params and result are valid.
+    expect(await createApi(client).tags.list()).toEqual({ tags: [] });
+  }
+});
+
+test("validation also checks results; without it they pass through", async () => {
+  const bad: CoreHandler = {
+    handle: async (r) => ok((r as RequestEnvelope).id, { tags: "nope" }),
+    subscribe: () => () => {},
+  };
+  const checked = createApi(createCoreClient(inProcessTransport(bad), { validate: true }));
+  await expect(checked.tags.list()).rejects.toMatchObject({ code: "INTERNAL" });
+  const loose = createApi(createCoreClient(inProcessTransport(bad)));
+  expect(await loose.tags.list()).toEqual({ tags: "nope" });
+});
+
 test("events reach subscribers and api.on filters by kind", () => {
   const core = echoCore();
   const api = createApi(createCoreClient(inProcessTransport(core)));

@@ -91,11 +91,16 @@ export const ItemFilter = named(
     collectionId: CollectionID.optional(),
     tagId: TagID.optional(),
     kinds: z.array(ItemKind).max(7).optional(),
-    /** Full-text search over title, note, item text and source. */
+    /**
+     * Full-text search over title, note, item text and source. Words only: query syntax is never
+     * interpreted, and text with no words (punctuation, spaces) matches nothing.
+     */
     text: z.string().max(500).optional(),
     /** Only items with no tags. */
     untagged: z.boolean().optional(),
+    /** Strictly after: an item added at exactly this time is left out. */
     addedAfter: Timestamp.optional(),
+    /** Strictly before: an item added at exactly this time is left out. */
     addedBefore: Timestamp.optional(),
   }),
 );
@@ -311,5 +316,56 @@ export const ItemsStateResult = named(
     missing: z.array(ItemID),
     /** Null when nothing changed. */
     activityId: ActivityID.nullable(),
+  }),
+);
+
+// items.media --------------------------------------------------------------
+
+export const MediaVariant = named("MediaVariant", z.enum(["thumbnail", "large", "original"]), {
+  description:
+    "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
+});
+
+export const ItemsMediaParams = named(
+  "ItemsMediaParams",
+  z.object({ ids: z.array(ItemID).min(1).max(50), variant: MediaVariant }),
+);
+
+export const MediaFile = named(
+  "MediaFile",
+  z.object({
+    id: ItemID,
+    variant: MediaVariant,
+    /**
+     * Absolute path of a readable file inside the library package, for host-side clients that
+     * read the file themselves (the MCP shim, the CLI). Sent only to agent and cli sessions. The
+     * reader resolves links, checks the result lies inside the library root and opens it without
+     * following links. The shim never passes a path on to the agent.
+     */
+    path: z.string().min(2).max(4096).regex(/^\//).optional(),
+    mime: z.string().min(3).max(127),
+    width: z.int().nonnegative(),
+    height: z.int().nonnegative(),
+    byteSize: z.int().nonnegative(),
+  }),
+);
+
+export const ItemsMediaResult = named(
+  "ItemsMediaResult",
+  z.object({
+    /** In the order asked for. */
+    media: z.array(MediaFile),
+    /**
+     * Ids that do not exist or have no media of this kind (a note, a URL with no image, a file
+     * that cannot be previewed). Trashed and hidden items are described like any other, as
+     * items.get returns them.
+     */
+    missing: z.array(ItemID),
+    /**
+     * Ids whose variant is still being made; a media.ready event follows when it is. A later
+     * core may also answer pending while it makes a variant on request (such as a JPEG for an
+     * agent); the caller asks again after media.ready.
+     */
+    pending: z.array(ItemID),
   }),
 );

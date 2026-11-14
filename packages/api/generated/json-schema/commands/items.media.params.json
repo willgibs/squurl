@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "MediaVariant": {
+      "description": "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
+      "enum": [
+        "thumbnail",
+        "large",
+        "original"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Describe a media variant (thumbnail, large or original) for up to 50 items; host-side agent and cli sessions also get a local file path to read. Never available to the extension.",
+  "properties": {
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+    },
+    "variant": {
+      "$ref": "#/$defs/MediaVariant"
+    }
+  },
+  "required": [
+    "ids",
+    "variant"
+  ],
+  "title": "items.media",
+  "type": "object"
+}

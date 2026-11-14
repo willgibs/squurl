@@ -745,6 +745,387 @@ extension API {
         case phone = "phone"
     }
 
+    /// Lowercase label naming a client and its credential file, such as claude-code.
+    public typealias ClientLabel = String
+
+    /// A case of `Event` (event = "client.presence").
+    public struct ClientPresenceEvent: APIPayload {
+        public var at: Date
+        public var clientId: ClientID
+        public var name: String
+        public var kind: ClientKind
+        public var connected: Bool
+        public var sessions: Int
+
+        public init(at: Date, clientId: ClientID, name: String, kind: ClientKind, connected: Bool, sessions: Int) {
+            self.at = at
+            self.clientId = clientId
+            self.name = name
+            self.kind = kind
+            self.connected = connected
+            self.sessions = sessions
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
+            APICheck.number(Double(self.sessions), at: path + ".sessions", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// A client in the app's registry. Never carries a token or its hash.
+    public struct ClientRecord: APIPayload {
+        public var id: ClientID
+        public var label: ClientLabel
+        public var name: String
+        public var kind: ClientKind
+        public var scopes: [Scope]
+        public var state: ClientRecordState
+        public var setup: ClientSetup
+        public var createdAt: Date
+        public var lastSeenAt: Date?
+        public var sessions: Int
+
+        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int) {
+            self.id = id
+            self.label = label
+            self.name = name
+            self.kind = kind
+            self.scopes = scopes
+            self.state = state
+            self.setup = setup
+            self.createdAt = createdAt
+            self.lastSeenAt = lastSeenAt
+            self.sessions = sessions
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case label
+            case name
+            case kind
+            case scopes
+            case state
+            case setup
+            case createdAt
+            case lastSeenAt
+            case sessions
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ClientID.self, forKey: .id)
+            self.label = try c.decode(ClientLabel.self, forKey: .label)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.kind = try c.decode(ClientKind.self, forKey: .kind)
+            self.scopes = try c.decode([Scope].self, forKey: .scopes)
+            self.state = try c.decode(ClientRecordState.self, forKey: .state)
+            self.setup = try c.decode(ClientSetup.self, forKey: .setup)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.lastSeenAt = try c.decodeAbsentOrValue(Date.self, forKey: .lastSeenAt)
+            self.sessions = try c.decode(Int.self, forKey: .sessions)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(label, forKey: .label)
+            try c.encode(name, forKey: .name)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(scopes, forKey: .scopes)
+            try c.encode(state, forKey: .state)
+            try c.encode(setup, forKey: .setup)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encodeIfPresent(lastSeenAt, forKey: .lastSeenAt)
+            try c.encode(sessions, forKey: .sessions)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
+            APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
+            APICheck.number(Double(self.sessions), at: path + ".sessions", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name.
+    public enum ClientRecordState: String, Codable, Hashable, Sendable, CaseIterable {
+        case active = "active"
+        case revoked = "revoked"
+    }
+
+    public struct ClientResult: APIPayload {
+        public var client: ClientRecord
+
+        public init(client: ClientRecord) {
+            self.client = client
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.client.validate(at: path + ".client", into: &issues)
+        }
+    }
+
+    /// How the client was set up: an agent app's config written from Settings, by hand, by an allowed prompt, or a capture source.
+    public enum ClientSetup: String, Codable, Hashable, Sendable, CaseIterable {
+        case claudeDesktop = "claude_desktop"
+        case claudeCode = "claude_code"
+        case cursor = "cursor"
+        case vscode = "vscode"
+        case manual = "manual"
+        case prompt = "prompt"
+        case `extension` = "extension"
+        case iphone = "iphone"
+        case watchFolder = "watch_folder"
+    }
+
+    /// Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request.
+    public struct ClientsAnswerPairingParams: APIPayload {
+        public var requestId: PairingRequestID
+        public var allow: Bool
+        public var scopes: [Scope]?
+        public var name: String?
+
+        public init(requestId: PairingRequestID, allow: Bool, scopes: [Scope]? = nil, name: String? = nil) {
+            self.requestId = requestId
+            self.allow = allow
+            self.scopes = scopes
+            self.name = name
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case requestId
+            case allow
+            case scopes
+            case name
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.requestId = try c.decode(PairingRequestID.self, forKey: .requestId)
+            self.allow = try c.decode(Bool.self, forKey: .allow)
+            self.scopes = try c.decodeAbsentOrValue([Scope].self, forKey: .scopes)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(requestId, forKey: .requestId)
+            try c.encode(allow, forKey: .allow)
+            try c.encodeIfPresent(scopes, forKey: .scopes)
+            try c.encodeIfPresent(name, forKey: .name)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p3, into: &issues)
+            if let v = self.scopes {
+                APICheck.count(v.count, at: path + ".scopes", max: 6, into: &issues)
+            }
+            if let v = self.name {
+                APICheck.string(v, at: path + ".name", min: 1, max: 120, into: &issues)
+            }
+        }
+    }
+
+    public struct ClientsAnswerPairingResult: APIPayload {
+        public var client: ClientRecord?
+
+        public init(client: ClientRecord? = nil) {
+            self.client = client
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case client
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.client = try c.decodeAbsentOrValue(ClientRecord.self, forKey: .client)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(client, forKey: .client)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.client {
+                v.validate(at: path + ".client", into: &issues)
+            }
+        }
+    }
+
+    /// Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access.
+    public struct ClientsCreateParams: APIPayload {
+        public var kind: ClientKind
+        public var label: ClientLabel
+        public var name: String
+        public var scopes: [Scope]
+        public var setup: ClientSetup
+
+        public init(kind: ClientKind, label: ClientLabel, name: String, scopes: [Scope], setup: ClientSetup) {
+            self.kind = kind
+            self.label = label
+            self.name = name
+            self.scopes = scopes
+            self.setup = setup
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
+            APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
+        }
+    }
+
+    public struct ClientsListParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ClientsListResult: APIPayload {
+        public var clients: [ClientRecord]
+        public var pending: [PairingRequest]
+        public var declined: [ClientLabel]
+        public var agentAccess: Bool
+        public var agentsPaused: Bool
+
+        public init(clients: [ClientRecord], pending: [PairingRequest], declined: [ClientLabel], agentAccess: Bool, agentsPaused: Bool) {
+            self.clients = clients
+            self.pending = pending
+            self.declined = declined
+            self.agentAccess = agentAccess
+            self.agentsPaused = agentsPaused
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.clients.count, at: path + ".clients", max: 1000, into: &issues)
+            for (i0, e0) in self.clients.enumerated() {
+                e0.validate(at: path + ".clients" + "[\(i0)]", into: &issues)
+            }
+            APICheck.count(self.pending.count, at: path + ".pending", max: 100, into: &issues)
+            for (i0, e0) in self.pending.enumerated() {
+                e0.validate(at: path + ".pending" + "[\(i0)]", into: &issues)
+            }
+            APICheck.count(self.declined.count, at: path + ".declined", max: 1000, into: &issues)
+            for (i0, e0) in self.declined.enumerated() {
+                APICheck.string(e0, at: path + ".declined" + "[\(i0)]", pattern: APIPatterns.p2, into: &issues)
+            }
+        }
+    }
+
+    /// Revokes a client: deletes its credential file and closes its sessions. Revoking a revoked client changes nothing.
+    public struct ClientsRevokeParams: APIPayload {
+        public var id: ClientID
+
+        public init(id: ClientID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// The only way agent access turns on: connecting, pairing and setting up clients never change it.
+    public struct ClientsSetAccessParams: APIPayload {
+        public var agentAccess: Bool?
+        public var agentsPaused: Bool?
+        public var clearDeclined: [ClientLabel]?
+
+        public init(agentAccess: Bool? = nil, agentsPaused: Bool? = nil, clearDeclined: [ClientLabel]? = nil) {
+            self.agentAccess = agentAccess
+            self.agentsPaused = agentsPaused
+            self.clearDeclined = clearDeclined
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case agentAccess
+            case agentsPaused
+            case clearDeclined
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.agentAccess = try c.decodeAbsentOrValue(Bool.self, forKey: .agentAccess)
+            self.agentsPaused = try c.decodeAbsentOrValue(Bool.self, forKey: .agentsPaused)
+            self.clearDeclined = try c.decodeAbsentOrValue([ClientLabel].self, forKey: .clearDeclined)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(agentAccess, forKey: .agentAccess)
+            try c.encodeIfPresent(agentsPaused, forKey: .agentsPaused)
+            try c.encodeIfPresent(clearDeclined, forKey: .clearDeclined)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.clearDeclined {
+                APICheck.count(v.count, at: path + ".clearDeclined", max: 1000, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    APICheck.string(e0, at: path + ".clearDeclined" + "[\(i0)]", pattern: APIPatterns.p2, into: &issues)
+                }
+            }
+        }
+    }
+
+    public struct ClientsSetAccessResult: APIPayload {
+        public var agentAccess: Bool
+        public var agentsPaused: Bool
+
+        public init(agentAccess: Bool, agentsPaused: Bool) {
+            self.agentAccess = agentAccess
+            self.agentsPaused = agentsPaused
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// Renames a client or changes its scopes; new scopes apply to its next request. Fails with CONFLICT (details.reason revoked) for a revoked client.
+    public struct ClientsUpdateParams: APIPayload {
+        public var id: ClientID
+        public var name: String?
+        public var scopes: [Scope]?
+
+        public init(id: ClientID, name: String? = nil, scopes: [Scope]? = nil) {
+            self.id = id
+            self.name = name
+            self.scopes = scopes
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case scopes
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ClientID.self, forKey: .id)
+            self.name = try c.decodeAbsentOrValue(String.self, forKey: .name)
+            self.scopes = try c.decodeAbsentOrValue([Scope].self, forKey: .scopes)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(name, forKey: .name)
+            try c.encodeIfPresent(scopes, forKey: .scopes)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.name {
+                APICheck.string(v, at: path + ".name", min: 1, max: 120, into: &issues)
+            }
+            if let v = self.scopes {
+                APICheck.count(v.count, at: path + ".scopes", max: 6, into: &issues)
+            }
+        }
+    }
+
     public struct Collection: APIPayload {
         public var id: CollectionID
         public var name: String
@@ -814,7 +1195,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
@@ -942,7 +1323,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 200, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
             }
         }
     }
@@ -1105,15 +1486,21 @@ extension API {
                 APICheck.string(v, at: path + ".name", min: 1, max: 200, into: &issues)
             }
             if case .set(let v) = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
             }
         }
+    }
+
+    /// core: the per-library core. service: the app-level service (clients, Inbox), app only.
+    public enum CommandLayer: String, Codable, Hashable, Sendable, CaseIterable {
+        case core = "core"
+        case service = "service"
     }
 
     /// Opaque page cursor. Pass it back unchanged; never parse it.
     public typealias Cursor = String
 
-    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, force_not_allowed). CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.
+    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.
     public enum ErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
         case invalid = "INVALID"
         case unknownCommand = "UNKNOWN_COMMAND"
@@ -1124,14 +1511,17 @@ extension API {
         case libraryLocked = "LIBRARY_LOCKED"
         case appNotRunning = "APP_NOT_RUNNING"
         case `internal` = "INTERNAL"
+        case accessDenied = "ACCESS_DENIED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
         case jobProgress(JobProgressEvent)
         case agentActivity(AgentActivityEvent)
+        case mediaReady(MediaReadyEvent)
+        case clientPresence(ClientPresenceEvent)
 
         private enum DiscriminatorKey: String, CodingKey { case event }
 
@@ -1141,6 +1531,8 @@ extension API {
             case .changes: "changes"
             case .jobProgress: "job.progress"
             case .agentActivity: "agent.activity"
+            case .mediaReady: "media.ready"
+            case .clientPresence: "client.presence"
             }
         }
 
@@ -1151,10 +1543,12 @@ extension API {
             case "changes": self = .changes(try ChangesEvent(from: decoder))
             case "job.progress": self = .jobProgress(try JobProgressEvent(from: decoder))
             case "agent.activity": self = .agentActivity(try AgentActivityEvent(from: decoder))
+            case "media.ready": self = .mediaReady(try MediaReadyEvent(from: decoder))
+            case "client.presence": self = .clientPresence(try ClientPresenceEvent(from: decoder))
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .event, in: c,
-                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity")
+                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, client.presence")
             }
         }
 
@@ -1165,6 +1559,8 @@ extension API {
             case .changes(let v): try v.encode(to: encoder)
             case .jobProgress(let v): try v.encode(to: encoder)
             case .agentActivity(let v): try v.encode(to: encoder)
+            case .mediaReady(let v): try v.encode(to: encoder)
+            case .clientPresence(let v): try v.encode(to: encoder)
             }
         }
 
@@ -1173,6 +1569,8 @@ extension API {
             case .changes(let v): v.validate(at: path, into: &issues)
             case .jobProgress(let v): v.validate(at: path, into: &issues)
             case .agentActivity(let v): v.validate(at: path, into: &issues)
+            case .mediaReady(let v): v.validate(at: path, into: &issues)
+            case .clientPresence(let v): v.validate(at: path, into: &issues)
             }
         }
     }
@@ -1285,6 +1683,159 @@ extension API {
 
     /// An http or https URL with a host.
     public typealias HttpUrl = String
+
+    public struct InboxDiscardResult: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// A spool entry's id and folder name.
+    public typealias InboxEntryID = String
+
+    /// One failed entry. Fails with NOT_FOUND when failed/ has no entry with this id.
+    public struct InboxEntryParams: APIPayload {
+        public var id: InboxEntryID
+
+        public init(id: InboxEntryID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
+        }
+    }
+
+    public struct InboxFailedEntry: APIPayload {
+        public var id: InboxEntryID
+        public var source: InboxSource
+        public var sourceApp: String?
+        public var createdAt: Date
+        public var failedAt: Date
+        public var reason: String
+        public var message: String
+        public var inputs: [InboxFailedInput]
+
+        public init(id: InboxEntryID, source: InboxSource, sourceApp: String? = nil, createdAt: Date, failedAt: Date, reason: String, message: String, inputs: [InboxFailedInput]) {
+            self.id = id
+            self.source = source
+            self.sourceApp = sourceApp
+            self.createdAt = createdAt
+            self.failedAt = failedAt
+            self.reason = reason
+            self.message = message
+            self.inputs = inputs
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case source
+            case sourceApp
+            case createdAt
+            case failedAt
+            case reason
+            case message
+            case inputs
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(InboxEntryID.self, forKey: .id)
+            self.source = try c.decode(InboxSource.self, forKey: .source)
+            self.sourceApp = try c.decodeAbsentOrValue(String.self, forKey: .sourceApp)
+            self.createdAt = try c.decode(Date.self, forKey: .createdAt)
+            self.failedAt = try c.decode(Date.self, forKey: .failedAt)
+            self.reason = try c.decode(String.self, forKey: .reason)
+            self.message = try c.decode(String.self, forKey: .message)
+            self.inputs = try c.decode([InboxFailedInput].self, forKey: .inputs)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(source, forKey: .source)
+            try c.encodeIfPresent(sourceApp, forKey: .sourceApp)
+            try c.encode(createdAt, forKey: .createdAt)
+            try c.encode(failedAt, forKey: .failedAt)
+            try c.encode(reason, forKey: .reason)
+            try c.encode(message, forKey: .message)
+            try c.encode(inputs, forKey: .inputs)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
+            if let v = self.sourceApp {
+                APICheck.string(v, at: path + ".sourceApp", max: 120, into: &issues)
+            }
+            APICheck.string(self.reason, at: path + ".reason", pattern: APIPatterns.p6, into: &issues)
+            APICheck.string(self.message, at: path + ".message", max: 2000, into: &issues)
+            APICheck.count(self.inputs.count, at: path + ".inputs", max: 200, into: &issues)
+            for (i0, e0) in self.inputs.enumerated() {
+                e0.validate(at: path + ".inputs" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    /// One input of the entry's command that failed, by its position.
+    public struct InboxFailedInput: APIPayload {
+        public var index: Int
+        public var error: ApiError
+
+        public init(index: Int, error: ApiError) {
+            self.index = index
+            self.error = error
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.index), at: path + ".index", min: 0, max: 9007199254740991, into: &issues)
+            self.error.validate(at: path + ".error", into: &issues)
+        }
+    }
+
+    public struct InboxFailedParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct InboxFailedResult: APIPayload {
+        public var entries: [InboxFailedEntry]
+
+        public init(entries: [InboxFailedEntry]) {
+            self.entries = entries
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.entries.count, at: path + ".entries", max: 1000, into: &issues)
+            for (i0, e0) in self.entries.enumerated() {
+                e0.validate(at: path + ".entries" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct InboxRetryResult: APIPayload {
+        public var status: String
+
+        public init(status: String) {
+            self.status = status
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.equal(self.status, "queued", at: path + ".status", into: &issues)
+        }
+    }
+
+    /// Who wrote the entry: the browser extension (local root) or the phone (iCloud root).
+    public enum InboxSource: String, Codable, Hashable, Sendable, CaseIterable {
+        case `extension` = "extension"
+        case phone = "phone"
+    }
 
     public struct Item: APIPayload {
         public var id: ItemID
@@ -1711,6 +2262,38 @@ extension API {
         }
     }
 
+    public struct ItemsMediaParams: APIPayload {
+        public var ids: [ItemID]
+        public var variant: MediaVariant
+
+        public init(ids: [ItemID], variant: MediaVariant) {
+            self.ids = ids
+            self.variant = variant
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 50, into: &issues)
+        }
+    }
+
+    public struct ItemsMediaResult: APIPayload {
+        public var media: [MediaFile]
+        public var missing: [ItemID]
+        public var pending: [ItemID]
+
+        public init(media: [MediaFile], missing: [ItemID], pending: [ItemID]) {
+            self.media = media
+            self.missing = missing
+            self.pending = pending
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.media.enumerated() {
+                e0.validate(at: path + ".media" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
     public struct ItemsQueryParams: APIPayload {
         public var filter: ItemFilter?
         public var sort: ItemSort?
@@ -2116,6 +2699,160 @@ extension API {
         }
     }
 
+    public struct MediaFile: APIPayload {
+        public var id: ItemID
+        public var variant: MediaVariant
+        public var path: String?
+        public var mime: String
+        public var width: Int
+        public var height: Int
+        public var byteSize: Int
+
+        public init(id: ItemID, variant: MediaVariant, path: String? = nil, mime: String, width: Int, height: Int, byteSize: Int) {
+            self.id = id
+            self.variant = variant
+            self.path = path
+            self.mime = mime
+            self.width = width
+            self.height = height
+            self.byteSize = byteSize
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case variant
+            case path
+            case mime
+            case width
+            case height
+            case byteSize
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.variant = try c.decode(MediaVariant.self, forKey: .variant)
+            self.path = try c.decodeAbsentOrValue(String.self, forKey: .path)
+            self.mime = try c.decode(String.self, forKey: .mime)
+            self.width = try c.decode(Int.self, forKey: .width)
+            self.height = try c.decode(Int.self, forKey: .height)
+            self.byteSize = try c.decode(Int.self, forKey: .byteSize)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(variant, forKey: .variant)
+            try c.encodeIfPresent(path, forKey: .path)
+            try c.encode(mime, forKey: .mime)
+            try c.encode(width, forKey: .width)
+            try c.encode(height, forKey: .height)
+            try c.encode(byteSize, forKey: .byteSize)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.path {
+                APICheck.string(v, at: path + ".path", min: 2, max: 4096, pattern: APIPatterns.p1, into: &issues)
+            }
+            APICheck.string(self.mime, at: path + ".mime", min: 3, max: 127, into: &issues)
+            APICheck.number(Double(self.width), at: path + ".width", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.height), at: path + ".height", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.byteSize), at: path + ".byteSize", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// A case of `Event` (event = "media.ready").
+    public struct MediaReadyEvent: APIPayload {
+        public var at: Date
+        public var itemIds: [ItemID]
+        public var truncated: Bool
+        public var variants: [MediaVariant]
+
+        public init(at: Date, itemIds: [ItemID], truncated: Bool, variants: [MediaVariant]) {
+            self.at = at
+            self.itemIds = itemIds
+            self.truncated = truncated
+            self.variants = variants
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.itemIds.count, at: path + ".itemIds", max: 1000, into: &issues)
+            APICheck.count(self.variants.count, at: path + ".variants", max: 3, into: &issues)
+        }
+    }
+
+    /// thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.
+    public enum MediaVariant: String, Codable, Hashable, Sendable, CaseIterable {
+        case thumbnail = "thumbnail"
+        case large = "large"
+        case original = "original"
+    }
+
+    public struct PairingRequest: APIPayload {
+        public var requestId: PairingRequestID
+        public var kind: ClientKind
+        public var label: ClientLabel
+        public var name: String
+        public var scopes: [Scope]
+        public var executablePath: String?
+        public var requestedAt: Date
+
+        public init(requestId: PairingRequestID, kind: ClientKind, label: ClientLabel, name: String, scopes: [Scope], executablePath: String? = nil, requestedAt: Date) {
+            self.requestId = requestId
+            self.kind = kind
+            self.label = label
+            self.name = name
+            self.scopes = scopes
+            self.executablePath = executablePath
+            self.requestedAt = requestedAt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case requestId
+            case kind
+            case label
+            case name
+            case scopes
+            case executablePath
+            case requestedAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.requestId = try c.decode(PairingRequestID.self, forKey: .requestId)
+            self.kind = try c.decode(ClientKind.self, forKey: .kind)
+            self.label = try c.decode(ClientLabel.self, forKey: .label)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.scopes = try c.decode([Scope].self, forKey: .scopes)
+            self.executablePath = try c.decodeAbsentOrValue(String.self, forKey: .executablePath)
+            self.requestedAt = try c.decode(Date.self, forKey: .requestedAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(requestId, forKey: .requestId)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(label, forKey: .label)
+            try c.encode(name, forKey: .name)
+            try c.encode(scopes, forKey: .scopes)
+            try c.encodeIfPresent(executablePath, forKey: .executablePath)
+            try c.encode(requestedAt, forKey: .requestedAt)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
+            APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
+            if let v = self.executablePath {
+                APICheck.string(v, at: path + ".executablePath", min: 2, max: 4096, pattern: APIPatterns.p1, into: &issues)
+            }
+        }
+    }
+
+    /// Opaque id of a pending pairing request.
+    public typealias PairingRequestID = String
+
     /// A colour as a 24-bit integer, 0xRRGGBB.
     public typealias RGB24 = Int
 
@@ -2163,7 +2900,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.equal(self.v, 1, at: path + ".v", into: &issues)
             APICheck.string(self.id, at: path + ".id", min: 1, max: 64, into: &issues)
-            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p7, into: &issues)
             self.params.validate(at: path + ".params", into: &issues)
         }
     }
@@ -2398,7 +3135,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p4, into: &issues)
+            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p2, into: &issues)
             APICheck.count(self.records.count, at: path + ".records", min: 1, max: 200, into: &issues)
             for (i0, e0) in self.records.enumerated() {
                 e0.validate(at: path + ".records" + "[\(i0)]", into: &issues)
@@ -2491,7 +3228,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.name, at: path + ".name", min: 1, max: 100, into: &issues)
             if let v = self.color {
-                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p2, into: &issues)
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
             }
             APICheck.number(Double(self.itemCount), at: path + ".itemCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
@@ -2713,6 +3450,79 @@ extension API {
     }
 
     public struct TagsRenameResult: APIPayload {
+        public var tag: Tag
+        public var activityId: ActivityID?
+
+        public init(tag: Tag, activityId: ActivityID?) {
+            self.tag = tag
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case tag
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.tag = try c.decode(Tag.self, forKey: .tag)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(tag, forKey: .tag)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.tag.validate(at: path + ".tag", into: &issues)
+        }
+    }
+
+    /// A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename.
+    public struct TagsUpdateParams: APIPayload {
+        public var id: TagID
+        public var expectedRev: Int?
+        public var color: Patch<HexColor>
+
+        public init(id: TagID, expectedRev: Int? = nil, color: Patch<HexColor> = .keep) {
+            self.id = id
+            self.expectedRev = expectedRev
+            self.color = color
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case expectedRev
+            case color
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(TagID.self, forKey: .id)
+            self.expectedRev = try c.decodeAbsentOrValue(Int.self, forKey: .expectedRev)
+            self.color = try c.decodePatch(HexColor.self, forKey: .color)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(expectedRev, forKey: .expectedRev)
+            try c.encodePatch(color, forKey: .color)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.expectedRev {
+                APICheck.number(Double(v), at: path + ".expectedRev", min: 0, max: 9007199254740991, into: &issues)
+            }
+            if case .set(let v) = self.color {
+                APICheck.string(v, at: path + ".color", pattern: APIPatterns.p4, into: &issues)
+            }
+        }
+    }
+
+    public struct TagsUpdateResult: APIPayload {
         public var tag: Tag
         public var activityId: ActivityID?
 
@@ -3031,8 +3841,11 @@ extension API {
     enum APIPatterns {
         static let p0 = APIPattern("^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$")
         static let p1 = APIPattern("^\\/")
-        static let p2 = APIPattern("^#[0-9a-f]{6}$")
-        static let p3 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$")
-        static let p4 = APIPattern("^[a-z][a-z0-9-]{0,31}$")
+        static let p2 = APIPattern("^[a-z][a-z0-9-]{0,31}$")
+        static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$")
+        static let p4 = APIPattern("^#[0-9a-f]{6}$")
+        static let p5 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
+        static let p6 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$")
+        static let p7 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$")
     }
 }

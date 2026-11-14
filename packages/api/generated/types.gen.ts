@@ -151,6 +151,100 @@ export type ClientID = string & z.$brand<"ClientID">;
 export type ClientKind = "app" | "agent" | "extension" | "cli" | "phone";
 export const ClientKindValues = ["app", "agent", "extension", "cli", "phone"] as const;
 
+/** Lowercase label naming a client and its credential file, such as claude-code. */
+export type ClientLabel = string;
+
+export interface ClientPresenceEvent {
+  event: "client.presence";
+  at: Timestamp;
+  clientId: ClientID;
+  name: string;
+  kind: ClientKind;
+  connected: boolean;
+  sessions: number;
+}
+
+/** A client in the app's registry. Never carries a token or its hash. */
+export interface ClientRecord {
+  id: ClientID;
+  label: ClientLabel;
+  name: string;
+  kind: ClientKind;
+  scopes: Scope[];
+  state: ClientRecordState;
+  setup: ClientSetup;
+  createdAt: Timestamp;
+  lastSeenAt?: Timestamp | undefined;
+  sessions: number;
+}
+
+/** active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name. */
+export type ClientRecordState = "active" | "revoked";
+export const ClientRecordStateValues = ["active", "revoked"] as const;
+
+export interface ClientResult {
+  client: ClientRecord;
+}
+
+/** How the client was set up: an agent app's config written from Settings, by hand, by an allowed prompt, or a capture source. */
+export type ClientSetup = "claude_desktop" | "claude_code" | "cursor" | "vscode" | "manual" | "prompt" | "extension" | "iphone" | "watch_folder";
+export const ClientSetupValues = ["claude_desktop", "claude_code", "cursor", "vscode", "manual", "prompt", "extension", "iphone", "watch_folder"] as const;
+
+/** Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request. */
+export interface ClientsAnswerPairingParams {
+  requestId: PairingRequestID;
+  allow: boolean;
+  scopes?: Scope[] | undefined;
+  name?: string | undefined;
+}
+
+export interface ClientsAnswerPairingResult {
+  client?: ClientRecord | undefined;
+}
+
+/** Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access. */
+export interface ClientsCreateParams {
+  kind: ClientKind;
+  label: ClientLabel;
+  name: string;
+  scopes: Scope[];
+  setup: ClientSetup;
+}
+
+export type ClientsListParams = Record<string, never>;
+
+export interface ClientsListResult {
+  clients: ClientRecord[];
+  pending: PairingRequest[];
+  declined: ClientLabel[];
+  agentAccess: boolean;
+  agentsPaused: boolean;
+}
+
+/** Revokes a client: deletes its credential file and closes its sessions. Revoking a revoked client changes nothing. */
+export interface ClientsRevokeParams {
+  id: ClientID;
+}
+
+/** The only way agent access turns on: connecting, pairing and setting up clients never change it. */
+export interface ClientsSetAccessParams {
+  agentAccess?: boolean | undefined;
+  agentsPaused?: boolean | undefined;
+  clearDeclined?: ClientLabel[] | undefined;
+}
+
+export interface ClientsSetAccessResult {
+  agentAccess: boolean;
+  agentsPaused: boolean;
+}
+
+/** Renames a client or changes its scopes; new scopes apply to its next request. Fails with CONFLICT (details.reason revoked) for a revoked client. */
+export interface ClientsUpdateParams {
+  id: ClientID;
+  name?: string | undefined;
+  scopes?: Scope[] | undefined;
+}
+
 export interface Collection {
   id: CollectionID;
   name: string;
@@ -227,15 +321,19 @@ export interface CollectionsUpdateParams {
   position?: number | undefined;
 }
 
+/** core: the per-library core. service: the app-level service (clients, Inbox), app only. */
+export type CommandLayer = "core" | "service";
+export const CommandLayerValues = ["core", "service"] as const;
+
 /** Opaque page cursor. Pass it back unchanged; never parse it. */
 export type Cursor = string;
 
-/** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, force_not_allowed). CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug. */
-export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL";
-export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL"] as const;
+/** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug. */
+export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED";
+export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. */
-export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent;
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one. */
+export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | ClientPresenceEvent;
 
 /** Lowercase #rrggbb. */
 export type HexColor = string;
@@ -264,6 +362,47 @@ export interface HistoryUndoResult {
 
 /** An http or https URL with a host. */
 export type HttpUrl = string;
+
+export type InboxDiscardResult = Record<string, never>;
+
+/** A spool entry's id and folder name. */
+export type InboxEntryID = string;
+
+/** One failed entry. Fails with NOT_FOUND when failed/ has no entry with this id. */
+export interface InboxEntryParams {
+  id: InboxEntryID;
+}
+
+export interface InboxFailedEntry {
+  id: InboxEntryID;
+  source: InboxSource;
+  sourceApp?: string | undefined;
+  createdAt: Timestamp;
+  failedAt: Timestamp;
+  reason: string;
+  message: string;
+  inputs: InboxFailedInput[];
+}
+
+/** One input of the entry's command that failed, by its position. */
+export interface InboxFailedInput {
+  index: number;
+  error: ApiError;
+}
+
+export type InboxFailedParams = Record<string, never>;
+
+export interface InboxFailedResult {
+  entries: InboxFailedEntry[];
+}
+
+export interface InboxRetryResult {
+  status: "queued";
+}
+
+/** Who wrote the entry: the browser extension (local root) or the phone (iCloud root). */
+export type InboxSource = "extension" | "phone";
+export const InboxSourceValues = ["extension", "phone"] as const;
 
 export interface Item {
   id: ItemID;
@@ -346,6 +485,17 @@ export interface ItemsGetResult {
   missing: ItemID[];
 }
 
+export interface ItemsMediaParams {
+  ids: ItemID[];
+  variant: MediaVariant;
+}
+
+export interface ItemsMediaResult {
+  media: MediaFile[];
+  missing: ItemID[];
+  pending: ItemID[];
+}
+
 export interface ItemsQueryParams {
   filter?: ItemFilter | undefined;
   sort?: ItemSort | undefined;
@@ -426,6 +576,41 @@ export interface LibraryInfoResult {
   latestCursor: SyncCursor;
   caller: CallerInfo;
 }
+
+export interface MediaFile {
+  id: ItemID;
+  variant: MediaVariant;
+  path?: string | undefined;
+  mime: string;
+  width: number;
+  height: number;
+  byteSize: number;
+}
+
+export interface MediaReadyEvent {
+  event: "media.ready";
+  at: Timestamp;
+  itemIds: ItemID[];
+  truncated: boolean;
+  variants: MediaVariant[];
+}
+
+/** thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime. */
+export type MediaVariant = "thumbnail" | "large" | "original";
+export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
+
+export interface PairingRequest {
+  requestId: PairingRequestID;
+  kind: ClientKind;
+  label: ClientLabel;
+  name: string;
+  scopes: Scope[];
+  executablePath?: string | undefined;
+  requestedAt: Timestamp;
+}
+
+/** Opaque id of a pending pairing request. */
+export type PairingRequestID = string;
 
 /** A colour as a 24-bit integer, 0xRRGGBB. */
 export type RGB24 = number;
@@ -557,6 +742,18 @@ export interface TagsRenameParams {
 }
 
 export interface TagsRenameResult {
+  tag: Tag;
+  activityId: ActivityID | null;
+}
+
+/** A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename. */
+export interface TagsUpdateParams {
+  id: TagID;
+  expectedRev?: number | undefined;
+  color?: HexColor | null | undefined;
+}
+
+export interface TagsUpdateResult {
   tag: Tag;
   activityId: ActivityID | null;
 }

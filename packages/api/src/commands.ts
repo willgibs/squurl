@@ -1,6 +1,18 @@
 // The command table: one entry per Core API command. This is the only list generators read.
 import type { z } from "zod";
 import {
+  ClientResult,
+  ClientsAnswerPairingParams,
+  ClientsAnswerPairingResult,
+  ClientsCreateParams,
+  ClientsListParams,
+  ClientsListResult,
+  ClientsRevokeParams,
+  ClientsSetAccessParams,
+  ClientsSetAccessResult,
+  ClientsUpdateParams,
+} from "./clients.ts";
+import {
   CollectionResult,
   CollectionsAddItemsParams,
   CollectionsAddItemsResult,
@@ -20,11 +32,20 @@ import {
   HistoryUndoResult,
 } from "./history.ts";
 import {
+  InboxDiscardResult,
+  InboxEntryParams,
+  InboxFailedParams,
+  InboxFailedResult,
+  InboxRetryResult,
+} from "./inbox.ts";
+import {
   ItemIDsParams,
   ItemsAddParams,
   ItemsAddResult,
   ItemsGetParams,
   ItemsGetResult,
+  ItemsMediaParams,
+  ItemsMediaResult,
   ItemsQueryParams,
   ItemsQueryResult,
   ItemsStateResult,
@@ -32,7 +53,7 @@ import {
   ItemsUpdateResult,
 } from "./items.ts";
 import { LibraryInfoParams, LibraryInfoResult } from "./library.ts";
-import type { Scope } from "./primitives.ts";
+import type { CommandLayer, Scope } from "./primitives.ts";
 import {
   SyncChangesParams,
   SyncChangesResult,
@@ -50,11 +71,13 @@ import {
   TagsRemoveResult,
   TagsRenameParams,
   TagsRenameResult,
+  TagsUpdateParams,
+  TagsUpdateResult,
 } from "./tags.ts";
 
 /**
- * Command namespaces. A command's noun must be one of these. `boards` (the canvas feature) and
- * `clients` (pairing) are reserved: no commands yet.
+ * Command namespaces. A command's noun must be one of these. `boards` (the canvas feature) is
+ * reserved: no commands yet. `clients` and `inbox` belong to the app-level service.
  */
 export const NAMESPACES = [
   "library",
@@ -65,6 +88,7 @@ export const NAMESPACES = [
   "history",
   "sync",
   "clients",
+  "inbox",
 ] as const;
 
 export interface CommandDef<P extends z.ZodType = z.ZodType, R extends z.ZodType = z.ZodType> {
@@ -74,10 +98,15 @@ export interface CommandDef<P extends z.ZodType = z.ZodType, R extends z.ZodType
   params: P;
   result: R;
   scope: z.infer<typeof Scope>;
-  /** Writes to the library (recorded in the activity log, undoable). */
+  /**
+   * Writes to the library (recorded in the activity log, undoable). Service commands change app
+   * state, not the library, so they never mutate.
+   */
   mutates: boolean;
   /** Reachable through the MCP shim (possibly folded into a task-shaped tool). */
   mcp: boolean;
+  /** Which layer answers it; each layer routes exactly its own commands. */
+  layer: z.infer<typeof CommandLayer>;
 }
 
 function command<const N extends string, P extends z.ZodType, R extends z.ZodType>(
@@ -95,6 +124,7 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "items.query",
@@ -105,6 +135,7 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "items.get",
@@ -114,6 +145,18 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.media",
+    summary:
+      "Describe a media variant (thumbnail, large or original) for up to 50 items; host-side agent and cli sessions also get a local file path to read. Never available to the extension.",
+    params: ItemsMediaParams,
+    result: ItemsMediaResult,
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
   }),
   command({
     name: "items.add",
@@ -124,6 +167,7 @@ export const commands = [
     scope: "add",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "items.update",
@@ -133,6 +177,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "items.trash",
@@ -142,6 +187,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "items.restore",
@@ -151,6 +197,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "items.hide",
@@ -160,6 +207,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: false,
+    layer: "core",
   }),
   command({
     name: "items.unhide",
@@ -169,6 +217,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: false,
+    layer: "core",
   }),
   command({
     name: "collections.list",
@@ -178,6 +227,7 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "collections.create",
@@ -187,6 +237,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "collections.update",
@@ -196,6 +247,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "collections.delete",
@@ -205,6 +257,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "collections.addItems",
@@ -214,6 +267,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "collections.removeItems",
@@ -223,6 +277,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "tags.list",
@@ -232,6 +287,7 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "tags.add",
@@ -241,6 +297,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "tags.remove",
@@ -250,6 +307,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "tags.rename",
@@ -259,6 +317,17 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "tags.update",
+    summary: "Set or clear a tag's colour.",
+    params: TagsUpdateParams,
+    result: TagsUpdateResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
   }),
   command({
     name: "tags.delete",
@@ -268,6 +337,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "history.list",
@@ -277,6 +347,7 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "history.undo",
@@ -287,6 +358,7 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "sync.changes",
@@ -296,6 +368,7 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
   }),
   command({
     name: "sync.upsert",
@@ -306,6 +379,100 @@ export const commands = [
     scope: "add",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  // The app-level service: settings scope, so the app only. Never in the activity log.
+  command({
+    name: "clients.list",
+    summary:
+      "List paired and revoked clients, pending pairing requests, declined labels and the agent access switches.",
+    params: ClientsListParams,
+    result: ClientsListResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "clients.create",
+    summary: "Set up a client from Settings and write its credential file.",
+    params: ClientsCreateParams,
+    result: ClientResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "clients.update",
+    summary: "Rename a client or change its scopes.",
+    params: ClientsUpdateParams,
+    result: ClientResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "clients.revoke",
+    summary: "Revoke a client: delete its credential file and close its sessions.",
+    params: ClientsRevokeParams,
+    result: ClientResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "clients.answerPairing",
+    summary: "Allow or decline a pending pairing request.",
+    params: ClientsAnswerPairingParams,
+    result: ClientsAnswerPairingResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "clients.setAccess",
+    summary:
+      "Turn agent access on or off, pause or resume agents and the CLI, or clear declined labels.",
+    params: ClientsSetAccessParams,
+    result: ClientsSetAccessResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.failed",
+    summary: "List Inbox entries that could not be imported.",
+    params: InboxFailedParams,
+    result: InboxFailedResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.retry",
+    summary: "Queue a failed Inbox entry for import again.",
+    params: InboxEntryParams,
+    result: InboxRetryResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.discard",
+    summary: "Delete a failed Inbox entry and its payload.",
+    params: InboxEntryParams,
+    result: InboxDiscardResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
   }),
 ] as const;
 
@@ -320,5 +487,8 @@ for (const c of commands) {
   const noun = c.name.split(".")[0];
   if (!(NAMESPACES as readonly string[]).includes(noun ?? "")) {
     throw new Error(`${c.name}: namespace ${noun} is not in NAMESPACES`);
+  }
+  if (c.layer === "service" && (c.mutates || c.mcp || c.scope !== "settings")) {
+    throw new Error(`${c.name}: service commands are settings-scoped, never mutate and skip MCP`);
   }
 }

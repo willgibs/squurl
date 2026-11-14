@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.1.0"
+    public static let version = "0.2.0"
 
     /// Limits every transport and the core share (packages/api/src/envelope.ts).
     public enum Limits {
@@ -17,168 +17,245 @@ extension API {
         public enum LibraryInfo: APICommand {
             public typealias Params = API.LibraryInfoParams
             public typealias Result = API.LibraryInfoResult
-            public static let info = CommandInfo(name: "library.info", scope: .read, mutates: false, mcp: true)
+            public static let info = CommandInfo(name: "library.info", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Run a filtered, sorted query: the total, the first page of [id, width, height, color] rows and a cursor for the next page.
         public enum ItemsQuery: APICommand {
             public typealias Params = API.ItemsQueryParams
             public typealias Result = API.ItemsQueryResult
-            public static let info = CommandInfo(name: "items.query", scope: .read, mutates: false, mcp: true)
+            public static let info = CommandInfo(name: "items.query", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Fetch full records for up to 500 items.
         public enum ItemsGet: APICommand {
             public typealias Params = API.ItemsGetParams
             public typealias Result = API.ItemsGetResult
-            public static let info = CommandInfo(name: "items.get", scope: .read, mutates: false, mcp: true)
+            public static let info = CommandInfo(name: "items.get", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Describe a media variant (thumbnail, large or original) for up to 50 items; host-side agent and cli sessions also get a local file path to read. Never available to the extension.
+        public enum ItemsMedia: APICommand {
+            public typealias Params = API.ItemsMediaParams
+            public typealias Result = API.ItemsMediaResult
+            public static let info = CommandInfo(name: "items.media", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Add items from files, URLs, inline data or notes. An exact duplicate reports the existing item.
         public enum ItemsAdd: APICommand {
             public typealias Params = API.ItemsAddParams
             public typealias Result = API.ItemsAddResult
-            public static let info = CommandInfo(name: "items.add", scope: .add, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "items.add", scope: .add, mutates: true, mcp: true, layer: .core)
         }
 
         /// Change an item's title, note, source or capture date.
         public enum ItemsUpdate: APICommand {
             public typealias Params = API.ItemsUpdateParams
             public typealias Result = API.ItemsUpdateResult
-            public static let info = CommandInfo(name: "items.update", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "items.update", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Move items to the trash. Undoable; nothing is deleted permanently.
         public enum ItemsTrash: APICommand {
             public typealias Params = API.ItemIDsParams
             public typealias Result = API.ItemsStateResult
-            public static let info = CommandInfo(name: "items.trash", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "items.trash", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Bring items back from the trash.
         public enum ItemsRestore: APICommand {
             public typealias Params = API.ItemIDsParams
             public typealias Result = API.ItemsStateResult
-            public static let info = CommandInfo(name: "items.restore", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "items.restore", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Hide items from the library without trashing them.
         public enum ItemsHide: APICommand {
             public typealias Params = API.ItemIDsParams
             public typealias Result = API.ItemsStateResult
-            public static let info = CommandInfo(name: "items.hide", scope: .organize, mutates: true, mcp: false)
+            public static let info = CommandInfo(name: "items.hide", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
 
         /// Show hidden items in the library again.
         public enum ItemsUnhide: APICommand {
             public typealias Params = API.ItemIDsParams
             public typealias Result = API.ItemsStateResult
-            public static let info = CommandInfo(name: "items.unhide", scope: .organize, mutates: true, mcp: false)
+            public static let info = CommandInfo(name: "items.unhide", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
 
         /// List every collection.
         public enum CollectionsList: APICommand {
             public typealias Params = API.CollectionsListParams
             public typealias Result = API.CollectionsListResult
-            public static let info = CommandInfo(name: "collections.list", scope: .read, mutates: false, mcp: true)
+            public static let info = CommandInfo(name: "collections.list", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Create a collection, optionally inside another (one level of nesting).
         public enum CollectionsCreate: APICommand {
             public typealias Params = API.CollectionsCreateParams
             public typealias Result = API.CollectionResult
-            public static let info = CommandInfo(name: "collections.create", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "collections.create", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Rename, move, recolour or reorder a collection.
         public enum CollectionsUpdate: APICommand {
             public typealias Params = API.CollectionsUpdateParams
             public typealias Result = API.CollectionResult
-            public static let info = CommandInfo(name: "collections.update", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "collections.update", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Delete a collection and the collections inside it. Items stay; undoable.
         public enum CollectionsDelete: APICommand {
             public typealias Params = API.CollectionsDeleteParams
             public typealias Result = API.CollectionsDeleteResult
-            public static let info = CommandInfo(name: "collections.delete", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "collections.delete", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Add existing items to a collection, appended in the given order.
         public enum CollectionsAddItems: APICommand {
             public typealias Params = API.CollectionsAddItemsParams
             public typealias Result = API.CollectionsAddItemsResult
-            public static let info = CommandInfo(name: "collections.addItems", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "collections.addItems", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Take items out of a collection. The items stay in the library.
         public enum CollectionsRemoveItems: APICommand {
             public typealias Params = API.CollectionsRemoveItemsParams
             public typealias Result = API.CollectionsRemoveItemsResult
-            public static let info = CommandInfo(name: "collections.removeItems", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "collections.removeItems", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// List every tag with its item count.
         public enum TagsList: APICommand {
             public typealias Params = API.TagsListParams
             public typealias Result = API.TagsListResult
-            public static let info = CommandInfo(name: "tags.list", scope: .read, mutates: false, mcp: true)
+            public static let info = CommandInfo(name: "tags.list", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Tag items by tag name, creating the tag when it does not exist.
         public enum TagsAdd: APICommand {
             public typealias Params = API.TagsAddParams
             public typealias Result = API.TagsAddResult
-            public static let info = CommandInfo(name: "tags.add", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "tags.add", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Remove a tag from items.
         public enum TagsRemove: APICommand {
             public typealias Params = API.TagsRemoveParams
             public typealias Result = API.TagsRemoveResult
-            public static let info = CommandInfo(name: "tags.remove", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "tags.remove", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Rename a tag.
         public enum TagsRename: APICommand {
             public typealias Params = API.TagsRenameParams
             public typealias Result = API.TagsRenameResult
-            public static let info = CommandInfo(name: "tags.rename", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "tags.rename", scope: .organize, mutates: true, mcp: true, layer: .core)
+        }
+
+        /// Set or clear a tag's colour.
+        public enum TagsUpdate: APICommand {
+            public typealias Params = API.TagsUpdateParams
+            public typealias Result = API.TagsUpdateResult
+            public static let info = CommandInfo(name: "tags.update", scope: .organize, mutates: true, mcp: false, layer: .core)
         }
 
         /// Delete a tag and remove it from every item. Undoable.
         public enum TagsDelete: APICommand {
             public typealias Params = API.TagsDeleteParams
             public typealias Result = API.TagsDeleteResult
-            public static let info = CommandInfo(name: "tags.delete", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "tags.delete", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// List recent activity, newest first, optionally for one batch or client.
         public enum HistoryList: APICommand {
             public typealias Params = API.HistoryListParams
             public typealias Result = API.HistoryListResult
-            public static let info = CommandInfo(name: "history.list", scope: .read, mutates: false, mcp: true)
+            public static let info = CommandInfo(name: "history.list", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Undo one activity or a whole batch of your own. Fails with CONFLICT if the records were edited since. Agents and the extension can undo only their own activities and cannot use force.
         public enum HistoryUndo: APICommand {
             public typealias Params = API.HistoryUndoParams
             public typealias Result = API.HistoryUndoResult
-            public static let info = CommandInfo(name: "history.undo", scope: .organize, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "history.undo", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
         /// Return changes after a cursor, optionally leaving out the caller's own.
         public enum SyncChanges: APICommand {
             public typealias Params = API.SyncChangesParams
             public typealias Result = API.SyncChangesResult
-            public static let info = CommandInfo(name: "sync.changes", scope: .read, mutates: false, mcp: true)
+            public static let info = CommandInfo(name: "sync.changes", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Create or update items by external reference; reports created, updated, unchanged or conflict per record. force (overwrite local edits) also needs the organize scope.
         public enum SyncUpsert: APICommand {
             public typealias Params = API.SyncUpsertParams
             public typealias Result = API.SyncUpsertResult
-            public static let info = CommandInfo(name: "sync.upsert", scope: .add, mutates: true, mcp: true)
+            public static let info = CommandInfo(name: "sync.upsert", scope: .add, mutates: true, mcp: true, layer: .core)
+        }
+
+        /// List paired and revoked clients, pending pairing requests, declined labels and the agent access switches.
+        public enum ClientsList: APICommand {
+            public typealias Params = API.ClientsListParams
+            public typealias Result = API.ClientsListResult
+            public static let info = CommandInfo(name: "clients.list", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Set up a client from Settings and write its credential file.
+        public enum ClientsCreate: APICommand {
+            public typealias Params = API.ClientsCreateParams
+            public typealias Result = API.ClientResult
+            public static let info = CommandInfo(name: "clients.create", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Rename a client or change its scopes.
+        public enum ClientsUpdate: APICommand {
+            public typealias Params = API.ClientsUpdateParams
+            public typealias Result = API.ClientResult
+            public static let info = CommandInfo(name: "clients.update", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Revoke a client: delete its credential file and close its sessions.
+        public enum ClientsRevoke: APICommand {
+            public typealias Params = API.ClientsRevokeParams
+            public typealias Result = API.ClientResult
+            public static let info = CommandInfo(name: "clients.revoke", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Allow or decline a pending pairing request.
+        public enum ClientsAnswerPairing: APICommand {
+            public typealias Params = API.ClientsAnswerPairingParams
+            public typealias Result = API.ClientsAnswerPairingResult
+            public static let info = CommandInfo(name: "clients.answerPairing", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Turn agent access on or off, pause or resume agents and the CLI, or clear declined labels.
+        public enum ClientsSetAccess: APICommand {
+            public typealias Params = API.ClientsSetAccessParams
+            public typealias Result = API.ClientsSetAccessResult
+            public static let info = CommandInfo(name: "clients.setAccess", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// List Inbox entries that could not be imported.
+        public enum InboxFailed: APICommand {
+            public typealias Params = API.InboxFailedParams
+            public typealias Result = API.InboxFailedResult
+            public static let info = CommandInfo(name: "inbox.failed", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Queue a failed Inbox entry for import again.
+        public enum InboxRetry: APICommand {
+            public typealias Params = API.InboxEntryParams
+            public typealias Result = API.InboxRetryResult
+            public static let info = CommandInfo(name: "inbox.retry", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Delete a failed Inbox entry and its payload.
+        public enum InboxDiscard: APICommand {
+            public typealias Params = API.InboxEntryParams
+            public typealias Result = API.InboxDiscardResult
+            public static let info = CommandInfo(name: "inbox.discard", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
         /// Every command, in table order.
@@ -186,6 +263,7 @@ extension API {
             LibraryInfo.info,
             ItemsQuery.info,
             ItemsGet.info,
+            ItemsMedia.info,
             ItemsAdd.info,
             ItemsUpdate.info,
             ItemsTrash.info,
@@ -202,12 +280,27 @@ extension API {
             TagsAdd.info,
             TagsRemove.info,
             TagsRename.info,
+            TagsUpdate.info,
             TagsDelete.info,
             HistoryList.info,
             HistoryUndo.info,
             SyncChanges.info,
             SyncUpsert.info,
+            ClientsList.info,
+            ClientsCreate.info,
+            ClientsUpdate.info,
+            ClientsRevoke.info,
+            ClientsAnswerPairing.info,
+            ClientsSetAccess.info,
+            InboxFailed.info,
+            InboxRetry.info,
+            InboxDiscard.info,
         ]
+
+        /// The commands one layer answers; each layer routes exactly these.
+        public static func all(in layer: CommandLayer) -> [CommandInfo] {
+            all.filter { $0.layer == layer }
+        }
 
         /// The table entry for a command name, or nil for an unknown command.
         public static func info(named name: String) -> CommandInfo? { byName[name] }

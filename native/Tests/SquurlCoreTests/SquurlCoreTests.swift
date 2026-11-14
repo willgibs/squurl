@@ -8,9 +8,11 @@ import Testing
 @testable import SquurlCore
 
 @Suite struct DispatchTests {
-    @Test func everyCommandInTheTableHasARoute() {
-        #expect(Set(Routes.table.keys) == Set(API.Commands.all.map(\.name)))
-        for info in API.Commands.all { #expect(Routes.table[info.name]?.info == info) }
+    @Test func everyCoreLayerCommandHasARouteAndNothingElseDoes() {
+        // Service-layer commands (clients, Inbox) belong to the app-level service, not the core.
+        #expect(Set(Routes.table.keys) == Set(API.Commands.all(in: .core).map(\.name)))
+        for info in API.Commands.all(in: .core) { #expect(Routes.table[info.name]?.info == info) }
+        #expect(!API.Commands.all(in: .service).isEmpty)
     }
 
     @Test func unknownCommandsAndUnreadableRequests() async throws {
@@ -149,6 +151,11 @@ import Testing
         #expect(try await ext.send("library.info").ok)
         let denied = try await ext.send("items.query")
         #expect(denied.code == "SCOPE_DENIED" && denied.reason == "command_not_allowed")
+        // The allow-list is checked before the scope and before the params, as in the mock.
+        let noScope = try await ext.send("tags.add", ["name": "x", "itemIds": []])
+        #expect(noScope.code == "SCOPE_DENIED" && noScope.reason == "command_not_allowed")
+        let badParams = try await ext.send("items.get", ["ids": "nope"])
+        #expect(badParams.code == "SCOPE_DENIED" && badParams.reason == "command_not_allowed")
     }
 
     @Test func fileInputsNeedTheAppTheCLIOrAFileRoot() async throws {
@@ -422,5 +429,132 @@ import Testing
         }
         #expect(seen.contains(.appearance(ItemID(unchecked: id))))
         await h.core.stop()
+    }
+
+    @Test func mediaReadyFollowsIngestAndItemsMediaDescribesTheFiles() async throws {
+        let h = try Harness()
+        try await h.core.start()
+        let app = try await h.session()
+        let agent = try await h.session(.agent, scopes: [.read])
+        var events = app.events.makeAsyncIterator()
+        let add = try await app.send(
+            "items.add",
+            [
+                "inputs": [
+                    ["kind": "data", "mime": "image/png", "base64": Self.png],
+                    ["kind": "note", "text": "no media"],
+                ]
+            ])
+        let outcomes = try #require(add.result["outcomes"] as? [[String: Any]])
+        let id = try #require(outcomes.first?["id"] as? String)
+        let note = try #require(outcomes.last?["id"] as? String)
+        // Before ingest, the original is there and the derived variants are pending or ready.
+        let original = try await agent.send(
+            "items.media", ["ids": [id, note], "variant": "original"])
+        let file = try #require((original.result["media"] as? [[String: Any]])?.first)
+        #expect(file["mime"] as? String == "image/png" && file["width"] as? Int == 2)
+        let path = try #require(file["path"] as? String)
+        let root = h.core.store.package.root.resolvingSymlinksInPath().path
+        #expect(path.hasPrefix(root + "/"))
+        #expect(original.result["missing"] as? [String] == [note])
+
+        var ready: [String: Any]?
+        var announcedAdd = false
+        while let data = await events.next() {
+            guard let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { continue }
+            if event["event"] as? String == "changes",
+                (event["itemIds"] as? [String])?.contains(id) == true
+            {
+                announcedAdd = true
+            }
+            guard event["event"] as? String == "media.ready" else { continue }
+            // Never ahead of the add's own changes event.
+            #expect(announcedAdd)
+            if (event["itemIds"] as? [String])?.contains(id) == true,
+                (event["variants"] as? [String])?.contains("thumbnail") == true
+            {
+                ready = event
+                break
+            }
+        }
+        #expect(ready?["truncated"] as? Bool == false)
+        let thumb = try await app.send("items.media", ["ids": [id], "variant": "thumbnail"])
+        let described = try #require((thumb.result["media"] as? [[String: Any]])?.first)
+        #expect(described["path"] == nil)
+        #expect((described["width"] as? Int ?? 0) >= 1 && (described["byteSize"] as? Int ?? 0) > 0)
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(60)))
+        let large = try await agent.send("items.media", ["ids": [id], "variant": "large"])
+        #expect((large.result["media"] as? [[String: Any]])?.count == 1)
+        await h.core.stop()
+    }
+}
+
+@Suite struct MediaReadyTests {
+    @Test func gatheredItemsAreSentWhenTheCoreStops() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let id = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
+        // Gathered, but the worker never went idle (it was stopped mid-queue).
+        #expect(h.core.mediaAnnouncer.note(.metadata(id)) == nil)
+        #expect(h.core.mediaAnnouncer.note(.variant(id, .thumb256)) == nil)
+        await h.core.stop()
+        var sent: [[String: Any]] = []
+        for await data in app.events {
+            if let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                sent.append(event)
+            }
+        }
+        let ready = try #require(sent.first { $0["event"] as? String == "media.ready" })
+        #expect(ready["itemIds"] as? [String] == [id.rawValue])
+        #expect(ready["variants"] as? [String] == ["thumbnail"])
+    }
+
+    @Test func idleAndPauseSendWhatGatheredAndNothingIsSentEmpty() {
+        let announcer = MediaAnnouncer()
+        #expect(announcer.note(.idle) == nil)
+        let a = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
+        let b = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F")
+        _ = announcer.note(.variant(a, .thumb256))
+        _ = announcer.note(.appearance(a))
+        _ = announcer.note(.variant(b, .thumb768))
+        let first = announcer.note(.idle)
+        #expect(first?.itemIds == [a, b] && first?.variants == [.thumbnail])
+        _ = announcer.note(.variant(b, .thumb1536))
+        #expect(announcer.note(.paused(.lowPower))?.variants == [.large])
+        #expect(announcer.flush() == nil)
+    }
+}
+
+@Suite struct TagUpdateTests {
+    @Test func tagsUpdateSetsAndClearsTheColourWithRevisionChecks() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        _ = try await app.notes(["tagged"])
+        let ids = try #require(
+            (try await app.send("items.query").result["rows"] as? [[Any]])?.compactMap {
+                $0.first as? String
+            })
+        let added = try await app.send("tags.add", ["name": "Grain", "itemIds": ids])
+        let tag = try #require(added.result["tag"] as? [String: Any])
+        let tagID = try #require(tag["id"] as? String)
+        let rev = try #require(tag["rev"] as? Int)
+        let set = try await app.send("tags.update", ["id": tagID, "color": "#ff8800"])
+        #expect((set.result["tag"] as? [String: Any])?["color"] as? String == "#ff8800")
+        #expect(set.result["activityId"] is String)
+        let same = try await app.send("tags.update", ["id": tagID, "color": "#ff8800"])
+        #expect(same.result["activityId"] is NSNull)
+        let kept = try await app.send("tags.update", ["id": tagID])
+        #expect((kept.result["tag"] as? [String: Any])?["color"] as? String == "#ff8800")
+        let stale = try await app.send(
+            "tags.update", ["id": tagID, "expectedRev": rev, "color": "#000000"])
+        #expect(stale.code == "CONFLICT" && stale.reason == "stale_rev")
+        let staleKeep = try await app.send("tags.update", ["id": tagID, "expectedRev": rev])
+        #expect(staleKeep.code == "CONFLICT")
+        let cleared = try await app.send("tags.update", ["id": tagID, "color": NSNull()])
+        #expect((cleared.result["tag"] as? [String: Any])?["color"] == nil)
+        let missing = try await app.send(
+            "tags.update", ["id": "tag_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "color": "#ffffff"])
+        #expect(missing.code == "NOT_FOUND")
     }
 }

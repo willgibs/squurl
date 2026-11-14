@@ -62,6 +62,8 @@ extension API {
         public let mutates: Bool
         /// Reachable through the MCP shim.
         public let mcp: Bool
+        /// Which layer answers it: the per-library core or the app-level service.
+        public let layer: CommandLayer
     }
 
     /// A patch field: `keep` when the key is absent, `clear` when it is null, `set` otherwise.

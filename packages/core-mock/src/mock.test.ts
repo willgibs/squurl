@@ -43,7 +43,7 @@ test("50,000 items page through in order, every id once", async () => {
 }, 30_000);
 
 test("mutations emit changes events; agents also emit agent.activity", async () => {
-  const lib = new MockLibrary({ items: 0 });
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
   const app = lib.connect();
   const agent = lib.connect({ kind: "agent", name: "Claude" });
   const events: Event[] = [];
@@ -60,6 +60,196 @@ test("mutations emit changes events; agents also emit agent.activity", async () 
   expect(kinds).toEqual(["agent.activity", "changes", "job.progress"]);
   const changes = events.find((e) => e.event === "changes");
   expect(changes?.event === "changes" && changes.clientId).toBe(agent.client.id);
+});
+
+test("agent access starts off and only the app's clients.setAccess turns it on", async () => {
+  const lib = new MockLibrary({ items: 0, agentAccess: false });
+  const app = lib.connect();
+  // A paired agent connecting, an agent set up from Settings and an allowed pairing all leave it off.
+  const agent = lib.connect({ kind: "agent", name: "Claude" });
+  const asker = lib.connect({ kind: "cli", name: "Command line", state: "pending" });
+  const call = (c: typeof app, command: string, params: unknown = {}) =>
+    c.handle({ v: 1, id: "r", command, params });
+  const reason = (r: Awaited<ReturnType<typeof call>>) =>
+    r.status === "error" ? r.error.details?.reason : "ok";
+  expect(reason(await call(agent, "library.info"))).toBe("agents_off");
+  expect(reason(await call(agent, "clients.setAccess", { agentAccess: true }))).toBe("agents_off");
+  await call(app, "clients.create", {
+    kind: "agent",
+    label: "cursor",
+    name: "Cursor",
+    scopes: ["read"],
+    setup: "cursor",
+  });
+  const list = await call(app, "clients.list");
+  const requestId =
+    list.status === "ok"
+      ? (list.result as { pending: { requestId: string }[] }).pending[0]?.requestId
+      : "";
+  expect(reason(await call(app, "clients.answerPairing", { requestId, allow: true }))).toBe("ok");
+  expect(reason(await call(asker, "library.info"))).toBe("ok");
+  const after = await call(app, "clients.list");
+  expect(after.status === "ok" && (after.result as { agentAccess: boolean }).agentAccess).toBe(
+    false,
+  );
+  expect(reason(await call(agent, "library.info"))).toBe("agents_off");
+  await call(app, "clients.setAccess", { agentAccess: true });
+  expect(reason(await call(agent, "library.info"))).toBe("ok");
+});
+
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==";
+
+test("adding an image emits media.ready for it; a note does not", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  const app = lib.connect();
+  const events: Event[] = [];
+  app.subscribe((e) => events.push(e));
+  const reply = await app.handle({
+    v: 1,
+    id: "1",
+    command: "items.add",
+    params: {
+      inputs: [
+        { kind: "data", mime: "image/png", base64: PNG },
+        { kind: "note", text: "no media" },
+      ],
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(reply.status).toBe("ok");
+  const added = (reply as { result: { outcomes: { id: string }[] } }).result.outcomes;
+  const ready = events.filter((e) => e.event === "media.ready");
+  expect(ready).toEqual([
+    expect.objectContaining({
+      itemIds: [added[0]?.id],
+      truncated: false,
+      variants: ["thumbnail", "large"],
+    }),
+  ]);
+});
+
+test("client.presence follows sessions opening and closing; the app is not listed", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  const app = lib.connect();
+  const events: Event[] = [];
+  app.subscribe((e) => events.push(e));
+  const a = lib.connect({ kind: "agent", name: "Claude" });
+  const b = lib.connect({ kind: "agent", name: "Claude" });
+  b.close();
+  a.close();
+  await new Promise((r) => setTimeout(r, 0));
+  const presence = events.filter((e) => e.event === "client.presence");
+  expect(presence.map((e) => e.event === "client.presence" && e.sessions)).toEqual([1, 2, 1, 0]);
+  expect(a.client.id).toBe(b.client.id);
+  const api = createApi(createMockCore({ items: 0 }));
+  expect((await api.clients.list()).clients).toEqual([]);
+});
+
+test("the Inbox hook fills inbox.failed; retry and discard take entries out", async () => {
+  const core = createMockCore({ items: 0, validate: true });
+  const entry = {
+    id: "01JD3T6W2K8M4N6P8Q0R2S4T6V",
+    source: "extension" as const,
+    createdAt: "2026-11-13T09:30:00.000Z",
+    failedAt: "2026-11-13T09:31:00.000Z",
+    reason: "bad_entry",
+    message: "entry.json is not valid JSON",
+    inputs: [],
+  };
+  core.library.service.fail(entry);
+  core.library.service.fail({ ...entry, id: "20261113-093000-123456" });
+  expect((await core.call("inbox.failed")).entries).toHaveLength(2);
+  expect(await core.call("inbox.retry", { id: entry.id })).toEqual({ status: "queued" });
+  expect(await core.call("inbox.discard", { id: "20261113-093000-123456" })).toEqual({});
+  expect((await core.call("inbox.failed")).entries).toEqual([]);
+});
+
+test("unsorted and untagged queries and item records read only indexed links (50,000 items)", async () => {
+  // Work done, not wall-clock time: link rows read through the indexes are counted.
+  const core = createMockCore({ items: 50_000 });
+  const t = core.library.tables;
+  const reads = () => t.item_tag.visited + t.collection_item.visited;
+  const before = reads();
+  const unsorted = await core.call("items.query", { filter: { scope: "unsorted" } });
+  const untagged = await core.call("items.query", { filter: { untagged: true }, limit: 100 });
+  expect(unsorted.total).toBeGreaterThan(0);
+  expect(untagged.total).toBeGreaterThan(0);
+  // Counting and paging look at link counts per item, never at link rows.
+  expect(reads()).toBe(before);
+  const ids = unsorted.rows.slice(0, 500).map((r) => r[0]);
+  const own = ids.reduce(
+    (n, id) => n + t.item_tag.countForItem(id) + t.collection_item.countForItem(id),
+    0,
+  );
+  await core.call("items.get", { ids });
+  // Each record reads exactly its own links.
+  expect(reads() - before).toBe(own);
+}, 30_000);
+
+test("the link indexes stay equal to a full scan through writes, rollback and undo", async () => {
+  const lib = new MockLibrary({ items: 300 });
+  const app = lib.connect();
+  let n = 0;
+  const call = async (command: string, params: unknown) => {
+    const r = await app.handle({ v: 1, id: `r${++n}`, command, params });
+    if (r.status !== "ok") throw new Error(`${command}: ${r.error.code} ${r.error.message}`);
+    return r.result as Record<string, unknown>;
+  };
+  const check = () => {
+    const t = lib.tables;
+    for (const id of t.item.keys()) {
+      const tags = [...t.item_tag.values()].filter((x) => x.itemId === id);
+      const cols = [...t.collection_item.values()].filter((x) => x.itemId === id);
+      expect(t.item_tag.forItem(id)).toEqual(tags);
+      expect(t.collection_item.forItem(id)).toEqual(cols);
+    }
+    for (const id of t.tag.keys()) {
+      const rows = [...t.item_tag].filter(([, x]) => x.tagId === id);
+      expect(t.item_tag.forOwner(id)).toEqual(rows);
+    }
+    for (const id of t.collection.keys()) {
+      const rows = [...t.collection_item].filter(([, x]) => x.collectionId === id);
+      expect(t.collection_item.forOwner(id)).toEqual(rows);
+    }
+  };
+  check();
+  const page = (await call("items.query", { limit: 20 })) as { rows: [string][] };
+  const ids = page.rows.map((r) => r[0]);
+  const added = (await call("items.add", {
+    inputs: [{ kind: "note", text: "fresh" }],
+    tags: ["fresh"],
+  })) as { outcomes: { id: string }[]; activityId: string };
+  const tagged = await call("tags.add", { name: "Indexed", itemIds: ids });
+  const col = (await call("collections.create", { name: "Indexed" })) as {
+    collection: { id: string };
+  };
+  await call("collections.addItems", { id: col.collection.id, itemIds: ids });
+  await call("collections.removeItems", { id: col.collection.id, itemIds: ids.slice(0, 5) });
+  await call("items.trash", { ids: ids.slice(5, 10) });
+  check();
+  // A failing write rolls back.
+  const bad = await app.handle({
+    v: 1,
+    id: "bad",
+    command: "tags.add",
+    params: { name: "x", itemIds: ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"] },
+  });
+  expect(bad.status).toBe("error");
+  await call("tags.delete", { id: (tagged.tag as { id: string }).id });
+  await call("collections.delete", { id: col.collection.id });
+  check();
+  await call("history.undo", { target: { kind: "activity", id: added.activityId }, force: true });
+  const list = (await call("history.list", { limit: 3 })) as { activities: { id: string }[] };
+  for (const a of list.activities.slice(1)) {
+    await app.handle({
+      v: 1,
+      id: `u${++n}`,
+      command: "history.undo",
+      params: { target: { kind: "activity", id: a.id } },
+    });
+  }
+  check();
 });
 
 test("latency is adjustable and the library can be locked", async () => {

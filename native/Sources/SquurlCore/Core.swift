@@ -22,6 +22,8 @@ public final class Core: Sendable {
     let queries = QueryCursors()
     /// Sends `changes` and `agent.activity` events in commit order.
     let announcer = Announcer()
+    /// Gathers ingest's events into `media.ready`, sent through `announcer`.
+    let mediaAnnouncer = MediaAnnouncer()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
     public init(
@@ -32,15 +34,23 @@ public final class Core: Sendable {
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.log = log
         announcer.start(core: self)
+        // Observed before the worker starts, so no ingest event is missed.
+        ingest.observe { [weak self] event in
+            guard let self, let ready = self.mediaAnnouncer.note(event) else { return }
+            self.announcer.mediaReady(ready)
+        }
     }
 
     /// Starts background work (the ingest worker). Call once the library is open.
     public func start() async throws { try await ingest.start() }
 
     /// Stops background work and waits for jobs in flight; call before closing the library.
-    /// Ends every session's event stream.
+    /// Sends the `media.ready` still gathered and every event queued before it, then ends
+    /// every session's event stream.
     public func stop() async {
         await ingest.stop()
+        if let ready = mediaAnnouncer.flush() { announcer.mediaReady(ready) }
+        await announcer.drain()
         let all = subscribers.withLock { subscribers in
             defer { subscribers.removeAll() }
             return Array(subscribers.values)
@@ -48,8 +58,8 @@ public final class Core: Sendable {
         for continuation in all { continuation.finish() }
     }
 
-    /// Ingest progress (metadata, derived files, colours) for the shell. Not on the wire in
-    /// API 0.1; a "media ready" event is planned for 0.2.
+    /// Ingest progress (metadata, derived files, colours) for the shell. On the wire it is
+    /// coalesced into `media.ready` events (`MediaAnnouncer`).
     public func ingestEvents() -> AsyncStream<IngestEvent> { ingest.events() }
 
     /// Waits until ingest has nothing queued or running; false on timeout. For hosts and tests

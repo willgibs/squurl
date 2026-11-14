@@ -1,0 +1,28 @@
+{
+  "$defs": {
+    "ClientLabel": {
+      "description": "Lowercase label naming a client and its credential file, such as claude-code.",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Turn agent access on or off, pause or resume agents and the CLI, or clear declined labels. The only way agent access turns on: connecting, pairing and setting up clients never change it.",
+  "properties": {
+    "agentAccess": {
+      "type": "boolean"
+    },
+    "agentsPaused": {
+      "type": "boolean"
+    },
+    "clearDeclined": {
+      "items": {
+        "$ref": "#/$defs/ClientLabel"
+      },
+      "maxItems": 1000,
+      "type": "array"
+    }
+  },
+  "title": "clients.setAccess",
+  "type": "object"
+}

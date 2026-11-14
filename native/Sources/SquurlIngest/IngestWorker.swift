@@ -138,6 +138,13 @@ public actor IngestWorker {
     /// Progress events from now on. Each call gets its own stream.
     public nonisolated func events() -> AsyncStream<IngestEvent> { hub.stream() }
 
+    /// Calls `handler` with every event, synchronously, as the worker sends it. Unlike
+    /// `events()` nothing is buffered or dropped, and once `stop()` returns every event of the
+    /// jobs it waited for has been delivered. The handler must be quick and must not block.
+    public nonisolated func observe(_ handler: @escaping @Sendable (IngestEvent) -> Void) {
+        hub.observe(handler)
+    }
+
     public func status() async throws -> IngestStatus {
         let counts = try await store.jobCounts(prefix: SquurlIngest.jobPrefix)
         return IngestStatus(

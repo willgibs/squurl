@@ -1,6 +1,12 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: scenario variables are spelled ${name}.
 import { expect, test } from "vitest";
-import { interpolate, loadScenarios, match } from "../conformance/index.ts";
+import {
+  interpolate,
+  loadScenarios,
+  match,
+  requiredLayer,
+  scenarioLayer,
+} from "../conformance/index.ts";
 
 test("patterns match subsets, arrays exactly, and operators", () => {
   expect(match({ a: 1, b: 2 }, { a: 1 })).toEqual([]);
@@ -26,6 +32,15 @@ test("variables keep their type and $repeat expands", () => {
     { t: "n1" },
   ]);
   expect(() => interpolate("${missing}", vars)).toThrow(/unknown variable/);
+});
+
+test("a scenario that needs the service layer says so", () => {
+  for (const s of loadScenarios()) {
+    if (requiredLayer(s) === "service") expect(scenarioLayer(s), s.name).toBe("service");
+  }
+  // The real core over stdio still has most of the suite.
+  const core = loadScenarios().filter((s) => scenarioLayer(s) === "core");
+  expect(core.length).toBeGreaterThanOrEqual(16);
 });
 
 test("scenarios load and are about a dozen", () => {

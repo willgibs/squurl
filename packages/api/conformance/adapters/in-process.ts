@@ -1,11 +1,15 @@
 // Runs scenarios against a core in the same process, such as the mock core:
 //   inProcessAdapter("mock", () => new MockLibrary({ items: 0 }))
-import type { ResponseEnvelope } from "../../generated/types.gen.ts";
+import type { Event, ResponseEnvelope } from "../../generated/types.gen.ts";
 import type { Adapter, ClientSpec } from "../runner.ts";
 
 /** A library that hands out one connection per client (MockLibrary satisfies this). */
 export interface ConnectableCore {
-  connect(spec: ClientSpec): { handle(request: unknown): Promise<ResponseEnvelope> };
+  connect(spec: ClientSpec): {
+    handle(request: unknown): Promise<ResponseEnvelope>;
+    /** Events for this connection; returns a function that stops delivery. */
+    subscribe?(handler: (event: Event) => void): () => void;
+  };
 }
 
 export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Adapter {
@@ -13,8 +17,17 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
     name,
     async open(clients) {
       const core = fresh();
+      const received = new Map<string, Event[]>();
+      const stops: (() => void)[] = [];
       const connections = new Map(
-        Object.entries(clients).map(([key, spec]) => [key, core.connect({ name: key, ...spec })]),
+        Object.entries(clients).map(([key, spec]) => {
+          const connection = core.connect({ name: key, ...spec });
+          const events: Event[] = [];
+          received.set(key, events);
+          const stop = connection.subscribe?.((e) => events.push(JSON.parse(JSON.stringify(e))));
+          if (stop) stops.push(stop);
+          return [key, connection] as const;
+        }),
       );
       return {
         async send(client, request) {
@@ -24,7 +37,12 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
           const reply = await connection.handle(JSON.parse(JSON.stringify(request)));
           return JSON.parse(JSON.stringify(reply)) as ResponseEnvelope;
         },
-        async close() {},
+        events(client) {
+          return received.get(client) ?? [];
+        },
+        async close() {
+          for (const stop of stops) stop();
+        },
       };
     },
   };

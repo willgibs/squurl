@@ -80,6 +80,29 @@ export const TagsRenameResult = named(
   z.object({ tag: Tag, activityId: ActivityID.nullable() }),
 );
 
+export const TagsUpdateParams = named(
+  "TagsUpdateParams",
+  z.object({
+    id: TagID,
+    /** Fail with CONFLICT unless the tag is still at this revision. */
+    expectedRev: z.int().nonnegative().optional(),
+    color: HexColor.nullable().optional(),
+  }),
+  {
+    description:
+      "A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename.",
+  },
+);
+
+export const TagsUpdateResult = named(
+  "TagsUpdateResult",
+  z.object({
+    tag: Tag,
+    /** Null when the patch changed nothing. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
 export const TagsDeleteParams = named("TagsDeleteParams", z.object({ id: TagID }));
 
 export const TagsDeleteResult = named(
