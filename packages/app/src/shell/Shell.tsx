@@ -120,9 +120,13 @@ export function withVersion(url: string | undefined, version: number): string | 
   return `${base}${base.includes("?") ? "&" : "?"}v=${version}${frag}`;
 }
 
-/** Keys inside a modal panel (the pairing request) belong to it, never to the shell. */
-function inModalPanel(target: EventTarget | null): boolean {
-  return !!(target as HTMLElement | null)?.closest?.("[role='alertdialog']");
+/**
+ * A consent prompt (the pairing panel) is on screen. While it is, no shortcut, paste or drop may
+ * act on the library behind it, wherever focus happens to be: keys inside the panel belong to
+ * it, and keys anywhere else are not the person answering the library.
+ */
+function modalPanelOpen(): boolean {
+  return document.querySelector("[role='alertdialog']") !== null;
 }
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
@@ -388,14 +392,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     let depth = 0;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e) || modalPanelOpen()) return;
       depth++;
       setDropping(true);
     };
     const onOver = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      if (e.dataTransfer) e.dataTransfer.dropEffect = modalPanelOpen() ? "none" : "copy";
     };
     const onLeave = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -407,12 +411,13 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       e.preventDefault();
       depth = 0;
       setDropping(false);
+      if (modalPanelOpen()) return;
       void ingest([...(e.dataTransfer?.files ?? [])], host.intake?.drop);
     };
     const onPaste = (e: ClipboardEvent) => {
       // A paste into a text field belongs to the field, even when the clipboard also has files
       // (Finder puts the file and its name there); elsewhere only files are taken.
-      if (isTextField(e.target)) return;
+      if (isTextField(e.target) || modalPanelOpen()) return;
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length === 0) return;
       e.preventDefault();
@@ -507,8 +512,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
     // Capture: the focused view and Quick Look take keys before the grid sees them.
     const onCapture = (e: KeyboardEvent) => {
+      if (modalPanelOpen()) return;
       const t = e.target as HTMLElement;
-      if (inModalPanel(t)) return;
       const typing = isTextField(t);
       if (state.current.focusId) {
         if (typing) return;
@@ -555,7 +560,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || inModalPanel(e.target)) return;
+      if (e.defaultPrevented || modalPanelOpen()) return;
       const t = e.target as HTMLElement;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {

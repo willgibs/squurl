@@ -11,7 +11,8 @@ const noop = () => () => {};
 
 /**
  * Nothing in the contract announces a new pairing request (`client.presence` is about paired
- * clients), so the list is also read on a timer while the window is visible.
+ * clients), so the list is also read on a timer while the window is visible, but only while the
+ * service answers it. A later lane replaces the timer with an event.
  */
 export const PAIRING_POLL_MS = 2000;
 
@@ -88,7 +89,8 @@ export function PairingPrompt({
   useEffect(() => {
     if (!store || pollMs <= 0) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void store.refresh();
+      // Skipped while the service refuses the list (a core without it): see PairingStore.poll.
+      if (document.visibilityState === "visible") void store.poll();
     }, pollMs);
     return () => clearInterval(timer);
   }, [store, pollMs]);
