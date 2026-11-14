@@ -22,7 +22,7 @@ public final class Core: Sendable {
     let queries = QueryCursors()
     /// Sends `changes` and `agent.activity` events in commit order.
     let announcer = Announcer()
-    /// Sends `media.ready` as ingest makes derived media.
+    /// Gathers ingest's events into `media.ready`, sent through `announcer`.
     let mediaAnnouncer = MediaAnnouncer()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
@@ -34,17 +34,23 @@ public final class Core: Sendable {
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.log = log
         announcer.start(core: self)
-        // Subscribed before the worker starts, so no ingest event is missed.
-        mediaAnnouncer.start(core: self, events: ingest.events())
+        // Observed before the worker starts, so no ingest event is missed.
+        ingest.observe { [weak self] event in
+            guard let self, let ready = self.mediaAnnouncer.note(event) else { return }
+            self.announcer.mediaReady(ready)
+        }
     }
 
     /// Starts background work (the ingest worker). Call once the library is open.
     public func start() async throws { try await ingest.start() }
 
     /// Stops background work and waits for jobs in flight; call before closing the library.
-    /// Ends every session's event stream.
+    /// Sends the `media.ready` still gathered and every event queued before it, then ends
+    /// every session's event stream.
     public func stop() async {
         await ingest.stop()
+        if let ready = mediaAnnouncer.flush() { announcer.mediaReady(ready) }
+        await announcer.drain()
         let all = subscribers.withLock { subscribers in
             defer { subscribers.removeAll() }
             return Array(subscribers.values)

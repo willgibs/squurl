@@ -91,56 +91,56 @@ extension Handlers {
 
 /// Turns ingest's events into `media.ready`: item ids whose derived media (thumbnails, colour,
 /// pixel size) became available and the variants among them, coalesced until the worker goes
-/// idle, 250 ms pass, or 1000 items gather. Events are hints; clients refetch on reconnect.
+/// idle or pauses, 1000 items gather, or 250 ms have passed when the next event comes. Ingest
+/// sends its events only after the job's files are written and its rows committed, so an item
+/// is never named before its media is there. Fed synchronously by `IngestWorker.observe`, so
+/// nothing is buffered or dropped, and `Core.stop()` sends what is left. Events are hints;
+/// clients refetch on reconnect.
 final class MediaAnnouncer: Sendable {
-    private let task = Mutex<Task<Void, Never>?>(nil)
+    private struct Gathered {
+        var ids: [ItemID] = []
+        var seen = Set<ItemID>()
+        var variants = Set<API.MediaVariant>()
+        var since: ContinuousClock.Instant?
 
-    func start(core: Core, events: AsyncStream<IngestEvent>) {
-        let task = Task { [weak core] in
-            var ids: [ItemID] = []
-            var seen = Set<ItemID>()
-            var variants = Set<API.MediaVariant>()
-            var since: ContinuousClock.Instant?
-            func flush() {
-                defer {
-                    ids.removeAll()
-                    seen.removeAll()
-                    variants.removeAll()
-                    since = nil
-                }
-                guard let core, !ids.isEmpty else { return }
-                core.broadcast(
-                    .mediaReady(
-                        API.MediaReadyEvent(
-                            at: Date(), itemIds: Array(ids.prefix(1000)),
-                            truncated: ids.count > 1000,
-                            variants: API.MediaVariant.allCases.filter(variants.contains))))
-            }
-            func note(_ id: ItemID) {
-                if seen.insert(id).inserted { ids.append(id) }
-                if since == nil { since = .now }
-            }
-            for await event in events {
-                switch event {
-                case .variant(let id, let variant):
-                    note(id)
-                    if let api = MediaVariants.api(variant) { variants.insert(api) }
-                case .metadata(let id), .appearance(let id):
-                    note(id)
-                case .idle:
-                    flush()
-                default:
-                    break
-                }
-                if let since, ids.count >= 1000 || ContinuousClock.now - since > .milliseconds(250)
-                {
-                    flush()
-                }
-            }
-            flush()
+        mutating func take() -> API.MediaReadyEvent? {
+            defer { self = Gathered() }
+            guard !ids.isEmpty else { return nil }
+            return API.MediaReadyEvent(
+                at: Date(), itemIds: Array(ids.prefix(1000)), truncated: ids.count > 1000,
+                variants: API.MediaVariant.allCases.filter(variants.contains))
         }
-        self.task.withLock { $0 = task }
     }
 
-    deinit { task.withLock { $0?.cancel() } }
+    private let gathered = Mutex(Gathered())
+
+    /// Notes one ingest event; returns an event to send when it is time to.
+    func note(_ event: IngestEvent) -> API.MediaReadyEvent? {
+        gathered.withLock { g in
+            func add(_ id: ItemID) {
+                if g.seen.insert(id).inserted { g.ids.append(id) }
+                if g.since == nil { g.since = .now }
+            }
+            switch event {
+            case .variant(let id, let variant):
+                add(id)
+                if let api = MediaVariants.api(variant) { g.variants.insert(api) }
+            case .metadata(let id), .appearance(let id):
+                add(id)
+            case .idle, .paused:
+                return g.take()
+            default:
+                break
+            }
+            if let since = g.since,
+                g.ids.count >= 1000 || ContinuousClock.now - since > .milliseconds(250)
+            {
+                return g.take()
+            }
+            return nil
+        }
+    }
+
+    /// Whatever has gathered, now (when the worker stops).
+    func flush() -> API.MediaReadyEvent? { gathered.withLock { $0.take() } }
 }
