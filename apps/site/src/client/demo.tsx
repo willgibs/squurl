@@ -72,15 +72,25 @@ function announceWhenSettled(): void {
 const scheme = new URLSearchParams(location.search).get("scheme");
 if (scheme === "light" || scheme === "dark") document.documentElement.dataset.scheme = scheme;
 
-/** What the app has open, when it is showing. The app keeps some of these in the document while
- * closed (the focused view's layer is a hidden dialog), so only drawn, visible ones count. */
-const OPEN =
-  "[role='dialog'], [role='menu'], [role='listbox'][data-state='open'], aside[aria-label='Inspector']";
+/** What the app may have open. First, word for word, `MODAL_SELECTOR.surface` from `modalOpen` in
+ * @squurl/ui (packages/ui/src/modal.ts: the pairing panel, Settings, the palette, the focused
+ * view); the site depends on @squurl/app, not @squurl/ui, so it cannot import it (the tests fail if
+ * the two drift apart). Then what else takes Escape: popovers, menus, an open select, the inspector. */
+const OPEN = [
+  "[role='alertdialog'], [data-sq-modal], [aria-modal='true']",
+  "[role='dialog'], [role='menu'], [role='listbox'][data-state='open'], aside[aria-label='Inspector']",
+].join(", ");
+/** Up, by modalOpen's rule: not inside anything inert or hidden (the palette stays mounted while
+ * closed, inert, and fades out after closing). And drawn, which modalOpen does not ask: the focused
+ * view's layer stays a modal dialog while closed, only invisible. */
 const showing = (el: Element) =>
-  el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  el.closest("[inert], [hidden]") === null &&
+  el.getClientRects().length > 0 &&
+  getComputedStyle(el).visibility !== "hidden";
 
-/** Escape with nothing open in the app (no dialog, menu, inspector or typed search) asks the page
- * to take the keyboard back. Captured before the app sees it, so it never closes and leaves at once. */
+/** Escape with nothing open in the app (no modal surface, popup, inspector or typed search) asks
+ * the page to take the keyboard back. Captured before the app sees it, so it never closes and
+ * leaves at once. */
 addEventListener(
   "keydown",
   (e: KeyboardEvent) => {

@@ -194,7 +194,11 @@ test("the page's keys, scrolling and text selection are never taken by the demo"
   }
   const inside = await frame.evaluate(() => ({
     focused: document.hasFocus(),
-    selected: document.querySelectorAll("[role='option'][aria-selected='true']").length,
+    // Only live options count: the palette stays mounted while closed (inert), its first result
+    // selected. A Cmd+K that reached the app would open it and count here.
+    selected: [...document.querySelectorAll("[role='option'][aria-selected='true']")].filter(
+      (o) => o.closest("[inert], [hidden]") === null,
+    ).length,
     inspector: document.querySelectorAll("aside[aria-label='Inspector']").length,
     typed: [...document.querySelectorAll("input")].map((i) => i.value).join(""),
   }));
@@ -513,7 +517,8 @@ test("the app is inert until handed over; Escape closes what is open first; the 
   await expect(frame.locator("aside[aria-label='Inspector']")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(frame.locator("aside[aria-label='Inspector']")).toBeHidden();
-  await expect(frame.locator("[role='dialog']")).toBeHidden();
+  // No dialog drawn: the focused view's layer and the palette stay mounted while closed, hidden.
+  await expect(frame.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator(".window[data-active]")).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(page.locator(".window[data-active]")).toHaveCount(0);
@@ -530,6 +535,46 @@ test("the app is inert until handed over; Escape closes what is open first; the 
   const y = await page.evaluate(() => scrollY);
   await page.keyboard.press("PageDown");
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y);
+});
+
+test("Cmd+K in the handed-over app opens its palette; Escape closes it before giving the keys back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const frame = await demoFrame(page);
+  const box = await page.locator(".window").boundingBox();
+  if (!box) throw new Error("no window");
+  const palette = frame.getByRole("dialog", { name: "Command palette" });
+
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+  await expect(page.locator(".window[data-active]")).toHaveCount(1);
+  await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(true);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette).toBeVisible();
+  await expect(palette.getByRole("combobox")).toBeFocused();
+
+  // Escape closes the palette (the app's own Escape); the window keeps the keys.
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await expect(frame.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".window[data-active]")).toHaveCount(1);
+  expect(await frame.evaluate(() => document.hasFocus())).toBe(true);
+
+  // The next Escape, with nothing open, gives them back.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".window[data-active]")).toHaveCount(0);
+  await expect(page.locator(".demo-use")).toBeFocused();
+  expect(
+    await page.locator("iframe.demo-app").evaluate((f) => (f as HTMLIFrameElement).inert),
+  ).toBe(true);
+});
+
+test("the demo's Escape counts every modal surface that modalOpen in @squurl/ui counts", () => {
+  const read = (path: string) =>
+    readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+  const surface = /surface: ("[^"]+")/.exec(read("../../../packages/ui/src/modal.ts"))?.[1];
+  expect(surface, "MODAL_SELECTOR.surface in packages/ui/src/modal.ts").toBeDefined();
+  expect(read("../src/client/demo.tsx"), "demo.tsx's copy of it").toContain(surface ?? "");
 });
 
 test("headings in order, landmarks, visible focus and readable contrast", async ({
