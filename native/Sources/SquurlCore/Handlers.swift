@@ -28,6 +28,8 @@ enum Routes {
             Route.make(C.TagsAdd.self, Handlers.tagsAdd),
             Route.make(C.TagsRemove.self, Handlers.tagsRemove),
             Route.make(C.TagsRename.self, Handlers.tagsRename),
+            Route.make(C.TagsUpdate.self, Handlers.tagsUpdate),
+            Route.make(C.ItemsMedia.self, Handlers.itemsMedia),
             Route.make(C.TagsDelete.self, Handlers.tagsDelete),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
@@ -309,6 +311,27 @@ enum Handlers {
             params.id, to: params.name, context: call.context)
         call.wrote(activity)
         return API.TagsRenameResult(tag: try await tag(call, params.id), activityId: activity)
+    }
+
+    /// A patch of the tag's colour: a missing key keeps it, null clears it.
+    static func tagsUpdate(_ call: Call, _ params: API.TagsUpdateParams) async throws
+        -> API.TagsUpdateResult
+    {
+        var activity: ActivityID?
+        switch params.color {
+        case .keep:
+            // Nothing to write, but the tag must exist and the revision still holds.
+            let current = try await tag(call, params.id)
+            if let expected = params.expectedRev, expected != current.rev {
+                throw StoreError.staleRevision(Int64(current.rev))
+            }
+        case .clear, .set:
+            activity = try await call.store.setTagColor(
+                params.id, params.color.applied(to: nil),
+                expectedRev: params.expectedRev.map(Int64.init), context: call.context)
+        }
+        call.wrote(activity)
+        return API.TagsUpdateResult(tag: try await tag(call, params.id), activityId: activity)
     }
 
     static func tagsDelete(_ call: Call, _ params: API.TagsDeleteParams) async throws

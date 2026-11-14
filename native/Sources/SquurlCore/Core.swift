@@ -22,6 +22,8 @@ public final class Core: Sendable {
     let queries = QueryCursors()
     /// Sends `changes` and `agent.activity` events in commit order.
     let announcer = Announcer()
+    /// Sends `media.ready` as ingest makes derived media.
+    let mediaAnnouncer = MediaAnnouncer()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
     public init(
@@ -32,6 +34,8 @@ public final class Core: Sendable {
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.log = log
         announcer.start(core: self)
+        // Subscribed before the worker starts, so no ingest event is missed.
+        mediaAnnouncer.start(core: self, events: ingest.events())
     }
 
     /// Starts background work (the ingest worker). Call once the library is open.
@@ -48,8 +52,8 @@ public final class Core: Sendable {
         for continuation in all { continuation.finish() }
     }
 
-    /// Ingest progress (metadata, derived files, colours) for the shell. Not on the wire in
-    /// API 0.1; a "media ready" event is planned for 0.2.
+    /// Ingest progress (metadata, derived files, colours) for the shell. On the wire it is
+    /// coalesced into `media.ready` events (`MediaAnnouncer`).
     public func ingestEvents() -> AsyncStream<IngestEvent> { ingest.events() }
 
     /// Waits until ingest has nothing queued or running; false on timeout. For hosts and tests

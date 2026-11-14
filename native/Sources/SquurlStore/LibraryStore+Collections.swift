@@ -393,13 +393,18 @@ extension LibraryStore {
         }.1
     }
 
-    /// Sets or clears a tag's colour (`#rrggbb`).
-    public func setTagColor(_ id: TagID, _ color: String?, context: MutationContext? = nil)
-        async throws -> ActivityID?
-    {
+    /// Sets or clears a tag's colour (`#rrggbb`). With `expectedRev`, throws `staleRevision`
+    /// unless the tag is still at that revision. Nil when the colour was already this.
+    public func setTagColor(
+        _ id: TagID, _ color: String?, expectedRev: Int64? = nil,
+        context: MutationContext? = nil
+    ) async throws -> ActivityID? {
         try await recordedWrite("tags.color", context) { tx in
-            guard try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) != nil else {
+            guard let row = try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) else {
                 throw StoreError.notFound(id.rawValue)
+            }
+            if let expectedRev, case .int(let rev) = row["rev"] ?? .null, rev != expectedRev {
+                throw StoreError.staleRevision(rev)
             }
             try tx.update("tags", key: ["id": .text(id.rawValue)], set: ["color": .of(color)])
         }.1
