@@ -258,7 +258,9 @@ extension LibraryStore {
                     db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)",
                     arguments: StatementArguments(columns.map { key[$0]!.databaseValue }))
             else { continue }
-            for (column, value) in row where !volatile.contains(column) {
+            let ingestOwned = table == "items" ? ingestOwnedItemColumns : []
+            for (column, value) in row
+            where !volatile.contains(column) && !ingestOwned.contains(column) {
                 let now = SQLValue(current[column] as DatabaseValue? ?? .null)
                 let same: Bool =
                     switch (now, value) {

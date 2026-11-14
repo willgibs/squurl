@@ -76,7 +76,7 @@ extension Handlers {
                 (width, height) = (record.width, record.height)
                 mime = record.mimeType ?? "application/octet-stream"
             } else {
-                let measured = await MediaProbe.imageHeaderSize(url)
+                let measured = await call.core.measure(url)
                 (width, height) = (measured?.width ?? 0, measured?.height ?? 0)
                 mime = MediaVariants.mime(ofDerived: url)
             }
