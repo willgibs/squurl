@@ -11,6 +11,8 @@ export type FailReason =
   | "spool_full"
   | "unsupported_url"
   | "url_too_long"
+  | "not_fetchable"
+  | "fetch_failed"
   | "refused"
   | "app_not_running"
   | "timeout"
@@ -54,6 +56,8 @@ const PROBLEM_TITLES: Record<FailReason, string> = {
   spool_full: TITLES.inboxFull,
   unsupported_url: TITLES.unsaveable,
   url_too_long: TITLES.unsaveable,
+  not_fetchable: TITLES.unsaveable,
+  fetch_failed: TITLES.failed,
   refused: TITLES.failed,
   app_not_running: TITLES.failed,
   timeout: TITLES.failed,
@@ -99,10 +103,13 @@ export function stateFromStatus(reply: unknown): State {
 
 /**
  * What each Core API error code means for a save; `mapped` is the HOST_FAIL reading of
- * `details.reason`. Keyed by the generated ErrorCode, so a code added to the contract fails to
- * compile here until it is mapped.
+ * `details.reason` and `retryable` the error's own flag. Keyed by the generated ErrorCode, so a
+ * code added to the contract fails to compile here until it is mapped.
  */
-const BY_CODE: Record<ErrorCode, (mapped: FailReason | undefined) => FailReason> = {
+const BY_CODE: Record<
+  ErrorCode,
+  (mapped: FailReason | undefined, retryable: boolean) => FailReason
+> = {
   // A save is spooled when the app is closed, so APP_NOT_RUNNING means it was not saved:
   // the spool is full or unwritable, or the app quit mid-request (retryable).
   APP_NOT_RUNNING: (m) => (m === "spool_full" ? "spool_full" : "app_not_running"),
@@ -116,7 +123,21 @@ const BY_CODE: Record<ErrorCode, (mapped: FailReason | undefined) => FailReason>
   CURSOR_EXPIRED: () => "unknown",
   LIBRARY_LOCKED: () => "unknown",
   INTERNAL: () => "unknown",
+  // The image could not be downloaded. A refused address (blocked_address) and every other
+  // reason that is not retryable will fail the same way again; the rest may work later. The
+  // extension never resends it as a link.
+  FETCH_FAILED: (_m, retryable) => (retryable ? "fetch_failed" : "not_fetchable"),
 };
+
+/** The state for an error object from a reply (top-level or an outcome's). */
+function fromError(error: Obj): State {
+  const details = error["details"];
+  const reason = isObj(details) && typeof details["reason"] === "string" ? details["reason"] : "";
+  const mapped = Object.hasOwn(HOST_FAIL, reason) ? HOST_FAIL[reason] : undefined;
+  const code = error["code"];
+  if (typeof code !== "string" || !Object.hasOwn(BY_CODE, code)) return problem("unknown");
+  return problem(BY_CODE[code as ErrorCode](mapped, error["retryable"] === true));
+}
 
 /** The state after an `items.add` request with the given id. */
 export function stateFromSave(reply: unknown, id: string): State {
@@ -141,7 +162,10 @@ export function stateFromSave(reply: unknown, id: string): State {
     if (outcome["status"] === "added" || outcome["status"] === "duplicate") {
       return { kind: "saved", queued: false };
     }
-    if (outcome["status"] === "failed") return problem("unknown");
+    if (outcome["status"] === "failed") {
+      const error = outcome["error"];
+      return isObj(error) ? fromError(error) : problem("unknown");
+    }
     return problem("bad_reply");
   }
 
@@ -149,12 +173,7 @@ export function stateFromSave(reply: unknown, id: string): State {
     const error = reply["error"];
     // `id: null` is how the host answers a message whose id it could not read.
     if ((reply["id"] !== id && reply["id"] !== null) || !isObj(error)) return problem("bad_reply");
-    const details = error["details"];
-    const reason = isObj(details) && typeof details["reason"] === "string" ? details["reason"] : "";
-    const mapped = Object.hasOwn(HOST_FAIL, reason) ? HOST_FAIL[reason] : undefined;
-    const code = error["code"];
-    if (typeof code !== "string" || !Object.hasOwn(BY_CODE, code)) return problem("unknown");
-    return problem(BY_CODE[code as ErrorCode](mapped));
+    return fromError(error);
   }
 
   return problem("bad_reply");

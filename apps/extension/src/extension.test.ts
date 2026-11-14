@@ -31,7 +31,7 @@ const valid = (request: unknown) =>
   ItemsAddParams.safeParse((request as { params: unknown }).params).success;
 
 describe("building requests", () => {
-  test("an image is a url input with the page as its source", () => {
+  test("an image is a url input that expects media, with the page as its source", () => {
     const built = buildSave(
       "image",
       { srcUrl: "https://cdn.example.com/a.png", pageUrl: page },
@@ -44,10 +44,16 @@ describe("building requests", () => {
       {
         kind: "url",
         url: "https://cdn.example.com/a.png",
+        expect: "media",
         sourceUrl: page,
         sourceTitle: "Work — Example",
       },
     ]);
+    // Links and pages stay links: nothing is downloaded for them.
+    for (const kind of ["link", "page"] as const) {
+      const other = buildSave(kind, { linkUrl: page, pageUrl: page }, "t");
+      expect(other.ok && "expect" in (other.request.params.inputs[0] ?? {})).toBe(false);
+    }
   });
 
   test("a link has no title of its own; the page is its source", () => {
@@ -151,6 +157,7 @@ describe("building requests", () => {
     expect(built.ok && built.request.params.inputs[0]).toEqual({
       kind: "url",
       url: "https://a.test/i.png",
+      expect: "media",
     });
   });
 
@@ -253,6 +260,45 @@ describe("state mapping", () => {
     expect(stateFromSave(err("INVALID", "too_large", null), id)).toEqual(problem("unknown"));
     expect(stateFromSave(ok({ status: "failed", index: 0, error: {} }), id)).toEqual(
       problem("unknown"),
+    );
+  });
+
+  test("a failed download: refused or permanent says so, retryable says try again", () => {
+    const fetchFailed = (reason: string, retryable?: boolean) =>
+      ok({
+        status: "failed",
+        index: 0,
+        error: {
+          code: "FETCH_FAILED",
+          message: "ignored",
+          ...(retryable === undefined ? {} : { retryable }),
+          details: { reason },
+        },
+      });
+    for (const reason of [
+      "blocked_address",
+      "http_status",
+      "too_large",
+      "not_media",
+      "too_many_redirects",
+      "unreachable",
+    ]) {
+      const state = stateFromSave(fetchFailed(reason), id);
+      expect(state, reason).toEqual(problem("not_fetchable"));
+      expect(badgeFor(state).title).toBe("Could not save this address.");
+    }
+    // A refused address stays refused even if a reply claims otherwise about other fields.
+    expect(stateFromSave(fetchFailed("blocked_address", false), id)).toEqual(
+      problem("not_fetchable"),
+    );
+    for (const reason of ["unreachable", "timed_out", "http_status"]) {
+      const state = stateFromSave(fetchFailed(reason, true), id);
+      expect(state, reason).toEqual(problem("fetch_failed"));
+      expect(badgeFor(state).title).toBe("Could not save. Try again.");
+    }
+    // Only a literal true counts as retryable.
+    expect(stateFromSave(fetchFailed("timed_out", "yes" as never), id)).toEqual(
+      problem("not_fetchable"),
     );
   });
 

@@ -68,12 +68,12 @@ export function nextRequestId(now: number = Date.now()): string {
 }
 
 /**
- * An image is sent as a `url` input for now; the app's core fetches it.
- * IMAGE MARKER: when the core lane adds the "this must be an image" flag on inputs, set it here,
- * and only here. The extension never fetches image bytes itself.
+ * An image is a `url` input with `expect: "media"`: the app's core downloads it during the add
+ * and stores the bytes, or fails the input (FETCH_FAILED) and saves nothing. The extension never
+ * fetches image bytes itself, and never resends a failed image as a link.
  */
 function imageInput(url: string): AddUrlInput {
-  return { kind: "url", url };
+  return { kind: "url", url, expect: "media" };
 }
 
 /**

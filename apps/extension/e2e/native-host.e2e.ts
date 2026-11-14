@@ -155,6 +155,7 @@ test("no badge at rest, a brief check after a save, through real native messagin
     {
       kind: "url",
       url: "https://cdn.example.com/a.png",
+      expect: "media",
       sourceUrl: "https://example.com/work",
     },
   ]);
