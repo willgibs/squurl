@@ -1,15 +1,13 @@
-// Every content page of squurl.com, rendered to static HTML at build time (scripts/prerender.ts).
+// Every content page of squurl.com, rendered to static HTML at build time (build/prerender.ts).
 // Nothing here runs in the browser.
-//
-// STAND-IN: the layout is deliberately plain and the section text is short neutral stub copy.
-// The page design and the final words are the design lane's and the owner's.
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PageKey } from "../build/prerender.ts";
-import { Still } from "./still.tsx";
+import { APPEARANCE, appearanceAttrs } from "../site.config.ts";
+import { Layout } from "./chrome.tsx";
+import { HEADLINE, Home } from "./home.tsx";
 
 const ORIGIN = "https://squurl.com";
-const LINE = "Keep every design reference in one place, on your Mac.";
 
 interface Page {
   title: string;
@@ -20,127 +18,11 @@ interface Page {
   body: ReactElement;
 }
 
-function Header(): ReactElement {
-  return (
-    <header className="site-header">
-      <a className="wordmark" href="/">
-        squurl
-      </a>
-      <nav aria-label="Site">
-        <a href="/agents">Agents</a>
-        <a href="/iphone">iPhone</a>
-        <a href="/privacy">Privacy</a>
-        <a href="/download">Download</a>
-      </nav>
-    </header>
-  );
-}
-
-function Footer(): ReactElement {
-  return (
-    <footer className="site-footer">
-      <p>Squurl is free and runs on your Mac. No accounts, no tracking.</p>
-      <nav aria-label="Footer">
-        <a href="/privacy">Privacy</a>
-        <a href="/agents">Agents</a>
-        <a href="/iphone">iPhone</a>
-        <a href="/download">Download</a>
-      </nav>
-    </footer>
-  );
-}
-
-function Layout({ children }: { children: ReactNode }): ReactElement {
-  return (
-    <>
-      <Header />
-      <main>{children}</main>
-      <Footer />
-    </>
-  );
-}
-
-/**
- * A body section: heading on the left, content (text or an interface fragment) on the right;
- * they stack on narrow screens (the owner's page structure).
- */
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section id={id} className="feature" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{title}</h2>
-      <div className="feature-content">{children}</div>
-    </section>
-  );
-}
-
-function Home(): ReactElement {
-  return (
-    <Layout>
-      <section className="hero" aria-labelledby="hero-title">
-        <div className="hero-text">
-          <h1 id="hero-title">{LINE}</h1>
-          <p className="lede">A free app for collecting design inspiration. Coming soon.</p>
-          {/* The download is not out: the button leads to the page that says so. */}
-          <a className="button" href="/download">
-            Download
-          </a>
-          {/* STAND-IN wording, unconfirmed. Shown by the shell on phones only. */}
-          <button className="send-to-mac" type="button" data-share hidden>
-            Send this page to your Mac
-          </button>
-        </div>
-        {/* The band holding the window; the shell swaps in the live app (src/demo.html) over the
-            still on a Mac-sized screen. */}
-        <div className="hero-band">
-          <div className="demo" data-demo="/demo">
-            <Still />
-          </div>
-          <p className="demo-note">
-            On a Mac, this window becomes the real app with a sample library. Nothing you do in it
-            is kept.
-          </p>
-        </div>
-      </section>
-      <Section id="collect" title="Collect">
-        <p>Save images, videos, links and notes from the browser, the Finder and your phone.</p>
-      </Section>
-      <Section id="organise" title="Organise">
-        <p>Group references into collections and lay them out on boards.</p>
-      </Section>
-      <Section id="find" title="Find">
-        <p>Search by words, colour and tags, and find what you saved months ago.</p>
-      </Section>
-      <Section id="agents" title="Agents">
-        <p>
-          Let the agent apps you choose read and add to your library. Access is off until you turn
-          it on.
-        </p>
-        <p>
-          <a href="/agents">Setting up agent apps</a>
-        </p>
-      </Section>
-      <Section id="privacy" title="Privacy">
-        <p>Your library stays on your Mac. There are no accounts and nothing is sent anywhere.</p>
-        <p>
-          <a href="/privacy">How Squurl handles your data</a>
-        </p>
-      </Section>
-      <section id="get" className="closing" aria-labelledby="get-title">
-        <h2 id="get-title">Get it</h2>
-        <p>Squurl is free. The download is not out yet.</p>
-        <a className="button" href="/download">
-          Download
-        </a>
-      </section>
-    </Layout>
-  );
-}
-
 function Stub({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
     <Layout>
       <article className="stub">
-        <h1>{title}</h1>
+        <h1 className="stub-title">{title}</h1>
         {children}
       </article>
     </Layout>
@@ -150,7 +32,7 @@ function Stub({ title, children }: { title: string; children: ReactNode }): Reac
 const PAGES: Record<PageKey, Page> = {
   index: {
     title: "Squurl",
-    description: `Squurl: ${LINE} Free, coming soon.`,
+    description: `Squurl: ${HEADLINE} Free, private, and all on your Mac.`,
     path: "/",
     body: <Home />,
   },
@@ -224,8 +106,38 @@ const PAGES: Record<PageKey, Page> = {
   },
 };
 
-export function renderPage(key: PageKey): { head: string; body: string } {
+/** The home page's still, fetched early on screens that show it (site.css draws it). */
+function StillPreload(): ReactElement {
+  const set = (scheme: string) => `/still/hero-${scheme}.webp 1x, /still/hero-${scheme}@2x.webp 2x`;
+  if (APPEARANCE === "light") {
+    return <link rel="preload" as="image" imageSrcSet={set("light")} media="(min-width: 768px)" />;
+  }
+  return (
+    <>
+      <link
+        rel="preload"
+        as="image"
+        imageSrcSet={set("light")}
+        media="(min-width: 768px) and (prefers-color-scheme: light)"
+      />
+      <link
+        rel="preload"
+        as="image"
+        imageSrcSet={set("dark")}
+        media="(min-width: 768px) and (prefers-color-scheme: dark)"
+      />
+    </>
+  );
+}
+
+export function renderPage(key: PageKey): {
+  head: string;
+  body: string;
+  htmlAttrs: string;
+  colorScheme: string;
+} {
   const page = PAGES[key];
+  const { html, colorScheme } = appearanceAttrs(APPEARANCE);
   const head = renderToStaticMarkup(
     <>
       <title>{page.title}</title>
@@ -235,7 +147,8 @@ export function renderPage(key: PageKey): { head: string; body: string } {
       ) : (
         <link rel="canonical" href={`${ORIGIN}${page.path}`} />
       )}
+      {key === "index" ? <StillPreload /> : null}
     </>,
   );
-  return { head, body: renderToStaticMarkup(page.body) };
+  return { head, body: renderToStaticMarkup(page.body), htmlAttrs: html, colorScheme };
 }

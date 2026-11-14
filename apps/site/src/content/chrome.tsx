@@ -1,0 +1,90 @@
+// The nav, footer and frame every content page shares (round 7, handoff sections 1 to 4).
+import type { ReactElement, ReactNode } from "react";
+import { MAKER } from "../site.config.ts";
+import { Acorn, MenuGlyph } from "./icons.tsx";
+
+/** Nav links. `wide` ones show from 1200 px; the rest from 1024; below that, the menu holds all. */
+const LINKS = [
+  { href: "/#features", label: "Features", wide: false },
+  { href: "/#agents", label: "Agents", wide: true },
+  { href: "/#privacy", label: "Privacy", wide: false },
+  // STAND-IN destination: there is no extension page or store listing yet; the closing block
+  // carries "Add to Chrome".
+  { href: "/#get", label: "Chrome extension", wide: true },
+] as const;
+
+function Header(): ReactElement {
+  return (
+    <header className="site-header">
+      <div className="bar">
+        <a className="logo" href="/">
+          <Acorn size={20} />
+          Squurl
+        </a>
+        <nav className="nav" aria-label="Site">
+          {LINKS.map((l) => (
+            <a key={l.label} className={l.wide ? "nav-link nav-wide" : "nav-link"} href={l.href}>
+              {l.label}
+            </a>
+          ))}
+          <a className="nav-download" href="/download">
+            Download
+          </a>
+        </nav>
+        {/* Below 1024: a disclosure, so the menu works without script. STAND-IN: the open menu's
+            look is not drawn; it is a plain panel on the tokens. */}
+        <details className="menu">
+          <summary className="menu-button" aria-label="Menu">
+            <MenuGlyph />
+          </summary>
+          <nav className="menu-panel" aria-label="Menu">
+            {LINKS.map((l) => (
+              <a key={l.label} className="menu-link" href={l.href}>
+                {l.label}
+              </a>
+            ))}
+            <a className="menu-link" href="/download">
+              Download
+            </a>
+          </nav>
+        </details>
+      </div>
+    </header>
+  );
+}
+
+function Footer(): ReactElement {
+  return (
+    <footer className="site-footer">
+      <div className="footer-inner">
+        <p className="footer-id">
+          <a className="footer-logo" href="/">
+            <Acorn size={16} />
+            Squurl
+          </a>
+          <span className="small">A free Mac app for design references.</span>
+        </p>
+        <nav className="footer-nav" aria-label="Footer">
+          <a href="/download">Download</a>
+          <a href="/#get">Chrome extension</a>
+          <a href="/privacy">Privacy</a>
+          {/* ◆ STAND-IN credit: MAKER in site.config.ts, for the owner to confirm. */}
+          <span>Made by {MAKER}</span>
+        </nav>
+      </div>
+    </footer>
+  );
+}
+
+export function Layout({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <Header />
+      <main id="main">{children}</main>
+      <Footer />
+    </>
+  );
+}
