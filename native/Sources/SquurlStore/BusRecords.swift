@@ -246,6 +246,18 @@ public struct ActivityChanges: Sendable, Hashable {
     public var cursor: FeedCursor
 }
 
+/// One committed activity in the change feed, for a `changes` event.
+public struct FeedActivity: Sendable, Hashable {
+    public var activity: ActivityID
+    public var client: ClientID
+    /// Tables written.
+    public var tables: Set<String>
+    /// Items touched, in feed order.
+    public var itemIDs: [ItemID]
+    /// The feed position right after this activity.
+    public var cursor: FeedCursor
+}
+
 extension PageCursor {
     /// A cursor at a sort key and id, for hosts that keep their own query cursors.
     public init(sortKey: Int64, id: String) { self.init(key: sortKey, id: id) }

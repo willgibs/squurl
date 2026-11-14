@@ -174,49 +174,16 @@ struct Route: Sendable {
                 }
                 let activities = call.activities
                 if !activities.isEmpty || session.caller.kind == .agent {
-                    let core = session.core
-                    let caller = session.caller
-                    let batch = call.batch
-                    Task {
-                        await core.announce(
-                            activities, by: caller, command: info.name, batch: batch)
-                    }
+                    // Queued after the commit, in this request's task, so one session's
+                    // events follow the order of its requests.
+                    session.core.announcer.requestFinished(
+                        session.caller.kind == .agent
+                            ? Announcer.AgentCall(
+                                caller: session.caller, command: info.name,
+                                activities: activities, batch: call.batch) : nil)
                 }
                 return response
             }
         )
-    }
-}
-
-extension Core {
-    /// Sends a `changes` event per activity and, for agents, an `agent.activity` event.
-    func announce(
-        _ activities: [ActivityID], by caller: API.CallerInfo, command: String, batch: BatchID
-    ) async {
-        for activity in activities {
-            guard let changes = try? await store.changes(of: [activity]) else { continue }
-            var entities: [API.ChangeEntity] = []
-            for table in changes.tables.sorted() {
-                if let entity = Entities.entity(forTable: table), !entities.contains(entity) {
-                    entities.append(entity)
-                }
-            }
-            broadcast(
-                .changes(
-                    API.ChangesEvent(
-                        at: Date(),
-                        cursor: API.SyncCursor(
-                            epoch: changes.cursor.epoch, seq: Int(changes.cursor.seq)),
-                        entities: entities, itemIds: Array(changes.itemIDs.prefix(1000)),
-                        truncated: changes.itemIDs.count > 1000, clientId: caller.id,
-                        activityId: activity)))
-        }
-        if caller.kind == .agent {
-            broadcast(
-                .agentActivity(
-                    API.AgentActivityEvent(
-                        at: Date(), clientId: caller.id, clientName: caller.name, command: command,
-                        activityId: activities.last, batchId: activities.isEmpty ? nil : batch)))
-        }
     }
 }

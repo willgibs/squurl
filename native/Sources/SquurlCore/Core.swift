@@ -20,6 +20,8 @@ public final class Core: Sendable {
     /// or the unified log.
     let log: @Sendable (String) -> Void
     let queries = QueryCursors()
+    /// Sends `changes` and `agent.activity` events in commit order.
+    let announcer = Announcer()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
     public init(
@@ -29,6 +31,7 @@ public final class Core: Sendable {
         self.store = store
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.log = log
+        announcer.start(core: self)
     }
 
     /// Starts background work (the ingest worker). Call once the library is open.
@@ -93,6 +96,8 @@ public final class Core: Sendable {
         let storeKind = SquurlStore.ClientKind(rawValue: kind.rawValue) ?? .agent
         try await store.registerClient(
             id: id, name: name, kind: storeKind, scopes: scopes.map(\.rawValue))
+        // Events cover what is committed from here on.
+        announcer.begin(at: try await store.feedCursor())
         let caller = API.CallerInfo(id: id, name: name, kind: kind, scopes: scopes)
         let (stream, continuation) = AsyncStream.makeStream(
             of: Data.self, bufferingPolicy: .bufferingNewest(1024))

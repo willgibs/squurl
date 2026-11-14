@@ -315,6 +315,53 @@ import Testing
         let app = try await h.session()
         #expect(try await app.send("library.info").result["itemCount"] as? Int == 40)
     }
+
+    @Test func changesEventsFollowCommitOrderWithTheirOwnCursor() async throws {
+        let h = try Harness()
+        let watcher = try await h.session()
+        var sessions: [Session] = []
+        for index in 0..<4 {
+            sessions.append(try await h.session(.extension, name: "writer \(index)"))
+        }
+        let all = sessions
+        let perSession = 15
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (index, session) in all.enumerated() {
+                group.addTask {
+                    for n in 0..<perSession {
+                        let ids = try await session.notes(["s\(index) n\(n)"])
+                        _ = try await session.send("tags.add", ["name": "t\(n)", "itemIds": ids])
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        // The last seq each activity wrote, from the feed itself.
+        let feed = try await watcher.send("sync.changes", ["limit": 10_000])
+        var lastSeq: [String: Int] = [:]
+        for change in feed.result["changes"] as? [[String: Any]] ?? [] {
+            if let activity = change["activityId"] as? String, let seq = change["seq"] as? Int {
+                lastSeq[activity] = max(lastSeq[activity] ?? 0, seq)
+            }
+        }
+        let expected = all.count * perSession * 2
+        #expect(lastSeq.count == expected)
+        var seen: [(activity: String, seq: Int)] = []
+        var events = watcher.events.makeAsyncIterator()
+        while seen.count < expected, let data = await events.next() {
+            let event = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            guard event["event"] as? String == "changes" else { continue }
+            let cursor = try #require(event["cursor"] as? [String: Any])
+            seen.append(
+                (try #require(event["activityId"] as? String), try #require(cursor["seq"] as? Int)))
+        }
+        #expect(seen.count == expected)
+        // Each activity once, in commit order, with the position right after it (never the
+        // end of the feed at the time the event was built).
+        #expect(Set(seen.map(\.activity)).count == expected)
+        #expect(zip(seen, seen.dropFirst()).allSatisfy { $0.seq < $1.seq })
+        for entry in seen { #expect(lastSeq[entry.activity] == entry.seq, "\(entry.activity)") }
+    }
 }
 
 @Suite struct IngestTests {
