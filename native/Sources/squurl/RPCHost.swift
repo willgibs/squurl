@@ -14,6 +14,9 @@
     ///     > req <session> <RequestEnvelope>
     ///     < res <session> <ResponseEnvelope>          (any order; match by envelope id)
     ///     < evt <session> <Event>
+    ///     > idle <session>
+    ///     < idle <session> {"idle": true}             once ingest has nothing queued or running
+    ///                                                 (jobs from requests already answered)
     ///     > close <session>
     ///     < closed <session>
     ///
@@ -35,6 +38,7 @@
                 return 1
             }
             let core = Core(store: store, log: log)
+            do { try await core.start() } catch { log("ingest did not start: \(error)") }
             let host = Host(core: core)
             await withTaskGroup(of: Void.self) { group in
                 do {
@@ -47,6 +51,7 @@
                 // In-flight requests finish first; then event streams end.
                 await host.drain()
                 host.closeAll()
+                await core.stop()
             }
             do { try store.close() } catch { log("closing the library failed: \(error)") }
             return 0
@@ -100,6 +105,12 @@
                     let response = await session.handle(body)
                     self.write("res", tag, response)
                     self.inFlight.withLock { $0 -= 1 }
+                }
+            case "idle":
+                // Lets a test wait for thumbnails and colours instead of racing the worker.
+                group.addTask {
+                    let idle = await self.core.waitUntilIngestIdle()
+                    self.write("idle", tag, Data(#"{"idle":\#(idle)}"#.utf8))
                 }
             case "close":
                 sessions.withLock { $0.removeValue(forKey: tag) }?.close()

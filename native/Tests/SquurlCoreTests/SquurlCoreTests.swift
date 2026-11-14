@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SquurlIngest
 import SquurlModels
 import SquurlStore
 import Testing
@@ -313,5 +314,48 @@ import Testing
         }
         let app = try await h.session()
         #expect(try await app.send("library.info").result["itemCount"] as? Int == 40)
+    }
+}
+
+@Suite struct IngestTests {
+    /// A 2 x 3 PNG (as in the add-and-get scenario).
+    static let png =
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII="
+
+    @Test func addsAreSizedAtOnceAndColouredByTheWorker() async throws {
+        let h = try Harness()
+        try await h.core.start()
+        let app = try await h.session()
+        var events = h.core.ingestEvents().makeAsyncIterator()
+        let add = try await app.send(
+            "items.add",
+            [
+                "inputs": [
+                    ["kind": "data", "mime": "image/png", "base64": Self.png],
+                    ["kind": "note", "text": "no file, no ingest"],
+                ]
+            ])
+        let id = try #require(
+            (add.result["outcomes"] as? [[String: Any]])?.first?["id"] as? String)
+        // The header probe sized it during the add, before the worker ran.
+        let early = try await app.send("items.get", ["ids": [id]])
+        let item = try #require((early.result["items"] as? [[String: Any]])?.first)
+        #expect(item["width"] as? Int == 2 && item["height"] as? Int == 3)
+
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(60)))
+        let query = try await app.send("items.query", ["filter": ["kinds": ["image"]]])
+        let row = try #require((query.result["rows"] as? [[Any]])?.first)
+        #expect(row[3] is Int)
+        let later = try await app.send("items.get", ["ids": [id]])
+        let colour = (later.result["items"] as? [[String: Any]])?.first?["color"]
+        #expect(colour is Int)
+        // The shell can follow progress; nothing new goes on the wire.
+        var seen: [IngestEvent] = []
+        while seen.count < 50, let event = await events.next() {
+            seen.append(event)
+            if case .appearance(let done) = event, done.rawValue == id { break }
+        }
+        #expect(seen.contains(.appearance(ItemID(unchecked: id))))
+        await h.core.stop()
     }
 }

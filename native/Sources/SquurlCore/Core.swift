@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIngest
 import SquurlModels
 import SquurlStore
 import Synchronization
@@ -7,18 +8,71 @@ import Synchronization
 /// socket, `squurl rpc`) open a `Session` per connected client and hand it request envelopes.
 ///
 /// The core trusts its host for who a client is; pairing and tokens belong to the host.
+///
+/// The core owns the library's ingest worker: `start()` when the library opens, `stop()`
+/// before it closes. Adds of bytes and files queue ingest after the store add and never wait
+/// for it.
 public final class Core: Sendable {
     public let store: LibraryStore
+    /// Thumbnails, palettes and media facts for added files.
+    let ingest: IngestWorker
     /// Where the core reports internal errors (never sent to clients). Hosts send it to stderr
     /// or the unified log.
     let log: @Sendable (String) -> Void
     let queries = QueryCursors()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
-    public init(store: LibraryStore, log: @escaping @Sendable (String) -> Void = { _ in }) {
+    public init(
+        store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
+        log: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
         self.store = store
+        self.ingest = IngestWorker(store: store, configuration: configuration)
         self.log = log
     }
+
+    /// Starts background work (the ingest worker). Call once the library is open.
+    public func start() async throws { try await ingest.start() }
+
+    /// Stops background work and waits for jobs in flight; call before closing the library.
+    /// Ends every session's event stream.
+    public func stop() async {
+        await ingest.stop()
+        let all = subscribers.withLock { subscribers in
+            defer { subscribers.removeAll() }
+            return Array(subscribers.values)
+        }
+        for continuation in all { continuation.finish() }
+    }
+
+    /// Ingest progress (metadata, derived files, colours) for the shell. Not on the wire in
+    /// API 0.1; a "media ready" event is planned for 0.2.
+    public func ingestEvents() -> AsyncStream<IngestEvent> { ingest.events() }
+
+    /// Waits until ingest has nothing queued or running; false on timeout. For hosts and tests
+    /// that must observe finished thumbnails and colours deterministically.
+    public func waitUntilIngestIdle(timeout: Duration = .seconds(60)) async -> Bool {
+        await ingest.waitUntilIdle(timeout: timeout)
+    }
+
+    /// Queues ingest for newly added items with files. Only the job rows are written (one
+    /// small write, before the response, so a host waiting for idle never misses them); the
+    /// caller never waits for the work itself.
+    func queueIngest(_ ids: [ItemID]) async {
+        guard !ids.isEmpty else { return }
+        do { try await ingest.enqueue(ids) } catch {
+            // The worker's reconciler finds items left without jobs and queues them later.
+            log("queueing ingest failed: \(error)")
+        }
+    }
+
+    // Permanent deletion is not in API 0.1 (trash is undoable and keeps files). When it lands
+    // (emptying the trash, deleting for good), call `ingest.removeDerived(ids)` once the store
+    // delete has committed, as ingest keeps derived files while a deletion can be undone.
+
+    /// Reads the pixel size from an image header at add time, so the grid can lay an item out
+    /// before the worker has looked at it.
+    static let measure: MediaMeasure = { url in await MediaProbe.imageHeaderSize(url) }
 
     /// Opens a session for a client the host has identified. `id` comes from the host's
     /// registry; the library records the client under it (a system write, not undoable) and

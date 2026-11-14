@@ -15,6 +15,8 @@
 //   > req <session> <RequestEnvelope>
 //   < res <session> <ResponseEnvelope>            responses come in any order; match by id
 //   < evt <session> <Event>
+//   > idle <session>
+//   < idle <session> {"idle": true}              once ingest has nothing queued or running
 //   > close <session>
 //   < closed <session>
 //

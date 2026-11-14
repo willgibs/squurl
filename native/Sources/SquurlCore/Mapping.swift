@@ -28,8 +28,8 @@ extension API.Item {
             sourceTitle: record.sourceTitle, author: record.author, fileName: record.originalName,
             mime: record.mimeType, byteSize: record.byteSize.map(Int.init),
             width: record.width, height: record.height, duration: record.duration,
-            // The dominant colour arrives with the ingest lane.
-            color: nil, capturedAt: record.capturedAt, addedAt: record.addedAt,
+            color: record.placeholder.map(Int.init), capturedAt: record.capturedAt,
+            addedAt: record.addedAt,
             updatedAt: record.updatedAt, viewCount: record.viewCount, hiddenAt: record.hiddenAt,
             trashedAt: record.trashedAt, rev: Int(record.rev),
             tags: record.tags.map {
@@ -39,6 +39,16 @@ extension API.Item {
                     confidence: $0.confidence)
             },
             collectionIds: record.collectionIDs)
+    }
+}
+
+extension NewItem {
+    /// Whether the item has a stored original for ingest to work on.
+    var hasFile: Bool {
+        switch content {
+        case .file, .data: true
+        case .url, .note: false
+        }
     }
 }
 

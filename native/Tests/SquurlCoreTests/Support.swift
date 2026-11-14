@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIngest
 import SquurlModels
 import SquurlStore
 
@@ -26,7 +27,12 @@ struct Harness {
         dir = try TempDir()
         let store = try LibraryStore.create(
             at: dir.url.appending(path: "Test.squurllibrary"), name: "Test")
-        core = Core(store: store)
+        // Never paused by the machine's thermal state, and quick to retry.
+        core = Core(
+            store: store,
+            ingest: IngestConfiguration(
+                concurrency: 2, retryDelays: [0.05], idlePoll: .milliseconds(50),
+                reconcileInterval: .milliseconds(200), pauseReason: { nil }))
     }
 
     static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]

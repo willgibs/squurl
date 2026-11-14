@@ -287,7 +287,7 @@ public final class LibraryStore: Sendable {
     {
         let scopesJSON = String(decoding: try JSONEncoder().encode(scopes), as: UTF8.self)
         let now = clock().millis
-        try await pool.write { db in
+        try await systemWrite { db in
             try db.execute(
                 sql: """
                     INSERT INTO clients (id, name, kind, scopes, created_at, last_seen_at, rev)

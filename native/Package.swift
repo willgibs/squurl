@@ -51,7 +51,8 @@ let package = Package(
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
         .testTarget(
-            name: "SquurlCoreTests", dependencies: ["SquurlCore", "SquurlStore", "SquurlModels"]),
+            name: "SquurlCoreTests",
+            dependencies: ["SquurlCore", "SquurlStore", "SquurlModels", "SquurlIngest"]),
         .target(name: "SquurlIPC", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC"]),
         .target(name: "SquurlMCP", dependencies: ["SquurlModels", "SquurlIPC"]),

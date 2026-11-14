@@ -365,7 +365,8 @@ extension LibraryStore {
             addedAt: Date(millis: row["added_at"]), updatedAt: Date(millis: row["updated_at"]),
             viewCount: row["view_count"], hiddenAt: date("hidden_at"),
             trashedAt: date("trashed_at"),
-            rev: row["rev"], tags: [], collectionIDs: [])
+            rev: row["rev"], tags: [], collectionIDs: [],
+            placeholder: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) })
     }
 
     // MARK: Edits

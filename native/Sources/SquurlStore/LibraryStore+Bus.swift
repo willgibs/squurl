@@ -8,6 +8,9 @@ import UniformTypeIdentifiers
 // duplicate detection for every input kind, detail patches and state changes with per-id
 // outcomes.
 
+/// Reads the pixel size of a stored original without decoding it, or nil.
+public typealias MediaMeasure = @Sendable (URL) async -> (width: Int, height: Int)?
+
 extension LibraryStore {
     // MARK: Write path with the activity id
 
@@ -50,13 +53,15 @@ extension LibraryStore {
         var skippedCopy: Bool
     }
 
-    /// Adds items in one activity, so one undo removes them all. Each input is checked for a
+    /// Adds items in one activity, so one undo removes them all. `measure` reads the pixel
+    /// size of a stored original cheaply (the core passes ingest's header probe). Each input is checked for a
     /// duplicate (the same bytes, URL or note text), also against earlier inputs of the call.
     /// New items also go into `collection` and get `tags` (created when missing). An input that
     /// cannot be read fails on its own; a missing collection fails the call.
     public func addItems(
         _ items: [NewItem], collection: CollectionID? = nil, tags: [String] = [],
-        tagOrigin: TagOrigin = .user, context: MutationContext? = nil
+        tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
+        context: MutationContext? = nil
     ) async throws -> (outcomes: [ItemAddOutcome], activity: ActivityID?) {
         let tagNames = try tags.map { name -> String in
             guard let clean = Self.clean(name) else {
@@ -65,7 +70,7 @@ extension LibraryStore {
             return clean
         }
         var prepared: [Result<PreparedItem, StoreError>] = []
-        for item in items { prepared.append(await prepare(item)) }
+        for item in items { prepared.append(await prepare(item, measure: measure)) }
         let ready = prepared
         do {
             let summarize: @Sendable ([ItemAddOutcome]) -> String? = { outcomes in
@@ -152,7 +157,8 @@ extension LibraryStore {
     }
 
     /// Reads, hashes and copies one input. Never throws: a bad input fails on its own.
-    func prepare(_ item: NewItem) async -> Result<PreparedItem, StoreError> {
+    func prepare(_ item: NewItem, measure: MediaMeasure?) async -> Result<PreparedItem, StoreError>
+    {
         let now = clock()
         let id = ItemID.generate(at: now)
         let details = item.details
@@ -215,7 +221,7 @@ extension LibraryStore {
                     try data.write(to: destination, options: .withoutOverwriting)
                 }
                 row["original_path"] = .text(path)
-                Self.measure(&row, destination)
+                await Self.measure(&row, destination, measure)
                 return .success(
                     PreparedItem(
                         id: id, row: row, sha256: digest, copied: destination, skippedCopy: false))
@@ -248,7 +254,7 @@ extension LibraryStore {
                 let destination = package.url(forRelativePath: path)
                 try await Self.fileWork { try Self.cloneFile(from: source, to: destination) }
                 row["original_path"] = .text(path)
-                Self.measure(&row, destination)
+                await Self.measure(&row, destination, measure)
                 return .success(
                     PreparedItem(
                         id: id, row: row, sha256: digest, copied: destination, skippedCopy: false))
@@ -262,19 +268,12 @@ extension LibraryStore {
         }
     }
 
-    /// Pixel size for images. Interim: the ingest lane's probe replaces this.
-    static func measure(_ row: inout SQLRow, _ file: URL) {
-        var width: Int64 = 0
-        var height: Int64 = 0
-        if case .text(let kind) = row["kind"] ?? .null,
-            kind == ItemKind.image.rawValue || kind == ItemKind.gif.rawValue,
-            let size = imageSize(of: file)
-        {
-            width = Int64(size.width)
-            height = Int64(size.height)
-        }
-        row["width"] = .int(width)
-        row["height"] = .int(height)
+    /// Width and height of a stored original, from the caller's measure (ingest's header
+    /// probe); 0 x 0 until ingest has looked at the file.
+    static func measure(_ row: inout SQLRow, _ file: URL, _ measure: MediaMeasure?) async {
+        let size = await measure?(file)
+        row["width"] = .int(Int64(size?.width ?? 0))
+        row["height"] = .int(Int64(size?.height ?? 0))
     }
 
     /// The on-disk extension: short and plain, or none.

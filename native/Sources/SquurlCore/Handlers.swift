@@ -80,9 +80,10 @@ enum Handlers {
             limit: params.limit ?? defaultPage)
         return API.ItemsQueryResult(
             total: page.total,
-            // The dominant colour arrives with the ingest lane.
             rows: page.rows.map {
-                API.LayoutRow(id: $0.id, width: $0.width, height: $0.height, color: nil)
+                API.LayoutRow(
+                    id: $0.id, width: $0.width, height: $0.height,
+                    color: $0.placeholder.map(Int.init))
             },
             cursor: page.next.map { cursors.cursor(epoch: epoch, query: queryID, after: $0) })
     }
@@ -125,8 +126,12 @@ enum Handlers {
         let accepted = checked.compactMap { try? $0.get() }
         let (outcomes, activity) = try await call.store.addItems(
             accepted, collection: params.collectionId, tags: params.tags ?? [],
-            tagOrigin: call.tagOrigin, context: call.context)
+            tagOrigin: call.tagOrigin, measure: Core.measure, context: call.context)
         call.wrote(activity)
+        await call.core.queueIngest(
+            zip(accepted, outcomes).compactMap { item, outcome in
+                if case .added(let id) = outcome, item.hasFile { id } else { nil }
+            })
         var stored = outcomes.makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
             switch entry {
@@ -424,8 +429,13 @@ enum Handlers {
         let (outcomes, activity) = try await call.store.upsert(
             system: params.system, checked.compactMap { try? $0.get() },
             collection: params.collectionId, force: params.force ?? false,
-            tagOrigin: call.tagOrigin, context: call.context)
+            tagOrigin: call.tagOrigin, measure: Core.measure, context: call.context)
         call.wrote(activity)
+        let accepted = checked.compactMap { try? $0.get() }
+        await call.core.queueIngest(
+            zip(accepted, outcomes).compactMap { record, outcome in
+                if case .created(let id) = outcome, record.item.hasFile { id } else { nil }
+            })
         var stored = outcomes.makeIterator()
         let results = checked.enumerated().map { index, entry -> API.UpsertOutcome in
             switch entry {

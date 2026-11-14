@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import Synchronization
 import Testing
 
 @testable import SquurlStore
@@ -23,8 +24,17 @@ import Testing
             NewItem(.data(png, mime: "image/png", fileName: "a.png")),
             NewItem(.url("https://example.com/a")), NewItem(.note("hello")),
         ]
-        let (first, activity) = try await store.addItems(inputs)
+        // The size comes from the caller's measure (ingest's header probe in the core), read
+        // from the stored copy.
+        let measured = Mutex<[String]>([])
+        let (first, activity) = try await store.addItems(
+            inputs,
+            measure: { url in
+                measured.withLock { $0.append(url.lastPathComponent) }
+                return (2, 3)
+            })
         #expect(activity != nil)
+        #expect(measured.withLock { $0.count } == 1)
         guard case .added(let image) = first[0] else {
             Issue.record("not added")
             return

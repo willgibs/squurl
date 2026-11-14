@@ -105,7 +105,7 @@ extension LibraryStore {
     /// (sync must not see `edited_locally` because thumbnails were made) and stay out of the
     /// change feed. Only ingest's own columns and `item_colors` are written here; palette rows
     /// carry rev 0 like other bookkeeping. Clients learn of them through the worker's events.
-    private func systemWrite(_ body: @escaping @Sendable (Database) throws -> Void) async throws {
+    func systemWrite(_ body: @escaping @Sendable (Database) throws -> Void) async throws {
         try await pool.write { db in try body(db) }
     }
 

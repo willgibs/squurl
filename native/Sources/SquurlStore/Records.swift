@@ -136,6 +136,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var rev: Int64
     public var tags: [ItemTag]
     public var collectionIDs: [CollectionID]
+    /// The placeholder colour (`0xRRGGBB`) once ingest has seen the file.
+    public var placeholder: UInt32? = nil
 }
 
 /// The compact row the grid needs to lay out an item without loading it.

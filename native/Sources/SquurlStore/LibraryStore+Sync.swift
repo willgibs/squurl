@@ -14,10 +14,11 @@ extension LibraryStore {
     /// same system is `linkedElsewhere`. On later upserts only the details are compared.
     public func upsert(
         system: String, _ records: [UpsertInput], collection: CollectionID? = nil,
-        force: Bool = false, tagOrigin: TagOrigin = .user, context: MutationContext? = nil
+        force: Bool = false, tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
+        context: MutationContext? = nil
     ) async throws -> (outcomes: [UpsertOutcome], activity: ActivityID?) {
         var prepared: [Result<PreparedItem, StoreError>] = []
-        for record in records { prepared.append(await prepare(record.item)) }
+        for record in records { prepared.append(await prepare(record.item, measure: measure)) }
         let ready = prepared
         var inserted = Set<ItemID>()
         do {

@@ -130,6 +130,20 @@ public enum MediaProbe {
 
     // MARK: Images
 
+    /// Width and height from an image's header alone (nothing is decoded), orientation
+    /// applied, so an add can lay the item out at once. Nil for anything that is not an image
+    /// ImageIO knows, a damaged header, a size past the pixel budget or a read that outlasts
+    /// `limit`; the worker's full probe fills those in later.
+    public static func imageHeaderSize(_ url: URL, limit: Duration = .seconds(2)) async -> (
+        width: Int, height: Int
+    )? {
+        guard
+            let result = try? await IngestExecutor.run(limit: limit, { try image(url, size: 0) }),
+            case .image = result.mediaClass
+        else { return nil }
+        return (result.width, result.height)
+    }
+
     /// Nil when the bytes are not an image ImageIO knows.
     private static func image(_ url: URL, size: Int64) throws -> ProbeResult? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
