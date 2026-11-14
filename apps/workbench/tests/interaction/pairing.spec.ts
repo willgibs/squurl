@@ -285,14 +285,40 @@ test("the dialog is named by its title and described by its text", async ({ page
 test("a panel that replaces another is armed afresh", async ({ page }) => {
   await open(page, "two-requests");
   await armed(page, "Claude Desktop");
-  await allow(page).click();
+  // Pausing after the answer raced the exit motion: on a loaded machine Cursor's panel was
+  // already up when pauseAt jumped the clock 1 s, which armed it. So the clock stops before the
+  // answer, and the page notes the clock's time when Cursor's panel appears (in the same task
+  // that arms it). The exit waits one frame on the page's clock, so frames are stepped until
+  // then, and the presses below count from that noted time, whatever the machine's speed.
+  type Noted = { __cursorShownAt?: number };
+  await page.evaluate(() => {
+    new MutationObserver((_, observer) => {
+      const title = document.querySelector("[role='alertdialog'] .sq-pairing-title");
+      if (title?.textContent === "Cursor wants to connect") {
+        (window as Noted).__cursorShownAt = performance.now();
+        observer.disconnect();
+      }
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   const t0 = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(t0 + 1000);
+  await allow(page).click();
+  await expect
+    .poll(async () => {
+      const shown = await page.evaluate(() => (window as Noted).__cursorShownAt !== undefined);
+      if (!shown) await page.clock.runFor(16);
+      return shown;
+    })
+    .toBe(true);
   await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect");
+  const since = await page.evaluate(
+    () => performance.now() - ((window as Noted).__cursorShownAt ?? Number.NaN),
+  );
+  expect(since).toBeLessThan(499);
   await allow(page).click({ force: true });
   await allow(page).focus();
   await page.keyboard.press("Enter");
-  await page.clock.runFor(499);
+  await page.clock.runFor(499 - since);
   await allow(page).focus();
   await page.keyboard.press("Enter");
   expect(await pending(page)).toEqual(["Cursor"]);

@@ -18,8 +18,9 @@ export interface Filmstrip {
  * infinite animations use one iteration).
  *
  * Animations that finish before the helper sees them are gone from `document.getAnimations()`,
- * so start the motion in `trigger` (a click, a keypress) and let the helper pause it straight
- * after. Throws when nothing is animating, so a silent still never passes for a filmstrip.
+ * so start the motion in `trigger` (a click, a keypress): the helper pauses each animation as it
+ * starts and waits for one to start. Throws when nothing is animating, so a silent still never
+ * passes for a filmstrip.
  * Do not run it under `animations: "disabled"` or emulated reduced motion that removes the
  * animation.
  */
@@ -34,13 +35,48 @@ export async function captureFilmstrip(
   } = {},
 ): Promise<Filmstrip> {
   const target = page.locator(opts.selector ?? "#storybook-root");
-  await opts.trigger?.();
-
-  const animations = await page.evaluate(() => {
-    const all = document.getAnimations();
-    for (const a of all) a.pause();
-    return all.length;
+  // Each animation the trigger starts is paused the moment it starts (its transitionrun or
+  // animationstart event, or element.animate for WAAPI), not after the trigger returns: on a
+  // loaded machine a short transition had finished, and left getAnimations(), by then.
+  type Catch = { __filmstripCaught?: number; __filmstripRelease?: () => void };
+  await page.evaluate(() => {
+    const w = window as Catch;
+    w.__filmstripCaught = 0;
+    const hold = (e: Event) => {
+      const anims = e.target instanceof Element ? e.target.getAnimations() : [];
+      for (const a of anims) a.pause();
+      w.__filmstripCaught = (w.__filmstripCaught ?? 0) + anims.length;
+    };
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args: Parameters<Element["animate"]>) {
+      const a = animate.apply(this, args);
+      a.pause();
+      w.__filmstripCaught = (w.__filmstripCaught ?? 0) + 1;
+      return a;
+    };
+    document.addEventListener("transitionrun", hold, true);
+    document.addEventListener("animationstart", hold, true);
+    w.__filmstripRelease = () => {
+      Element.prototype.animate = animate;
+      document.removeEventListener("transitionrun", hold, true);
+      document.removeEventListener("animationstart", hold, true);
+    };
   });
+  let animations = 0;
+  try {
+    if (opts.trigger) {
+      await opts.trigger();
+      // Waits for the motion to start, however long that takes; the ceiling is the timeout.
+      await page.waitForFunction(() => ((window as Catch).__filmstripCaught ?? 0) > 0);
+    }
+    animations = await page.evaluate(() => {
+      const all = document.getAnimations();
+      for (const a of all) a.pause();
+      return all.length;
+    });
+  } finally {
+    await page.evaluate(() => (window as Catch).__filmstripRelease?.());
+  }
   if (animations === 0) {
     throw new Error("captureFilmstrip: no running animations; start one in `trigger`");
   }
