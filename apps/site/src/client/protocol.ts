@@ -4,6 +4,10 @@
  * Keep in step with site.css (767/768 and `pointer: coarse`). */
 export const PHONE_QUERY = "(max-width: 767px), (pointer: coarse)";
 
+/** Room the live app needs. Below it the app's sidebar and toolbar do not fit (it has no
+ * narrow-window layout yet), so the hero keeps the still in the window instead. */
+export const DEMO_ROOM_QUERY = "(min-width: 1200px)";
+
 /** Message the demo page posts to its parent once the app has drawn its library. */
 export const READY = "squurl-demo-ready";
 

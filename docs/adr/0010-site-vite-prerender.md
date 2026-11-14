@@ -12,7 +12,7 @@ squurl.com is static files on Cloudflare: no server code, no Worker script, no a
 - The demo is a second page (`/demo`) that mounts the app full-frame. The shell frames it in a same-origin `<iframe>` only on a Mac-sized screen with a fine pointer, after the `load` event, when the browser is idle and the hero is in view. The frame is inert (out of the tab order, the pointer's reach and the accessibility tree) until the visitor clicks the window or presses Return on it, and is handed back on Escape or when the pointer or focus leaves it, so the page's keys, wheel and text selection are never taken.
 - The window's box is fixed by aspect ratio; a still (inline SVG for now) fills it and the frame fades in over it once the app reports it has drawn, so the swap shifts nothing. The demo is laid out at 1280 x 800 and scaled to the frame.
 - Headers come from `_headers`: a strict policy everywhere (`script-src 'self'`, no inline script or style, `frame-ancestors 'none'`); `/demo` detaches it and sets its own (`frame-ancestors 'self'`, inline styles, a same-origin worker).
-- The build writes `dist/`. `wrangler.jsonc` keeps publishing `public/` (the placeholder) until a cutover changes `assets.directory`.
+- The build writes `dist/`. `wrangler.jsonc` kept publishing `public/` (the placeholder) until the cutover on 2026-11-14 pointed `assets.directory` at `./dist`.
 
 ## Consequences
 

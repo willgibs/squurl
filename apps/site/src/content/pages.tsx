@@ -32,7 +32,7 @@ function Stub({ title, children }: { title: string; children: ReactNode }): Reac
 const PAGES: Record<PageKey, Page> = {
   index: {
     title: "Squurl",
-    description: `Squurl: ${HEADLINE} Free, private, and all on your Mac.`,
+    description: `Squurl: ${HEADLINE} Free and private.`,
     path: "/",
     body: <Home />,
   },

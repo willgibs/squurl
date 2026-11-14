@@ -1,10 +1,11 @@
 {
   // squurl.com: static files only. There is no Worker script, so serving the
-  // site never counts against request limits.
+  // site never counts against request limits. It publishes dist/, so build first
+  // (pnpm --filter @squurl/site build).
   "name": "squurl-site",
   "compatibility_date": "2026-11-01",
   "assets": {
-    "directory": "./public",
+    "directory": "./dist",
     "not_found_handling": "404-page"
   },
   "routes": [{ "pattern": "squurl.com", "custom_domain": true }]

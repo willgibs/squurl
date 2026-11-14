@@ -4,7 +4,7 @@
 // with JavaScript off. The only script on a content page is the small shell (src/client/shell.ts);
 // the live demo is a second page (src/demo.html) that the shell frames once the hero is in view.
 //
-// dist/ is NOT what wrangler.jsonc deploys: that still points at public/ (the placeholder).
+// wrangler.jsonc deploys dist/.
 import { fileURLToPath } from "node:url";
 import { sampleArt } from "@squurl/app/sample-art";
 import react from "@vitejs/plugin-react";
@@ -15,7 +15,7 @@ const src = fileURLToPath(new URL("./src/", import.meta.url));
 
 export default defineConfig({
   root: src,
-  // Copied as they are (_headers). Not public/: that is the deployed placeholder.
+  // Copied as they are (_headers and the hero stills).
   publicDir: `${src}static`,
   base: "/",
   plugins: [react(), sampleArt(), prerender()],

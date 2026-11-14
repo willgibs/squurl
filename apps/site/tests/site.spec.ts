@@ -271,6 +271,22 @@ for (const [name, options] of [
   });
 }
 
+test("a mid-width window keeps the still in the window and never requests the demo", async ({
+  browser,
+}) => {
+  // The app has no narrow-window layout yet, so the live demo waits for 1200 px.
+  const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+  const page = await context.newPage();
+  const { urls } = track(context, page);
+  await page.goto("/");
+  await page.locator(".window").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(3000);
+  expect(urls.filter(isDemo)).toEqual([]);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page.locator(".window .poster").first()).toBeVisible();
+  await context.close();
+});
+
 test("without Web Share, the phone action copies the link", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
@@ -370,10 +386,16 @@ for (const [width, margin, columns] of [
       expect(widest, sel).toBeLessThanOrEqual(max);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    // The live app is laid out at the window's real size, never scaled.
-    await expect(page.locator(".window[data-state='live']")).toBeVisible();
-    const frame = await page.locator("iframe.demo-app").boundingBox();
-    expect(frame?.width).toBeCloseTo(w, 0);
+    if (width >= 1200) {
+      // The live app is laid out at the window's real size, never scaled.
+      await expect(page.locator(".window[data-state='live']")).toBeVisible();
+      const frame = await page.locator("iframe.demo-app").boundingBox();
+      expect(frame?.width).toBeCloseTo(w, 0);
+    } else {
+      // Below DEMO_ROOM_QUERY (1200 px) the window keeps the still.
+      await expect(page.locator(".window .poster").first()).toBeVisible();
+      await expect(page.locator("iframe")).toHaveCount(0);
+    }
     await context.close();
   });
 }
