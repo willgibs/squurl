@@ -60,3 +60,48 @@ export function demoImages(): Plugin {
     },
   };
 }
+
+/** Where the sample library's art is served and emitted, relative to the page. */
+export const SAMPLE_ART_DIR = "sample-art";
+/** Narrower than the demo: the sample art ships inside the app bundle. */
+const SAMPLE_ART_WIDTH = 360;
+
+/**
+ * The sample library's art (procedural and original; no external images): served at
+ * `/sample-art/<k>.png` in development and emitted as `sample-art/<k>.png` in a build, so it
+ * loads from the page's own origin (the Mac app's CSP allows images only from `'self'`).
+ */
+export function sampleArt(): Plugin {
+  const cache = new Map<number, Buffer>();
+  const png = (k: number): Buffer => {
+    let out = cache.get(k);
+    if (!out) {
+      const { w, h, rgb } = renderArt(k, SAMPLE_ART_WIDTH);
+      out = encodePng(w, h, rgb);
+      cache.set(k, out);
+    }
+    return out;
+  };
+  const handler: Connect.NextHandleFunction = (req, res, next) => {
+    const m = /^\/(\d+)\.png(?:\?.*)?$/.exec(req.url ?? "");
+    const k = m ? Number(m[1]) : -1;
+    if (!(k >= 0 && k < POOL)) return next();
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.end(png(k));
+  };
+  return {
+    name: "squurl-sample-art",
+    configureServer(server) {
+      server.middlewares.use(`/${SAMPLE_ART_DIR}`, handler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(`/${SAMPLE_ART_DIR}`, handler);
+    },
+    generateBundle() {
+      for (let k = 0; k < POOL; k++) {
+        this.emitFile({ type: "asset", fileName: `${SAMPLE_ART_DIR}/${k}.png`, source: png(k) });
+      }
+    },
+  };
+}

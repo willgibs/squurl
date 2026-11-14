@@ -93,9 +93,12 @@ function onToolbarKeyDown(event: KeyboardEvent<HTMLElement>): void {
 export function ToolbarActions({
   children,
   label = "Library actions",
+  className,
 }: {
   children: ReactNode;
   label?: string;
+  /** Extra classes, e.g. for the selection bar, which uses the same pattern. */
+  className?: string;
 }): ReactElement {
   const ref = useRef<HTMLElement>(null);
   // After every render (controls may have come or gone) exactly one control is tabbable.
@@ -112,7 +115,7 @@ export function ToolbarActions({
       ref={ref}
       role="toolbar"
       aria-label={label}
-      className="sq-toolbar-actions"
+      className={cx("sq-toolbar-actions", className)}
       onKeyDown={onToolbarKeyDown}
       onFocus={(event: FocusEvent<HTMLElement>) => {
         const target = event.target as HTMLElement;

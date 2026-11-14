@@ -1,6 +1,0 @@
-@import "tailwindcss";
-@source "../../../packages/*/src";
-
-body {
-  @apply grid min-h-screen place-items-center bg-neutral-50 font-mono text-neutral-900;
-}
