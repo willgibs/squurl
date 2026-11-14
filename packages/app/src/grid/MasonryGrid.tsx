@@ -190,6 +190,8 @@ type Pointer =
 const DRAG_SLOP = 4;
 /** Quiet time before a selection count is announced. */
 const ANNOUNCE_MS = 400;
+/** A click this soon after pointer input belongs to that input, not to assistive technology. */
+const PRESS_QUIET_MS = 1000;
 /** How to open an item, read with the list (a press only selects). */
 const OPEN_HINT = "Press Return to open the focused item";
 
@@ -294,7 +296,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     let client = { x: 0, y: 0 };
     let raf = 0;
     let lastT = 0;
-    let pointerPress = false;
+    let lastPointer = Number.NEGATIVE_INFINITY;
 
     const cardIdx = (t: EventTarget | null): number => {
       const card = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-idx]");
@@ -403,25 +405,24 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
     const onCancel = (e: PointerEvent) => finish(e, true);
 
-    // A click with no pointer press before it comes from assistive technology or automation
-    // (AXPress, Chromium's default action, element.click()). It toggles the card in the
-    // selection and focuses it, as Space does in a multi-select listbox; real clicks are
-    // already handled on pointerdown and pointerup, so they are skipped here.
+    // A click with no pointer input just before it comes from assistive technology or automation
+    // (AXPress, Chromium's default action, element.click()): those send no pointer events, and
+    // the simulated mouse events some of them send are not looked at. It toggles the card in the
+    // selection and focuses it, as Space does in a multi-select listbox. Real clicks are already
+    // handled on pointerdown and pointerup, so any click soon after pointer input is skipped.
+    // Timed, not a flag: a tap's click comes in a later task than its pointerup (Chromium), a
+    // second finger can lift after the first, and a pointerup can be lost, none of which may
+    // leave a press handled twice or a flag stuck.
     const onClick = (e: MouseEvent) => {
-      if (pointerPress) return;
+      if (e.timeStamp - lastPointer < PRESS_QUIET_MS) return;
       const idx = cardIdx(e.target);
       if (idx < 0) return;
       ctl.click(idx, { toggle: !e.shiftKey, shift: e.shiftKey });
     };
-    const onPress = () => {
-      pointerPress = true;
+    const onPointerInput = (e: PointerEvent) => {
+      lastPointer = Math.max(lastPointer, e.timeStamp);
     };
-    // The click follows pointerup in the same task, so a cleared flag means no pointer press.
-    const onRelease = () => {
-      setTimeout(() => {
-        pointerPress = false;
-      }, 0);
-    };
+    const win = el.ownerDocument.defaultView ?? window;
 
     // Focus that arrives without the controller (Tab, assistive tech) becomes the
     // controller's focus, so the card is pinned and arrows start from it.
@@ -435,26 +436,27 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       if (ctl.key(e)) e.preventDefault();
     };
 
-    // Capture, so the flag is set even for a press the handlers above ignore (another button).
-    el.addEventListener("pointerdown", onPress, { capture: true });
-    el.addEventListener("pointerup", onRelease, { capture: true });
-    el.addEventListener("pointercancel", onRelease, { capture: true });
+    // Capture, so a press the handlers above ignore (another button) counts too; releases on the
+    // window, since one can land outside the grid.
+    el.addEventListener("pointerdown", onPointerInput, { capture: true });
+    win.addEventListener("pointerup", onPointerInput, { capture: true });
+    win.addEventListener("pointercancel", onPointerInput, { capture: true });
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerup", onUp);
-    el.addEventListener("pointercancel", onCancel);
+    win.addEventListener("pointerup", onUp);
+    win.addEventListener("pointercancel", onCancel);
     el.addEventListener("click", onClick);
     el.addEventListener("dblclick", onDblClick);
     el.addEventListener("focusin", onFocusIn);
     el.addEventListener("keydown", onKey);
     return () => {
-      el.removeEventListener("pointerdown", onPress, { capture: true });
-      el.removeEventListener("pointerup", onRelease, { capture: true });
-      el.removeEventListener("pointercancel", onRelease, { capture: true });
+      el.removeEventListener("pointerdown", onPointerInput, { capture: true });
+      win.removeEventListener("pointerup", onPointerInput, { capture: true });
+      win.removeEventListener("pointercancel", onPointerInput, { capture: true });
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerup", onUp);
-      el.removeEventListener("pointercancel", onCancel);
+      win.removeEventListener("pointerup", onUp);
+      win.removeEventListener("pointercancel", onCancel);
       el.removeEventListener("click", onClick);
       el.removeEventListener("dblclick", onDblClick);
       el.removeEventListener("focusin", onFocusIn);

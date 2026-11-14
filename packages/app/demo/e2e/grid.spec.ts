@@ -574,3 +574,146 @@ test("selection changes are announced politely, once they settle", async ({ page
   await page.keyboard.press("Meta+a");
   await expect(live).toHaveText("50,000 selected");
 });
+
+// Assistive technology presses a card with a click that has no pointer events before it. Real
+// input must never be handled twice: once on pointerdown/up and again on its click.
+const isSel = (page: Page, idx: number) =>
+  page.evaluate((i) => {
+    const c = window.__grid.ctl;
+    return c ? c.selection.has(c.rows.idAt(i)) : false;
+  }, idx);
+/** A click after this long belongs to nobody's pointer (the grid's quiet time is 1 s). */
+const QUIET = 1100;
+
+test("an assistive press toggles a card; mouse clicks are never handled twice", async ({
+  page,
+}) => {
+  await load(page);
+  const cards = await onScreen(page);
+  const [a, b, c, d] = [cards[0], cards[3], cards[7], cards[9]];
+  if (!a || !b || !c || !d) throw new Error("not enough cards on screen");
+  const card = (i: number) => page.locator(`[data-idx="${i}"]`);
+
+  await card(a.idx).dispatchEvent("click");
+  expect(await selected(page)).toBe(1);
+  await expect(card(a.idx)).toBeFocused();
+  await card(b.idx).dispatchEvent("click");
+  expect(await selected(page)).toBe(2);
+  await card(b.idx).dispatchEvent("click");
+  expect(await selected(page)).toBe(1);
+  expect(await isSel(page, a.idx)).toBe(true);
+
+  // Plain click, twice on the same card: it stays the one selected card.
+  await page.mouse.click(centre(b).x, centre(b).y);
+  await page.mouse.click(centre(b).x, centre(b).y);
+  expect(await selected(page)).toBe(1);
+  expect(await isSel(page, b.idx)).toBe(true);
+
+  // Cmd-click toggles exactly once each time.
+  await page.keyboard.down("Meta");
+  await page.mouse.click(centre(c).x, centre(c).y);
+  expect(await selected(page)).toBe(2);
+  await page.mouse.click(centre(c).x, centre(c).y);
+  expect(await selected(page)).toBe(1);
+  await page.keyboard.up("Meta");
+
+  // Shift-click selects the range from the last card pressed (c), once.
+  await page.keyboard.down("Shift");
+  await page.mouse.click(centre(d).x, centre(d).y);
+  await page.keyboard.up("Shift");
+  expect(await selected(page)).toBe(Math.abs(d.idx - c.idx) + 1);
+
+  // Right and middle clicks leave the selection alone.
+  const before = await selected(page);
+  await page.mouse.click(centre(a).x, centre(a).y, { button: "right" });
+  await page.mouse.click(centre(a).x, centre(a).y, { button: "middle" });
+  expect(await selected(page)).toBe(before);
+
+  // Pressed on one card, released on another: a drag of the first, no press on either.
+  await page.keyboard.press("Escape");
+  const drags = await page.evaluate(() => window.__grid.drags());
+  await page.mouse.move(centre(a).x, centre(a).y);
+  await page.mouse.down();
+  await page.mouse.move(centre(c).x, centre(c).y, { steps: 4 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.__grid.drags())).toBe(drags + 1);
+  expect(await selected(page)).toBe(1);
+  expect(await isSel(page, a.idx)).toBe(true);
+  expect(await isSel(page, c.idx)).toBe(false);
+
+  // Double-click opens the card and leaves it the one selected card.
+  await page.mouse.dblclick(centre(b).x, centre(b).y);
+  await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
+  expect(await selected(page)).toBe(1);
+  expect(await isSel(page, b.idx)).toBe(true);
+  await page.evaluate(() => window.__grid.morph?.close());
+  await expect(page.locator(".sq-morph")).not.toHaveAttribute("data-open");
+
+  // Once the pointer has been still a while, an assistive press works again.
+  await page.waitForTimeout(QUIET);
+  await card(c.idx).dispatchEvent("click");
+  expect(await selected(page)).toBe(2);
+});
+
+test("a lasso that ends over a card, or a release outside the grid, leaves nothing behind", async ({
+  page,
+}) => {
+  await load(page);
+  const box = await page.evaluate(() => {
+    const c = window.__grid.ctl;
+    if (!c) throw new Error("no controller");
+    return { left: c.box.left, top: c.box.top };
+  });
+  const cards = await onScreen(page);
+  const end = cards[5];
+  if (!end) throw new Error("no card");
+  await page.mouse.move(box.left + 40, box.top + 6);
+  await page.mouse.down();
+  await page.mouse.move(centre(end).x, centre(end).y, { steps: 5 });
+  const lassoed = await selected(page);
+  expect(lassoed).toBeGreaterThan(1);
+  await page.mouse.up();
+  expect(await selected(page)).toBe(lassoed);
+  await expect(page.locator(".sq-grid-lasso")).toHaveCount(0);
+
+  // Pressed in the grid's top padding, released just above it (outside the grid), unmoved.
+  await page.keyboard.press("Escape");
+  await page.mouse.move(box.left + 40, box.top + 2);
+  await page.mouse.down();
+  await page.mouse.move(box.left + 40, box.top - 1);
+  await page.mouse.up();
+  // The press is over: moving across the grid afterwards draws no lasso.
+  await page.mouse.move(box.left + 300, box.top + 300, { steps: 5 });
+  await expect(page.locator(".sq-grid-lasso")).toHaveCount(0);
+  expect(await selected(page)).toBe(0);
+  // And no stale state stops a later assistive press.
+  await page.waitForTimeout(QUIET);
+  const first = cards[0];
+  if (!first) throw new Error("no card");
+  await page.locator(`[data-idx="${first.idx}"]`).dispatchEvent("click");
+  expect(await selected(page)).toBe(1);
+});
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap selects once; a second tap on the same card keeps it selected", async ({ page }) => {
+    await load(page);
+    const cards = await onScreen(page);
+    const [a, b] = [cards[1], cards[4]];
+    if (!a || !b) throw new Error("not enough cards on screen");
+    await page.touchscreen.tap(centre(a).x, centre(a).y);
+    await expect.poll(() => selected(page)).toBe(1);
+    // A tap's click can arrive in a later task than its pointerup; give it time to land.
+    await page.waitForTimeout(300);
+    expect(await isSel(page, a.idx)).toBe(true);
+    await page.touchscreen.tap(centre(a).x, centre(a).y);
+    await page.waitForTimeout(300);
+    expect(await selected(page)).toBe(1);
+    expect(await isSel(page, a.idx)).toBe(true);
+    await page.touchscreen.tap(centre(b).x, centre(b).y);
+    await page.waitForTimeout(300);
+    expect(await selected(page)).toBe(1);
+    expect(await isSel(page, b.idx)).toBe(true);
+  });
+});
