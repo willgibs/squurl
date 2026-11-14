@@ -10,6 +10,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it, test, vi } from "vitest";
 import {
   addFiles,
+  addPaths,
   affectsQuery,
   changeState,
   ItemQuery,
@@ -386,5 +387,64 @@ describe("addFiles", () => {
     const r = await addFiles(client, files);
     expect(spy.mock.calls.filter(([c]) => c === "items.add")).toHaveLength(2);
     expect(r.added.length + r.duplicates.length).toBe(205);
+  });
+});
+
+describe("addPaths", () => {
+  const id = (n: number) => `itm_01JD3R5V8Q2W6Y9Z0A1B2C3D${String(n).padStart(2, "0")}` as ItemID;
+
+  /** A core that adds every even input, reports odd ones as duplicates, and refuses "bad". */
+  function fakeCore() {
+    const sent: unknown[][] = [];
+    let next = 0;
+    const client: CoreClient = {
+      subscribe: () => () => {},
+      call: (async (command: string, params: { inputs: { path: string }[] }) => {
+        expect(command).toBe("items.add");
+        sent.push(params.inputs);
+        return {
+          activityId: null,
+          outcomes: params.inputs.map((input, index) =>
+            input.path.includes("bad")
+              ? { index, status: "error", error: { code: "INVALID", message: "unreadable" } }
+              : next++ % 2 === 0
+                ? { index, status: "added", id: id(next) }
+                : { index, status: "duplicate", id: id(next), trashed: true, hidden: false },
+          ),
+        };
+      }) as CoreClient["call"],
+    };
+    return { client, sent };
+  }
+
+  it("sends file inputs by path, in calls of at most 200, and keeps non-media out", async () => {
+    const { client, sent } = fakeCore();
+    const paths = Array.from({ length: 203 }, (_, i) => `/Users/x/Pictures/f${i}.JPG`);
+    const r = await addPaths(client, [...paths, "/Users/x/notes.txt", "/Users/x/Folder"]);
+    expect(sent.map((s) => s.length)).toEqual([200, 3]);
+    expect(sent[0]?.[0]).toEqual({ kind: "file", path: "/Users/x/Pictures/f0.JPG" });
+    expect(r.added).toHaveLength(102);
+    expect(r.duplicates[0]).toMatchObject({ name: "f1.JPG", trashed: true });
+    expect(r.failed).toEqual([
+      { name: "notes.txt", reason: "unsupported" },
+      { name: "Folder", reason: "unsupported" },
+    ]);
+  });
+
+  it("reports refused files and a failed call per file", async () => {
+    const { client } = fakeCore();
+    const r = await addPaths(client, ["/a/bad.png", "/a/ok.mov"]);
+    expect(r.failed).toEqual([{ name: "bad.png", reason: "refused", message: "unreadable" }]);
+    const failing: CoreClient = {
+      subscribe: () => () => {},
+      call: (async () => {
+        throw new CoreError({ code: "LIBRARY_LOCKED", message: "locked" });
+      }) as CoreClient["call"],
+    };
+    const down = await addPaths(failing, ["/a/one.png", "/a/two.gif"]);
+    expect(down.failed.map((f) => [f.name, f.reason])).toEqual([
+      ["one.png", "refused"],
+      ["two.gif", "refused"],
+    ]);
   });
 });

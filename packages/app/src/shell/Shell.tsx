@@ -5,6 +5,7 @@ import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
   addFiles,
+  addPaths,
   addTag,
   addToCollection,
   affectsQuery,
@@ -34,7 +35,7 @@ import {
   neighbor,
   type Selection,
 } from "../grid/index.ts";
-import { browserHost, type HostServices } from "../host.ts";
+import { browserHost, type HostFiles, type HostServices } from "../host.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { failureMessage, plural } from "./messages.ts";
@@ -296,12 +297,22 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   // ------------------------------------------------------------ getting in
 
+  // `native` asks the host for paths (added by path); with none, the event's files are read.
   const ingest = useCallback(
-    async (files: readonly IngestFile[]) => {
-      if (files.length === 0) return;
+    async (files: readonly IngestFile[], native?: () => Promise<HostFiles>) => {
       let report: AddReport;
       try {
-        report = await addFiles(client, files);
+        const named = native ? await native() : null;
+        if (named && named.paths.length > 0) {
+          try {
+            report = await addPaths(client, named.paths);
+          } finally {
+            named.done?.();
+          }
+        } else {
+          if (files.length === 0) return;
+          report = await addFiles(client, files);
+        }
       } catch (e) {
         toast(`Could not add: ${message(e)}`);
         return;
@@ -346,7 +357,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       e.preventDefault();
       depth = 0;
       setDropping(false);
-      void ingest([...(e.dataTransfer?.files ?? [])]);
+      void ingest([...(e.dataTransfer?.files ?? [])], host.intake?.drop);
     };
     const onPaste = (e: ClipboardEvent) => {
       // A paste into a text field belongs to the field, even when the clipboard also has files
@@ -355,7 +366,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length === 0) return;
       e.preventDefault();
-      void ingest(files);
+      void ingest(files, host.intake?.paste);
     };
     window.addEventListener("dragenter", onEnter);
     window.addEventListener("dragover", onOver);
@@ -369,9 +380,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       window.removeEventListener("drop", onDrop);
       window.removeEventListener("paste", onPaste);
     };
-  }, [ingest]);
+  }, [ingest, host.intake]);
 
-  const onAdd = useCallback(() => fileInput.current?.click(), []);
+  const onAdd = useCallback(() => {
+    if (host.intake) void ingest([], host.intake.choose);
+    else fileInput.current?.click();
+  }, [ingest, host.intake]);
 
   // -------------------------------------------------------------- focus view
 

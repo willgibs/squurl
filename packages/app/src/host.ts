@@ -1,7 +1,6 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
 import type { Item, ItemID } from "@squurl/api/types";
-
 /** What an image is for: a card in the grid, or the focused view. */
 export type MediaUse = "card" | "focus";
 
@@ -23,6 +22,28 @@ export interface HostServices {
   sample?: boolean;
   /** The window draws its own controls at the top left (the Mac app); keep that corner clear. */
   windowControls?: boolean;
+  /**
+   * Native intake (the Mac app): the host names dropped, pasted and chosen files by path and the
+   * interface adds them as `items.add` file inputs, so no file is read into the page. Each
+   * resolves with no paths when there was nothing native (an image dragged from a web page has
+   * no file); the interface then reads the files the event carries, as in a browser.
+   */
+  intake?: HostIntake;
+}
+
+export interface HostFiles {
+  readonly paths: readonly string[];
+  /** Called once the files are added (or failed), so the host can remove temporary copies. */
+  done?(): void;
+}
+
+export interface HostIntake {
+  /** The files of the drop that just reached the page. */
+  drop(): Promise<HostFiles>;
+  /** The files, or image data saved to a temporary file, on the clipboard. */
+  paste(): Promise<HostFiles>;
+  /** Asks for files with the system's open panel (the Add button). */
+  choose(): Promise<HostFiles>;
 }
 
 /** A browser with nothing native: colour placeholders, no Quick Look. */
