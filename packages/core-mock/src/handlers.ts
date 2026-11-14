@@ -4,6 +4,7 @@ import type {
   ActivityID,
   AddInput,
   AddOutcome,
+  ApiError,
   ChangeEntity,
   Collection,
   CollectionID,
@@ -21,6 +22,7 @@ import type {
   TagOrigin,
   UpsertOutcome,
 } from "@squurl/api/types";
+import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
 import {
@@ -295,6 +297,56 @@ function checkInput(ctx: Context, input: AddInput): void {
   }
 }
 
+/**
+ * A url input that asks for media, downloaded (from the fake) and turned into the data input it
+ * is then stored as; any other input unchanged. Throws the input's FETCH_FAILED error.
+ */
+function fetched(ctx: Context, input: AddInput): AddInput {
+  if (input.kind !== "url" || input.expect !== "media") return input;
+  const result = fakeFetch(input.url, ctx.client.kind !== "app");
+  if (!result.ok) throw new FetchFailed(result.error);
+  const { kind: _kind, url, expect: _expect, ...details } = input;
+  const segment = result.finalUrl.pathname.split("/").pop() ?? "";
+  let fileName: string | undefined;
+  try {
+    fileName = clean(decodeURIComponent(segment))?.slice(0, 255);
+  } catch {
+    fileName = clean(segment)?.slice(0, 255);
+  }
+  return {
+    ...details,
+    kind: "data",
+    mime: result.mime,
+    base64: bytesBase64(result.bytes),
+    ...(fileName && !fileName.includes("/") ? { fileName } : {}),
+    sourceUrl: details.sourceUrl ?? url,
+  };
+}
+
+class FetchFailed extends Error {
+  constructor(readonly error: ApiError) {
+    super(error.message);
+  }
+}
+
+function bytesBase64(bytes: Uint8Array): string {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/** Runs `fetched` and the input checks; the input to store, or the outcome's error. */
+function prepareInput(ctx: Context, input: AddInput): AddInput | ApiError {
+  try {
+    checkInput(ctx, input);
+    return fetched(ctx, input);
+  } catch (error) {
+    if (error instanceof FetchFailed) return error.error;
+    if (error instanceof MockError) return { code: error.code, message: error.message };
+    throw error;
+  }
+}
+
 function findByContent(lib: MockLibrary, key: string): ItemRow | undefined {
   for (const row of lib.tables.item.values()) if (row.contentKey === key) return row;
   return undefined;
@@ -362,11 +414,13 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   if (p.collectionId)
     mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
   const added: ItemID[] = [];
+  // Downloads happen before the write, as in the real core.
+  const prepared = p.inputs.map((input) => prepareInput(ctx, input));
   const { value: outcomes, activityId } = ctx.write("", (tx) =>
-    p.inputs.map((input, index): AddOutcome => {
+    prepared.map((input, index): AddOutcome => {
+      if (!("kind" in input)) return { status: "failed", index, error: input };
       let described: ReturnType<typeof describe>;
       try {
-        checkInput(ctx, input);
         described = describe(input);
       } catch (error) {
         if (!(error instanceof MockError)) throw error;
@@ -709,6 +763,12 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
       let described: ReturnType<typeof describe>;
       try {
         checkInput(ctx, record.input);
+        if (record.input.kind === "url" && record.input.expect === "media") {
+          throw new MockError(
+            "INVALID",
+            "sync.upsert never fetches; send expect link or the bytes",
+          );
+        }
         described = describe(record.input);
       } catch (error) {
         if (!(error instanceof MockError)) throw error;
