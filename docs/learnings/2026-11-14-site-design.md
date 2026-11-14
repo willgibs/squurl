@@ -1,0 +1,5 @@
+- The site's CSP forbids style attributes, so per-item colours and positions in the fragments are SVG presentation attributes (fill, x, width), which CSP allows; nested `<svg viewBox="0 0 2 2" preserveAspectRatio="xMinYMin meet">` keeps a disc round at any card width.
+- The hero still is a CSS background in a media-gated rule (plus a `media` preload), so phones never download it; an `<img>` inside `display: none` still downloads.
+- `scripts/stills.ts` must wait for `[role=option]` and for in-view images only: lazy images below the fold never complete.
+- Escape to leave the live demo is caught in the demo page's capture phase, before the app, so one Escape never both closes the inspector and leaves.
+- The app tokens are `--sq-` prefixed; the handoff's names (`--text-primary`) map one to one.
