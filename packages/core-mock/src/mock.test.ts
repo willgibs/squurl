@@ -63,7 +63,7 @@ test("mutations emit changes events; agents also emit agent.activity", async () 
 });
 
 test("agent access starts off and only the app's clients.setAccess turns it on", async () => {
-  const lib = new MockLibrary({ items: 0 });
+  const lib = new MockLibrary({ items: 0, agentAccess: false });
   const app = lib.connect();
   // A paired agent connecting, an agent set up from Settings and an allowed pairing all leave it off.
   const agent = lib.connect({ kind: "agent", name: "Claude" });

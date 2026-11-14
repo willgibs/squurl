@@ -8,6 +8,7 @@ import { MockLibrary } from "./index.ts";
 const scenarios = loadScenarios();
 // The harness's user has turned agent access on in Settings (core scenarios use agents, and
 // `squurl rpc --stdio` has no service to refuse them); the clients scenario turns it off and on.
+// Explicit, though it is the mock's default, because the product's default is off.
 const adapter = inProcessAdapter("mock", () => new MockLibrary({ items: 0, agentAccess: true }));
 
 test.each(scenarios.map((s) => [s.name, s] as const))("%s", async (_, scenario) => {

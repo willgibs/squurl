@@ -38,9 +38,11 @@ export interface MockOptions {
   /** The mock clock's start, in ms since 1970. Each call advances it by 1 ms. Default 2026-11-13. */
   startTime?: number;
   /**
-   * Agent access (Settings → Agents) when the library opens. Off by default, as in the product,
-   * so agent sessions get ACCESS_DENIED `agents_off` until the app calls `clients.setAccess`.
-   * Nothing a client does turns it on; pass true for a fixture whose user already did.
+   * Agent access (Settings → Agents) when the library opens. The product starts with it off;
+   * this fixture defaults to on, a library whose user already turned it on, so samples and
+   * tests can use agents. Pass false to start as the product does: agent sessions then get
+   * ACCESS_DENIED `agents_off`. Either way nothing a client does turns it on; only the app's
+   * `clients.setAccess` changes it.
    */
   agentAccess?: boolean;
 }
@@ -141,7 +143,7 @@ export class MockLibrary {
     this.id = this.ids.make("lib", this.createdAt) as LibraryID;
     this.epoch = this.ids.make("ep", this.createdAt).slice(3, 15).toLowerCase();
     this.root = `/mock/${this.id}.squurllibrary`;
-    this.service = new MockService(this, { agentAccess: options.agentAccess ?? false });
+    this.service = new MockService(this, { agentAccess: options.agentAccess ?? true });
     seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
   }
 
