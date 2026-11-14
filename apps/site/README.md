@@ -4,7 +4,7 @@ squurl.com: static files on Cloudflare Workers static assets. Decision: `docs/ad
 
 ## What deploys today
 
-`wrangler.jsonc` publishes **`public/`**, the one-page placeholder, and nothing else. The new site builds to `dist/` (git-ignored) and is never referenced by `wrangler.jsonc`, so an accidental `wrangler deploy` still publishes only the placeholder. Cutover is one change: point `assets.directory` at `./dist` (after `pnpm --filter @squurl/site build`). `www-redirect/` is a separate Worker and is not touched by any of this.
+`wrangler.jsonc` publishes **`dist/`**, the built site (live on squurl.com since 2026-11-14). Build, then deploy from this folder: `pnpm --filter @squurl/site build`, then `pnpm dlx wrangler@latest deploy`. `wrangler rollback` returns to the previous upload. `www-redirect/` is a separate Worker and is not touched by any of this.
 
 ## Layout
 

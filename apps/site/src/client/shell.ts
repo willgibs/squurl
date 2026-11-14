@@ -8,7 +8,7 @@
 //   app bundle is requested; "Send this page to your Mac" opens the share sheet.
 // - It marks the chapters whose heading may pin (handoff 6).
 
-import { PHONE_QUERY, READY, RELEASE } from "./protocol.ts";
+import { DEMO_ROOM_QUERY, PHONE_QUERY, READY, RELEASE } from "./protocol.ts";
 
 /** --site-pin-top in site-tokens.css. */
 const PIN_TOP = 96;
@@ -82,7 +82,7 @@ function mountDemo(stage: HTMLElement, win: HTMLElement, src: string): void {
 
 function scheduleDemo(stage: HTMLElement, win: HTMLElement): void {
   const src = win.dataset.demo;
-  if (!src || matchMedia(PHONE_QUERY).matches) return;
+  if (!src || matchMedia(PHONE_QUERY).matches || !matchMedia(DEMO_ROOM_QUERY).matches) return;
   whenIdle(() => {
     const seen = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
