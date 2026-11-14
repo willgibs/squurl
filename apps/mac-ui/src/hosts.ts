@@ -7,11 +7,12 @@ import { sampleHost } from "@squurl/app/sample";
 import {
   bridgeTransport,
   type CoreClient,
-  CoreError,
   createCoreClient,
   type SquurlBridge,
   type Transport,
 } from "@squurl/core-client";
+import { coreNotWiredIn } from "./fallback.ts";
+import { macMediaUrl } from "./media.ts";
 import type { FromWorker, ToWorker } from "./mock-worker.ts";
 
 export interface Boot {
@@ -29,8 +30,7 @@ function macHost(bridge: SquurlBridge): HostServices {
     bridge.request(command, JSON.stringify(payload)).catch(() => {});
   return {
     windowControls: true,
-    // ASSUMPTION: the core serves a "thumb" variant beside "original"; confirm with the core lane.
-    mediaUrl: (item, variant) => `squurl-media://media/${item.id}/${variant}`,
+    mediaUrl: macMediaUrl,
     quickLook: (ids, index) =>
       void call("shell.quickLook", {
         items: ids.map((id) => ({ id, variant: "original" })),
@@ -93,7 +93,7 @@ export async function boot(): Promise<Boot> {
   try {
     await client.call("library.info");
   } catch (error) {
-    if (error instanceof CoreError && error.code === "APP_NOT_RUNNING") return sampleBoot(true);
+    if (coreNotWiredIn(error)) return sampleBoot(true);
     // Any other error is real: the interface shows it and offers to try again.
   }
   return { client, host: macHost(bridge) };
