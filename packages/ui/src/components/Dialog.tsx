@@ -1,14 +1,20 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { IconButton } from "./Button.tsx";
 import { cx, Icon } from "./util.tsx";
 
 /** Root: `open`, `defaultOpen`, `onOpenChange`. Modal: focus is trapped, Escape closes. */
-export const Dialog = BaseDialog.Root;
+export function Dialog(props: ComponentProps<typeof BaseDialog.Root>): ReactElement {
+  return <BaseDialog.Root {...props} />;
+}
 /** Pass your button through `render`. Focus returns to it when the dialog closes. */
-export const DialogTrigger = BaseDialog.Trigger;
-export const DialogClose = BaseDialog.Close;
+export function DialogTrigger(props: ComponentProps<typeof BaseDialog.Trigger>): ReactElement {
+  return <BaseDialog.Trigger {...props} />;
+}
+export function DialogClose(props: ComponentProps<typeof BaseDialog.Close>): ReactElement {
+  return <BaseDialog.Close {...props} />;
+}
 
 export interface DialogContentProps {
   title: string;

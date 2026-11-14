@@ -1,12 +1,18 @@
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cx } from "./util.tsx";
 
 /** Root: `open`, `defaultOpen`, `onOpenChange`. Escape and an outside press close it. */
-export const Popover = BasePopover.Root;
+export function Popover(props: ComponentProps<typeof BasePopover.Root>): ReactElement {
+  return <BasePopover.Root {...props} />;
+}
 /** Pass your button through `render`, e.g. `<PopoverTrigger render={<IconButton …/>} />`. */
-export const PopoverTrigger = BasePopover.Trigger;
-export const PopoverClose = BasePopover.Close;
+export function PopoverTrigger(props: ComponentProps<typeof BasePopover.Trigger>): ReactElement {
+  return <BasePopover.Trigger {...props} />;
+}
+export function PopoverClose(props: ComponentProps<typeof BasePopover.Close>): ReactElement {
+  return <BasePopover.Close {...props} />;
+}
 
 export interface PopoverContentProps {
   children: ReactNode;

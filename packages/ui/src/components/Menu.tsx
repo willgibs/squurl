@@ -1,12 +1,18 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cx } from "./util.tsx";
 
 /** Root: `open`, `defaultOpen`, `onOpenChange`. */
-export const Menu = BaseMenu.Root;
+export function Menu(props: ComponentProps<typeof BaseMenu.Root>): ReactElement {
+  return <BaseMenu.Root {...props} />;
+}
 /** Pass your button through `render`. Enter, Space or Down opens the menu on the first item. */
-export const MenuTrigger = BaseMenu.Trigger;
-export const MenuGroup = BaseMenu.Group;
+export function MenuTrigger(props: ComponentProps<typeof BaseMenu.Trigger>): ReactElement {
+  return <BaseMenu.Trigger {...props} />;
+}
+export function MenuGroup(props: ComponentProps<typeof BaseMenu.Group>): ReactElement {
+  return <BaseMenu.Group {...props} />;
+}
 
 export interface MenuContentProps {
   children: ReactNode;

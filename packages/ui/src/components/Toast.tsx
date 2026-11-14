@@ -6,8 +6,12 @@ import { IconButton } from "./Button.tsx";
 import { Icon } from "./util.tsx";
 
 /** `const toast = useToast(); toast.add({ title: "Moved to Trash", actionProps: {…} })`. */
-export const useToast = BaseToast.useToastManager;
-export const createToastManager = BaseToast.createToastManager;
+export function useToast(): ReturnType<typeof BaseToast.useToastManager> {
+  return BaseToast.useToastManager();
+}
+export function createToastManager(): ReturnType<typeof BaseToast.createToastManager> {
+  return BaseToast.createToastManager();
+}
 
 export interface ToastProviderProps {
   children?: ReactNode;
