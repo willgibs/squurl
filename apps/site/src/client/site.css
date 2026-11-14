@@ -920,16 +920,19 @@ summary:focus-visible {
   font-weight: 600;
 }
 
+/* As the app's panel (packages/ui pairing.css): the unselected fill and edge are properties the
+ * dark scheme swaps, so the chosen level keeps its Ember ring and white centre in both. */
 .pairing-radio {
   flex-shrink: 0;
   width: 18px;
   height: 18px;
   border-radius: 9px;
-  background: #ffffff;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28);
+  background: var(--pairing-radio-fill, #ffffff);
+  box-shadow: inset 0 0 0 1px var(--pairing-radio-edge, rgba(0, 0, 0, 0.28));
 }
 
 .pairing-level[data-on] .pairing-radio {
+  background: var(--sq-switch-thumb);
   box-shadow: inset 0 0 0 5px var(--sq-accent);
 }
 
@@ -1291,9 +1294,9 @@ summary:focus-visible {
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22);
 }
 
-:root[data-scheme="dark"] .pairing-radio {
-  background: #2c2c2e;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+:root[data-scheme="dark"] .pairing {
+  --pairing-radio-fill: #2c2c2e;
+  --pairing-radio-edge: rgba(255, 255, 255, 0.28);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1302,9 +1305,9 @@ summary:focus-visible {
     box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22);
   }
 
-  :root:not([data-scheme]) .pairing-radio {
-    background: #2c2c2e;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+  :root:not([data-scheme]) .pairing {
+    --pairing-radio-fill: #2c2c2e;
+    --pairing-radio-edge: rgba(255, 255, 255, 0.28);
   }
 }
 
