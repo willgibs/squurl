@@ -58,6 +58,8 @@ export interface MenuItemProps {
   onClick?: () => void;
   disabled?: boolean;
   label?: string;
+  /** One choice of several (a size, a sort): the item becomes a menuitemradio with this state. */
+  checked?: boolean;
 }
 
 export function MenuItem({
@@ -67,6 +69,7 @@ export function MenuItem({
   onClick,
   disabled,
   label,
+  checked,
 }: MenuItemProps): ReactElement {
   return (
     <BaseMenu.Item
@@ -74,6 +77,7 @@ export function MenuItem({
       disabled={disabled ?? false}
       {...(onClick ? { onClick } : {})}
       {...(label ? { label } : {})}
+      {...(checked === undefined ? {} : { role: "menuitemradio", "aria-checked": checked })}
     >
       {icon}
       <span className="sq-menu-label">{children}</span>

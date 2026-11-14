@@ -47,6 +47,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
   return (
     <Toolbar
       className="sq-shell-toolbar"
+      label="Toolbar"
       start={
         <ModeSwitcher items={MODES} current={p.mode} onNavigate={(id) => p.onMode(id as Mode)} />
       }
@@ -79,6 +80,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                         {s.id === p.size ? <Icon icon={Check} size={14} /> : null}
                       </span>
                     }
+                    checked={s.id === p.size}
                     onClick={() => p.onSize(s.id)}
                   >
                     {s.label}

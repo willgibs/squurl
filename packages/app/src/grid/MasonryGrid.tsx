@@ -43,8 +43,11 @@ export interface MasonryGridProps<Id, R> {
   columns: number;
   /** Thumbnail URL for a record; undefined shows the placeholder colour only. */
   imageOf(record: R): string | undefined;
-  /** Accessible name for a card. */
-  labelOf?(record: R | undefined, id: Id): string;
+  /**
+   * Accessible name for a card, called once its record has loaded. Until then, or when this
+   * returns "", the card is named "Item <position>".
+   */
+  labelOf?(record: R, id: Id): string;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
   /** Defaults to the `prefers-reduced-motion` media query. */
   reducedMotion?: boolean;
@@ -187,6 +190,8 @@ type Pointer =
 const DRAG_SLOP = 4;
 /** Quiet time before a selection count is announced. */
 const ANNOUNCE_MS = 400;
+/** How to open an item, read with the list (a press only selects). */
+const OPEN_HINT = "Press Return to open the focused item";
 
 export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement {
   const reducedMotion = useReducedMotion(props.reducedMotion);
@@ -289,6 +294,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     let client = { x: 0, y: 0 };
     let raf = 0;
     let lastT = 0;
+    let pointerPress = false;
 
     const cardIdx = (t: EventTarget | null): number => {
       const card = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-idx]");
@@ -397,6 +403,26 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
     const onCancel = (e: PointerEvent) => finish(e, true);
 
+    // A click with no pointer press before it comes from assistive technology or automation
+    // (AXPress, Chromium's default action, element.click()). It toggles the card in the
+    // selection and focuses it, as Space does in a multi-select listbox; real clicks are
+    // already handled on pointerdown and pointerup, so they are skipped here.
+    const onClick = (e: MouseEvent) => {
+      if (pointerPress) return;
+      const idx = cardIdx(e.target);
+      if (idx < 0) return;
+      ctl.click(idx, { toggle: !e.shiftKey, shift: e.shiftKey });
+    };
+    const onPress = () => {
+      pointerPress = true;
+    };
+    // The click follows pointerup in the same task, so a cleared flag means no pointer press.
+    const onRelease = () => {
+      setTimeout(() => {
+        pointerPress = false;
+      }, 0);
+    };
+
     // Focus that arrives without the controller (Tab, assistive tech) becomes the
     // controller's focus, so the card is pinned and arrows start from it.
     const onFocusIn = (e: FocusEvent) => {
@@ -409,18 +435,27 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       if (ctl.key(e)) e.preventDefault();
     };
 
+    // Capture, so the flag is set even for a press the handlers above ignore (another button).
+    el.addEventListener("pointerdown", onPress, { capture: true });
+    el.addEventListener("pointerup", onRelease, { capture: true });
+    el.addEventListener("pointercancel", onRelease, { capture: true });
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
     el.addEventListener("pointercancel", onCancel);
+    el.addEventListener("click", onClick);
     el.addEventListener("dblclick", onDblClick);
     el.addEventListener("focusin", onFocusIn);
     el.addEventListener("keydown", onKey);
     return () => {
+      el.removeEventListener("pointerdown", onPress, { capture: true });
+      el.removeEventListener("pointerup", onRelease, { capture: true });
+      el.removeEventListener("pointercancel", onRelease, { capture: true });
       el.removeEventListener("pointerdown", onDown);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointercancel", onCancel);
+      el.removeEventListener("click", onClick);
       el.removeEventListener("dblclick", onDblClick);
       el.removeEventListener("focusin", onFocusIn);
       el.removeEventListener("keydown", onKey);
@@ -446,7 +481,10 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     const t = setTimeout(() => {
       announced.current = selectedCount;
       const el = liveRef.current;
-      if (el) el.textContent = `${selectedCount.toLocaleString()} selected`;
+      if (el) {
+        el.textContent =
+          selectedCount === 0 ? "Selection cleared" : `${selectedCount.toLocaleString()} selected`;
+      }
     }, ANNOUNCE_MS);
     return () => clearTimeout(t);
   }, [selectedCount]);
@@ -460,6 +498,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         role="listbox"
         aria-multiselectable="true"
         aria-label={props["aria-label"] ?? "Library"}
+        aria-description={OPEN_HINT}
         aria-busy={ctl.loading}
         tabIndex={empty ? 0 : -1}
         data-columns={L.cols}
@@ -489,7 +528,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 selected={sel.has(id)}
                 tabStop={idx === tabStop}
                 hidden={ctl.hiddenId === id}
-                label={labelOf ? labelOf(rec, id) : `Item ${idx + 1}`}
+                label={(rec !== undefined && labelOf?.(rec, id)) || `Item ${idx + 1}`}
                 setSize={ctl.total}
               />
             );

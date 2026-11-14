@@ -127,9 +127,8 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
   return (
     <div ref={root} className="sq-shell-selection" data-open={open ? "" : undefined} inert={!open}>
       <ToolbarActions label="Selection" className="sq-shell-selection-bar">
-        <span className="sq-shell-selection-count" aria-live="polite">
-          {n.toLocaleString()} selected
-        </span>
+        {/* Not a live region: the grid announces the count once it settles. */}
+        <span className="sq-shell-selection-count">{n.toLocaleString()} selected</span>
         <Tooltip content="Clear selection" keys={["Esc"]}>
           <IconButton label="Clear selection" size={28} onClick={p.onClear}>
             <Icon icon={X} size={14} />

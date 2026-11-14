@@ -36,8 +36,10 @@ import {
   type Selection,
 } from "../grid/index.ts";
 import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
+import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
+import { itemLabel } from "./labels.ts";
 import { failureMessage, plural } from "./messages.ts";
 import { PairingPrompt } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
@@ -151,8 +153,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const morph = useRef<FocusMorphHandle<ItemID>>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const area = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLElement>(null);
   const toasts = useMemo(() => createToastManager(), []);
+  const [announcer, announce] = useAnnouncer();
 
   const [status, setStatus] = useState<{ state: "loading" | "ready" | "error"; total: number }>({
     state: "loading",
@@ -247,12 +250,15 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       entry.undone = true;
       if (entry.toastId) toasts.close(entry.toastId);
       undoChain.current = undoChain.current.then(() =>
-        undo(client, entry.activityIds).catch((e: unknown) => {
-          toasts.add({ title: `Could not undo: ${message(e)}` });
-        }),
+        undo(client, entry.activityIds).then(
+          () => announce("Undone"),
+          (e: unknown) => {
+            toasts.add({ title: `Could not undo: ${message(e)}` });
+          },
+        ),
       );
     },
-    [toasts, client],
+    [toasts, client, announce],
   );
   const undoLatest = useCallback(() => {
     const log = undoLog.current;
@@ -466,12 +472,13 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       focusShown.current = id;
       setFocusId(id);
       setFocusItem(rec ?? null);
+      if (rec) announce(how === "open" ? `Opened ${itemLabel(rec)}` : itemLabel(rec));
       void client.call("items.get", { ids: [id] }).then(
         (r) => takeFocusItem(id, r.items[0] ?? null),
         () => {},
       );
     },
-    [client, mediaOf, recordOf, takeFocusItem],
+    [client, mediaOf, recordOf, takeFocusItem, announce],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
@@ -681,10 +688,6 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   );
 
   const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
-  const labelOf = useCallback(
-    (r: Item | undefined, id: ItemID) => r?.title ?? r?.fileName ?? r?.kind ?? String(id),
-    [],
-  );
   const morphOptions = useMemo(
     () => ({
       targetRect: (natural: { w: number; h: number }, vp: { w: number; h: number }) =>
@@ -733,7 +736,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
       >
-        <div ref={area} className="sq-shell-grid-area">
+        <main ref={area} className="sq-shell-grid-area">
           {mode === "library" ? (
             <MasonryGrid<ItemID, Item>
               ref={grid}
@@ -742,7 +745,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               columns={columns}
               options={GRID_OPTIONS}
               imageOf={imageOf}
-              labelOf={labelOf}
+              labelOf={itemLabel}
               aria-label={collection ? "Collection" : "Library"}
               onProgress={onProgress}
               onError={onGridError}
@@ -751,7 +754,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             />
           ) : null}
           {overlay}
-        </div>
+        </main>
         <Rail
           view={mode === "library" ? view : ("none" as ViewId)}
           onView={onView}
@@ -821,6 +824,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           }}
         />
         <PairingPrompt client={client} onError={toast} />
+        {announcer}
       </div>
     </ToastProvider>
   );

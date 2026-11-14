@@ -83,6 +83,13 @@ export function RailLink({
     <a
       href={href}
       className="sq-rail-row"
+      // The label and count are adjacent spans, which a computed name runs together
+      // ("Inbox12"), so a text label with a count gets an explicit name.
+      aria-label={
+        count !== undefined && typeof children === "string"
+          ? `${children}, ${count.toLocaleString()}`
+          : undefined
+      }
       aria-current={current ? "page" : undefined}
       data-preview={preview}
       onClick={
