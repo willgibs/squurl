@@ -239,16 +239,19 @@ core reads `hidden` from the record. `FeedCursor { epoch, seq }` is `SyncCursor`
 
 ## The Mac bridge
 
-`bridgeTransport` in `packages/core-client` implements `native/Sources/SquurlShell/BRIDGE.md`:
-`request(command, JSON.stringify(params))` resolves with the result as a JSON string, and
-rejections carry a `code`. API codes from the core pass through (a core may put the whole API
-error, with `issues` and `details`, in the message as JSON); shell codes map as `bad_request` to
-INVALID, `unknown_command` to UNKNOWN_COMMAND, `unavailable` to APP_NOT_RUNNING, `busy` to
-LIBRARY_LOCKED (retryable), `forbidden` and `failed` to INTERNAL. The transport keeps at most 256
-requests in flight (the shell's limit) and queues the rest, and retries `busy` with backoff.
-Events are subscribed by name (`changes`, `job.progress`, `agent.activity`, `media.ready`,
-`client.presence`). The shell routes `clients.*` and `inbox.*` to the app-level service. The bridge carries
-no envelope, so a call with `batchId` fails with INVALID until the bridge can carry it.
+`bridgeTransport` in `packages/core-client` implements `native/Sources/SquurlShell/BRIDGE.md`
+("Core requests"). The page is one session of kind `app` with every scope. Each request envelope
+goes out whole as `request("core.request", JSON.stringify(envelope))` and the reply is the
+response envelope, untouched, so `batchId`, `issues`, `details` and the size limit behave exactly
+as over `squurl rpc --stdio`. A request over `MAX_REQUEST_BYTES` is refused before it is sent,
+as `inProcessTransport` does. Events arrive as `core.event`, one event envelope per payload, in
+the order the core sent them. A shell-level rejection becomes an error envelope (`send` never
+throws): `unavailable` (no library open, or the sample library is showing) to APP_NOT_RUNNING,
+`busy` to LIBRARY_LOCKED (both retryable), `bad_request` to INVALID, `unknown_command` to
+UNKNOWN_COMMAND, `forbidden`, `failed` and a reply that is not an envelope to INTERNAL. The
+transport keeps at most 256 requests in flight (the shell's limit) and queues the rest.
+Service-layer commands (`clients.*`, `inbox.*`) go to the same session; they are answered once
+the app-level service sits behind it.
 
 ## Conformance
 

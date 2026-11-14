@@ -34,9 +34,9 @@ export function inProcessTransport(core: CoreHandler, options: InProcessOptions 
 
 /**
  * The page side of the app's web view bridge (native/Sources/SquurlShell/BRIDGE.md), installed
- * by the shell at document start. `request` sends the command name and its params as a JSON
- * string and resolves with the result as a JSON string, or rejects with a `SquurlBridgeError`
- * (`code`, `message`). `subscribe` listens to one event name and gets its payload as a JSON string.
+ * by the shell at document start. `request` sends a command name and a JSON string payload and
+ * resolves with the reply as a JSON string, or rejects with a `SquurlBridgeError` (`code`,
+ * `message`). `subscribe` listens to one event name and gets its payload as a JSON string.
  */
 export interface SquurlBridge {
   readonly version: 1;
@@ -125,22 +125,27 @@ export function bridgeError(error: unknown): ApiError {
   };
 }
 
-export interface BridgeOptions {
-  /** How often to retry a request the shell refused as `busy`. Default 5, with backoff. */
-  busyRetries?: number;
-}
+/** The bridge command that carries a whole request envelope to the app's core session. */
+export const CORE_REQUEST = "core.request";
+/** The bridge event that carries each event envelope from the app's core session, in order. */
+export const CORE_EVENT = "core.event";
 
-/** Talks to the native core through `window.squurlBridge` (or the bridge passed in). */
+/**
+ * The Mac app's transport (BRIDGE.md, "Core requests"): a request envelope goes out whole as the
+ * payload of `core.request` and the response envelope comes back whole as the reply, so batchId,
+ * error details and the size limit behave exactly as over `squurl rpc --stdio`. Events arrive as
+ * `core.event`, each payload one event envelope, in the order the core sent them. A shell-level
+ * refusal (no library, a bad reply) becomes an error envelope; `send` never throws.
+ */
 export function bridgeTransport(
   bridge: SquurlBridge | undefined = (globalThis as { squurlBridge?: SquurlBridge }).squurlBridge,
-  options: BridgeOptions = {},
 ): Transport {
   const handlers = new Set<(event: Event) => void>();
-  let stops: (() => void)[] = [];
+  let stop: (() => void) | null = null;
   let inFlight = 0;
   const waiting: (() => void)[] = [];
 
-  // Keep at most BRIDGE_MAX_IN_FLIGHT requests open so the shell never has to say `busy` to us.
+  // At most BRIDGE_MAX_IN_FLIGHT requests open, so the shell never has to say `busy`.
   const acquire = (): Promise<void> => {
     if (inFlight < BRIDGE_MAX_IN_FLIGHT) {
       inFlight++;
@@ -154,12 +159,13 @@ export function bridgeTransport(
     else inFlight--;
   };
 
-  const deliver = (name: string, payload: string) => {
+  const deliver = (payload: string) => {
     let event: Event;
     try {
       const parsed = JSON.parse(payload) as unknown;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
-      event = ("event" in parsed ? parsed : { event: name, ...parsed }) as unknown as Event;
+      if (typeof (parsed as { event?: unknown }).event !== "string") return;
+      event = parsed as Event;
     } catch {
       return; // a malformed event is dropped; requests carry their own errors
     }
@@ -180,38 +186,31 @@ export function bridgeTransport(
           retryable: true,
         });
       }
-      const tooLarge = requestTooLarge(JSON.stringify(request));
+      const body = JSON.stringify(request);
+      const tooLarge = requestTooLarge(body);
       if (tooLarge) return fail(tooLarge);
-      if (request.batchId) {
-        // BRIDGE.md carries the command and its params only; see packages/api/README.md.
-        return fail({ code: "INVALID", message: "the Mac bridge cannot carry batchId yet" });
-      }
-      const payload = JSON.stringify(request.params ?? {});
-      const retries = options.busyRetries ?? 5;
-      for (let attempt = 0; ; attempt++) {
-        await acquire();
-        try {
-          const reply = await bridge.request(request.command, payload);
-          return { status: "ok", id: request.id, result: JSON.parse(reply) };
-        } catch (error) {
-          const code = (error as { code?: unknown } | null)?.code;
-          if (code !== "busy" || attempt >= retries) return fail(bridgeError(error));
-        } finally {
-          release();
+      await acquire();
+      try {
+        const reply = await bridge.request(CORE_REQUEST, body);
+        const response = JSON.parse(reply) as ResponseEnvelope;
+        if (!response || typeof response !== "object" || !("status" in response)) {
+          throw new Error("the core's reply is not a response envelope");
         }
-        await new Promise((r) => setTimeout(r, 4 * 2 ** attempt));
+        return response;
+      } catch (error) {
+        return fail(bridgeError(error));
+      } finally {
+        release();
       }
     },
     subscribe(handler) {
       handlers.add(handler);
-      if (bridge && stops.length === 0) {
-        stops = EVENT_NAMES.map((name) => bridge.subscribe(name, (p) => deliver(name, p)));
-      }
+      if (bridge) stop ??= bridge.subscribe(CORE_EVENT, deliver);
       return () => {
         handlers.delete(handler);
-        if (handlers.size === 0) {
-          for (const stop of stops) stop();
-          stops = [];
+        if (handlers.size === 0 && stop) {
+          stop();
+          stop = null;
         }
       };
     },

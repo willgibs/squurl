@@ -6,12 +6,12 @@ import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types
 import type { HostFiles, HostIntake, HostServices } from "@squurl/app";
 import { sampleHost } from "@squurl/app/sample";
 import {
+  bridgeTransport,
   type CoreClient,
   createCoreClient,
   type SquurlBridge,
   type Transport,
 } from "@squurl/core-client";
-import { envelopeTransport } from "./envelope.ts";
 import { macMediaUrl } from "./media.ts";
 import type { FromWorker, ToWorker } from "./mock-worker.ts";
 
@@ -133,6 +133,6 @@ export async function boot(): Promise<Boot> {
   const bridge = window.squurlBridge;
   if (!bridge) return sampleBoot(false);
   if (await sampleRequested(bridge)) return sampleBoot(true);
-  const client = createCoreClient(envelopeTransport(bridge));
+  const client = createCoreClient(bridgeTransport(bridge));
   return { client, host: macHost(bridge) };
 }
