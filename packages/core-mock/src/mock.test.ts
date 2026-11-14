@@ -40,7 +40,8 @@ test("50,000 items page through in order, every id once", async () => {
   }
   expect(seen.size).toBe(total);
   expect(total).toBeGreaterThan(48_000);
-}, 30_000);
+  // Checks correctness, not speed (that is the benchmark's job): a loaded machine took 44 s.
+}, 300_000);
 
 test("mutations emit changes events; agents also emit agent.activity", async () => {
   const lib = new MockLibrary({ items: 0, agentAccess: true });
@@ -185,7 +186,8 @@ test("unsorted and untagged queries and item records read only indexed links (50
   await core.call("items.get", { ids });
   // Each record reads exactly its own links.
   expect(reads() - before).toBe(own);
-}, 30_000);
+  // Counts work, not time (speed is the benchmark's job), so load must not fail it.
+}, 300_000);
 
 test("the link indexes stay equal to a full scan through writes, rollback and undo", async () => {
   const lib = new MockLibrary({ items: 300 });
