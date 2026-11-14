@@ -7,25 +7,55 @@ export type Send = (message: unknown) => Promise<unknown>;
 
 export const HOST_NAME = "com.squurl.host";
 
+/**
+ * How long to wait for the host. Chrome's `sendNativeMessage` has no timeout of its own, so a host
+ * that hangs would otherwise leave the save unanswered. A late reply is ignored; if the host did
+ * save after all, saving again is harmless (the core reports a duplicate).
+ */
+export const REPLY_TIMEOUT_MS = 30_000;
+
+class Timeout extends Error {}
+
+function withTimeout(send: Send, message: unknown, ms: number): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Timeout()), ms);
+  });
+  // `send` may also throw synchronously; Promise.resolve().then turns that into a rejection.
+  const reply = Promise.resolve().then(() => send(message));
+  return Promise.race([reply, timeout]).finally(() => clearTimeout(timer));
+}
+
+function fromError(error: unknown): State {
+  return error instanceof Timeout
+    ? { kind: "problem", reason: "timeout" }
+    : stateFromTransportError(error);
+}
+
+/** Never rejects: every outcome, including a missing, crashed or silent host, is a State. */
 export async function save(
   send: Send,
   kind: SaveKind,
   info: ClickInfo,
   tabTitle: unknown,
+  timeoutMs: number = REPLY_TIMEOUT_MS,
 ): Promise<State> {
   const built = buildSave(kind, info, tabTitle);
-  if (!built.ok) return { kind: "failed", reason: built.reason };
+  if (!built.ok) return { kind: "problem", reason: built.reason };
   try {
-    return stateFromSave(await send(built.request), built.request.id);
+    return stateFromSave(await withTimeout(send, built.request, timeoutMs), built.request.id);
   } catch (error) {
-    return stateFromTransportError(error);
+    return fromError(error);
   }
 }
 
-export async function checkStatus(send: Send): Promise<State> {
+export async function checkStatus(
+  send: Send,
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+): Promise<State> {
   try {
-    return stateFromStatus(await send(STATUS_REQUEST));
+    return stateFromStatus(await withTimeout(send, STATUS_REQUEST, timeoutMs));
   } catch (error) {
-    return stateFromTransportError(error);
+    return fromError(error);
   }
 }
