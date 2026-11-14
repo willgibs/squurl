@@ -55,7 +55,9 @@ import UniformTypeIdentifiers
         let urls = try Self.makeMixed(count: 40, in: h.scratch)
         for url in urls { _ = try await h.worker.add(file: url) }
         try await h.worker.start()
-        #expect(await h.worker.waitUntilIdle(timeout: .seconds(120)))
+        // Checks that every item finishes, not how fast (`benchmark` measures that): a loaded
+        // machine took over 120 s for these 40 large stills.
+        #expect(await h.worker.waitUntilIdle(timeout: .seconds(600)))
         let page = try await h.store.queryLayout()
         #expect(page.total == 40)
         #expect(page.rows.allSatisfy { $0.placeholder != nil })

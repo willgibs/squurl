@@ -65,12 +65,15 @@ extension LibraryStore {
         try await pool.write { db in try Self.enqueue(specs, now: now, in: db) }
     }
 
+    /// A job for an item that is gone (an add undone while its ingest ran) is dropped, not
+    /// refused by the foreign key: the step that queued it has nothing left to hand on to.
     static func enqueue(_ specs: [JobSpec], now: Int64, in db: Database) throws {
         let statement = try db.cachedStatement(
             sql: """
                 INSERT INTO jobs (kind, dedupe_key, item_id, payload, state, priority, attempts,
                                   run_after, created_at, updated_at, rev)
-                VALUES (?, ?, ?, ?, 'queued', ?, 0, ?, ?, ?, 0)
+                SELECT ?, ?, ?, ?, 'queued', ?, 0, ?, ?, ?, 0
+                WHERE ? IS NULL OR EXISTS (SELECT 1 FROM items WHERE id = ?)
                 ON CONFLICT(dedupe_key) DO UPDATE SET
                     state = 'queued', payload = excluded.payload, priority = excluded.priority,
                     attempts = 0, run_after = excluded.run_after, last_error = NULL,
@@ -80,7 +83,8 @@ extension LibraryStore {
         for spec in specs {
             try statement.execute(arguments: [
                 spec.kind, spec.dedupeKey, spec.itemID?.rawValue, spec.payload, spec.priority,
-                now + Int64(spec.delay * 1000), now, now,
+                now + Int64(spec.delay * 1000), now, now, spec.itemID?.rawValue,
+                spec.itemID?.rawValue,
             ])
         }
     }

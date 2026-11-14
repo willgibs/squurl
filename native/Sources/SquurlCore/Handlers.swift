@@ -131,7 +131,7 @@ enum Handlers {
         let accepted = checked.compactMap { try? $0.get() }
         let (outcomes, activity) = try await call.store.addItems(
             accepted, collection: params.collectionId, tags: params.tags ?? [],
-            tagOrigin: call.tagOrigin, measure: Core.measure, context: call.context)
+            tagOrigin: call.tagOrigin, measure: call.core.measure, context: call.context)
         call.wrote(activity)
         await call.core.queueIngest(
             zip(accepted, outcomes).compactMap { item, outcome in
@@ -455,7 +455,7 @@ enum Handlers {
         let (outcomes, activity) = try await call.store.upsert(
             system: params.system, checked.compactMap { try? $0.get() },
             collection: params.collectionId, force: params.force ?? false,
-            tagOrigin: call.tagOrigin, measure: Core.measure, context: call.context)
+            tagOrigin: call.tagOrigin, measure: call.core.measure, context: call.context)
         call.wrote(activity)
         let accepted = checked.compactMap { try? $0.get() }
         await call.core.queueIngest(

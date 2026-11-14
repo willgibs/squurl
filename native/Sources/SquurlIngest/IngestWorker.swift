@@ -19,6 +19,9 @@ public struct IngestConfiguration: Sendable {
     /// The longest one decode may take before the job is failed (and retried, within
     /// `maxAttempts`). A stalled decoder is abandoned, not waited for.
     public var decodeLimit: Duration
+    /// The longest an add waits for the image header probe (`measure`). Past it the item is
+    /// added unsized and the worker sizes it, so a slow or loaded machine only delays the size.
+    public var headerProbeLimit: Duration
     /// Non-nil pauses all work. The default watches thermal state and Low Power Mode.
     public var pauseReason: @Sendable () -> IngestPauseReason?
 
@@ -27,6 +30,7 @@ public struct IngestConfiguration: Sendable {
         maxAttempts: Int = 3, retryDelays: [TimeInterval] = [2, 10, 60],
         idlePoll: Duration = .milliseconds(500), pausedPoll: Duration = .seconds(2),
         reconcileInterval: Duration = .seconds(5), decodeLimit: Duration = .seconds(60),
+        headerProbeLimit: Duration = .seconds(2),
         pauseReason: @escaping @Sendable () -> IngestPauseReason? = IngestConfiguration
             .systemPauseReason
     ) {
@@ -37,6 +41,7 @@ public struct IngestConfiguration: Sendable {
         self.pausedPoll = pausedPoll
         self.reconcileInterval = reconcileInterval
         self.decodeLimit = decodeLimit
+        self.headerProbeLimit = headerProbeLimit
         self.pauseReason = pauseReason
     }
 
@@ -78,6 +83,13 @@ public actor IngestWorker {
 
     public var isRunning: Bool { !tasks.isEmpty }
 
+    /// Reads an image's size from its header at add time, within `headerProbeLimit`, so an add
+    /// can lay the item out before the worker has looked at it.
+    public nonisolated var measure: MediaMeasure {
+        let limit = configuration.headerProbeLimit
+        return { url in await MediaProbe.imageHeaderSize(url, limit: limit) }
+    }
+
     /// Loops alive (workers plus the reconciler). For tests.
     var taskCount: Int { tasks.count }
 
@@ -89,8 +101,7 @@ public actor IngestWorker {
         file: URL, options: AddItemOptions = AddItemOptions(), context: MutationContext? = nil
     ) async throws -> AddItemResult {
         let result = try await store.addItem(
-            fromFile: file, options: options, measure: { await MediaProbe.imageHeaderSize($0) },
-            context: context)
+            fromFile: file, options: options, measure: measure, context: context)
         if case .added(let id) = result { try await enqueue([id]) }
         return result
     }

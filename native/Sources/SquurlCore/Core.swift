@@ -84,8 +84,9 @@ public final class Core: Sendable {
     // delete has committed, as ingest keeps derived files while a deletion can be undone.
 
     /// Reads the pixel size from an image header at add time, so the grid can lay an item out
-    /// before the worker has looked at it.
-    static let measure: MediaMeasure = { url in await MediaProbe.imageHeaderSize(url) }
+    /// before the worker has looked at it, and sizes derived files for `items.media` (within
+    /// the ingest configuration's `headerProbeLimit`).
+    var measure: MediaMeasure { ingest.measure }
 
     /// Opens a session for a client the host has identified. `id` comes from the host's
     /// registry; the library records the client under it (a system write, not undoable) and

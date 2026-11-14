@@ -27,12 +27,16 @@ struct Harness {
         dir = try TempDir()
         let store = try LibraryStore.create(
             at: dir.url.appending(path: "Test.squurllibrary"), name: "Test")
-        // Never paused by the machine's thermal state, and quick to retry.
+        // Never paused by the machine's thermal state, and quick to retry. The header probe's
+        // limit is a bound on a stalled read, not a speed check: under load a 2-pixel PNG has
+        // outlasted the 2 s default, so tests that expect an add to be sized give it minutes.
+        // The unsized path is tested on its own (SystemWriteTests).
         core = Core(
             store: store,
             ingest: IngestConfiguration(
                 concurrency: 2, retryDelays: [0.05], idlePoll: .milliseconds(50),
-                reconcileInterval: .milliseconds(200), pauseReason: { nil }))
+                reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
+                pauseReason: { nil }))
     }
 
     static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]

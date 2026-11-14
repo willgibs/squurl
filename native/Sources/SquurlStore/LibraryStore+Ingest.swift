@@ -109,6 +109,19 @@ extension LibraryStore {
         try await pool.write { db in try body(db) }
     }
 
+    /// The `items` columns ingest owns: an add writes its first guess (the header probe's size,
+    /// which can run out of time, the extension's type) and ingest the truth. They are facts of
+    /// the stored file, never edits, so undoing the add must not refuse because ingest has
+    /// filled them in (`checkInsertedRowsUnchanged`). Keep in step with the writes below.
+    static let ingestOwnedItemColumns: Set<String> = [
+        "width", "height", "mime", "byte_size", "duration", "kind", "ingest_state", "placeholder",
+    ]
+
+    /// Tables only ingest writes (`recordAppearance`). Their rows enter history only as part
+    /// of an item's delete or restore, and ingest may rewrite them afterwards (a regenerate),
+    /// so undoing a restore never compares them either.
+    static let ingestOwnedTables: Set<String> = ["item_colors"]
+
     /// Records what the file turned out to be. A system write (see `systemWrite`).
     public func recordMediaFacts(
         _ id: ItemID, _ facts: MediaFacts, state: IngestState? = nil
