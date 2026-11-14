@@ -66,8 +66,13 @@ export async function captureFilmstrip(
   try {
     if (opts.trigger) {
       await opts.trigger();
-      // Waits for the motion to start, however long that takes; the ceiling is the timeout.
-      await page.waitForFunction(() => ((window as Catch).__filmstripCaught ?? 0) > 0);
+      // Waits for the motion to start. The bound only turns a trigger that starts nothing into
+      // the clear error below instead of a test timeout; a started motion ends the wait at once.
+      await page
+        .waitForFunction(() => ((window as Catch).__filmstripCaught ?? 0) > 0, undefined, {
+          timeout: 60_000,
+        })
+        .catch(() => {});
     }
     animations = await page.evaluate(() => {
       const all = document.getAnimations();
