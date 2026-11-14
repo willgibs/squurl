@@ -43,7 +43,7 @@ public struct SocketLocation: Sendable, Hashable {
     /// The standard location. `appFolder` and `bundleID` follow the bundle, so a development
     /// build with another bundle id gets its own socket.
     public static func standard(
-        home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        home: String = NSHomeDirectory(),
         appFolder: String = "Squurl", bundleID: String = "com.squurl.app",
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> SocketLocation {

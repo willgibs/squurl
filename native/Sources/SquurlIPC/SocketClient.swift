@@ -23,20 +23,30 @@ public enum SocketClientError: Error, Sendable, Hashable, CustomStringConvertibl
     case cancelled
 
     /// The API error code a client reports for this failure.
-    public var code: String {
+    public var code: API.ErrorCode {
         switch self {
-        case .appNotRunning, .handshakeTimeout: "APP_NOT_RUNNING"
+        case .appNotRunning, .handshakeTimeout: .appNotRunning
         case .closed(let reason, _):
-            reason == "agents_off" || reason == "revoked" ? "ACCESS_DENIED" : "APP_NOT_RUNNING"
-        case .refused, .unpaired, .untrustedServer: "ACCESS_DENIED"
-        case .invalidRequest: "INVALID"
-        case .cancelled: "INTERNAL"
+            reason == "agents_off" || reason == "revoked" ? .accessDenied : .appNotRunning
+        case .refused, .unpaired, .untrustedServer: .accessDenied
+        case .invalidRequest: .invalid
+        case .cancelled: .internal
+        }
+    }
+
+    /// The `details.reason` a client reports with `code`, when there is one.
+    public var reason: String? {
+        switch self {
+        case .unpaired: "not_paired"
+        case .refused(let refusal): refusal.reason
+        case .closed(let reason, _): reason
+        default: nil
         }
     }
 
     /// True when trying again later may work. A mutating request is never re-sent after a drop:
     /// it may have run.
-    public var retryable: Bool { code == "APP_NOT_RUNNING" }
+    public var retryable: Bool { code == .appNotRunning }
 
     public var description: String {
         switch self {
@@ -98,17 +108,23 @@ public final class SocketClient: Sendable {
     }
 
     /// Connects to the running app: the override, or the primary path and then the fallback.
+    /// `pair` is the `pair` line to send if the app answers `unpaired` with `canRequest`; the
+    /// wait for the person's answer then gets `pairingTimeout` more.
     public static func connect(
         location: SocketLocation = .standard(), hello: SocketHello,
-        timeout: Duration = .seconds(30)
+        timeout: Duration = .seconds(30), pair: Data? = nil,
+        pairingTimeout: Duration = .seconds(150)
     ) async throws(SocketClientError) -> SocketClient {
-        try await connect(paths: location.candidates, hello: hello, timeout: timeout)
+        try await connect(
+            paths: location.candidates, hello: hello, timeout: timeout, pair: pair,
+            pairingTimeout: pairingTimeout)
     }
 
     /// Connects to the first of `paths` that accepts. A path that fails (missing, refused,
     /// too long, not a socket) moves on to the next; when none accepts the app is not running.
     public static func connect(
-        paths: [String], hello: SocketHello, timeout: Duration = .seconds(30)
+        paths: [String], hello: SocketHello, timeout: Duration = .seconds(30), pair: Data? = nil,
+        pairingTimeout: Duration = .seconds(150)
     ) async throws(SocketClientError) -> SocketClient {
         var connected: (Int32, String)?
         for path in paths {
@@ -130,16 +146,17 @@ public final class SocketClient: Sendable {
             fd: fd, framer: LineFramer(maxLine: Int.max, hardCap: Int.max),
             limits: .init(highWaterBytes: 8 * 1024 * 1024, lowWaterBytes: 1024 * 1024))
         channel.send(hello.encoded())
-        let parts = timeout.components
-        let nanoseconds =
-            UInt64(max(parts.seconds, 0)) * 1_000_000_000
-            + UInt64(max(parts.attoseconds, 0) / 1_000_000_000)
-        let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + nanoseconds
-        let outcome: Result<SocketClient, SocketClientError> = await withCheckedContinuation {
-            continuation in
+        let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + timeout.nanoseconds
+        // Handed over through a lock as well as the continuation, so the new client's fields
+        // are published by a lock the thread sanitizer sees.
+        let handover = Mutex<Result<SocketClient, SocketClientError>?>(nil)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let thread = Thread {
-                let result = Self.handshake(channel: channel, path: path, deadline: deadline)
-                continuation.resume(returning: result)
+                let result = Self.handshake(
+                    channel: channel, path: path, deadline: deadline, pair: pair,
+                    pairingWait: pairingTimeout.nanoseconds)
+                handover.withLock { $0 = result }
+                continuation.resume()
                 if case .success(let client) = result {
                     client.readLoop()
                 } else {
@@ -150,7 +167,7 @@ public final class SocketClient: Sendable {
             thread.name = "squurl.socket.client"
             thread.start()
         }
-        return try outcome.get()
+        return try handover.withLock { $0! }.get()
     }
 
     /// Sends one request envelope and waits for the response with the same id.
@@ -211,16 +228,33 @@ public final class SocketClient: Sendable {
     }
 
     private static func handshake(
-        channel: LineChannel, path: String, deadline: UInt64
+        channel: LineChannel, path: String, deadline start: UInt64, pair: Data?,
+        pairingWait: UInt64
     ) -> Result<SocketClient, SocketClientError> {
-        switch channel.read(until: deadline) {
-        case .timeout: return .failure(.handshakeTimeout)
-        case .end, .frame(.tooLarge), .frame(.overflow):
-            return .failure(.closed(reason: nil, message: nil))
-        case .frame(.line(let line)):
+        var deadline = start
+        var paired = false
+        while true {
+            let line: Data
+            switch channel.read(until: deadline) {
+            case .timeout: return .failure(.handshakeTimeout)
+            case .end, .frame(.tooLarge), .frame(.overflow):
+                return .failure(.closed(reason: nil, message: nil))
+            case .frame(.line(let read)): line = read
+            }
             guard let object = Control.object(line), let control = object["control"] as? String
             else { return .failure(.closed(reason: nil, message: nil)) }
             switch control {
+            case "unpaired":
+                let canRequest = object["canRequest"] as? Bool ?? false
+                guard canRequest, !paired, let pair, channel.send(pair) else {
+                    return .failure(.unpaired(canRequest: canRequest))
+                }
+                paired = true
+            case "pairing":
+                // The person is being asked; their answer may take a while.
+                deadline = max(deadline, clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + pairingWait)
+            case "paired":
+                continue
             case "welcome":
                 guard let welcome = parseWelcome(object, raw: line) else {
                     return .failure(.closed(reason: nil, message: "unreadable welcome"))
@@ -234,8 +268,6 @@ public final class SocketClient: Sendable {
                             message: object["message"] as? String ?? "",
                             supported: (object["supported"] as? [Any])?.compactMap(Control.integer))
                     ))
-            case "unpaired":
-                return .failure(.unpaired(canRequest: object["canRequest"] as? Bool ?? false))
             case "bye":
                 return .failure(
                     .closed(

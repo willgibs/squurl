@@ -11,8 +11,9 @@ public enum SocketProtocol {
     public static let hardCapBytes = 64 * 1024 * 1024
     /// Unanswered requests allowed per session; more get LIBRARY_LOCKED `busy`.
     public static let maxInFlight = 64
-    /// Events a client may ask for in `hello`; others are ignored.
-    public static let clientEvents: Set<String> = ["changes", "job.progress"]
+    /// Events a client may ask for in `hello`; others are ignored (`agent.activity` and
+    /// `client.presence` are for the interface only).
+    public static let clientEvents: Set<String> = ["changes", "job.progress", "media.ready"]
     /// Kinds that may connect; `app` and `phone` are refused `kind_not_allowed`.
     public static let socketKinds: Set<API.ClientKind> = [.agent, .cli, .extension]
 
@@ -205,7 +206,8 @@ enum Control {
 struct LineHeader: Decodable {
     var isObject = true
     var control: String?
-    /// The request id when it is a string of 1 to 64 characters (the envelope's rule).
+    /// The request id when it is a string of 1 to 64 characters (the envelope's rule; counted
+    /// in code points, as Zod does).
     var id: String?
 
     private enum Key: String, CodingKey { case control, id }
@@ -214,7 +216,7 @@ struct LineHeader: Decodable {
         let container = try decoder.container(keyedBy: Key.self)
         control = try? container.decodeIfPresent(String.self, forKey: .control)
         let id = try? container.decodeIfPresent(String.self, forKey: .id)
-        self.id = id.flatMap { (1...64).contains($0.count) ? $0 : nil }
+        self.id = id.flatMap { (1...64).contains($0.unicodeScalars.count) ? $0 : nil }
     }
 
     private init() { isObject = false }
