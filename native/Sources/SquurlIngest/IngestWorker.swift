@@ -61,7 +61,13 @@ public actor IngestWorker {
     private let pipeline: IngestPipeline
     private let hub = IngestEventHub()
     private let gate = WakeGate()
+    /// Woken whenever a job ends or is queued, for `waitUntilIdle`.
+    private let progress = WakeGate()
     private var tasks: [Task<Void, Never>] = []
+    /// Bumped by every `start()` and `stop()`, so one that suspended can tell it was overtaken.
+    private var generation = 0
+    private var starting = false
+    private var stopping: Task<Void, Never>?
     private var pause: IngestPauseReason?
 
     public init(store: LibraryStore, configuration: IngestConfiguration = IngestConfiguration()) {
@@ -71,6 +77,9 @@ public actor IngestWorker {
     }
 
     public var isRunning: Bool { !tasks.isEmpty }
+
+    /// Loops alive (workers plus the reconciler). For tests.
+    var taskCount: Int { tasks.count }
 
     // MARK: Adding
 
@@ -88,6 +97,7 @@ public actor IngestWorker {
     public func enqueue(_ ids: [ItemID]) async throws {
         try await store.enqueue(ids.map { IngestPipeline.spec(.probe, $0) })
         await gate.wake()
+        await progress.wake()
     }
 
     /// Rebuilds derived files and colours for the given items from their originals.
@@ -134,15 +144,19 @@ public actor IngestWorker {
 
     /// Waits until nothing is queued or running (failed jobs do not count), for tests and for
     /// "import finished". False on timeout, which includes a pause that outlasts it.
+    /// Sleeps between checks until a job ends (no polling); the one-second cap only covers
+    /// jobs queued straight through the store.
     public func waitUntilIdle(timeout: Duration = .seconds(60)) async -> Bool {
         let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
+        while !Task.isCancelled {
             if let counts = try? await store.jobCounts(prefix: SquurlIngest.jobPrefix),
                 counts.isIdle
             {
                 return true
             }
-            try? await Task.sleep(for: .milliseconds(10))
+            let remaining = deadline - ContinuousClock.now
+            if remaining <= .zero { return false }
+            await progress.wait(timeout: min(remaining, .seconds(1)))
         }
         return false
     }
@@ -150,12 +164,21 @@ public actor IngestWorker {
     // MARK: Lifecycle
 
     /// Starts the workers. Jobs left running by a previous session go back in the queue first.
+    /// Safe to call concurrently with itself and with `stop()`: a start waits for a stop in
+    /// progress (so recovery never re-queues a job still in flight), a second start is a no-op,
+    /// and a stop that comes while a start is suspended wins.
     public func start() async throws {
-        guard tasks.isEmpty else { return }
+        if let stopping { await stopping.value }
+        guard tasks.isEmpty, !starting else { return }
+        starting = true
+        defer { starting = false }
+        generation += 1
+        let mine = generation
         pipeline.layout.clearTemporaries()
         try await store.recoverRunningJobs(
             prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
         try await reconcile()
+        guard generation == mine, stopping == nil else { return }
         for _ in 0..<configuration.concurrency {
             tasks.append(Task(priority: .utility) { [self] in await workLoop() })
         }
@@ -164,12 +187,26 @@ public actor IngestWorker {
 
     /// Stops taking work and waits for the jobs in flight to finish. Whatever is still queued
     /// stays queued for the next start.
+    /// Decoders in flight are abandoned rather than waited for (see `IngestExecutor`), so this
+    /// returns promptly; their jobs go back in the queue uncounted.
     public func stop() async {
+        if let stopping {
+            await stopping.value
+            return
+        }
+        generation += 1
         let running = tasks
         tasks = []
-        for task in running { task.cancel() }
-        await gate.wake()
-        for task in running { await task.value }
+        let gate = self.gate
+        let task = Task {
+            for task in running { task.cancel() }
+            await gate.wake()
+            for task in running { await task.value }
+        }
+        stopping = task
+        await task.value
+        stopping = nil
+        await progress.wake()
     }
 
     // MARK: Loops
@@ -238,6 +275,7 @@ public actor IngestWorker {
     // MARK: One job
 
     private func process(_ job: JobRecord) async {
+        defer { Task { [progress] in await progress.wake() } }
         do {
             let outcome = try await pipeline.run(job)
             try await store.finishJob(job.id, enqueueing: outcome.next)
@@ -289,9 +327,10 @@ public actor IngestWorker {
     }
 }
 
-/// Lets idle workers sleep until something is queued, or until a timeout.
+/// Lets idle workers sleep until something is queued, until a timeout, or until their task is
+/// cancelled. Woken waiters cancel their timers, so nothing piles up.
 actor WakeGate {
-    private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var waiters: [Int: (CheckedContinuation<Void, Never>, Task<Void, Never>?)] = [:]
     private var next = 0
     private var pendingWake = false
 
@@ -300,21 +339,29 @@ actor WakeGate {
             pendingWake = false
             return
         }
+        if Task.isCancelled { return }
         let id = next
         next += 1
-        await withCheckedContinuation { continuation in
-            waiters[id] = continuation
-            Task { [weak self] in
-                try? await Task.sleep(for: timeout)
-                await self?.expire(id)
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let timer = Task { [weak self] in
+                    try? await Task.sleep(for: timeout)
+                    await self?.release(id)
+                }
+                waiters[id] = (continuation, timer)
             }
+        } onCancel: {
+            Task { [weak self] in await self?.release(id) }
         }
     }
 
-    private func expire(_ id: Int) {
-        waiters.removeValue(forKey: id)?.resume()
+    private func release(_ id: Int) {
+        guard let (continuation, timer) = waiters.removeValue(forKey: id) else { return }
+        timer?.cancel()
+        continuation.resume()
     }
 
+    /// Wakes every waiter, or the next one to wait if there is none.
     func wake() {
         if waiters.isEmpty {
             pendingWake = true
@@ -322,6 +369,9 @@ actor WakeGate {
         }
         let all = waiters
         waiters = [:]
-        for continuation in all.values { continuation.resume() }
+        for (continuation, timer) in all.values {
+            timer?.cancel()
+            continuation.resume()
+        }
     }
 }

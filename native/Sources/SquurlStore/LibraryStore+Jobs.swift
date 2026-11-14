@@ -86,7 +86,8 @@ extension LibraryStore {
     }
 
     /// Claims up to `limit` ready jobs of kinds starting with `prefix` (highest priority, then
-    /// oldest first) and marks them running. Counts the run as an attempt.
+    /// newest first, so what was just added is not stuck behind a backlog of thousands) and
+    /// marks them running. Counts the run as an attempt.
     public func claimJobs(prefix: String, limit: Int) async throws -> [JobRecord] {
         let now = clock().millis
         return try await pool.write { db in
@@ -95,7 +96,7 @@ extension LibraryStore {
                 sql: """
                     SELECT id, kind, item_id, payload, attempts, priority FROM jobs
                     WHERE state = 'queued' AND run_after <= ? AND kind LIKE ? ESCAPE '\\'
-                    ORDER BY priority DESC, id LIMIT ?
+                    ORDER BY priority DESC, id DESC LIMIT ?
                     """, arguments: [now, Self.likePrefix(prefix), max(1, limit)])
             let update = try db.cachedStatement(
                 sql: """

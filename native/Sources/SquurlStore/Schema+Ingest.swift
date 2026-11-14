@@ -11,6 +11,7 @@ extension Schema {
                 CREATE INDEX items_ingest_pending ON items(rid)
                     WHERE ingest_state = 'pending' AND original_path IS NOT NULL;
                 CREATE INDEX jobs_item ON jobs(item_id) WHERE item_id IS NOT NULL;
+                CREATE INDEX jobs_claim ON jobs(state, priority DESC, id DESC);
                 """)
     }
 }

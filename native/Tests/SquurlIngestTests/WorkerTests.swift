@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import GRDB
 import SquurlModels
 import Synchronization
 import Testing
@@ -380,5 +381,106 @@ import UniformTypeIdentifiers
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         #expect(await MediaLocator(store: h.store).locate(id, .thumb256) == nil)
         #expect(await MediaLocator(store: h.store).locate(id, .original) != nil)
+    }
+}
+
+@Suite struct QueueTests {
+    @Test func newestItemsAreNotStuckBehindABacklog() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        var ids: [ItemID] = []
+        for index in 0..<12 {
+            let url = try Fixtures.write(
+                Fixtures.image(width: 20, height: 20, seed: index + 1),
+                to: h.scratch.file("b\(index).png"), type: .png)
+            ids.append(try await h.store.addItem(fromFile: url).itemID)
+        }
+        // A backlog of grid thumbnails for every item, then one more item arrives.
+        try await h.store.enqueue(ids.dropLast().map { IngestPipeline.spec(.small, $0) })
+        try await h.store.enqueue([IngestPipeline.spec(.small, ids.last!)])
+        let first = try await h.store.claimJobs(prefix: "ingest.", limit: 1)
+        #expect(first.first?.itemID == ids.last)
+        // Priority still comes first: a probe outranks any thumbnail.
+        try await h.store.enqueue([IngestPipeline.spec(.probe, ids[0])])
+        #expect(
+            try await h.store.claimJobs(prefix: "ingest.", limit: 1).first?.kind == "ingest.probe")
+        let plan = try await h.store.pool.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    EXPLAIN QUERY PLAN SELECT id FROM jobs
+                    WHERE state = 'queued' AND run_after <= 0 AND kind LIKE 'ingest.%'
+                    ORDER BY priority DESC, id DESC LIMIT 1
+                    """
+            ).map { $0["detail"] as String }.joined(separator: "; ")
+        }
+        #expect(!plan.contains("TEMP B-TREE"), "claiming must not sort the whole queue: \(plan)")
+    }
+
+    @Test func anOriginalOutsideTheLibraryFailsOnceInsteadOfLooping() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let url = try Fixtures.write(
+            Fixtures.image(width: 20, height: 20), to: h.scratch.file("o.png"), type: .png)
+        let id = try await h.worker.add(file: url).itemID
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: "UPDATE items SET original_path = '../elsewhere.png' WHERE id = ?",
+                arguments: [id.rawValue])
+        }
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        #expect(try await h.store.ingestTarget(id)?.state == .failed)
+        #expect(try await h.store.itemsAwaitingIngest().isEmpty)
+    }
+
+    @Test func concurrentStartsRunOneSetOfWorkers() async throws {
+        let h = try Harness(concurrency: 2)
+        defer { Task { await h.finish() } }
+        async let a: Void = h.worker.start()
+        async let b: Void = h.worker.start()
+        _ = try await (a, b)
+        #expect(await h.worker.taskCount == 3)
+    }
+
+    @Test func stopReturnsPromptlyEvenWhilePaused() async throws {
+        let h = try Harness(pause: { .lowPower }, pausedPoll: .seconds(3600))
+        defer { Task { await h.finish() } }
+        try await h.worker.start()
+        try await Task.sleep(for: .milliseconds(50))
+        let worker = h.worker
+        await #expect(throws: Never.self) {
+            try await IngestExecutor.deadline(limit: .seconds(30)) { await worker.stop() }
+        }
+        #expect(await worker.isRunning == false)
+    }
+
+    @Test func stopAndStartTogetherNeverProcessAJobTwice() async throws {
+        let h = try Harness(concurrency: 3)
+        defer { Task { await h.finish() } }
+        let log = EventLog(h.worker.events())
+        var ids: [ItemID] = []
+        for index in 0..<6 {
+            let url = try Fixtures.write(
+                Fixtures.image(width: 400, height: 300, seed: index + 1),
+                to: h.scratch.file("s\(index).jpg"), type: .jpeg)
+            ids.append(try await h.worker.add(file: url).itemID)
+        }
+        try await h.worker.start()
+        async let stopped: Void = h.worker.stop()
+        async let started: Void = h.worker.start()
+        _ = try await (stopped, started)
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        let all = ids
+        #expect(
+            await log.waitFor { events in
+                all.allSatisfy { id in events.contains(.variant(id, .thumb1536)) }
+            })
+        for id in ids {
+            #expect(try await h.store.ingestTarget(id)?.state == .ready)
+            let appearances = log.events.filter { $0 == .appearance(id) }.count
+            #expect(appearances == 1, "\(id) got \(appearances) appearances")
+        }
     }
 }

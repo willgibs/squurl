@@ -68,8 +68,10 @@ struct IngestPipeline: Sendable {
             ?? Payload()
         // The item may have been deleted since the job was queued.
         guard let target = try await store.ingestTarget(id) else { return Outcome() }
+        // The row names a file, but not one inside the library: failing marks the item, so
+        // the reconciler does not queue it again every few seconds.
         guard let url = target.originalURL else {
-            return Outcome(events: [.noPreview(id)])
+            throw IngestError.unreadable("the stored original is outside the library")
         }
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw IngestError.unreadable("the stored original is missing")

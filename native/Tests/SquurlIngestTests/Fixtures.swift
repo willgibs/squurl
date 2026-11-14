@@ -258,7 +258,7 @@ struct Harness {
 
     init(
         pause: @escaping @Sendable () -> IngestPauseReason? = { nil }, concurrency: Int = 3,
-        maxAttempts: Int = 3
+        maxAttempts: Int = 3, pausedPoll: Duration = .milliseconds(20)
     ) throws {
         scratch = try Scratch()
         store = try LibraryStore.create(at: scratch.libraryURL, name: "Test")
@@ -266,7 +266,7 @@ struct Harness {
             store: store,
             configuration: IngestConfiguration(
                 concurrency: concurrency, maxAttempts: maxAttempts, retryDelays: [0.01],
-                idlePoll: .milliseconds(20), pausedPoll: .milliseconds(20),
+                idlePoll: .milliseconds(20), pausedPoll: pausedPoll,
                 reconcileInterval: .milliseconds(200), pauseReason: pause))
     }
 
@@ -291,5 +291,18 @@ final class EventLog: Sendable {
     }
 
     var events: [IngestEvent] { store.events.withLock { $0 } }
+
+    /// Waits (up to a generous limit, as delivery is asynchronous) until the events seen so
+    /// far satisfy `condition`. Never a fixed sleep: it returns as soon as they do.
+    func waitFor(
+        timeout: Duration = .seconds(30), _ condition: @Sendable ([IngestEvent]) -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition(events) { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return condition(events)
+    }
     deinit { task.cancel() }
 }
