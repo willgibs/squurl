@@ -10,3 +10,18 @@ test("the host maps a use to the shell's media address", () => {
   expect(macMediaUrl(item("video/mp4"), "card")).toBe("squurl-media://media/itm_01/poster");
   expect(macMediaUrl(item(undefined), "card")).toBeUndefined();
 });
+
+test("the focused view shows the large thumbnail when the original cannot be shown", () => {
+  expect(macMediaUrl(item("image/vnd.adobe.photoshop"), "focus")).toBe(
+    "squurl-media://media/itm_01/thumb1536",
+  );
+  expect(macMediaUrl(item("application/pdf"), "focus")).toBe(
+    "squurl-media://media/itm_01/thumb1536",
+  );
+  expect(macMediaUrl(item("image/HEIC"), "focus")).toBe("squurl-media://media/itm_01/original");
+});
+
+test("SVG has no thumbnails, so cards and the focused view use the original", () => {
+  expect(macMediaUrl(item("image/svg+xml"), "card")).toBe("squurl-media://media/itm_01/original");
+  expect(macMediaUrl(item("image/svg+xml"), "focus")).toBe("squurl-media://media/itm_01/original");
+});

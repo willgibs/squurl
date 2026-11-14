@@ -139,9 +139,17 @@ export class FocusMorph<Id> {
     return f ? lerp(f.from, f.to, progress(f.anim, f.ease)) : fallback;
   }
 
-  private place(id: Id, src: string): void {
+  private place(id: Id, src: string, fallback?: string): void {
     this.base = this.target(id);
     const img = this.el.image;
+    // Once only, and only for the image still asked for: a later place() replaces the handler.
+    img.onerror =
+      fallback && fallback !== src
+        ? () => {
+            img.onerror = null;
+            if (img.getAttribute("src") === src) img.src = fallback;
+          }
+        : null;
     if (img.getAttribute("src") !== src) img.src = src;
     const s = img.style;
     s.left = `${this.base.x}px`;
@@ -200,7 +208,8 @@ export class FocusMorph<Id> {
     );
   }
 
-  open(id: Id, src: string): void {
+  /** `fallback` replaces `src` if it fails to load (an original the web view cannot show). */
+  open(id: Id, src: string, fallback?: string): void {
     const reversing = this.busy_ && !this.open_ && this.id === id;
     if (this.open_ && this.id === id) return;
     if (!reversing && this.id !== null) this.finishClose();
@@ -209,7 +218,7 @@ export class FocusMorph<Id> {
     if (!reversing) {
       this.id = id;
       this.unpin = this.host.pin(id);
-      this.place(id, src);
+      this.place(id, src, fallback);
     }
     this.open_ = true;
     this.busy_ = true;
@@ -256,7 +265,7 @@ export class FocusMorph<Id> {
   }
 
   /** Switches the focused item while open (arrow keys in the focused view). */
-  go(id: Id, src: string): void {
+  go(id: Id, src: string, fallback?: string): void {
     if (!this.open_ || this.id === id) return;
     this.unpin?.();
     this.id = id;
@@ -271,7 +280,7 @@ export class FocusMorph<Id> {
       this.busy_ = false;
       this.opts.onSettled?.(true);
     }
-    this.place(id, src);
+    this.place(id, src, fallback);
     this.el.image.style.transform = "";
     this.el.image.animate([{ opacity: 0.4 }, { opacity: 1 }], {
       duration: 160,

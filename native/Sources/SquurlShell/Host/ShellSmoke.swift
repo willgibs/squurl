@@ -23,9 +23,11 @@ public enum ShellSmoke {
         var folder: URL
         var image: URL
         var impostor: URL
+        var svg: URL
     }
 
-    /// A 64 x 48 PNG and an HTML document named `.png`, in a fresh temporary folder.
+    /// A 64 x 48 PNG, an HTML document named `.png` and an SVG with script, in a fresh
+    /// temporary folder.
     static func makeFixtures() throws -> Fixtures {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: "squurl-smoke-fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -49,7 +51,13 @@ public enum ShellSmoke {
         let impostor = folder.appending(path: "Not an image.png")
         let html = "<!doctype html><title>x</title><script>top.__pwned = 1</script>"
         try Data(html.utf8).write(to: impostor)
-        return Fixtures(folder: folder, image: image, impostor: impostor)
+        let svg = folder.appending(path: "Scripted drawing.svg")
+        let drawing = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="30" onload="top.__pwned = 2">\
+            <script>top.__pwned = 3</script><rect width="40" height="30" fill="#3a6"/></svg>
+            """
+        try Data(drawing.utf8).write(to: svg)
+        return Fixtures(folder: folder, image: image, impostor: impostor, svg: svg)
     }
 
     public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
@@ -67,7 +75,8 @@ public enum ShellSmoke {
             withTitle: "Paste")
         check(
             "main menu installed",
-            menus.dropFirst() == ["Edit", "Window"] && paste?.action == #selector(NSText.paste(_:)),
+            menus.dropFirst() == ["File", "Edit", "Window"]
+                && paste?.action == #selector(NSText.paste(_:)),
             menus.joined(separator: ", "))
 
         let loaded = await host.waitForLoad()
@@ -89,6 +98,7 @@ public enum ShellSmoke {
             let arguments = [
                 "image": fixtures.image.path(percentEncoded: false),
                 "impostor": fixtures.impostor.path(percentEncoded: false),
+                "svg": fixtures.svg.path(percentEncoded: false),
             ]
             let page = try await evaluate(webView, pageChecks, arguments)
             check(
@@ -158,6 +168,9 @@ public enum ShellSmoke {
                 "HTML renamed .png refused or inert",
                 impostor == "inert" || impostor == "refused",
                 "\(text(impostor)) \(text(media["impostorDetail"]))")
+            check(
+                "SVG with script shown as an inert image", media["svg"] as? String == "inert image",
+                text(media["svg"]))
             let violations = media["csp"] as? [String] ?? ["?"]
             check("no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
 
@@ -230,14 +243,18 @@ public enum ShellSmoke {
         const info = await rpc("library.info", {});
         out.libraryInfo = info.status === "ok" ? "ok" : JSON.stringify(info.error);
         const add = await rpc("items.add",
-          { inputs: [{ kind: "file", path: image }, { kind: "file", path: impostor }] },
+          { inputs: [{ kind: "file", path: image }, { kind: "file", path: impostor },
+            { kind: "file", path: svg }] },
           { batchId: "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" });
         const outcomes = add.result?.outcomes ?? [];
         const good = outcomes.find((o) => o.index === 0);
         const bad = outcomes.find((o) => o.index === 1);
+        const drawing = outcomes.find((o) => o.index === 2);
         out.added = add.status === "ok" ? good?.status : JSON.stringify(add.error);
         window.__squurlSmokeIds = { good: good?.id, bad: bad?.status === "added" ? bad.id : null,
-          badStatus: bad?.status, badError: bad?.error?.message };
+          badStatus: bad?.status, badError: bad?.error?.message,
+          svg: drawing?.status === "added" ? drawing.id : null,
+          svgStatus: drawing?.status ?? JSON.stringify(add.error) };
         const query = await rpc("items.query", {});
         out.queried = (query.result?.rows ?? []).some((row) => row[0] === good?.id);
         const invalid = await rpc("items.get", { ids: [] });
@@ -298,6 +315,24 @@ public enum ShellSmoke {
             && nosniff === "nosniff" && !decoded && window.__pwned === undefined;
           out.impostor = inert ? "inert" : "served";
           out.impostorDetail = `${original.status} ${type}, thumb ${thumb.status}, decoded ${decoded}`;
+        }
+        if (!ids.svg) {
+          out.svg = `not added: ${ids.svgStatus}`;
+        } else {
+          // Shown as an image, never run: served as SVG with the sandbox policy, decodes, and
+          // neither its script nor its onload ran.
+          const original = await fetch(media(ids.svg, "original"));
+          const type = original.headers.get("Content-Type");
+          const csp = original.headers.get("Content-Security-Policy") ?? "";
+          const img = new Image();
+          img.src = media(ids.svg, "original");
+          let width = 0;
+          try { await img.decode(); width = img.naturalWidth; } catch {}
+          await new Promise((r) => setTimeout(r, 100));
+          out.svg = type === "image/svg+xml" && csp.startsWith("sandbox") && width === 40
+            && window.__pwned === undefined
+            ? "inert image"
+            : `${original.status} ${type} ${csp}, width ${width}, pwned ${window.__pwned}`;
         }
         const [from, to] = window.__squurlSmokeEvalReport ?? [0, 0];
         out.csp = (window.__squurlCSPViolations || []).filter((_, i) => i < from || i >= to);

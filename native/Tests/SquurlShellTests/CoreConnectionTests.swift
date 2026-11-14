@@ -177,7 +177,7 @@ func json(_ text: String) throws -> [String: Any] {
     @Test func onlyImageAndVideoTypes() {
         #expect(MediaContentType.forFile(URL(filePath: "/a/b.PNG")) == "image/png")
         #expect(MediaContentType.forFile(URL(filePath: "/a/b.mov")) == "video/quicktime")
-        for ext in ["html", "htm", "svg", "xhtml", "xml", "js", "pdf", "txt", ""] {
+        for ext in ["html", "htm", "xhtml", "xml", "svgz", "js", "pdf", "txt", ""] {
             #expect(
                 MediaContentType.forFile(URL(filePath: "/a/b.\(ext)"))
                     == "application/octet-stream")
@@ -186,7 +186,21 @@ func json(_ text: String) throws -> [String: Any] {
             #expect(
                 type.hasPrefix("image/") || type.hasPrefix("video/")
                     || type == "application/octet-stream")
-            #expect(!type.contains("svg") && !type.contains("html") && !type.contains("xml"))
+            #expect(!type.contains("html") && (!type.contains("xml") || type == "image/svg+xml"))
         }
+    }
+
+    /// SVG is served as SVG so it renders in an `<img>`; it is safe only with the sandbox policy,
+    /// which must be on every response that can carry it (whole, ranged) and on the errors too.
+    @Test func svgOnlyWithTheSandboxPolicy() {
+        #expect(MediaContentType.forFile(URL(filePath: "/a/b.SVG")) == "image/svg+xml")
+        for range in [RangeRequest.full, .partial(start: 0, end: 3), .unsatisfiable] {
+            let head = MediaResponseHead.make(range: range, fileSize: 10, mimeType: "image/svg+xml")
+            #expect(head.headers["Content-Security-Policy"] == "sandbox; default-src 'none'")
+            #expect(head.headers["X-Content-Type-Options"] == "nosniff")
+        }
+        #expect(
+            MediaResponseHead.commonHeaders["Content-Security-Policy"]
+                == "sandbox; default-src 'none'")
     }
 }
