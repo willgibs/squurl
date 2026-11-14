@@ -61,6 +61,43 @@ test("select, move to Trash, undo", async ({ page }) => {
   await expect.poll(() => total(page)).toBe(before);
 });
 
+test("Cmd+Z undoes this session's changes newest first, once each", async ({ page }) => {
+  const before = await total(page);
+  const trashFirst = async () => {
+    await page.getByRole("option").first().click();
+    await page.keyboard.press("Delete");
+  };
+  await trashFirst();
+  await expect.poll(() => total(page)).toBe(before - 1);
+  await trashFirst();
+  await expect.poll(() => total(page)).toBe(before - 2);
+  // The newer change's toast Undo, then Cmd+Z reaches the older one, not the same one again.
+  await page.getByRole("button", { name: "Undo" }).last().click();
+  await expect.poll(() => total(page)).toBe(before - 1);
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => total(page)).toBe(before);
+  // Nothing left to undo: a further Cmd+Z changes nothing.
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.waitForTimeout(300);
+  expect(await total(page)).toBe(before);
+});
+
+test("Cmd+Z in a text field belongs to the field", async ({ page }) => {
+  const before = await total(page);
+  await page.getByRole("option").first().click();
+  await page.keyboard.press("Delete");
+  await expect.poll(() => total(page)).toBe(before - 1);
+  const search = page.getByRole("searchbox", { name: "Search this view" });
+  await search.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.waitForTimeout(300);
+  expect(await total(page)).toBe(before - 1);
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => total(page)).toBe(before);
+});
+
 test("the selection bar hides items and Escape clears the selection", async ({ page }) => {
   const before = await total(page);
   await page.getByRole("option").nth(1).click();

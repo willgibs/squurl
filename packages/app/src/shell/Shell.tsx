@@ -101,6 +101,16 @@ function isTextField(target: EventTarget | null): boolean {
   return !!(target as HTMLElement | null)?.closest?.(TEXT_FIELD);
 }
 
+/** One change this session made, undoable from its toast or with Cmd+Z. */
+interface UndoEntry {
+  activityIds: ActivityID[];
+  undone: boolean;
+  toastId?: string;
+}
+
+/** How many of this session's changes Cmd+Z can reach back through. */
+const UNDO_LIMIT = 100;
+
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
 }
@@ -209,26 +219,52 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   // ------------------------------------------------------------------ toasts
 
-  const toast = useCallback(
-    (title: string, activityIds?: readonly ActivityID[]) => {
-      const id = toasts.add({
-        title,
-        ...(activityIds && activityIds.length > 0
-          ? {
-              actionProps: {
-                children: "Undo",
-                onClick: () => {
-                  toasts.close(id);
-                  undo(client, activityIds).catch((e: unknown) =>
-                    toasts.add({ title: `Could not undo: ${message(e)}` }),
-                  );
-                },
-              },
-            }
-          : {}),
-      });
+  // Changes made in this session, oldest first, for Cmd+Z. Each is undone once, from its toast
+  // or from the keyboard, whichever comes first; undos run one after another.
+  const undoLog = useRef<UndoEntry[]>([]);
+  const undoChain = useRef<Promise<void>>(Promise.resolve());
+  const runUndo = useCallback(
+    (entry: UndoEntry) => {
+      if (entry.undone) return;
+      entry.undone = true;
+      if (entry.toastId) toasts.close(entry.toastId);
+      undoChain.current = undoChain.current.then(() =>
+        undo(client, entry.activityIds).catch((e: unknown) => {
+          toasts.add({ title: `Could not undo: ${message(e)}` });
+        }),
+      );
     },
     [toasts, client],
+  );
+  const undoLatest = useCallback(() => {
+    const log = undoLog.current;
+    while (log.length > 0) {
+      const entry = log.pop();
+      if (entry && !entry.undone) {
+        runUndo(entry);
+        return;
+      }
+    }
+  }, [runUndo]);
+
+  const toast = useCallback(
+    (title: string, activityIds?: readonly ActivityID[]) => {
+      const entry: UndoEntry | null =
+        activityIds && activityIds.length > 0
+          ? { activityIds: [...activityIds], undone: false }
+          : null;
+      const id = toasts.add({
+        title,
+        ...(entry ? { actionProps: { children: "Undo", onClick: () => runUndo(entry) } } : {}),
+      });
+      if (entry) {
+        entry.toastId = id;
+        const log = undoLog.current;
+        log.push(entry);
+        if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
+      }
+    },
+    [toasts, runUndo],
   );
 
   // ----------------------------------------------------------------- actions
@@ -397,9 +433,11 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const showFocus = useCallback(
     (id: ItemID, how: "open" | "go") => {
       const rec = recordOf(id);
-      const src = rec ? (host.mediaUrl(rec, "focus") ?? host.mediaUrl(rec, "card") ?? "") : "";
-      if (how === "open") morph.current?.open(id, src);
-      else morph.current?.go(id, src);
+      // The card's image stands in if the focus image cannot be shown.
+      const card = rec ? host.mediaUrl(rec, "card") : undefined;
+      const src = rec ? (host.mediaUrl(rec, "focus") ?? card ?? "") : "";
+      if (how === "open") morph.current?.open(id, src, card);
+      else morph.current?.go(id, src, card);
       focusShown.current = id;
       setFocusId(id);
       setFocusItem(rec ?? null);
@@ -511,6 +549,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         return;
       }
       if (isTextField(t) || t.closest?.("[role='menu'], [role='dialog']")) return;
+      // Cmd+Z undoes this session's latest change not yet undone, the toast's own call. Always
+      // taken outside text fields, so the menu's Undo never reaches WebKit's text undo for a
+      // field that no longer has focus. There is no redo command in the contract yet.
+      if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undoLatest();
+        return;
+      }
       if (state.current.mode !== "library") return;
       const ctl = grid.current?.controller;
       if (meta && !e.shiftKey && e.key.toLowerCase() === "a") {
@@ -542,7 +588,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       window.removeEventListener("keydown", onCapture, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
-  }, [closeFocus, host, runAction, selectedIds, showFocus]);
+  }, [closeFocus, host, runAction, selectedIds, showFocus, undoLatest]);
 
   // Close Quick Look when the view or mode changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on view and mode changes.

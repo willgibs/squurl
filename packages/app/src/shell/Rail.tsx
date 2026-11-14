@@ -98,11 +98,14 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       ) : null}
       {props.sample ? (
         // DERIVED: the sample-library marker sits quietly at the foot of the rail.
-        <p className="sq-shell-sample" role="note">
-          Sample library
-          <span className="sq-visually-hidden">
-            : the app's own library is not connected, so this is sample data.
-          </span>
+        // The fuller wording is the note's name rather than visually hidden text: hidden text
+        // overflows its 1 px box, so the accessibility tree laid it out far past the rail.
+        <p
+          className="sq-shell-sample"
+          role="note"
+          aria-label="Sample library: example items for trying Squurl, not your own library"
+        >
+          <span aria-hidden="true">Sample library</span>
         </p>
       ) : null}
     </SidebarRail>
