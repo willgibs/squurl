@@ -1,0 +1,36 @@
+name: batch-ownership
+description: A batch belongs to the client that wrote in it first. Another client cannot join it, so it cannot slip its work into someone else's undo or block it.
+covers: [items.add, tags.add, history.undo]
+clients:
+  agent: { kind: agent }
+  other: { kind: agent }
+steps:
+  - call: items.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4G
+    params: { inputs: [{ kind: note, text: mine }] }
+    save: { a: result.outcomes.0.id }
+  - call: tags.add
+    as: other
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4G
+    note: the other agent may not write into the first agent's batch
+    params: { name: sneaky, itemIds: ["${a}"] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_batch } } }
+  - call: tags.add
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4G
+    note: nor may the app
+    params: { name: sneaky, itemIds: ["${a}"] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_batch } } }
+  - call: tags.list
+    note: nothing was written
+    expect: { result: { tags: [] } }
+  - call: tags.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4G
+    params: { name: mine, itemIds: ["${a}"] }
+    expect: { result: { added: 1 } }
+  - call: history.undo
+    as: agent
+    note: the owner can still undo its whole batch
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4G } }
+    expect: { result: { undone: { $len: 2 } } }

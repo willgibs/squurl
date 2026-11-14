@@ -569,6 +569,14 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     applyInverse(tx, target);
     ranges.push({ target, from, to: tx.ops.length });
   }
+  if (tx.ops.length > 0) {
+    try {
+      lib.assertBatchOwner(ctx.client, ctx.batchId);
+    } catch (error) {
+      tx.rollback();
+      throw error;
+    }
+  }
   const undone: ActivityID[] = [];
   const created: ActivityID[] = [];
   for (const { target, from, to } of ranges) {
