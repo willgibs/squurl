@@ -775,17 +775,32 @@ final class LoopbackServer: Sendable {
     var connections: Int { received.connections.withLock { $0 } }
 
     /// `keepOpen`: send the response and leave the connection open (a body that never ends).
-    init(response: Data, keepOpen: Bool = false) async throws {
-        let parameters = NWParameters.tcp
+    /// `tls`: speak TLS with that identity. `proxy`: answer a CONNECT first, as a proxy would.
+    init(
+        response: Data, keepOpen: Bool = false, tls: sec_identity_t? = nil, proxy: Bool = false
+    ) async throws {
+        let parameters: NWParameters
+        if let tls {
+            let options = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(options.securityProtocolOptions, tls)
+            parameters = NWParameters(tls: options, tcp: NWProtocolTCP.Options())
+        } else {
+            parameters = NWParameters.tcp
+        }
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         let received = self.received
-        listener.newConnectionHandler = { connection in
-            received.connections.withLock { $0 += 1 }
-            connection.start(queue: .global())
+        @Sendable func answer(_ connection: NWConnection, tunnelled: Bool) {
             connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
                 received.list.withLock {
                     $0.append(String(decoding: data ?? Data(), as: UTF8.self))
+                }
+                if !tunnelled {
+                    let ok = Data("HTTP/1.1 200 Connection established\r\n\r\n".utf8)
+                    connection.send(
+                        content: ok,
+                        completion: .contentProcessed { _ in answer(connection, tunnelled: true) })
+                    return
                 }
                 connection.send(
                     content: response,
@@ -793,6 +808,11 @@ final class LoopbackServer: Sendable {
                         if !keepOpen { connection.cancel() }
                     })
             }
+        }
+        listener.newConnectionHandler = { connection in
+            received.connections.withLock { $0 += 1 }
+            connection.start(queue: .global())
+            answer(connection, tunnelled: !proxy)
         }
         let ready = AsyncStream<UInt16?>.makeStream()
         let listener = self.listener

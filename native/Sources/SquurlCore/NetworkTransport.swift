@@ -30,20 +30,29 @@ public final class NetworkTransport: FetchTransport {
     let resolve: Resolver
     let refuses: @Sendable (IPAddress) -> Bool
     let connectTimeout: Int
+    /// Tests only: DER certificates trusted instead of the system's roots.
+    let anchors: [Data]
+    /// Tests only: a last change to each connection's parameters.
+    let adjust: (@Sendable (NWParameters) -> Void)?
 
     public convenience init() {
         self.init(resolve: NetworkTransport.systemResolve)
     }
 
-    /// `resolve` and `refuses` are replaceable so tests can point a name at a loopback server.
+    /// `resolve` and `refuses` are replaceable so tests can point a name at a loopback server;
+    /// `anchors` and `adjust` let tests stand up a TLS server or a proxy there.
     init(
         resolve: @escaping Resolver,
         refuses: @escaping @Sendable (IPAddress) -> Bool = AddressPolicy.refuses,
-        connectTimeout: Int = 15
+        connectTimeout: Int = 15,
+        anchors: [Data] = [],
+        adjust: (@Sendable (NWParameters) -> Void)? = nil
     ) {
         self.resolve = resolve
         self.refuses = refuses
         self.connectTimeout = connectTimeout
+        self.anchors = anchors
+        self.adjust = adjust
     }
 
     public func exchange(_ url: URL, guarded: Bool, timeout: Duration, sink: BodySink)
@@ -85,6 +94,10 @@ public final class NetworkTransport: FetchTransport {
                 guard let connected, !refuses(connected) else {
                     throw FetchFailure.blockedAddress
                 }
+                // `preferNoProxies` still falls back to a system proxy when a direct connection
+                // fails (a network that requires one). Through a proxy the address reached is
+                // the proxy's to choose, so such a connection is never used.
+                if try await wire.usedProxy() { throw FetchFailure.unreachable }
             }
             try await wire.send(target.request)
             var reader = HTTPResponseReader(source: wire)
@@ -113,13 +126,25 @@ public final class NetworkTransport: FetchTransport {
             if target.literal == nil {
                 sec_protocol_options_set_tls_server_name(options, name)
             }
+            let anchors = anchors
             // The certificate must be valid for the name in the address, not for whatever
             // address was connected to.
             sec_protocol_options_set_verify_block(
                 options,
                 { _, trust, complete in
                     let ref = sec_trust_copy_ref(trust).takeRetainedValue()
-                    SecTrustSetPolicies(ref, SecPolicyCreateSSL(true, name as CFString))
+                    // Without this policy the trust would be judged without the name: refuse.
+                    guard
+                        SecTrustSetPolicies(ref, SecPolicyCreateSSL(true, name as CFString))
+                            == errSecSuccess
+                    else { return complete(false) }
+                    if !anchors.isEmpty {
+                        let certificates = anchors.compactMap {
+                            SecCertificateCreateWithData(nil, $0 as CFData)
+                        }
+                        SecTrustSetAnchorCertificates(ref, certificates as CFArray)
+                        SecTrustSetAnchorCertificatesOnly(ref, true)
+                    }
                     complete(SecTrustEvaluateWithError(ref, nil))
                 }, DispatchQueue.global(qos: .userInitiated))
             parameters = NWParameters(tls: tls, tcp: tcp)
@@ -129,6 +154,7 @@ public final class NetworkTransport: FetchTransport {
         // A proxy would hide the address really connected to.
         parameters.preferNoProxies = true
         parameters.includePeerToPeer = false
+        adjust?(parameters)
         return parameters
     }
 
@@ -374,6 +400,17 @@ final class Wire: ByteSource, Sendable {
         }
     }
 
+    /// Whether the open connection went through a proxy; true when that cannot be told.
+    func usedProxy() async throws -> Bool {
+        let connection = connection
+        let queue = queue
+        return try await wait { (done: @escaping @Sendable (Result<Bool, any Error>) -> Void) in
+            connection.requestEstablishmentReport(queue: queue) { report in
+                done(.success(report.map { $0.proxyEndpoint != nil } ?? true))
+            }
+        }
+    }
+
     func send(_ data: Data) async throws {
         let connection = connection
         try await wait { (done: @escaping @Sendable (Result<Void, any Error>) -> Void) in
@@ -446,8 +483,13 @@ struct HTTPResponseReader<Source: ByteSource> {
 
     private mutating func headBlock() async throws -> Data {
         let end = Data("\r\n\r\n".utf8)
+        // Search only what arrived since the last look (and three bytes before it), so a
+        // head dripped a byte at a time costs linear time, not quadratic.
+        var searched = 0
         while true {
-            if let r = buffer.firstRange(of: end) {
+            let from = buffer.index(buffer.startIndex, offsetBy: max(0, searched - 3))
+            searched = buffer.count
+            if let r = buffer[from...].firstRange(of: end) {
                 let block = Data(buffer[buffer.startIndex..<r.lowerBound])
                 buffer = Data(buffer[r.upperBound...])
                 return block
@@ -491,7 +533,8 @@ struct HTTPResponseReader<Source: ByteSource> {
             switch name {
             case "location": if location == nil { location = value }
             case "content-length":
-                for item in value.split(separator: ",") {
+                // Empty members ("", "5,", ",5") are malformed, not absent.
+                for item in value.split(separator: ",", omittingEmptySubsequences: false) {
                     let digits = item.trimmingCharacters(in: [" ", "\t"])
                     guard (1...18).contains(digits.count), isASCIIDigits(digits),
                         let n = Int(digits), length == nil || length == n
@@ -499,8 +542,10 @@ struct HTTPResponseReader<Source: ByteSource> {
                     length = n
                 }
             case "transfer-encoding":
-                codings += value.split(separator: ",").map {
-                    $0.trimmingCharacters(in: [" ", "\t"]).lowercased()
+                for item in value.split(separator: ",", omittingEmptySubsequences: false) {
+                    let coding = item.trimmingCharacters(in: [" ", "\t"]).lowercased()
+                    guard !coding.isEmpty else { throw FetchFailure.unreachable }
+                    codings.append(coding)
                 }
             default: break
             }
