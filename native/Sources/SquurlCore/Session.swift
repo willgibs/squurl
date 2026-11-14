@@ -64,11 +64,13 @@ public final class Session: Sendable {
         return await route.run(self, request, header.id)
     }
 
-    /// The folders this session's file inputs must lie inside: nil for the app and the CLI
-    /// (anywhere), empty when the session may not add files at all.
+    /// The folders this session's file inputs must lie inside: the host's roots whatever the
+    /// kind (an Inbox watch folder imports as an app-kind client), else nil for the app and the
+    /// CLI (anywhere) and empty for everyone else (no files at all).
     var fileRoots: [URL]? {
+        if let roots = options.fileRoots { return roots }
         if caller.kind == .app || caller.kind == .cli { return nil }
-        return options.fileRoots ?? []
+        return []
     }
 
     /// May this session make the core read files at `path`? A first check that answers

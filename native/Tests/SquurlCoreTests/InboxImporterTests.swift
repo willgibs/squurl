@@ -1,0 +1,390 @@
+import Foundation
+import SquurlModels
+import SquurlSpool
+import SquurlStore
+import Synchronization
+import Testing
+
+@testable import SquurlCore
+
+/// The extension's client, as the host's registry would give it.
+private let extensionClient = InboxClient(
+    id: .generate(), name: "Browser extension", kind: .extension, scopes: [.read, .add])
+
+private let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0])
+
+/// Spool limits that never depend on this machine's free space.
+private func limits() -> Spool.Limits {
+    var limits = Spool.Limits()
+    limits.minimumFreeBytes = 0
+    return limits
+}
+
+/// An importer over the harness's core, with a spool in the harness's folder. No watch and no
+/// timer unless asked: tests drive scans themselves.
+private func importer(
+    _ h: Harness, root: URL? = nil, watch: Bool = false, concurrency: Int = 2,
+    paired: Flag? = nil, beforeCommand: (@Sendable (String) async -> Void)? = nil
+) -> InboxImporter {
+    var configuration = InboxImporter.Configuration()
+    configuration.watch = watch
+    configuration.rescanInterval = .seconds(3600)
+    configuration.concurrency = concurrency
+    configuration.beforeCommand = beforeCommand
+    let spool = Spool(root: root ?? h.dir.url.appending(path: "Inbox"), limits: limits())
+    return InboxImporter(
+        core: h.core, spool: spool, configuration: configuration,
+        clients: { source in
+            guard source == .extension, paired?.value ?? true else { return nil }
+            return extensionClient
+        })
+}
+
+private func noteDraft(_ text: String, collection: String? = nil) -> SpoolDraft {
+    var params: [String: API.JSONValue] = [
+        "inputs": .array([.object(["kind": .string("note"), "text": .string(text)])])
+    ]
+    if let collection { params["collectionId"] = .string(collection) }
+    return SpoolDraft(command: .itemsAdd, params: params)
+}
+
+private func imageDraft(_ bytes: Data, note: String) -> SpoolDraft {
+    SpoolDraft(
+        command: .itemsAdd,
+        params: [
+            "inputs": .array([
+                .object([
+                    "kind": .string("spoolFile"), "file": .string("0.png"),
+                    "mime": .string("image/png"),
+                    "sourceUrl": .string("https://example.com/work"),
+                    "sourceTitle": .string("Work"),
+                ]),
+                .object(["kind": .string("note"), "text": .string(note)]),
+            ]),
+            "tags": .array([.string("from-browser")]),
+        ],
+        payloads: ["0.png": bytes], sourceApp: "Google Chrome")
+}
+
+private func names(_ spool: Spool, _ folder: String) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: spool.root.appending(path: folder).path))
+        ?? [])
+        .filter { !$0.hasPrefix(".") }.sorted()
+}
+
+private func itemCount(_ app: Session) async throws -> Int {
+    try await app.send("items.query", [:]).result["total"] as? Int ?? -1
+}
+
+/// A switch tests flip while an importer reads it.
+private final class Flag: Sendable {
+    private let state: Mutex<Bool>
+    init(_ value: Bool) { state = Mutex(value) }
+    var value: Bool {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+}
+
+/// A one-shot signal a test can wait on.
+private final class Signal: Sendable {
+    private let state = Mutex<(fired: Bool, waiters: [CheckedContinuation<Void, Never>])>(
+        (false, []))
+
+    func fire() {
+        let waiters = state.withLock { state in
+            state.fired = true
+            defer { state.waiters = [] }
+            return state.waiters
+        }
+        for waiter in waiters { waiter.resume() }
+    }
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let ready = state.withLock { state in
+                if !state.fired { state.waiters.append(continuation) }
+                return state.fired
+            }
+            if ready { continuation.resume() }
+        }
+    }
+}
+
+@Suite struct InboxImporterTests {
+    @Test func anEntryImportsAsTheExtensionClientWithItsSource() async throws {
+        let h = try Harness()
+        let inbox = importer(h)
+        let id = try inbox.spool.write(imageDraft(png, note: "kept"))
+        try await inbox.start()
+        await inbox.scan()
+        #expect(names(inbox.spool, "new").isEmpty && names(inbox.spool, "processing").isEmpty)
+        #expect(names(inbox.spool, "failed").isEmpty)
+        let log = try String(
+            contentsOf: inbox.spool.root.appending(path: "imported.log"), encoding: .utf8)
+        #expect(log == id + "\n")
+
+        let app = try await h.session()
+        #expect(try await itemCount(app) == 2)
+        let history = try await app.send("history.list", [:])
+        let activity = try #require((history.result["activities"] as? [[String: Any]])?.first)
+        #expect(activity["clientName"] as? String == "Browser extension")
+        #expect(activity["clientId"] as? String == extensionClient.id.rawValue)
+        let rows = try await app.send("items.query", [:]).result["rows"] as? [[Any]] ?? []
+        let got = try await app.send("items.get", ["ids": rows.compactMap { $0.first as? String }])
+        let items = got.result["items"] as? [[String: Any]] ?? []
+        let image = try #require(items.first { $0["sourceUrl"] != nil })
+        #expect(image["sourceUrl"] as? String == "https://example.com/work")
+        #expect(image["sourceTitle"] as? String == "Work" && image["capturedAt"] != nil)
+        await h.core.stop()
+    }
+
+    @Test func aFailureLandsInFailedAndARetrySucceeds() async throws {
+        let h = try Harness()
+        let paired = Flag(false)
+        let inbox = importer(h, paired: paired)
+        let id = try inbox.spool.write(noteDraft("later"))
+        try await inbox.start()
+        await inbox.scan()
+        let failed = try inbox.failed()
+        #expect(failed.entries.map(\.id) == [id])
+        #expect(
+            failed.entries.first?.reason == "not_paired"
+                && failed.entries.first?.source == .extension)
+        let app = try await h.session()
+        #expect(try await itemCount(app) == 0)
+
+        paired.value = true
+        #expect(try inbox.retry(API.InboxEntryParams(id: id)).status == "queued")
+        await inbox.scan()
+        #expect(try inbox.failed().entries.isEmpty)
+        #expect(try await itemCount(app) == 1)
+        #expect(throws: InboxCommandError.self) { try inbox.retry(API.InboxEntryParams(id: id)) }
+        await h.core.stop()
+    }
+
+    @Test func failedInputsKeepTheEntryAndTheRestImports() async throws {
+        let h = try Harness()
+        let root = h.dir.url.appending(path: "Inbox")
+        // The payload vanishes after the checks: the core reports that input as failed.
+        let inbox = importer(h, root: root) { id in
+            try? FileManager.default.removeItem(at: root.appending(path: "processing/\(id)/0.png"))
+        }
+        let id = try inbox.spool.write(imageDraft(png, note: "survivor"))
+        try await inbox.start()
+        await inbox.scan()
+        let entry = try #require(try inbox.failed().entries.first)
+        #expect(
+            entry.id == id && entry.reason == "inputs_failed" && entry.inputs.map(\.index) == [0])
+        #expect(entry.message == "1 of 2 inputs failed" && entry.sourceApp == "Google Chrome")
+        let app = try await h.session()
+        #expect(try await itemCount(app) == 1)
+        // The entry is kept whole, so a retry has everything; the note de-duplicates.
+        #expect(names(inbox.spool, "failed/\(id)").sorted() == ["entry.json", "failure.json"])
+        await h.core.stop()
+    }
+
+    @Test func aPoisonedEntryNeverBlocksTheOnesBehindIt() async throws {
+        let h = try Harness()
+        let inbox = importer(h, concurrency: 1)
+        try inbox.spool.prepare()
+        // Oldest first: a malformed entry, then one the core refuses whole, then good ones.
+        let poisoned = "00000000000000000000000001"
+        let folder = inbox.spool.root.appending(path: "new/\(poisoned)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{not json".utf8).write(to: folder.appending(path: "entry.json"))
+        let refused = try inbox.spool.write(
+            SpoolDraft(
+                command: .itemsAdd,
+                params: [
+                    "inputs": .array([
+                        .object(["kind": .string("url"), "url": .string("javascript:alert(1)")])
+                    ])
+                ]))
+        var good: [String] = []
+        for index in 0..<3 { good.append(try inbox.spool.write(noteDraft("good \(index)"))) }
+        try await inbox.start()
+        await inbox.scan()
+        let failed = try inbox.failed().entries
+        #expect(Set(failed.map(\.id)) == [poisoned, refused])
+        #expect(failed.first { $0.id == poisoned }?.reason == "bad_entry")
+        #expect(failed.first { $0.id == refused }?.reason == "INVALID")
+        let app = try await h.session()
+        #expect(try await itemCount(app) == 3)
+        await h.core.stop()
+    }
+
+    @Test func discardDeletesExactlyTheFailedEntry() async throws {
+        let h = try Harness()
+        let inbox = importer(h, paired: Flag(false))
+        let first = try inbox.spool.write(noteDraft("one"))
+        let second = try inbox.spool.write(noteDraft("two"))
+        try await inbox.start()
+        await inbox.scan()
+        #expect(Set(try inbox.failed().entries.map(\.id)) == [first, second])
+        _ = try inbox.discard(API.InboxEntryParams(id: first))
+        #expect(try inbox.failed().entries.map(\.id) == [second])
+        #expect(names(inbox.spool, "failed") == [second])
+        do {
+            _ = try inbox.discard(API.InboxEntryParams(id: first))
+            Issue.record("discarded twice")
+        } catch {
+            #expect(error.error.code == .notFound)
+        }
+        await h.core.stop()
+    }
+
+    @Test func stoppingTheCoreDuringAnImportLosesNothingAndRepeatsNothing() async throws {
+        let h = try Harness()
+        let root = h.dir.url.appending(path: "Inbox")
+        let reached = Signal()
+        let release = Signal()
+        let inbox = importer(h, root: root, concurrency: 1) { _ in
+            reached.fire()
+            await release.wait()
+        }
+        var ids: [String] = []
+        for index in 0..<3 { ids.append(try inbox.spool.write(noteDraft("entry \(index)"))) }
+        try await inbox.start()
+        await reached.wait()
+        // The first entry is claimed and waiting to send; stop the core meanwhile.
+        let stopping = Task { await h.core.stop() }
+        while !(await isStopping(inbox)) { await Task.yield() }
+        release.fire()
+        await stopping.value
+        #expect(names(inbox.spool, "processing") == [ids[0]])
+        #expect(names(inbox.spool, "new") == [ids[1], ids[2]])
+        #expect(try await itemCount(h.session()) == 0)
+
+        // The next run imports all three, once each.
+        let libraryURL = h.dir.url.appending(path: "Test.squurllibrary")
+        try h.core.store.close()
+        let store = try LibraryStore.open(at: libraryURL)
+        let core = Core(store: store)
+        var configuration = InboxImporter.Configuration()
+        configuration.watch = false
+        let next = InboxImporter(
+            core: core, spool: Spool(root: root, limits: limits()), configuration: configuration,
+            clients: { _ in extensionClient })
+        try await next.start()
+        await next.scan()
+        await next.scan()
+        #expect(names(next.spool, "processing").isEmpty && names(next.spool, "new").isEmpty)
+        let reader = try await core.openSession(
+            id: store.appClientID, name: "app", kind: .app, scopes: [.read])
+        #expect(try await itemCount(reader) == 3)
+        await core.stop()
+        try store.close()
+    }
+
+    private func isStopping(_ inbox: InboxImporter) async -> Bool {
+        // `scan()` returns at once when stopped, and stop() is waiting on the running scan.
+        inbox.isStoppedForTests
+    }
+
+    @Test func entriesLeftInProcessingRunAgainOnceAtStart() async throws {
+        let h = try Harness()
+        let inbox = importer(h)
+        let app = try await h.session()
+        // Claimed, imported, then a crash before the log line: the re-run de-duplicates.
+        let ran = try inbox.spool.write(noteDraft("already in"))
+        #expect(try inbox.spool.claim(ran) == .claimed)
+        _ = try await app.send("items.add", ["inputs": [["kind": "note", "text": "already in"]]])
+        // Claimed, then a crash while it was being failed: its failure record is dropped.
+        let interrupted = try inbox.spool.write(noteDraft("interrupted"))
+        #expect(try inbox.spool.claim(interrupted) == .claimed)
+        try Data(#"{"reason":"bad_entry"}"#.utf8).write(
+            to: inbox.spool.root.appending(path: "processing/\(interrupted)/failure.json"))
+        try await inbox.start()
+        await inbox.scan()
+        #expect(names(inbox.spool, "processing").isEmpty && names(inbox.spool, "failed").isEmpty)
+        #expect(try await itemCount(app) == 2)
+        await h.core.stop()
+    }
+
+    @Test func aMissingCollectionIsDroppedAndTheEntryImports() async throws {
+        let h = try Harness()
+        let inbox = importer(h)
+        _ = try inbox.spool.write(noteDraft("orphan", collection: CollectionID.generate().rawValue))
+        try await inbox.start()
+        await inbox.scan()
+        #expect(try inbox.failed().entries.isEmpty)
+        let app = try await h.session()
+        #expect(try await itemCount(app) == 1)
+        await h.core.stop()
+    }
+
+    @Test func newEntriesAreNoticedWhileTheAppIsOpen() async throws {
+        let h = try Harness()
+        let inbox = importer(h, watch: true)
+        try await inbox.start()
+        let app = try await h.session()
+        _ = try inbox.spool.write(noteDraft("arrives later"))
+        // A ceiling, not a speed requirement: the watch fires on the rename into new/.
+        let deadline = ContinuousClock.now + .seconds(120)
+        while try await itemCount(app) == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await itemCount(app) == 1)
+        await h.core.stop()
+    }
+
+    @Test func lockedLibrariesAreRetriedAndOtherErrorsFail() {
+        func outcome(_ json: String) -> InboxImporter.Outcome {
+            InboxImporter.outcome(of: Data(json.utf8), .itemsAdd)
+        }
+        guard
+            case .retry = outcome(
+                #"{"status":"error","id":"x","error":{"code":"LIBRARY_LOCKED","message":"busy","retryable":true}}"#
+            )
+        else {
+            Issue.record("not retried")
+            return
+        }
+        guard
+            case .failed(let failure) = outcome(
+                #"{"status":"error","id":"x","error":{"code":"NOT_FOUND","message":"gone"}}"#)
+        else {
+            Issue.record("not failed")
+            return
+        }
+        #expect(failure.reason == "NOT_FOUND")
+        guard
+            case .imported = outcome(
+                #"{"status":"ok","id":"x","result":{"outcomes":[{"status":"duplicate","index":0,"id":"itm_01JD3V0000000000000000000A","trashed":true,"hidden":false}],"activityId":null}}"#
+            )
+        else {
+            Issue.record("a duplicate is not a success")
+            return
+        }
+        guard case .failed = outcome("garbage") else {
+            Issue.record("garbage accepted")
+            return
+        }
+    }
+
+    @Test func fileRootsBindEvenAppKindSessions() async throws {
+        let h = try Harness()
+        let inside = h.dir.url.appending(path: "watched")
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        let outside = h.dir.url.appending(path: "outside.png")
+        try png.write(to: outside)
+        try png.write(to: inside.appending(path: "in.png"))
+        let session = try await h.core.openSession(
+            id: .generate(), name: "watch-1", kind: .app, scopes: [.add],
+            options: SessionOptions(allowedCommands: ["items.add"], fileRoots: [inside]))
+        let reply = try await session.send(
+            "items.add",
+            [
+                "inputs": [
+                    ["kind": "file", "path": outside.path],
+                    ["kind": "file", "path": inside.appending(path: "in.png").path],
+                ]
+            ])
+        let outcomes = reply.result["outcomes"] as? [[String: Any]] ?? []
+        #expect(outcomes.first?["status"] as? String == "failed")
+        #expect((outcomes.first?["error"] as? [String: Any])?["code"] as? String == "SCOPE_DENIED")
+        #expect(outcomes.last?["status"] as? String == "added")
+        await h.core.stop()
+    }
+}
