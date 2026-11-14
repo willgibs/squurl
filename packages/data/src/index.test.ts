@@ -311,7 +311,7 @@ describe("LibraryStore", () => {
         at: "2026-11-13T00:00:00.000Z",
         itemIds,
         truncated,
-        variants: ["thumb768"],
+        variants: ["thumbnail"],
       }) as Event;
     emit(ready([a]));
     expect(seen).toEqual([
