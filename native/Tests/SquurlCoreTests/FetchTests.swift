@@ -306,7 +306,7 @@ func leftovers(_ dir: TempDir) -> [String] {
                 n += 1
                 most.withLock { $0 = max($0, n) }
             }
-            while !open.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
+            while !open.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
             running.withLock { $0 -= 1 }
             sink.append(FakeFetchTransport.png)
             return FetchExchange(status: 200, connectedAddresses: [publicAddress])
@@ -329,7 +329,7 @@ func leftovers(_ dir: TempDir) -> [String] {
         }
         // Wait (without a time limit) until two run and three wait, then let them through.
         while await fetcher.slots.load != (2, 3) || transport.urls.count < 2 {
-            try await Task.sleep(for: .milliseconds(1))
+            try await Task.sleep(for: .milliseconds(10))
         }
         #expect(transport.urls.count == 2)
         open.withLock { $0 = true }
@@ -402,7 +402,7 @@ func leftovers(_ dir: TempDir) -> [String] {
         let dir = try TempDir()
         let open = Mutex(false)
         let transport = ScriptedTransport { _, sink in
-            while !open.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
+            while !open.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
             sink.append(FakeFetchTransport.png)
             return FetchExchange(status: 200, connectedAddresses: [publicAddress])
         }
@@ -429,7 +429,7 @@ func leftovers(_ dir: TempDir) -> [String] {
         while true {
             let greedyLoad = await fetcher.slots(for: greedy).load
             if transport.urls.count >= 3, greedyLoad == (2, 4) { break }
-            try await Task.sleep(for: .milliseconds(1))
+            try await Task.sleep(for: .milliseconds(10))
         }
         #expect(await fetcher.slots.load == (3, 0))
         #expect(await fetcher.slots(for: other).load == (1, 0))
@@ -748,7 +748,7 @@ let loopback = SquurlCore.IPAddress.v4(0x7F00_0001)
                 URL(string: "http://127.0.0.1:\(server.port)/")!, guarded: false,
                 timeout: .seconds(60), sink: body)
         }
-        while body.count < 3 { try await Task.sleep(for: .milliseconds(1)) }
+        while body.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
         task.cancel()
         await #expect(throws: CancellationError.self) { _ = try await task.value }
     }
@@ -861,7 +861,7 @@ final class LoopbackServer: Sendable {
     @Test func aDownloadNeverHoldsUpAnotherSession() async throws {
         let open = Mutex(false)
         let stalled = ScriptedTransport { _, sink in
-            while !open.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
+            while !open.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(10)) }
             sink.append(FakeFetchTransport.png)
             return FetchExchange(status: 200, connectedAddresses: [publicAddress])
         }
@@ -874,7 +874,7 @@ final class LoopbackServer: Sendable {
                 ["inputs": [["kind": "url", "url": "https://cdn.example/a", "expect": "media"]]])
             return (reply.result["outcomes"] as? [[String: Any]])?.first?["status"] as? String
         }
-        while stalled.urls.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        while stalled.urls.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         // While the download waits, other sessions' reads and writes go through.
         #expect(try await app.notes(["meanwhile"]).count == 1)
         #expect(try await app.send("library.info").ok)
@@ -902,7 +902,7 @@ final class LoopbackServer: Sendable {
             }
         }
         let download = Task { try await add(ext, 2) }
-        while stalled.urls.count < 2 { try await Task.sleep(for: .milliseconds(1)) }
+        while stalled.urls.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
         ext.close()
         #expect(try await download.value == ["failed", "failed"])
         #expect(fetchFolder(h).isEmpty)
@@ -913,7 +913,7 @@ final class LoopbackServer: Sendable {
 
         let agent = try await h.session(.agent, scopes: [.read, .add])
         let pending = Task { try await add(agent, 1) }
-        while stalled.urls.count < 3 { try await Task.sleep(for: .milliseconds(1)) }
+        while stalled.urls.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
         await h.core.stop()
         #expect(try await pending.value == ["failed"])
         #expect(fetchFolder(h).isEmpty)
