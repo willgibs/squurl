@@ -148,3 +148,94 @@ test("the toolbar actions are one Tab stop", async ({ page }) => {
   await expect(bar.getByRole("button", { name: "Add" })).toBeFocused();
   expect(await stops()).toEqual([-1, -1, 0]);
 });
+
+/** Pastes a PNG (and its name as text, as Finder does) with the event aimed at `selector`. */
+async function pastePng(page: Page, selector: string, seed: number): Promise<void> {
+  await page.evaluate(
+    ([sel, s]) => {
+      const b64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      bytes[bytes.length - 20] = s as number;
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], `pasted-${s}.png`, { type: "image/png" }));
+      dt.setData("text/plain", `pasted-${s}.png`);
+      const target = document.querySelector(sel as string) ?? document.body;
+      target.dispatchEvent(
+        new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+      );
+    },
+    [selector, seed] as const,
+  );
+}
+
+const focusInGrid = (page: Page) =>
+  page.evaluate(() => !!document.activeElement?.closest(".sq-grid [role='option']"));
+
+test("a paste into the search field belongs to the field; elsewhere it adds the file", async ({
+  page,
+}) => {
+  const before = await total(page);
+  await pastePng(page, "input[type='search']", 41);
+  await pastePng(page, "body", 42);
+  await expect(page.getByText("Added 1 item")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before + 1);
+  await expect(page.getByText("Added 1 item")).toHaveCount(1);
+});
+
+test("an action from the selection bar's keyboard leaves focus in the grid", async ({ page }) => {
+  await page.getByRole("option").nth(1).click();
+  const hide = page.getByRole("toolbar", { name: "Selection" }).getByRole("button", {
+    name: "Hide",
+  });
+  await hide.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Hid 1 item")).toBeVisible();
+  await expect(page.locator(".sq-shell-selection")).not.toHaveAttribute("data-open");
+  await expect.poll(() => focusInGrid(page)).toBe(true);
+});
+
+test("closing the focused view from its title field returns focus to the grid", async ({
+  page,
+}) => {
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("Enter");
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector).toBeVisible();
+  await inspector.getByRole("textbox", { name: "Title" }).focus();
+  await page.keyboard.press("Escape"); // leaves the field
+  await page.keyboard.press("Escape"); // closes the view
+  await expect(inspector).toBeHidden();
+  await expect.poll(() => focusInGrid(page)).toBe(true);
+});
+
+test("Delete in the focused view does not trash the selection behind it", async ({ page }) => {
+  const before = await total(page);
+  await page.getByRole("option").nth(2).click();
+  await page.getByRole("option").nth(2).press("Enter");
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector).toBeVisible();
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Escape");
+  await expect(inspector).toBeHidden();
+  expect(await total(page)).toBe(before);
+  await expect(
+    page.getByRole("toolbar", { name: "Selection" }).getByText("1 selected"),
+  ).toBeVisible();
+});
+
+test("after Select All, an item another client adds is not selected", async ({ page }) => {
+  const before = await total(page);
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const bar = page.getByRole("toolbar", { name: "Selection" });
+  await expect(bar.getByText(`${before} selected`)).toBeVisible();
+  await page.evaluate(() =>
+    window.__shellMock?.agent.call("items.add", {
+      inputs: [{ kind: "note", text: "arrives while all are selected" }],
+    }),
+  );
+  await expect.poll(() => total(page)).toBe(before + 1);
+  await expect(bar.getByText(`${before} selected`)).toBeVisible();
+});

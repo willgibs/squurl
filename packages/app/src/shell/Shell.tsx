@@ -91,6 +91,15 @@ function message(error: unknown): string {
   return String(error);
 }
 
+const isMeta = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
+
+const TEXT_FIELD = "input, textarea, [contenteditable='true'], [contenteditable='']";
+
+/** The event's target takes typing (a field), so keys and pastes belong to it. */
+function isTextField(target: EventTarget | null): boolean {
+  return !!(target as HTMLElement | null)?.closest?.(TEXT_FIELD);
+}
+
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
 }
@@ -333,7 +342,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       void ingest([...(e.dataTransfer?.files ?? [])]);
     };
     const onPaste = (e: ClipboardEvent) => {
-      // Text pastes into fields as usual; only files are taken.
+      // A paste into a text field belongs to the field, even when the clipboard also has files
+      // (Finder puts the file and its name there); elsewhere only files are taken.
+      if (isTextField(e.target)) return;
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length === 0) return;
       e.preventDefault();
@@ -378,7 +389,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     [client, host, recordOf],
   );
 
+  // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
+  // in place: the card is hidden while the image flies, and a hidden card cannot take focus.
+  const refocusGrid = useRef(false);
   const closeFocus = useCallback(() => {
+    const a = document.activeElement;
+    refocusGrid.current = !a || a === document.body || !!a.closest(".sq-morph");
     morph.current?.close();
     setFocusId(null);
   }, []);
@@ -411,9 +427,15 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     // Capture: the focused view and Quick Look take keys before the grid sees them.
     const onCapture = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      const typing = !!t.closest?.("input, textarea, [contenteditable='true']");
+      const typing = isTextField(t);
       if (state.current.focusId) {
         if (typing) return;
+        // Delete and Select All would act on the grid's selection, which is out of sight here.
+        if (e.key === "Backspace" || e.key === "Delete" || (isMeta(e) && e.key === "a")) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         const keys: Record<string, 1 | -1 | "up" | "down"> = {
           j: 1,
           k: -1,
@@ -465,11 +487,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         e.preventDefault();
         return;
       }
-      if (
-        t.closest?.("input, textarea, [contenteditable='true'], [role='menu'], [role='dialog']")
-      ) {
-        return;
-      }
+      if (isTextField(t) || t.closest?.("[role='menu'], [role='dialog']")) return;
       if (state.current.mode !== "library") return;
       const ctl = grid.current?.controller;
       if (meta && !e.shiftKey && e.key.toLowerCase() === "a") {
@@ -576,9 +594,17 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     () => ({
       targetRect: (natural: { w: number; h: number }, vp: { w: number; h: number }) =>
         fitRect(natural, { w: vp.w - INSPECTOR, h: vp.h }, 48),
+      onSettled: (open: boolean) => {
+        if (open || !refocusGrid.current) return;
+        refocusGrid.current = false;
+        const a = document.activeElement;
+        if (!a || a === document.body) grid.current?.focus();
+      },
     }),
     [],
   );
+  // The selection bar closed with focus on one of its buttons: focus goes back to the grid.
+  const onBarFocusLeaving = useCallback(() => grid.current?.focus(), []);
 
   // ------------------------------------------------------------------ render
 
@@ -660,6 +686,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             tags={snap?.tags ?? []}
             onAction={runAction}
             onClear={clearSelection}
+            onFocusLeaving={onBarFocusLeaving}
           />
         ) : null}
         <FocusMorphLayer<ItemID>

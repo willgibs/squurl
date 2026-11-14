@@ -15,7 +15,7 @@ import {
   Tooltip,
 } from "@squurl/ui";
 import { Eye, EyeOff, FolderPlus, RotateCcw, Tag as TagIcon, Trash2, X } from "lucide-react";
-import { type FormEvent, memo, type ReactElement, useRef, useState } from "react";
+import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
 
 export type BarAction =
   | { kind: "trash" }
@@ -33,6 +33,8 @@ export interface SelectionBarProps {
   tags: readonly Tag[];
   onAction(action: BarAction): void;
   onClear(): void;
+  /** The bar is closing (it becomes inert) while focus is inside it; move focus elsewhere. */
+  onFocusLeaving?(): void;
 }
 
 function TagPopover({
@@ -113,8 +115,17 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
   if (p.count > 0) shown.current = p.count;
   const open = p.count > 0;
   const n = shown.current;
+  const root = useRef<HTMLDivElement>(null);
+  const { onFocusLeaving } = p;
+  // Inert drops focus to the body (Chromium does so as soon as the attribute is set), so whether
+  // focus was inside is read while rendering, before the commit makes the bar inert.
+  const focusWasInside =
+    !open && typeof document !== "undefined" && !!root.current?.contains(document.activeElement);
+  useLayoutEffect(() => {
+    if (focusWasInside) onFocusLeaving?.();
+  }, [focusWasInside, onFocusLeaving]);
   return (
-    <div className="sq-shell-selection" data-open={open ? "" : undefined} inert={!open}>
+    <div ref={root} className="sq-shell-selection" data-open={open ? "" : undefined} inert={!open}>
       <ToolbarActions label="Selection" className="sq-shell-selection-bar">
         <span className="sq-shell-selection-count" aria-live="polite">
           {n.toLocaleString()} selected
