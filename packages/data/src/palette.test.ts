@@ -1,7 +1,12 @@
-import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import {
+  type CoreClient,
+  CoreError,
+  createCoreClient,
+  inProcessTransport,
+} from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { matchByName, PaletteSearch } from "./index.ts";
+import { matchByName, PaletteSearch, paletteText } from "./index.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -122,6 +127,137 @@ describe("PaletteSearch", () => {
     s.dispose();
     await vi.advanceTimersByTimeAsync(50);
     expect(seen).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A client in front of a mock library whose answers the test controls per call: `gate` returns
+ * a promise the call waits for, or a function that throws instead of answering.
+ */
+async function gated(titles: string[]) {
+  const { client: real, calls } = await setup(titles);
+  type Gate = (command: string, text: string | undefined) => Promise<void> | undefined;
+  let gate: Gate = () => undefined;
+  const client: CoreClient = {
+    subscribe: real.subscribe,
+    call: (async (command: string, params?: unknown) => {
+      const text = (params as { filter?: { text?: string } } | undefined)?.filter?.text;
+      await gate(command, text);
+      return (real.call as (c: string, p?: unknown) => Promise<unknown>)(command, params);
+    }) as CoreClient["call"],
+  };
+  return { client, calls, setGate: (g: Gate) => (gate = g) };
+}
+
+const fail = (code: "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "INTERNAL") =>
+  Promise.reject(new CoreError({ code, message: code }));
+
+describe("PaletteSearch and the life of a query", () => {
+  it("fast typing asks the core once, after the keys stop, and never pages a cursor", async () => {
+    const { client, calls } = await setup(["Poster", "Chair"]);
+    vi.useFakeTimers();
+    const s = new PaletteSearch(client, { debounceMs: 120 });
+    // 30 keys at 30 ms apart (faster than anyone types steadily), then a pause.
+    const word = "posterposterposterposterposter";
+    for (let i = 1; i <= word.length; i++) {
+      s.setText(word.slice(0, i));
+      await vi.advanceTimersByTimeAsync(30);
+    }
+    await vi.advanceTimersByTimeAsync(200);
+    const queries = calls.filter((c) => c.command === "items.query");
+    expect(queries).toHaveLength(1);
+    // A first page of 5 with no cursor: the core keeps nothing the palette must release, and the
+    // palette never continues a query, so it can never meet CURSOR_EXPIRED itself.
+    expect(queries[0]?.params).toEqual({ filter: { text: word }, sort: "newest", limit: 5 });
+    expect(calls.some((c) => (c.params as { cursor?: string } | undefined)?.cursor)).toBe(false);
+  });
+
+  it("asks once per pause, however the pauses fall", async () => {
+    const { client, calls } = await setup(["Poster"]);
+    vi.useFakeTimers();
+    const s = new PaletteSearch(client, { debounceMs: 120 });
+    for (const t of ["p", "po", "pos", "post"]) {
+      s.setText(t);
+      await vi.advanceTimersByTimeAsync(150);
+    }
+    // Back to text already asked for, then straight on: nothing new until a pause.
+    s.setText("pos");
+    s.setText("post");
+    await vi.advanceTimersByTimeAsync(150);
+    expect(calls.filter((c) => c.command === "items.query")).toHaveLength(4);
+  });
+
+  it("drops an items.get that answers after newer text was asked for", async () => {
+    const { client, setGate } = await gated(["Poster", "Post office", "Chair"]);
+    vi.useFakeTimers();
+    const s = new PaletteSearch(client, { debounceMs: 0, patienceMs: 10_000 });
+    let releaseGet: () => void = () => {};
+    let held = false;
+    setGate((command) => {
+      if (command !== "items.get" || held) return undefined;
+      held = true;
+      return new Promise<void>((r) => (releaseGet = r));
+    });
+    s.setText("pos");
+    await vi.advanceTimersByTimeAsync(5);
+    expect(held).toBe(true);
+    s.setText("chair");
+    await vi.advanceTimersByTimeAsync(5);
+    expect(titlesOf(s)).toEqual(["Chair"]);
+    releaseGet();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(s.getSnapshot().text).toBe("chair");
+    expect(titlesOf(s)).toEqual(["Chair"]);
+  });
+
+  it.each(["CURSOR_EXPIRED", "LIBRARY_LOCKED", "INTERNAL"] as const)(
+    "a %s answer shows the rest without saves, and the next text asks again",
+    async (code) => {
+      const { client, setGate } = await gated(["Poster", "Chair"]);
+      vi.useFakeTimers();
+      const s = new PaletteSearch(client, { debounceMs: 0 });
+      setGate((command) => (command === "items.query" ? fail(code) : undefined));
+      s.setText("pos");
+      await vi.advanceTimersByTimeAsync(5);
+      expect(s.getSnapshot()).toEqual({ text: "pos", items: null, total: 0 });
+      setGate(() => undefined);
+      s.setText("chair");
+      await vi.advanceTimersByTimeAsync(5);
+      expect(titlesOf(s)).toEqual(["Chair"]);
+    },
+  );
+
+  it("a failed items.get shows the rest without saves", async () => {
+    const { client, setGate } = await gated(["Poster"]);
+    vi.useFakeTimers();
+    const s = new PaletteSearch(client, { debounceMs: 0 });
+    setGate((command) => (command === "items.get" ? fail("LIBRARY_LOCKED") : undefined));
+    s.setText("pos");
+    await vi.advanceTimersByTimeAsync(5);
+    expect(s.getSnapshot()).toEqual({ text: "pos", items: null, total: 0 });
+  });
+
+  it("a core that never answers: the rest shows after the patience, and new text still works", async () => {
+    const { client, setGate } = await gated(["Poster", "Chair"]);
+    vi.useFakeTimers();
+    const s = new PaletteSearch(client, { debounceMs: 0, patienceMs: 400 });
+    setGate((_c, text) => (text === "pos" ? new Promise<void>(() => {}) : undefined));
+    s.setText("pos");
+    await vi.advanceTimersByTimeAsync(399);
+    expect(s.getSnapshot().text).toBe("");
+    await vi.advanceTimersByTimeAsync(2);
+    expect(s.getSnapshot()).toEqual({ text: "pos", items: null, total: 0 });
+    s.setText("chair");
+    await vi.advanceTimersByTimeAsync(5);
+    expect(titlesOf(s)).toEqual(["Chair"]);
+  });
+
+  it("cuts long text by code point, never splitting an emoji", () => {
+    const long = `${"a".repeat(499)}\u{1F600}tail`;
+    const cut = paletteText(`  ${long}  `);
+    expect(Array.from(cut)).toHaveLength(500);
+    expect(cut.endsWith("\u{1F600}")).toBe(true);
+    expect(paletteText("  pos ")).toBe("pos");
   });
 });
 

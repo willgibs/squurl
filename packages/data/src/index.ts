@@ -59,6 +59,7 @@ export {
   type PaletteSaves,
   PaletteSearch,
   type PaletteSearchOptions,
+  paletteText,
 } from "./palette.ts";
 export {
   affectsQuery,

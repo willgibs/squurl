@@ -28,8 +28,19 @@ export interface PaletteSearchOptions {
   patienceMs?: number;
 }
 
-/** The longest text the core's filter takes. */
+/** The longest text the core's filter takes, in code points (as the contract counts). */
 const TEXT_MAX = 500;
+
+/**
+ * The text a search is for: trimmed and cut to what the core's filter takes, by code point so an
+ * emoji is never split into a lone surrogate (which the core would refuse). Hosts compare the
+ * field's value with an answer's `text` through this.
+ */
+export function paletteText(raw: string): string {
+  const text = raw.trim();
+  if (text.length <= TEXT_MAX) return text;
+  return Array.from(text).slice(0, TEXT_MAX).join("");
+}
 
 /**
  * One palette's search for saves. `setText` on every keystroke; `getSnapshot` is the answer the
@@ -72,7 +83,7 @@ export class PaletteSearch {
 
   /** The text in the field. Empty text answers at once and asks the core nothing. */
   setText(raw: string): void {
-    const text = raw.trim().slice(0, TEXT_MAX);
+    const text = paletteText(raw);
     if (text === this.wanted) return;
     this.wanted = text;
     clearTimeout(this.debounce);
@@ -80,6 +91,12 @@ export class PaletteSearch {
     if (text === "") {
       this.seq++;
       this.show({ text: "", items: [], total: 0 });
+      return;
+    }
+    // Back to the text already answered (typed past and back): that answer stands, and anything
+    // asked for in between is dropped.
+    if (text === this.snap.text && this.snap.items !== null) {
+      this.seq++;
       return;
     }
     this.debounce = setTimeout(() => void this.ask(text), this.debounceMs);
