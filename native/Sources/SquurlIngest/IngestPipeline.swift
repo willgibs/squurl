@@ -44,10 +44,13 @@ struct IngestPipeline: Sendable {
 
     let store: LibraryStore
     let layout: DerivedLayout
+    /// The longest any one decode may take.
+    let limit: Duration
 
-    init(store: LibraryStore) {
+    init(store: LibraryStore, limit: Duration = IngestExecutor.defaultLimit) {
         self.store = store
         self.layout = DerivedLayout(package: store.package)
+        self.limit = limit
     }
 
     static func spec(_ step: Step, _ id: ItemID, payload: Payload = Payload()) -> JobSpec {
@@ -83,7 +86,7 @@ struct IngestPipeline: Sendable {
     private func probe(_ id: ItemID, _ target: IngestTarget, _ url: URL, _ payload: Payload)
         async throws -> Outcome
     {
-        let result = try await MediaProbe.probe(url)
+        let result = try await MediaProbe.probe(url, limit: limit)
         var next = payload
         var kind: ItemKind?
         var preview = true
@@ -114,21 +117,25 @@ struct IngestPipeline: Sendable {
         let media = payload.media ?? "image"
         let thumb: CGImage
         if media == "video" {
-            let frame = try await Rendering.videoFrame(
-                of: url, duration: payload.duration, maxPixel: 1536)
-            try await IngestExecutor.run {
+            let duration = payload.duration
+            let frame = try await IngestExecutor.deadline(limit: limit) {
+                try await Rendering.videoFrame(of: url, duration: duration, maxPixel: 1536)
+            }
+            try await IngestExecutor.run(limit: limit) {
                 try Self.write(frame, id, .poster, layout: layout, quality: 0.78)
             }
             events.append(.variant(id, .poster))
-            thumb = try Rendering.scaled(frame, longEdge: 256)
+            thumb = try await IngestExecutor.run(limit: limit) {
+                try Rendering.scaled(frame, longEdge: 256)
+            }
         } else {
-            thumb = try await IngestExecutor.run {
+            thumb = try await IngestExecutor.run(limit: limit) {
                 media == "pdf"
                     ? try Rendering.pdfPage(of: url, longEdge: 256)
                     : try Rendering.thumbnail(of: url, maxPixel: 256)
             }
         }
-        let appearance = try await IngestExecutor.run {
+        let appearance = try await IngestExecutor.run(limit: limit) {
             try Self.write(thumb, id, .thumb256, layout: layout, quality: 0.7)
             return AppearanceExtractor.extract(from: thumb)
         }
@@ -152,15 +159,17 @@ struct IngestPipeline: Sendable {
         let big: CGImage
         if media == "video" {
             if let poster = layout.existing(id, .poster) {
-                big = try await IngestExecutor.run {
+                big = try await IngestExecutor.run(limit: limit) {
                     try Rendering.thumbnail(of: poster, maxPixel: 1536)
                 }
             } else {
-                big = try await Rendering.videoFrame(
-                    of: url, duration: payload.duration, maxPixel: 1536)
+                let duration = payload.duration
+                big = try await IngestExecutor.deadline(limit: limit) {
+                    try await Rendering.videoFrame(of: url, duration: duration, maxPixel: 1536)
+                }
             }
         } else {
-            big = try await IngestExecutor.run {
+            big = try await IngestExecutor.run(limit: limit) {
                 media == "pdf"
                     ? try Rendering.pdfPage(of: url, longEdge: 1536)
                     : try Rendering.thumbnail(of: url, maxPixel: 1536)
@@ -168,7 +177,7 @@ struct IngestPipeline: Sendable {
         }
         var events: [IngestEvent] = []
         let animated = media == "animated"
-        try await IngestExecutor.run {
+        try await IngestExecutor.run(limit: limit) {
             let medium = try Rendering.scaled(big, longEdge: 768)
             try Self.write(medium, id, .thumb768, layout: layout, quality: 0.78)
             try Self.write(big, id, .thumb1536, layout: layout, quality: 0.78)

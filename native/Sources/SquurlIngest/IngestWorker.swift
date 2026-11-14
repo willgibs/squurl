@@ -16,6 +16,9 @@ public struct IngestConfiguration: Sendable {
     public var pausedPoll: Duration
     /// How often the worker looks for items that were added without jobs.
     public var reconcileInterval: Duration
+    /// The longest one decode may take before the job is failed (and retried, within
+    /// `maxAttempts`). A stalled decoder is abandoned, not waited for.
+    public var decodeLimit: Duration
     /// Non-nil pauses all work. The default watches thermal state and Low Power Mode.
     public var pauseReason: @Sendable () -> IngestPauseReason?
 
@@ -23,7 +26,7 @@ public struct IngestConfiguration: Sendable {
         concurrency: Int = max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2)),
         maxAttempts: Int = 3, retryDelays: [TimeInterval] = [2, 10, 60],
         idlePoll: Duration = .milliseconds(500), pausedPoll: Duration = .seconds(2),
-        reconcileInterval: Duration = .seconds(5),
+        reconcileInterval: Duration = .seconds(5), decodeLimit: Duration = .seconds(60),
         pauseReason: @escaping @Sendable () -> IngestPauseReason? = IngestConfiguration
             .systemPauseReason
     ) {
@@ -33,6 +36,7 @@ public struct IngestConfiguration: Sendable {
         self.idlePoll = idlePoll
         self.pausedPoll = pausedPoll
         self.reconcileInterval = reconcileInterval
+        self.decodeLimit = decodeLimit
         self.pauseReason = pauseReason
     }
 
@@ -63,7 +67,7 @@ public actor IngestWorker {
     public init(store: LibraryStore, configuration: IngestConfiguration = IngestConfiguration()) {
         self.store = store
         self.configuration = configuration
-        self.pipeline = IngestPipeline(store: store)
+        self.pipeline = IngestPipeline(store: store, limit: configuration.decodeLimit)
     }
 
     public var isRunning: Bool { !tasks.isEmpty }
@@ -240,9 +244,13 @@ public actor IngestWorker {
             for event in outcome.events { hub.send(event) }
             if outcome.next.isEmpty { await announceIdleIfDrained() }
             if !outcome.next.isEmpty { await gate.wake() }
-        } catch is CancellationError {
-            try? await store.releaseJob(job.id)
         } catch {
+            // Stopped mid-job: whatever error the decoder raised on its way out, the job goes
+            // back in the queue uncounted instead of failing the item.
+            if error is CancellationError || Task.isCancelled {
+                try? await store.releaseJob(job.id)
+                return
+            }
             await handleFailure(job, error)
         }
     }

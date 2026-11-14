@@ -4,6 +4,7 @@ import Darwin
 import Foundation
 import ImageIO
 import SquurlModels
+import Synchronization
 import UniformTypeIdentifiers
 
 /// Decoding and scaling. Images go through ImageIO's thumbnail path, which downsamples while
@@ -19,8 +20,10 @@ enum Rendering {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
                 as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
-            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
+            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0,
+            let type = CGImageSourceGetType(source) as String?
         else { throw IngestError.unreadable("image header is damaged") }
+        try MediaProbe.checkPixelBudget(type: type, width: width, height: height)
         let target = min(maxPixel, max(width, height))
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -210,14 +213,112 @@ enum DerivedEncoder {
 }
 
 /// Runs blocking image work on a utility-priority queue, so decoding never holds one of the few
-/// cooperative-pool threads.
+/// cooperative-pool threads, and bounds every decode in time: ImageIO, CGPDF and AVFoundation
+/// can stall on hostile input and a blocking call cannot be interrupted, so the caller is
+/// released on the deadline or on cancellation (`stop()`) and the stalled work is abandoned
+/// on its own thread. Its result, if it ever comes, is dropped.
 enum IngestExecutor {
     private static let queue = DispatchQueue(
         label: "squurl.ingest.work", qos: .utility, attributes: .concurrent)
+    private static let timers = DispatchQueue(label: "squurl.ingest.deadlines", qos: .utility)
 
-    static func run<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async { continuation.resume(with: Result { try autoreleasepool { try body() } }) }
+    /// The limit used where the caller gives none.
+    static let defaultLimit: Duration = .seconds(60)
+
+    static func run<T: Sendable>(
+        limit: Duration = defaultLimit, _ body: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        try await race(limit: limit) { once in
+            queue.async { once.resume(with: Result { try autoreleasepool { try body() } }) }
+            return nil
         }
+    }
+
+    /// The same bound for async work (AVFoundation): on the deadline or on cancellation the
+    /// work's task is cancelled and the caller released at once.
+    static func deadline<T: Sendable>(
+        limit: Duration = defaultLimit, _ body: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        try await race(limit: limit) { once in
+            let task = Task {
+                do { once.resume(with: .success(try await body())) } catch {
+                    once.resume(with: .failure(error))
+                }
+            }
+            return { task.cancel() }
+        }
+    }
+
+    private static func race<T: Sendable>(
+        limit: Duration, start: @escaping @Sendable (Once<T>) -> (@Sendable () -> Void)?
+    ) async throws -> T {
+        let once = Once<T>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard once.arm(continuation) else { return }
+                let stop = start(once)
+                once.onFinish(stop)
+                let (seconds, attoseconds) = limit.components
+                let delay = Double(seconds) + Double(attoseconds) / 1e18
+                timers.asyncAfter(deadline: .now() + delay) {
+                    once.resume(with: .failure(IngestError.timedOut(limit)))
+                }
+            }
+        } onCancel: {
+            once.resume(with: .failure(CancellationError()))
+        }
+    }
+}
+
+/// A continuation resumed exactly once, by whichever of work, deadline or cancellation comes
+/// first, even if cancellation comes before it is armed.
+final class Once<T: Sendable>: Sendable {
+    private enum State {
+        case idle
+        case armed(CheckedContinuation<T, any Error>)
+        case done
+    }
+    private let state = Mutex<(State, (@Sendable () -> Void)?)>((.idle, nil))
+
+    /// False when the outcome is already decided (cancelled first); the continuation has been
+    /// resumed then.
+    func arm(_ continuation: CheckedContinuation<T, any Error>) -> Bool {
+        let early = state.withLock { value -> Bool in
+            if case .done = value.0 { return true }
+            value.0 = .armed(continuation)
+            return false
+        }
+        if early { continuation.resume(throwing: CancellationError()) }
+        return !early
+    }
+
+    /// Called when the outcome is decided before the work ends (to cancel async work).
+    func onFinish(_ stop: (@Sendable () -> Void)?) {
+        let finished = state.withLock { value -> Bool in
+            if case .done = value.0 { return true }
+            value.1 = stop
+            return false
+        }
+        if finished { stop?() }
+    }
+
+    func resume(with result: Result<T, any Error>) {
+        let (continuation, stop) = state.withLock {
+            value -> (CheckedContinuation<T, any Error>?, (@Sendable () -> Void)?) in
+            switch value.0 {
+            case .armed(let continuation):
+                value.0 = .done
+                let stop = value.1
+                value.1 = nil
+                return (continuation, stop)
+            case .idle:
+                value.0 = .done
+                return (nil, nil)
+            case .done:
+                return (nil, nil)
+            }
+        }
+        continuation?.resume(with: result)
+        stop?()
     }
 }

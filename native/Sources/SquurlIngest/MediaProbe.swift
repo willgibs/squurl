@@ -6,14 +6,17 @@ import SquurlStore
 import UniformTypeIdentifiers
 
 /// Why ingest gave up on a file. `unreadable` is permanent: retrying will not help.
+/// `timedOut` (a decoder stalled) is retried like other transient errors, up to the limit.
 public enum IngestError: Error, Sendable, Equatable, CustomStringConvertible {
     case unreadable(String)
     case encodeFailed(String)
+    case timedOut(Duration)
 
     public var description: String {
         switch self {
         case .unreadable(let reason): "unreadable: \(reason)"
         case .encodeFailed(let reason): "encode failed: \(reason)"
+        case .timedOut(let limit): "decoding took longer than \(limit)"
         }
     }
 
@@ -53,25 +56,73 @@ public enum MediaProbe {
         "public.heics",
     ]
 
-    public static func probe(_ url: URL) async throws -> ProbeResult {
+    /// Images whose decoders downsample while reading (measured: a 144-megapixel PNG, TIFF or
+    /// HEIC thumbnails in under 80 MB). Others (BMP, GIF, WebP, ICO, PSD...) decode whole, so
+    /// they get a much lower ceiling: a tiny file can declare enormous dimensions.
+    static let streamingTypes: Set<String> = [
+        "public.jpeg", "public.png", "public.heic", "public.heif", "public.avif", "public.tiff",
+    ]
+    /// Pixel ceilings (width x height). Above them the file is kept, marked failed, never
+    /// decoded. The streaming ceiling bounds time, the other one memory (64 MP is 256 MB).
+    static let streamingPixelLimit = 1_000_000_000
+    static let wholeDecodePixelLimit = 64_000_000
+
+    /// Refuses a decode whose declared size is past the ceiling for its type.
+    static func checkPixelBudget(type: String, width: Int, height: Int) throws {
+        let limit =
+            streamingTypes.contains(type) ? streamingPixelLimit : wholeDecodePixelLimit
+        let (pixels, overflow) = width.multipliedReportingOverflow(by: height)
+        if overflow || pixels > limit {
+            throw IngestError.unreadable("image too large to preview (\(width)x\(height))")
+        }
+    }
+
+    /// Types ImageIO can decode.
+    static let decodableTypes = Set(CGImageSourceCopyTypeIdentifiers() as? [String] ?? [])
+
+    /// Content first, the extension only as a hint: an image is recognised by its bytes
+    /// whatever its name; a file named as an image or video that is neither fails; anything
+    /// else (SVG, HTML, text, archives) is stored with no preview and never handed to a
+    /// decoder it was not made for. Each decoder runs off the cooperative pool, within `limit`.
+    public static func probe(_ url: URL, limit: Duration = .seconds(60))
+        async throws -> ProbeResult
+    {
         let size = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         let hint = UTType(filenameExtension: url.pathExtension.lowercased())
+        let namedPDF = hint?.conforms(to: .pdf) == true
+        let namedImage =
+            hint.map { $0.conforms(to: .image) && decodableTypes.contains($0.identifier) }
+            ?? false
+        let namedVideo =
+            hint?.conforms(to: .movie) == true || hint?.conforms(to: .video) == true
+        let mayBeVideo =
+            namedVideo || hint == nil || hint?.conforms(to: .audiovisualContent) == true
 
-        if hint?.conforms(to: .pdf) == true || Self.hasPDFMagic(url) {
-            if let result = pdf(url, size: size) { return result }
-            if hint?.conforms(to: .pdf) == true { throw IngestError.unreadable("not a valid PDF") }
-        }
-        if hint?.conforms(to: .movie) == true || hint?.conforms(to: .video) == true {
-            return try await video(url, size: size)
-        }
-        if let result = try image(url, size: size, expected: hint?.conforms(to: .image) == true) {
-            return result
-        }
-        if hint == nil || hint?.conforms(to: .audiovisualContent) == true,
-            let result = try? await video(url, size: size)
+        if let result = try await IngestExecutor.run(
+            limit: limit,
+            { () throws -> ProbeResult? in
+                if namedPDF || Self.hasPDFMagic(url) {
+                    if let result = pdf(url, size: size) { return result }
+                    if namedPDF { throw IngestError.unreadable("not a valid PDF") }
+                }
+                return try image(url, size: size)
+            })
         {
             return result
         }
+        if mayBeVideo || namedImage {
+            do {
+                return try await IngestExecutor.deadline(limit: limit) {
+                    try await video(url, size: size)
+                }
+            } catch let error as IngestError {
+                // A file named as a video that will not play fails; a mislabelled image says
+                // so below; unnamed content no decoder knows is kept without a preview.
+                if case .timedOut = error { throw error }
+                if namedVideo { throw error }
+            }
+        }
+        if namedImage { throw IngestError.unreadable("not a recognised image") }
         return ProbeResult(
             mediaClass: .other, mime: hint?.preferredMIMEType ?? "application/octet-stream",
             byteSize: size, width: 0, height: 0, duration: nil, frameCount: 1)
@@ -79,20 +130,19 @@ public enum MediaProbe {
 
     // MARK: Images
 
-    private static func image(_ url: URL, size: Int64, expected: Bool) throws -> ProbeResult? {
+    /// Nil when the bytes are not an image ImageIO knows.
+    private static func image(_ url: URL, size: Int64) throws -> ProbeResult? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         guard let source = CGImageSourceCreateWithURL(url as CFURL, options),
             let type = CGImageSourceGetType(source) as String?
-        else {
-            if expected { throw IngestError.unreadable("not a recognised image") }
-            return nil
-        }
+        else { return nil }
         guard
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, options)
                 as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,
             let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0
         else { throw IngestError.unreadable("image header is damaged") }
+        try checkPixelBudget(type: type, width: width, height: height)
         let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
         let count = CGImageSourceGetCount(source)
         let animated = count > 1 && animatedTypes.contains(type)
@@ -161,7 +211,10 @@ public enum MediaProbe {
                 duration: duration.isFinite ? duration : nil, frameCount: 1)
         } catch let error as IngestError {
             throw error
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
+            if Task.isCancelled { throw CancellationError() }
             throw IngestError.unreadable("not a playable video (\(error.localizedDescription))")
         }
     }
