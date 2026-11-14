@@ -1,0 +1,82 @@
+import Foundation
+import SquurlModels
+import SquurlStore
+
+@testable import SquurlCore
+
+/// A temporary folder removed when the value is released.
+final class TempDir: Sendable {
+    let url: URL
+
+    init() throws {
+        url = FileManager.default.temporaryDirectory
+            .appending(path: "squurl-core-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
+
+/// A core over a fresh library, with helpers to send requests as JSON.
+struct Harness {
+    let dir: TempDir
+    let core: Core
+
+    init() throws {
+        dir = try TempDir()
+        let store = try LibraryStore.create(
+            at: dir.url.appending(path: "Test.squurllibrary"), name: "Test")
+        core = Core(store: store)
+    }
+
+    static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]
+
+    func session(
+        _ kind: API.ClientKind = .app, scopes: [API.Scope]? = nil, name: String? = nil,
+        options: SessionOptions = SessionOptions()
+    ) async throws -> Session {
+        try await core.openSession(
+            id: kind == .app ? core.store.appClientID : .generate(), name: name ?? kind.rawValue,
+            kind: kind,
+            scopes: scopes ?? (kind == .app ? Self.allScopes : [.read, .add, .organize]),
+            options: options)
+    }
+}
+
+/// A decoded response envelope.
+struct Reply {
+    let json: [String: Any]
+
+    var ok: Bool { json["status"] as? String == "ok" }
+    var result: [String: Any] { json["result"] as? [String: Any] ?? [:] }
+    var error: [String: Any] { json["error"] as? [String: Any] ?? [:] }
+    var code: String? { error["code"] as? String }
+    var reason: String? { (error["details"] as? [String: Any])?["reason"] as? String }
+    var issues: [[String: Any]] { error["issues"] as? [[String: Any]] ?? [] }
+    var id: Any? { json["id"] }
+}
+
+extension Session {
+    /// Sends `{v, id, command, params}` and decodes the reply.
+    @discardableResult
+    func send(
+        _ command: String, _ params: [String: Any] = [:], id: String = "t", batch: BatchID? = nil
+    ) async throws -> Reply {
+        var envelope: [String: Any] = ["v": 1, "id": id, "command": command, "params": params]
+        if let batch { envelope["batchId"] = batch.rawValue }
+        return try await raw(JSONSerialization.data(withJSONObject: envelope))
+    }
+
+    func raw(_ data: Data) async throws -> Reply {
+        let reply = await handle(data)
+        return Reply(json: try JSONSerialization.jsonObject(with: reply) as? [String: Any] ?? [:])
+    }
+
+    /// Adds notes and returns their ids.
+    func notes(_ texts: [String]) async throws -> [String] {
+        let reply = try await send(
+            "items.add", ["inputs": texts.map { ["kind": "note", "text": $0] }])
+        let outcomes = reply.result["outcomes"] as? [[String: Any]] ?? []
+        return outcomes.compactMap { $0["id"] as? String }
+    }
+}

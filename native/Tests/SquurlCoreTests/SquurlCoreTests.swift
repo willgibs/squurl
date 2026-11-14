@@ -1,1 +1,317 @@
+import Foundation
+import GRDB
+import SquurlModels
+import SquurlStore
 import Testing
+
+@testable import SquurlCore
+
+@Suite struct DispatchTests {
+    @Test func everyCommandInTheTableHasARoute() {
+        #expect(Set(Routes.table.keys) == Set(API.Commands.all.map(\.name)))
+        for info in API.Commands.all { #expect(Routes.table[info.name]?.info == info) }
+    }
+
+    @Test func unknownCommandsAndUnreadableRequests() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let unknown = try await app.send("items.explode", id: "x1")
+        #expect(unknown.code == "UNKNOWN_COMMAND" && unknown.id as? String == "x1")
+        let garbage = try await app.raw(Data("[1, 2".utf8))
+        #expect(garbage.code == "INVALID" && garbage.id is NSNull)
+        let noID = try await app.raw(Data(#"{"v":1,"command":"library.info","params":{}}"#.utf8))
+        #expect(noID.code == "INVALID" && noID.id is NSNull)
+        let badVersion = try await app.raw(
+            Data(#"{"v":2,"id":"a","command":"library.info","params":{}}"#.utf8))
+        #expect(
+            badVersion.code == "INVALID" && badVersion.issues.first?["path"] as? String == "$.v")
+    }
+
+    @Test func oversizedRequestsAreInvalidAtTheRoot() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        var data = Data(
+            #"{"v":1,"id":"big","command":"items.add","params":{"inputs":[{"kind":"note","text":""#
+                .utf8)
+        data.append(Data(repeating: 0x61, count: API.Limits.maxRequestBytes))
+        data.append(Data(#""}]}}"#.utf8))
+        let reply = try await app.raw(data)
+        #expect(reply.code == "INVALID" && reply.id as? String == "big")
+        #expect(reply.issues.count == 1 && reply.issues.first?["path"] as? String == "$")
+    }
+
+    @Test func everyValidationProblemIsReported() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        // Three bad values: two fail decoding (an enum and an id), one fails validate().
+        let reply = try await app.send(
+            "items.query",
+            ["limit": 0, "sort": "sideways", "filter": ["collectionId": "itm_nope", "text": "x"]])
+        let paths = Set(reply.issues.compactMap { $0["path"] as? String })
+        #expect(paths == ["$.params.sort", "$.params.filter.collectionId", "$.params.limit"])
+        // A missing required value stops collecting.
+        let missing = try await app.send("items.get", [:])
+        #expect(
+            missing.code == "INVALID" && missing.issues.first?["path"] as? String == "$.params.ids")
+        // null is not a value for an optional key that is not a patch.
+        let null = try await app.send("items.query", ["sort": NSNull()])
+        #expect(null.code == "INVALID")
+        // Unknown keys are ignored; a patch null clears.
+        #expect(try await app.send("library.info", ["future": true]).ok)
+    }
+
+    @Test func urlsMustParseWithAHost() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let ids = try await app.notes(["n"])
+        for url in ["https://[::1", "http://"] {
+            let add = try await app.send("items.add", ["inputs": [["kind": "url", "url": url]]])
+            #expect(add.code == "INVALID", "\(url)")
+        }
+        let update = try await app.send(
+            "items.update", ["id": ids[0], "sourceUrl": "https://[::1"])
+        #expect(update.code == "INVALID")
+        let upsert = try await app.send(
+            "sync.upsert",
+            [
+                "system": "x",
+                "records": [
+                    [
+                        "externalId": "1", "externalUrl": "https://[::1",
+                        "input": ["kind": "note", "text": "t"],
+                    ]
+                ],
+            ])
+        #expect(upsert.code == "INVALID")
+        let clear = try await app.send("items.update", ["id": ids[0], "sourceUrl": NSNull()])
+        #expect(clear.ok)
+    }
+
+    @Test func internalErrorsLeakNoDetail() async throws {
+        let h = try Harness()
+        let error = DatabaseError(
+            resultCode: .SQLITE_ERROR, message: "no such column: secret",
+            sql: "SELECT secret FROM /Users/someone/x")
+        let api = h.core.apiError(error, command: "items.get")
+        #expect(api.code == .internal)
+        #expect(!api.message.contains("secret") && !api.message.contains("/Users"))
+        let busy = h.core.apiError(DatabaseError(resultCode: .SQLITE_BUSY), command: "items.add")
+        #expect(busy.code == .libraryLocked && busy.retryable == true)
+    }
+}
+
+@Suite struct ScopeTests {
+    @Test func scopesAreCheckedCentrally() async throws {
+        let h = try Harness()
+        let reader = try await h.session(.agent, scopes: [.read])
+        let reply = try await reader.send("items.add", ["inputs": [["kind": "note", "text": "x"]]])
+        #expect(reply.code == "SCOPE_DENIED")
+        #expect((reply.error["details"] as? [String: Any])?["scope"] as? String == "add")
+        #expect(try await reader.send("library.info").ok)
+    }
+
+    @Test func onlyTheAppMayHoldSettingsOrDestroy() async throws {
+        let h = try Harness()
+        for kind in [API.ClientKind.agent, .extension, .phone, .cli] {
+            await #expect(throws: SessionError.scopeNotAllowed(.destroy, kind)) {
+                _ = try await h.session(kind, scopes: [.read, .destroy])
+            }
+        }
+        let app = try await h.session()
+        let info = try await app.send("library.info")
+        #expect((info.result["caller"] as? [String: Any])?["kind"] as? String == "app")
+    }
+
+    @Test func allowedCommandsHoldASessionToAList() async throws {
+        let h = try Harness()
+        let ext = try await h.session(
+            .extension, scopes: [.read, .add],
+            options: SessionOptions(allowedCommands: ["library.info", "items.add"]))
+        #expect(try await ext.send("library.info").ok)
+        let denied = try await ext.send("items.query")
+        #expect(denied.code == "SCOPE_DENIED" && denied.reason == "command_not_allowed")
+    }
+
+    @Test func fileInputsNeedTheAppTheCLIOrAFileRoot() async throws {
+        let h = try Harness()
+        let root = h.dir.url.appending(path: "inbox", directoryHint: .isDirectory)
+        let outside = h.dir.url.appending(path: "elsewhere", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let inside = root.appending(path: "a.txt")
+        try Data("inside".utf8).write(to: inside)
+        let secret = outside.appending(path: "secret.txt")
+        try Data("secret".utf8).write(to: secret)
+        // A link inside the root to a file outside it.
+        let link = root.appending(path: "link.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: secret)
+
+        func add(_ session: Session, _ path: URL) async throws -> [String: Any] {
+            let reply = try await session.send(
+                "items.add", ["inputs": [["kind": "file", "path": path.path]]])
+            return (reply.result["outcomes"] as? [[String: Any]])?.first ?? [:]
+        }
+        let agent = try await h.session(.agent)
+        #expect(
+            (try await add(agent, inside)["error"] as? [String: Any])?["code"] as? String
+                == "SCOPE_DENIED")
+
+        let importer = try await h.session(
+            .agent, name: "importer", options: SessionOptions(fileRoots: [root]))
+        #expect(try await add(importer, inside)["status"] as? String == "added")
+        #expect(
+            (try await add(importer, link)["error"] as? [String: Any])?["code"] as? String
+                == "SCOPE_DENIED")
+        #expect(
+            (try await add(importer, secret)["error"] as? [String: Any])?["code"] as? String
+                == "SCOPE_DENIED")
+        // Inside the root but not a regular file.
+        let folder = root.appending(path: "folder", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let notAFile = try await add(importer, folder)
+        #expect((notAFile["error"] as? [String: Any])?["code"] as? String == "INVALID")
+
+        let cli = try await h.session(.cli)
+        #expect(try await add(cli, secret)["status"] as? String == "added")
+    }
+
+    @Test func otherClientsUndoOnlyTheirOwnWithoutForce() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let agent = try await h.session(.agent)
+        let appAdd = try await app.send("items.add", ["inputs": [["kind": "note", "text": "a"]]])
+        let appActivity = try #require(appAdd.result["activityId"] as? String)
+        let denied = try await agent.send(
+            "history.undo", ["target": ["kind": "activity", "id": appActivity]])
+        #expect(denied.code == "SCOPE_DENIED" && denied.reason == "not_own_activity")
+        let own = try await agent.send("items.add", ["inputs": [["kind": "note", "text": "b"]]])
+        let ownActivity = try #require(own.result["activityId"] as? String)
+        let forced = try await agent.send(
+            "history.undo", ["target": ["kind": "activity", "id": ownActivity], "force": true])
+        #expect(forced.code == "SCOPE_DENIED" && forced.reason == "force_not_allowed")
+        #expect(
+            try await agent.send(
+                "history.undo", ["target": ["kind": "activity", "id": ownActivity]]
+            )
+            .ok)
+    }
+}
+
+@Suite struct HandlerTests {
+    @Test func historyListsByClientAndPages() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let agent = try await h.session(.agent, name: "Helper")
+        _ = try await app.notes(["a"])
+        _ = try await agent.notes(["b"])
+        _ = try await agent.notes(["c"])
+        let mine = try await app.send(
+            "history.list", ["clientId": agent.caller.id.rawValue, "limit": 1])
+        let first = try #require((mine.result["activities"] as? [[String: Any]])?.first)
+        #expect(
+            first["clientName"] as? String == "Helper" && mine.result["hasMore"] as? Bool == true)
+        let next = try await app.send(
+            "history.list",
+            ["clientId": agent.caller.id.rawValue, "before": first["id"] as Any, "limit": 5])
+        #expect((next.result["activities"] as? [[String: Any]])?.count == 1)
+        #expect(next.result["hasMore"] as? Bool == false)
+    }
+
+    @Test func collectionAndTagEdgeCases() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let created = try await app.send("collections.create", ["name": "   "])
+        #expect(created.code == "INVALID")
+        let posters = try await app.send("collections.create", ["name": "Posters"])
+        let id = try #require((posters.result["collection"] as? [String: Any])?["id"] as? String)
+        let rev = try #require((posters.result["collection"] as? [String: Any])?["rev"] as? Int)
+        let cover = try await app.send(
+            "collections.update", ["id": id, "coverItemId": "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"])
+        #expect(cover.code == "NOT_FOUND")
+        _ = try await app.send("collections.update", ["id": id, "name": "Prints"])
+        let stale = try await app.send(
+            "collections.update", ["id": id, "name": "Late", "expectedRev": rev])
+        #expect(stale.code == "CONFLICT" && stale.reason == "stale_rev")
+        let missing = try await app.send(
+            "collections.addItems",
+            ["id": "col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "itemIds": ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]])
+        #expect(missing.code == "NOT_FOUND")
+        let untag = try await app.send(
+            "tags.remove",
+            ["id": "tag_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "itemIds": ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]])
+        #expect(untag.code == "NOT_FOUND")
+        let rename = try await app.send(
+            "tags.rename", ["id": "tag_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "name": "x"])
+        #expect(rename.code == "NOT_FOUND")
+        let undoBatch = try await app.send(
+            "history.undo", ["target": ["kind": "batch", "id": "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]])
+        #expect(undoBatch.code == "NOT_FOUND")
+    }
+
+    @Test func queryCursorsCarryTheFilterAndExpireAcrossCores() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        _ = try await app.notes((0..<5).map { "poster \($0)" } + ["other"])
+        let first = try await app.send(
+            "items.query", ["filter": ["text": "poster"], "sort": "oldest", "limit": 2])
+        #expect(first.result["total"] as? Int == 5)
+        let cursor = try #require(first.result["cursor"] as? String)
+        var seen = (first.result["rows"] as? [[Any]] ?? []).count
+        var next: String? = cursor
+        while let current = next {
+            let page = try await app.send("items.query", ["cursor": current, "limit": 2])
+            seen += (page.result["rows"] as? [[Any]] ?? []).count
+            next = page.result["cursor"] as? String
+        }
+        #expect(seen == 5)
+        // Another core over the same library does not know this cursor.
+        let other = Core(store: h.core.store)
+        let stranger = try await other.openSession(
+            id: h.core.store.appClientID, name: "app", kind: .app, scopes: Harness.allScopes)
+        #expect(try await stranger.send("items.query", ["cursor": cursor]).code == "CURSOR_EXPIRED")
+    }
+
+    @Test func mutationsAnnounceChanges() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let agent = try await h.session(.agent)
+        var events = app.events.makeAsyncIterator()
+        let ids = try await agent.notes(["hello"])
+        var kinds: [String] = []
+        var itemIDs: [String] = []
+        for _ in 0..<2 {
+            guard let data = await events.next(),
+                let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else { break }
+            kinds.append(event["event"] as? String ?? "")
+            itemIDs += event["itemIds"] as? [String] ?? []
+        }
+        #expect(Set(kinds) == ["changes", "agent.activity"])
+        #expect(itemIDs == ids)
+    }
+
+    @Test func concurrentRequestsFromManySessions() async throws {
+        let h = try Harness()
+        var sessions: [Session] = []
+        for index in 0..<4 {
+            sessions.append(try await h.session(.agent, name: "agent \(index)"))
+        }
+        let all = sessions
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (index, session) in all.enumerated() {
+                group.addTask {
+                    for n in 0..<10 {
+                        let reply = try await session.send(
+                            "items.add",
+                            ["inputs": [["kind": "note", "text": "s\(index) n\(n)"]]], id: "r\(n)")
+                        #expect(reply.ok && reply.id as? String == "r\(n)")
+                        #expect(try await session.send("items.query", ["limit": 5]).ok)
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        let app = try await h.session()
+        #expect(try await app.send("library.info").result["itemCount"] as? Int == 40)
+    }
+}
