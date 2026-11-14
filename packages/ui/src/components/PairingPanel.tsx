@@ -1,8 +1,9 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import {
   type KeyboardEvent,
+  type MouseEvent,
   type ReactElement,
-  useCallback,
+  type RefObject,
   useId,
   useLayoutEffect,
   useRef,
@@ -50,6 +51,33 @@ export interface PairingPanelProps {
 }
 
 /**
+ * Starts the arming clock when the popup itself mounts, so the delay counts from the moment the
+ * panel can be seen and pressed (Base UI may mount the popup a frame after the root), and again
+ * whenever the request changes or the panel opens again.
+ */
+function ArmClock({
+  at,
+  now,
+  open,
+  requestKey,
+}: {
+  at: RefObject<number>;
+  now: () => number;
+  open: boolean;
+  requestKey: string | undefined;
+}): null {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-arms per request and per opening.
+  useLayoutEffect(() => {
+    // Closing (the exit motion) disarms; opening again, even mid-exit, starts afresh.
+    at.current = open ? now() : Number.POSITIVE_INFINITY;
+    return () => {
+      at.current = Number.POSITIVE_INFINITY;
+    };
+  }, [open, requestKey]);
+  return null;
+}
+
+/**
  * The pairing panel (recipes §15, option B): an agent app asks to connect and the person picks
  * what it may do, then allows or declines. A modal alert dialog over a scrim. Focus starts on
  * the chosen level and never on Allow; Return and Space allow only from the Allow button itself,
@@ -80,13 +108,35 @@ export function PairingPanel({
   // programmatic focus.
   const [keyed, setKeyed] = useState(false);
 
-  const openedAt = useRef(Number.NEGATIVE_INFINITY);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-arms per request.
+  // When the popup mounted; +Infinity while it is not mounted, so nothing is armed early.
+  const openedAt = useRef(Number.POSITIVE_INFINITY);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resets per panel.
   useLayoutEffect(() => {
-    if (open) openedAt.current = now();
     setKeyed(false);
   }, [open, requestKey]);
-  const armed = useCallback(() => now() - openedAt.current >= armMs, [now, armMs]);
+  const armed = () => now() - openedAt.current >= armMs;
+  // Whether the press that will end in a click began while armed: a pointer or key press that
+  // started during the first 500 ms (or before the panel appeared) never answers, even when it
+  // is released later. null when no press was seen (assistive technology clicks directly).
+  const pressArmed = useRef<boolean | null>(null);
+  const startPress = () => {
+    pressArmed.current = armed();
+  };
+  const onPressKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if ((e.key === "Enter" || e.key === " ") && !e.repeat) startPress();
+    // A held key repeats: never let a repeat answer.
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+  };
+  // A press is accepted only while the panel is open, armed, not busy, and begun while armed.
+  const accept = (e: MouseEvent<HTMLButtonElement>): boolean => {
+    const began = pressArmed.current;
+    pressArmed.current = null;
+    if (!open || busy || !armed()) return false;
+    // detail is 0 for a click made from the keyboard or by assistive technology.
+    if (began === false) return false;
+    if (began === null && e.detail > 0) return false;
+    return true;
+  };
 
   const choose = (next: PairingLevel) => {
     if (!busy && next !== level) onLevelChange(next);
@@ -133,18 +183,20 @@ export function PairingPanel({
             className="sq-glass sq-pairing"
             data-material="overlay"
             data-keyed={keyed ? "" : undefined}
-            aria-label="Pairing request"
-            aria-describedby={kind === "agent" ? `${id}-title ${id}-sub` : `${id}-title`}
+            aria-labelledby={`${id}-title`}
+            aria-describedby={kind === "agent" ? `${id}-sub ${id}-note` : `${id}-note`}
             initialFocus={checkedRef}
             onKeyDown={() => setKeyed(true)}
           >
+            <ArmClock at={openedAt} now={now} open={open} requestKey={requestKey} />
             <div className="sq-pairing-head">
               <span className="sq-pairing-tile" aria-hidden="true">
                 {tileLetter(name)}
               </span>
               <div className="sq-pairing-heading">
                 <h2 id={`${id}-title`} className="sq-pairing-title">
-                  {name} wants to connect
+                  {/* bdi: a right-to-left name cannot reorder the words around it. */}
+                  <bdi>{name}</bdi> wants to connect
                 </h2>
                 {kind === "agent" ? (
                   <p id={`${id}-sub`} className="sq-pairing-sub">
@@ -189,7 +241,7 @@ export function PairingPanel({
                 );
               })}
             </div>
-            <p className="sq-pairing-note">
+            <p id={`${id}-note`} className="sq-pairing-note">
               Everything an agent does is logged and can be undone.
               <br />
               You can change or revoke this any time in Settings › Agents.
@@ -199,8 +251,10 @@ export function PairingPanel({
                 variant="neutral"
                 className="sq-pairing-decline"
                 aria-disabled={busy || undefined}
-                onClick={() => {
-                  if (!busy && armed()) onDecline();
+                onPointerDown={startPress}
+                onKeyDown={onPressKey}
+                onClick={(e) => {
+                  if (accept(e)) onDecline();
                 }}
               >
                 Don’t Allow
@@ -209,8 +263,10 @@ export function PairingPanel({
                 variant="ink"
                 className="sq-pairing-allow"
                 aria-disabled={busy || undefined}
-                onClick={() => {
-                  if (!busy && armed()) onAllow(level);
+                onPointerDown={startPress}
+                onKeyDown={onPressKey}
+                onClick={(e) => {
+                  if (accept(e)) onAllow(level);
                 }}
               >
                 Allow
