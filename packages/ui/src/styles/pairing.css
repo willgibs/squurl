@@ -1,0 +1,198 @@
+/*
+ * §15 Pairing panel (option B, board R4-Pairing). Values the recipe introduces stay literal here:
+ * width 460, top offset 150, header gap 14, tile 44 / radius 11, radio 18, footer line 18.
+ * Not drawn, filled from existing tokens: row hover (--sq-fill-current), keyboard focus
+ * (--sq-focus-ring), the dark radio (dark control tokens), and the placement on small windows.
+ */
+@layer components {
+  /*
+   * Centred in the window, 150 px from the top. On a short window the offset gives way first,
+   * down to the 24 px margin; below that the viewport scrolls.
+   */
+  .sq-pairing-viewport {
+    position: fixed;
+    inset: 0;
+    z-index: var(--sq-layer-modal);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    padding: 24px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .sq-pairing-offset {
+    flex: 0 1 126px; /* 150 px from the top, less the 24 px margin */
+    min-height: 0;
+  }
+
+  .sq-pairing {
+    /* The unselected radio as drawn (light). */
+    --sq-pairing-radio-fill: #ffffff;
+    --sq-pairing-radio-edge: rgba(0, 0, 0, 0.28);
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sq-space-4);
+    box-sizing: border-box;
+    width: 460px;
+    max-width: 100%;
+    padding: var(--sq-space-6);
+    border-radius: var(--sq-radius-float);
+    color: var(--sq-text-primary);
+    font: var(--sq-type-ui);
+    /* Undrawn: scales from its top edge, like the palette. */
+    transform-origin: 50% 0;
+    transition:
+      transform var(--sq-dur-palette-in) var(--sq-ease-travel),
+      opacity var(--sq-dur-palette-in) var(--sq-ease-travel);
+  }
+  .sq-pairing[data-starting-style],
+  .sq-pairing[data-ending-style] {
+    opacity: 0;
+    transform: scale(var(--sq-scale-palette-from));
+  }
+  .sq-pairing[data-ending-style] {
+    transition-duration: var(--sq-dur-palette-out);
+  }
+  .sq-pairing:focus-visible {
+    outline: none;
+  }
+
+  /* Header */
+  .sq-pairing-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  /* The board's letter placeholder for the app's icon. */
+  .sq-pairing-tile {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    background: #2b2b2e;
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 24px;
+  }
+  .sq-pairing-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .sq-pairing-title {
+    margin: 0;
+    font: var(--sq-type-title);
+    letter-spacing: var(--sq-type-title-tracking);
+    overflow-wrap: anywhere;
+  }
+  .sq-pairing-sub {
+    margin: 0;
+    font: var(--sq-type-ui);
+    color: var(--sq-text-secondary);
+  }
+
+  /* Access levels: a radio group */
+  .sq-pairing-levels {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--sq-radius-group);
+    background: var(--sq-surface-raised);
+    box-shadow: var(--sq-panel-shadow);
+  }
+  .sq-pairing-level {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-3);
+    min-height: 56px;
+    padding: 0 var(--sq-space-4);
+    text-align: left;
+    color: inherit;
+    transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  .sq-pairing-level:first-child {
+    border-radius: var(--sq-radius-group) var(--sq-radius-group) 0 0;
+  }
+  .sq-pairing-level:last-child {
+    border-radius: 0 0 var(--sq-radius-group) var(--sq-radius-group);
+  }
+  .sq-pairing-level + .sq-pairing-level {
+    box-shadow: inset 0 0.5px 0 var(--sq-line-divider);
+  }
+  .sq-pairing-level:hover:not([aria-disabled="true"]),
+  .sq-pairing-level[data-preview~="hover"] {
+    background: var(--sq-fill-current);
+    transition-duration: var(--sq-dur-hover-in);
+  }
+  .sq-pairing-level:focus-visible {
+    outline: none;
+  }
+  .sq-pairing[data-keyed] .sq-pairing-level:focus-visible,
+  .sq-pairing-level[data-preview~="focus"] {
+    z-index: 1;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-pairing-level-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sq-pairing-level-name {
+    font: var(--sq-type-ui);
+    font-weight: var(--sq-weight-semibold);
+  }
+  .sq-pairing-level-desc {
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
+  .sq-pairing-radio {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background: var(--sq-pairing-radio-fill);
+    box-shadow: inset 0 0 0 1px var(--sq-pairing-radio-edge);
+  }
+  /* Selected: an Ember ring with a white centre. */
+  .sq-pairing-level[aria-checked="true"] .sq-pairing-radio {
+    background: var(--sq-switch-thumb);
+    box-shadow: inset 0 0 0 5px var(--sq-accent);
+  }
+
+  /* Footer and actions */
+  .sq-pairing-note {
+    margin: 0;
+    font: 400 12px / 18px var(--sq-font-ui);
+    color: var(--sq-text-secondary);
+  }
+  .sq-pairing-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--sq-space-2);
+  }
+  .sq-button.sq-pairing-decline {
+    padding: 0 16px;
+  }
+  .sq-button.sq-pairing-allow {
+    padding: 0 18px;
+  }
+
+  /* Not drawn in dark: the dark control fill and outline. */
+  [data-scheme="dark"] .sq-pairing {
+    --sq-pairing-radio-fill: var(--sq-fill-control);
+    --sq-pairing-radio-edge: var(--sq-line-outline);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-scheme]) .sq-pairing {
+      --sq-pairing-radio-fill: var(--sq-fill-control);
+      --sq-pairing-radio-edge: var(--sq-line-outline);
+    }
+  }
+}

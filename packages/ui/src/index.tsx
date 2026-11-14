@@ -40,6 +40,12 @@ export {
   MenuTrigger,
 } from "./components/Menu.tsx";
 export { type ModeItem, ModeSwitcher } from "./components/ModeSwitcher.tsx";
+export {
+  PAIRING_ARM_MS,
+  type PairingLevel,
+  PairingPanel,
+  type PairingPanelProps,
+} from "./components/PairingPanel.tsx";
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
 export { SearchField, type SearchFieldProps } from "./components/SearchField.tsx";
 export { SegmentedControl, type SegmentOption } from "./components/SegmentedControl.tsx";
@@ -48,6 +54,11 @@ export { Switch } from "./components/Switch.tsx";
 export { Tag } from "./components/Tag.tsx";
 export { createToastManager, ToastProvider, useToast } from "./components/Toast.tsx";
 export { Tooltip, TooltipProvider } from "./components/Tooltip.tsx";
+export {
+  cleanUntrustedText,
+  tileLetter,
+  UNTRUSTED_NAME_MAX,
+} from "./components/untrusted.ts";
 export { cx, Icon } from "./components/util.tsx";
 export {
   RailHeader,
