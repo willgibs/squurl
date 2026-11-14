@@ -194,6 +194,130 @@ extension LibraryStore {
         }
     }
 
+    // MARK: Reading a source file once
+
+    /// A source file opened once: hashing and copying read this descriptor, so the file cannot
+    /// be swapped (for a symbolic link to somewhere else) between the checks and the reads.
+    final class SourceFile: Sendable {
+        let descriptor: Int32
+        /// Where the open file really is (symbolic links resolved, `/private` kept).
+        let path: String
+        let size: Int64
+
+        private init(descriptor: Int32, path: String, size: Int64) {
+            self.descriptor = descriptor
+            self.path = path
+            self.size = size
+        }
+
+        deinit { Darwin.close(descriptor) }
+
+        /// Resolves symbolic links, then opens the result without following a link, and only
+        /// if it is a regular file.
+        static func open(_ url: URL) -> Result<SourceFile, StoreError> {
+            guard let resolved = LibraryStore.realPath(url.path) else {
+                return .failure(.notFound("no file at \(url.path)"))
+            }
+            // Non-blocking, so a FIFO cannot stall the open; it is refused just below.
+            let fd = Darwin.open(resolved, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+            guard fd >= 0 else {
+                return switch errno {
+                case ENOENT: .failure(.notFound("no file at \(url.path)"))
+                case EACCES, EPERM: .failure(.invalid("the file cannot be read"))
+                default: .failure(.invalid("\(url.lastPathComponent) is not a regular file"))
+                }
+            }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+                Darwin.close(fd)
+                return .failure(.invalid("\(url.lastPathComponent) is not a regular file"))
+            }
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(fd, F_GETPATH, &buffer) == 0 else {
+                Darwin.close(fd)
+                return .failure(.invalid("the file cannot be read"))
+            }
+            let path = String(
+                decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            return .success(SourceFile(descriptor: fd, path: path, size: Int64(info.st_size)))
+        }
+
+        /// Whether the open file lies inside one of `roots` (each resolved the same way).
+        func isInside(_ roots: [URL]) -> Bool {
+            roots.contains { root in
+                guard let base = LibraryStore.realPath(root.path) else { return false }
+                return LibraryStore.path(path, isInside: base)
+            }
+        }
+
+        func sha256() throws -> String {
+            var hasher = SHA256()
+            try read { hasher.update(bufferPointer: $0) }
+            return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+
+        /// Reads the whole file from the start, a chunk at a time.
+        func read(_ body: (UnsafeRawBufferPointer) throws -> Void) throws {
+            let chunk = 1 << 20
+            let buffer = UnsafeMutableRawPointer.allocate(byteCount: chunk, alignment: 16)
+            defer { buffer.deallocate() }
+            var offset: off_t = 0
+            while true {
+                let count = pread(descriptor, buffer, chunk, offset)
+                if count < 0 {
+                    if errno == EINTR { continue }
+                    throw CocoaError(.fileReadUnknown)
+                }
+                if count == 0 { return }
+                try body(UnsafeRawBufferPointer(start: buffer, count: count))
+                offset += off_t(count)
+            }
+        }
+
+        /// Copies the open file to `destination` (an APFS clone when the volume supports it),
+        /// through a temporary name in the destination folder, so the final name never holds a
+        /// partial copy.
+        func copy(to destination: URL) throws {
+            let files = FileManager.default
+            let folder = destination.deletingLastPathComponent()
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            let temporary = folder.appending(path: ".partial-\(UUID().uuidString)")
+            do {
+                let cloned = temporary.withUnsafeFileSystemRepresentation { to in
+                    guard let to else { return false }
+                    return fclonefileat(descriptor, AT_FDCWD, to, 0) == 0
+                }
+                if !cloned {
+                    try? files.removeItem(at: temporary)
+                    guard files.createFile(atPath: temporary.path, contents: nil) else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    let output = try FileHandle(forWritingTo: temporary)
+                    defer { try? output.close() }
+                    try read { try output.write(contentsOf: Data($0)) }
+                }
+                try files.moveItem(at: temporary, to: destination)
+            } catch {
+                try? files.removeItem(at: temporary)
+                throw error
+            }
+        }
+    }
+
+    /// `realpath(3)`: every symbolic link resolved, `/private` kept (unlike Foundation's
+    /// `resolvingSymlinksInPath`, which strips it). Nil when the path does not exist.
+    public static func realPath(_ path: String) -> String? {
+        guard let resolved = Darwin.realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// Whether `path` is `base` or lies below it (both already resolved).
+    public static func path(_ path: String, isInside base: String) -> Bool {
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        return path == base || path.hasPrefix(prefix)
+    }
+
     // MARK: Windowed queries
 
     /// One page of compact layout rows for a filter and sort, with the total match count.

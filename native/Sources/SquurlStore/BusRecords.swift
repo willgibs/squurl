@@ -42,10 +42,16 @@ public enum NewItemContent: Sendable, Hashable {
 public struct NewItem: Sendable, Hashable {
     public var content: NewItemContent
     public var details: ItemDetails
+    /// For a file: folders it must lie inside. Checked on the opened file (symbolic links
+    /// resolved), so it cannot be swapped between the check and the read. Nil: anywhere.
+    public var fileRoots: [URL]?
 
-    public init(_ content: NewItemContent, details: ItemDetails = ItemDetails()) {
+    public init(
+        _ content: NewItemContent, details: ItemDetails = ItemDetails(), fileRoots: [URL]? = nil
+    ) {
         self.content = content
         self.details = details
+        self.fileRoots = fileRoots
     }
 }
 

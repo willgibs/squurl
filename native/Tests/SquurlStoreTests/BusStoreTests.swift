@@ -16,6 +16,54 @@ import Testing
         return id
     }
 
+    @Test func fileRootsAreCheckedOnTheOpenedFile() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let files = FileManager.default
+        let root = dir.url.appending(path: "inbox", directoryHint: .isDirectory)
+        let outside = dir.url.appending(path: "elsewhere", directoryHint: .isDirectory)
+        try files.createDirectory(at: root, withIntermediateDirectories: true)
+        try files.createDirectory(at: outside, withIntermediateDirectories: true)
+        let secret = outside.appending(path: "secret.txt")
+        try Data("secret".utf8).write(to: secret)
+        let link = root.appending(path: "link.txt")
+        try files.createSymbolicLink(at: link, withDestinationURL: secret)
+        // A folder inside the root that is a link to one outside it.
+        let tunnel = root.appending(path: "tunnel")
+        try files.createSymbolicLink(at: tunnel, withDestinationURL: outside)
+        let fifo = root.appending(path: "pipe")
+        #expect(mkfifo(fifo.path, 0o600) == 0)
+        let inside = root.appending(path: "a.txt")
+        try Data("inside".utf8).write(to: inside)
+
+        func add(_ url: URL) async throws -> ItemAddOutcome? {
+            try await store.addItems([NewItem(.file(url), fileRoots: [root])]).outcomes.first
+        }
+        for url in [secret, link, tunnel.appending(path: "secret.txt")] {
+            #expect(try await add(url) == .failed(.outsideFileRoots(url.lastPathComponent)))
+        }
+        // Refused without blocking on the open.
+        guard case .failed(.invalid) = try await add(fifo) else {
+            Issue.record("a FIFO was not refused")
+            return
+        }
+        guard case .added(let id) = try await add(inside) else {
+            Issue.record("a file inside the root was not added")
+            return
+        }
+        let record = try #require(try await store.items([id]).first)
+        #expect(record.byteSize == 6 && record.originalName == "a.txt")
+        #expect(record.sha256 == LibraryStore.sha256(Data("inside".utf8)))
+        let copy = store.package.url(forRelativePath: try #require(record.originalPath))
+        #expect(try Data(contentsOf: copy) == Data("inside".utf8))
+        // Without roots the same link is followed to its target.
+        guard case .added = try await store.addItems([NewItem(.file(link))]).outcomes.first
+        else {
+            Issue.record("a link was not followed without roots")
+            return
+        }
+    }
+
     @Test func duplicatesAreFoundForEveryInputKind() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)

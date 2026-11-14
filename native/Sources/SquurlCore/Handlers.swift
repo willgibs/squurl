@@ -107,7 +107,10 @@ enum Handlers {
                         "a \(call.caller.kind.rawValue) client cannot add by file path; send the bytes as a data input"
                     ))
             }
-            return .success(NewItem(.file(URL(fileURLWithPath: v.path)), details: ItemDetails(v)))
+            return .success(
+                NewItem(
+                    .file(URL(fileURLWithPath: v.path)), details: ItemDetails(v),
+                    fileRoots: call.session.fileRoots))
         case .url(let v): return .success(NewItem(.url(v.url), details: ItemDetails(v)))
         case .data(let v):
             guard let bytes = Data(base64Encoded: v.base64) else {

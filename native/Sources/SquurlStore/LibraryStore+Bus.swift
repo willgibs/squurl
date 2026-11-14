@@ -226,21 +226,24 @@ extension LibraryStore {
                     PreparedItem(
                         id: id, row: row, sha256: digest, copied: destination, skippedCopy: false))
             case .file(let url):
-                let source = url.resolvingSymlinksInPath()
-                guard
-                    let attributes = try? FileManager.default.attributesOfItem(atPath: source.path)
-                else { return .failure(.notFound("no file at \(url.path)")) }
-                guard attributes[.type] as? FileAttributeType == .typeRegular else {
-                    return .failure(.invalid("\(url.lastPathComponent) is not a regular file"))
+                // Opened once: the root check, the hash and the copy all use this descriptor.
+                let file: SourceFile
+                switch SourceFile.open(url) {
+                case .success(let opened): file = opened
+                case .failure(let error): return .failure(error)
                 }
-                let digest = try await Self.fileWork { try Self.sha256(of: source) }
+                if let roots = item.fileRoots, !file.isInside(roots) {
+                    return .failure(.outsideFileRoots(url.lastPathComponent))
+                }
+                let source = URL(fileURLWithPath: file.path)
+                let digest = try await Self.fileWork { try file.sha256() }
                 let ext = source.pathExtension.lowercased()
                 let type = UTType(filenameExtension: ext)
                 row["kind"] = .text(Self.kind(for: type).rawValue)
                 row["mime"] = .of(type?.preferredMIMEType)
                 row["original_name"] = .text(url.lastPathComponent)
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
-                row["byte_size"] = .int(Int64((attributes[.size] as? NSNumber)?.int64Value ?? 0))
+                row["byte_size"] = .int(file.size)
                 row["sha256"] = .text(digest)
                 if try await duplicate(ofSHA256: digest) != nil {
                     return .success(
@@ -252,7 +255,7 @@ extension LibraryStore {
                     for: id, slug: Self.slug(details.title ?? stem),
                     ext: Self.diskExtension(ext), date: now)
                 let destination = package.url(forRelativePath: path)
-                try await Self.fileWork { try Self.cloneFile(from: source, to: destination) }
+                try await Self.fileWork { try file.copy(to: destination) }
                 row["original_path"] = .text(path)
                 await Self.measure(&row, destination, measure)
                 return .success(

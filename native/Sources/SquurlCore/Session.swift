@@ -58,14 +58,25 @@ public final class Session: Sendable {
         return await route.run(self, request, header.id)
     }
 
-    /// May this session make the core read files at `path`?
+    /// The folders this session's file inputs must lie inside: nil for the app and the CLI
+    /// (anywhere), empty when the session may not add files at all.
+    var fileRoots: [URL]? {
+        if caller.kind == .app || caller.kind == .cli { return nil }
+        return options.fileRoots ?? []
+    }
+
+    /// May this session make the core read files at `path`? A first check that answers
+    /// SCOPE_DENIED early; the store checks again on the file it opens, which is what holds
+    /// if the path is swapped in between.
     func mayRead(file path: String) -> Bool {
-        if caller.kind == .app || caller.kind == .cli { return true }
-        guard let roots = options.fileRoots, !roots.isEmpty else { return false }
-        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard let roots = fileRoots else { return true }
+        // A path that does not exist is checked as written (it fails as not found inside a
+        // root and as denied outside, so nothing is learnt about other folders).
+        let resolved =
+            LibraryStore.realPath(path) ?? URL(fileURLWithPath: path).standardizedFileURL.path
         return roots.contains { root in
-            let base = root.resolvingSymlinksInPath().path
-            return resolved.hasPrefix(base.hasSuffix("/") ? base : base + "/")
+            guard let base = LibraryStore.realPath(root.path) else { return false }
+            return LibraryStore.path(resolved, isInside: base)
         }
     }
 
