@@ -4,7 +4,7 @@
 // opening one shows its saves in the library grid.
 import type { Collection, CollectionID, HexColor, Item } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { moveCollection } from "@squurl/data";
+import { moveCollection, siblingIndex, siblingPlace } from "@squurl/data";
 import {
   Button,
   Glass,
@@ -31,8 +31,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { plural } from "../shell/messages.ts";
+import { modalPanelOpen, plural } from "../shell/messages.ts";
 import { LoadingState } from "../shell/States.tsx";
+import { useCloseForConsent } from "./consent.ts";
+import { displayName, fullName, NAME_MAX } from "./names.ts";
 import { COLLECTION_COLOURS, colourName } from "./palette.ts";
 import { type CollectionsController, useCovers } from "./useCollections.ts";
 
@@ -86,7 +88,8 @@ interface MenuState {
 export function CollectionsView(p: CollectionsViewProps): ReactElement {
   const { ctl, onOpen } = p;
   const [sort, setSort] = useState<CollectionSort>(p.initialSort ?? "custom");
-  const covers = useCovers(p.client, p.collections);
+  const visible = useVisibleCards();
+  const covers = useCovers(p.client, p.collections, visible.ids);
   const base = useMemo(() => sorted(p.collections, sort), [p.collections, sort]);
 
   // A drag in progress shows the new order before it is sent.
@@ -100,6 +103,16 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
   const [renaming, setRenaming] = useState<CollectionID | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [colourFor, setColourFor] = useState<Collection | null>(null);
+  const [sortOpen, setSortOpen] = useState(false);
+  // A consent panel closes whatever menu or popover is open here.
+  useCloseForConsent(
+    menu !== null || colourFor !== null || sortOpen,
+    useCallback(() => {
+      setMenu(null);
+      setColourFor(null);
+      setSortOpen(false);
+    }, []),
+  );
   const suppressClick = useRef(false);
 
   const active = shown.some((c) => c.id === activeId) ? activeId : (shown[0]?.id ?? null);
@@ -132,20 +145,24 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
 
   const indexOf = (id: CollectionID) => base.findIndex((c) => c.id === id);
 
+  // Keyboard and menu moves step among the collections that share a parent, so a parent passes
+  // over another's children (and takes its own along) instead of landing inside a family.
   const moveBy = (c: Collection, delta: number) => {
     if (sort !== "custom") return;
-    const i = indexOf(c.id);
-    const to = Math.max(0, Math.min(base.length - 1, i + delta));
-    if (to === i) return;
+    const to = siblingIndex(base, c.id, delta);
+    if (to === null) return;
     focusCard(c.id);
     void ctl.move(c, base, to);
   };
 
   const remove = (c: Collection) => {
+    // Focus moves to the next card that survives (the collections inside `c` go with it).
     const i = shown.findIndex((x) => x.id === c.id);
-    const next = shown[i + 1] ?? shown[i - 1] ?? null;
+    const survives = (x: Collection) => x.id !== c.id && x.parentId !== c.id;
+    const next =
+      shown.slice(i + 1).find(survives) ?? [...shown.slice(0, i)].reverse().find(survives) ?? null;
     if (next) focusCard(next.id);
-    void ctl.remove(c);
+    void ctl.remove(c, p.collections);
   };
 
   // ------------------------------------------------------------------ keyboard
@@ -219,7 +236,8 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
       }, 0);
       setDrag(null);
       focusCard(c.id);
-      if (ev.type === "pointerup") void ctl.move(c, base, to);
+      // A consent panel that appeared mid-drag owns the window: the drop does nothing.
+      if (ev.type === "pointerup" && !modalPanelOpen()) void ctl.move(c, base, to);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
@@ -248,13 +266,14 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
 
   return (
     <section
+      ref={visible.root}
       className="sq-collections"
       aria-label="Collections"
       data-settling={settled ? undefined : ""}
     >
       <div className="sq-collections-head">
         <span className="sq-collections-total">{plural(p.collections.length, "collection")}</span>
-        <Menu>
+        <Menu open={sortOpen} onOpenChange={setSortOpen}>
           <MenuTrigger
             render={
               <button type="button" className="sq-unbutton sq-collections-sort">
@@ -288,6 +307,7 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
             key={c.id}
             c={c}
             index={i}
+            observe={visible.observe}
             items={covers?.get(c.id) ?? []}
             imageOf={p.imageOf}
             tabbable={c.id === active}
@@ -303,6 +323,8 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
             onRenamed={(name) => {
               setRenaming(null);
               focusCard(c.id);
+              // `c` is the collection as it is now: another client may have renamed it while
+              // the field was open, and an untouched field never puts the old name back.
               if (name !== null) void ctl.rename(c, name);
             }}
             onMenu={(anchor) => setMenu({ collection: c, anchor })}
@@ -321,8 +343,7 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
           <CollectionMenu
             state={menu}
             canMove={sort === "custom"}
-            index={indexOf(menu.collection.id)}
-            count={base.length}
+            {...siblingPlace(base, menu.collection.id)}
             finalFocus={() => linkOf(menu.collection.id)}
             onOpen={() => onOpen(menu.collection.id)}
             onRename={() => setRenaming(menu.collection.id)}
@@ -362,6 +383,8 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
 interface CardProps {
   c: Collection;
   index: number;
+  /** Reports the card to the visibility observer, so its cover loads only near the view. */
+  observe(el: HTMLElement | null): (() => void) | undefined;
   items: readonly Item[];
   imageOf(item: Item): string | undefined;
   tabbable: boolean;
@@ -407,9 +430,11 @@ function Cover({
 function CollectionCard(p: CardProps): ReactElement {
   const { c } = p;
   const colour = colourName(c.color);
-  const label = `${c.name}, ${plural(c.itemCount, "item")}${colour ? `, ${colour}` : ""}`;
+  const name = fullName(c);
+  const label = `${name}, ${plural(c.itemCount, "item")}${colour ? `, ${colour}` : ""}`;
   return (
     <li
+      ref={p.observe}
       className="sq-collection"
       data-index={p.index}
       data-id={c.id}
@@ -438,7 +463,7 @@ function CollectionCard(p: CardProps): ReactElement {
       </a>
       <Glass material="chip" shape="none" className="sq-collection-actions">
         <IconButton
-          label={`Actions for ${c.name}`}
+          label={`Actions for ${displayName(c)}`}
           size={28}
           tone="on-glass"
           tabIndex={p.tabbable ? 0 : -1}
@@ -449,9 +474,9 @@ function CollectionCard(p: CardProps): ReactElement {
       </Glass>
       {p.renaming ? (
         <NameField
-          initial={c.name}
-          label={`Rename ${c.name}`}
-          onDone={(name) => p.onRenamed(name)}
+          initial={name}
+          label={`Rename ${displayName(c)}`}
+          onDone={(next) => p.onRenamed(next)}
         />
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the card's link and F2 do the same from the keyboard.
@@ -476,13 +501,72 @@ function CollectionCard(p: CardProps): ReactElement {
                 aria-hidden="true"
               />
             ) : null}
-            <span className="sq-collection-title">{c.name}</span>
+            <span className="sq-collection-title">{name}</span>
           </span>
           <span className="sq-collection-count">{c.itemCount.toLocaleString()}</span>
         </div>
       )}
     </li>
   );
+}
+
+/** How far outside the scroller's view a card counts as near enough to load its cover. */
+const NEAR = "400px 0px";
+
+/**
+ * Which cards are on screen or near it, for loading covers. Without IntersectionObserver every
+ * card counts (null).
+ */
+function useVisibleCards(): {
+  ids: ReadonlySet<CollectionID> | null;
+  root(el: HTMLElement | null): void;
+  observe(el: HTMLElement | null): (() => void) | undefined;
+} {
+  const canObserve = typeof IntersectionObserver !== "undefined";
+  const [ids, setIds] = useState<ReadonlySet<CollectionID> | null>(() =>
+    canObserve ? new Set() : null,
+  );
+  const io = useRef<IntersectionObserver | null>(null);
+  const pending = useRef(new Set<HTMLElement>());
+  const root = useCallback(
+    (el: HTMLElement | null) => {
+      io.current?.disconnect();
+      io.current = null;
+      if (!el || !canObserve) return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          setIds((prev) => {
+            const next = new Set(prev ?? []);
+            let changed = false;
+            for (const e of entries) {
+              const id = (e.target as HTMLElement).dataset.id as CollectionID | undefined;
+              if (!id) continue;
+              if (e.isIntersecting && !next.has(id)) {
+                next.add(id);
+                changed = true;
+              } else if (!e.isIntersecting && next.delete(id)) changed = true;
+            }
+            return changed ? next : prev;
+          });
+        },
+        { root: el, rootMargin: NEAR },
+      );
+      io.current = observer;
+      for (const card of pending.current) observer.observe(card);
+    },
+    [canObserve],
+  );
+  const observe = useCallback((el: HTMLElement | null) => {
+    // React 19 calls a ref with null on detach only for refs without cleanup; return one.
+    if (!el) return;
+    pending.current.add(el);
+    io.current?.observe(el);
+    return () => {
+      pending.current.delete(el);
+      io.current?.unobserve(el);
+    };
+  }, []);
+  return { ids, root, observe };
 }
 
 function virtualPoint(x: number, y: number): MenuState["anchor"] {
@@ -502,18 +586,21 @@ function NameField({
   onDone(name: string | null): void;
 }): ReactElement {
   const done = useRef(false);
+  // The text the field opened with: the name may change elsewhere while it is open.
+  const [opened] = useState(initial);
   const finish = (name: string | null) => {
     if (done.current) return;
     done.current = true;
-    onDone(name);
+    // An untouched field changes nothing, so it never puts back a name changed meanwhile.
+    onDone(name !== null && name !== opened.trim() ? name : null);
   };
   return (
     <input
       className="sq-collection-field"
       aria-label={label}
-      defaultValue={initial}
+      defaultValue={opened}
       placeholder={placeholder}
-      maxLength={200}
+      maxLength={NAME_MAX}
       autoComplete="off"
       spellCheck={false}
       // biome-ignore lint/a11y/noAutofocus: the field appears because the person asked to name.
@@ -593,7 +680,7 @@ function CollectionMenu({
     <MenuContent
       anchor={state.anchor}
       align="start"
-      label={`Actions for ${c.name}`}
+      label={`Actions for ${displayName(c)}`}
       finalFocus={() => (keep.current ? false : finalFocus())}
     >
       <MenuItem onClick={onOpen}>Open</MenuItem>
@@ -647,7 +734,7 @@ function ColourPicker({
 }): ReactElement {
   return (
     <PopoverContent
-      title={`Colour of ${c.name}`}
+      title={`Colour of ${displayName(c)}`}
       anchor={anchor}
       align="start"
       className="sq-collections-colours"

@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { displayName } from "../collections/names.ts";
 
 export type BarAction =
   | { kind: "trash" }
@@ -181,9 +182,11 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
                   .map((c) => (
                     <MenuItem
                       key={c.id}
-                      onClick={() => p.onAction({ kind: "collection", id: c.id, name: c.name })}
+                      onClick={() =>
+                        p.onAction({ kind: "collection", id: c.id, name: displayName(c) })
+                      }
                     >
-                      {c.name}
+                      {displayName(c)}
                     </MenuItem>
                   ))}
                 {p.onNewCollection ? (
@@ -195,10 +198,10 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
               <Button
                 variant="quiet"
                 icon={<Icon icon={FolderMinus} />}
-                aria-label={`Remove from ${p.inCollection.name}`}
+                aria-label={`Remove from ${displayName(p.inCollection)}`}
                 onClick={() => {
                   const c = p.inCollection;
-                  if (c) p.onAction({ kind: "uncollect", id: c.id, name: c.name });
+                  if (c) p.onAction({ kind: "uncollect", id: c.id, name: displayName(c) });
                 }}
               >
                 Remove

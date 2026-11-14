@@ -25,7 +25,9 @@ import {
   useState,
 } from "react";
 import type { GridHandle, ItemDragSession, ItemDragStart } from "../grid/index.ts";
-import { plural } from "../shell/messages.ts";
+import { modalPanelOpen, plural } from "../shell/messages.ts";
+import { useCloseForConsent } from "./consent.ts";
+import { displayName, typedName } from "./names.ts";
 
 /** What the menu and a drop ask the shell to do with the selection. */
 export type CollectionAction =
@@ -86,7 +88,8 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
   }, [grid]);
 
   const others = p.collections.filter((c) => c.id !== p.inCollection?.id);
-  const close = () => setAnchor(null);
+  const close = useCallback(() => setAnchor(null), []);
+  useCloseForConsent(anchor !== null, close);
   const act = (a: CollectionAction) => {
     close();
     p.onAction(a);
@@ -113,9 +116,9 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
             {others.map((c) => (
               <MenuItem
                 key={c.id}
-                onClick={() => act({ kind: "collection", id: c.id, name: c.name })}
+                onClick={() => act({ kind: "collection", id: c.id, name: displayName(c) })}
               >
-                {c.name}
+                {displayName(c)}
               </MenuItem>
             ))}
             <MenuItem
@@ -130,11 +133,15 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           {here ? (
             <>
               <MenuSeparator />
-              <MenuItem onClick={() => act({ kind: "uncollect", id: here.id, name: here.name })}>
-                Remove from {here.name}
+              <MenuItem
+                onClick={() => act({ kind: "uncollect", id: here.id, name: displayName(here) })}
+              >
+                Remove from {displayName(here)}
               </MenuItem>
               {p.selected === 1 ? (
-                <MenuItem onClick={() => act({ kind: "cover", id: here.id, name: here.name })}>
+                <MenuItem
+                  onClick={() => act({ kind: "cover", id: here.id, name: displayName(here) })}
+                >
                   Use as cover
                 </MenuItem>
               ) : null}
@@ -168,7 +175,7 @@ export function NewCollectionDialog({
   }, [open]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const clean = name.trim();
+    const clean = typedName(name);
     if (!clean) return;
     onCreate(clean);
     onClose();
@@ -186,7 +193,12 @@ export function NewCollectionDialog({
         actions={
           <>
             <DialogClose render={<Button variant="neutral">Cancel</Button>} />
-            <Button variant="ink" type="submit" form="sq-new-collection" disabled={!name.trim()}>
+            <Button
+              variant="ink"
+              type="submit"
+              form="sq-new-collection"
+              disabled={!typedName(name)}
+            >
               Create
             </Button>
           </>
@@ -258,7 +270,10 @@ export function useItemDrag(
             | CollectionID
             | undefined;
           const c = id ? list.current.find((x) => x.id === id) : undefined;
-          if (c) drop.current({ kind: "collection", id: c.id, name: c.name });
+          // A consent panel that appeared mid-drag owns the window: the drop does nothing.
+          if (c && !modalPanelOpen()) {
+            drop.current({ kind: "collection", id: c.id, name: displayName(c) });
+          }
         },
       };
     },

@@ -49,7 +49,7 @@ import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { itemLabel } from "./labels.ts";
-import { failureMessage, plural } from "./messages.ts";
+import { failureMessage, modalPanelOpen, plural } from "./messages.ts";
 import { PairingPrompt } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
@@ -130,15 +130,6 @@ export function withVersion(url: string | undefined, version: number): string | 
   const hash = url.indexOf("#");
   const [base, frag] = hash < 0 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];
   return `${base}${base.includes("?") ? "&" : "?"}v=${version}${frag}`;
-}
-
-/**
- * A consent prompt (the pairing panel) is on screen. While it is, no shortcut, paste or drop may
- * act on the library behind it, wherever focus happens to be: keys inside the panel belong to
- * it, and keys anywhere else are not the person answering the library.
- */
-function modalPanelOpen(): boolean {
-  return document.querySelector("[role='alertdialog']") !== null;
 }
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
@@ -349,9 +340,22 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               changeState(client, action.kind, ids),
             );
             break;
-          case "collection":
-            r = await addToCollection(client, action.id, ids);
-            break;
+          case "collection": {
+            const added = await addToCollection(client, action.id, ids);
+            // Dropping saves on the collection they are already in changes nothing: say so,
+            // rather than claim they were added (and offer no Undo for a change not made).
+            if (added.changed === 0) {
+              toast(
+                ids.length === 1
+                  ? `Already in ${action.name}`
+                  : `${plural(ids.length, "item")} are already in ${action.name}`,
+              );
+              return;
+            }
+            r = added;
+            toast(done(added.changed), r.activityIds);
+            return;
+          }
           case "uncollect":
             r = await withOptimisticRemoval(query, ids, () =>
               removeFromCollection(client, action.id, ids),
@@ -633,7 +637,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         return;
       }
       if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
-        startCreate();
+        // Not from inside a dialog or a menu: the new card would open behind it.
+        if (!t.closest?.("[role='menu'], [role='dialog']")) startCreate();
         e.preventDefault();
         return;
       }
