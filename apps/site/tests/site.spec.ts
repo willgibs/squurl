@@ -1,4 +1,8 @@
 // The site's engineering promises, in Chromium and WebKit, against the built output.
+
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import {
   type BrowserContext,
   devices,
@@ -7,9 +11,17 @@ import {
   type Page,
   test,
 } from "@playwright/test";
+import { APPEARANCE } from "../src/site.config.ts";
 
 const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/download"] as const;
-const SECTIONS = ["Collect", "Organise", "Find", "Agents", "Privacy", "Get it"];
+const SECTIONS = [
+  "Save it the moment you see it",
+  "Order when you want it, room to think when you don’t",
+  "Find it by what it looks like",
+  "Your AI agent can help, on your terms",
+  "Your library stays yours",
+  "Get Squurl",
+];
 
 /** Every request the context makes (pages, frames, workers), with whether the page had loaded. */
 function track(context: BrowserContext, page?: Page) {
@@ -35,7 +47,7 @@ function expectSameOrigin(urls: readonly string[], base: string) {
 }
 
 async function demoFrame(page: Page): Promise<Frame> {
-  await expect(page.locator(".demo[data-state='live']")).toBeVisible();
+  await expect(page.locator(".window[data-state='live']")).toBeVisible();
   const handle = await page.locator("iframe.demo-app").elementHandle();
   const frame = await handle?.contentFrame();
   if (!frame) throw new Error("no demo frame");
@@ -61,7 +73,7 @@ test("content is real HTML and reads with JavaScript off", async ({ browser, bas
   for (const title of SECTIONS) {
     await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
   }
-  await expect(page.locator(".demo svg.still")).toBeVisible();
+  await expect(page.locator(".window .poster")).toBeVisible();
   await page.waitForTimeout(1500);
   await expect(page.locator("iframe")).toHaveCount(0);
   expect(urls.filter(isDemo)).toEqual([]);
@@ -113,12 +125,12 @@ test("the demo loads after the page, replaces the still in place and is interact
   page.on("pageerror", (e) => errors.push(String(e)));
   const { urls, beforeLoad } = track(context, page);
   await page.goto("/");
-  const before = await page.locator(".demo").boundingBox();
-  await expect(page.locator(".demo svg.still")).toBeVisible();
+  const before = await page.locator(".window").boundingBox();
+  await expect(page.locator(".window .poster")).toBeVisible();
 
   const frame = await demoFrame(page);
   expect(beforeLoad.filter(isDemo), "demo requested before the page loaded").toEqual([]);
-  expect(await page.locator(".demo").boundingBox()).toEqual(before);
+  expect(await page.locator(".window").boundingBox()).toEqual(before);
   await expect(frame.locator("[role='option']").first()).toBeVisible();
 
   const shifts = await page.evaluate(
@@ -136,7 +148,7 @@ test("the demo loads after the page, replaces the still in place and is interact
 
   // Choosing to use it: the wheel then scrolls the grid, not the page.
   await page.locator(".demo-use").click();
-  const box = (await page.locator(".demo").boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const box = (await page.locator(".window").boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
   const pageY = await page.evaluate(() => scrollY);
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6);
   await page.mouse.wheel(0, 500);
@@ -157,7 +169,7 @@ test("the page's keys, scrolling and text selection are never taken by the demo"
 }) => {
   await page.goto("/");
   const frame = await demoFrame(page);
-  const box = (await page.locator(".demo").boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const box = (await page.locator(".window").boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
 
   // The wheel over the window, before the visitor chooses to use it, scrolls the page.
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -167,8 +179,8 @@ test("the page's keys, scrolling and text selection are never taken by the demo"
   await page.evaluate(() => scrollTo(0, 0));
 
   // Text on the page selects as text.
-  await page.locator(".lede").click({ clickCount: 3 });
-  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("free app");
+  await page.locator(".hero-lede").click({ clickCount: 3 });
+  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("Find them again");
 
   // The app's shortcuts and typing stay with the page.
   await page.locator("h1").click();
@@ -236,11 +248,12 @@ for (const [name, options] of [
     });
     const { urls } = track(context, page);
     await page.goto("/");
-    await page.locator(".demo").scrollIntoViewIfNeeded();
+    await page.locator(".phone-still").scrollIntoViewIfNeeded();
     await page.waitForTimeout(3000);
     expect(urls.filter(isDemo)).toEqual([]);
     await expect(page.locator("iframe")).toHaveCount(0);
-    await expect(page.locator(".demo svg.still")).toBeVisible();
+    await expect(page.locator(".phone-still")).toBeVisible();
+    await expect(page.locator(".window")).toBeHidden();
 
     const send = page.getByRole("button", { name: "Send this page to your Mac" });
     await expect(send).toBeVisible();
@@ -274,21 +287,315 @@ test("without Web Share, the phone action copies the link", async ({ browser, ba
   await context.close();
 });
 
-test("light and dark follow the system, and Reduce Motion stills the swap", async ({ browser }) => {
-  const ground = async (colorScheme: "light" | "dark") => {
-    const context = await browser.newContext({ colorScheme, reducedMotion: "reduce" });
+// ---- Round 7: appearance, layout, pinning, the live window's handover, accessibility ----
+
+const ground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const WHITE = "rgb(255, 255, 255)";
+const DARK = "rgb(15, 15, 16)";
+
+test("the appearance follows site.config.ts, and both settings work", async ({ browser }) => {
+  const context = await browser.newContext({ colorScheme: "dark", javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/");
+  const attr = await page.evaluate(() => document.documentElement.dataset.scheme ?? null);
+  const meta = await page.locator("meta[name='color-scheme']").getAttribute("content");
+  if (APPEARANCE === "light") {
+    expect([attr, meta, await ground(page)]).toEqual(["light", "light", WHITE]);
+  } else {
+    expect([attr, meta, await ground(page)]).toEqual([null, "light dark", DARK]);
+  }
+  // The other setting, as the build would write it: the root attribute alone decides.
+  await page.evaluate(() => document.documentElement.removeAttribute("data-scheme"));
+  expect(await ground(page), "system, dark").toBe(DARK);
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(await ground(page), "system, light").toBe(WHITE);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => document.documentElement.setAttribute("data-scheme", "light"));
+  expect(await ground(page), "always light, system dark").toBe(WHITE);
+  await context.close();
+});
+
+test("Reduce Motion keeps the swap a short crossfade and drops the press scale", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.goto("/");
+  const fade = await page
+    .locator(".poster")
+    .evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(fade).toBe("0.12s");
+  await expect(page.locator(".window[data-state='live']")).toBeVisible();
+  await context.close();
+});
+
+for (const [width, margin, columns] of [
+  [1440, 64, 2],
+  [1300, 64, 2],
+  [1100, 48, 2],
+  [800, 40, 1],
+] as const) {
+  test(`at ${width} the window and chapters follow the handoff`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
     const page = await context.newPage();
     await page.goto("/");
-    const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    await expect(page.locator("iframe.demo-app")).toHaveCount(1);
-    const fade = await page
-      .locator("iframe.demo-app")
-      .evaluate((el) => getComputedStyle(el).transitionDuration);
+    const win = await page.locator(".window").boundingBox();
+    const w = Math.min(width, 1440) - 2 * margin - 80;
+    expect(win?.width).toBeCloseTo(w, 0);
+    expect(win?.height).toBeCloseTo((w * 760) / 1232, 0);
+    // The heading column lines up from chapter to chapter.
+    const lefts = await page
+      .locator(".chapter-body")
+      .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+    expect(new Set(lefts).size).toBe(1);
+    const cols = await page
+      .locator(".chapter")
+      .first()
+      .evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
+    expect(cols).toBe(columns);
+    // Measures: text never wider than its line length.
+    for (const [sel, max] of [
+      [".hero-title", 900],
+      [".hero-lede", 640],
+      [".chapter-text", 720],
+      [".close-lede", 560],
+    ] as const) {
+      const widest = await page
+        .locator(sel)
+        .evaluateAll((els) => Math.max(...els.map((e) => e.getBoundingClientRect().width)));
+      expect(widest, sel).toBeLessThanOrEqual(max);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    // The live app is laid out at the window's real size, never scaled.
+    await expect(page.locator(".window[data-state='live']")).toBeVisible();
+    const frame = await page.locator("iframe.demo-app").boundingBox();
+    expect(frame?.width).toBeCloseTo(w, 0);
     await context.close();
-    return { bg, fade };
+  });
+}
+
+test("the nav and the phone layout at each breakpoint", async ({ browser }) => {
+  const visible = async (width: number) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.goto("/");
+    const links = await page.locator("header nav[aria-label='Site'] a:visible").allTextContents();
+    const menu = await page.locator(".menu-button").isVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth);
+    await context.close();
+    return { links, menu, overflow };
   };
-  const light = await ground("light");
-  const dark = await ground("dark");
-  expect(light.bg).not.toEqual(dark.bg);
-  expect(light.fade).toBe("0s");
+  expect(await visible(1440)).toEqual({
+    links: ["Features", "Agents", "Privacy", "Chrome extension", "Download"],
+    menu: false,
+    overflow: 1440,
+  });
+  expect(await visible(1100)).toEqual({
+    links: ["Features", "Privacy", "Download"],
+    menu: false,
+    overflow: 1100,
+  });
+  expect(await visible(900)).toEqual({ links: ["Download"], menu: true, overflow: 900 });
+  expect(await visible(390)).toEqual({ links: [], menu: true, overflow: 390 });
 });
+
+test("the phone menu opens without script and holds every link", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    javaScriptEnabled: false,
+  });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.locator("summary.menu-button").click();
+  await expect(page.locator("nav[aria-label='Menu'] a")).toHaveText([
+    "Features",
+    "Agents",
+    "Privacy",
+    "Chrome extension",
+    "Download",
+  ]);
+  await context.close();
+});
+
+test("chapter headings pin from 1024 and stop at their own chapter's end", async ({ browser }) => {
+  for (const width of [1440, 1100]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.goto("/");
+    const pinned = page.locator(".chapter[data-pin]");
+    expect(await pinned.count(), `${width}: some chapters pin`).toBeGreaterThan(0);
+    for (const chapter of await pinned.all()) {
+      const id = await chapter.getAttribute("id");
+      // Into the chapter: the heading sits at the pin offset.
+      await chapter.evaluate((c) => scrollTo(0, scrollY + c.getBoundingClientRect().top + 40));
+      const top = await chapter
+        .locator(".chapter-pin")
+        .evaluate((e) => Math.round(e.getBoundingClientRect().top));
+      expect(top, `${id} pins at 96`).toBe(96);
+      // Past its end: the heading never crosses into the next chapter.
+      await chapter.evaluate((c) => scrollTo(0, scrollY + c.getBoundingClientRect().bottom - 150));
+      const [headBottom, chapterBottom] = await chapter.evaluate((c) => [
+        (c.querySelector(".chapter-pin") as HTMLElement).getBoundingClientRect().bottom,
+        c.getBoundingClientRect().bottom,
+      ]);
+      expect(headBottom, `${id} stays in its chapter`).toBeLessThanOrEqual(chapterBottom + 0.5);
+    }
+    // Chapters whose content is not taller than the heading plus 96 never pin.
+    const unfit = await page.locator(".chapter").evaluateAll((els) =>
+      els.filter((c) => {
+        const head = c.querySelector(".chapter-pin") as HTMLElement;
+        const body = c.querySelector(".chapter-body") as HTMLElement;
+        return c.hasAttribute("data-pin") && body.offsetHeight < head.offsetHeight + 96;
+      }),
+    );
+    expect(unfit).toHaveLength(0);
+    await context.close();
+  }
+  const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+  const page = await context.newPage();
+  await page.goto("/");
+  const positions = await page
+    .locator(".chapter-pin")
+    .evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).position))]);
+  expect(positions).toEqual(["static"]);
+  await context.close();
+});
+
+// Safari moves focus to links and buttons with Option-Tab.
+const tabKey = (browserName: string) => (browserName === "webkit" ? "Alt+Tab" : "Tab");
+
+test("the hint appears with the live app, and the window is handed over and back by key", async ({
+  page,
+  browserName,
+}) => {
+  await page.goto("/");
+  const hint = page.locator(".live-hint");
+  await expect(hint).toBeHidden();
+  await expect(hint).toContainText("This is the app itself.");
+  // Honest: it asks for the click before it promises scrolling.
+  const text = (await hint.textContent()) ?? "";
+  expect(text.indexOf("Click")).toBeLessThan(text.indexOf("scroll"));
+  const frame = await demoFrame(page);
+  await expect(hint).toBeVisible();
+
+  // Into the window by keyboard: Tab reaches it, Return hands it over.
+  await page.locator(".hero-actions a.button-primary").focus();
+  await page.keyboard.press(tabKey(browserName));
+  await page.keyboard.press(tabKey(browserName));
+  await expect(page.locator(".demo-use")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".window[data-active]")).toHaveCount(1);
+  await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(true);
+  await expect(hint).toBeHidden();
+
+  // And out: Escape with nothing open gives the keyboard back to the page.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".window[data-active]")).toHaveCount(0);
+  await expect(page.locator(".demo-use")).toBeFocused();
+});
+
+test("headings in order, landmarks, visible focus and readable contrast", async ({
+  page,
+  browserName,
+}) => {
+  for (const route of ROUTES) {
+    await page.goto(route);
+    const levels = await page
+      .locator("h1, h2, h3, h4")
+      .evaluateAll((els) => els.map((e) => Number(e.tagName[1])));
+    expect(levels[0], route).toBe(1);
+    expect(
+      levels.filter((l) => l === 1),
+      route,
+    ).toHaveLength(1);
+    for (let i = 1; i < levels.length; i++) {
+      expect((levels[i] ?? 0) - (levels[i - 1] ?? 0), `${route} skips a level`).toBeLessThan(2);
+    }
+    for (const role of ["banner", "main", "contentinfo"] as const) {
+      await expect(page.getByRole(role), route).toHaveCount(1);
+    }
+  }
+  await page.goto("/");
+  await page.keyboard.press(tabKey(browserName));
+  await page.keyboard.press(tabKey(browserName));
+  const ring = await page.evaluate(
+    () => getComputedStyle(document.activeElement as Element).boxShadow,
+  );
+  expect(ring).toContain("229, 83, 26");
+
+  // Every text element against the ground it sits on: 4.5:1 or better.
+  const failures = await page.evaluate(() => {
+    const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const lum = ([r = 0, g = 0, b = 0]: number[]) => {
+      const f = (v: number) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const groundOf = (el: Element | null): number[] => {
+      for (let e = el; e; e = e.parentElement) {
+        const c = rgb(getComputedStyle(e).backgroundColor);
+        if (c.length === 3 || (c[3] ?? 0) >= 0.9) return c.slice(0, 3);
+      }
+      return [255, 255, 255];
+    };
+    const out: string[] = [];
+    const walker = document.createTreeWalker(
+      document.querySelector("main") ?? document.body,
+      NodeFilter.SHOW_TEXT,
+    );
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!el || !n.textContent?.trim() || !el.checkVisibility()) continue;
+      if (el.closest("[aria-hidden='true'], .art-card, .pairing-tile, .visually-hidden")) continue;
+      const fg = lum(rgb(getComputedStyle(el).color));
+      const bg = lum(groundOf(el));
+      const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+      if (ratio < 4.5) out.push(`${n.textContent.trim().slice(0, 30)}: ${ratio.toFixed(2)}`);
+    }
+    return out;
+  });
+  expect(failures).toEqual([]);
+});
+
+test("budgets: own script and first-paint CSS, no inline script or style", async ({ request }) => {
+  const dist = fileURLToPath(new URL("../dist/assets/", import.meta.url));
+  const gz = (prefix: string, ext: string) =>
+    readdirSync(dist)
+      .filter((n) => n.startsWith(prefix) && n.endsWith(ext))
+      .reduce((sum, n) => sum + gzipSync(readFileSync(`${dist}${n}`), { level: 9 }).length, 0);
+  expect(gz("shell-", ".js"), "shell script, gzipped").toBeLessThan(5 * 1024);
+  expect(gz("shell-", ".css"), "first-paint CSS, gzipped").toBeLessThan(20 * 1024);
+  for (const route of ROUTES) {
+    const html = await (await request.get(route)).text();
+    expect(html, route).not.toMatch(/\sstyle=|<style/);
+  }
+});
+
+// Screenshot baselines of the home page (macOS only, like the app's snapshots). The live demo is
+// blocked so the still stays; the still itself is masked (scripts/stills.ts makes it).
+for (const width of [1440, 1024, 768, 390]) {
+  for (const scheme of ["light", "dark"] as const) {
+    test(`home page at ${width}, ${scheme}`, async ({ browser, browserName }) => {
+      test.skip(process.platform !== "darwin" || browserName !== "chromium", "macOS Chromium only");
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+        colorScheme: scheme,
+        reducedMotion: "reduce",
+      });
+      const page = await context.newPage();
+      await page.route(/\/demo(\?|$)/, (r) => r.abort());
+      await page.goto("/");
+      await page.evaluate((s) => {
+        document.documentElement.dataset.scheme = s;
+      }, scheme);
+      await expect(page).toHaveScreenshot(`home-${width}-${scheme}.png`, {
+        fullPage: true,
+        mask: [page.locator(".poster")],
+        maxDiffPixelRatio: 0.002,
+      });
+      await context.close();
+    });
+  }
+}
