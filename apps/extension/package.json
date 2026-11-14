@@ -1,0 +1,21 @@
+{
+  "name": "@squurl/extension",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "wxt build --mode production && node scripts/check-build.ts",
+    "build:e2e": "wxt build --mode e2e",
+    "dev": "wxt",
+    "postinstall": "wxt prepare",
+    "test:e2e": "pnpm build:e2e && playwright test"
+  },
+  "dependencies": {
+    "@squurl/api": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/chrome": "0.3.7",
+    "wxt": "0.21.5"
+  }
+}
