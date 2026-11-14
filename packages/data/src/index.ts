@@ -15,6 +15,7 @@ export {
   type AddFilesOptions,
   type AddReport,
   addFiles,
+  addPaths,
   type IngestFile,
   mediaType,
   toBase64,

@@ -11,10 +11,16 @@ public final class ShellHost: NSObject {
 
     private(set) var windowController: ShellWindowController?
     private(set) var native: NativeCommands?
+    private(set) var intake: FileIntake?
+    /// Runs once when the app quits, after the colour sampler has closed: closes the library.
+    public var onQuit: (@MainActor () async -> Void)?
+    private var quitting = false
+    private var samplerWaiters: [CheckedContinuation<Void, Never>] = []
     private var frameProbe: FrameProbe?
-    private var pendingTermination = false
     private var loadWaiters: [CheckedContinuation<Bool, Never>] = []
     private(set) var lastLoadError: String?
+    /// Page loads committed so far (the first load and every reload). For the smoke check.
+    public private(set) var navigationCount = 0
     private var firstLoad: Bool?
     private var reloadBudget = ReloadBudget()
     private let log = Logger(subsystem: "com.squurl.app", category: "shell")
@@ -66,6 +72,10 @@ public final class ShellHost: NSObject {
         native.register(on: bridge)
         native.onSamplingEnded = { [weak self] in self?.samplingEnded() }
         self.native = native
+        FileIntake.removeStale()
+        let intake = FileIntake(webView: webView, temporaryRoot: FileIntake.defaultTemporaryRoot())
+        intake.register(on: bridge)
+        self.intake = intake
         registerShellCommands()
 
         if configuration.frameProbe {
@@ -83,6 +93,15 @@ public final class ShellHost: NSObject {
         } else {
             controller.window.orderFrontRegardless()
         }
+    }
+
+    /// Brings the main window back after Close Window (the Dock icon, `applicationShouldHandleReopen`).
+    /// The window is kept when closed, so the page and its state are still there.
+    public func showWindow() {
+        guard let window = windowController?.window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
     }
 
     private func makeWebConfiguration() -> WKWebViewConfiguration {
@@ -122,6 +141,7 @@ public final class ShellHost: NSObject {
             },
             "vibrancy": configuration.vibrancy,
             "devServer": configuration.devServerURL != nil,
+            "sampleLibrary": configuration.sampleLibrary,
         ])
     }
 
@@ -140,31 +160,41 @@ public final class ShellHost: NSObject {
 
     // MARK: Quitting
 
-    /// Hook for `applicationShouldTerminate`. Defers quitting while the colour sampler is open,
-    /// because its system loupe outlives the app; gives up after `samplerQuitTimeout`.
+    /// Hook for `applicationShouldTerminate`. Defers quitting while the colour sampler is open
+    /// (its system loupe outlives the app; gives up after `samplerQuitTimeout`), then runs
+    /// `onQuit` (closing the library) before letting the app go.
     public func terminationReply() -> NSApplication.TerminateReply {
-        guard native?.isSampling == true else { return .terminateNow }
-        log.notice("quit deferred until the colour sampler closes")
-        pendingTermination = true
+        guard native?.isSampling == true || onQuit != nil else { return .terminateNow }
+        guard !quitting else { return .terminateLater }
+        quitting = true
         Task { [weak self] in
-            try? await Task.sleep(for: Self.samplerQuitTimeout)
-            self?.finishPendingTermination()
+            await self?.waitForSampler()
+            await self?.onQuit?()
+            NSApplication.shared.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
     }
 
-    private func samplingEnded() {
-        finishPendingTermination()
+    private func waitForSampler() async {
+        guard native?.isSampling == true else { return }
+        log.notice("quit deferred until the colour sampler closes")
+        let timeout = Task { [weak self] in
+            try? await Task.sleep(for: Self.samplerQuitTimeout)
+            self?.samplingEnded()
+        }
+        await withCheckedContinuation { samplerWaiters.append($0) }
+        timeout.cancel()
     }
 
-    private func finishPendingTermination() {
-        guard pendingTermination else { return }
-        pendingTermination = false
-        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+    private func samplingEnded() {
+        let waiters = samplerWaiters
+        samplerWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
     }
 
     public func tearDown() {
         frameProbe?.stop()
+        intake?.removeAllPasted()
         bridge.invalidate()
         webView?.configuration.userContentController.removeAllScriptMessageHandlers()
     }
@@ -218,6 +248,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        navigationCount += 1
         windowController?.webView.dragRegions = DragRegions()
         native?.pageDidReload()
         bridge.reset()

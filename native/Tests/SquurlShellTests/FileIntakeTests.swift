@@ -1,0 +1,91 @@
+import Foundation
+import Testing
+import WebKit
+
+@testable import SquurlShell
+
+@MainActor @Suite struct FileIntakeTests {
+    func makeIntake() -> (FileIntake, ShellWebView, URL) {
+        let webView = ShellWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-intake-\(UUID().uuidString)", directoryHint: .isDirectory)
+        return (FileIntake(webView: webView, temporaryRoot: root), webView, root)
+    }
+
+    @Test func aDropIsTakenOnceAndOnlyWhileFresh() throws {
+        let (intake, webView, _) = makeIntake()
+        let file = URL(filePath: "/tmp/a picture.png")
+        webView.lastDrop = ([file], ProcessInfo.processInfo.systemUptime)
+        #expect(try json(intake.takeDrop())["paths"] as? [String] == ["/tmp/a picture.png"])
+        #expect(try json(intake.takeDrop())["paths"] as? [String] == [])
+        webView.lastDrop = ([file], ProcessInfo.processInfo.systemUptime - 60)
+        #expect(try json(intake.takeDrop())["paths"] as? [String] == [])
+    }
+
+    @Test func pastedImageDataGoesThroughATemporaryFile() throws {
+        let (intake, _, root) = makeIntake()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        intake.pasteboard = board
+        #expect(try json(try intake.pasteFiles())["paths"] as? [String] == [])
+
+        board.clearContents()
+        board.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        let reply = try json(try intake.pasteFiles())
+        let path = try #require((reply["paths"] as? [String])?.first)
+        let token = try #require(reply["release"] as? String)
+        #expect(path.hasPrefix(root.path(percentEncoded: false)) && path.hasSuffix(".png"))
+        // Private to the user: the token folder is 0700.
+        let folder = (path as NSString).deletingLastPathComponent
+        let mode = try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions]
+        #expect((mode as? NSNumber)?.intValue == 0o700)
+        #expect(FileManager.default.contents(atPath: path) == Data([0x89, 0x50, 0x4E, 0x47]))
+        try intake.releasePasted(#"{"release":"\#(token)"}"#)
+        #expect(!FileManager.default.fileExists(atPath: path))
+
+        board.clearContents()
+        board.writeObjects([URL(filePath: "/tmp/copied in Finder.jpg") as NSURL])
+        let files = try json(try intake.pasteFiles())
+        #expect(files["paths"] as? [String] == ["/tmp/copied in Finder.jpg"])
+        #expect(files["release"] is NSNull)
+    }
+
+    /// Each running copy has its own folder; launch removes only the folders of copies that are
+    /// gone, so a second copy (or the smoke check) never deletes a file another is adding.
+    @Test func launchRemovesOnlyFoldersOfCopiesThatAreGone() throws {
+        let parent = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-pasted-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let running = FileIntake.defaultTemporaryRoot(parent: parent, pid: 111)
+        let gone = FileIntake.defaultTemporaryRoot(parent: parent, pid: 222)
+        let junk = parent.appending(path: "junk", directoryHint: .isDirectory)
+        for folder in [running, gone, junk] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: folder.appending(path: "Pasted image.png"))
+        }
+        FileIntake.removeStale(in: parent) { $0 == 111 }
+        #expect(FileManager.default.fileExists(atPath: running.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: gone.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: junk.path(percentEncoded: false)))
+        #expect(FileIntake.isRunning(ProcessInfo.processInfo.processIdentifier))
+        #expect(
+            FileIntake.defaultTemporaryRoot().lastPathComponent
+                == "\(ProcessInfo.processInfo.processIdentifier)")
+    }
+
+    /// Release goes by token; a page-supplied path never selects a file to remove.
+    @Test func releaseTakesATokenNeverAPath() throws {
+        let (intake, _, root) = makeIntake()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let victim = root.appending(path: "keep.txt")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: victim)
+        try intake.releasePasted(#"{"release":"\#(victim.path)"}"#)
+        try intake.releasePasted(#"{"release":"../keep.txt"}"#)
+        #expect(FileManager.default.fileExists(atPath: victim.path))
+        #expect(throws: BridgeError.self) { try intake.releasePasted(#"{"path":"/x"}"#) }
+        intake.removeAllPasted()
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+}

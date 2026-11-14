@@ -70,6 +70,20 @@ public final class ShellWebView: WKWebView {
     // MARK: File drag-out
 
     var dragEnded: ((NSDragOperation) -> Void)?
+
+    // MARK: File drop-in
+
+    /// File URLs of the last drop on the window, read from the drag pasteboard before WebKit
+    /// hands the drop to the page. The page asks for them with `shell.takeDrop`.
+    var lastDrop: (files: [URL], uptime: TimeInterval)?
+
+    public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files =
+            sender.draggingPasteboard.readObjects(
+                forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        lastDrop = files.isEmpty ? nil : (files, ProcessInfo.processInfo.systemUptime)
+        return super.performDragOperation(sender)
+    }
 }
 
 extension ShellWebView: @preconcurrency QLPreviewPanelDataSource {

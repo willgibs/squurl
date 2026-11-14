@@ -6,7 +6,11 @@ import SquurlShell
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let smoke: Bool
     private var host: ShellHost?
-    private var smokeMediaFolder: URL?
+    /// The one library and its core, opening in the background while the window loads. A later
+    /// lane hands the same `LibraryHost` to the local socket server.
+    private var library: Task<LibraryHost, any Error>?
+    private var events: Task<Void, Never>?
+    private var smokeFolder: URL?
 
     init(smoke: Bool) {
         self.smoke = smoke
@@ -20,27 +24,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Before launch finishes, so the system never shows its fallback menu.
+        MainMenu.install()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        installMenu()
         let environment = ProcessInfo.processInfo.environment
         guard let interfaceRoot = Bundle.main.resourceURL?.appending(path: "ui") else {
             fatalError("the app bundle has no Resources folder")
         }
 
-        var resolver: any MediaResolver = NoMediaResolver()
+        var choice = LibraryChoice.resolve(
+            arguments: CommandLine.arguments, environment: environment)
         if smoke {
-            do {
-                let folder = try ShellSmoke.makeMediaFolder()
-                smokeMediaFolder = folder
-                resolver = DirectoryMediaResolver(root: folder)
-            } catch {
-                print("smoke: FAIL could not create media fixture: \(error)")
-                exit(1)
-            }
-        } else if let folder = environment["SQUURL_MEDIA_DIR"] {
-            // Demo only, until the store provides the real resolver.
-            resolver = DirectoryMediaResolver(
-                root: URL(filePath: folder, directoryHint: .isDirectory))
+            // The smoke check never touches a real library.
+            let folder = FileManager.default.temporaryDirectory.appending(
+                path: "squurl-smoke-\(UUID().uuidString)", directoryHint: .isDirectory)
+            smokeFolder = folder
+            choice = .library(folder.appending(path: "Smoke.squurllibrary"))
+        }
+
+        var connection: CoreConnection?
+        var resolver: any MediaResolver = NoMediaResolver()
+        if case .library(let url) = choice {
+            let library = Task { try await LibraryHost.open(at: url) }
+            self.library = library
+            connection = CoreConnection(session: Task { try await library.value.openAppSession() })
+            resolver = OpeningLibraryMediaResolver(library: library)
         }
 
         var configuration = ShellConfiguration(
@@ -50,16 +61,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 : ShellConfiguration.devServer(
                     environment: environment, isDebugBuild: Self.isDebugBuild),
             mediaResolver: resolver,
-            commandHandler: { command, _ in
-                // The core plugs in here once it exists.
-                throw BridgeError.unavailable("the core is not connected yet (\(command))")
-            },
+            commandHandler: CoreConnection.commandHandler(connection),
             isDebugBuild: Self.isDebugBuild)
+        configuration.sampleLibrary = choice == .sample
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = smoke
 
         let host = ShellHost(configuration: configuration)
         self.host = host
+        host.onQuit = { [weak self] in await self?.closeLibrary() }
+        events = connection?.forwardEvents(to: host.bridge)
         host.start(activate: !smoke)
         if smoke { runSmoke(host) }
     }
@@ -68,73 +79,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host?.terminationReply() ?? .terminateNow
     }
 
+    /// Close Window keeps the app and the library running, like any document-less Mac app.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        false
+    }
+
+    /// Clicking the Dock icon (or opening the app again) brings the closed window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
+        -> Bool
+    {
+        if !flag, !smoke { host?.showWindow() }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         host?.tearDown()
     }
 
+    /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.
+    private func closeLibrary() async {
+        events?.cancel()
+        guard let library, let open = try? await library.value else { return }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await open.close() }
+            group.addTask { try? await Task.sleep(for: .seconds(15)) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     private func runSmoke(_ host: ShellHost) {
-        // A watchdog off the main thread, so a wedged main thread still fails the run.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
-            print("smoke: FAIL timed out after 20 s")
+        // A watchdog off the main thread, so a wedged main thread still fails the run. Ingest on a
+        // loaded machine can take a while, so this is generous; nothing measures speed.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 240) {
+            print("smoke: FAIL timed out after 240 s")
             exit(2)
         }
         Task {
-            let result = await ShellSmoke.run(host: host)
+            var library: LibraryHost?
+            do { library = try await self.library?.value } catch {
+                print("smoke: FAIL the library did not open: \(error)")
+            }
+            let result = await ShellSmoke.run(host: host, library: library)
             print(result.report)
-            if let folder = smokeMediaFolder { try? FileManager.default.removeItem(at: folder) }
+            await closeLibrary()
             host.tearDown()
+            if let folder = smokeFolder { try? FileManager.default.removeItem(at: folder) }
             exit(result.passed ? 0 : 1)
         }
-    }
-
-    private func installMenu() {
-        let mainMenu = NSMenu()
-
-        let appMenu = NSMenu()
-        appMenu.addItem(
-            withTitle: "Hide Squurl", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(.separator())
-        appMenu.addItem(
-            withTitle: "Quit Squurl", action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q")
-        mainMenu.addItem(submenu: appMenu, title: "Squurl")
-
-        // Text fields in the page need these for the standard shortcuts to work.
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
-        editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(
-            withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(
-            withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        mainMenu.addItem(submenu: editMenu, title: "Edit")
-
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(
-            withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)),
-            keyEquivalent: "m")
-        windowMenu.addItem(
-            withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
-        windowMenu.addItem(
-            withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        mainMenu.addItem(submenu: windowMenu, title: "Window")
-        NSApplication.shared.windowsMenu = windowMenu
-
-        NSApplication.shared.mainMenu = mainMenu
-    }
-}
-
-extension NSMenu {
-    fileprivate func addItem(submenu: NSMenu, title: String) {
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.submenu = submenu
-        addItem(item)
     }
 }

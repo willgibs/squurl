@@ -2,7 +2,7 @@
 // few calls as the contract allows (200 inputs and 32 MiB per request, about 20 MB per file).
 import type { ActivityID, AddDataInput, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { LIMITS } from "./limits.ts";
+import { chunk, LIMITS } from "./limits.ts";
 
 /** What the shell hands in: a `File` satisfies it. */
 export interface IngestFile {
@@ -68,6 +68,42 @@ const PER_INPUT = 1024;
 export interface AddFilesOptions {
   /** Called with each input as it is sent (hosts that show media before the core does). */
   onInput?(input: AddDataInput, file: IngestFile): void;
+}
+
+const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * Adds media files by absolute path (`items.add` file inputs), for a host that knows where the
+ * files are (the Mac app): the core copies them, so no bytes pass through the page. Only the app
+ * and the CLI may add by path. Never throws for one bad file; see the report.
+ */
+export async function addPaths(client: CoreClient, paths: readonly string[]): Promise<AddReport> {
+  const report: AddReport = { added: [], duplicates: [], failed: [], activityIds: [] };
+  const media: string[] = [];
+  for (const path of paths) {
+    if (mediaType({ name: baseName(path), type: "" })) media.push(path);
+    else report.failed.push({ name: baseName(path), reason: "unsupported" });
+  }
+  for (const group of chunk(media, LIMITS.addInputs)) {
+    try {
+      const res = await client.call("items.add", {
+        inputs: group.map((path) => ({ kind: "file" as const, path })),
+      });
+      if (res.activityId) report.activityIds.push(res.activityId);
+      for (const o of res.outcomes) {
+        const name = baseName(group[o.index] ?? "");
+        if (o.status === "added") report.added.push(o.id);
+        else if (o.status === "duplicate") {
+          report.duplicates.push({ id: o.id, name, trashed: o.trashed, hidden: o.hidden });
+        } else report.failed.push({ name, reason: "refused", message: o.error.message });
+      }
+    } catch (error) {
+      for (const path of group) {
+        report.failed.push({ name: baseName(path), reason: "refused", message: messageOf(error) });
+      }
+    }
+  }
+  return report;
 }
 
 /** Adds media files to the library. Never throws for one bad file; see the report. */

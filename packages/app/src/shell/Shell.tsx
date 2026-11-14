@@ -5,6 +5,7 @@ import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
   addFiles,
+  addPaths,
   addTag,
   addToCollection,
   affectsQuery,
@@ -34,7 +35,7 @@ import {
   neighbor,
   type Selection,
 } from "../grid/index.ts";
-import { browserHost, type HostServices } from "../host.ts";
+import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { failureMessage, plural } from "./messages.ts";
@@ -98,6 +99,24 @@ const TEXT_FIELD = "input, textarea, [contenteditable='true'], [contenteditable=
 /** The event's target takes typing (a field), so keys and pastes belong to it. */
 function isTextField(target: EventTarget | null): boolean {
   return !!(target as HTMLElement | null)?.closest?.(TEXT_FIELD);
+}
+
+/** One change this session made, undoable from its toast or with Cmd+Z. */
+interface UndoEntry {
+  activityIds: ActivityID[];
+  undone: boolean;
+  toastId?: string;
+}
+
+/** How many of this session's changes Cmd+Z can reach back through. */
+const UNDO_LIMIT = 100;
+
+/** Adds `v=<version>` to an image address once the item's media has become ready. */
+export function withVersion(url: string | undefined, version: number): string | undefined {
+  if (!url || version === 0 || /^(data|blob):/.test(url)) return url;
+  const hash = url.indexOf("#");
+  const [base, frag] = hash < 0 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];
+  return `${base}${base.includes("?") ? "&" : "?"}v=${version}${frag}`;
 }
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
@@ -208,26 +227,52 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   // ------------------------------------------------------------------ toasts
 
-  const toast = useCallback(
-    (title: string, activityIds?: readonly ActivityID[]) => {
-      const id = toasts.add({
-        title,
-        ...(activityIds && activityIds.length > 0
-          ? {
-              actionProps: {
-                children: "Undo",
-                onClick: () => {
-                  toasts.close(id);
-                  undo(client, activityIds).catch((e: unknown) =>
-                    toasts.add({ title: `Could not undo: ${message(e)}` }),
-                  );
-                },
-              },
-            }
-          : {}),
-      });
+  // Changes made in this session, oldest first, for Cmd+Z. Each is undone once, from its toast
+  // or from the keyboard, whichever comes first; undos run one after another.
+  const undoLog = useRef<UndoEntry[]>([]);
+  const undoChain = useRef<Promise<void>>(Promise.resolve());
+  const runUndo = useCallback(
+    (entry: UndoEntry) => {
+      if (entry.undone) return;
+      entry.undone = true;
+      if (entry.toastId) toasts.close(entry.toastId);
+      undoChain.current = undoChain.current.then(() =>
+        undo(client, entry.activityIds).catch((e: unknown) => {
+          toasts.add({ title: `Could not undo: ${message(e)}` });
+        }),
+      );
     },
     [toasts, client],
+  );
+  const undoLatest = useCallback(() => {
+    const log = undoLog.current;
+    while (log.length > 0) {
+      const entry = log.pop();
+      if (entry && !entry.undone) {
+        runUndo(entry);
+        return;
+      }
+    }
+  }, [runUndo]);
+
+  const toast = useCallback(
+    (title: string, activityIds?: readonly ActivityID[]) => {
+      const entry: UndoEntry | null =
+        activityIds && activityIds.length > 0
+          ? { activityIds: [...activityIds], undone: false }
+          : null;
+      const id = toasts.add({
+        title,
+        ...(entry ? { actionProps: { children: "Undo", onClick: () => runUndo(entry) } } : {}),
+      });
+      if (entry) {
+        entry.toastId = id;
+        const log = undoLog.current;
+        log.push(entry);
+        if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
+      }
+    },
+    [toasts, runUndo],
   );
 
   // ----------------------------------------------------------------- actions
@@ -296,12 +341,22 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   // ------------------------------------------------------------ getting in
 
+  // `native` asks the host for paths (added by path); with none, the event's files are read.
   const ingest = useCallback(
-    async (files: readonly IngestFile[]) => {
-      if (files.length === 0) return;
+    async (files: readonly IngestFile[], native?: () => Promise<HostFiles>) => {
       let report: AddReport;
       try {
-        report = await addFiles(client, files);
+        const named = native ? await native() : null;
+        if (named && named.paths.length > 0) {
+          try {
+            report = await addPaths(client, named.paths);
+          } finally {
+            named.done?.();
+          }
+        } else {
+          if (files.length === 0) return;
+          report = await addFiles(client, files);
+        }
       } catch (e) {
         toast(`Could not add: ${message(e)}`);
         return;
@@ -346,7 +401,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       e.preventDefault();
       depth = 0;
       setDropping(false);
-      void ingest([...(e.dataTransfer?.files ?? [])]);
+      void ingest([...(e.dataTransfer?.files ?? [])], host.intake?.drop);
     };
     const onPaste = (e: ClipboardEvent) => {
       // A paste into a text field belongs to the field, even when the clipboard also has files
@@ -355,7 +410,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length === 0) return;
       e.preventDefault();
-      void ingest(files);
+      void ingest(files, host.intake?.paste);
     };
     window.addEventListener("dragenter", onEnter);
     window.addEventListener("dragover", onOver);
@@ -369,11 +424,20 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       window.removeEventListener("drop", onDrop);
       window.removeEventListener("paste", onPaste);
     };
-  }, [ingest]);
+  }, [ingest, host.intake]);
 
-  const onAdd = useCallback(() => fileInput.current?.click(), []);
+  const onAdd = useCallback(() => {
+    if (host.intake) void ingest([], host.intake.choose);
+    else fileInput.current?.click();
+  }, [ingest, host.intake]);
 
   // -------------------------------------------------------------- focus view
+
+  // An item's image, asked for again (a new address) each time its media becomes ready.
+  const mediaOf = useCallback(
+    (r: Item, use: MediaUse) => withVersion(host.mediaUrl(r, use), store?.mediaVersion(r.id) ?? 0),
+    [host, store],
+  );
 
   const recordOf = useCallback(
     (id: ItemID): Item | undefined => grid.current?.controller.records?.get(id),
@@ -383,9 +447,11 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const showFocus = useCallback(
     (id: ItemID, how: "open" | "go") => {
       const rec = recordOf(id);
-      const src = rec ? (host.mediaUrl(rec, "focus") ?? host.mediaUrl(rec, "card") ?? "") : "";
-      if (how === "open") morph.current?.open(id, src);
-      else morph.current?.go(id, src);
+      // The card's image stands in if the focus image cannot be shown.
+      const card = rec ? mediaOf(rec, "card") : undefined;
+      const src = rec ? (mediaOf(rec, "focus") ?? card ?? "") : "";
+      if (how === "open") morph.current?.open(id, src, card);
+      else morph.current?.go(id, src, card);
       focusShown.current = id;
       setFocusId(id);
       setFocusItem(rec ?? null);
@@ -394,7 +460,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         () => {},
       );
     },
-    [client, host, recordOf, takeFocusItem],
+    [client, mediaOf, recordOf, takeFocusItem],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
@@ -497,6 +563,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         return;
       }
       if (isTextField(t) || t.closest?.("[role='menu'], [role='dialog']")) return;
+      // Cmd+Z undoes this session's latest change not yet undone, the toast's own call. Always
+      // taken outside text fields, so the menu's Undo never reaches WebKit's text undo for a
+      // field that no longer has focus. There is no redo command in the contract yet.
+      if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undoLatest();
+        return;
+      }
       if (state.current.mode !== "library") return;
       const ctl = grid.current?.controller;
       if (meta && !e.shiftKey && e.key.toLowerCase() === "a") {
@@ -528,7 +602,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       window.removeEventListener("keydown", onCapture, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
-  }, [closeFocus, host, runAction, selectedIds, showFocus]);
+  }, [closeFocus, host, runAction, selectedIds, showFocus, undoLatest]);
 
   // Close Quick Look when the view or mode changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on view and mode changes.
@@ -594,7 +668,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     [client, focusId, toast, takeFocusItem],
   );
 
-  const imageOf = useCallback((r: Item) => host.mediaUrl(r, "card"), [host]);
+  const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
   const labelOf = useCallback(
     (r: Item | undefined, id: ItemID) => r?.title ?? r?.fileName ?? r?.kind ?? String(id),
     [],

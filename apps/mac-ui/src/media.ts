@@ -10,11 +10,40 @@ import type { MediaUse } from "@squurl/app";
 
 /** Cards are at most 380 CSS px wide (Large) at 2x, so the 768 px thumbnail is sharp enough. */
 const CARD_VARIANT = "thumb768";
+/** The focused view's image when the original is not one the web view can show. */
+const LARGE_VARIANT = "thumb1536";
+
+/** Originals WebKit on macOS shows in an `<img>`; anything else (PSD, PDF, RAW…) gets the large
+ * thumbnail in the focused view instead of a broken image. */
+const DISPLAYABLE = new Set([
+  "image/png",
+  "image/apng",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/heic",
+  "image/heif",
+  "image/tiff",
+  "image/bmp",
+  "image/svg+xml",
+]);
+
+/** Ingest makes no thumbnails of SVG, and the shell serves it inert as an image: show it whole. */
+const SVG = "image/svg+xml";
 
 export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
   // Text items (notes, links without a preview) have no media; their colour stands in.
   if (!item.mime) return undefined;
-  const video = item.mime.startsWith("video/");
-  const variant = video ? "poster" : use === "card" ? CARD_VARIANT : "original";
+  const mime = item.mime.toLowerCase();
+  const variant = mime.startsWith("video/")
+    ? "poster"
+    : mime === SVG
+      ? "original"
+      : use === "card"
+        ? CARD_VARIANT
+        : DISPLAYABLE.has(mime)
+          ? "original"
+          : LARGE_VARIANT;
   return `squurl-media://media/${encodeURIComponent(item.id)}/${variant}`;
 }

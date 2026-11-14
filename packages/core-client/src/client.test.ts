@@ -3,6 +3,8 @@ import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types
 import { expect, test, vi } from "vitest";
 import {
   bridgeTransport,
+  CORE_EVENT,
+  CORE_REQUEST,
   CoreError,
   type CoreHandler,
   createApi,
@@ -113,9 +115,13 @@ test("events reach subscribers and api.on filters by kind", () => {
 
 function fakeBridge(reply: (command: string, payload: string) => Promise<string>) {
   const listeners = new Map<string, Set<(p: string) => void>>();
+  const seen: [string, string][] = [];
   const bridge: SquurlBridge = {
     version: 1,
-    request: (command, payload = "{}") => reply(command, payload),
+    request: (command, payload = "{}") => {
+      seen.push([command, payload]);
+      return reply(command, payload);
+    },
     subscribe: (event, listener) => {
       const set = listeners.get(event) ?? new Set();
       set.add(listener);
@@ -126,83 +132,102 @@ function fakeBridge(reply: (command: string, payload: string) => Promise<string>
   const emit = (event: string, payload: string) => {
     for (const l of listeners.get(event) ?? []) l(payload);
   };
-  return { bridge, emit, listeners };
+  return { bridge, emit, listeners, seen };
 }
 
-test("the bridge sends the command and params as JSON and parses the result", async () => {
-  const seen: [string, string][] = [];
-  const { bridge } = fakeBridge(async (command, payload) => {
-    seen.push([command, payload]);
-    return JSON.stringify({ collections: [] });
-  });
+/** Answers like the app's core session: the reply is the response envelope for the request. */
+const envelopeCore = async (command: string, payload: string) => {
+  expect(command).toBe(CORE_REQUEST);
+  const request = JSON.parse(payload) as RequestEnvelope;
+  if (request.command === "items.get") {
+    return JSON.stringify({
+      status: "error",
+      id: request.id,
+      error: {
+        code: "INVALID",
+        message: "bad",
+        issues: [{ path: "$.params.ids", message: "too small" }],
+      },
+    });
+  }
+  return JSON.stringify({ status: "ok", id: request.id, result: { seen: request } });
+};
+
+test("the bridge carries whole envelopes both ways, batchId included", async () => {
+  const { bridge, seen } = fakeBridge(envelopeCore);
   const api = createApi(createCoreClient(bridgeTransport(bridge)));
-  expect(await api.collections.list()).toEqual({ collections: [] });
-  expect(seen).toEqual([["collections.list", "{}"]]);
-  await expect(
-    api.tags.list({}, { batchId: "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" as never }),
-  ).rejects.toMatchObject({ code: "INVALID" });
+  const batchId = "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" as never;
+  const result = (await api.tags.list({}, { batchId })) as unknown as { seen: RequestEnvelope };
+  expect(result.seen).toMatchObject({ v: 1, command: "tags.list", params: {}, batchId });
+  expect(seen).toHaveLength(1);
+  expect(JSON.parse(seen[0]?.[1] ?? "")).toEqual(result.seen);
 });
 
-test("bridge events arrive per name and stop when the last subscriber leaves", () => {
-  const { bridge, emit, listeners } = fakeBridge(async () => "{}");
+test("core errors arrive whole through the bridge, issues and all", async () => {
+  const { bridge } = fakeBridge(envelopeCore);
   const api = createApi(createCoreClient(bridgeTransport(bridge)));
-  const seen = vi.fn();
-  const stop = api.client.subscribe(seen);
-  emit("changes", JSON.stringify(changes));
-  const { event: _e, ...withoutName } = changes;
-  emit("changes", JSON.stringify(withoutName));
-  emit("changes", "not json");
-  expect(seen).toHaveBeenCalledTimes(2);
-  expect(seen.mock.calls[1]?.[0]).toMatchObject({ event: "changes" });
+  const error = (await api.items.get({ ids: [] }).catch((e) => e)) as CoreError;
+  expect(error).toBeInstanceOf(CoreError);
+  expect(error.code).toBe("INVALID");
+  expect(error.error.issues).toEqual([{ path: "$.params.ids", message: "too small" }]);
+});
+
+test("a shell refusal or a bad reply is an error envelope, never a throw from send", async () => {
+  const reject = (code: string) => Object.assign(new Error(code), { code });
+  let next: () => Promise<string> = async () => {
+    throw reject("unavailable");
+  };
+  const { bridge } = fakeBridge(() => next());
+  const transport = bridgeTransport(bridge);
+  const request = { v: 1, id: "r1", command: "library.info", params: {} } as RequestEnvelope;
+  expect(await transport.send(request)).toMatchObject({
+    status: "error",
+    id: "r1",
+    error: { code: "APP_NOT_RUNNING", retryable: true },
+  });
+  next = async () => {
+    throw reject("busy");
+  };
+  expect(await transport.send(request)).toMatchObject({
+    error: { code: "LIBRARY_LOCKED", retryable: true },
+  });
+  next = async () => "{not json";
+  expect(await transport.send(request)).toMatchObject({ error: { code: "INTERNAL" } });
+  next = async () => "null";
+  expect(await transport.send(request)).toMatchObject({ error: { code: "INTERNAL" } });
+});
+
+test("bridge events arrive in order from core.event; malformed ones are dropped", () => {
+  const { bridge, emit, listeners } = fakeBridge(envelopeCore);
+  const client = createCoreClient(bridgeTransport(bridge));
+  const got: Event[] = [];
+  const stop = client.subscribe((e) => got.push(e));
+  const at = (seq: number) =>
+    JSON.stringify({ event: "changes", cursor: { epoch: "e", seq }, itemIds: [] });
+  emit(CORE_EVENT, at(1));
+  for (const bad of ["not json", "null", "5", '"x"', "[1]", JSON.stringify({ cursor: 3 })]) {
+    expect(() => emit(CORE_EVENT, bad)).not.toThrow();
+  }
+  emit(CORE_EVENT, at(2));
+  emit("changes", at(9)); // the old per-name channel is not listened to
+  expect(got.map((e) => (e as { cursor: { seq: number } }).cursor.seq)).toEqual([1, 2]);
   stop();
-  expect(listeners.get("changes")?.size).toBe(0);
+  expect(listeners.get(CORE_EVENT)?.size).toBe(0);
 });
 
-test("bridge rejections map to API codes; core codes pass through", async () => {
-  const reject = (code: string, message: string) => Object.assign(new Error(message), { code });
-  let next: Error = reject("NOT_FOUND", "gone");
-  const { bridge } = fakeBridge(async () => {
-    throw next;
-  });
-  const api = createApi(createCoreClient(bridgeTransport(bridge, { busyRetries: 0 })));
-  await expect(api.library.info()).rejects.toMatchObject({ code: "NOT_FOUND", message: "gone" });
-  next = reject("unavailable", "no core yet");
-  await expect(api.library.info()).rejects.toMatchObject({ code: "APP_NOT_RUNNING" });
-  next = reject(
-    "INVALID",
-    JSON.stringify({ message: "bad", issues: [{ path: "$", message: "x" }] }),
-  );
-  await expect(api.library.info()).rejects.toMatchObject({
-    code: "INVALID",
-    message: "bad",
-    error: { issues: [{ path: "$", message: "x" }] },
-  });
-  next = reject("busy", "256 in flight");
-  await expect(api.library.info()).rejects.toMatchObject({
-    code: "LIBRARY_LOCKED",
-    retryable: true,
-  });
-});
-
-test("the bridge keeps at most 256 requests in flight and retries busy", async () => {
+test("the bridge keeps at most 256 requests in flight", async () => {
   let open = 0;
   let peak = 0;
-  let busyOnce = true;
-  const { bridge } = fakeBridge(async () => {
-    if (busyOnce) {
-      busyOnce = false;
-      throw Object.assign(new Error("busy"), { code: "busy" });
-    }
+  const { bridge } = fakeBridge(async (c, p) => {
     open++;
     peak = Math.max(peak, open);
     await new Promise((r) => setTimeout(r, 1));
     open--;
-    return "{}";
+    return envelopeCore(c, p);
   });
   const client = createCoreClient(bridgeTransport(bridge));
   await Promise.all(Array.from({ length: 600 }, () => client.call("library.info")));
-  expect(peak).toBeLessThanOrEqual(256);
-  expect(peak).toBeGreaterThan(100);
+  expect(peak).toBe(256);
 });
 
 test("without a bridge, calls fail with APP_NOT_RUNNING", async () => {
@@ -213,30 +238,6 @@ test("without a bridge, calls fail with APP_NOT_RUNNING", async () => {
   });
 });
 
-test("retryable core codes stay retryable through the bridge; bad replies are INTERNAL", async () => {
-  let reply: () => Promise<string> = async () => {
-    throw Object.assign(new Error("migrating"), { code: "LIBRARY_LOCKED" });
-  };
-  const { bridge } = fakeBridge(() => reply());
-  const api = createApi(createCoreClient(bridgeTransport(bridge)));
-  await expect(api.library.info()).rejects.toMatchObject({
-    code: "LIBRARY_LOCKED",
-    retryable: true,
-  });
-  reply = async () => "{not json";
-  await expect(api.library.info()).rejects.toMatchObject({ code: "INTERNAL" });
-});
-
-test("bridge events that are not JSON objects are dropped, not thrown", () => {
-  const { bridge, emit } = fakeBridge(async () => "{}");
-  const seen = vi.fn();
-  createCoreClient(bridgeTransport(bridge)).subscribe(seen);
-  for (const payload of ["null", "5", '"x"', "[1]"]) {
-    expect(() => emit("changes", payload)).not.toThrow();
-  }
-  expect(seen).not.toHaveBeenCalled();
-});
-
 test("transports refuse a request envelope over MAX_REQUEST_BYTES before sending", async () => {
   const junk = "é".repeat(MAX_REQUEST_BYTES / 2); // 2 bytes each in UTF-8: just over the limit
   const core = echoCore();
@@ -244,9 +245,11 @@ test("transports refuse a request envelope over MAX_REQUEST_BYTES before sending
   const tooBig = { code: "INVALID", error: { issues: [{ path: "$" }] } };
   await expect(inProcess.call("tags.list", { junk } as never)).rejects.toMatchObject(tooBig);
   expect(core.seen).toHaveLength(0);
-  const sent = vi.fn(async () => "{}");
+  const sent = vi.fn(envelopeCore);
   const viaBridge = createCoreClient(bridgeTransport(fakeBridge(sent).bridge));
   await expect(viaBridge.call("tags.list", { junk } as never)).rejects.toMatchObject(tooBig);
   expect(sent).not.toHaveBeenCalled();
-  expect(await viaBridge.call("tags.list", { junk: "x".repeat(1000) } as never)).toEqual({});
+  expect(await viaBridge.call("tags.list", { junk: "x".repeat(1000) } as never)).toMatchObject({
+    seen: { command: "tags.list" },
+  });
 });

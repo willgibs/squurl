@@ -8,7 +8,7 @@ public typealias BridgeCommandHandler =
 /// One page-to-native request, as posted by `window.squurlBridge.request`.
 public struct BridgeRequest: Equatable, Sendable {
     public static let protocolVersion = 1
-    /// Payloads above this are refused before any work is done.
+    /// Payloads above this are refused before any work is done, except `core.request`.
     public static let maxPayloadBytes = 32 * 1024 * 1024
 
     public var command: String
@@ -33,7 +33,10 @@ public struct BridgeRequest: Equatable, Sendable {
         guard let payload = dict["payload"] as? String else {
             throw .badRequest("payload must be a JSON string")
         }
-        guard payload.utf8.count <= maxPayloadBytes else {
+        // A Core request envelope goes to the session whatever its size: the session answers an
+        // oversized one with INVALID and the envelope's id, exactly as over `squurl rpc`.
+        guard command == CoreConnection.requestCommand || payload.utf8.count <= maxPayloadBytes
+        else {
             throw .badRequest("payload is larger than \(maxPayloadBytes) bytes")
         }
         return BridgeRequest(command: command, payload: payload)

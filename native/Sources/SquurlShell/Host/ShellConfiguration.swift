@@ -10,8 +10,12 @@ public struct ShellConfiguration: Sendable {
     /// When set, the window loads this instead of the bundled interface.
     public var devServerURL: URL?
     public var mediaResolver: any MediaResolver
-    /// The core. Gets every request whose command is not under `shell.`.
+    /// The core. Gets every request whose command is not under `shell.`
+    /// (`CoreConnection.commandHandler`).
     public var commandHandler: BridgeCommandHandler
+    /// The page shows the bundled sample library instead of a real one (`--sample-library`).
+    /// Reported to the page in `shell.info`.
+    public var sampleLibrary = false
     public var isDebugBuild: Bool
     /// Vibrancy behind a transparent page. Off by default; the look is Will's call.
     public var vibrancy = false

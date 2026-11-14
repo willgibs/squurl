@@ -11,9 +11,9 @@ import {
 import { FocusMorph, type MorphHost, type MorphOptions } from "./morph.ts";
 
 export interface FocusMorphHandle<Id> {
-  open(id: Id, src: string): void;
+  open(id: Id, src: string, fallback?: string): void;
   close(): void;
-  go(id: Id, src: string): void;
+  go(id: Id, src: string, fallback?: string): void;
   readonly openId: Id | null;
   readonly busy: boolean;
 }
@@ -65,9 +65,9 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
   useImperativeHandle(
     props.ref,
     (): FocusMorphHandle<Id> => ({
-      open: (id, src) => get()?.open(id, src),
+      open: (id, src, fallback) => get()?.open(id, src, fallback),
       close: () => get()?.close(),
-      go: (id, src) => get()?.go(id, src),
+      go: (id, src, fallback) => get()?.go(id, src, fallback),
       get openId() {
         return morph.current?.openId ?? null;
       },
