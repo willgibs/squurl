@@ -44,7 +44,7 @@ private struct FixedLabels: ImageClassifying {
         #expect(result.text.failure?.kind == .failed)
         #expect(result.vector.failure?.kind == .timedOut)
         #expect(result.tags.value?.words == ["map"])
-        #expect(result.tags.value?.method == "fake-classify/vocab-1/t0.35")
+        #expect(result.tags.value?.method == "fake-classify/vocab-2/t0.35")
     }
 
     @Test func runsOnlyTheRequestedParts() async throws {

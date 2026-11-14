@@ -11,7 +11,7 @@ import Vision
         #expect(
             TagVocabulary.standard.words == [
                 "architecture", "diagram", "illustration", "interface", "map", "object",
-                "packaging", "pattern", "photograph", "poster", "typography",
+                "packaging", "typography",
             ])
     }
 
@@ -30,7 +30,7 @@ import Vision
             ], classifier: "fake")
         #expect(result.words == ["interface", "typography"])
         #expect(result.tags.map(\.confidence) == [0.8, 0.6])
-        #expect(result.method == "fake/vocab-1/t0.35")
+        #expect(result.method == "fake/vocab-2/t0.35")
     }
 
     @Test func unsureImagesGetNoTags() {
@@ -74,7 +74,7 @@ import Vision
             #expect(!labels.isEmpty)
             let result = tagger.tags(from: labels, classifier: classifier.method)
             #expect(result.words.allSatisfy(words.contains))
-            #expect(result.method == "vision-classify/r2/vocab-1/t0.35")
+            #expect(result.method == "vision-classify/r2/vocab-2/t0.35")
         }
     }
 }
