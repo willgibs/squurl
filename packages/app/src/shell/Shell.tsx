@@ -45,6 +45,7 @@ import {
   type Selection,
 } from "../grid/index.ts";
 import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
+import { ShellPalette } from "../palette/index.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
@@ -63,6 +64,8 @@ import {
   type FixedView,
   type Mode,
   queryFor,
+  tagOf,
+  tagView,
   type ViewId,
 } from "./views.ts";
 
@@ -556,6 +559,26 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   const quickLook = useRef(false);
 
+  // A save chosen in the command palette opens in the focused view from its card. When it is not
+  // in this view, the library's All view loads first and it opens once laid out.
+  const pendingOpen = useRef<ItemID | null>(null);
+  const openFromGrid = useRef((_id: ItemID): boolean => false);
+  openFromGrid.current = (id: ItemID) => {
+    const ctl = grid.current?.controller;
+    const at = ctl ? ctl.rows.indexOf(id) : -1;
+    if (!ctl || at < 0) return false;
+    ctl.setFocus(at, { scroll: true, domFocus: true });
+    requestAnimationFrame(() => showFocus(id, focusShown.current ? "go" : "open"));
+    return true;
+  };
+  const openItem = useCallback((id: ItemID) => {
+    if (state.current.mode === "library" && openFromGrid.current(id)) return;
+    pendingOpen.current = id;
+    setMode("library");
+    setView("all");
+    setSearch("");
+  }, []);
+
   // ----------------------------------------------------------------- keyboard
 
   const state = useRef({ mode, view, selected, focusId });
@@ -706,6 +729,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const onProgress = useCallback((loaded: number, total: number) => {
     if (loaded >= total) {
       setStatus({ state: "ready", total });
+      const pending = pendingOpen.current;
+      pendingOpen.current = null;
+      if (pending) openFromGrid.current(pending);
       const n = initialSelect.current;
       const ctl = grid.current?.controller;
       if (n > 0 && ctl && ctl.rows.count > 0) {
@@ -779,7 +805,11 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const error = libraryError ?? gridError;
   const collection = collectionOf(view);
   const inCollection = (collection && snap?.collections.find((c) => c.id === collection)) || null;
-  const emptyKind: FixedView | "collection" = collection ? "collection" : (view as FixedView);
+  const emptyKind: FixedView | "collection" | "tag" = collection
+    ? "collection"
+    : tagOf(view)
+      ? "tag"
+      : (view as FixedView);
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;
   const settled =
@@ -927,6 +957,33 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             const files = [...(e.currentTarget.files ?? [])];
             e.currentTarget.value = "";
             void ingest(files);
+          }}
+        />
+        <ShellPalette
+          client={client}
+          snap={snap}
+          mediaOf={mediaOf}
+          openItem={openItem}
+          openCollection={(c) => onView(collectionView(c.id))}
+          openTag={(t) => onView(tagView(t.id))}
+          actions={{
+            mode: () => state.current.mode,
+            setMode,
+            showView: onView,
+            setSize,
+            add: onAdd,
+            undo: undoLatest,
+            canUndo: () => undoLog.current.some((e) => !e.undone),
+            focusSearch: () => {
+              setMode("library");
+              requestAnimationFrame(() => searchRef.current?.focus());
+            },
+            selectAll: () => grid.current?.controller.selectAll(),
+            hasFocused: () => !focusShown.current && (grid.current?.controller.focusIdx ?? -1) >= 0,
+            openFocused: () => {
+              const ctl = grid.current?.controller;
+              if (ctl && ctl.focusIdx >= 0) showFocus(ctl.rows.idAt(ctl.focusIdx), "open");
+            },
           }}
         />
         <PairingPrompt client={client} onError={toast} />

@@ -1,0 +1,5 @@
+- 2026-11-13 (palette): cmdk 1.1.1 imports `@radix-ui/react-dialog` unconditionally, a second dialog, focus and portal stack beside Base UI; the palette is our own combobox over a listbox (focus stays in the field, `aria-activedescendant` names the row).
+- 2026-11-13 (palette): `.sq-shell` is `position: fixed`, so it is a stacking context: anything inside it, at any z-index, sits under body-level portals such as the pairing panel. The palette lives in the shell for that reason.
+- 2026-11-13 (palette): the mock core's text filter also matches source URL, author and note, so a save found for "harbour" need not have it in its title; tests compare with the core's own answer (`__paletteMock.titles`).
+- 2026-11-13 (palette): with debounced results, Return pressed right after typing must wait for the answer to the typed text (`pending` on CommandPalette), or it chooses a row from the list being replaced.
+- 2026-11-13 (palette): later lanes add commands with `usePaletteCommands([...])` from `packages/app/src/palette/registry.ts` in their own component; `run` is called after the palette has closed and handed focus back.

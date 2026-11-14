@@ -25,7 +25,7 @@ function Message({
   );
 }
 
-const EMPTY: Record<FixedView | "collection", { title: string; text: string }> = {
+const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: string }> = {
   all: { title: "Your library is empty", text: "Drop images here, paste one, or choose Add." },
   rediscover: { title: "Nothing to rediscover yet", text: "Saved items come back here over time." },
   inbox: { title: "Inbox is empty", text: "Items that are in no collection show here." },
@@ -38,9 +38,11 @@ const EMPTY: Record<FixedView | "collection", { title: string; text: string }> =
     title: "This collection is empty",
     text: "Select items and choose Add to collection.",
   },
+  // DERIVED: a tag view (from the command palette) whose items have all gone.
+  tag: { title: "Nothing has this tag", text: "Items you tag show here." },
 };
 
-export function EmptyState({ view }: { view: FixedView | "collection" }): ReactElement {
+export function EmptyState({ view }: { view: FixedView | "collection" | "tag" }): ReactElement {
   const m = EMPTY[view];
   return (
     <Message title={m.title} role="status">
