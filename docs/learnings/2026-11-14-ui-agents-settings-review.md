@@ -1,0 +1,4 @@
+- 2026-11-14 (agents settings review): access changes are never optimistic; `ClientsStore` lists what is on its way in `changing` and shows only what the core confirmed, so a refusal needs no rollback. Optimism is for titles, not consent.
+- 2026-11-14 (agents settings review): one consent surface. Only `PairingStore` sends `clients.answerPairing` (`packages/app/src/shell/consent.test.ts` greps for it); Settings asks for the panel through `PairingStore.review(id)`, and the shell owns that one store.
+- 2026-11-14 (agents settings review): a control that unmounts under focus drops it to the body; Settings sends it back to the heading (`data-sq-focus-home`), and the pairing panel falls back there when the button that opened it is gone.
+- 2026-11-14 (agents settings review): use `aria-disabled` or Base UI `readOnly` for a control waiting on the core, never `disabled`: a disabled button drops keyboard focus mid-change.

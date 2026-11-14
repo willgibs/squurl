@@ -83,7 +83,6 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
       <Settings
         client={client}
         host={{ mediaUrl: () => undefined }}
-        onError={() => {}}
         initialOpen
         now={NOW}
         timeZone="UTC"

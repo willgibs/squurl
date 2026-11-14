@@ -1,7 +1,7 @@
 // Settings inside the whole app on the mock core, for the interaction tests: Cmd+, and the host's
 // controls, the pairing panel above Settings, and every change going through the real commands.
 // Tests drive it through `window.__settingsMock`.
-import type { ClientRecord } from "@squurl/api/types";
+import type { ClientRecord, PairingRequest } from "@squurl/api/types";
 import { App, type HostServices, type SettingsControls } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -26,6 +26,9 @@ declare global {
       }>;
       /** The next calls of a command fail. */
       fail(command: string, on: boolean): void;
+      /** Calls of a command wait (a slow core) until released. */
+      hold(command: string): void;
+      release(command: string): void;
     };
   }
 }
@@ -43,15 +46,25 @@ function SettingsInAppStory({
     library.service.agentAccess = access;
     const real = createCoreClient(inProcessTransport(library.connect()));
     const failing = new Set<string>();
+    const holding = new Map<string, (() => void)[]>();
     const client: CoreClient = {
       subscribe: real.subscribe,
-      call: ((command: string, ...args: unknown[]) =>
-        failing.has(command)
-          ? Promise.reject(new Error("The service did not answer"))
-          : (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
-              command,
-              ...args,
-            )) as CoreClient["call"],
+      call: (async (command: string, ...args: unknown[]) => {
+        const waiting = holding.get(command);
+        if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
+        if (failing.has(command)) throw new Error("The service did not answer");
+        const result = await (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+          command,
+          ...args,
+        );
+        if (command !== "clients.list") return result;
+        // The mock service records no executable; the real one resolves the peer's path.
+        const list = result as { pending: PairingRequest[] };
+        return {
+          ...list,
+          pending: list.pending.map((p) => ({ ...p, executablePath: `/usr/local/bin/${p.label}` })),
+        };
+      }) as CoreClient["call"],
     };
     let controls: SettingsControls | null = null;
     const host: HostServices = {
@@ -88,6 +101,14 @@ function SettingsInAppStory({
       fail: (command, on) => {
         if (on) failing.add(command);
         else failing.delete(command);
+      },
+      hold: (command) => {
+        if (!holding.has(command)) holding.set(command, []);
+      },
+      release: (command) => {
+        const waiting = holding.get(command) ?? [];
+        holding.delete(command);
+        for (const resolve of waiting) resolve();
       },
     };
     return { client, host };
