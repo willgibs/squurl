@@ -23,19 +23,15 @@ public struct TagVocabulary: Sendable, Equatable {
     /// Every tag word, sorted.
     public var words: [String] { evidence.keys.sorted() }
 
-    /// The vocabulary for a design library.
+    /// The vocabulary for a design library. Only words the classifier has direct evidence for:
+    /// its labels name content, not medium or format, so "photograph", "poster" and "pattern"
+    /// (which could only rest on labels such as people, billboards or textile) are left out
+    /// until a model that sees design vocabulary (tier 1) can back them.
     public static let standard = TagVocabulary(
-        version: 1, threshold: 0.35, maxTags: 3,
+        version: 2, threshold: 0.35, maxTags: 3,
         evidence: [
-            "poster": ["banner", "billboards"],
             "typography": ["document", "printed_page", "handwriting", "newspaper", "typewriter"],
             "illustration": ["illustrations", "painting", "graffiti", "art", "origami"],
-            "photograph": [
-                "people", "adult", "child", "baby", "crowd", "animal", "food", "plant", "flower",
-                "outdoor", "sky", "blue_sky", "sunset_sunrise", "night_sky", "land", "mountain",
-                "beach", "forest", "ocean", "water_body", "cityscape", "street",
-            ],
-            "pattern": ["polka_dots", "textile", "rangoli", "stained_glass"],
             "interface": ["screenshot"],
             "packaging": [
                 "cardboard_box", "carton", "paper_bag", "bottle", "wine_bottle", "jar", "container",

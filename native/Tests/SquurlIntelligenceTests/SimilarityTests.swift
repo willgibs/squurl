@@ -50,7 +50,7 @@ private func expectAgrees(_ got: [Neighbor<String>], _ want: [(String, Double)])
         #expect(vector.components.map { abs(Int($0)) }.max() == 127)
         let norm = vector.values.reduce(0) { $0 + $1 * $1 }.squareRoot()
         #expect(abs(norm - 1) < 0.01)
-        #expect(vector.bytes.count == 772)
+        #expect(vector.bytes.count == 780)
         #expect(ImageVector(method: "test", bytes: vector.bytes) == vector)
         #expect(try #require(vector.distance(to: vector)) < 0.01)
     }

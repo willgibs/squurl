@@ -13,6 +13,8 @@ public struct Neighbor<Key: Hashable & Sendable>: Sendable, Equatable {
 public enum SimilarityIndexError: Error, Sendable, Equatable {
     case methodMismatch(expected: String, got: String)
     case dimensionMismatch(expected: Int, got: Int)
+    /// The scale is not a positive finite number, so every distance would be meaningless.
+    case invalidScale
 }
 
 /// An in-memory index of image vectors for "find similar". It knows nothing about storage: it
@@ -126,6 +128,7 @@ public struct SimilarityIndex<Key: Hashable & Sendable>: Sendable {
     ) throws(SimilarityIndexError) -> [Neighbor<Key>] {
         try check(vector)
         guard k > 0, !keys.isEmpty else { return [] }
+        let k = min(k, keys.count)
         let skip = Set(excluded.compactMap { slots[$0] })
         let query = vector.values
         let rows = keys.count
@@ -188,6 +191,7 @@ public struct SimilarityIndex<Key: Hashable & Sendable>: Sendable {
         guard vector.dimension == dimension else {
             throw .dimensionMismatch(expected: dimension, got: vector.dimension)
         }
+        guard vector.scale.isFinite, vector.scale > 0 else { throw .invalidScale }
     }
 }
 
@@ -211,7 +215,7 @@ struct TopK: Sendable {
     }
 
     mutating func insert(slot: Int, distance: Float) {
-        guard distance.isFinite || entries.count < k else { return }
+        guard !distance.isNaN else { return }
         var index = entries.count
         while index > 0 {
             let previous = entries[index - 1]

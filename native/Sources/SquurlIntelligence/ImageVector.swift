@@ -4,7 +4,9 @@ import Vision
 
 /// A compact vector for one image: a unit-length feature print quantized to one signed byte per
 /// component, plus the scale that turns a byte back into a value (`value = Float(byte) * scale`).
-/// 768 components take 772 bytes.
+/// The scale makes the quantized vector itself unit length, so a vector is at distance 0 from
+/// itself and the distance between two vectors is the exact cosine of their quantized forms.
+/// 768 components take 772 bytes in memory; the stored form adds a header (see `bytes`).
 public struct ImageVector: Sendable, Equatable, Hashable {
     /// The method that produced this; vectors of different methods are never compared.
     public let method: String
@@ -28,10 +30,11 @@ public struct ImageVector: Sendable, Equatable, Hashable {
         let unit = values.map { Double($0) / norm }
         let largest = unit.map(abs).max() ?? 0
         guard largest > 0 else { return nil }
-        let scale = largest / 127
-        self.init(
-            method: method, scale: Float(scale),
-            components: unit.map { Int8(clamping: Int(($0 / scale).rounded())) })
+        let step = largest / 127
+        let components = unit.map { Int8(clamping: Int(($0 / step).rounded())) }
+        // Rescale so the dequantized vector has unit length: rounding moved its length off 1.
+        let length = components.reduce(0.0) { $0 + Double($1) * Double($1) }.squareRoot()
+        self.init(method: method, scale: Float(1 / length), components: components)
     }
 
     /// The dequantized values.
@@ -48,24 +51,53 @@ public struct ImageVector: Sendable, Equatable, Hashable {
         return 1 - Float(dot) * scale * other.scale
     }
 
-    /// Storage form: the scale as a little-endian Float32, then one byte per component.
+    /// Format byte at the start of the stored form.
+    static let storageFormat: UInt8 = 1
+
+    /// Storage form, self-describing so a blob is never read as a vector of another method or
+    /// length: the format byte (1), the method's UTF-8 length (one byte) and bytes, the dimension
+    /// as a little-endian UInt16, the scale as a little-endian Float32, then one byte per
+    /// component. A 768-component Vision vector with its method takes 816 bytes.
     public var bytes: Data {
-        var data = Data(capacity: 4 + components.count)
+        let name = Array(method.utf8)
+        precondition(name.count <= Int(UInt8.max), "method tag too long to store")
+        precondition(components.count <= Int(UInt16.max), "too many components to store")
+        var data = Data(capacity: 8 + name.count + components.count)
+        data.append(Self.storageFormat)
+        data.append(UInt8(name.count))
+        data.append(contentsOf: name)
+        withUnsafeBytes(of: UInt16(components.count).littleEndian) { data.append(contentsOf: $0) }
         withUnsafeBytes(of: scale.bitPattern.littleEndian) { data.append(contentsOf: $0) }
         components.withUnsafeBytes { data.append(contentsOf: $0) }
         return data
     }
 
-    /// Reads the storage form. Nil when the data is too short or the scale is not finite.
-    public init?(method: String, bytes: Data) {
-        guard bytes.count > 4 else { return nil }
+    /// Reads the stored form. Nil for another format, a length that does not match the header,
+    /// no components, or a scale that is not a positive finite number.
+    public init?(bytes: Data) {
+        let bytes = Array(bytes)
+        guard bytes.count >= 2, bytes[0] == Self.storageFormat else { return nil }
+        let nameEnd = 2 + Int(bytes[1])
+        guard bytes.count >= nameEnd + 6,
+            let method = String(validating: bytes[2..<nameEnd], as: UTF8.self)
+        else { return nil }
+        let dimension = Int(bytes[nameEnd]) | Int(bytes[nameEnd + 1]) << 8
         var bits: UInt32 = 0
-        for (shift, byte) in bytes.prefix(4).enumerated() { bits |= UInt32(byte) << (8 * shift) }
+        for shift in 0..<4 { bits |= UInt32(bytes[nameEnd + 2 + shift]) << (8 * shift) }
         let scale = Float(bitPattern: bits)
-        guard scale.isFinite, scale > 0 else { return nil }
+        let first = nameEnd + 6
+        guard dimension > 0, bytes.count == first + dimension, scale.isFinite, scale > 0 else {
+            return nil
+        }
         self.init(
             method: method, scale: scale,
-            components: bytes.dropFirst(4).map { Int8(bitPattern: $0) })
+            components: bytes[first...].map { Int8(bitPattern: $0) })
+    }
+
+    /// Reads the stored form, nil unless it was made by `method`.
+    public init?(method: String, bytes: Data) {
+        guard let vector = ImageVector(bytes: bytes), vector.method == method else { return nil }
+        self = vector
     }
 }
 
@@ -78,7 +110,7 @@ public protocol ImageVectorizing: Sendable {
 /// Vision's image feature print (revision 2, 768 values, already about unit length), normalized
 /// and quantized to bytes.
 public struct VisionFeaturePrinter: ImageVectorizing {
-    public static let method = "vision-featureprint/r2/scale-fill/i8/v1"
+    public static let method = "vision-featureprint/r2/scale-fill/i8/v2"
     public var method: String { Self.method }
 
     public init() {}

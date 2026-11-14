@@ -31,6 +31,9 @@ enum Bounded {
         within seconds: Double, _ work: @escaping @Sendable () async throws -> T
     ) async throws -> T {
         try Task.checkCancellation()
+        // NaN, zero or a negative limit allows no time; a limit beyond any real wait has no timer.
+        guard seconds > 0 else { throw AnalysisFailure(.timedOut, "no time allowed") }
+        let limit: Duration? = seconds < 1e9 ? .seconds(seconds) : nil
         let gate = Gate<T>()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -40,16 +43,19 @@ enum Bounded {
                         gate.finish(.failure(error))
                     }
                 }
-                let timer = Task {
-                    try? await Task.sleep(for: .seconds(seconds))
-                    if !Task.isCancelled {
-                        gate.finish(
-                            .failure(AnalysisFailure(.timedOut, "no result within \(seconds) s")))
+                let timer = limit.map { limit in
+                    Task {
+                        try? await Task.sleep(for: limit)
+                        if !Task.isCancelled {
+                            gate.finish(
+                                .failure(
+                                    AnalysisFailure(.timedOut, "no result within \(seconds) s")))
+                        }
                     }
                 }
                 gate.onFinish {
                     worker.cancel()
-                    timer.cancel()
+                    timer?.cancel()
                 }
             }
         } onCancel: {

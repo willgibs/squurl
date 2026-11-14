@@ -37,8 +37,9 @@ public struct AnalysisParts: OptionSet, Sendable, Hashable {
 }
 
 /// One call per item: given a thumbnail, runs the parts asked for, side by side, each under its
-/// own time limit. Nothing here touches the network, loads a model from anywhere but the system,
-/// or writes anywhere.
+/// own time limit. This code opens no connection, loads no model of its own and writes nothing; the
+/// system frameworks it calls were seen to give the same results with the process's network
+/// denied, which does not cover what system services do on their own.
 public struct ItemAnalyzer: Sendable {
     public struct Limits: Sendable {
         public var text: Double
