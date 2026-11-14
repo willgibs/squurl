@@ -12,7 +12,6 @@ import {
   ClientsStore,
   isAgentClient,
   levelOf,
-  type PairingSnapshot,
   type PairingStore,
 } from "@squurl/data";
 import {
@@ -33,6 +32,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
+import { usePairingSnapshot } from "./Pairing.tsx";
 
 const noop = () => () => {};
 
@@ -96,15 +96,6 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
     presence: working.has(c.id) ? "working" : c.sessions > 0 ? "connected" : "idle",
     lastUsedAt: c.lastSeenAt,
   };
-}
-
-/** The pairing store's snapshot, or null without one. */
-function usePairingSnap(pairing: PairingStore | null | undefined): PairingSnapshot | null {
-  return useSyncExternalStore(
-    pairing ? pairing.subscribe : noop,
-    () => pairing?.getSnapshot() ?? null,
-    () => pairing?.getSnapshot() ?? null,
-  );
 }
 
 export interface SettingsProps {
@@ -183,7 +174,8 @@ export function Settings({
 
   const { store, snap } = useClients(client, mounted, workingMs);
 
-  const pairingSnap = usePairingSnap(pairing);
+  // Subscribed only while Settings is mounted, so a closed Settings never re-renders on a poll.
+  const pairingSnap = usePairingSnapshot(mounted ? pairing : null);
   // A request answered in the pairing panel (allowed: a new app) changes the lists here; nothing
   // in the contract announces that, so read again whenever a request leaves the pairing list.
   const pendingKey = (pairingSnap?.pending ?? []).map((r) => r.requestId).join(" ");
