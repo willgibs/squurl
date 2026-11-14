@@ -1,0 +1,5 @@
+- 2026-11-13 Shell review: setting `inert` on an ancestor of the focused element drops focus to the body at once in Chromium, before React layout effects run; to hand focus on, read `contains(document.activeElement)` while rendering.
+- 2026-11-13 Shell review: select all is a flag, so rows another client adds later count as selected; `replaceRows` excludes newcomers, or Delete trashes items the person never saw.
+- 2026-11-13 Shell review: core-client looks commands up in Zod's `commandsByName`, which puts Zod and every schema (about 31 KB gzipped) in the page bundle; the generated `commandTable` would take the page from 187 to 156 KB.
+- 2026-11-13 Shell review: ingest writes `thumb256`, `thumb768`, `thumb1536`, `original` and `poster`; there is no `thumb`. The interface asks the host for an image by use (`card`, `focus`) and only `apps/mac-ui/src/media.ts` knows variant names.
+- 2026-11-13 Shell review: a `changes` event lists at most 1,000 item ids and sets `truncated` beyond that; treat a truncated event as "any record may have changed".
