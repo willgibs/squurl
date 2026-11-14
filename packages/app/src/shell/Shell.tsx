@@ -45,12 +45,13 @@ import {
   type Selection,
 } from "../grid/index.ts";
 import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
+import { modalPanelOpen } from "../modal.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { itemLabel } from "./labels.ts";
-import { failureMessage, modalPanelOpen, plural } from "./messages.ts";
+import { failureMessage, plural } from "./messages.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";

@@ -15,6 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { modalPanelOpen } from "../modal.ts";
 import { GridController, type GridOptions } from "./controller.ts";
 import type { MorphHost } from "./morph.ts";
 import { cssColour } from "./rows.ts";
@@ -432,7 +433,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || modalPanelOpen()) return;
       if (ctl.key(e)) e.preventDefault();
     };
 
