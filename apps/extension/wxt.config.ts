@@ -18,8 +18,10 @@ export default defineConfig({
     name: "Squurl",
     description: "Save images, links and pages to Squurl.",
     action: { default_title: "Squurl" },
-    // Right-click save needs only these two. No host permissions: the app fetches what is saved.
-    permissions: ["contextMenus", "nativeMessaging"],
+    // contextMenus: the three menu items. nativeMessaging: the host. activeTab: the title of the
+    // tab where the menu was just used, and nothing else. No host permissions or scripting: the
+    // extension never reads page content, and the app fetches what is saved.
+    permissions: ["activeTab", "contextMenus", "nativeMessaging"],
     ...(DEV_KEY_MODES.has(mode) ? { key: devKey() } : {}),
   }),
 });

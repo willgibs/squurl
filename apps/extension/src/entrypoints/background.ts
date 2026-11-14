@@ -3,7 +3,7 @@
 // requests are built only here, from the browser's own context-menu event.
 
 import { Indicator } from "../indicator.ts";
-import type { ClickInfo, SaveKind } from "../request.ts";
+import type { SaveKind } from "../request.ts";
 import { checkStatus, HOST_NAME, type Send, save } from "../save.ts";
 import type { State } from "../state.ts";
 
@@ -42,6 +42,20 @@ function run(task: () => Promise<State>): Promise<void> {
 
 const refreshStatus = () => run(() => checkStatus(send));
 
+/**
+ * A context-menu click. `tab.title` is filled in because using the menu grants `activeTab` for
+ * that tab; without the grant it is undefined and the save simply carries no title.
+ */
+function onMenuClick(
+  info: chrome.contextMenus.OnClickData,
+  tab: chrome.tabs.Tab | undefined,
+  timeoutMs?: number,
+): Promise<void> {
+  const item = typeof info.menuItemId === "string" ? MENU[info.menuItemId] : undefined;
+  if (item === undefined) return Promise.resolve();
+  return run(() => save(send, item.kind, info, tab?.title, timeoutMs));
+}
+
 function createMenus(): void {
   chrome.contextMenus.removeAll(() => {
     for (const [id, item] of Object.entries(MENU)) {
@@ -63,28 +77,22 @@ export default defineBackground(() => {
   chrome.runtime.onStartup.addListener(() => void refreshStatus());
   chrome.action.onClicked.addListener(() => void refreshStatus());
 
-  chrome.contextMenus.onClicked.addListener((info, tab) => {
-    const item = typeof info.menuItemId === "string" ? MENU[info.menuItemId] : undefined;
-    if (item === undefined) return;
-    // `tab.title` is only filled in with the "tabs" permission or access to the page, which this
-    // extension does not ask for, so in practice it is undefined and the save carries no title.
-    void run(() => save(send, item.kind, info, tab?.title));
-  });
+  chrome.contextMenus.onClicked.addListener((info, tab) => void onMenuClick(info, tab));
 
-  // Only in the end-to-end build (`wxt build --mode e2e`): a way to run a save without driving
-  // Chrome's native context menu. `import.meta.env.MODE` is replaced at build time, so the
+  // Only in the end-to-end build (`wxt build --mode e2e`): runs the real menu-click handler with a
+  // real tab from `chrome.tabs.get`, since Playwright cannot drive Chrome's native context menu. `import.meta.env.MODE` is replaced at build time, so the
   // production bundle does not contain this block (scripts/check-build.ts fails the build if it
   // does).
   if (import.meta.env.MODE === "e2e") {
     const hooks = globalThis as Record<string, unknown>;
     // Resolves with the badge as it stood right after the save, before the check mark's timer.
-    hooks["__squurlTestSave"] = async (
-      kind: SaveKind,
-      info: ClickInfo,
-      title: string,
+    hooks["__squurlTestMenuClick"] = async (
+      info: Omit<chrome.contextMenus.OnClickData, "editable">,
+      tabId?: number,
       ms?: number,
     ) => {
-      await run(() => save(send, kind, info, title, ms));
+      const tab = tabId === undefined ? undefined : await chrome.tabs.get(tabId);
+      await onMenuClick({ editable: false, ...info }, tab, ms);
       return {
         text: await chrome.action.getBadgeText({}),
         title: await chrome.action.getTitle({}),

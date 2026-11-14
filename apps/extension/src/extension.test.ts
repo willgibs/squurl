@@ -60,12 +60,33 @@ describe("building requests", () => {
     });
   });
 
-  test("a page saves its own address and title", () => {
+  test("a page saves its own address and title, with itself as the source", () => {
     const pg = buildSave("page", { pageUrl: page }, "T");
-    expect(pg.ok && pg.request.params.inputs[0]).toEqual({ kind: "url", url: page, title: "T" });
-    // In practice Chrome gives no tab title without the tabs permission: no title is sent.
+    expect(pg.ok && pg.request.params.inputs[0]).toEqual({
+      kind: "url",
+      url: page,
+      title: "T",
+      sourceUrl: page,
+      sourceTitle: "T",
+    });
+    // Without an activeTab grant Chrome gives no tab title: the save goes without one.
     const untitled = buildSave("page", { pageUrl: page }, undefined);
-    expect(untitled.ok && untitled.request.params.inputs[0]).toEqual({ kind: "url", url: page });
+    expect(untitled.ok && untitled.request.params.inputs[0]).toEqual({
+      kind: "url",
+      url: page,
+      sourceUrl: page,
+    });
+  });
+
+  test("the page title is the source title of every save, cleaned and capped", () => {
+    const hostile = `\u202E${"😀".repeat(600)}\n`;
+    for (const kind of ["image", "link", "page"] as const) {
+      const built = buildSave(kind, { srcUrl: page, linkUrl: page, pageUrl: page }, hostile);
+      const input = built.ok ? built.request.params.inputs[0] : undefined;
+      expect(Array.from(input?.sourceTitle ?? "")).toHaveLength(MAX_TITLE_CODE_POINTS);
+      expect(input?.sourceTitle?.startsWith("😀")).toBe(true);
+      expect(input !== undefined && "title" in input).toBe(kind === "page");
+    }
   });
 
   test("every built request passes the real Core API schemas, odd addresses included", () => {

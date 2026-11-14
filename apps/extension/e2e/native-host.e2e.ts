@@ -72,20 +72,19 @@ const badge = () =>
   }));
 
 type Hooks = {
-  __squurlTestSave(
-    k: string,
-    i: object,
-    t: string | undefined,
-    ms?: number,
+  __squurlTestMenuClick(
+    info: object,
+    tabId: number | undefined,
+    ms: number | undefined,
   ): Promise<{ text: string; title: string }>;
   __squurlTestStatus(): Promise<void>;
 };
-const testSave = (kind: string, info: object, title?: string, ms?: number) =>
-  worker.evaluate(([k, i, t, m]) => (globalThis as never as Hooks).__squurlTestSave(k, i, t, m), [
-    kind,
-    info,
-    title,
-    ms,
+/** Runs the extension's real menu-click handler, optionally with a real tab. */
+const menuClick = (kind: string, info: object, opts: { tabId?: number; ms?: number } = {}) =>
+  worker.evaluate(([i, t, m]) => (globalThis as never as Hooks).__squurlTestMenuClick(i, t, m), [
+    { menuItemId: `squurl-${kind}`, ...info },
+    opts.tabId,
+    opts.ms,
   ] as const);
 const testStatus = () => worker.evaluate(() => (globalThis as never as Hooks).__squurlTestStatus());
 
@@ -125,10 +124,14 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test("the development key pins the id; only contextMenus and nativeMessaging", async () => {
+test("the development key pins the id; only activeTab, contextMenus and nativeMessaging", async () => {
   expect(new URL(worker.url()).host).toBe(DEV_ID);
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
-  expect(manifest.permissions?.slice().sort()).toEqual(["contextMenus", "nativeMessaging"]);
+  expect(manifest.permissions?.slice().sort()).toEqual([
+    "activeTab",
+    "contextMenus",
+    "nativeMessaging",
+  ]);
   expect(manifest.host_permissions ?? []).toEqual([]);
   expect(manifest.content_scripts ?? []).toEqual([]);
   expect(manifest.externally_connectable).toBeUndefined();
@@ -141,11 +144,10 @@ test("no badge at rest, a brief check after a save, through real native messagin
   expect(await badge()).toEqual({ text: "", title: "Squurl" });
 
   expect(
-    await testSave(
-      "image",
-      { srcUrl: "https://cdn.example.com/a.png", pageUrl: "https://example.com/work" },
-      "Work",
-    ),
+    await menuClick("image", {
+      srcUrl: "https://cdn.example.com/a.png",
+      pageUrl: "https://example.com/work",
+    }),
   ).toEqual({ text: "✓", title: "Saved to Squurl" });
   const last = received().at(-1);
   expect(last.command).toBe("items.add");
@@ -154,18 +156,16 @@ test("no badge at rest, a brief check after a save, through real native messagin
       kind: "url",
       url: "https://cdn.example.com/a.png",
       sourceUrl: "https://example.com/work",
-      sourceTitle: "Work",
     },
   ]);
   // Back to rest after about two seconds (generous bound: the machine may be loaded).
   await expect.poll(badge, { timeout: 20_000 }).toEqual({ text: "", title: "Squurl" });
 
-  await testSave("link", { linkUrl: "https://a.example/x", pageUrl: "https://example.com/w" }, "W");
+  await menuClick("link", { linkUrl: "https://a.example/x", pageUrl: "https://example.com/w" });
   expect(received().at(-1).params.inputs[0]).toEqual({
     kind: "url",
     url: "https://a.example/x",
     sourceUrl: "https://example.com/w",
-    sourceTitle: "W",
   });
 });
 
@@ -173,7 +173,7 @@ test("app closed: the save is queued and still shows as saved; at rest there is 
   setMode("closed");
   await testStatus();
   expect(await badge()).toEqual({ text: "", title: "Squurl" });
-  expect(await testSave("page", { pageUrl: "https://example.com/p" }, "P")).toEqual({
+  expect(await menuClick("page", { pageUrl: "https://example.com/p" })).toEqual({
     text: "✓",
     title: "Saved. Squurl will add it when it next opens.",
   });
@@ -182,13 +182,13 @@ test("app closed: the save is queued and still shows as saved; at rest there is 
 test("a crashed, lying or silent host ends in a problem, never a hang", async () => {
   for (const mode of ["crash", "wrong-id", "lying"]) {
     setMode(mode);
-    expect(await testSave("page", { pageUrl: "https://example.com/p" }, "P"), mode).toEqual({
+    expect(await menuClick("page", { pageUrl: "https://example.com/p" }), mode).toEqual({
       text: "!",
       title: "Could not save. Try again.",
     });
   }
   setMode("silent");
-  expect(await testSave("page", { pageUrl: "https://example.com/p" }, "P", 1500)).toEqual({
+  expect(await menuClick("page", { pageUrl: "https://example.com/p" }, { ms: 1500 })).toEqual({
     text: "!",
     title: "Could not save. Try again.",
   });
@@ -203,7 +203,7 @@ test("hostile addresses never reach the host", async () => {
   setMode("running");
   const before = received().length;
   for (const url of ["javascript:alert(1)", "data:image/png;base64,AAAA", "file:///etc/passwd"]) {
-    expect(await testSave("image", { srcUrl: url, pageUrl: "https://example.com/" }, "t")).toEqual({
+    expect(await menuClick("image", { srcUrl: url, pageUrl: "https://example.com/" })).toEqual({
       text: "!",
       title: "Could not save this address.",
     });
@@ -211,14 +211,32 @@ test("hostile addresses never reach the host", async () => {
   expect(received().length).toBe(before);
 });
 
-test("without the tabs permission Chrome gives the extension no tab title", async () => {
+// The positive case (a real right-click grants activeTab, so `tab.title` arrives) cannot be driven
+// here: Playwright cannot open Chrome's native context menu, and only a real user gesture grants
+// activeTab. This proves the rest: the real handler reads the real tab, and with no grant no
+// title leaks. Title capping and placement are unit-tested in src/extension.test.ts.
+test("a real tab without an activeTab grant gives no title; the save still goes", async () => {
+  setMode("running");
+  const ids = () =>
+    worker.evaluate(async () => (await chrome.tabs.query({})).map((tab) => tab.id ?? -1));
+  const before = await ids();
   const page = await context.newPage();
   await page.setContent("<title>Secret title</title>");
-  const titles = await worker.evaluate(async () =>
-    (await chrome.tabs.query({})).map((tab) => tab.title ?? null),
-  );
-  expect(titles.length).toBeGreaterThan(0);
-  expect(titles).not.toContain("Secret title");
+  const tabId = (await ids()).find((id) => !before.includes(id));
+  expect(tabId).toBeDefined();
+  const tab = await worker.evaluate((id) => chrome.tabs.get(id), tabId as number);
+  expect(tab.title).toBeUndefined();
+
+  expect(
+    await menuClick("page", { pageUrl: "https://example.com/titled" }, { tabId: tabId as number }),
+  ).toEqual({ text: "✓", title: "Saved to Squurl" });
+  expect(received().at(-1).params.inputs).toEqual([
+    {
+      kind: "url",
+      url: "https://example.com/titled",
+      sourceUrl: "https://example.com/titled",
+    },
+  ]);
   await page.close();
 });
 

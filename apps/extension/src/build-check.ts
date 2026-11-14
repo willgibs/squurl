@@ -2,8 +2,8 @@
 // scripts/check-build.ts (part of `just build`); the checks themselves are unit-tested.
 import { createHash } from "node:crypto";
 
-/** Exactly the permissions right-click save needs. */
-export const PERMISSIONS = ["contextMenus", "nativeMessaging"];
+/** Exactly the permissions right-click save needs, sorted. */
+export const PERMISSIONS = ["activeTab", "contextMenus", "nativeMessaging"];
 
 /** Names that exist only in the end-to-end build. */
 export const TEST_ONLY_NAMES = ["__squurlTest"];
