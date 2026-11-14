@@ -31,21 +31,19 @@ public enum ShellSmoke {
             path: "squurl-smoke-fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         guard
-            let rep = NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 48, bitsPerSample: 8,
-                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-                bytesPerRow: 0, bitsPerPixel: 0)
+            let context = CGContext(
+                data: nil, width: 64, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw CocoaError(.fileWriteUnknown) }
         for x in 0..<64 {
-            for y in 0..<48 {
-                let color = NSColor(
-                    red: CGFloat(x) / 64, green: CGFloat(y) / 48, blue: 0.5, alpha: 1)
-                rep.setColor(color, atX: x, y: y)
-            }
+            context.setFillColor(red: CGFloat(x) / 64, green: 0.3, blue: 0.6, alpha: 1)
+            context.fill(CGRect(x: x, y: 0, width: 1, height: 48))
         }
-        guard let png = rep.representation(using: .png, properties: [:]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+        guard let cgImage = context.makeImage(),
+            let png = NSBitmapImageRep(cgImage: cgImage).representation(
+                using: .png, properties: [:])
+        else { throw CocoaError(.fileWriteUnknown) }
         let image = folder.appending(path: "Smoke image.png")
         try png.write(to: image)
         let impostor = folder.appending(path: "Not an image.png")
@@ -205,8 +203,12 @@ public enum ShellSmoke {
         out.booted = !!window.__squurlBoot;
         out.sample = window.__squurlBoot?.host?.sample === true
           || document.querySelector(".sq-shell-sample") !== null;
-        // Proves the policy is enforced, not merely unviolated.
+        // Proves the policy is enforced, not merely unviolated. Its own violation report is
+        // left out of the later check.
+        const before = (window.__squurlCSPViolations || []).length;
         try { new Function("return 1")(); out.evalBlocked = false; } catch { out.evalBlocked = true; }
+        await new Promise((r) => setTimeout(r, 100));
+        window.__squurlSmokeEvalReport = [before, (window.__squurlCSPViolations || []).length];
         if (!bridge) return JSON.stringify(out);
 
         const nonce = Math.random().toString(36).slice(2);
@@ -297,7 +299,8 @@ public enum ShellSmoke {
           out.impostor = inert ? "inert" : "served";
           out.impostorDetail = `${original.status} ${type}, thumb ${thumb.status}, decoded ${decoded}`;
         }
-        out.csp = [...(window.__squurlCSPViolations || [])];
+        const [from, to] = window.__squurlSmokeEvalReport ?? [0, 0];
+        out.csp = (window.__squurlCSPViolations || []).filter((_, i) => i < from || i >= to);
         return JSON.stringify(out);
         """#
 }

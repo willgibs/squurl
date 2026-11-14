@@ -66,7 +66,9 @@ public struct MediaResponseHead: Equatable, Sendable {
         "Content-Security-Policy": "sandbox; default-src 'none'",
         "Accept-Ranges": "bytes",
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Expose-Headers": "Content-Range, Accept-Ranges, Content-Length",
+        // The policy headers too, so the page (and the smoke check) can see they were sent.
+        "Access-Control-Expose-Headers":
+            "Content-Range, Accept-Ranges, Content-Length, Content-Security-Policy, X-Content-Type-Options",
         "Cross-Origin-Resource-Policy": "cross-origin",
         "X-Content-Type-Options": "nosniff",
     ]
