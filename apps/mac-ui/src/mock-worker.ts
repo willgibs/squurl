@@ -1,5 +1,6 @@
 // The sample library's mock core, off the main thread, so the interface is measured as it will
 // run against the real core (requests cross a boundary as JSON strings, like the bridge).
+import "./zod-jitless.ts";
 import type { RequestEnvelope } from "@squurl/api/types";
 import { type MockConnection, MockLibrary } from "@squurl/core-mock";
 
