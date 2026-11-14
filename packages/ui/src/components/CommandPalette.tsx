@@ -60,6 +60,11 @@ export interface CommandPaletteProps {
    * chooses from the answer when it arrives, never from the list it replaces.
    */
   pending?: boolean;
+  /**
+   * Closing could not give focus back (what had it is gone or hidden): move it somewhere useful.
+   * Without this, focus is left on the page body.
+   */
+  onFocusLost?: () => void;
   /** Stories: the row drawn active before any key is pressed. */
   defaultActive?: string;
 }
@@ -112,6 +117,7 @@ export function CommandPalette({
   className,
   inputRef,
   pending = false,
+  onFocusLost,
   defaultActive,
 }: CommandPaletteProps): ReactElement {
   const uid = useId();
@@ -120,6 +126,7 @@ export function CommandPalette({
   const input = useRef<HTMLInputElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
   const [activeId, setActiveId] = useState<string | null>(defaultActive ?? null);
   // Keys scroll the active row into view; the pointer never scrolls the list under itself.
   const scrollActive = useRef(false);
@@ -130,6 +137,7 @@ export function CommandPalette({
   const active = flat.find((o) => o.id === activeId) ?? flat[0] ?? null;
 
   // Open: remember where focus was and take it. Close: give it back, unless it has moved on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on opening and closing only.
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
@@ -138,16 +146,26 @@ export function CommandPalette({
       if (!el.closest("[data-palette]")?.contains(was)) {
         returnTo.current = was instanceof HTMLElement && was !== document.body ? was : null;
       }
+      // Each opening starts at the top, on the first row.
+      setActiveId(defaultActive ?? null);
+      if (list.current) list.current.scrollTop = 0;
+      wasOpen.current = true;
       el.focus();
       return;
     }
+    if (!wasOpen.current) return;
+    wasOpen.current = false;
     const root = el.closest("[data-palette]");
     const at = document.activeElement;
     const back = returnTo.current;
     returnTo.current = null;
     if (root?.contains(at) || !at || at === document.body) {
       if (back?.isConnected) back.focus({ preventScroll: true });
-      else if (root?.contains(at)) (at as HTMLElement).blur();
+      const now = document.activeElement;
+      if (root?.contains(now)) (now as HTMLElement).blur();
+      // What had focus is gone (or can no longer take it): the host says where focus goes. When
+      // nothing had focus, nothing gets it.
+      if (back && (!now || now === document.body || root?.contains(now))) onFocusLost?.();
     }
   }, [open]);
 
@@ -164,7 +182,10 @@ export function CommandPalette({
   useEffect(() => {
     if (!chooseWhenReady || pending || !open) return;
     setChooseWhenReady(false);
-    if (active) onChoose(active);
+    // Out of the effect: a choice closes the palette synchronously (and hands focus back) before
+    // it acts, which React cannot do from inside an effect.
+    const choice = active;
+    if (choice) queueMicrotask(() => onChoose(choice));
   }, [chooseWhenReady, pending, open, active, onChoose]);
 
   const move = (by: 1 | -1) => {
@@ -325,11 +346,11 @@ export function CommandPalette({
                 })}
               </div>
             ))}
-            {empty && emptyText ? (
-              <div className="sq-palette-empty" role="status">
-                {emptyText}
-              </div>
-            ) : null}
+          </div>
+          {/* Outside the listbox (only options and groups belong in it), and always mounted, so
+              a screen reader hears "no results" once when it appears, never per keystroke. */}
+          <div className="sq-palette-status" role="status">
+            {empty && emptyText ? <div className="sq-palette-empty">{emptyText}</div> : null}
           </div>
           {footer ? <div className="sq-palette-footer">{footer}</div> : null}
         </div>

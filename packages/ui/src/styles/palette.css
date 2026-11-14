@@ -64,6 +64,10 @@
       transform var(--sq-dur-palette-out) var(--sq-ease-travel),
       opacity var(--sq-dur-palette-out) var(--sq-ease-travel);
   }
+  /* Closing: still drawn while the exit plays, but it never takes a click meant for the page. */
+  .sq-palette-layer:not([data-open]) .sq-palette {
+    pointer-events: none;
+  }
   .sq-palette-layer[data-open] .sq-palette {
     transform: none;
     opacity: 1;
@@ -218,8 +222,9 @@
     border-radius: 5px;
   }
 
-  /* UNDRAWN: no results is one quiet line where the first row would be. */
+  /* UNDRAWN: no results is one quiet line where the first row would be (the list's padding). */
   .sq-palette-empty {
+    margin: 4px 8px 8px;
     display: flex;
     align-items: center;
     height: 48px;
