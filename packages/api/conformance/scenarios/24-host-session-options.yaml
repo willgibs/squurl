@@ -22,6 +22,16 @@ steps:
     as: extension
     params: { ids: ["${id}"] }
     expect: { error: { code: SCOPE_DENIED, details: { reason: command_not_allowed } } }
+  - call: tags.add
+    as: extension
+    note: the allow-list is the outer gate, checked before the scope (organize is missing too)
+    params: { name: x, itemIds: ["${id}"] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: command_not_allowed } } }
+  - call: items.get
+    as: extension
+    note: and before the params, so a refused command teaches nothing about its schema
+    params: { ids: nope }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: command_not_allowed } } }
   - call: tags.list
     as: extension
     expect: { result: { tags: [] } }

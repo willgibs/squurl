@@ -133,6 +133,15 @@ struct Route: Sendable {
         return (
             info.name,
             Route(info: info) { session, data, id in
+                // The host's allow-list is the outer gate: a command outside it is refused
+                // before its params are read or its scope is checked (the mock does the same).
+                if let allowed = session.options.allowedCommands, !allowed.contains(info.name) {
+                    return Session.encode(
+                        id: id,
+                        CoreError.scopeDenied(
+                            "this client may not use \(info.name)", reason: "command_not_allowed"
+                        ).error)
+                }
                 let (decoded, found) = RequestDecoding.decode(
                     API.RequestEnvelope<C.Params>.self, from: data)
                 var issues = found
@@ -152,13 +161,6 @@ struct Route: Sendable {
                         id: id,
                         CoreError.scopeDenied(
                             "\(info.name) needs the \(info.scope.rawValue) scope", scope: info.scope
-                        ).error)
-                }
-                if let allowed = session.options.allowedCommands, !allowed.contains(info.name) {
-                    return Session.encode(
-                        id: id,
-                        CoreError.scopeDenied(
-                            "this client may not use \(info.name)", reason: "command_not_allowed"
                         ).error)
                 }
                 let call = Call(

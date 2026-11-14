@@ -151,6 +151,11 @@ import Testing
         #expect(try await ext.send("library.info").ok)
         let denied = try await ext.send("items.query")
         #expect(denied.code == "SCOPE_DENIED" && denied.reason == "command_not_allowed")
+        // The allow-list is checked before the scope and before the params, as in the mock.
+        let noScope = try await ext.send("tags.add", ["name": "x", "itemIds": []])
+        #expect(noScope.code == "SCOPE_DENIED" && noScope.reason == "command_not_allowed")
+        let badParams = try await ext.send("items.get", ["ids": "nope"])
+        #expect(badParams.code == "SCOPE_DENIED" && badParams.reason == "command_not_allowed")
     }
 
     @Test func fileInputsNeedTheAppTheCLIOrAFileRoot() async throws {
@@ -454,10 +459,18 @@ import Testing
         #expect(original.result["missing"] as? [String] == [note])
 
         var ready: [String: Any]?
+        var announcedAdd = false
         while let data = await events.next() {
-            guard let event = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                event["event"] as? String == "media.ready"
+            guard let event = try JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { continue }
+            if event["event"] as? String == "changes",
+                (event["itemIds"] as? [String])?.contains(id) == true
+            {
+                announcedAdd = true
+            }
+            guard event["event"] as? String == "media.ready" else { continue }
+            // Never ahead of the add's own changes event.
+            #expect(announcedAdd)
             if (event["itemIds"] as? [String])?.contains(id) == true,
                 (event["variants"] as? [String])?.contains("thumbnail") == true
             {
@@ -474,6 +487,42 @@ import Testing
         let large = try await agent.send("items.media", ["ids": [id], "variant": "large"])
         #expect((large.result["media"] as? [[String: Any]])?.count == 1)
         await h.core.stop()
+    }
+}
+
+@Suite struct MediaReadyTests {
+    @Test func gatheredItemsAreSentWhenTheCoreStops() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let id = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
+        // Gathered, but the worker never went idle (it was stopped mid-queue).
+        #expect(h.core.mediaAnnouncer.note(.metadata(id)) == nil)
+        #expect(h.core.mediaAnnouncer.note(.variant(id, .thumb256)) == nil)
+        await h.core.stop()
+        var sent: [[String: Any]] = []
+        for await data in app.events {
+            if let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                sent.append(event)
+            }
+        }
+        let ready = try #require(sent.first { $0["event"] as? String == "media.ready" })
+        #expect(ready["itemIds"] as? [String] == [id.rawValue])
+        #expect(ready["variants"] as? [String] == ["thumbnail"])
+    }
+
+    @Test func idleAndPauseSendWhatGatheredAndNothingIsSentEmpty() {
+        let announcer = MediaAnnouncer()
+        #expect(announcer.note(.idle) == nil)
+        let a = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
+        let b = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F")
+        _ = announcer.note(.variant(a, .thumb256))
+        _ = announcer.note(.appearance(a))
+        _ = announcer.note(.variant(b, .thumb768))
+        let first = announcer.note(.idle)
+        #expect(first?.itemIds == [a, b] && first?.variants == [.thumbnail])
+        _ = announcer.note(.variant(b, .thumb1536))
+        #expect(announcer.note(.paused(.lowPower))?.variants == [.large])
+        #expect(announcer.flush() == nil)
     }
 }
 
