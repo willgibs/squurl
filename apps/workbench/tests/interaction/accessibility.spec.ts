@@ -135,26 +135,118 @@ test("a real click still selects just that card", async ({ page }) => {
   await cards.nth(2).click();
   await expect(grid(page).getByRole("option", { selected: true })).toHaveCount(1);
   await expect(cards.nth(2)).toHaveAttribute("aria-selected", "true");
+  // Clicking the selected card again, or double-clicking it, never toggles it off.
+  await cards.nth(2).click();
+  await expect(cards.nth(2)).toHaveAttribute("aria-selected", "true");
+  await cards.nth(2).dblclick();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(grid(page).getByRole("option", { selected: true })).toHaveCount(1);
+  await expect(cards.nth(2)).toHaveAttribute("aria-selected", "true");
 });
 
-test("opening, stepping and closing the focused view is announced", async ({ page }) => {
+test("names from the web are cleaned before anyone hears them", async ({ page }) => {
+  await page.evaluate(() =>
+    window.__shellMock?.agent.call("items.add", {
+      inputs: [{ kind: "note", text: "x", title: "\u202eevil\u202c <b>bold</b>\nline" }],
+    }),
+  );
+  const card = grid(page).getByRole("option", { name: "evil <b>bold</b> line", exact: true });
+  await expect(card).toHaveCount(1);
+  expect(await card.locator("b").count()).toBe(0);
+});
+
+test("the focused view is a modal dialog: focus moves in, steps are read, focus comes back", async ({
+  page,
+}) => {
   await expect(grid(page)).toHaveAccessibleDescription(/Return to open/);
   const first = grid(page).getByRole("option").first();
   const name = (await first.getAttribute("aria-label")) ?? "";
   await first.focus();
   await page.keyboard.press("Enter");
-  const inspector = page.getByRole("complementary", { name: "Inspector" });
-  await expect(inspector).toBeVisible();
-  await expect(announcer(page)).toHaveText(`Opened ${name}`);
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  // Focus is in the dialog, which reads its own name; nothing else announces the opening.
+  await expect(dialog).toBeFocused();
+  const inspector = dialog.getByRole("complementary", { name: "Inspector" });
   await expect(inspector.getByRole("textbox", { name: "Title" })).toBeVisible();
   await expect(inspector.getByRole("button", { name: "Close" })).toBeVisible();
-  // J steps to the next item, which is read by name.
+  // Everything behind it is out of reach.
+  for (const sel of [".sq-shell-grid-area", ".sq-shell-rail", ".sq-shell-toolbar-wrap"]) {
+    expect(await page.locator(sel).evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+  }
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".sq-morph"))).toBe(true);
+  await dialog.focus();
+  // J steps to the next item, which is read by name, once.
   const next =
     (await page.locator(".sq-grid [aria-posinset='2']").getAttribute("aria-label")) ?? "";
   await page.keyboard.press("j");
   await expect(announcer(page)).toHaveText(next);
+  // Cmd+Z is still the shell's in the focused view (never WebKit's text undo).
+  const undoPrevented = await page.evaluate(() => {
+    const e = new KeyboardEvent("keydown", {
+      key: "z",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement?.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  expect(undoPrevented).toBe(true);
   await page.keyboard.press("Escape");
   await expect(inspector).toBeHidden();
+  // Focus returns to the card the view was on, and the page is reachable again.
+  const second = page.locator(".sq-grid [aria-posinset='2']");
+  await expect(second).toBeFocused();
+  expect(await page.locator(".sq-shell-rail").evaluate((el) => (el as HTMLElement).inert)).toBe(
+    false,
+  );
+});
+
+test("holding J reads only the item it stops on", async ({ page }) => {
+  const first = grid(page).getByRole("option").first();
+  await first.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeFocused();
+  // Count every change the live region makes while J repeats.
+  await page.evaluate(() => {
+    const el = document.querySelector("[data-announcer]");
+    const w = window as unknown as { __said: string[] };
+    w.__said = [];
+    if (el)
+      new MutationObserver(() => {
+        if (el.textContent) w.__said.push(el.textContent);
+      }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  for (let i = 0; i < 8; i++) await page.keyboard.press("j", { delay: 0 });
+  const last =
+    (await page.locator(".sq-grid [aria-posinset='9']").getAttribute("aria-label")) ?? "";
+  await expect(announcer(page)).toHaveText(last);
+  await page.waitForTimeout(500);
+  const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+  expect(said.length).toBeLessThanOrEqual(2);
+  expect(said.at(-1)).toBe(last);
+  // The region is clipped to nothing and never takes focus.
+  const box = await announcer(page).boundingBox();
+  expect((box?.width ?? 0) * (box?.height ?? 0)).toBeLessThanOrEqual(1);
+  await expect(announcer(page)).not.toBeFocused();
+});
+
+test("one main landmark, and every landmark named", async ({ page }) => {
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await expect(page.getByRole("banner")).toHaveCount(0);
+  const landmarks = await page.evaluate(() =>
+    [...document.querySelectorAll("main, aside, nav, [role='region'], section[aria-label]")]
+      .filter((el) => !el.closest("[inert], [aria-hidden='true']"))
+      .filter((el) => getComputedStyle(el).visibility !== "hidden")
+      .map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute("aria-label") ?? ""}`.trim()),
+  );
+  for (const l of landmarks) expect(l, "named landmark").toMatch(/^(main|\S+ .+)$/);
+  expect(landmarks).toContain("aside Sidebar");
+  expect(landmarks).toContain("div Toolbar");
 });
 
 test("a save, a move to Trash and an undo are announced", async ({ page }) => {

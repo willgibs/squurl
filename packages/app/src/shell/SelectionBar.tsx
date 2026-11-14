@@ -35,6 +35,8 @@ export interface SelectionBarProps {
   onClear(): void;
   /** The bar is closing (it becomes inert) while focus is inside it; move focus elsewhere. */
   onFocusLeaving?(): void;
+  /** A modal (the focused view) is open over the bar: it stays as it is but cannot be reached. */
+  blocked?: boolean;
 }
 
 function TagPopover({
@@ -125,7 +127,12 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
     if (focusWasInside) onFocusLeaving?.();
   }, [focusWasInside, onFocusLeaving]);
   return (
-    <div ref={root} className="sq-shell-selection" data-open={open ? "" : undefined} inert={!open}>
+    <div
+      ref={root}
+      className="sq-shell-selection"
+      data-open={open ? "" : undefined}
+      inert={!open || p.blocked === true}
+    >
       <ToolbarActions label="Selection" className="sq-shell-selection-bar">
         {/* Not a live region: the grid announces the count once it settles. */}
         <span className="sq-shell-selection-count">{n.toLocaleString()} selected</span>

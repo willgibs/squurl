@@ -107,6 +107,11 @@
   z-index: 10;
 }
 
+/* Focus moves into the open layer as a whole (a dialog); the layer itself shows no ring. */
+.sq-morph:focus {
+  outline: none;
+}
+
 .sq-morph-backdrop {
   position: absolute;
   inset: 0;
