@@ -26,12 +26,17 @@ public final class Core: Sendable {
     let mediaAnnouncer = MediaAnnouncer()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
+    /// Downloads url inputs that expect media.
+    let fetcher: MediaFetcher
+
     public init(
         store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
+        fetcher: MediaFetcher = MediaFetcher(),
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.store = store
         self.ingest = IngestWorker(store: store, configuration: configuration)
+        self.fetcher = fetcher
         self.log = log
         announcer.start(core: self)
         // Observed before the worker starts, so no ingest event is missed.
@@ -42,7 +47,36 @@ public final class Core: Sendable {
     }
 
     /// Starts background work (the ingest worker). Call once the library is open.
-    public func start() async throws { try await ingest.start() }
+    public func start() async throws {
+        // Downloads left by a session that died are never used.
+        try? FileManager.default.removeItem(at: fetchDirectory)
+        try await ingest.start()
+    }
+
+    /// The library's own temporary area for downloads (`tmp/fetch` in the package), 0700.
+    var fetchDirectory: URL { store.package.root.appending(path: "tmp/fetch") }
+
+    /// Downloads every url input that expects media, concurrently (the fetcher bounds how many
+    /// run at once). Keyed by input index; the caller removes the files of successes.
+    func download(_ inputs: [API.AddInput], guarded: Bool) async -> [Int:
+        Result<FetchedMedia, FetchFailure>]
+    {
+        let wanted = inputs.enumerated().compactMap { index, input -> (Int, String)? in
+            if case .url(let v) = input, v.expect == .media { (index, v.url) } else { nil }
+        }
+        guard !wanted.isEmpty else { return [:] }
+        let directory = fetchDirectory
+        return await withTaskGroup(of: (Int, Result<FetchedMedia, FetchFailure>).self) { group in
+            for (index, url) in wanted {
+                group.addTask {
+                    (index, await self.fetcher.fetch(url, guarded: guarded, into: directory))
+                }
+            }
+            var results: [Int: Result<FetchedMedia, FetchFailure>] = [:]
+            for await (index, result) in group { results[index] = result }
+            return results
+        }
+    }
 
     /// Stops background work and waits for jobs in flight; call before closing the library.
     /// Sends the `media.ready` still gathered and every event queued before it, then ends

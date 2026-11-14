@@ -37,13 +37,21 @@ struct RPC: AsyncParsableCommand {
     @Option(name: .long, help: "The library folder (created when missing).")
     var library: String
 
+    @Flag(
+        name: .long,
+        help:
+            "Download url inputs from the conformance fake (media.squurl.test fixtures), never the network."
+    )
+    var fakeFetch = false
+
     func validate() throws {
         guard stdio else { throw ValidationError("only --stdio is supported") }
     }
 
     func run() async throws {
         #if DEBUG
-            let code = await RPCHost.run(library: URL(fileURLWithPath: library))
+            let code = await RPCHost.run(
+                library: URL(fileURLWithPath: library), fakeFetch: fakeFetch)
             throw ExitCode(code)
         #else
             FileHandle.standardError.write(

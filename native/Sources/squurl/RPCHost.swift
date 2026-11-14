@@ -24,7 +24,7 @@
     /// The request and response envelopes pass through byte for byte. Closing stdin waits for
     /// requests in flight, closes the library and exits.
     enum RPCHost {
-        static func run(library url: URL) async -> Int32 {
+        static func run(library url: URL, fakeFetch: Bool = false) async -> Int32 {
             let store: LibraryStore
             do {
                 if FileManager.default.fileExists(atPath: url.path) {
@@ -40,9 +40,11 @@
             }
             // A test host: conformance expects an add to be sized, so the header probe gets
             // minutes, not the app's 2 s, which a loaded machine can outlast.
+            // --fake-fetch: url downloads go to the reserved-host fake, never the network.
+            let fetcher = fakeFetch ? MediaFetcher(transport: FakeFetchTransport()) : MediaFetcher()
             let core = Core(
-                store: store, ingest: IngestConfiguration(headerProbeLimit: .seconds(120)), log: log
-            )
+                store: store, ingest: IngestConfiguration(headerProbeLimit: .seconds(120)),
+                fetcher: fetcher, log: log)
             do { try await core.start() } catch { log("ingest did not start: \(error)") }
             let host = Host(core: core)
             await withTaskGroup(of: Void.self) { group in
