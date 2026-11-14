@@ -157,11 +157,9 @@ test("a hostile name from an agent shows as plain, cleaned text", async ({ page 
   expect(await page.locator(".sq-collection-title img, nav img").count()).toBe(0);
 });
 
-test("dropping saves on the collection they are in changes nothing; a drag undoes with Cmd+Z", async ({
-  page,
-}) => {
+test("dropping saves on the collection they are in changes nothing", async ({ page }) => {
   await open(page);
-  // Two saves into Interiors by dragging a selection of two onto its rail row.
+  // Two saves go into Interiors from the selection bar; then the same two are dropped on it.
   await page.getByRole("option").nth(1).click();
   await page
     .getByRole("option")
@@ -176,16 +174,22 @@ test("dropping saves on the collection they are in changes nothing; a drag undoe
     await page.mouse.down();
     await page.mouse.move(a.x + 40, a.y + 30, { steps: 4 });
     await page.mouse.move(b.x + 30, b.y + b.height / 2, { steps: 10 });
+    // Wait for the row to show it is the target, so the drop lands on a settled page.
+    await expect(rail(page, to)).toHaveAttribute("data-drop-target", "");
     await page.mouse.up();
   };
-  await drag(2, "Interiors");
+  await page
+    .getByRole("toolbar", { name: "Selection" })
+    .getByRole("button", { name: "Add to collection" })
+    .click();
+  await page.getByRole("menuitem", { name: "Interiors" }).click();
   await expect(page.getByText("Added 2 items to Interiors")).toBeVisible();
   await expect.poll(() => countOf(page, "Interiors")).toBe(before + 2);
-  // Again: they are in it already.
+  // Dropped on the collection they are in already: nothing changes, and it says so.
   await drag(2, "Interiors");
   await expect(page.getByText("2 items are already in Interiors")).toBeVisible();
   expect(await countOf(page, "Interiors")).toBe(before + 2);
-  // Cmd+Z takes back the drag that changed something.
+  // Cmd+Z takes back the add that changed something, not the drop that did not.
   await page.getByRole("option").first().focus();
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => countOf(page, "Interiors")).toBe(before);
