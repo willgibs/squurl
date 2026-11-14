@@ -178,7 +178,10 @@ test("add the selection from the selection bar and from the context menu", async
   // The context menu acts on the card it opens on.
   await page.getByRole("option").nth(5).click({ button: "right" });
   await expect(page.getByRole("option").nth(5)).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("menuitem", { name: "Swiss" }).click();
+  await page
+    .getByRole("menu", { name: "1 selected item" })
+    .getByRole("menuitem", { name: "Swiss" })
+    .click();
   await expect(page.getByText("Added 1 item to Swiss")).toHaveCount(2);
   await expect.poll(() => countOf(page, "Swiss")).toBeGreaterThan(before);
   // Undo takes the newest one back.
