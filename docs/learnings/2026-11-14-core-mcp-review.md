@@ -1,0 +1,5 @@
+- 2026-11-14 (mcp review): a test that `read`s a pipe must set `O_NONBLOCK` first; one blocking read on the Swift concurrency pool stalled the whole SquurlMCPTests run for hours. The harness now waits for answers with a 20 s deadline (`Harness.idle(within:)`).
+- 2026-11-14 (mcp review): `MCPServer` writes an answer before the request leaves its in-flight table, so "idle" means every answer is out; tests that poll `inFlightCount` rely on it.
+- 2026-11-14 (mcp review): the data block escapes invisible and look-alike characters (Cf, variation selectors, private use, unassigned, U+FF1C and kin) as `\u` escapes, with surrogate pairs above U+FFFF; `JSON.hiddenOrLookAlike` is the one list.
+- 2026-11-14 (mcp review): every tool `inputSchema` is closed at the top (`Tool.init`); unknown arguments are INVALID, not silently dropped.
+- 2026-11-14 (mcp review): `SquurlMCP.run` claims stdout (private dup for the protocol, fd 1 pointed at stderr); the `squurl mcp` subcommand must pass a `log` that writes to stderr, since the default discards.

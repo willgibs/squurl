@@ -1,0 +1,314 @@
+import Foundation
+
+/// The Core API JSON Schema definitions the tool input schemas are built from, copied verbatim
+/// from `packages/api/generated/json-schema/api.schema.json` (`$defs`). Tests check every entry
+/// still equals the contract and that each tool field equals the command field it feeds, so a
+/// contract change cannot drift silently.
+enum ContractSchemas {
+    static let defs: [String: JSON] = JSON.parse(text)?.object ?? [:]
+
+    /// `schema` with every `#/$defs/...` reference replaced by its definition.
+    static func resolve(_ schema: JSON, in defs: [String: JSON] = defs) -> JSON {
+        switch schema {
+        case .object(let members):
+            if let ref = members["$ref"]?.string, ref.hasPrefix("#/$defs/"),
+                let target = defs[String(ref.dropFirst("#/$defs/".count))]
+            {
+                return resolve(target, in: defs)
+            }
+            return .object(members.mapValues { resolve($0, in: defs) })
+        case .array(let elements): return .array(elements.map { resolve($0, in: defs) })
+        default: return schema
+        }
+    }
+
+    /// A definition with its references resolved.
+    static func def(_ name: String) -> JSON { resolve(defs[name] ?? [:]) }
+
+    private static let text = #"""
+        {
+          "ActivityID": {
+            "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+            "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "act"
+          },
+          "AddDataInput": {
+            "properties": {
+              "author": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "base64": {
+                "contentEncoding": "base64",
+                "format": "base64",
+                "maxLength": 28000000,
+                "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+                "type": "string"
+              },
+              "capturedAt": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "fileName": {
+                "maxLength": 255,
+                "type": "string"
+              },
+              "kind": {
+                "const": "data",
+                "type": "string"
+              },
+              "mime": {
+                "maxLength": 127,
+                "minLength": 3,
+                "type": "string"
+              },
+              "note": {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              "sourceTitle": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "sourceUrl": {
+                "$ref": "#/$defs/HttpUrl"
+              },
+              "title": {
+                "maxLength": 500,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "mime",
+              "base64"
+            ],
+            "type": "object"
+          },
+          "AddNoteInput": {
+            "properties": {
+              "author": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "capturedAt": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "kind": {
+                "const": "note",
+                "type": "string"
+              },
+              "note": {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              "sourceTitle": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "sourceUrl": {
+                "$ref": "#/$defs/HttpUrl"
+              },
+              "text": {
+                "maxLength": 100000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 500,
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "type": "object"
+          },
+          "AddUrlInput": {
+            "properties": {
+              "author": {
+                "maxLength": 200,
+                "type": "string"
+              },
+              "capturedAt": {
+                "$ref": "#/$defs/Timestamp"
+              },
+              "expect": {
+                "$ref": "#/$defs/UrlExpect"
+              },
+              "kind": {
+                "const": "url",
+                "type": "string"
+              },
+              "note": {
+                "maxLength": 20000,
+                "type": "string"
+              },
+              "sourceTitle": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "sourceUrl": {
+                "$ref": "#/$defs/HttpUrl"
+              },
+              "title": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "url": {
+                "$ref": "#/$defs/HttpUrl"
+              }
+            },
+            "required": [
+              "kind",
+              "url"
+            ],
+            "type": "object"
+          },
+          "BatchID": {
+            "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+            "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "bat"
+          },
+          "ChangeEntity": {
+            "enum": [
+              "item",
+              "item_media",
+              "item_tag",
+              "item_color",
+              "item_text",
+              "collection",
+              "collection_item",
+              "tag",
+              "board",
+              "board_node",
+              "external_ref",
+              "client"
+            ],
+            "type": "string"
+          },
+          "ClientID": {
+            "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+            "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "cli"
+          },
+          "CollectionID": {
+            "description": "A collection: \"col_\" and a 26-character ULID.",
+            "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "col"
+          },
+          "Cursor": {
+            "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "HexColor": {
+            "description": "Lowercase #rrggbb.",
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "HttpUrl": {
+            "description": "An http or https URL with a host.",
+            "maxLength": 4096,
+            "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$",
+            "type": "string"
+          },
+          "ItemID": {
+            "description": "A saved item: \"itm_\" and a 26-character ULID.",
+            "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "itm"
+          },
+          "ItemKind": {
+            "enum": [
+              "image",
+              "gif",
+              "video",
+              "url",
+              "post",
+              "note",
+              "file"
+            ],
+            "type": "string"
+          },
+          "ItemScope": {
+            "description": "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
+            "enum": [
+              "library",
+              "unsorted",
+              "hidden",
+              "trash",
+              "all"
+            ],
+            "type": "string"
+          },
+          "ItemSort": {
+            "enum": [
+              "newest",
+              "oldest",
+              "most_viewed"
+            ],
+            "type": "string"
+          },
+          "MediaVariant": {
+            "description": "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
+            "enum": [
+              "thumbnail",
+              "large",
+              "original"
+            ],
+            "type": "string"
+          },
+          "SyncCursor": {
+            "description": "A change-feed position. A cursor from another epoch fails with CURSOR_EXPIRED; resync from scratch.",
+            "properties": {
+              "epoch": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "seq": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "epoch",
+              "seq"
+            ],
+            "type": "object"
+          },
+          "SystemSlug": {
+            "description": "Lowercase name of an external system, such as raindrop or chrome-bookmarks.",
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "type": "string"
+          },
+          "TagID": {
+            "description": "A tag: \"tag_\" and a 26-character ULID.",
+            "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type": "string",
+            "x-id-prefix": "tag"
+          },
+          "Timestamp": {
+            "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+            "type": "string"
+          },
+          "UrlExpect": {
+            "description": "What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.",
+            "enum": [
+              "link",
+              "media"
+            ],
+            "type": "string"
+          }
+        }
+        """#
+}
