@@ -278,21 +278,25 @@ public final class LibraryStore: Sendable {
 
     // MARK: Clients
 
-    /// Registers a client (a paired agent, the extension, the CLI). Pairing and tokens belong to
-    /// the IPC lane; this only creates the row writes are attributed to.
-    public func registerClient(
-        name: String, kind: ClientKind, scopes: [String], context: MutationContext? = nil
-    ) async throws -> ClientID {
-        let id = ClientID.generate(at: clock())
+    /// Records a client (a paired agent, the extension, the CLI) under the id its host gave
+    /// it, or updates the name, kind and scopes of the row with that id. Pairing and ids belong
+    /// to the host's registry; this only keeps the row writes are attributed to. It is a system
+    /// write: not in the change feed, the activity log or undo (like the app's own row).
+    public func registerClient(id: ClientID, name: String, kind: ClientKind, scopes: [String])
+        async throws
+    {
         let scopesJSON = String(decoding: try JSONEncoder().encode(scopes), as: UTF8.self)
-        try await write("clients.register", context) { tx in
-            try tx.insert(
-                "clients",
-                [
-                    "id": .text(id.rawValue), "name": .text(name), "kind": .text(kind.rawValue),
-                    "scopes": .text(scopesJSON), "created_at": .int(tx.now),
-                ])
+        let now = clock().millis
+        try await pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO clients (id, name, kind, scopes, created_at, last_seen_at, rev)
+                    VALUES (?, ?, ?, ?, ?, ?, 0)
+                    ON CONFLICT(id) DO UPDATE SET
+                        name = excluded.name, kind = excluded.kind, scopes = excluded.scopes,
+                        last_seen_at = excluded.last_seen_at
+                    """,
+                arguments: [id.rawValue, name, kind.rawValue, scopesJSON, now, now])
         }
-        return id
     }
 }

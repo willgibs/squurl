@@ -1,0 +1,101 @@
+import Foundation
+import GRDB
+import SquurlModels
+import SquurlStore
+
+/// An API error a handler raises on purpose.
+struct CoreError: Error {
+    let error: API.ApiError
+
+    init(
+        _ code: API.ErrorCode, _ message: String, details: [String: API.JSONValue]? = nil,
+        retryable: Bool? = nil, issues: [API.ValidationIssue]? = nil
+    ) {
+        error = API.ApiError(
+            code: code, message: String(message.unicodeScalars.prefix(2000)), retryable: retryable,
+            issues: issues, details: details)
+    }
+
+    static func notFound(_ what: String, _ id: String) -> CoreError {
+        CoreError(.notFound, "\(what) \(id) does not exist", details: ["id": .string(id)])
+    }
+
+    static func scopeDenied(_ message: String, reason: String? = nil, scope: API.Scope? = nil)
+        -> CoreError
+    {
+        var details: [String: API.JSONValue] = [:]
+        if let reason { details["reason"] = .string(reason) }
+        if let scope { details["scope"] = .string(scope.rawValue) }
+        return CoreError(.scopeDenied, message, details: details.isEmpty ? nil : details)
+    }
+
+    static func invalid(_ message: String, issues: [API.ValidationIssue]) -> CoreError {
+        let trimmed = issues.prefix(100).map {
+            API.ValidationIssue(
+                path: String($0.path.unicodeScalars.prefix(500)),
+                message: String($0.message.unicodeScalars.prefix(500)))
+        }
+        return CoreError(.invalid, message, issues: Array(trimmed))
+    }
+}
+
+extension Core {
+    /// Maps anything a handler throws to an API error (README, "Store errors to API codes").
+    /// INTERNAL errors carry no paths or SQL; the detail goes to the log only.
+    func apiError(_ error: any Error, command: String) -> API.ApiError {
+        switch error {
+        case let error as CoreError: return error.error
+        case let error as StoreError: return Self.apiError(error) ?? internalError(error, command)
+        case let error as DatabaseError
+        where error.resultCode == .SQLITE_BUSY || error.resultCode == .SQLITE_LOCKED:
+            return CoreError(.libraryLocked, "the library is busy; try again", retryable: true)
+                .error
+        default: return internalError(error, command)
+        }
+    }
+
+    private func internalError(_ error: any Error, _ command: String) -> API.ApiError {
+        log("\(command): internal error: \(String(reflecting: error))")
+        return CoreError(.internal, "\(command) failed inside the core").error
+    }
+
+    /// The API error for a store error, or nil for one that is a core bug (INTERNAL).
+    static func apiError(_ error: StoreError) -> API.ApiError? {
+        func conflict(_ reason: String, _ message: String, _ extra: [String: API.JSONValue] = [:])
+            -> API.ApiError
+        {
+            var details = extra
+            details["reason"] = .string(reason)
+            return CoreError(.conflict, message, details: details).error
+        }
+        switch error {
+        case .notFound(let what): return CoreError(.notFound, "not found: \(what)").error
+        case .itemsMissing(let ids):
+            return CoreError(
+                .notFound, "none of the items exist; nothing was changed",
+                details: ["missing": .array(ids.map(API.JSONValue.string))]
+            ).error
+        case .invalid(let message): return CoreError(.invalid, message).error
+        case .nestingTooDeep: return conflict("nesting", "collections nest one level only")
+        case .alreadyUndone(let id): return conflict("already_undone", "\(id) is already undone")
+        case .undoConflict(let what):
+            return conflict("changed_since", "the records were edited since: \(what)")
+        case .undoDependsOnLater(let what):
+            return conflict(
+                "depends_on_later", "another client added to what the undo removes: \(what)")
+        case .staleRevision(let rev):
+            return conflict(
+                "stale_rev", "the record is at revision \(rev)", ["rev": .number(Double(rev))])
+        case .nameTaken(let id):
+            return conflict(
+                "name_taken", "another record has that name", ["existingId": .string(id)])
+        case .cursorExpired:
+            return CoreError(.cursorExpired, "the cursor can no longer be used; start again").error
+        case .libraryLocked, .closed:
+            return CoreError(.libraryLocked, "the library is busy; try again", retryable: true)
+                .error
+        case .newerFormat, .notALibrary, .integrityCheckFailed, .alreadyExists, .unknownTable:
+            return nil
+        }
+    }
+}

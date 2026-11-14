@@ -2,8 +2,8 @@
 import PackageDescription
 
 // Only SquurlShell and the executables may import AppKit; `just lint` enforces it.
-// Third-party dependencies are added by the lanes that need them (Sparkle,
-// swift-argument-parser, swift-collections still to come).
+// Third-party dependencies are added by the lanes that need them (Sparkle and
+// swift-collections still to come).
 let package = Package(
     name: "SquurlKit",
     platforms: [.macOS(.v26)],
@@ -22,7 +22,9 @@ let package = Package(
     ],
     dependencies: [
         // SQLite toolkit. MIT. Pinned exactly; bump deliberately.
-        .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.0")
+        .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.0"),
+        // Command-line parsing for the `squurl` executable. Apache-2.0. Pinned exactly.
+        .package(url: "https://github.com/apple/swift-argument-parser", exact: "1.8.2"),
     ],
     targets: [
         .target(name: "SquurlModels", dependencies: []),
@@ -46,8 +48,10 @@ let package = Package(
             name: "SquurlCore",
             dependencies: [
                 "SquurlModels", "SquurlStore", "SquurlSearch", "SquurlIngest", "SquurlIntelligence",
+                .product(name: "GRDB", package: "GRDB.swift"),
             ]),
-        .testTarget(name: "SquurlCoreTests", dependencies: ["SquurlCore"]),
+        .testTarget(
+            name: "SquurlCoreTests", dependencies: ["SquurlCore", "SquurlStore", "SquurlModels"]),
         .target(name: "SquurlIPC", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC"]),
         .target(name: "SquurlMCP", dependencies: ["SquurlModels", "SquurlIPC"]),
@@ -55,7 +59,12 @@ let package = Package(
         .target(
             name: "SquurlShell", dependencies: ["SquurlCore", "SquurlIPC"], exclude: ["BRIDGE.md"]),
         .testTarget(name: "SquurlShellTests", dependencies: ["SquurlShell"]),
-        .executableTarget(name: "squurl", dependencies: ["SquurlCore", "SquurlIPC", "SquurlMCP"]),
+        .executableTarget(
+            name: "squurl",
+            dependencies: [
+                "SquurlCore", "SquurlIPC", "SquurlMCP", "SquurlModels", "SquurlStore",
+                .product(name: "ArgumentParser", package: "swift-argument-parser"),
+            ]),
         .executableTarget(name: "SquurlNativeHost", dependencies: ["SquurlIPC"]),
     ],
     swiftLanguageModes: [.v6]

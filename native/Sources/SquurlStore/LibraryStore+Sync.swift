@@ -21,17 +21,18 @@ extension LibraryStore {
         let ready = prepared
         var inserted = Set<ItemID>()
         do {
+            let summarize: @Sendable ([UpsertOutcome]) -> String? = { outcomes in
+                let n = outcomes.filter {
+                    switch $0 {
+                    case .created, .updated: true
+                    default: false
+                    }
+                }.count
+                return "Synced \(n) item\(n == 1 ? "" : "s") from \(system)"
+            }
             let (outcomes, activity) = try await recordedWrite(
                 "sync.upsert", context,
-                summary: { outcomes in
-                    let n = outcomes.filter {
-                        switch $0 {
-                        case .created, .updated: true
-                        default: false
-                        }
-                    }.count
-                    return "Synced \(n) item\(n == 1 ? "" : "s") from \(system)"
-                }
+                summary: summarize
             ) { tx -> [UpsertOutcome] in
                 if let collection {
                     guard
@@ -204,45 +205,6 @@ extension LibraryStore {
     }
 
     // MARK: Clients
-
-    /// The client row for a name and kind, created when missing and given these scopes when
-    /// they changed. The app's own row is `appClientID`.
-    public func ensureClient(
-        name: String, kind: ClientKind, scopes: [String], context: MutationContext? = nil
-    ) async throws -> ClientID {
-        if kind == .app { return appClientID }
-        let scopesJSON = String(decoding: try JSONEncoder().encode(scopes.sorted()), as: UTF8.self)
-        let found: (id: String, scopes: String)? = try await pool.read { db in
-            try Row.fetchOne(
-                db,
-                sql: """
-                    SELECT id, scopes FROM clients
-                    WHERE name = ? AND kind = ? AND revoked_at IS NULL ORDER BY id LIMIT 1
-                    """, arguments: [name, kind.rawValue]
-            ).map { ($0["id"], $0["scopes"]) }
-        }
-        if let found {
-            let id = ClientID(unchecked: found.id)
-            if found.scopes != scopesJSON {
-                _ = try await recordedWrite("clients.update", context) { tx in
-                    try tx.update(
-                        "clients", key: ["id": .text(id.rawValue)],
-                        set: ["scopes": .text(scopesJSON)])
-                }
-            }
-            return id
-        }
-        let id = ClientID.generate(at: clock())
-        _ = try await recordedWrite("clients.register", context) { tx in
-            try tx.insert(
-                "clients",
-                [
-                    "id": .text(id.rawValue), "name": .text(name), "kind": .text(kind.rawValue),
-                    "scopes": .text(scopesJSON), "created_at": .int(tx.now),
-                ])
-        }
-        return id
-    }
 
     /// Client names by id.
     public func clientNames(_ ids: Set<ClientID>) async throws -> [ClientID: String] {

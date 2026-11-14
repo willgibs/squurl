@@ -68,12 +68,13 @@ extension LibraryStore {
         for item in items { prepared.append(await prepare(item)) }
         let ready = prepared
         do {
+            let summarize: @Sendable ([ItemAddOutcome]) -> String? = { outcomes in
+                let n = outcomes.filter { if case .added = $0 { true } else { false } }.count
+                return "Added \(n) item\(n == 1 ? "" : "s")"
+            }
             let (outcomes, activity) = try await recordedWrite(
                 "items.add", context,
-                summary: { outcomes in
-                    let n = outcomes.filter { if case .added = $0 { true } else { false } }.count
-                    return "Added \(n) item\(n == 1 ? "" : "s")"
-                }
+                summary: summarize
             ) { tx -> [ItemAddOutcome] in
                 if let collection {
                     guard
@@ -346,11 +347,12 @@ extension LibraryStore {
             case "items.hide": "Hid"
             default: "Unhid"
             }
+        let summarize: @Sendable (ItemStateChange) -> String? = { change in
+            "\(verb) \(change.changed.count) item\(change.changed.count == 1 ? "" : "s")"
+        }
         let (result, activity) = try await recordedWrite(
             kind, context,
-            summary: { change in
-                "\(verb) \(change.changed.count) item\(change.changed.count == 1 ? "" : "s")"
-            }
+            summary: summarize
         ) { tx -> ItemStateChange in
             var change = ItemStateChange(changed: [], unchanged: [], missing: [], activity: nil)
             for id in unique {

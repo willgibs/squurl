@@ -47,10 +47,12 @@ build-native: resolve-native
         -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}" -quiet build
     @echo "built {{ xcode_derived }}/Build/Products/Release/Squurl.app"
 
-# Swift and TypeScript unit tests.
+# Swift and TypeScript unit tests, and the conformance suite against the real core.
 test: resolve-native
     node packages/api/codegen/payloads.ts native/.build/api-roundtrip/payloads.jsonl
     SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --package-path native
+    swift build --package-path native --product squurl
+    node packages/api/conformance/run.ts --stdio native/.build/debug/squurl
     pnpm test
 
 # Formatting, lint, types, AppKit boundary and secret scan.

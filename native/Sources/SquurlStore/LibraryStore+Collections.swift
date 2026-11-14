@@ -54,8 +54,9 @@ extension LibraryStore {
             throw StoreError.invalid("collection name is empty")
         }
         let id = CollectionID.generate(at: clock())
+        let summarize: @Sendable (()) -> String? = { _ in "Created collection \(name)" }
         let activity = try await recordedWrite(
-            "collections.create", context, summary: { _ in "Created collection \(name)" }
+            "collections.create", context, summary: summarize
         ) { tx in
             if let parent {
                 guard
@@ -149,9 +150,12 @@ extension LibraryStore {
     ) async throws -> CollectionAddition {
         var seen = Set<ItemID>()
         let unique = ids.filter { seen.insert($0).inserted }
+        let summarize: @Sendable (CollectionAddition) -> String? = { r in
+            "Added \(r.added) item\(r.added == 1 ? "" : "s") to a collection"
+        }
         let (result, activity) = try await recordedWrite(
             "collections.addItems", context,
-            summary: { r in "Added \(r.added) item\(r.added == 1 ? "" : "s") to a collection" }
+            summary: summarize
         ) { tx -> CollectionAddition in
             guard try tx.fetchRow("collections", key: ["id": .text(collection.rawValue)]) != nil
             else { throw StoreError.notFound(collection.rawValue) }
@@ -263,9 +267,12 @@ extension LibraryStore {
         guard let name = Self.clean(name) else { throw StoreError.invalid("tag name is empty") }
         var seen = Set<ItemID>()
         let unique = ids.filter { seen.insert($0).inserted }
+        let summarize: @Sendable (Tagging) -> String? = { r in
+            "Tagged \(r.added) item\(r.added == 1 ? "" : "s") \(name)"
+        }
         let (result, activity) = try await recordedWrite(
             "tags.add", context,
-            summary: { r in "Tagged \(r.added) item\(r.added == 1 ? "" : "s") \(name)" }
+            summary: summarize
         ) { tx -> Tagging in
             var missing: [ItemID] = []
             var present: [ItemID] = []
@@ -367,8 +374,9 @@ extension LibraryStore {
     {
         guard let name = Self.clean(name) else { throw StoreError.invalid("tag name is empty") }
         let key = Self.tagKey(name)
+        let summarize: @Sendable (()) -> String? = { _ in "Renamed a tag to \(name)" }
         return try await recordedWrite(
-            "tags.rename", context, summary: { _ in "Renamed a tag to \(name)" }
+            "tags.rename", context, summary: summarize
         ) { tx in
             guard try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) != nil else {
                 throw StoreError.notFound(id.rawValue)

@@ -1,0 +1,168 @@
+import Foundation
+import SquurlModels
+import SquurlStore
+import Synchronization
+
+// Store records to API types and back.
+
+enum Entities {
+    /// Change-feed tables and the API entity each one is. Tables not listed (activity,
+    /// settings, jobs...) are bookkeeping and never reach clients.
+    static let byTable: [String: API.ChangeEntity] = [
+        "items": .item, "item_media": .itemMedia, "item_tags": .itemTag,
+        "item_colors": .itemColor, "item_text": .itemText, "collections": .collection,
+        "collection_items": .collectionItem, "tags": .tag, "boards": .board,
+        "board_nodes": .boardNode, "external_refs": .externalRef, "clients": .client,
+    ]
+    static let byEntity: [API.ChangeEntity: String] = Dictionary(
+        uniqueKeysWithValues: byTable.map { ($0.value, $0.key) })
+
+    static func entity(forTable table: String) -> API.ChangeEntity? { byTable[table] }
+}
+
+extension API.Item {
+    init(_ record: ItemRecord) {
+        self.init(
+            id: record.id, kind: API.ItemKind(rawValue: record.kind.rawValue) ?? .file,
+            title: record.title, note: record.note, sourceUrl: record.sourceURL,
+            sourceTitle: record.sourceTitle, author: record.author, fileName: record.originalName,
+            mime: record.mimeType, byteSize: record.byteSize.map(Int.init),
+            width: record.width, height: record.height, duration: record.duration,
+            // The dominant colour arrives with the ingest lane.
+            color: nil, capturedAt: record.capturedAt, addedAt: record.addedAt,
+            updatedAt: record.updatedAt, viewCount: record.viewCount, hiddenAt: record.hiddenAt,
+            trashedAt: record.trashedAt, rev: Int(record.rev),
+            tags: record.tags.map {
+                API.ItemTag(
+                    id: $0.tagID, name: $0.name,
+                    origin: API.TagOrigin(rawValue: $0.origin.rawValue) ?? .user,
+                    confidence: $0.confidence)
+            },
+            collectionIds: record.collectionIDs)
+    }
+}
+
+extension API.Collection {
+    init(_ info: CollectionInfo) {
+        self.init(
+            id: info.id, name: info.name, parentId: info.parentID, position: info.position,
+            color: info.color, coverItemId: info.coverItemID, itemCount: info.itemCount,
+            createdAt: info.createdAt, updatedAt: info.updatedAt, rev: Int(info.rev))
+    }
+}
+
+extension API.Tag {
+    init(_ info: TagInfo) {
+        self.init(
+            id: info.id, name: info.name, color: info.color, itemCount: info.itemCount,
+            createdAt: info.createdAt, rev: Int(info.rev))
+    }
+}
+
+/// Inputs carry the same details; this reads them whatever the input kind.
+protocol APIAddDetails {
+    var title: String? { get }
+    var note: String? { get }
+    var sourceUrl: API.HttpUrl? { get }
+    var sourceTitle: String? { get }
+    var author: String? { get }
+    var capturedAt: Date? { get }
+}
+
+extension API.AddFileInput: APIAddDetails {}
+extension API.AddUrlInput: APIAddDetails {}
+extension API.AddDataInput: APIAddDetails {}
+extension API.AddNoteInput: APIAddDetails {}
+
+extension ItemDetails {
+    init(_ input: some APIAddDetails) {
+        self.init(
+            title: input.title, note: input.note, sourceURL: input.sourceUrl,
+            sourceTitle: input.sourceTitle, author: input.author, capturedAt: input.capturedAt)
+    }
+}
+
+/// An API patch as a store edit: keep, clear (set to nil) or set.
+func edit<T: Hashable & Sendable>(_ patch: API.Patch<T>) -> Edit<T?> {
+    switch patch {
+    case .keep: .keep
+    case .clear: .set(nil)
+    case .set(let value): .set(value)
+    }
+}
+
+extension ItemFilter {
+    init(_ filter: API.ItemFilter) {
+        let scope: ItemFilter.Scope =
+            switch filter.scope ?? .library {
+            case .library: .library
+            case .unsorted: .unsorted
+            case .hidden: .hidden
+            case .trash: .trash
+            case .all: .all
+            }
+        self.init(
+            scope: scope, collection: filter.collectionId, tag: filter.tagId,
+            kinds: filter.kinds.map { Set($0.compactMap { ItemKind(rawValue: $0.rawValue) }) },
+            text: filter.text, untagged: filter.untagged ?? false,
+            addedAfter: filter.addedAfter, addedBefore: filter.addedBefore)
+    }
+}
+
+extension ItemSort {
+    init(_ sort: API.ItemSort) {
+        switch sort {
+        case .newest: self = .newest
+        case .oldest: self = .oldest
+        case .mostViewed: self = .mostViewed
+        }
+    }
+}
+
+/// Query cursors: `<epoch>.<core>.<query>.<sort key>.<item id>`. The filter and sort stay in
+/// memory under the query number (a filter's text can be longer than a cursor may be), so a
+/// cursor from another process or another feed epoch expires.
+final class QueryCursors: Sendable {
+    struct Query: Sendable, Hashable {
+        var filter: API.ItemFilter
+        var sort: API.ItemSort
+    }
+
+    private struct State {
+        var next = 1
+        var queries: [Int: Query] = [:]
+        var order: [Int] = []
+    }
+
+    private let state = Mutex(State())
+    /// Names this core instance, so a cursor from another process is refused.
+    let instance = String(UUID().uuidString.prefix(8)).lowercased()
+    static let capacity = 1000
+
+    func remember(_ query: Query) -> Int {
+        state.withLock { state in
+            let id = state.next
+            state.next += 1
+            state.queries[id] = query
+            state.order.append(id)
+            if state.order.count > Self.capacity {
+                state.queries[state.order.removeFirst()] = nil
+            }
+            return id
+        }
+    }
+
+    func cursor(epoch: String, query: Int, after page: PageCursor) -> String {
+        "\(epoch).\(instance).\(query).\(page.sortKey).\(page.lastID)"
+    }
+
+    /// The query and position a cursor names, or nil when it cannot be honoured.
+    func resolve(_ cursor: String, epoch: String) -> (Int, Query, PageCursor)? {
+        let parts = cursor.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 5, parts[0] == epoch, parts[1] == instance,
+            let id = Int(parts[2]), let key = Int64(parts[3]), ItemID(String(parts[4])) != nil,
+            let query = state.withLock({ $0.queries[id] })
+        else { return nil }
+        return (id, query, PageCursor(sortKey: key, id: String(parts[4])))
+    }
+}
