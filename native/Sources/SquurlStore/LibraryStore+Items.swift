@@ -394,12 +394,19 @@ extension LibraryStore {
                 "kind IN (\(Array(repeating: "?", count: sorted.count).joined(separator: ", ")))")
             arguments += StatementArguments(sorted)
         }
-        if let text = filter.text, let match = Self.ftsQuery(text) {
-            parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
-            arguments += [match]
+        if let text = filter.text {
+            if let match = Self.ftsQuery(text) {
+                parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
+                arguments += [match]
+            } else if !text.allSatisfy(\.isWhitespace) {
+                // Only punctuation: nothing can contain it as a word. Matching everything
+                // instead would turn a search into no filter at all.
+                parts.append("0")
+            }
         }
         if let after = filter.addedAfter {
-            parts.append("added_at >= ?")
+            // Strictly after, as the API's reference core does.
+            parts.append("added_at > ?")
             arguments += [after.millis]
         }
         if let before = filter.addedBefore {

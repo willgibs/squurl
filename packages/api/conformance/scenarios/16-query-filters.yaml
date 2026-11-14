@@ -1,0 +1,29 @@
+name: query-filters
+description: Time bounds are strict, and search text that holds no words matches nothing; query syntax in search text never errors.
+covers: [items.query, items.get]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: plain words here, title: Poster }] }
+    save: { id: result.outcomes.0.id }
+  - call: items.get
+    params: { ids: ["${id}"] }
+    save: { added: result.items.0.addedAt }
+  - call: items.query
+    note: addedAfter is strictly after
+    params: { filter: { addedAfter: "${added}" } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    note: addedBefore is strictly before
+    params: { filter: { addedBefore: "${added}" } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    params: { filter: { text: poster } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    note: punctuation only is not "no filter"
+    params: { filter: { text: '"*)(' } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    note: query syntax is never interpreted
+    params: { filter: { text: 'title:poster OR NEAR("plain" words) AND -here*' } }
+    expect: { result: { total: 0 } }

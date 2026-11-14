@@ -116,7 +116,18 @@ import Testing
         #expect(try await search("lisbon café") == [third])
         #expect(try await search("png").count == 3)
         #expect(try await search("nothing-like-this").isEmpty)
-        #expect(try await search("\"*)(").count == 3)  // no words: no text filter
+        // No words: nothing matches (not "no filter", which would return everything).
+        #expect(try await search("\"*)(").isEmpty)
+        #expect(try await search("  ").count == 3)  // blank: no text filter
+        // FTS5 syntax is only ever words: no error, no column filter, no operators.
+        for hostile in [
+            "title:brutal", "brutal OR swiss", "NEAR(brutal poster)", "brutal NOT poster",
+            "\"brutal", "brutal*", "^brutal", "{title}: brutal", "brutal AND", "(", "-brutal",
+        ] {
+            #expect(try await search(hostile).isSubset(of: [first]), "\(hostile)")
+        }
+        #expect(try await search("title:brutal") == [])  // "title" is a word here, not a column
+        #expect(try await search("brutal NOT poster") == [])  // NOT is a word too
 
         try await store.updateItem(first, ItemPatch(title: .set("Swiss poster")))
         #expect(try await search("brutalist").isEmpty)
