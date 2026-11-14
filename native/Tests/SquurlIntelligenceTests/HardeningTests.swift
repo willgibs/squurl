@@ -246,10 +246,12 @@ private func cosineDistance(_ a: [Float], _ b: [Float]) -> Double {
     }
 
     /// On a time-out the caller gets `.timedOut` and the work is cancelled, so it lets go of what
-    /// it holds. Nothing is timed: on a busy machine the 50 ms timer has fired 8.4 s late. If the
-    /// time-out never comes, the work's own 60 s sleep ends the test (the hang limit).
+    /// it holds. Only a loose bound is timed: on a busy machine the 50 ms timer has fired 8.4 s
+    /// late, so 30 s catches a grossly late time-out without failing under load. If the time-out
+    /// never comes, the work's own 60 s sleep ends the test (the hang limit).
     @Test func timeoutCancelsTheWork() async throws {
         let (cancellations, record) = AsyncStream<Void>.makeStream()
+        let started = ContinuousClock.now
         let failure = try await #require(throws: AnalysisFailure.self) {
             try await Bounded.run(within: 0.05) {
                 defer { record.finish() }
@@ -261,6 +263,7 @@ private func cosineDistance(_ a: [Float], _ b: [Float]) -> Double {
             }
         }
         #expect(failure.kind == .timedOut)
+        #expect(ContinuousClock.now - started < .seconds(30))
         var count = 0
         for await _ in cancellations { count += 1 }
         #expect(count == 1)

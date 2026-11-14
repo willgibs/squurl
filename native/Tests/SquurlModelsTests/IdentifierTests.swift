@@ -36,8 +36,9 @@ import Testing
 /// and only that one.
 @Test func aFutureTimeMovesOnlyItsOwnGenerator() throws {
     let moved = ULID.Generator()
-    let future = ClientID.generate(at: Date(timeIntervalSince1970: 1_800_000_000), using: moved)
     let now = Date()
+    // A year ahead of the real clock, so the test means the same on any date.
+    let future = ClientID.generate(at: now.addingTimeInterval(365 * 86_400), using: moved)
     let next = ItemID.generate(at: now, using: moved)
     #expect(future.rawValue.dropFirst(4) < next.rawValue.dropFirst(4))
     #expect(next.date == future.date)
