@@ -10,8 +10,8 @@
  *
  * Markers:
  *   PLACEHOLDER  the handoff says the value is not drawn on a board yet (README.md, Placeholders).
- *   DERIVED      not in the handoff at all; the quietest value the system implies. To be settled
- *                by the designer and Will. `grep -rn DERIVED packages/tokens packages/ui` lists them.
+ *   DERIVED      not in the handoff; the quietest value the system implies, until the designer
+ *                settles it. `grep -rn DERIVED packages/tokens packages/ui` lists them.
  *
  * The dark block appears twice (attribute and system preference), as does the reduced-motion
  * block. `index.test.ts` fails if the copies drift apart.
@@ -103,8 +103,7 @@
   --sq-search-width: 420px;
   --sq-palette-width: 640px;
   --sq-inspector-width: 368px;
-  --sq-dialog-width: 420px; /* DERIVED: no dialog drawn; matches the search capsule */
-  --sq-tooltip-delay: 600ms; /* DERIVED: Base UI's default; macOS help tags feel similar */
+  --sq-dialog-width: 420px; /* dialog (recipes §14) */
 
   /* Radii */
   --sq-radius-mosaic: 4px;
@@ -112,7 +111,7 @@
   --sq-radius-row: 8px; /* rows, swatches, thumbnails, segments */
   --sq-radius-card: 10px; /* saved items */
   --sq-radius-cover: 12px; /* collection covers, frames on boards */
-  --sq-radius-group: 14px; /* settings groups, selection ring outer, menus (DERIVED use) */
+  --sq-radius-group: 14px; /* settings groups, selection ring outer, menus (recipes §14) */
   --sq-radius-window: 16px; /* window, sidebar rail */
   --sq-radius-float: 20px; /* inspector, palette, popover */
   --sq-radius-capsule: 9999px;
@@ -127,8 +126,8 @@
   --sq-blur-preview: blur(16px); /* PLACEHOLDER: blur-up radius */
 
   /* States */
-  --sq-disabled-opacity: 0.4; /* DERIVED: no disabled state drawn */
-  --sq-press-scale: 0.98; /* PLACEHOLDER: button active */
+  --sq-opacity-disabled: 0.4;
+  --sq-press-scale: 0.98; /* buttons pressed */
 
   /* Motion */
   --sq-ease-standard: cubic-bezier(0.2, 0, 0, 1); /* small reveals */
@@ -145,6 +144,8 @@
   --sq-dur-agent-move: 400ms;
   --sq-dur-image-fade: 240ms; /* PLACEHOLDER: blur-up fade */
   --sq-dur-reduced: 120ms; /* every transition under Reduce Motion */
+  --sq-dur-tooltip-delay: 600ms; /* hover before a tooltip opens; none between tooltips */
+  --sq-toast-timeout: 5000ms; /* a toast leaves on its own; paused while hovered */
   --sq-lift-hover: -2px;
   --sq-rise-bar: 12px;
   --sq-shift-panel: 16px; /* inspector and sheet slide in from the right (recipes §6) */
@@ -200,24 +201,29 @@
   --sq-fill-control: rgba(0, 0, 0, 0.05); /* neutral buttons, segment track, keys */
   --sq-fill-segment-on: var(--sq-ref-white);
   --sq-segment-on-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.12);
-  --sq-segmented-on-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.1);
+  --sq-fill-control-on-glass: rgba(0, 0, 0, 0.06); /* key caps and hover on glass */
+  --sq-line-outline: rgba(0, 0, 0, 0.2);
   --sq-switch-off: var(--sq-ref-grey-150);
   --sq-switch-thumb: var(--sq-ref-white);
+  --sq-agent-idle-nut: var(--sq-ref-grey-700); /* idle acorn */
+  --sq-agent-idle-cap: var(--sq-ref-grey-500);
 
   /* Buttons */
   --sq-button-ink: var(--sq-ref-grey-900);
   --sq-button-ink-text: var(--sq-ref-white);
   --sq-button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.2);
-  --sq-button-ink-hover: brightness(1.12); /* PLACEHOLDER: button hover */
-  --sq-button-neutral-hover: var(--sq-line-divider); /* PLACEHOLDER: button hover */
-  --sq-button-outline-edge: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  --sq-button-ink-hover: var(--sq-ref-grey-700);
+  --sq-button-ink-press: var(--sq-ref-grey-750);
+  --sq-button-neutral-hover: var(--sq-line-divider);
+  --sq-button-outline-edge: inset 0 0 0 0.5px var(--sq-line-outline);
 
   /* Ember: state only */
   --sq-accent: var(--sq-ref-ember-500); /* selection ring, focus ring, switch on, agent at work */
   --sq-accent-text: var(--sq-ref-ember-700);
   --sq-accent-fill-under-white: var(--sq-ref-ember-600);
   --sq-accent-on: var(--sq-ref-grey-950); /* tick inside the selection badge */
-  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), 0 0 0 3px rgba(229, 83, 26, 0.2);
+  --sq-focus-halo: 0 0 0 3px rgba(229, 83, 26, 0.2);
+  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), var(--sq-focus-halo);
   --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
   --sq-selection-ring-offset: -4px; /* ring sits 2 px clear of the card edge */
   --sq-agent-capsule-edge: 0 0 0 1px rgba(229, 83, 26, 0.55);
@@ -260,7 +266,7 @@
   --sq-overlay-shadow:
     var(--sq-glass-specular), var(--sq-glass-rim), var(--sq-glass-edge),
     0 2px 4px rgba(0, 0, 0, 0.4), 0 40px 80px -24px rgba(0, 0, 0, 0.75);
-  --sq-scrim: rgba(0, 0, 0, 0.4); /* PLACEHOLDER: dark scrim */
+  --sq-scrim: rgba(0, 0, 0, 0.24);
 
   --sq-text-primary: var(--sq-ref-grey-dark-text);
   --sq-text-secondary: var(--sq-ref-grey-400);
@@ -270,31 +276,36 @@
   --sq-text-placeholder-on-glass: var(--sq-text-on-glass-muted);
   --sq-text-on-ink: var(--sq-ref-grey-950);
   --sq-icon-default: #e5e5e7;
-  --sq-segment-label: var(--sq-ref-grey-dark-text); /* DERIVED: grey-700 is unreadable on dark */
+  --sq-segment-label: var(--sq-text-primary);
 
   --sq-line-hairline: rgba(255, 255, 255, 0.08);
   --sq-line-divider: rgba(255, 255, 255, 0.1);
   --sq-line-in-capsule: rgba(255, 255, 255, 0.18);
   --sq-fill-current: rgba(255, 255, 255, 0.09);
   --sq-fill-control: rgba(255, 255, 255, 0.08);
-  --sq-fill-segment-on: rgba(255, 255, 255, 0.16);
-  --sq-segment-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
-  --sq-segmented-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2); /* DERIVED: as the mode */
+  --sq-fill-segment-on: #48484a; /* solid, so text holds over any image */
+  --sq-segment-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sq-fill-control-on-glass: rgba(0, 0, 0, 0.24); /* darkens, never lightens */
+  --sq-line-outline: rgba(255, 255, 255, 0.2);
   --sq-switch-off: rgba(255, 255, 255, 0.16); /* PLACEHOLDER: dark switch-off track */
   --sq-switch-thumb: var(--sq-ref-white);
+  --sq-agent-idle-nut: #e5e5e7; /* idle acorn */
+  --sq-agent-idle-cap: var(--sq-ref-grey-300);
 
   --sq-button-ink: var(--sq-ref-grey-dark-text);
   --sq-button-ink-text: var(--sq-ref-grey-950);
   --sq-button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
-  --sq-button-ink-hover: brightness(0.92); /* DERIVED: 1.12 cannot brighten a near-white ink */
-  --sq-button-neutral-hover: var(--sq-line-divider); /* PLACEHOLDER: button hover */
-  --sq-button-outline-edge: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2); /* DERIVED */
+  --sq-button-ink-hover: var(--sq-ref-grey-200);
+  --sq-button-ink-press: var(--sq-ref-grey-300);
+  --sq-button-neutral-hover: var(--sq-line-divider);
+  --sq-button-outline-edge: inset 0 0 0 0.5px var(--sq-line-outline);
 
   --sq-accent: var(--sq-ref-ember-400);
   --sq-accent-text: var(--sq-ref-ember-400);
   --sq-accent-fill-under-white: var(--sq-ref-ember-600);
   --sq-accent-on: var(--sq-ref-grey-950);
-  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), 0 0 0 3px rgba(255, 122, 61, 0.22);
+  --sq-focus-halo: 0 0 0 3px rgba(255, 122, 61, 0.22);
+  --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), var(--sq-focus-halo);
   --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
   --sq-selection-ring-offset: -4px;
   --sq-agent-capsule-edge: 0 0 0 1px rgba(255, 122, 61, 0.55);
@@ -337,7 +348,7 @@
     --sq-overlay-shadow:
       var(--sq-glass-specular), var(--sq-glass-rim), var(--sq-glass-edge),
       0 2px 4px rgba(0, 0, 0, 0.4), 0 40px 80px -24px rgba(0, 0, 0, 0.75);
-    --sq-scrim: rgba(0, 0, 0, 0.4); /* PLACEHOLDER: dark scrim */
+    --sq-scrim: rgba(0, 0, 0, 0.24);
 
     --sq-text-primary: var(--sq-ref-grey-dark-text);
     --sq-text-secondary: var(--sq-ref-grey-400);
@@ -347,31 +358,36 @@
     --sq-text-placeholder-on-glass: var(--sq-text-on-glass-muted);
     --sq-text-on-ink: var(--sq-ref-grey-950);
     --sq-icon-default: #e5e5e7;
-    --sq-segment-label: var(--sq-ref-grey-dark-text); /* DERIVED: grey-700 is unreadable on dark */
+    --sq-segment-label: var(--sq-text-primary);
 
     --sq-line-hairline: rgba(255, 255, 255, 0.08);
     --sq-line-divider: rgba(255, 255, 255, 0.1);
     --sq-line-in-capsule: rgba(255, 255, 255, 0.18);
     --sq-fill-current: rgba(255, 255, 255, 0.09);
     --sq-fill-control: rgba(255, 255, 255, 0.08);
-    --sq-fill-segment-on: rgba(255, 255, 255, 0.16);
-    --sq-segment-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
-    --sq-segmented-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2); /* DERIVED: as the mode */
+    --sq-fill-segment-on: #48484a; /* solid, so text holds over any image */
+    --sq-segment-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), 0 1px 2px rgba(0, 0, 0, 0.4);
+    --sq-fill-control-on-glass: rgba(0, 0, 0, 0.24); /* darkens, never lightens */
+    --sq-line-outline: rgba(255, 255, 255, 0.2);
     --sq-switch-off: rgba(255, 255, 255, 0.16); /* PLACEHOLDER: dark switch-off track */
     --sq-switch-thumb: var(--sq-ref-white);
+    --sq-agent-idle-nut: #e5e5e7; /* idle acorn */
+    --sq-agent-idle-cap: var(--sq-ref-grey-300);
 
     --sq-button-ink: var(--sq-ref-grey-dark-text);
     --sq-button-ink-text: var(--sq-ref-grey-950);
     --sq-button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
-    --sq-button-ink-hover: brightness(0.92); /* DERIVED: 1.12 cannot brighten a near-white ink */
-    --sq-button-neutral-hover: var(--sq-line-divider); /* PLACEHOLDER: button hover */
-    --sq-button-outline-edge: inset 0 0 0 0.5px rgba(255, 255, 255, 0.2); /* DERIVED */
+    --sq-button-ink-hover: var(--sq-ref-grey-200);
+    --sq-button-ink-press: var(--sq-ref-grey-300);
+    --sq-button-neutral-hover: var(--sq-line-divider);
+    --sq-button-outline-edge: inset 0 0 0 0.5px var(--sq-line-outline);
 
     --sq-accent: var(--sq-ref-ember-400);
     --sq-accent-text: var(--sq-ref-ember-400);
     --sq-accent-fill-under-white: var(--sq-ref-ember-600);
     --sq-accent-on: var(--sq-ref-grey-950);
-    --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), 0 0 0 3px rgba(255, 122, 61, 0.22);
+    --sq-focus-halo: 0 0 0 3px rgba(255, 122, 61, 0.22);
+    --sq-focus-ring: inset 0 0 0 1.5px var(--sq-accent), var(--sq-focus-halo);
     --sq-selection-ring: inset 0 0 0 2px var(--sq-accent);
     --sq-selection-ring-offset: -4px;
     --sq-agent-capsule-edge: 0 0 0 1px rgba(255, 122, 61, 0.55);

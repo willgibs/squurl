@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { composite, contrast, parseColor, parseRules, resolveScheme } from "./css.ts";
-import { applyScheme, distance, duration, ease, motionFor, scale, schemes } from "./index.ts";
+import {
+  applyScheme,
+  distance,
+  duration,
+  ease,
+  motionFor,
+  scale,
+  schemes,
+  timing,
+} from "./index.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const handoff = readFileSync(
@@ -66,6 +75,10 @@ describe("motion.ts mirrors tokens.css", () => {
   test("durations", () => {
     for (const [k, v] of Object.entries(duration)) expect(ms(`--sq-dur-${kebab(k)}`), k).toBe(v);
   });
+  test("waits", () => {
+    expect(ms("--sq-dur-tooltip-delay")).toBe(timing.tooltipDelay);
+    expect(ms("--sq-toast-timeout")).toBe(timing.toastTimeout);
+  });
   test("curves, distances and scales", () => {
     expect(light.get("--sq-ease-standard")).toBe(ease.standard);
     expect(light.get("--sq-ease-travel")).toBe(ease.travel);
@@ -129,13 +142,14 @@ describe("contrast (WCAG 2.x)", () => {
         "--sq-fill-segment-on",
       ]);
       add(`tag on ${s}`, "--sq-text-primary", [s, "--sq-fill-control"]);
-      add(`key cap on ${s}`, "--sq-text-primary", [s, "--sq-surface-key"]);
     }
     if (scheme === "light") {
       add("accent text on ground", "--sq-accent-text", ["--sq-ground"]);
       add("accent text on raised", "--sq-accent-text", ["--sq-surface-raised"]);
     }
     add("ink button", "--sq-button-ink-text", ["--sq-button-ink"]);
+    add("ink button hover", "--sq-button-ink-text", ["--sq-button-ink-hover"]);
+    add("ink button pressed", "--sq-button-ink-text", ["--sq-button-ink-press"]);
     add("rail section label", "--sq-text-secondary", ["--sq-ground", "--sq-glass-rail-tint"]);
     add("rail row", "--sq-icon-default", ["--sq-ground", "--sq-glass-rail-tint"]);
     add("rail current row", "--sq-text-primary", [
@@ -146,28 +160,30 @@ describe("contrast (WCAG 2.x)", () => {
     addOver("text on glass", "--sq-text-on-glass", ["--sq-glass-tint"]);
     addOver("muted text on glass", "--sq-text-on-glass-muted", ["--sq-glass-tint"]);
     addOver("search placeholder", "--sq-text-placeholder-on-glass", ["--sq-glass-tint"]);
-    // Light fills on dark glass lift the background towards the white text. Over a solid white
-    // image these fall below 4.5:1 with the drawn values (3.9 and 3.3); they are reported to the
-    // designer, not changed here. The floor below records today's worst case so it cannot slip.
-    const fillFloor = scheme === "dark" ? 3.3 : 4.5;
+    // Fills on glass darken in both schemes, so the text keeps its contrast over any image.
+    addOver("key hint on glass (⌘K)", "--sq-text-on-glass", [
+      "--sq-glass-tint",
+      "--sq-fill-control-on-glass",
+    ]);
+    addOver("current mode segment on glass", "--sq-text-on-glass", [
+      "--sq-glass-tint",
+      "--sq-fill-segment-on",
+    ]);
+    addOver("mode and glass button hover", "--sq-text-on-glass", [
+      "--sq-glass-tint",
+      "--sq-fill-control-on-glass",
+    ]);
     addOver(
-      "key on glass",
-      "--sq-text-on-glass-muted",
-      ["--sq-glass-tint", "--sq-fill-control"],
-      fillFloor,
+      "icon button hover on glass",
+      "--sq-icon-default",
+      ["--sq-glass-tint", "--sq-fill-control-on-glass"],
+      3,
     );
-    addOver(
-      "mode segment on glass",
-      "--sq-text-on-glass",
-      ["--sq-glass-tint", "--sq-fill-segment-on"],
-      fillFloor,
-    );
-    addOver(
-      "glass button hover",
-      "--sq-text-on-glass",
-      ["--sq-glass-tint", "--sq-fill-control"],
-      fillFloor,
-    );
+    addOver("key cap in an overlay", "--sq-text-on-glass", [
+      "--sq-glass-overlay-tint",
+      "--sq-fill-control-on-glass",
+    ]);
+    addOver("idle agent mark (non-text)", "--sq-agent-idle-nut", ["--sq-glass-tint"], 3);
     addOver("card chip", "--sq-text-on-glass", ["--sq-glass-chip-tint"]);
     addOver("icon on glass", "--sq-icon-default", ["--sq-glass-tint"], 3);
     addOver("overlay text", "--sq-text-on-glass", ["--sq-glass-overlay-tint"]);

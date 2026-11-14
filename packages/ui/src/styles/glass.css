@@ -51,7 +51,7 @@
       background: var(--sq-surface-raised);
     }
   }
-  /* PLACEHOLDER (handoff): Reduce Transparency fallback. */
+  /* Reduce Transparency: a solid raised surface. */
   @media (prefers-reduced-transparency: reduce) {
     .sq-glass,
     .sq-glass[data-material] {

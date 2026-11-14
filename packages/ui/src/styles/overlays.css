@@ -51,7 +51,7 @@
     color: var(--sq-text-secondary);
   }
 
-  /* Menu. DERIVED: not drawn. Overlay surface, 14 px radius with 6 px padding so 8 px rows nest. */
+  /* Menu (§14): overlay surface, 14 px radius with 6 px padding so 8 px rows nest. */
   .sq-menu {
     box-sizing: border-box;
     min-width: 200px;
@@ -75,7 +75,7 @@
     background: var(--sq-fill-current);
   }
   .sq-menu-item[data-disabled] {
-    opacity: var(--sq-disabled-opacity);
+    opacity: var(--sq-opacity-disabled);
   }
   .sq-menu-item > .sq-icon {
     color: var(--sq-icon-default);
@@ -106,7 +106,7 @@
     color: var(--sq-text-secondary);
   }
 
-  /* Tooltip. DERIVED: not drawn. A small overlay label that crossfades. */
+  /* Tooltip (§14): a small overlay label that crossfades. */
   .sq-tooltip {
     box-sizing: border-box;
     max-width: 240px;
@@ -144,7 +144,7 @@
     transition-duration: var(--sq-dur-palette-out);
   }
 
-  /* Dialog. DERIVED: not drawn. The overlay recipe at the search capsule's width. */
+  /* Dialog (§14): the overlay recipe, 420 px wide, over the scrim. */
   .sq-dialog-viewport {
     position: fixed;
     inset: 0;
@@ -230,7 +230,7 @@
     color: var(--sq-text-on-glass-muted);
   }
 
-  /* Toast. DERIVED: not drawn. One glass capsule that rises like the selection bar (§5). */
+  /* Toast (§14): one glass capsule that rises like the selection bar (§5). */
   .sq-toast-viewport {
     position: fixed;
     left: 0;

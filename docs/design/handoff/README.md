@@ -23,10 +23,8 @@ The three principles behind all of it: the grounds are neutral so saved work rea
 
 ## Placeholders (not drawn on a board; the system implies them but they are unconfirmed)
 
-- Dark scrim (`rgba(0,0,0,.40)`), dark overlay tint (`rgba(44,44,46,.94)`), dark overlay shadow, dark card hover shadow, dark board object shadow, dark switch-off track, dark `--panel-shadow`.
+- Dark overlay tint (`rgba(44,44,46,.94)`), dark overlay shadow, dark card hover shadow, dark board object shadow, dark switch-off track, dark `--panel-shadow`.
 - Blur-up image load: a 16 px blur on a 32 px preview with a 240 ms fade.
-- Hover and active treatments for buttons (brightness 1.12, scale .98).
-- Reduce Transparency fallback (solid `--surface-raised`).
 - All motion values are settled in the system but unproven in a running build. Expect to tune the action-bar rise and the shared-element zoom when you see them at 120 Hz.
 
 ## Contrast ratios (WCAG 2.x, measured against the actual composite)

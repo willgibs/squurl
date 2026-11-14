@@ -15,7 +15,6 @@
     user-select: none;
     transition:
       background-color var(--sq-dur-hover-out) var(--sq-ease-standard),
-      filter var(--sq-dur-hover-out) var(--sq-ease-standard),
       transform var(--sq-dur-hover-out) var(--sq-ease-standard);
   }
   .sq-button:hover,
@@ -33,10 +32,15 @@
   .sq-button[data-size="sm"][data-has-icon] {
     padding-left: 9px; /* DERIVED: the md icon inset scaled to 28 px */
   }
-  /* DERIVED: a toolbar-height button (40 px capsule); no 40 px text button is drawn. */
-  .sq-button[data-size="lg"] {
+  /* A toolbar-height button (40 px capsule), the size of the glass button (§10). */
+  .sq-button[data-size="lg"],
+  .sq-button[data-variant="glass"] {
     height: var(--sq-control-lg);
     padding: 0 16px;
+  }
+  .sq-button[data-size="lg"][data-has-icon],
+  .sq-button[data-variant="glass"][data-has-icon] {
+    padding-left: 12px;
   }
 
   /* Ink: "Add" and "New collection", one per screen. */
@@ -47,7 +51,11 @@
   }
   .sq-button[data-variant="ink"]:hover,
   .sq-button[data-variant="ink"][data-preview~="hover"] {
-    filter: var(--sq-button-ink-hover);
+    background: var(--sq-button-ink-hover);
+  }
+  .sq-button[data-variant="ink"]:active,
+  .sq-button[data-variant="ink"][data-preview~="active"] {
+    background: var(--sq-button-ink-press);
   }
 
   .sq-button[data-variant="neutral"] {
@@ -84,14 +92,16 @@
     box-shadow: var(--sq-glass-shadow);
     color: var(--sq-text-on-glass);
   }
-  /* DERIVED: glass hover lays the control fill over the tint. */
+  /* Glass hover lays the on-glass fill over the tint; it darkens in both schemes. */
   .sq-button[data-variant="glass"]:hover,
   .sq-button[data-variant="glass"][data-preview~="hover"] {
-    background:
-      linear-gradient(var(--sq-fill-control), var(--sq-fill-control)), var(--sq-glass-tint);
+    background-image: linear-gradient(
+      var(--sq-fill-control-on-glass),
+      var(--sq-fill-control-on-glass)
+    );
   }
 
-  /* PLACEHOLDER (handoff): press scale .98. */
+  /* Press scales every button to --sq-press-scale. */
   .sq-button:active:not(:disabled, [aria-disabled="true"]),
   .sq-button[data-preview~="active"] {
     transform: scale(var(--sq-press-scale));
@@ -109,7 +119,8 @@
 
   .sq-button:disabled,
   .sq-button[aria-disabled="true"] {
-    opacity: var(--sq-disabled-opacity);
+    opacity: var(--sq-opacity-disabled);
+    pointer-events: none;
   }
 
   /* Icon button (§2): 32 px round, icon colour, the control fill on hover. */
@@ -151,12 +162,20 @@
     background: var(--sq-fill-control);
     transition-duration: var(--sq-dur-hover-in);
   }
+  /* On glass the hover fill darkens in both schemes (§2). */
+  .sq-glass .sq-icon-button:hover,
+  .sq-glass .sq-icon-button[data-preview~="hover"],
+  .sq-glass .sq-icon-button[data-popup-open] {
+    background: var(--sq-fill-control-on-glass);
+  }
   .sq-icon-button:focus-visible,
   .sq-icon-button[data-preview~="focus"] {
     outline: none;
     box-shadow: var(--sq-focus-ring);
   }
-  .sq-icon-button:disabled {
-    opacity: var(--sq-disabled-opacity);
+  .sq-icon-button:disabled,
+  .sq-icon-button[aria-disabled="true"] {
+    opacity: var(--sq-opacity-disabled);
+    pointer-events: none;
   }
 }

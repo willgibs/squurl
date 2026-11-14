@@ -44,6 +44,8 @@
   --color-fill-current: var(--sq-fill-current);
   --color-fill-control: var(--sq-fill-control);
   --color-fill-segment-on: var(--sq-fill-segment-on);
+  --color-fill-control-on-glass: var(--sq-fill-control-on-glass);
+  --color-line-outline: var(--sq-line-outline);
 
   /* Buttons */
   --color-ink: var(--sq-button-ink);

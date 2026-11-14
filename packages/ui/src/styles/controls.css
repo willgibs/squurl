@@ -19,10 +19,9 @@
     cursor: default;
     transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
   }
-  /* DERIVED: hover on a mode that is not current (not drawn). */
   .sq-mode-link:not([aria-current="page"]):hover,
   .sq-mode-link[data-preview~="hover"] {
-    background: var(--sq-fill-control);
+    background: var(--sq-fill-control-on-glass);
     transition-duration: var(--sq-dur-hover-in);
   }
   .sq-mode-link[aria-current="page"] {
@@ -54,7 +53,7 @@
       background-color var(--sq-dur-select) var(--sq-ease-standard),
       color var(--sq-dur-select) var(--sq-ease-standard);
   }
-  /* DERIVED: hover on an unpressed segment darkens the label to primary. */
+  /* Hover on an unpressed segment darkens the label to primary. */
   .sq-segment:not([data-pressed]):hover,
   .sq-segment[data-preview~="hover"] {
     color: var(--sq-text-primary);
@@ -62,7 +61,7 @@
   .sq-segment[data-pressed] {
     background: var(--sq-fill-segment-on);
     color: var(--sq-text-primary);
-    box-shadow: var(--sq-segmented-on-shadow);
+    box-shadow: var(--sq-segment-on-shadow);
   }
   .sq-segment:focus-visible,
   .sq-segment[data-preview~="focus"] {
@@ -70,7 +69,7 @@
     box-shadow: var(--sq-focus-ring);
   }
   .sq-segment:disabled {
-    opacity: var(--sq-disabled-opacity);
+    opacity: var(--sq-opacity-disabled);
   }
 
   /* §2 Search capsule. */
@@ -177,10 +176,10 @@
     box-shadow: var(--sq-focus-ring);
   }
   .sq-switch[data-disabled] {
-    opacity: var(--sq-disabled-opacity);
+    opacity: var(--sq-opacity-disabled);
   }
 
-  /* Key labels: a capsule hint on glass (§2) and a key cap for menus and help (DERIVED size). */
+  /* Key labels: the 24 px hint in the search capsule (§2) and the key cap in lists (§14). */
   .sq-kbd {
     display: inline-flex;
     flex: none;
@@ -195,16 +194,16 @@
     height: var(--sq-control-sm);
     padding: 0 8px;
     border-radius: 12px;
-    background: var(--sq-fill-control);
-    color: var(--sq-text-on-glass-muted);
+    background: var(--sq-fill-control-on-glass);
+    color: var(--sq-text-on-glass);
   }
   .sq-kbd[data-variant="key"] {
     min-width: 20px;
     height: 20px;
     padding: 0 5px;
     border-radius: var(--sq-radius-key);
-    background: var(--sq-surface-key);
-    color: var(--sq-text-primary);
+    background: var(--sq-fill-control-on-glass);
+    color: var(--sq-text-on-glass);
   }
   .sq-kbd-group {
     display: inline-flex;
@@ -228,10 +227,10 @@
     white-space: nowrap;
   }
   .sq-tag[data-removable] {
-    padding-right: 4px; /* DERIVED */
+    padding-right: 4px;
   }
   .sq-tag[data-has-swatch] {
-    padding-left: 6px; /* DERIVED */
+    padding-left: 6px;
   }
   a.sq-tag:hover,
   button.sq-tag:hover,
@@ -248,7 +247,7 @@
     border-radius: 6px;
     box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
   }
-  /* DERIVED: the remove button inside a tag. */
+  /* The remove button inside a tag (§14). */
   .sq-tag-remove {
     display: inline-flex;
     align-items: center;

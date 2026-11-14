@@ -97,12 +97,10 @@
     box-shadow: var(--sq-focus-ring);
     opacity: 1;
   }
-  /* DERIVED: selected and focused shows the selection ring plus the focus halo. */
+  /* Selected and focused: the selection ring plus the focus halo outside it (§14). */
   .sq-card[data-selected]:focus-visible::after,
   .sq-card[data-selected][data-preview~="focus"]::after {
-    box-shadow:
-      var(--sq-selection-ring),
-      0 0 0 3px color-mix(in srgb, var(--sq-accent) 22%, transparent);
+    box-shadow: var(--sq-selection-ring), var(--sq-focus-halo);
   }
 
   .sq-card-tick {

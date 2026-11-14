@@ -24,6 +24,7 @@ test("utilities exist for the semantic roles and resolve to --sq-* tokens", asyn
     "text-fg",
     "text-fg-on-glass",
     "bg-fill-control",
+    "bg-fill-control-on-glass",
     "border-line-divider",
     "rounded-card",
     "rounded-capsule",
@@ -38,6 +39,9 @@ test("utilities exist for the semantic roles and resolve to --sq-* tokens", asyn
     "p-4",
   ]);
   expect(out).toMatch(/\.bg-ground\s*{\s*background-color: var\(--sq-ground\)/);
+  expect(out).toMatch(
+    /\.bg-fill-control-on-glass\s*{\s*background-color: var\(--sq-fill-control-on-glass\)/,
+  );
   expect(out).toMatch(/\.text-fg\s*{\s*color: var\(--sq-text-primary\)/);
   expect(out).toMatch(/\.rounded-card\s*{\s*border-radius: var\(--sq-radius-card\)/);
   expect(out).toMatch(/\.glass\s*{[^}]*backdrop-filter: var\(--sq-blur-glass\)/);

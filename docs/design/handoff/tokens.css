@@ -127,6 +127,10 @@
   --dur-focus-open: 280ms;
   --dur-agent-move: 400ms;
   --dur-reduced: 120ms;          /* every transition under Reduce Motion */
+  --dur-tooltip-delay: 600ms;
+  --toast-timeout: 5000ms;
+  --press-scale: 0.98;
+  --opacity-disabled: 0.4;
   --lift-hover: -2px;
   --rise-bar: 12px;
   --scale-palette-from: 0.98;
@@ -177,10 +181,17 @@
   --fill-current: rgba(0, 0, 0, 0.06);       /* current nav row, highlighted list row */
   --fill-control: rgba(0, 0, 0, 0.05);       /* neutral buttons, segment track, keys */
   --fill-segment-on: var(--ref-white);
+  --segment-on-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.12);
+  --fill-control-on-glass: rgba(0, 0, 0, 0.06);  /* key caps and hover on glass */
+  --line-outline: rgba(0, 0, 0, 0.20);
   --switch-off: var(--ref-grey-150);
+  --agent-idle-nut: var(--ref-grey-700);          /* idle acorn; nut carries the shape at 5.1:1 worst case */
+  --agent-idle-cap: var(--ref-grey-500);
 
   /* Primary (ink) button */
   --button-ink: var(--ref-grey-900);
+  --button-ink-hover: var(--ref-grey-700);
+  --button-ink-press: var(--ref-grey-750);
   --button-ink-text: var(--ref-white);
   --button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.2);
 
@@ -225,7 +236,7 @@
   --chip-shadow: var(--glass-shadow);
   --overlay-shadow: var(--glass-specular), var(--glass-rim), var(--glass-edge),
     0 2px 4px rgba(0, 0, 0, 0.40), 0 40px 80px -24px rgba(0, 0, 0, 0.75);
-  --scrim: rgba(0, 0, 0, 0.40);              /* PLACEHOLDER: not drawn on a dark board */
+  --scrim: rgba(0, 0, 0, 0.24);
 
   --text-primary: var(--ref-grey-dark-text);
   --text-secondary: var(--ref-grey-400);
@@ -240,10 +251,17 @@
   --line-in-capsule: rgba(255, 255, 255, 0.18);
   --fill-current: rgba(255, 255, 255, 0.09);
   --fill-control: rgba(255, 255, 255, 0.08);
-  --fill-segment-on: rgba(255, 255, 255, 0.16);
+  --fill-segment-on: #48484A;                    /* solid, so text holds 8.2:1 over any image */
+  --segment-on-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.20), 0 1px 2px rgba(0, 0, 0, 0.40);
+  --fill-control-on-glass: rgba(0, 0, 0, 0.24);  /* darkens, never lightens: 6.9:1 worst case */
+  --line-outline: rgba(255, 255, 255, 0.20);
   --switch-off: rgba(255, 255, 255, 0.16);   /* PLACEHOLDER: no dark switch drawn */
+  --agent-idle-nut: #E5E5E7;                      /* 4.1:1 worst case on glass */
+  --agent-idle-cap: var(--ref-grey-300);
 
   --button-ink: var(--ref-grey-dark-text);
+  --button-ink-hover: var(--ref-grey-200);
+  --button-ink-press: var(--ref-grey-300);
   --button-ink-text: var(--ref-grey-950);
   --button-ink-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
 

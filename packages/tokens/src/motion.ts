@@ -41,6 +41,14 @@ export const scale = {
   tickFrom: 0.8,
 } as const;
 
+/** Waits in milliseconds; Reduce Motion does not change them. */
+export const timing = {
+  /** Hover before a tooltip opens; moving from one tooltip to the next skips it. */
+  tooltipDelay: 600,
+  /** A toast leaves on its own after this; it pauses while hovered. */
+  toastTimeout: 5000,
+} as const;
+
 export type DurationName = keyof typeof duration;
 
 export interface Motion {

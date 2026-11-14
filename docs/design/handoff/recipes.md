@@ -49,24 +49,25 @@ Three separate capsules floating over the grid. They never form a bar.
 .mode a { height: var(--control-md); padding: 0 14px; border-radius: var(--radius-capsule);
           font: var(--type-ui); font-weight: var(--weight-medium); color: var(--text-on-glass); }
 .mode a[aria-current="page"] { background: var(--fill-segment-on); font-weight: var(--weight-semibold);
-          box-shadow: 0 0 0 0.5px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.12); } /* light; dark: inset 0 .5px 0 rgba(255,255,255,.2) */
+          box-shadow: var(--segment-on-shadow); }
+.mode a:not([aria-current]):hover { background: var(--fill-control-on-glass); }
 
 .icon-button { width: var(--control-md); height: var(--control-md); border-radius: var(--radius-capsule);
                color: var(--icon-default); }
-.icon-button:hover { background: var(--fill-control); }
+.icon-button:hover { background: var(--fill-control-on-glass); }  /* on glass; off glass use --fill-control */
 
 .search input::placeholder { color: var(--text-on-glass-muted); } /* 3A3A3C light, F2F2F3 dark: 4.5:1 or better over any image */
 input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 .search .clear { width: 20px; height: 20px; border-radius: 10px; background: var(--fill-control);
                  color: var(--text-on-glass-muted); }               /* neutral clear button; never the system blue one */
 .search:focus-within { box-shadow: var(--focus-ring), var(--glass-lift); }
-.search kbd { height: 24px; padding: 0 8px; border-radius: 12px; background: var(--fill-control);
-              font: 500 11px/16px var(--font-ui); color: var(--text-on-glass-muted); }
+.search kbd { height: 24px; padding: 0 8px; border-radius: 12px; background: var(--fill-control-on-glass);
+              font: 500 11px/16px var(--font-ui); color: var(--text-on-glass); }
 
 .divider-v { width: 0.5px; height: 20px; margin: 0 4px; background: var(--line-in-capsule); }
 ```
 
-The agent button in the actions capsule shows the 16 px pixel acorn. When idle the cap and nut are grey (`--ref-grey-400` cap, `--ref-grey-600` nut). While an agent works it becomes the agent capsule (§11).
+The agent button in the actions capsule shows the 16 px pixel acorn. When idle it uses `--agent-idle-nut` and `--agent-idle-cap` (light 3A3A3C / 8E8E93, dark E5E5E7 / C7C7CC). While an agent works it becomes the agent capsule (§11).
 
 ## 3. Sidebar rail and row
 
@@ -243,15 +244,22 @@ Use a switch only for a true on/off with consequence (for example Allow agents).
               box-shadow: var(--button-ink-shadow); }            /* "Add" and "New collection": one per screen */
 .button-neutral { height: 28px; padding: 0 12px; border-radius: 14px; background: var(--fill-control);
                   font: 500 12px/16px var(--font-ui); color: var(--text-primary); }
-.button-outline { /* .button-neutral */ background: transparent; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,.20); }
-.button-ink:hover { filter: brightness(1.12); } .button-neutral:hover { background: var(--line-divider); }
-.button-ink:active, .button-neutral:active { transform: scale(.98); }
+.button-outline { /* .button-neutral */ background: transparent; box-shadow: inset 0 0 0 0.5px var(--line-outline); }
+.button-glass { /* .glass at --control-lg (40 px) */ height: var(--control-lg); padding: 0 16px 0 12px; }
+.button-glass:hover { background-image: linear-gradient(var(--fill-control-on-glass), var(--fill-control-on-glass)); } /* fill laid over the tint */
+.button-ink:hover { background: var(--button-ink-hover); }
+.button-ink:active { background: var(--button-ink-press); transform: scale(var(--press-scale)); }
+.button-neutral:hover { background: var(--line-divider); }
+.button-neutral:active { transform: scale(var(--press-scale)); }
+:is(button, a)[aria-disabled="true"], button:disabled { opacity: var(--opacity-disabled); pointer-events: none; }
 
 .segmented { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-row); background: var(--fill-control); }
 .segmented button { height: 24px; padding: 0 10px; border-radius: var(--radius-key); font: 500 12px/16px var(--font-ui);
                     color: var(--ref-grey-700); }
 .segmented button[aria-pressed="true"] { background: var(--fill-segment-on); color: var(--text-primary);
-                    box-shadow: 0 0 0 .5px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.10); }
+                    box-shadow: var(--segment-on-shadow); }
+.segmented button:not([aria-pressed="true"]):hover { color: var(--text-primary); }
+[data-scheme="dark"] .segmented button { color: var(--text-primary); }
 ```
 
 No button is ever filled with Ember.
@@ -300,3 +308,14 @@ The card keeps its final size from the first frame (the aspect ratio is stored a
 ```
 
 The dot grid appears on boards only, never behind the library.
+
+## 14. Derived components (confirmed after the first build)
+
+- **Key cap** (in lists and footers): 20 px high, radius 6, `--fill-control-on-glass`, 11 px medium, `--text-on-glass`. Inside the search capsule the hint is the 24 px pill from §2.
+- **Tag:** remove button 16 px; a tag that leads with a swatch or mosaic gets 6 px left padding.
+- **Menu:** overlay surface, radius 14, 30 px rows that match the rail rows, highlighted row `--fill-current`.
+- **Tooltip:** overlay surface, radius 8, caption type, `--dur-tooltip-delay`; no delay when moving from one tooltip to the next.
+- **Dialog:** overlay surface, 420 px wide, the palette's motion, with `--scrim` behind it.
+- **Sheet:** the inspector recipe as a modal panel. It is modal, so it also gets `--scrim`.
+- **Toast:** one glass capsule at bottom centre with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open.
+- **Selected and focused card:** the selection ring plus the focus halo outside it: `box-shadow: var(--selection-ring), 0 0 0 3px rgba(229,83,26,.20)` (dark `rgba(255,122,61,.22)`).
