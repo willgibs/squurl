@@ -1,0 +1,5 @@
+- 2026-11-13 Extension review: without the `tabs` (or `activeTab`) permission, `tab.title` in `contextMenus.onClicked` and `tabs.query` is undefined (checked end to end), so right-click saves carry no page title.
+- 2026-11-13 Chrome's `sendNativeMessage` has no timeout: a host that never answers leaves the promise pending forever, so race it with a timer.
+- 2026-11-13 The root `.gitignore` ignores `*.pem` and `*.key`; the extension's development public key is `apps/extension/dev-public-key.txt` (PEM text), which pins the id `kgeiakilgojlhohfecjofdodmhpgbmaf`.
+- 2026-11-13 WXT's `manifest` config can be a function of `{ mode }`; `wxt build --mode e2e` is unminified while production is minified, and `scripts/check-build.ts` greps the production output for test hooks after every build.
+- 2026-11-13 `contextMenus` `targetUrlPatterns: ["http://*/*", "https://*/*"]` hides "Save image/link" on data:, blob: and file: targets, so the URL check in code is a backstop, not the first line.
