@@ -4,14 +4,14 @@
 //
 //   pnpm --filter @squurl/site build && node apps/site/scripts/stills.ts
 //
-// Needs `cwebp` (Homebrew `webp`). The pictures are our own app drawing our own generated sample
-// art; brand/PROVENANCE.md has a line for each.
-import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+// Playwright's Chromium takes the picture and encodes the WebP (canvas, quality 0.78): no other
+// tool is needed. The pictures are our own app drawing our own generated sample art;
+// brand/PROVENANCE.md has a line for each.
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 
 const site = fileURLToPath(new URL("../", import.meta.url));
 const out = join(site, "src/static/still");
@@ -23,10 +23,27 @@ const server = spawn(process.execPath, ["scripts/serve.ts", "dist", "--port", St
   cwd: site,
   stdio: "ignore",
 });
-const tmp = mkdtempSync(join(tmpdir(), "squurl-stills-"));
+/** Encodes a PNG as WebP in a blank page (the demo's CSP rightly refuses data: images). */
+async function webp(page: Page, png: Buffer): Promise<Buffer> {
+  const encoded = await page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+    canvas.getContext("2d")?.drawImage(img, 0, 0);
+    const blob = await canvas.convertToBlob({ type: "image/webp", quality: 0.78 });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  }, png.toString("base64"));
+  return Buffer.from(encoded, "base64");
+}
+
 try {
   await new Promise((r) => setTimeout(r, 800));
   const browser = await chromium.launch();
+  const encoder = await browser.newPage();
   for (const scheme of ["light", "dark"] as const) {
     for (const scale of [1, 2]) {
       const context = await browser.newContext({
@@ -51,10 +68,8 @@ try {
       );
       // Let the image fades the app plays on first load finish.
       await page.waitForTimeout(1500);
-      const png = join(tmp, `${scheme}-${scale}.png`);
-      await page.screenshot({ path: png });
       const name = `hero-${scheme}${scale === 2 ? "@2x" : ""}.webp`;
-      execFileSync("cwebp", ["-quiet", "-q", "78", "-m", "6", png, "-o", join(out, name)]);
+      writeFileSync(join(out, name), await webp(encoder, await page.screenshot()));
       console.log(`wrote src/static/still/${name}`);
       await context.close();
     }
@@ -62,5 +77,4 @@ try {
   await browser.close();
 } finally {
   server.kill();
-  rmSync(tmp, { recursive: true, force: true });
 }
