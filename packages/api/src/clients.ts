@@ -109,7 +109,7 @@ export const ClientsCreateParams = named(
   }),
   {
     description:
-      "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. Creating an agent turns agent access on.",
+      "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access.",
   },
 );
 
@@ -168,6 +168,10 @@ export const ClientsSetAccessParams = named(
     /** Labels to take off the declined list, so they may ask to pair again. */
     clearDeclined: z.array(ClientLabel).max(1000).optional(),
   }),
+  {
+    description:
+      "The only way agent access turns on: connecting, pairing and setting up clients never change it.",
+  },
 );
 
 export const ClientsSetAccessResult = named(

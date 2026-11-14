@@ -323,7 +323,7 @@ export const ItemsStateResult = named(
 
 export const MediaVariant = named("MediaVariant", z.enum(["thumbnail", "large", "original"]), {
   description:
-    "thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large.",
+    "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
 });
 
 export const ItemsMediaParams = named(
@@ -355,9 +355,17 @@ export const ItemsMediaResult = named(
   z.object({
     /** In the order asked for. */
     media: z.array(MediaFile),
-    /** Ids that do not exist or have no media of this kind (a note, a URL with no image). */
+    /**
+     * Ids that do not exist or have no media of this kind (a note, a URL with no image, a file
+     * that cannot be previewed). Trashed and hidden items are described like any other, as
+     * items.get returns them.
+     */
     missing: z.array(ItemID),
-    /** Ids whose variant is still being made; a media.ready event follows when it is. */
+    /**
+     * Ids whose variant is still being made; a media.ready event follows when it is. A later
+     * core may also answer pending while it makes a variant on request (such as a JPEG for an
+     * agent); the caller asks again after media.ready.
+     */
     pending: z.array(ItemID),
   }),
 );

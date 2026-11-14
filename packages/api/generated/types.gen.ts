@@ -202,7 +202,7 @@ export interface ClientsAnswerPairingResult {
   client?: ClientRecord | undefined;
 }
 
-/** Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. Creating an agent turns agent access on. */
+/** Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access. */
 export interface ClientsCreateParams {
   kind: ClientKind;
   label: ClientLabel;
@@ -226,6 +226,7 @@ export interface ClientsRevokeParams {
   id: ClientID;
 }
 
+/** The only way agent access turns on: connecting, pairing and setting up clients never change it. */
 export interface ClientsSetAccessParams {
   agentAccess?: boolean | undefined;
   agentsPaused?: boolean | undefined;
@@ -594,7 +595,7 @@ export interface MediaReadyEvent {
   variants: MediaVariant[];
 }
 
-/** thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large. */
+/** thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime. */
 export type MediaVariant = "thumbnail" | "large" | "original";
 export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
 

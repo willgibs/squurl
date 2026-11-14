@@ -954,7 +954,7 @@ extension API {
         }
     }
 
-    /// Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. Creating an agent turns agent access on.
+    /// Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access.
     public struct ClientsCreateParams: APIPayload {
         public var kind: ClientKind
         public var label: ClientLabel
@@ -1029,6 +1029,7 @@ extension API {
         }
     }
 
+    /// The only way agent access turns on: connecting, pairing and setting up clients never change it.
     public struct ClientsSetAccessParams: APIPayload {
         public var agentAccess: Bool?
         public var agentsPaused: Bool?
@@ -2780,7 +2781,7 @@ extension API {
         }
     }
 
-    /// thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large.
+    /// thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.
     public enum MediaVariant: String, Codable, Hashable, Sendable, CaseIterable {
         case thumbnail = "thumbnail"
         case large = "large"

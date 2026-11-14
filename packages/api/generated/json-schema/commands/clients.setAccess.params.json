@@ -7,7 +7,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Turn agent access on or off, pause or resume agents and the CLI, or clear declined labels.",
+  "description": "Turn agent access on or off, pause or resume agents and the CLI, or clear declined labels. The only way agent access turns on: connecting, pairing and setting up clients never change it.",
   "properties": {
     "agentAccess": {
       "type": "boolean"

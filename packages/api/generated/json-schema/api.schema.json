@@ -731,7 +731,7 @@
       "type": "object"
     },
     "ClientsCreateParams": {
-      "description": "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. Creating an agent turns agent access on.",
+      "description": "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access.",
       "properties": {
         "kind": {
           "$ref": "#/$defs/ClientKind"
@@ -820,6 +820,7 @@
       "type": "object"
     },
     "ClientsSetAccessParams": {
+      "description": "The only way agent access turns on: connecting, pairing and setting up clients never change it.",
       "properties": {
         "agentAccess": {
           "type": "boolean"
@@ -2271,7 +2272,7 @@
       "type": "object"
     },
     "MediaVariant": {
-      "description": "thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large.",
+      "description": "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
       "enum": [
         "thumbnail",
         "large",

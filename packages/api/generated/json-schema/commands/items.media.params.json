@@ -7,7 +7,7 @@
       "x-id-prefix": "itm"
     },
     "MediaVariant": {
-      "description": "thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large.",
+      "description": "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
       "enum": [
         "thumbnail",
         "large",
