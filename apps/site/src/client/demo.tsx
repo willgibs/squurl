@@ -72,15 +72,20 @@ function announceWhenSettled(): void {
 const scheme = new URLSearchParams(location.search).get("scheme");
 if (scheme === "light" || scheme === "dark") document.documentElement.dataset.scheme = scheme;
 
+/** What the app has open, when it is showing. The app keeps some of these in the document while
+ * closed (the focused view's layer is a hidden dialog), so only drawn, visible ones count. */
+const OPEN =
+  "[role='dialog'], [role='menu'], [role='listbox'][data-state='open'], aside[aria-label='Inspector']";
+const showing = (el: Element) =>
+  el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+
 /** Escape with nothing open in the app (no dialog, menu, inspector or typed search) asks the page
  * to take the keyboard back. Captured before the app sees it, so it never closes and leaves at once. */
 addEventListener(
   "keydown",
   (e: KeyboardEvent) => {
     if (e.key !== "Escape" || window.parent === window) return;
-    const open = document.querySelector(
-      "[role='dialog'], [role='menu'], [role='listbox'][data-state='open'], aside[aria-label='Inspector']",
-    );
+    const open = [...document.querySelectorAll(OPEN)].some(showing);
     const field = document.activeElement;
     const typed = field instanceof HTMLInputElement && field.value !== "";
     if (open || typed) return;

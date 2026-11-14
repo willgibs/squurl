@@ -27,6 +27,9 @@ function mountDemo(stage: HTMLElement, win: HTMLElement, src: string): void {
   iframe.className = "demo-app";
   iframe.title = "Squurl, running with a sample library";
   iframe.tabIndex = -1;
+  // Inert until handed over: no focus, pointer or screen-reader cursor wanders into the app on the
+  // way down the page; the button over the window is the one way in.
+  iframe.inert = true;
   // The app draws in the page's appearance when the page fixes one (site.config.ts).
   const scheme = document.documentElement.dataset.scheme;
   iframe.src = scheme ? `${src}?scheme=${scheme}` : src;
@@ -41,18 +44,22 @@ function mountDemo(stage: HTMLElement, win: HTMLElement, src: string): void {
   const activate = () => {
     win.dataset.active = "";
     stage.dataset.used = "";
+    iframe.inert = false;
     iframe.tabIndex = 0;
-    iframe.focus();
+    // The window is in view already (it was clicked, or its button has focus): no scroll jump.
+    iframe.focus({ preventScroll: true });
     iframe.contentWindow?.focus();
   };
   const release = () => {
     if (!("active" in win.dataset)) return;
     delete win.dataset.active;
     iframe.tabIndex = -1;
+    iframe.inert = true;
+    // The keys come back with the wheel: focus left in the app would keep Space and the arrows.
+    if (document.activeElement === iframe) iframe.blur();
   };
   use.addEventListener("click", activate);
-  // The pointer leaving hands the wheel and clicks back to the page; keys stay with the app until
-  // focus moves (a click on the page, Tab, Escape).
+  // The pointer leaving, focus leaving (Tab, a click on the page) or Escape hands the window back.
   win.addEventListener("pointerleave", release);
   iframe.addEventListener("blur", release);
 
@@ -66,7 +73,7 @@ function mountDemo(stage: HTMLElement, win: HTMLElement, src: string): void {
       win.append(use);
     } else if (type === RELEASE) {
       release();
-      use.focus();
+      use.focus({ preventScroll: true });
     }
   });
   win.dataset.state = "loading";

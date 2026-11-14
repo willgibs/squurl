@@ -494,6 +494,44 @@ test("the hint appears with the live app, and the window is handed over and back
   await expect(page.locator(".demo-use")).toBeFocused();
 });
 
+test("the app is inert until handed over; Escape closes what is open first; the pointer leaving returns the keys", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const frame = await demoFrame(page);
+  const inert = () =>
+    page.locator("iframe.demo-app").evaluate((f) => (f as HTMLIFrameElement).inert);
+  expect(await inert(), "the app before the hand-over").toBe(true);
+  const box = await page.locator(".window").boundingBox();
+  if (!box) throw new Error("no window");
+
+  // Escape with a card open closes the card (the app's own Escape) and keeps the window.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+  await expect(page.locator(".window[data-active]")).toHaveCount(1);
+  expect(await inert()).toBe(false);
+  await frame.locator("[role='option']").nth(1).dblclick();
+  await expect(frame.locator("aside[aria-label='Inspector']")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(frame.locator("aside[aria-label='Inspector']")).toBeHidden();
+  await expect(frame.locator("[role='dialog']")).toBeHidden();
+  await expect(page.locator(".window[data-active]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".window[data-active]")).toHaveCount(0);
+  expect(await inert()).toBe(true);
+
+  // Pointer in, then out past the window: the page has its keys back (PageDown scrolls it).
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 3);
+  await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(true);
+  await page.mouse.move(box.x + box.width / 2, Math.max(4, box.y - 40), { steps: 8 });
+  await expect(page.locator(".window[data-active]")).toHaveCount(0);
+  await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(false);
+  const y = await page.evaluate(() => scrollY);
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y);
+});
+
 test("headings in order, landmarks, visible focus and readable contrast", async ({
   page,
   browserName,
