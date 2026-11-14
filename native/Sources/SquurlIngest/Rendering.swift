@@ -101,6 +101,36 @@ enum Rendering {
     }
 
     static let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    static let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
+
+    /// What every derived file is encoded from: 8 bits per channel, RGB with an ICC profile the
+    /// encoder embeds, alpha kept. A tagged RGB image keeps its own profile (a Display P3 or
+    /// Adobe RGB picture stays wide); CMYK, grey, Lab, untagged, extended-range (HDR) and
+    /// 16-bit images are converted: to Display P3 when their gamut is wide, otherwise to sRGB.
+    static func normalized(_ image: CGImage) throws -> CGImage {
+        let space = image.colorSpace
+        if let space, space.model == .rgb, space.copyICCData() != nil,
+            !CGColorSpaceUsesExtendedRange(space), image.bitsPerComponent == 8,
+            image.bitsPerPixel == 32 || image.bitsPerPixel == 24
+        {
+            return image
+        }
+        let wide = space.map { $0.model == .rgb && $0.isWideGamutRGB } ?? false
+        let target = wide ? displayP3 : srgb
+        let alpha = hasAlpha(image)
+        guard
+            let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: 0, space: target,
+                bitmapInfo: (alpha
+                    ? CGImageAlphaInfo.premultipliedLast : CGImageAlphaInfo.noneSkipLast).rawValue)
+        else { throw IngestError.encodeFailed("cannot allocate colour conversion") }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let result = context.makeImage() else {
+            throw IngestError.encodeFailed("colour conversion failed")
+        }
+        return result
+    }
 
     static func bitmapContext(width: Int, height: Int, space: CGColorSpace) -> CGContext? {
         CGContext(
@@ -116,7 +146,9 @@ enum Rendering {
     }
 }
 
-/// Writes derived images: HEIC, or JPEG when HEIC encoding is unavailable or fails.
+/// Writes derived images: HEIC (which keeps alpha and the colour profile and which WebKit
+/// decodes), or, when HEIC encoding is unavailable or fails, PNG for images with transparency
+/// and JPEG for opaque ones. Images are normalised first (`Rendering.normalized`).
 enum DerivedEncoder {
     static let heicAvailable: Bool = {
         let types = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
@@ -128,21 +160,27 @@ enum DerivedEncoder {
     /// caller's to remove.
     static func write(
         _ image: CGImage, layout: DerivedLayout, id: ItemID, variant: MediaVariant,
-        quality: Double, forceJPEG: Bool = false
+        quality: Double, forceFallback: Bool = false
     ) throws -> String {
+        let image = try Rendering.normalized(image)
         let folder = try layout.prepareFolder(for: id)
         let temporaries = try layout.prepareTemporaryFolder()
         let base = folder.appending(path: variant.rawValue)
-        if heicAvailable, !forceJPEG,
+        if heicAvailable, !forceFallback,
             (try? encode(
                 image, as: .heic, ext: "heic", base: base, temporaries: temporaries,
                 quality: quality)) != nil
         {
             return "heic"
         }
-        let flat = Rendering.hasAlpha(image) ? (try? flattened(image)) ?? image : image
+        if Rendering.hasAlpha(image) {
+            try encode(
+                image, as: .png, ext: "png", base: base, temporaries: temporaries,
+                quality: quality)
+            return "png"
+        }
         try encode(
-            flat, as: .jpeg, ext: "jpg", base: base, temporaries: temporaries, quality: quality)
+            image, as: .jpeg, ext: "jpg", base: base, temporaries: temporaries, quality: quality)
         return "jpg"
     }
 
@@ -168,20 +206,6 @@ enum DerivedEncoder {
             throw IngestError.encodeFailed("cannot move file into place (errno \(errno))")
         }
         return true
-    }
-
-    /// JPEG has no alpha: composite onto white.
-    private static func flattened(_ image: CGImage) throws -> CGImage {
-        guard
-            let context = Rendering.bitmapContext(
-                width: image.width, height: image.height, space: Rendering.srgb)
-        else { throw IngestError.encodeFailed("cannot flatten") }
-        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(rect)
-        context.draw(image, in: rect)
-        guard let result = context.makeImage() else { throw IngestError.encodeFailed("flatten") }
-        return result
     }
 }
 
