@@ -17,8 +17,11 @@ export const HEAD_MARK = "<!--page:head-->";
 export const BODY_MARK = "<!--page:body-->";
 
 interface PagesModule {
-  renderPage(key: PageKey): { head: string; body: string };
+  renderPage(key: PageKey): { head: string; body: string; htmlAttrs: string; colorScheme: string };
 }
+
+const ROOT_TAG = '<html lang="en">';
+const SCHEME_META = '<meta name="color-scheme" content="light dark" />';
 
 const entry = fileURLToPath(new URL("../content/pages.tsx", import.meta.url));
 const web = fileURLToPath(new URL("../", import.meta.url));
@@ -58,8 +61,15 @@ export function prerender(): Plugin {
           }).then((r) => r.module);
           mod = await built;
         }
-        const { head, body } = mod.renderPage(key);
-        return html.replace(HEAD_MARK, head).replace(BODY_MARK, body);
+        const { head, body, htmlAttrs, colorScheme } = mod.renderPage(key);
+        if (!html.includes(ROOT_TAG) || !html.includes(SCHEME_META)) {
+          throw new Error(`prerender: ${key}.html must hold ${ROOT_TAG} and ${SCHEME_META}`);
+        }
+        return html
+          .replace(ROOT_TAG, `<html lang="en"${htmlAttrs}>`)
+          .replace(SCHEME_META, `<meta name="color-scheme" content="${colorScheme}" />`)
+          .replace(HEAD_MARK, head)
+          .replace(BODY_MARK, body);
       },
     },
   };
