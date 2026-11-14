@@ -135,6 +135,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const [dropping, setDropping] = useState(false);
   const [focusId, setFocusId] = useState<ItemID | null>(null);
   const [focusItem, setFocusItem] = useState<Item | null>(null);
+  // The item the focused view shows, set at once (state lags a render). Answers for an item the
+  // person has already moved on from (J/K, close) are dropped.
+  const focusShown = useRef<ItemID | null>(null);
+  const takeFocusItem = useCallback((id: ItemID, item: Item | null) => {
+    if (focusShown.current === id) setFocusItem(item);
+  }, []);
 
   // A new query starts loading.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per query.
@@ -184,12 +190,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       grid.current?.controller.invalidateRecords(change.truncated ? "all" : change.itemIds);
       if (focusId && (change.truncated || change.itemIds.includes(focusId))) {
         void client.call("items.get", { ids: [focusId] }).then(
-          (r) => setFocusItem(r.items[0] ?? null),
+          (r) => takeFocusItem(focusId, r.items[0] ?? null),
           () => {},
         );
       }
     });
-  }, [store, query, client, focusId]);
+  }, [store, query, client, focusId, takeFocusItem]);
 
   // Test hook.
   useEffect(() => {
@@ -380,14 +386,15 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       const src = rec ? (host.mediaUrl(rec, "focus") ?? host.mediaUrl(rec, "card") ?? "") : "";
       if (how === "open") morph.current?.open(id, src);
       else morph.current?.go(id, src);
+      focusShown.current = id;
       setFocusId(id);
       setFocusItem(rec ?? null);
       void client.call("items.get", { ids: [id] }).then(
-        (r) => setFocusItem((cur) => (cur && cur.id !== id ? cur : (r.items[0] ?? null))),
+        (r) => takeFocusItem(id, r.items[0] ?? null),
         () => {},
       );
     },
-    [client, host, recordOf],
+    [client, host, recordOf, takeFocusItem],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
@@ -397,6 +404,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     const a = document.activeElement;
     refocusGrid.current = !a || a === document.body || !!a.closest(".sq-morph");
     morph.current?.close();
+    focusShown.current = null;
     setFocusId(null);
   }, []);
 
@@ -578,12 +586,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       client
         .call("items.update", { id: focusId, title: title === "" ? null : title })
         .then((r) => {
-          setFocusItem(r.item);
+          takeFocusItem(r.item.id, r.item);
           toast("Renamed", r.activityId ? [r.activityId] : []);
         })
         .catch((e: unknown) => toast(`Could not rename: ${message(e)}`));
     },
-    [client, focusId, toast],
+    [client, focusId, toast, takeFocusItem],
   );
 
   const imageOf = useCallback((r: Item) => host.mediaUrl(r, "card"), [host]);
