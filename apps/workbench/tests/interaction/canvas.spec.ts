@@ -396,6 +396,8 @@ test.describe("Canvas", () => {
         all: document.querySelector(".sq-board")?.getElementsByTagName("*").length,
       }));
     await node(page, "sign").click();
+    // Wait for the frame that draws the selection ring and handles before taking the baseline.
+    await expect.poll(async () => (await count()).overlay).toBeGreaterThan(0);
     const start = await count();
     const v0 = await viewport(page);
     const b = (await board(page).boundingBox()) as { x: number; y: number };
