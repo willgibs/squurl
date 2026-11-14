@@ -6,7 +6,7 @@
  */
 
 import { type BoardDoc, emptyDoc, type NodeId, nodeOf } from "./model.ts";
-import { applyOps, checkDoc, type Op, OpError } from "./ops.ts";
+import { type Applied, applyOps, checkDoc, type Op, OpError } from "./ops.ts";
 
 export interface HistoryEntry {
   label: string;
@@ -150,9 +150,9 @@ export class CanvasEngine {
   ): HistoryEntry | null {
     const entry = from.pop();
     if (!entry) return null;
-    let r: ReturnType<typeof applyOps>;
+    let r: Applied;
     try {
-      r = applyOps(this.#doc, entry[key]);
+      r = applyOps(this.#doc, rebaseIndices(this.#doc, entry[key]));
     } catch (e) {
       // Something else changed these nodes since; this step (and older ones) no longer fit.
       if (e instanceof OpError) {
@@ -162,7 +162,12 @@ export class CanvasEngine {
       throw e;
     }
     this.#doc = r.doc;
-    to.push(entry);
+    // Keep the pair exact against the board as it is now, so the step back is exact too.
+    to.push(
+      key === "inverse"
+        ? { ...entry, ops: r.inverse, inverse: r.applied }
+        : { ...entry, ops: r.applied, inverse: r.inverse },
+    );
     const after = this.#pruned(entry[sel]);
     const kinds = new Set<ChangeKind>(["doc"]);
     if (!sameSet(after, this.#selection)) kinds.add("selection");
@@ -180,6 +185,33 @@ export class CanvasEngine {
   #emit(e: ChangeEvent): void {
     for (const fn of this.#listeners) fn(e);
   }
+}
+
+/**
+ * A history step replayed after other clients' changes: the values it expects (`from`, a removed
+ * node) still guard it, but paint-order positions are where they are now. Another client adding a
+ * node shifts every index above it, and that alone must not make Undo refuse an unrelated step.
+ */
+function rebaseIndices(doc: BoardDoc, ops: readonly Op[]): Op[] {
+  let size = doc.order.length;
+  return ops.map((op): Op => {
+    switch (op.op) {
+      case "add":
+        size += 1;
+        return op.index === undefined ? op : { ...op, index: Math.min(op.index, size - 1) };
+      case "remove": {
+        size -= 1;
+        const { index: _index, ...rest } = op;
+        return rest;
+      }
+      case "reorder": {
+        const { from: _from, ...rest } = op;
+        return { ...rest, to: Math.min(op.to, Math.max(0, size - 1)) };
+      }
+      default:
+        return op;
+    }
+  });
 }
 
 function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
