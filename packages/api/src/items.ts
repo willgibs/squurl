@@ -170,6 +170,11 @@ const addDetails = {
   capturedAt: Timestamp.optional(),
 };
 
+export const UrlExpect = named("UrlExpect", z.enum(["link", "media"]), {
+  description:
+    "What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.",
+});
+
 export const AddInput = named(
   "AddInput",
   z.discriminatedUnion("kind", [
@@ -193,8 +198,22 @@ export const AddInput = named(
       "AddUrlInput",
       z.object({
         kind: z.literal("url"),
-        /** The core fetches it: http or https only (HttpUrl). */
+        /** An http or https address (HttpUrl). What the core does with it is `expect`. */
         url: HttpUrl,
+        /**
+         * link (the default): store a link item and fetch nothing at add time; bookmark imports
+         * and sync.upsert use this, so a bulk import makes no network request. media: download
+         * the address during this command. The bytes must be an image or a video the core can
+         * ingest, decided from the bytes alone (never Content-Type or the name). They are then
+         * stored exactly as a data input would be (the same duplicate check by content, the same
+         * ingest), with this input's details; sourceUrl defaults to `url`. Otherwise the input
+         * fails on its own with FETCH_FAILED and details.reason. Limits: URL_FETCH_MAX_BYTES,
+         * URL_FETCH_TIMEOUT_MS, URL_FETCH_MAX_REDIRECTS. Plain http is never requested: an
+         * http address on the default port is fetched over https. For any client other than the app,
+         * local and private addresses are refused (blocked_address). sync.upsert never fetches:
+         * a record whose input asks for media fails with INVALID.
+         */
+        expect: UrlExpect.optional(),
         ...addDetails,
       }),
     ),

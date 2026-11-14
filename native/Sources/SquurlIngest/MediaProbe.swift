@@ -199,8 +199,20 @@ public enum MediaProbe {
 
     // MARK: Video
 
+    /// An asset for one file that may not reach anything else: a QuickTime file can name
+    /// external media (other files, or network addresses) and AVFoundation would follow those
+    /// references while probing or decoding. Downloaded files are hostile, so every reference
+    /// is forbidden; the file's own media still loads.
+    public static func isolatedAsset(_ url: URL) -> AVURLAsset {
+        AVURLAsset(
+            url: url,
+            options: [
+                AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
+            ])
+    }
+
     private static func video(_ url: URL, size: Int64) async throws -> ProbeResult {
-        let asset = AVURLAsset(url: url)
+        let asset = isolatedAsset(url)
         do {
             let tracks = try await asset.loadTracks(withMediaType: .video)
             guard let track = tracks.first else {

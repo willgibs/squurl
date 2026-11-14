@@ -1,0 +1,5 @@
+- 2026-11-13 (core fetch review): App Transport Security refuses plain-http URLSession requests even in a bare command-line tool with no Info.plist (error -1022), so http never worked; the core fetches http on port 80 over https instead.
+- 2026-11-13 (core fetch review): to keep DNS rebinding out, resolve once and connect Network.framework to the checked IP with `sec_protocol_options_set_tls_server_name` plus a verify block using `SecPolicyCreateSSL(true, name)`; ATS does not apply to Network.framework.
+- 2026-11-13 (core fetch review): `withTaskGroup` waits for every child even after `cancelAll`, so a deadline only holds if every await in the work ends on cancel; resume continuations from the cancel handler too (`Slot` in NetworkTransport.swift).
+- 2026-11-13 (core fetch review): `Session.close()` now cancels that session's downloads and refuses new ones; a session holds at most two of the four download slots.
+- 2026-11-13 (core fetch review): AVFoundation on macOS 26 did not follow a hand-made `url ` data reference even unrestricted, so the `forbidAll` reference restriction is pinned by reading `referenceRestrictions`, not by behaviour alone.

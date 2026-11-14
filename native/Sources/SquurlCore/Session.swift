@@ -11,7 +11,7 @@ public final class Session: Sendable {
     /// Event envelopes (`changes`, `agent.activity`) for this client, until `close()`.
     public let events: AsyncStream<Data>
     let core: Core
-    private let token: UUID
+    let token: UUID
 
     init(
         core: Core, caller: API.CallerInfo, options: SessionOptions, events: AsyncStream<Data>,
@@ -26,8 +26,13 @@ public final class Session: Sendable {
 
     deinit { core.unsubscribe(token) }
 
-    /// Ends the event stream. Requests still work; the host decides when a session is over.
-    public func close() { core.unsubscribe(token) }
+    /// Ends the event stream and cancels the session's downloads (an `items.add` waiting on
+    /// one answers with its inputs failed). Other requests still work; the host decides when
+    /// a session is over.
+    public func close() {
+        core.unsubscribe(token)
+        core.closeDownloads(session: token)
+    }
 
     /// Runs one request envelope (UTF-8 JSON) and returns the response envelope.
     public func handle(_ request: Data) async -> Data {

@@ -470,7 +470,12 @@ export class SwiftEmitter {
   commands(
     cmds: readonly CommandDef[],
     nameOf: (s: unknown) => string,
-    maxRequestBytes: number,
+    limits: {
+      maxRequestBytes: number;
+      urlFetchMaxBytes: number;
+      urlFetchTimeoutMs: number;
+      urlFetchMaxRedirects: number;
+    },
     apiVersion: string,
   ): string {
     const entries = cmds.map((c) =>
@@ -487,10 +492,16 @@ export class SwiftEmitter {
       "/// The contract version these types implement (API_VERSION in packages/api/src/index.ts).",
       `public static let version = ${str(apiVersion)}`,
       "",
-      "/// Limits every transport and the core share (packages/api/src/envelope.ts).",
+      "/// Limits every transport and the core share (packages/api/src/limits.ts).",
       "public enum Limits {",
       "    /// The largest encoded request envelope (UTF-8 JSON) in bytes; larger is INVALID at `$`.",
-      `    public static let maxRequestBytes = ${maxRequestBytes}`,
+      `    public static let maxRequestBytes = ${limits.maxRequestBytes}`,
+      "    /// The most body bytes one url download (expect media) may read.",
+      `    public static let urlFetchMaxBytes = ${limits.urlFetchMaxBytes}`,
+      "    /// Milliseconds one url download may take, redirects included.",
+      `    public static let urlFetchTimeoutMs = ${limits.urlFetchTimeoutMs}`,
+      "    /// Redirects one url download may follow; one more fails.",
+      `    public static let urlFetchMaxRedirects = ${limits.urlFetchMaxRedirects}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

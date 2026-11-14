@@ -113,7 +113,14 @@ enum Handlers {
                 NewItem(
                     .file(URL(fileURLWithPath: v.path)), details: ItemDetails(v),
                     fileRoots: call.session.fileRoots))
-        case .url(let v): return .success(NewItem(.url(v.url), details: ItemDetails(v)))
+        case .url(let v):
+            // items.add downloads media inputs before it gets here; sync.upsert never fetches.
+            guard v.expect != .media else {
+                return .failure(
+                    CoreError(
+                        .invalid, "sync.upsert never fetches; send expect link or the bytes"))
+            }
+            return .success(NewItem(.url(v.url), details: ItemDetails(v)))
         case .data(let v):
             guard let bytes = Data(base64Encoded: v.base64) else {
                 return .failure(CoreError(.invalid, "base64 does not decode"))
@@ -127,7 +134,22 @@ enum Handlers {
     static func itemsAdd(_ call: Call, _ params: API.ItemsAddParams) async throws
         -> API.ItemsAddResult
     {
-        let checked = params.inputs.map { newItem(call, $0) }
+        // Downloads first, outside any store transaction, so they never hold up other sessions.
+        let downloads = await call.core.download(
+            params.inputs, guarded: call.caller.kind != .app, session: call.session.token)
+        defer {
+            for case .success(let media) in downloads.values {
+                try? FileManager.default.removeItem(at: media.file)
+            }
+        }
+        let checked = params.inputs.enumerated().map {
+            index, input -> Result<NewItem, CoreError> in
+            switch downloads[index] {
+            case nil: newItem(call, input)
+            case .failure(let failure)?: .failure(CoreError(failure.apiError))
+            case .success(let media)?: newItem(fetched: media, input)
+            }
+        }
         let accepted = checked.compactMap { try? $0.get() }
         let (outcomes, activity) = try await call.store.addItems(
             accepted, collection: params.collectionId, tags: params.tags ?? [],
@@ -158,6 +180,31 @@ enum Handlers {
             }
         }
         return API.ItemsAddResult(outcomes: results, activityId: activity)
+    }
+
+    /// A downloaded url input as the data input it is stored as: the bytes, the type they
+    /// showed, the last path segment as the file name, and `url` as the default source.
+    static func newItem(fetched media: FetchedMedia, _ input: API.AddInput) -> Result<
+        NewItem, CoreError
+    > {
+        guard case .url(let v) = input,
+            let bytes = try? Data(contentsOf: media.file, options: .alwaysMapped)
+        else { return .failure(CoreError(.internal, "the download could not be read")) }
+        var details = ItemDetails(v)
+        if details.sourceURL == nil { details.sourceURL = v.url }
+        return .success(
+            NewItem(
+                .data(bytes, mime: media.mime, fileName: fileName(media.finalURL)),
+                details: details))
+    }
+
+    /// The last path segment, decoded, when it makes a usable name.
+    static func fileName(_ url: URL) -> String? {
+        let name = url.lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != "/", name != ".", name != "..", !name.contains("/"),
+            !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+        else { return nil }
+        return String(String.UnicodeScalarView(name.unicodeScalars.prefix(255)))
     }
 
     static func storeError(_ call: Call, _ error: StoreError) -> API.ApiError {

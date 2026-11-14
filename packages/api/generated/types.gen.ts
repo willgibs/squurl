@@ -79,6 +79,7 @@ export type AddOutcome = AddAdded | AddDuplicate | AddFailed;
 export interface AddUrlInput {
   kind: "url";
   url: HttpUrl;
+  expect?: UrlExpect | undefined;
   title?: string | undefined;
   note?: string | undefined;
   sourceUrl?: HttpUrl | undefined;
@@ -328,9 +329,9 @@ export const CommandLayerValues = ["core", "service"] as const;
 /** Opaque page cursor. Pass it back unchanged; never parse it. */
 export type Cursor = string;
 
-/** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug. */
-export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED";
-export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED"] as const;
+/** INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. INTERNAL: a bug. */
+export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED";
+export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED"] as const;
 
 /** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one. */
 export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | ClientPresenceEvent;
@@ -817,6 +818,10 @@ export interface UpsertUpdated {
   index: number;
   id: ItemID;
 }
+
+/** What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored. */
+export type UrlExpect = "link" | "media";
+export const UrlExpectValues = ["link", "media"] as const;
 
 export interface ValidationIssue {
   path: string;

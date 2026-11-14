@@ -23,7 +23,9 @@ struct Harness {
     let dir: TempDir
     let core: Core
 
-    init() throws {
+    /// Downloads go to the conformance fake unless a test passes another fetcher: no test
+    /// reaches the network.
+    init(fetcher: MediaFetcher = MediaFetcher(transport: FakeFetchTransport())) throws {
         dir = try TempDir()
         let store = try LibraryStore.create(
             at: dir.url.appending(path: "Test.squurllibrary"), name: "Test")
@@ -36,7 +38,8 @@ struct Harness {
             ingest: IngestConfiguration(
                 concurrency: 2, retryDelays: [0.05], idlePoll: .milliseconds(50),
                 reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
-                pauseReason: { nil }))
+                pauseReason: { nil }),
+            fetcher: fetcher)
     }
 
     static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]

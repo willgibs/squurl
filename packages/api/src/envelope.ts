@@ -4,7 +4,16 @@ import { BatchID, JsonValue } from "./primitives.ts";
 import { named } from "./registry.ts";
 
 // Zod-free, so clients can check the size limit without loading the schemas.
-export { MAX_REQUEST_BYTES, requestTooLarge, utf8Length } from "./limits.ts";
+export {
+  FETCH_FAILURE_REASONS,
+  type FetchFailureReason,
+  MAX_REQUEST_BYTES,
+  requestTooLarge,
+  URL_FETCH_MAX_BYTES,
+  URL_FETCH_MAX_REDIRECTS,
+  URL_FETCH_TIMEOUT_MS,
+  utf8Length,
+} from "./limits.ts";
 
 /** Generic slots. Generators turn these into type parameters (`RequestEnvelope<Params>`). */
 export const ParamsSlot = named("Params", z.unknown(), { "x-generic": "Params" });
@@ -26,10 +35,11 @@ export const ErrorCode = named(
     "APP_NOT_RUNNING",
     "INTERNAL",
     "ACCESS_DENIED",
+    "FETCH_FAILED",
   ]),
   {
     description:
-      "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.",
+      "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. INTERNAL: a bug.",
   },
 );
 

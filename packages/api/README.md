@@ -2,8 +2,9 @@
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
 generated from them or tested against them. Contract version: `API_VERSION` in `src/index.ts`
-(0.2.0: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
-and the `media.ready` and `client.presence` events).
+(0.3.0: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
+and the `media.ready` and `client.presence` events from 0.2, and in 0.3 `expect` on a `url` input,
+the FETCH_FAILED code and the `URL_FETCH_*` limits; see "Fetching a url input").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -192,6 +193,74 @@ can never make the core read a file on its behalf. Those clients send bytes as a
 core resolves symbolic links and accepts only regular files. The one exception is a session whose
 host granted file roots (see "Host-only session options"): it may send `file` inputs for paths
 inside those roots, after resolving links, and nowhere else.
+
+**Fetching a url input.** A `url` input carries `expect`:
+
+- `link` (the default, and all a 0.2 core did): a link item; nothing is fetched at add time.
+  Bookmark imports and `sync.upsert` use it, so a bulk import makes no network request.
+  `sync.upsert` never fetches: a record whose input says `expect: "media"` fails with INVALID.
+- `media`: the core downloads the address during `items.add`, before the command answers (there
+  is no "fetching" item state). The bytes must be an image or a video the core can ingest, judged
+  from the bytes alone, never from Content-Type or the name. They are then stored exactly as a
+  `data` input (the same duplicate check by content, so an outcome may be `duplicate`; the same
+  ingest), with the input's details; `sourceUrl` defaults to `url`, and `fileName` is the last
+  path segment of the final address. Otherwise that input's outcome is `failed` with code
+  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected.
+
+| `details.reason` | When | `retryable` |
+|---|---|---|
+| `blocked_address` | the address, a redirect target or the address actually connected to is refused (below); a user name or password in the address; an http address on a port other than 80; a redirect to any scheme but https | no |
+| `unreachable` | the name does not resolve, or the connection or TLS fails | yes |
+| `timed_out` | the whole download, redirects included, took longer than `URL_FETCH_TIMEOUT_MS` (30 s) | yes |
+| `http_status` | a final status outside 200-299, with `details.status`; a 3xx with no usable Location | for 408, 429, 5xx |
+| `too_large` | more than `URL_FETCH_MAX_BYTES` (64 MiB) of body, counted while reading | no |
+| `not_media` | the bytes are not an image or video the core can ingest | no |
+| `too_many_redirects` | more than `URL_FETCH_MAX_REDIRECTS` (5) redirects | no |
+
+No reason or message carries a response body, a header, or the address connected to. A disk
+that cannot take the download (full, or an unusable temporary folder) fails the input with
+INTERNAL, not FETCH_FAILED.
+
+**Plain http is never requested.** App Transport Security stays on, and with it macOS refused
+every plain-http request the core made, in the app and in the `squurl` tool alike, as a
+connection failure (`unreachable`, retryable, though a retry could never work). So an http
+address on the default port (none, or 80) is fetched over https instead, with the same host,
+path and query; if that fails, the input fails with the reason the https attempt met, and
+`retryable` is never set (it would fail the same way again). An http address on any other port
+is `blocked_address`, and so is a redirect to http.
+
+Refused addresses, for every client kind except `app` (the app can fetch what its own user
+points it at; `cli`, `agent`, `extension` and `phone` are all refused them): loopback,
+link-local, private, unique-local, carrier-grade NAT, benchmarking, multicast, broadcast, 240/4,
+reserved and unspecified addresses in IPv4 and IPv6 (IPv4-mapped, IPv4-translated, well-known
+NAT64 and 6to4 IPv6 forms are judged by the IPv4 inside; the deprecated IPv4-compatible form,
+local-use NAT64 `64:ff9b:1::/48` and discard-only `100::/64` are refused outright), the names
+`localhost` (and anything under it) and anything under `.local`, with or without trailing dots,
+and IPv4 written in decimal, hex or octal parts as `inet_aton` reads them. The decision is made
+on parsed addresses, never on the text. A name is resolved once; if any address it resolves to
+is refused, nothing is sent. Otherwise the core connects only to those checked addresses (the
+name is kept for TLS and the Host header, so a name that changes its answer cannot redirect the
+request), checks the connected address again before sending a byte, and does the same on every
+redirect hop. Requests are one HTTP/1.1 GET with no cookies, credentials, cache, Referer or
+client certificate, `Accept-Encoding: identity` (so the bytes counted are the bytes stored),
+a generic User-Agent and no proxy; an authentication challenge is a status, never answered.
+
+Downloads are bounded across the core: at most four run at once, and at most two for any one
+session, so a session with many slow downloads waits behind its own and never starves the
+others. Closing a session, or stopping the core, cancels its downloads (their inputs fail and
+nothing is left on disk); a closed session starts no more. Downloads are written to the
+library's own `tmp/fetch` folder (mode 0700, never a link) under names the core makes up,
+removed on every path, and the folder is emptied when the core starts.
+
+A conformance fake (no network): the reserved host `media.squurl.test` serves fixtures, and every
+other address is `unreachable` (after the address rules, so `http://127.0.0.1/` is still
+`blocked_address` for an extension). Paths: `/image.png` (a 4x2 PNG), `/page.html` (not media),
+`/status/<code>`, `/huge` (one byte past the limit), `/redirect/<n>` (n hops, then the image),
+`/redirect-to-private` (a redirect to `https://10.0.0.1/image.png`), `/redirect-to-ftp`,
+`/redirect-to-http`, `/empty` (a zero-length body, not media), `/rebind` (reports a connection to
+127.0.0.1, which the real core can no longer make, as a rebinding name would) and `/slow` (times
+out). It answers http and https alike, so the http-to-https rule plays out as it does for real. The mock
+always uses it; `squurl rpc --stdio --fake-fetch` (debug builds) installs the same fake.
 
 **Paths in results.** No result carries a file path, except two, and neither reaches an agent or
 the extension: `items.media` gives `path` only to `agent` and `cli` sessions, which are host-side

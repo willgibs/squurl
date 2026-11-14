@@ -2,7 +2,7 @@
 //
 // One process serves one library (the store holds an exclusive lock per library) and
 // multiplexes sessions, one per scenario client. The command line is
-//   squurl rpc --stdio --library <dir>
+//   squurl rpc --stdio --library <dir> --fake-fetch
 // and it creates the library when <dir> does not exist. It is a development and test host
 // (debug builds only).
 //
@@ -44,7 +44,9 @@ export interface StdioOptions {
 const ALL = ["read", "add", "organize", "canvas", "settings", "destroy"];
 
 export function defaultArgs(library: string): string[] {
-  return ["rpc", "--stdio", "--library", library];
+  // --fake-fetch: url downloads go to the reserved-host fake, never the network (README,
+  // "Fetching a url input").
+  return ["rpc", "--stdio", "--library", library, "--fake-fetch"];
 }
 
 /** The open-session payload for a scenario client. */

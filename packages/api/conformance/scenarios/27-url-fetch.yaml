@@ -1,0 +1,274 @@
+name: url-fetch
+description: A url input with expect media is downloaded during items.add and stored as its bytes would be (same duplicate check), each failure has its own reason without failing other inputs, and clients other than the app cannot reach local or private addresses. Runs against the reserved-host fake, never the network.
+covers: [items.add, items.get, sync.upsert]
+clients:
+  extension: { kind: extension }
+steps:
+  - call: items.add
+    as: extension
+    params:
+      inputs:
+        - { kind: url, url: "https://media.squurl.test/image.png", expect: media, title: Fetched }
+    expect:
+      result:
+        outcomes: [{ status: added, index: 0, id: { $type: string } }]
+        activityId: { $type: string }
+    save: { image: result.outcomes.0.id }
+  - call: items.get
+    note: the type comes from the bytes; sourceUrl defaults to the address and fileName is its last segment
+    params: { ids: ["${image}"] }
+    expect:
+      result:
+        items:
+          - id: "${image}"
+            kind: image
+            mime: image/png
+            width: 4
+            height: 2
+            byteSize: 73
+            title: Fetched
+            fileName: image.png
+            sourceUrl: "https://media.squurl.test/image.png"
+        missing: []
+  - call: items.add
+    note: the same bytes as data, fetched again, and through five redirects are all duplicates
+    as: extension
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+        - { kind: url, url: "https://media.squurl.test/image.png", expect: media }
+        - { kind: url, url: "https://media.squurl.test/redirect/5", expect: media }
+    expect:
+      result:
+        outcomes:
+          - { status: duplicate, index: 0, id: "${image}", trashed: false, hidden: false }
+          - { status: duplicate, index: 1, id: "${image}" }
+          - { status: duplicate, index: 2, id: "${image}" }
+        activityId: null
+  - call: items.add
+    note: every failure is per input, with a reason and no response body; the note is still added
+    as: extension
+    params:
+      inputs:
+        - { kind: url, url: "https://media.squurl.test/page.html", expect: media }
+        - { kind: url, url: "https://media.squurl.test/status/404", expect: media }
+        - { kind: url, url: "https://media.squurl.test/status/503", expect: media }
+        - { kind: url, url: "https://media.squurl.test/huge", expect: media }
+        - { kind: url, url: "https://media.squurl.test/redirect/6", expect: media }
+        - { kind: url, url: "https://media.squurl.test/slow", expect: media }
+        - { kind: url, url: "https://elsewhere.squurl.test/image.png", expect: media }
+        - { kind: note, text: still added }
+        - { kind: url, url: "https://media.squurl.test/empty", expect: media }
+    expect:
+      result:
+        outcomes:
+          - status: failed
+            index: 0
+            error:
+              { code: FETCH_FAILED, retryable: { $absent: true }, details: { reason: not_media } }
+          - status: failed
+            index: 1
+            error:
+              {
+                code: FETCH_FAILED,
+                retryable: { $absent: true },
+                details: { reason: http_status, status: 404 },
+              }
+          - status: failed
+            index: 2
+            error:
+              { code: FETCH_FAILED, retryable: true, details: { reason: http_status, status: 503 } }
+          - status: failed
+            index: 3
+            error: { code: FETCH_FAILED, details: { reason: too_large } }
+          - status: failed
+            index: 4
+            error: { code: FETCH_FAILED, details: { reason: too_many_redirects } }
+          - status: failed
+            index: 5
+            error: { code: FETCH_FAILED, retryable: true, details: { reason: timed_out } }
+          - status: failed
+            index: 6
+            error: { code: FETCH_FAILED, retryable: true, details: { reason: unreachable } }
+          - { status: added, index: 7 }
+          - status: failed
+            index: 8
+            error:
+              { code: FETCH_FAILED, retryable: { $absent: true }, details: { reason: not_media } }
+        activityId: { $type: string }
+  - call: items.add
+    note: plain http is never requested; on the default port it is fetched over https and any failure is final, other ports and redirects to http are refused
+    as: extension
+    params:
+      inputs:
+        - { kind: url, url: "http://media.squurl.test/image.png", expect: media }
+        - { kind: url, url: "http://media.squurl.test:8080/image.png", expect: media }
+        - { kind: url, url: "http://media.squurl.test/status/503", expect: media }
+        - { kind: url, url: "http://elsewhere.squurl.test/image.png", expect: media }
+        - { kind: url, url: "http://media.squurl.test/slow", expect: media }
+        - { kind: url, url: "https://media.squurl.test/redirect-to-http", expect: media }
+    expect:
+      result:
+        outcomes:
+          - { status: duplicate, index: 0, id: "${image}" }
+          - status: failed
+            index: 1
+            error:
+              {
+                code: FETCH_FAILED,
+                retryable: { $absent: true },
+                details: { reason: blocked_address },
+              }
+          - status: failed
+            index: 2
+            error:
+              {
+                code: FETCH_FAILED,
+                retryable: { $absent: true },
+                details: { reason: http_status, status: 503 },
+              }
+          - status: failed
+            index: 3
+            error:
+              { code: FETCH_FAILED, retryable: { $absent: true }, details: { reason: unreachable } }
+          - status: failed
+            index: 4
+            error:
+              { code: FETCH_FAILED, retryable: { $absent: true }, details: { reason: timed_out } }
+          - status: failed
+            index: 5
+            error:
+              {
+                code: FETCH_FAILED,
+                retryable: { $absent: true },
+                details: { reason: blocked_address },
+              }
+        activityId: null
+  - call: items.add
+    note: local and private addresses in every spelling, credentials, and refused redirects or connections
+    as: extension
+    params:
+      inputs:
+        - { kind: url, url: "http://127.0.0.1/image.png", expect: media }
+        - { kind: url, url: "http://2130706433/image.png", expect: media }
+        - { kind: url, url: "http://0x7f000001/image.png", expect: media }
+        - { kind: url, url: "http://0177.0.0.1/image.png", expect: media }
+        - { kind: url, url: "http://127.1/image.png", expect: media }
+        - { kind: url, url: "http://localhost/image.png", expect: media }
+        - { kind: url, url: "http://LOCALHOST./image.png", expect: media }
+        - { kind: url, url: "http://printer.local/image.png", expect: media }
+        - { kind: url, url: "http://10.1.2.3/image.png", expect: media }
+        - { kind: url, url: "http://172.16.0.1/image.png", expect: media }
+        - { kind: url, url: "http://192.168.1.1/image.png", expect: media }
+        - { kind: url, url: "http://169.254.169.254/latest", expect: media }
+        - { kind: url, url: "http://100.64.0.1/image.png", expect: media }
+        - { kind: url, url: "http://0.0.0.0/image.png", expect: media }
+        - { kind: url, url: "http://224.0.0.1/image.png", expect: media }
+        - { kind: url, url: "http://255.255.255.255/image.png", expect: media }
+        - { kind: url, url: "http://[::1]/image.png", expect: media }
+        - { kind: url, url: "http://[::]/image.png", expect: media }
+        - { kind: url, url: "http://[::ffff:127.0.0.1]/image.png", expect: media }
+        - { kind: url, url: "http://[::ffff:a00:1]/image.png", expect: media }
+        - { kind: url, url: "http://[fe80::1]/image.png", expect: media }
+        - { kind: url, url: "http://[fd00::1]/image.png", expect: media }
+        - { kind: url, url: "http://[ff02::1]/image.png", expect: media }
+        - { kind: url, url: "http://[64:ff9b::7f00:1]/image.png", expect: media }
+        - { kind: url, url: "http://[2002:7f00:1::1]/image.png", expect: media }
+        - { kind: url, url: "http://[::ffff:0:7f00:1]/image.png", expect: media }
+        - { kind: url, url: "http://[::808:808]/image.png", expect: media }
+        - { kind: url, url: "http://[64:ff9b:1::808:808]/image.png", expect: media }
+        - { kind: url, url: "http://[100::1]/image.png", expect: media }
+        - { kind: url, url: "http://[2001::1]/image.png", expect: media }
+        - { kind: url, url: "http://[4000::1]/image.png", expect: media }
+        - { kind: url, url: "http://198.18.0.1/image.png", expect: media }
+        - { kind: url, url: "http://240.0.0.1/image.png", expect: media }
+        - { kind: url, url: "https://user:secret@media.squurl.test/image.png", expect: media }
+        - { kind: url, url: "https://media.squurl.test/redirect-to-private", expect: media }
+        - { kind: url, url: "https://media.squurl.test/redirect-to-ftp", expect: media }
+        - { kind: url, url: "https://media.squurl.test/rebind", expect: media }
+    expect:
+      result:
+        outcomes:
+          $repeat: 37
+          each:
+            {
+              status: failed,
+              index: "${i}",
+              error:
+                {
+                  code: FETCH_FAILED,
+                  retryable: { $absent: true },
+                  details: { reason: blocked_address },
+                },
+            }
+        activityId: null
+  - call: items.add
+    note: the app may fetch local addresses (the fake reaches none) and is not refused a rebinding host
+    params:
+      inputs:
+        - { kind: url, url: "http://127.0.0.1/image.png", expect: media }
+        - { kind: url, url: "https://media.squurl.test/redirect-to-private", expect: media }
+        - { kind: url, url: "https://media.squurl.test/rebind", expect: media }
+        - { kind: url, url: "https://user:secret@media.squurl.test/image.png", expect: media }
+    expect:
+      result:
+        outcomes:
+          - {
+              status: failed,
+              index: 0,
+              error:
+                {
+                  code: FETCH_FAILED,
+                  retryable: { $absent: true },
+                  details: { reason: unreachable },
+                },
+            }
+          - {
+              status: failed,
+              index: 1,
+              error: { code: FETCH_FAILED, details: { reason: unreachable } },
+            }
+          - { status: duplicate, index: 2, id: "${image}" }
+          - {
+              status: failed,
+              index: 3,
+              error: { code: FETCH_FAILED, details: { reason: blocked_address } },
+            }
+        activityId: null
+  - call: items.add
+    note: without expect (the 0.2 behaviour) and with expect link, a url is a link and nothing is fetched
+    as: extension
+    params:
+      inputs:
+        - { kind: url, url: "https://media.squurl.test/image.png" }
+        - { kind: url, url: "https://media.squurl.test/image.png", expect: link }
+        - { kind: url, url: "http://127.0.0.1/page", expect: link }
+    expect:
+      result:
+        outcomes:
+          - { status: added, index: 0 }
+          - { status: duplicate, index: 1 }
+          - { status: added, index: 2 }
+    save: { link: result.outcomes.0.id }
+  - call: items.get
+    params: { ids: ["${link}"] }
+    expect:
+      result:
+        items: [{ id: "${link}", kind: url, sourceUrl: "https://media.squurl.test/image.png" }]
+  - call: sync.upsert
+    note: sync.upsert never fetches, so a bulk import makes no network request
+    as: extension
+    params:
+      system: bookmarks
+      records:
+        - externalId: "1"
+          input: { kind: url, url: "https://media.squurl.test/image.png", expect: media }
+        - externalId: "2"
+          input: { kind: url, url: "https://media.squurl.test/other.png", expect: link }
+    expect:
+      result:
+        outcomes:
+          - { status: failed, index: 0, error: { code: INVALID } }
+          - { status: created, index: 1 }

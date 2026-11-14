@@ -26,12 +26,24 @@ public final class Core: Sendable {
     let mediaAnnouncer = MediaAnnouncer()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
+    /// Downloads url inputs that expect media.
+    let fetcher: MediaFetcher
+    /// Downloads in flight by session, so closing a session or stopping the core cancels them.
+    private let downloads = Mutex<Downloads>(Downloads())
+    struct Downloads {
+        var running: [UUID: [UUID: Task<[Int: Result<FetchedMedia, FetchFailure>], Never>]] = [:]
+        var closed: Set<UUID> = []
+        var stopped = false
+    }
+
     public init(
         store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
+        fetcher: MediaFetcher = MediaFetcher(),
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.store = store
         self.ingest = IngestWorker(store: store, configuration: configuration)
+        self.fetcher = fetcher
         self.log = log
         announcer.start(core: self)
         // Observed before the worker starts, so no ingest event is missed.
@@ -42,12 +54,86 @@ public final class Core: Sendable {
     }
 
     /// Starts background work (the ingest worker). Call once the library is open.
-    public func start() async throws { try await ingest.start() }
+    public func start() async throws {
+        // Downloads left by a session that died are never used.
+        try? FileManager.default.removeItem(at: fetchDirectory)
+        try await ingest.start()
+    }
+
+    /// The library's own temporary area for downloads (`tmp/fetch` in the package), 0700.
+    var fetchDirectory: URL { store.package.root.appending(path: "tmp/fetch") }
+
+    /// Downloads every url input that expects media, concurrently (the fetcher bounds how many
+    /// run at once, overall and for this session). Keyed by input index; the caller removes
+    /// the files of successes. Cancelled when the session closes or the core stops; a session
+    /// already closed downloads nothing.
+    func download(_ inputs: [API.AddInput], guarded: Bool, session: UUID) async -> [Int:
+        Result<FetchedMedia, FetchFailure>]
+    {
+        let wanted = inputs.enumerated().compactMap { index, input -> (Int, String)? in
+            if case .url(let v) = input, v.expect == .media { (index, v.url) } else { nil }
+        }
+        guard !wanted.isEmpty else { return [:] }
+        let directory = fetchDirectory
+        let fetcher = fetcher
+        let task = Task {
+            await withTaskGroup(of: (Int, Result<FetchedMedia, FetchFailure>).self) { group in
+                for (index, url) in wanted {
+                    group.addTask {
+                        let result = await fetcher.fetch(
+                            url, guarded: guarded, into: directory, session: session)
+                        return (index, result)
+                    }
+                }
+                var results: [Int: Result<FetchedMedia, FetchFailure>] = [:]
+                for await (index, result) in group { results[index] = result }
+                return results
+            }
+        }
+        let id = UUID()
+        let accepted = downloads.withLock { d -> Bool in
+            guard !d.stopped, !d.closed.contains(session) else { return false }
+            d.running[session, default: [:]][id] = task
+            return true
+        }
+        if !accepted { task.cancel() }
+        let results = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        downloads.withLock { d in
+            d.running[session]?[id] = nil
+            if d.running[session]?.isEmpty == true { d.running[session] = nil }
+        }
+        return results
+    }
+
+    /// Cancels a closed session's downloads; it starts no more.
+    func closeDownloads(session: UUID) {
+        let tasks = downloads.withLock { d in
+            d.closed.insert(session)
+            return d.running.removeValue(forKey: session).map { Array($0.values) } ?? []
+        }
+        for task in tasks { task.cancel() }
+        fetcher.forget(session: session)
+    }
+
+    /// Downloads in flight, for tests.
+    var downloadsRunning: Int {
+        downloads.withLock { $0.running.values.reduce(0) { $0 + $1.count } }
+    }
 
     /// Stops background work and waits for jobs in flight; call before closing the library.
     /// Sends the `media.ready` still gathered and every event queued before it, then ends
     /// every session's event stream.
     public func stop() async {
+        let tasks = downloads.withLock { d in
+            d.stopped = true
+            defer { d.running.removeAll() }
+            return d.running.values.flatMap(\.values)
+        }
+        for task in tasks { task.cancel() }
         await ingest.stop()
         if let ready = mediaAnnouncer.flush() { announcer.mediaReady(ready) }
         await announcer.drain()

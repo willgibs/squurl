@@ -122,4 +122,5 @@ export type TimestampOk = Assert<Same<T.Timestamp, z.infer<typeof S.Timestamp>>>
 export type UndoTargetOk = Assert<Same<T.UndoTarget, z.infer<typeof S.UndoTarget>>>;
 export type UpsertOutcomeOk = Assert<Same<T.UpsertOutcome, z.infer<typeof S.UpsertOutcome>>>;
 export type UpsertRecordOk = Assert<Same<T.UpsertRecord, z.infer<typeof S.UpsertRecord>>>;
+export type UrlExpectOk = Assert<Same<T.UrlExpect, z.infer<typeof S.UrlExpect>>>;
 export type ValidationIssueOk = Assert<Same<T.ValidationIssue, z.infer<typeof S.ValidationIssue>>>;

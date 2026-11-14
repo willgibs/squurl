@@ -16,6 +16,8 @@ struct CoreError: Error {
             issues: issues, details: details)
     }
 
+    init(_ error: API.ApiError) { self.error = error }
+
     static func notFound(_ what: String, _ id: String) -> CoreError {
         CoreError(.notFound, "\(what) \(id) does not exist", details: ["id": .string(id)])
     }
