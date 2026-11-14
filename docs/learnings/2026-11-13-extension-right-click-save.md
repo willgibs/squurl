@@ -1,0 +1,3 @@
+- 2026-11-13 Playwright Chromium (`channel: "chromium"`) reads native-messaging host manifests from `<user-data-dir>/NativeMessagingHosts/`, so an end-to-end test needs no real profile; write the manifest after launch, once the extension id is known from the service worker URL.
+- 2026-11-13 WXT: `wxt prepare` (the postinstall) fails until an entrypoint exists, and `.wxt/` must exist for `tsc`; `wxt build --mode e2e` writes `.output/chrome-mv3-e2e`, and `import.meta.env.MODE` lets a test hook vanish from the production bundle.
+- 2026-11-13 Chrome gives a context-menu click no link text (`linkText` is Firefox only), so a saved link carries the page title as its source title. `\p{Bidi_C}` strips bidi overrides from titles without breaking emoji joiners.

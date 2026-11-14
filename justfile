@@ -30,6 +30,7 @@ build: build-ui build-native
 
 build-ui:
     pnpm build
+    pnpm --filter @squurl/extension build
 
 # Fetch Swift packages into this checkout only, without the shared cache (see xcode_packages).
 # A fresh checkout clones them once (about a minute); after that this does nothing.
