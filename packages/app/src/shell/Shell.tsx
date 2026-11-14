@@ -1,6 +1,6 @@
 // The app shell: the rail, the floating toolbar, the grid, the selection bar, the focused view
 // and every state around them, wired to the Core API through @squurl/data.
-import type { ActivityID, Item, ItemID } from "@squurl/api/types";
+import type { ActivityID, Collection, Item, ItemID, Tag } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
@@ -18,7 +18,7 @@ import {
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
-import { createToastManager, ToastProvider } from "@squurl/ui";
+import { cleanUntrustedText, createToastManager, ToastProvider } from "@squurl/ui";
 import {
   type ReactElement,
   useCallback,
@@ -766,6 +766,15 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     setView(v);
     setMode("library");
   }, []);
+  const openCollection = useCallback((c: Collection) => onView(collectionView(c.id)), [onView]);
+  const openTag = useCallback((t: Tag) => onView(tagView(t.id)), [onView]);
+  // The palette closed and what had focus before it is gone (a menu item, a removed card).
+  const paletteFocusLost = useCallback(() => grid.current?.focus(), []);
+  // The token's remove button: the library without the tag, keeping any text being searched.
+  const clearTag = useCallback(() => {
+    setView("all");
+    requestAnimationFrame(() => searchRef.current?.focus());
+  }, []);
 
   const onRename = useCallback(
     (title: string) => {
@@ -805,11 +814,19 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const error = libraryError ?? gridError;
   const collection = collectionOf(view);
   const inCollection = (collection && snap?.collections.find((c) => c.id === collection)) || null;
+  const tagId = tagOf(view);
   const emptyKind: FixedView | "collection" | "tag" = collection
     ? "collection"
-    : tagOf(view)
+    : tagId
       ? "tag"
       : (view as FixedView);
+  // A tag view is the library narrowed to one tag: the rail shows All and the search field shows
+  // the tag as a removable token, so the narrowing is always on screen with a way out.
+  const tagName = useMemo(() => {
+    if (!tagId) return null;
+    const tag = snap?.tags.find((t) => t.id === tagId);
+    return (tag && cleanUntrustedText(tag.name, 60)) || "Tag";
+  }, [tagId, snap?.tags]);
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;
   const settled =
@@ -871,7 +888,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           {overlay}
         </main>
         <Rail
-          view={mode === "library" ? view : ("none" as ViewId)}
+          view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
           onView={onView}
           collections={snap?.collections ?? []}
           mosaics={snap?.mosaics ?? new Map()}
@@ -890,6 +907,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             onAdd={onAdd}
             libraryControls={mode === "library"}
             onNewCollection={mode === "collections" ? startCreate : undefined}
+            tag={tagName}
+            onClearTag={clearTag}
           />
         </div>
         {mode === "library" ? (
@@ -964,8 +983,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           snap={snap}
           mediaOf={mediaOf}
           openItem={openItem}
-          openCollection={(c) => onView(collectionView(c.id))}
-          openTag={(t) => onView(tagView(t.id))}
+          openCollection={openCollection}
+          openTag={openTag}
+          onFocusLost={paletteFocusLost}
           actions={{
             mode: () => state.current.mode,
             setMode,

@@ -4,7 +4,13 @@
 // registered commands. Nothing is asked of the core until the person types.
 import type { Collection, Item, ItemID, RGB24, Tag } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type LibrarySnapshot, matchByName, type PaletteSaves, PaletteSearch } from "@squurl/data";
+import {
+  type LibrarySnapshot,
+  matchByName,
+  type PaletteSaves,
+  PaletteSearch,
+  paletteText,
+} from "@squurl/data";
 import {
   CommandPalette,
   cleanUntrustedText,
@@ -21,6 +27,7 @@ import {
   type ReactElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -50,6 +57,8 @@ export interface PaletteProps {
   onOpenChange(open: boolean): void;
   /** The shell's own commands, registered while the palette is mounted. */
   actions: ShellCommandActions;
+  /** Closing could not give focus back to what had it (it is gone): focus goes here. */
+  onFocusLost?: () => void;
 }
 
 const hex = (c: RGB24 | null | undefined): string | undefined =>
@@ -94,6 +103,7 @@ export function Palette({
   open,
   onOpenChange,
   actions: shellActions,
+  onFocusLost,
 }: PaletteProps): ReactElement {
   useShellCommands(shellActions);
   const [value, setValue] = useState("");
@@ -119,7 +129,8 @@ export function Palette({
     setShownOpen(open);
     if (open) setValue("");
   }
-  useEffect(() => {
+  // Before the first frame of an opening, so it never shows the last search's results.
+  useLayoutEffect(() => {
     if (open) search?.setText("");
   }, [open, search]);
 
@@ -270,9 +281,12 @@ export function Palette({
   const onChoose = useCallback(
     (option: PaletteOption) => {
       const act = actions.current.get(option.id);
-      // Close first, so focus is back where it was before the choice moves it anywhere.
+      // Close first, so focus is back where it was before the choice moves it anywhere. The
+      // choice's own updates are committed at once too: a choice made once a late answer arrives
+      // runs outside any event, and a command that focuses something on the next frame (Search
+      // this view) must find it rendered.
       flushSync(() => onOpenChange(false));
-      act?.();
+      if (act) flushSync(act);
     },
     [onOpenChange],
   );
@@ -287,9 +301,10 @@ export function Palette({
       onValueChange={onValueChange}
       groups={groups}
       match={text}
-      pending={value.trim().slice(0, 500) !== text}
+      pending={paletteText(value) !== text}
       onChoose={onChoose}
       onClose={onClose}
+      {...(onFocusLost ? { onFocusLost } : {})}
       // UNDRAWN: the field's placeholder and the no-results line.
       placeholder="Search saves, collections, tags and commands"
       emptyText={text && saves.items ? `No results for “${cleanUntrustedText(text, 60)}”` : null}

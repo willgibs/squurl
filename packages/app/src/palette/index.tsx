@@ -17,9 +17,12 @@ export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./regi
 
 export type ShellPaletteProps = Omit<PaletteProps, "open" | "onOpenChange">;
 
-/** A consent prompt (the pairing panel) is on screen: the palette must not open over it. */
-function alertOpen(): boolean {
-  return document.querySelector("[role='alertdialog']") !== null;
+/**
+ * A consent prompt (the pairing panel) or another modal (one marked `data-sq-modal`, such as
+ * Settings) is on screen: the palette must not open over it.
+ */
+function modalOpen(): boolean {
+  return document.querySelector("[role='alertdialog'], [data-sq-modal]") !== null;
 }
 
 let loading: Promise<ComponentType<PaletteProps>> | null = null;
@@ -51,9 +54,25 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
       if (e.key.toLowerCase() !== "k" || e.isComposing || e.repeat) return;
-      if (alertOpen()) return;
+      if (modalOpen()) return;
       e.preventDefault();
       e.stopPropagation();
+      // A menu (Base UI, modal) holds focus while open: it is dismissed as Escape would, and the
+      // palette opens once it has let go, so focus goes back to its trigger when the palette closes.
+      const menu = document.querySelector("[role='menu']");
+      if (menu && !openRef.current) {
+        menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        // The menu hands focus back to its trigger as it unmounts, after its exit: wait for that
+        // (a second at most), or it would take focus from the palette's field.
+        const started = performance.now();
+        const whenGone = () => {
+          if (document.querySelector("[role='menu']") && performance.now() - started < 1000) {
+            requestAnimationFrame(whenGone);
+          } else if (!modalOpen()) requestAnimationFrame(() => setOpen(true));
+        };
+        requestAnimationFrame(whenGone);
+        return;
+      }
       setOpen(!openRef.current);
     };
     window.addEventListener("keydown", onKey, { capture: true });
