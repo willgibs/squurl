@@ -47,3 +47,10 @@ steps:
   - call: items.media
     params: { ids: ["${image}"], variant: huge }
     expect: { error: { code: INVALID } }
+  - call: items.trash
+    params: { ids: ["${image}"] }
+  - call: items.media
+    as: agent
+    note: a trashed item is described like any other, as items.get returns it
+    params: { ids: ["${image}"], variant: original }
+    expect: { result: { media: [{ id: "${image}", path: { $type: string } }], missing: [] } }

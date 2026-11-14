@@ -43,7 +43,7 @@ test("50,000 items page through in order, every id once", async () => {
 }, 30_000);
 
 test("mutations emit changes events; agents also emit agent.activity", async () => {
-  const lib = new MockLibrary({ items: 0 });
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
   const app = lib.connect();
   const agent = lib.connect({ kind: "agent", name: "Claude" });
   const events: Event[] = [];
@@ -60,6 +60,41 @@ test("mutations emit changes events; agents also emit agent.activity", async () 
   expect(kinds).toEqual(["agent.activity", "changes", "job.progress"]);
   const changes = events.find((e) => e.event === "changes");
   expect(changes?.event === "changes" && changes.clientId).toBe(agent.client.id);
+});
+
+test("agent access starts off and only the app's clients.setAccess turns it on", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  const app = lib.connect();
+  // A paired agent connecting, an agent set up from Settings and an allowed pairing all leave it off.
+  const agent = lib.connect({ kind: "agent", name: "Claude" });
+  const asker = lib.connect({ kind: "cli", name: "Command line", state: "pending" });
+  const call = (c: typeof app, command: string, params: unknown = {}) =>
+    c.handle({ v: 1, id: "r", command, params });
+  const reason = (r: Awaited<ReturnType<typeof call>>) =>
+    r.status === "error" ? r.error.details?.reason : "ok";
+  expect(reason(await call(agent, "library.info"))).toBe("agents_off");
+  expect(reason(await call(agent, "clients.setAccess", { agentAccess: true }))).toBe("agents_off");
+  await call(app, "clients.create", {
+    kind: "agent",
+    label: "cursor",
+    name: "Cursor",
+    scopes: ["read"],
+    setup: "cursor",
+  });
+  const list = await call(app, "clients.list");
+  const requestId =
+    list.status === "ok"
+      ? (list.result as { pending: { requestId: string }[] }).pending[0]?.requestId
+      : "";
+  expect(reason(await call(app, "clients.answerPairing", { requestId, allow: true }))).toBe("ok");
+  expect(reason(await call(asker, "library.info"))).toBe("ok");
+  const after = await call(app, "clients.list");
+  expect(after.status === "ok" && (after.result as { agentAccess: boolean }).agentAccess).toBe(
+    false,
+  );
+  expect(reason(await call(agent, "library.info"))).toBe("agents_off");
+  await call(app, "clients.setAccess", { agentAccess: true });
+  expect(reason(await call(agent, "library.info"))).toBe("ok");
 });
 
 const PNG =

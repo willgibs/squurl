@@ -420,8 +420,9 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
 
 const MEDIA_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
 const LONG_EDGE: Record<Exclude<MediaVariant, "original">, number> = {
-  thumbnail: 512,
-  large: 1568,
+  // The real core's files: ingest's 256 and 1536 px thumbnails.
+  thumbnail: 256,
+  large: 1536,
 };
 
 function hasMedia(row: ItemRow | undefined): row is ItemRow {

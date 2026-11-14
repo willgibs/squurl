@@ -1,5 +1,5 @@
 name: clients
-description: The app-level service keeps the client registry. Only the app can manage it; pairing, pause, agent access and revoke refuse clients with ACCESS_DENIED.
+description: The app-level service keeps the client registry. Only the app can manage it; pairing, pause, agent access and revoke refuse clients with ACCESS_DENIED. The harness starts with agent access on; only the app's clients.setAccess turns it on.
 layer: service
 covers:
   [
@@ -161,3 +161,25 @@ steps:
     as: cli
     note: agent access does not apply to the CLI
     expect: { result: { caller: { kind: cli, scopes: [read] } } }
+  - call: clients.setAccess
+    as: cursor
+    note: an agent cannot turn agent access back on; it is refused before any command runs
+    params: { agentAccess: true }
+    expect: { error: { code: ACCESS_DENIED, details: { reason: agents_off } } }
+  - call: clients.create
+    note: setting up an agent does not turn agent access on either
+    params:
+      { kind: agent, label: claude-code, name: Claude Code, scopes: [read], setup: claude_code }
+    expect: { result: { client: { label: claude-code, state: active } } }
+  - call: clients.list
+    expect: { result: { agentAccess: false } }
+  - call: library.info
+    as: cursor
+    expect: { error: { code: ACCESS_DENIED, details: { reason: agents_off } } }
+  - call: clients.setAccess
+    note: only the app's switch turns it on
+    params: { agentAccess: true }
+    expect: { result: { agentAccess: true } }
+  - call: library.info
+    as: cursor
+    expect: { result: { caller: { name: Cursor } } }

@@ -38,8 +38,9 @@ export interface MockOptions {
   /** The mock clock's start, in ms since 1970. Each call advances it by 1 ms. Default 2026-11-13. */
   startTime?: number;
   /**
-   * Agent access (Settings → Agents). Off by default, as in the product; connecting a paired agent
-   * sets it up as Settings does, which turns it on.
+   * Agent access (Settings → Agents) when the library opens. Off by default, as in the product,
+   * so agent sessions get ACCESS_DENIED `agents_off` until the app calls `clients.setAccess`.
+   * Nothing a client does turns it on; pass true for a fixture whose user already did.
    */
   agentAccess?: boolean;
 }

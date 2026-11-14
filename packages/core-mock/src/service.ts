@@ -89,8 +89,8 @@ export class MockService {
       createdAt: this.lib.now(),
     };
     this.records.set(row.id, row);
-    // Setting up an agent turns agent access on (socket.md, Flow A).
-    if (row.kind === "agent") this.agentAccess = true;
+    // Agent access is never turned on as a side effect (not by a connection, a pairing or a
+    // set-up): only the app's clients.setAccess turns it on.
     return row;
   }
 
