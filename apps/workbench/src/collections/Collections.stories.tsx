@@ -83,7 +83,7 @@ function CollectionsStory({
   failAdd,
 }: Setup): ReactElement {
   const [env] = useState(() => {
-    const library = new MockLibrary({ items, seed: 3 });
+    const library = new MockLibrary({ items, seed: 3, agentAccess: true }); // the story agent writes
     const real = createCoreClient(inProcessTransport(library.connect()));
     let adds = 0;
     const counts = new Map<string, number>();

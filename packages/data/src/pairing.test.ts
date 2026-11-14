@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { PairingStore, scopesFor } from "./index.ts";
 
 function setup() {
-  const lib = new MockLibrary({ items: 0, seed: 1 });
+  const lib = new MockLibrary({ items: 0, seed: 1, agentAccess: true });
   const client = createCoreClient(inProcessTransport(lib.connect()), { validate: true });
   const store = new PairingStore(client);
   const ask = (name: string) => lib.connect({ kind: "agent", name, state: "pending" });

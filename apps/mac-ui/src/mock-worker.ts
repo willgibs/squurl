@@ -19,7 +19,13 @@ const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   if (m.type === "init") {
-    const lib = new MockLibrary({ items: m.items, latency: m.latency, name: "Sample library" });
+    const lib = new MockLibrary({
+      items: m.items,
+      latency: m.latency,
+      name: "Sample library",
+      // The sample agent adds items, so this sample library starts with agent access on.
+      agentAccess: true,
+    });
     app = lib.connect();
     agent = lib.connect({ kind: "agent", name: "Sample agent" });
     app.subscribe((event) => post({ type: "event", json: JSON.stringify(event) }));

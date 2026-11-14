@@ -30,7 +30,7 @@ const plainHost: HostServices = { mediaUrl: () => undefined };
 
 function ShellStory({ items = 60, initial, sample = false, core = "ok" }: Setup): ReactElement {
   const [env] = useState(() => {
-    const library = new MockLibrary({ items, seed: 3 });
+    const library = new MockLibrary({ items, seed: 3, agentAccess: true }); // the story agent writes
     if (core === "locked") library.locked = true;
     let client: CoreClient = createCoreClient(inProcessTransport(library.connect()));
     if (core === "loading") {
