@@ -187,7 +187,7 @@ test("search filters the view in place and clears", async ({ page }) => {
 test("keyboard: modes, search, select all, Escape", async ({ page }) => {
   await page.getByRole("option").first().focus();
   await page.keyboard.press("ControlOrMeta+2");
-  await expect(page.getByRole("heading", { name: "Collections" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+3");
   await expect(page.getByRole("heading", { name: "Boards" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+1");

@@ -10,6 +10,7 @@ import {
 } from "@squurl/ui";
 import { EyeOff, History, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
 import { memo, type ReactElement } from "react";
+import { fullName } from "../collections/names.ts";
 import { collectionView, FIXED_VIEWS, type FixedView, type ViewId } from "./views.ts";
 
 const ICONS: Record<FixedView, LucideIcon> = {
@@ -89,7 +90,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                   current={view === id}
                   onNavigate={() => onView(id)}
                 >
-                  {c.name}
+                  {fullName(c)}
                 </RailLink>
               );
             })}

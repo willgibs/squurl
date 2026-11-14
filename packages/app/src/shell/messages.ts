@@ -1,6 +1,15 @@
 // What the shell says in toasts, kept apart so the wording is tested without a DOM.
 import type { AddReport } from "@squurl/data";
 
+/**
+ * A consent prompt (the pairing panel) is on screen. While it is, no shortcut, paste, drop or
+ * drag may act on the library behind it, wherever focus happens to be: keys inside the panel
+ * belong to it, and keys anywhere else are not the person answering the library.
+ */
+export function modalPanelOpen(): boolean {
+  return document.querySelector("[role='alertdialog']") !== null;
+}
+
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 

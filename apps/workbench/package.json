@@ -15,6 +15,7 @@
     "@squurl/app": "workspace:*",
     "@squurl/core-client": "workspace:*",
     "@squurl/core-mock": "workspace:*",
+    "@squurl/data": "workspace:*",
     "@squurl/dither": "workspace:*",
     "@squurl/tokens": "workspace:*",
     "@squurl/ui": "workspace:*",

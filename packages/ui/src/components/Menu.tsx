@@ -20,6 +20,15 @@ export interface MenuContentProps {
   align?: "start" | "center" | "end";
   sideOffset?: number;
   className?: string;
+  /**
+   * What to place the menu against instead of its trigger: an element, or a point (a context
+   * menu opened at the pointer).
+   */
+  anchor?: ComponentProps<typeof BaseMenu.Positioner>["anchor"];
+  /** Where focus goes when the menu closes; by default its trigger. */
+  finalFocus?: ComponentProps<typeof BaseMenu.Popup>["finalFocus"];
+  /** The menu's accessible name, when it has no trigger to take one from. */
+  label?: string;
 }
 
 /**
@@ -33,6 +42,9 @@ export function MenuContent({
   align = "start",
   sideOffset = 6,
   className,
+  anchor,
+  finalFocus,
+  label,
 }: MenuContentProps): ReactElement {
   return (
     <BaseMenu.Portal>
@@ -41,8 +53,14 @@ export function MenuContent({
         side={side}
         align={align}
         sideOffset={sideOffset}
+        {...(anchor ? { anchor } : {})}
       >
-        <BaseMenu.Popup className={cx("sq-glass sq-menu", className)} data-material="overlay">
+        <BaseMenu.Popup
+          className={cx("sq-glass sq-menu", className)}
+          data-material="overlay"
+          {...(finalFocus !== undefined ? { finalFocus } : {})}
+          {...(label ? { "aria-label": label } : {})}
+        >
           {children}
         </BaseMenu.Popup>
       </BaseMenu.Positioner>

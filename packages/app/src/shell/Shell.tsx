@@ -13,7 +13,9 @@ import {
   type IngestFile,
   type LibraryStoreOptions,
   PartialChangeError,
+  removeFromCollection,
   undo,
+  updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
 import { createToastManager, ToastProvider } from "@squurl/ui";
@@ -26,6 +28,13 @@ import {
   useRef,
   useState,
 } from "react";
+import {
+  CollectionsView,
+  ItemMenu,
+  NewCollectionDialog,
+  useCollections,
+  useItemDrag,
+} from "../collections/index.ts";
 import {
   type FocusMorphHandle,
   FocusMorphLayer,
@@ -40,7 +49,7 @@ import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { itemLabel } from "./labels.ts";
-import { failureMessage, plural } from "./messages.ts";
+import { failureMessage, modalPanelOpen, plural } from "./messages.ts";
 import { PairingPrompt } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
@@ -49,6 +58,7 @@ import { EmptyState, ErrorState, LoadingState, NoResults, PlaceholderScreen } fr
 import {
   type CardSize,
   collectionOf,
+  collectionView,
   columnsFor,
   type FixedView,
   type Mode,
@@ -120,15 +130,6 @@ export function withVersion(url: string | undefined, version: number): string | 
   const hash = url.indexOf("#");
   const [base, frag] = hash < 0 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];
   return `${base}${base.includes("?") ? "&" : "?"}v=${version}${frag}`;
-}
-
-/**
- * A consent prompt (the pairing panel) is on screen. While it is, no shortcut, paste or drop may
- * act on the library behind it, wherever focus happens to be: keys inside the panel belong to
- * it, and keys anywhere else are not the person answering the library.
- */
-function modalPanelOpen(): boolean {
-  return document.querySelector("[role='alertdialog']") !== null;
 }
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
@@ -320,6 +321,10 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             return `Showed ${n} in the library`;
           case "collection":
             return `Added ${n} to ${action.name}`;
+          case "uncollect":
+            return `Removed ${n} from ${action.name}`;
+          case "cover":
+            return `Set the cover of ${action.name}`;
           case "tag":
             return `Tagged ${n} “${action.name}”`;
         }
@@ -335,8 +340,29 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               changeState(client, action.kind, ids),
             );
             break;
-          case "collection":
-            r = await addToCollection(client, action.id, ids);
+          case "collection": {
+            const added = await addToCollection(client, action.id, ids);
+            // Dropping saves on the collection they are already in changes nothing: say so,
+            // rather than claim they were added (and offer no Undo for a change not made).
+            if (added.changed === 0) {
+              toast(
+                ids.length === 1
+                  ? `Already in ${action.name}`
+                  : `${plural(ids.length, "item")} are already in ${action.name}`,
+              );
+              return;
+            }
+            r = added;
+            toast(done(added.changed), r.activityIds);
+            return;
+          }
+          case "uncollect":
+            r = await withOptimisticRemoval(query, ids, () =>
+              removeFromCollection(client, action.id, ids),
+            );
+            break;
+          case "cover":
+            r = await updateCollection(client, action.id, { coverItemId: ids[0] ?? null });
             break;
           case "tag":
             r = await addTag(client, action.name, ids);
@@ -357,6 +383,19 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   );
 
   const clearSelection = useCallback(() => grid.current?.controller.clearSelection(), []);
+
+  // Collections: the mode's controller, a new collection for the selection, dragging onto one.
+  const showCollections = useCallback(() => setMode("collections"), []);
+  const collections = useCollections({ client, store, toast, showCollections });
+  const [newFor, setNewFor] = useState<ItemID[]>([]);
+  const onNewCollectionFor = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
+  const selectedRef = useRef(0);
+  selectedRef.current = selected;
+  const itemDrag = useItemDrag(
+    useCallback(() => selectedRef.current, []),
+    snap?.collections ?? [],
+    runAction,
+  );
 
   // ------------------------------------------------------------ getting in
 
@@ -522,6 +561,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const state = useRef({ mode, view, selected, focusId });
   state.current = { mode, view, selected, focusId };
 
+  const { startCreate } = collections;
   useEffect(() => {
     const step = (dir: 1 | -1 | "up" | "down") => {
       const ctl = grid.current?.controller;
@@ -596,6 +636,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         e.preventDefault();
         return;
       }
+      if (meta && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "n") {
+        // Not from inside a dialog or a menu: the new card would open behind it.
+        if (!t.closest?.("[role='menu'], [role='dialog']")) startCreate();
+        e.preventDefault();
+        return;
+      }
       if (meta && !e.shiftKey && e.key.toLowerCase() === "f") {
         setMode("library");
         requestAnimationFrame(() => searchRef.current?.focus());
@@ -643,7 +689,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       window.removeEventListener("keydown", onCapture, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
-  }, [closeFocus, host, runAction, selectedIds, showFocus, undoLatest]);
+  }, [closeFocus, host, runAction, selectedIds, showFocus, undoLatest, startCreate]);
 
   // Close Quick Look when the view or mode changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on view and mode changes.
@@ -732,6 +778,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const libraryError = snap?.status === "error" ? snap.error : null;
   const error = libraryError ?? gridError;
   const collection = collectionOf(view);
+  const inCollection = (collection && snap?.collections.find((c) => c.id === collection)) || null;
   const emptyKind: FixedView | "collection" = collection ? "collection" : (view as FixedView);
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;
@@ -741,8 +788,21 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     (status.state !== "loading" && snap?.status === "ready" && !counting);
 
   let overlay: ReactElement | null = null;
-  if (mode !== "library") overlay = <PlaceholderScreen mode={mode} />;
-  else if (error) overlay = <ErrorState message={message(error)} onRetry={retry} />;
+  if (mode === "boards") overlay = <PlaceholderScreen mode={mode} />;
+  else if (mode === "collections") {
+    overlay = libraryError ? (
+      <ErrorState message={message(libraryError)} onRetry={retry} />
+    ) : (
+      <CollectionsView
+        client={client}
+        collections={snap?.collections ?? []}
+        status={snap?.status ?? "loading"}
+        ctl={collections}
+        imageOf={imageOf}
+        onOpen={(id) => onView(collectionView(id))}
+      />
+    );
+  } else if (error) overlay = <ErrorState message={message(error)} onRetry={retry} />;
   else if (status.state === "loading") overlay = <LoadingState />;
   else if (status.total === 0) {
     overlay = text ? (
@@ -775,6 +835,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               onError={onGridError}
               onSelectionChange={onSelectionChange}
               onOpen={onOpen}
+              onItemDragStart={itemDrag.onItemDragStart}
             />
           ) : null}
           {overlay}
@@ -798,6 +859,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             onSize={setSize}
             onAdd={onAdd}
             libraryControls={mode === "library"}
+            onNewCollection={mode === "collections" ? startCreate : undefined}
           />
         </div>
         {mode === "library" ? (
@@ -805,13 +867,31 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             count={selected}
             place={placeOf(view)}
             collections={snap?.collections ?? []}
+            inCollection={inCollection}
             tags={snap?.tags ?? []}
             onAction={runAction}
+            onNewCollection={onNewCollectionFor}
             onClear={clearSelection}
             onFocusLeaving={onBarFocusLeaving}
             blocked={focusId !== null}
           />
         ) : null}
+        {mode === "library" ? (
+          <ItemMenu
+            grid={grid}
+            collections={snap?.collections ?? []}
+            inCollection={inCollection}
+            selected={selected}
+            onAction={runAction}
+            onNewCollection={onNewCollectionFor}
+          />
+        ) : null}
+        <NewCollectionDialog
+          count={newFor.length}
+          onCreate={(name) => void collections.createWith(name, newFor)}
+          onClose={() => setNewFor([])}
+        />
+        {itemDrag.label}
         <FocusMorphLayer<ItemID>
           ref={morph}
           host={() => grid.current?.morphHost() ?? null}

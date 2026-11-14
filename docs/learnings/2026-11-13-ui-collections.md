@@ -1,0 +1,5 @@
+- 2026-11-13 (ui collections): Base UI `Menu`/`Popover` open without a trigger when controlled and given `anchor` (an element or `{ getBoundingClientRect }`); pass `finalFocus` or focus lands on the body when they close. `MenuContent`/`PopoverContent` now forward both.
+- 2026-11-13 (ui collections): `HexColor` is lowercase `#rrggbb`; an uppercase colour fails `collections.update` with INVALID.
+- 2026-11-13 (ui collections): the mock's sample library nests Motion inside Typography and leaves Posters empty at seed 3; deleting or moving a parent carries its child, so collection tests use Interiors, Posters and Swiss.
+- 2026-11-13 (ui collections): React moves a keyed node to reorder a list, which drops pointer capture in Chromium; a drag that reorders live listens on `window` instead of capturing.
+- 2026-11-13 (ui collections): a story that drives the page after it settles (open a menu, a field) keeps its own `[data-settling]` marker until done, so `openStory` and the snapshot wait for the driven state.

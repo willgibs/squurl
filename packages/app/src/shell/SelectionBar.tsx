@@ -14,8 +14,18 @@ import {
   ToolbarActions,
   Tooltip,
 } from "@squurl/ui";
-import { Eye, EyeOff, FolderPlus, RotateCcw, Tag as TagIcon, Trash2, X } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  FolderMinus,
+  FolderPlus,
+  RotateCcw,
+  Tag as TagIcon,
+  Trash2,
+  X,
+} from "lucide-react";
 import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
+import { displayName } from "../collections/names.ts";
 
 export type BarAction =
   | { kind: "trash" }
@@ -23,6 +33,8 @@ export type BarAction =
   | { kind: "hide" }
   | { kind: "unhide" }
   | { kind: "collection"; id: CollectionID; name: string }
+  | { kind: "uncollect"; id: CollectionID; name: string }
+  | { kind: "cover"; id: CollectionID; name: string }
   | { kind: "tag"; name: string };
 
 export interface SelectionBarProps {
@@ -30,8 +42,12 @@ export interface SelectionBarProps {
   /** The view the selection is in decides which actions make sense. */
   place: "library" | "hidden" | "trash";
   collections: readonly Collection[];
+  /** The collection the selection is in, when the grid shows one: it can be removed from it. */
+  inCollection?: Collection | null;
   tags: readonly Tag[];
   onAction(action: BarAction): void;
+  /** Names a new collection for the selection. */
+  onNewCollection?(): void;
   onClear(): void;
   /** The bar is closing (it becomes inert) while focus is inside it; move focus elsewhere. */
   onFocusLeaving?(): void;
@@ -152,26 +168,44 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
           </Button>
         ) : (
           <>
-            {p.collections.length > 0 ? (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button variant="quiet" icon={<Icon icon={FolderPlus} />}>
-                      Add to collection
-                    </Button>
-                  }
-                />
-                <MenuContent side="top" align="center">
-                  {p.collections.map((c) => (
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button variant="quiet" icon={<Icon icon={FolderPlus} />}>
+                    Add to collection
+                  </Button>
+                }
+              />
+              <MenuContent side="top" align="center">
+                {p.collections
+                  .filter((c) => c.id !== p.inCollection?.id)
+                  .map((c) => (
                     <MenuItem
                       key={c.id}
-                      onClick={() => p.onAction({ kind: "collection", id: c.id, name: c.name })}
+                      onClick={() =>
+                        p.onAction({ kind: "collection", id: c.id, name: displayName(c) })
+                      }
                     >
-                      {c.name}
+                      {displayName(c)}
                     </MenuItem>
                   ))}
-                </MenuContent>
-              </Menu>
+                {p.onNewCollection ? (
+                  <MenuItem onClick={p.onNewCollection}>New collection…</MenuItem>
+                ) : null}
+              </MenuContent>
+            </Menu>
+            {p.inCollection ? (
+              <Button
+                variant="quiet"
+                icon={<Icon icon={FolderMinus} />}
+                aria-label={`Remove from ${displayName(p.inCollection)}`}
+                onClick={() => {
+                  const c = p.inCollection;
+                  if (c) p.onAction({ kind: "uncollect", id: c.id, name: displayName(c) });
+                }}
+              >
+                Remove
+              </Button>
             ) : null}
             <TagPopover tags={p.tags} onTag={(name) => p.onAction({ kind: "tag", name })} />
             <Divider />

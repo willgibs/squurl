@@ -39,6 +39,8 @@ export interface ShellToolbarProps {
   size: CardSize;
   onSize(size: CardSize): void;
   onAdd(): void;
+  /** In the Collections mode the one primary action is New collection (board C1 · Collections). */
+  onNewCollection?: (() => void) | undefined;
   /** Search and size apply to the library only. */
   libraryControls: boolean;
 }
@@ -95,9 +97,15 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
             </IconButton>
           </Tooltip>
           <Divider />
-          <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onAdd}>
-            Add
-          </Button>
+          {p.onNewCollection ? (
+            <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onNewCollection}>
+              New collection
+            </Button>
+          ) : (
+            <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onAdd}>
+              Add
+            </Button>
+          )}
         </ToolbarActions>
       }
     />

@@ -1,0 +1,252 @@
+/*
+ * The Collections mode (board "C1 · Collections"). Sizes come from the board; colours, radii,
+ * shadows and motion from the tokens. Anything the board does not draw is marked DERIVED.
+ */
+
+.sq-collections {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  /* The board's main area starts 72 px down and runs to the window's 16 px gutter. */
+  padding: 72px var(--sq-grid-gutter) var(--sq-space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sq-space-4);
+}
+
+.sq-collections-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  padding: 0 2px;
+}
+.sq-collections-total {
+  font: var(--sq-type-ui);
+  font-variant-numeric: var(--sq-numeric);
+  color: var(--sq-text-secondary);
+}
+.sq-collections-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 4px;
+  margin-right: -4px;
+  border-radius: var(--sq-radius-key);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  color: var(--sq-segment-label);
+}
+.sq-collections-sort .sq-icon {
+  stroke-width: 2px;
+}
+.sq-collections-sort:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+
+/* Four columns at the 1440 px window, as on the board; fewer as the window narrows. */
+.sq-collections-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(244px, 1fr));
+  gap: var(--sq-space-6) var(--sq-space-4);
+}
+
+.sq-collection {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sq-collection-link {
+  position: relative;
+  display: block;
+  border-radius: var(--sq-radius-cover);
+  outline: none;
+  color: inherit;
+  text-decoration: none;
+  -webkit-user-drag: none;
+  user-select: none;
+  touch-action: none;
+}
+
+/* The cover: one tall tile and two short ones, 2 px apart, on the ground. */
+.sq-collection-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  height: 208px;
+  border-radius: var(--sq-radius-cover);
+  overflow: hidden;
+  background: var(--sq-ground);
+  box-shadow: var(--sq-card-shadow);
+  transition:
+    translate var(--sq-dur-hover-out) var(--sq-ease-standard),
+    box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-collection-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+/* A save whose colour is not known yet: the grid's placeholder fill. Empty tiles stay ground. */
+.sq-collection-tile[data-filled] {
+  background-color: var(--sq-fill-control);
+}
+.sq-collection-tile:first-child {
+  grid-row: span 2;
+}
+.sq-collection-tile > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* DERIVED: the board draws no hover; a cover lifts like a saved item's card (recipes §4). */
+.sq-collection-link:hover .sq-collection-cover,
+.sq-collection[data-dragging] .sq-collection-cover {
+  translate: 0 var(--sq-lift-hover);
+  box-shadow: var(--sq-card-shadow-hover);
+  transition-duration: var(--sq-dur-hover-in);
+}
+/* Keyboard focus: the card's ring geometry, 2 px clear of the cover (recipes §4, §11). */
+.sq-collection-link::after {
+  content: "";
+  position: absolute;
+  inset: var(--sq-selection-ring-offset);
+  border-radius: calc(var(--sq-radius-cover) + 4px);
+  box-shadow: var(--sq-focus-ring);
+  opacity: 0;
+  pointer-events: none;
+}
+.sq-collection-link:focus-visible::after {
+  opacity: 1;
+}
+
+.sq-collection-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sq-space-2);
+  height: 16px;
+  padding: 0 2px;
+  font: var(--sq-type-ui);
+  cursor: default;
+}
+.sq-collection-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-primary);
+}
+.sq-collection-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* DERIVED: a chosen colour shows as the dot the board draws on a colour smart collection. */
+.sq-collection-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-collection-count {
+  flex: none;
+  font-variant-numeric: var(--sq-numeric);
+  color: var(--sq-text-secondary);
+}
+
+/* DERIVED: rename in place, the inspector title's field (§6) at the name's size. */
+.sq-collection-field {
+  box-sizing: border-box;
+  width: calc(100% + 8px);
+  height: 22px;
+  margin: -3px -4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--sq-radius-key);
+  background: var(--sq-fill-control);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-semibold);
+  outline: none;
+  caret-color: var(--sq-accent);
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-collection-field::placeholder {
+  color: var(--sq-text-secondary);
+  font-weight: var(--sq-weight-regular);
+}
+
+/* DERIVED: the card's actions chip (recipes §4) with one button, on hover or focus. */
+.sq-collection-actions {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  padding: 2px;
+  border-radius: 16px;
+  opacity: 0;
+  pointer-events: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: opacity var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-collection:hover .sq-collection-actions,
+.sq-collection:focus-within .sq-collection-actions {
+  opacity: 1;
+  pointer-events: auto;
+  -webkit-backdrop-filter: var(--sq-blur-chip);
+  backdrop-filter: var(--sq-blur-chip);
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-collection[data-new] .sq-collection-actions,
+.sq-collection[data-dragging] .sq-collection-actions {
+  display: none;
+}
+
+/* DERIVED: the colour choice is the search-by-colour popover's swatch row (recipes §8). */
+.sq-collections-colours {
+  width: auto;
+  align-items: flex-start;
+}
+.sq-collections-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 340px;
+}
+
+/* DERIVED: a saved item dragged over a collection in the rail: the current row's fill. */
+.sq-rail-row[data-drop-target] {
+  background: var(--sq-fill-current);
+  color: var(--sq-text-primary);
+}
+/* DERIVED: what is being dragged, as the drop label's glass capsule beside the pointer. */
+.sq-collections-drag {
+  position: fixed;
+  z-index: var(--sq-layer-popup);
+  display: flex;
+  align-items: center;
+  height: var(--sq-control-md);
+  padding: 0 14px;
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+  pointer-events: none;
+}

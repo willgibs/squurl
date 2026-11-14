@@ -94,6 +94,9 @@ importers:
       '@squurl/core-mock':
         specifier: workspace:*
         version: link:../../packages/core-mock
+      '@squurl/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@squurl/dither':
         specifier: workspace:*
         version: link:../../packages/dither
