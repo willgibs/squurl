@@ -1,0 +1,302 @@
+// The Collections mode in the app shell, on the in-browser mock core: the board's states, the
+// pieces the board does not draw (each its own story, so it can be judged from a screenshot),
+// and a playground for the interaction tests.
+import type { CollectionID, HexColor } from "@squurl/api/types";
+import { App, type HostServices, type InitialState } from "@squurl/app";
+import "@squurl/app/styles.css";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import { LIMITS } from "@squurl/data";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ReactElement, useEffect, useState } from "react";
+
+declare global {
+  interface Window {
+    /** Test hooks: the mock library, a second client (an agent) and the story's own client. */
+    __collectionsMock?: { library: MockLibrary; agent: CoreClient; client: CoreClient };
+  }
+}
+
+/** Colour placeholders only, so screenshots do not wait on image decoding. */
+const plainHost: HostServices = { mediaUrl: () => undefined };
+
+type Prepare = (client: CoreClient) => Promise<InitialState | undefined>;
+
+interface Setup {
+  items?: number;
+  /** Where the shell starts; Collections unless a preparation says otherwise. */
+  prepare?: Prepare;
+  /** Steps to take in the page once it has settled (opening a menu, a field). */
+  drive?: () => Promise<void>;
+  /** "loading": collections.list never answers. */
+  core?: "ok" | "loading";
+  /**
+   * Fail the nth `collections.addItems` call (1-based), with ids split into runs of `runSize`:
+   * a partial failure without thousands of items.
+   */
+  failAdd?: { call: number; runSize: number };
+}
+
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+/** Waits, frame by frame, until `get` returns something; never on a fixed time. */
+async function until<T>(get: () => T | null | undefined | false): Promise<T> {
+  for (;;) {
+    const v = get();
+    if (v) return v;
+    await frame();
+  }
+}
+
+const settled = () =>
+  !document.querySelector(".sq-shell [data-settling]:not([data-story-driving])") &&
+  !document.querySelector(".sq-shell[data-settling]");
+
+function key(target: Element, init: KeyboardEventInit): void {
+  target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+}
+
+function menuItem(text: string): HTMLElement | null {
+  return (
+    [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find(
+      (el) => el.querySelector(".sq-menu-label")?.textContent?.trim() === text,
+    ) ?? null
+  );
+}
+
+const firstCard = () => document.querySelector<HTMLElement>(".sq-collection-link");
+
+function CollectionsStory({
+  items = 60,
+  prepare,
+  drive,
+  core = "ok",
+  failAdd,
+}: Setup): ReactElement {
+  const [env] = useState(() => {
+    const library = new MockLibrary({ items, seed: 3 });
+    const real = createCoreClient(inProcessTransport(library.connect()));
+    let adds = 0;
+    const client: CoreClient = {
+      subscribe: real.subscribe,
+      call: ((command: string, ...args: unknown[]) => {
+        if (core === "loading" && command === "collections.list") return new Promise(() => {});
+        if (failAdd && command === "collections.addItems" && ++adds === failAdd.call) {
+          return Promise.reject(Object.assign(new Error("The library is busy"), { code: "BUSY" }));
+        }
+        return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+      }) as CoreClient["call"],
+    };
+    const agent = createCoreClient(
+      inProcessTransport(library.connect({ kind: "agent", name: "Story agent" })),
+    );
+    window.__collectionsMock = { library, agent, client: real };
+    return { client };
+  });
+  const [initial, setInitial] = useState<InitialState | null>(
+    prepare ? null : { mode: "collections" },
+  );
+  const [driving, setDriving] = useState(!!drive);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
+  useEffect(() => {
+    if (!failAdd) return;
+    const original = LIMITS.ids;
+    (LIMITS as { ids: number }).ids = failAdd.runSize;
+    return () => {
+      (LIMITS as { ids: number }).ids = original;
+    };
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
+  useEffect(() => {
+    if (prepare) void prepare(env.client).then((i) => setInitial(i ?? { mode: "collections" }));
+  }, []);
+  useEffect(() => {
+    if (!initial || !drive) return;
+    void (async () => {
+      await until(settled);
+      await drive();
+      await frame();
+      setDriving(false);
+    })();
+  }, [initial, drive]);
+
+  if (!initial) return <div data-settling="" />;
+  const app = <App client={env.client} host={plainHost} initial={initial} />;
+  return (
+    <div
+      style={{ display: "contents" }}
+      {...(core === "loading" ? { "data-never-settles": "" } : {})}
+    >
+      {app}
+      {/* Keeps the screenshot waiting until the story's steps are done. */}
+      {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
+    </div>
+  );
+}
+
+async function byName(client: CoreClient, name: string): Promise<CollectionID> {
+  const { collections } = await client.call("collections.list");
+  const c = collections.find((x) => x.name === name);
+  if (!c) throw new Error(`no collection ${name}`);
+  return c.id;
+}
+
+/** Two collections with a colour, as a person would set them. */
+const withColours: Prepare = async (client) => {
+  await client.call("collections.update", {
+    id: await byName(client, "Posters"),
+    color: "#e4422b" as HexColor,
+  });
+  await client.call("collections.update", {
+    id: await byName(client, "Swiss"),
+    color: "#2440c8" as HexColor,
+  });
+  return undefined;
+};
+
+export default {
+  title: "App/Collections",
+  component: CollectionsStory,
+  parameters: { layout: "fullscreen" },
+  tags: ["snap-wide"],
+} satisfies Meta<typeof CollectionsStory>;
+type Story = StoryObj<typeof CollectionsStory>;
+
+/** The Collections mode: covers, names and counts, in the person's own order. */
+export const Board: Story = { args: { prepare: withColours } };
+
+/** A library with no collections yet. */
+export const Empty: Story = {
+  args: {
+    prepare: async (client) => {
+      const { collections } = await client.call("collections.list");
+      for (const c of collections.filter((x) => !x.parentId)) {
+        await client.call("collections.delete", { id: c.id });
+      }
+      return undefined;
+    },
+  },
+};
+
+/** The list of collections has not arrived. */
+export const Loading: Story = { args: { core: "loading" } };
+
+/** New collection (toolbar, Cmd+N): a card at the end with its name field. */
+export const NewCollection: Story = {
+  args: {
+    drive: async () => {
+      key(document.body, { key: "n", metaKey: true });
+      await until(() => document.querySelector(".sq-collection[data-new] input"));
+    },
+  },
+};
+
+/** Rename in place (F2, a double-click on the name, or the card's menu). */
+export const Rename: Story = {
+  args: {
+    drive: async () => {
+      const card = await until(firstCard);
+      card.focus();
+      key(card, { key: "F2" });
+      await until(() => document.querySelector(".sq-collection-field"));
+    },
+  },
+};
+
+/** A card's menu (its actions button on hover or focus, right-click, or Shift+F10). */
+export const CardMenu: Story = {
+  args: {
+    prepare: withColours,
+    drive: async () => {
+      const card = await until(firstCard);
+      card.focus();
+      key(card, { key: "F10", shiftKey: true });
+      await until(() => menuItem("Rename"));
+    },
+  },
+};
+
+/** Choosing a colour: the search-by-colour swatches. */
+export const Colour: Story = {
+  args: {
+    prepare: withColours,
+    drive: async () => {
+      const card = await until(() =>
+        document.querySelector<HTMLElement>(".sq-collection-link[aria-label^='Posters']"),
+      );
+      card.focus();
+      key(card, { key: "F10", shiftKey: true });
+      (await until(() => menuItem("Colour…"))).click();
+      await until(() => document.querySelector(".sq-collections-swatches"));
+    },
+  },
+};
+
+/** An open collection: its saves in the grid, two selected, with Remove in the selection bar. */
+export const Opened: Story = {
+  args: {
+    prepare: async (client) => ({
+      view: `collection:${await byName(client, "Interiors")}`,
+      select: 2,
+    }),
+  },
+};
+
+/** The context menu on a selected save, in an open collection. */
+export const ItemMenu: Story = {
+  args: {
+    prepare: async (client) => ({
+      view: `collection:${await byName(client, "Interiors")}`,
+      select: 1,
+    }),
+    drive: async () => {
+      const card = await until(() =>
+        document.querySelector<HTMLElement>(".sq-grid [role='option'][aria-selected='true']"),
+      );
+      const r = card.getBoundingClientRect();
+      card.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: r.left + r.width / 2,
+          clientY: r.top + 24,
+        }),
+      );
+      await until(() => menuItem("Use as cover"));
+    },
+  },
+};
+
+/** New collection for the selection: the dialog. */
+export const NewCollectionDialog: Story = {
+  args: {
+    prepare: async () => ({ view: "all", select: 3 }),
+    drive: async () => {
+      const add = await until(() =>
+        [...document.querySelectorAll<HTMLElement>(".sq-shell-selection button")].find(
+          (b) => b.textContent === "Add to collection",
+        ),
+      );
+      add.click();
+      (await until(() => menuItem("New collection…"))).click();
+      await until(() => document.querySelector("[role='dialog'] input"));
+    },
+  },
+};
+
+/** For the interaction tests: a live library opening in Library mode. */
+export const Playground: Story = {
+  args: { items: 40, prepare: async () => ({ view: "all" }) },
+  tags: ["no-snap"],
+};
+
+/** For the interaction tests: adding fails on the second run of ids (runs of 3). */
+export const PartialFailure: Story = {
+  args: {
+    items: 40,
+    prepare: async () => ({ view: "all" }),
+    failAdd: { call: 2, runSize: 3 },
+  },
+  tags: ["no-snap"],
+};
