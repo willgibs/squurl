@@ -38,8 +38,8 @@ export interface MockOptions {
   /** The mock clock's start, in ms since 1970. Each call advances it by 1 ms. Default 2026-11-13. */
   startTime?: number;
   /**
-   * Agent access (Settings → Agents). The real app starts with it off; the mock starts with it on
-   * so connected agents work. Default true.
+   * Agent access (Settings → Agents). Off by default, as in the product; connecting a paired agent
+   * sets it up as Settings does, which turns it on.
    */
   agentAccess?: boolean;
 }
@@ -140,7 +140,7 @@ export class MockLibrary {
     this.id = this.ids.make("lib", this.createdAt) as LibraryID;
     this.epoch = this.ids.make("ep", this.createdAt).slice(3, 15).toLowerCase();
     this.root = `/mock/${this.id}.squurllibrary`;
-    this.service = new MockService(this, { agentAccess: options.agentAccess ?? true });
+    this.service = new MockService(this, { agentAccess: options.agentAccess ?? false });
     seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
   }
 
