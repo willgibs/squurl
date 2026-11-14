@@ -4,6 +4,7 @@
  */
 import type { ReactElement } from "react";
 
+export { AgentMark } from "./components/AgentMark.tsx";
 export {
   Button,
   type ButtonProps,

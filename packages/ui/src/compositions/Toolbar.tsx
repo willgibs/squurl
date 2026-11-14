@@ -1,4 +1,12 @@
-import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
+import {
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { Glass } from "../components/Glass.tsx";
 import { cx } from "../components/util.tsx";
 
@@ -28,7 +36,25 @@ export function Toolbar({ start, center, end, className, style }: ToolbarProps):
   );
 }
 
-const focusable = "button:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])";
+// Includes tabindex="-1": the roving pattern parks every control but one there.
+const focusable = "button:not(:disabled), a[href], [tabindex]";
+
+function toolbarItems(bar: HTMLElement): HTMLElement[] {
+  return [...bar.querySelectorAll<HTMLElement>(focusable)].filter(
+    (el) => el.getAttribute("aria-disabled") !== "true" && el.closest("[role='toolbar']") === bar,
+  );
+}
+
+/** Makes `current` (or the first control) the toolbar's one tab stop. */
+function setTabStop(bar: HTMLElement, current: HTMLElement | undefined): void {
+  const items = toolbarItems(bar);
+  const stop = current && items.includes(current) ? current : items[0];
+  for (const el of items) {
+    el.tabIndex = el === stop ? 0 : -1;
+    if (el === stop) el.dataset.sqStop = "";
+    else delete el.dataset.sqStop;
+  }
+}
 
 /**
  * Left and Right (and Home, End) move focus between the controls of a `role="toolbar"`, as
@@ -38,9 +64,7 @@ function onToolbarKeyDown(event: KeyboardEvent<HTMLElement>): void {
   const bar = event.currentTarget;
   const target = event.target as HTMLElement;
   if (!bar.contains(target) || target.matches("input, textarea, [contenteditable]")) return;
-  const items = [...bar.querySelectorAll<HTMLElement>(focusable)].filter(
-    (el) => el.getAttribute("aria-disabled") !== "true",
-  );
+  const items = toolbarItems(bar);
   const at = items.indexOf(target);
   if (at < 0) return;
   const next =
@@ -55,10 +79,17 @@ function onToolbarKeyDown(event: KeyboardEvent<HTMLElement>): void {
             : -1;
   if (next < 0) return;
   event.preventDefault();
-  items[next]?.focus();
+  const el = items[next];
+  if (!el) return;
+  setTabStop(bar, el);
+  el.focus();
 }
 
-/** The actions capsule: icon buttons, a divider, then the one ink button. */
+/**
+ * The actions capsule: icon buttons, a divider, then the one ink button. It follows the standard
+ * toolbar pattern: the whole capsule is one Tab stop, arrow keys move within it, and the control
+ * focused last stays the tab stop.
+ */
 export function ToolbarActions({
   children,
   label = "Library actions",
@@ -66,12 +97,29 @@ export function ToolbarActions({
   children: ReactNode;
   label?: string;
 }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  // After every render (controls may have come or gone) exactly one control is tabbable.
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    setTabStop(
+      bar,
+      toolbarItems(bar).find((el) => el.dataset.sqStop === ""),
+    );
+  });
   return (
     <Glass
+      ref={ref}
       role="toolbar"
       aria-label={label}
       className="sq-toolbar-actions"
       onKeyDown={onToolbarKeyDown}
+      onFocus={(event: FocusEvent<HTMLElement>) => {
+        const target = event.target as HTMLElement;
+        if (toolbarItems(event.currentTarget).includes(target)) {
+          setTabStop(event.currentTarget, target);
+        }
+      }}
     >
       {children}
     </Glass>
