@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "SquurlSearch", targets: ["SquurlSearch"]),
         .library(name: "SquurlIngest", targets: ["SquurlIngest"]),
         .library(name: "SquurlIntelligence", targets: ["SquurlIntelligence"]),
+        .library(name: "SquurlSpool", targets: ["SquurlSpool"]),
         .library(name: "SquurlCore", targets: ["SquurlCore"]),
         .library(name: "SquurlIPC", targets: ["SquurlIPC"]),
         .library(name: "SquurlMCP", targets: ["SquurlMCP"]),
@@ -44,15 +45,21 @@ let package = Package(
             ]),
         .target(name: "SquurlIntelligence", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlIntelligenceTests", dependencies: ["SquurlIntelligence"]),
+        // The Inbox spool: no core, no database, so the native host can write entries.
+        .target(name: "SquurlSpool", dependencies: ["SquurlModels"]),
+        .testTarget(name: "SquurlSpoolTests", dependencies: ["SquurlSpool", "SquurlModels"]),
         .target(
             name: "SquurlCore",
             dependencies: [
                 "SquurlModels", "SquurlStore", "SquurlSearch", "SquurlIngest", "SquurlIntelligence",
+                "SquurlSpool",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
         .testTarget(
             name: "SquurlCoreTests",
-            dependencies: ["SquurlCore", "SquurlStore", "SquurlModels", "SquurlIngest"]),
+            dependencies: [
+                "SquurlCore", "SquurlStore", "SquurlModels", "SquurlIngest", "SquurlSpool",
+            ]),
         .target(name: "SquurlIPC", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlIPCTests", dependencies: ["SquurlIPC"]),
         .target(name: "SquurlMCP", dependencies: ["SquurlModels", "SquurlIPC"]),
