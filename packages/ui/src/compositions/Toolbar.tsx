@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from "react";
 import { Glass } from "../components/Glass.tsx";
 import { cx } from "../components/util.tsx";
 
@@ -28,6 +28,36 @@ export function Toolbar({ start, center, end, className, style }: ToolbarProps):
   );
 }
 
+const focusable = "button:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Left and Right (and Home, End) move focus between the controls of a `role="toolbar"`, as
+ * assistive technology announces. Keys from portalled popups (a menu opened here) are ignored.
+ */
+function onToolbarKeyDown(event: KeyboardEvent<HTMLElement>): void {
+  const bar = event.currentTarget;
+  const target = event.target as HTMLElement;
+  if (!bar.contains(target) || target.matches("input, textarea, [contenteditable]")) return;
+  const items = [...bar.querySelectorAll<HTMLElement>(focusable)].filter(
+    (el) => el.getAttribute("aria-disabled") !== "true",
+  );
+  const at = items.indexOf(target);
+  if (at < 0) return;
+  const next =
+    event.key === "ArrowRight"
+      ? (at + 1) % items.length
+      : event.key === "ArrowLeft"
+        ? (at - 1 + items.length) % items.length
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : -1;
+  if (next < 0) return;
+  event.preventDefault();
+  items[next]?.focus();
+}
+
 /** The actions capsule: icon buttons, a divider, then the one ink button. */
 export function ToolbarActions({
   children,
@@ -37,7 +67,12 @@ export function ToolbarActions({
   label?: string;
 }): ReactElement {
   return (
-    <Glass role="toolbar" aria-label={label} className="sq-toolbar-actions">
+    <Glass
+      role="toolbar"
+      aria-label={label}
+      className="sq-toolbar-actions"
+      onKeyDown={onToolbarKeyDown}
+    >
       {children}
     </Glass>
   );

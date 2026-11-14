@@ -200,3 +200,38 @@ test.describe("Toast", () => {
     await expect(page.getByText("Moved 3 items to Trash")).toBeHidden();
   });
 });
+
+test.describe("Toolbar", () => {
+  test("arrow keys move between the actions of the role=toolbar capsule", async ({ page }) => {
+    await openStory(page, "ui-compositions--toolbar-over-pale");
+    const bar = page.getByRole("toolbar", { name: "Library actions" });
+    const sort = bar.getByRole("button", { name: "Sort and filter" });
+    await sort.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(bar.getByRole("button", { name: "Tile size" })).toBeFocused();
+    await page.keyboard.press("End");
+    const add = bar.getByRole("button", { name: "Add" });
+    await expect(add).toBeFocused();
+    await page.keyboard.press("ArrowRight"); // wraps
+    await expect(sort).toBeFocused();
+    await page.keyboard.press("ArrowLeft"); // wraps back
+    await expect(add).toBeFocused();
+  });
+
+  test("the ink button hover and press are the designer's colours, not a filter", async ({
+    page,
+  }) => {
+    await openStory(page, "ui-compositions--toolbar-over-pale");
+    const add = page.getByRole("button", { name: "Add" });
+    const look = () =>
+      add.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { bg: s.backgroundColor, filter: s.filter };
+      });
+    await add.hover();
+    await expect.poll(look).toEqual({ bg: "rgb(58, 58, 60)", filter: "none" });
+    await page.mouse.down();
+    await expect.poll(look).toEqual({ bg: "rgb(44, 44, 46)", filter: "none" });
+    await page.mouse.up();
+  });
+});
