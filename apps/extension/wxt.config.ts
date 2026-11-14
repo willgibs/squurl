@@ -1,12 +1,25 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
+import { pemBody } from "./src/build-check.ts";
+
+/**
+ * Development and end-to-end builds pin the unpacked extension's id with this public key, so the
+ * app's development build can list it in the host manifest's `allowed_origins`. The private key
+ * was discarded; only the public key is needed for the id. The production build has no `key`
+ * (the Web Store assigns the id), and scripts/check-build.ts fails the build if it ever does.
+ */
+const DEV_KEY_MODES = new Set(["development", "e2e"]);
+const devKey = () =>
+  pemBody(readFileSync(new URL("./dev-public-key.txt", import.meta.url), "utf8"));
 
 export default defineConfig({
   srcDir: "src",
-  manifest: {
+  manifest: ({ mode }) => ({
     name: "Squurl",
     description: "Save images, links and pages to Squurl.",
-    // Right-click save needs only these two. No host permissions: the app fetches what is saved.
     action: { default_title: "Squurl" },
+    // Right-click save needs only these two. No host permissions: the app fetches what is saved.
     permissions: ["contextMenus", "nativeMessaging"],
-  },
+    ...(DEV_KEY_MODES.has(mode) ? { key: devKey() } : {}),
+  }),
 });

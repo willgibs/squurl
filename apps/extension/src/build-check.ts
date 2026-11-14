@@ -1,0 +1,57 @@
+// Checks a built extension before it can ship. Run on every production build by
+// scripts/check-build.ts (part of `just build`); the checks themselves are unit-tested.
+import { createHash } from "node:crypto";
+
+/** Exactly the permissions right-click save needs. */
+export const PERMISSIONS = ["contextMenus", "nativeMessaging"];
+
+/** Names that exist only in the end-to-end build. */
+export const TEST_ONLY_NAMES = ["__squurlTest"];
+
+const FORBIDDEN_KEYS = [
+  "host_permissions",
+  "optional_permissions",
+  "optional_host_permissions",
+  "content_scripts",
+  "externally_connectable",
+  "web_accessible_resources",
+  "content_security_policy",
+  "key",
+];
+
+/** Problems with a production build: its manifest and the text of every file in it. */
+export function checkProductionBuild(
+  manifest: Record<string, unknown>,
+  files: Record<string, string>,
+): string[] {
+  const problems: string[] = [];
+  const permissions = Array.isArray(manifest["permissions"]) ? manifest["permissions"] : [];
+  if (JSON.stringify([...permissions].sort()) !== JSON.stringify(PERMISSIONS)) {
+    problems.push(`permissions must be exactly ${PERMISSIONS.join(", ")}`);
+  }
+  for (const key of FORBIDDEN_KEYS) {
+    if (key in manifest) problems.push(`manifest must not have "${key}"`);
+  }
+  for (const [path, text] of Object.entries(files)) {
+    for (const name of TEST_ONLY_NAMES) {
+      if (text.includes(name)) problems.push(`${path} contains the test-only name ${name}`);
+    }
+  }
+  return problems;
+}
+
+/** Chrome's extension id for a manifest `key`: SHA-256 of the DER key, 32 hex digits as a-p. */
+export function extensionIdFromKey(base64Der: string): string {
+  const hex = createHash("sha256").update(Buffer.from(base64Der, "base64")).digest("hex");
+  return Array.from(hex.slice(0, 32), (c) => String.fromCharCode(97 + Number.parseInt(c, 16))).join(
+    "",
+  );
+}
+
+/** The base64 DER body of a PEM public key. */
+export function pemBody(pem: string): string {
+  return pem
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("-----"))
+    .join("");
+}

@@ -3,6 +3,7 @@
   "include": [
     "src",
     "e2e",
+    "scripts",
     "wxt.config.ts",
     "playwright.config.ts",
     ".wxt/wxt.d.ts",
