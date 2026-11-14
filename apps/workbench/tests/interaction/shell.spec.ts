@@ -1,8 +1,14 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 // The app shell end to end on the mock core, with real pointer and keyboard events, in WebKit and
 // Chromium. Counts are read from the grid's aria-setsize (the query total) and the toasts.
+
+// Every step waits on a condition, so these limits only bound a hang. Playwright's defaults (30 s
+// a test, 5 s an assertion) are budgets that a loaded machine (load average 470 on 14 cores)
+// spends on opening the story alone.
+test.describe.configure({ timeout: 180_000 });
+const expect = baseExpect.configure({ timeout: 60_000 });
 
 const STORY = "app-shell--playground";
 
@@ -31,6 +37,55 @@ async function dropPng(page: Page, name: string, seed: number): Promise<void> {
   );
 }
 
+/**
+ * Keeps toasts from leaving on their own timer (5 s), which a loaded machine can spend between a
+ * toast appearing and the click on it. Uses the product's own rule: Base UI pauses toast timers
+ * while the window is out of focus, as when the person has switched to another app. Its window
+ * listeners exist only while a toast is shown, so the blur is sent on every frame that has one
+ * (pausing twice is a no-op); a toast's timer cannot fire before the frame after it appears.
+ */
+async function holdToasts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const hold = () => {
+      if (document.querySelector(".sq-toast")) window.dispatchEvent(new FocusEvent("blur"));
+      requestAnimationFrame(hold);
+    };
+    requestAnimationFrame(hold);
+  });
+}
+
+/** The toast in front: not replaced by a newer one, not leaving, not marked by `markToastSeen`. */
+const frontToast = (page: Page) =>
+  page.locator(".sq-toast:not([data-limited]):not([data-ending-style]):not([data-test-seen])");
+
+/** Marks the toast in front, so a later `settledToastButton` waits for a newer one. */
+async function markToastSeen(page: Page): Promise<void> {
+  await expect(frontToast(page)).toHaveCount(1);
+  await frontToast(page).evaluate((el) => el.setAttribute("data-test-seen", ""));
+}
+
+/**
+ * The action button of the toast in front, once that toast has finished rising in. These tests
+ * are about what the button does, not the motion: on a loaded machine the entry (and the older
+ * toast's exit) spans enough frames that Playwright finds the button "not stable". Waits on the
+ * toast's own state (Base UI's starting style gone, no animation or transition running), never on
+ * a time, and leaves the motion on.
+ */
+async function settledToastButton(page: Page, name: string): Promise<Locator> {
+  const toast = frontToast(page);
+  await expect(toast).toHaveCount(1);
+  await expect
+    .poll(() =>
+      toast.evaluate(
+        (el) =>
+          !el.hasAttribute("data-starting-style") &&
+          el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
+      ),
+    )
+    .toBe(true);
+  return toast.getByRole("button", { name });
+}
+
 test.beforeEach(async ({ page }) => {
   await openStory(page, STORY);
   await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
@@ -48,6 +103,7 @@ test("dropping a file adds an item that appears without a reload", async ({ page
 });
 
 test("select, move to Trash, undo", async ({ page }) => {
+  await holdToasts(page);
   const before = await total(page);
   const first = page.getByRole("option").first();
   await first.click();
@@ -57,11 +113,12 @@ test("select, move to Trash, undo", async ({ page }) => {
   await page.keyboard.press("Delete");
   await expect(page.getByText("Moved 1 item to Trash")).toBeVisible();
   await expect.poll(() => total(page)).toBe(before - 1);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await (await settledToastButton(page, "Undo")).click();
   await expect.poll(() => total(page)).toBe(before);
 });
 
 test("Cmd+Z undoes this session's changes newest first, once each", async ({ page }) => {
+  await holdToasts(page);
   const before = await total(page);
   const trashFirst = async () => {
     await page.getByRole("option").first().click();
@@ -69,10 +126,11 @@ test("Cmd+Z undoes this session's changes newest first, once each", async ({ pag
   };
   await trashFirst();
   await expect.poll(() => total(page)).toBe(before - 1);
+  await markToastSeen(page);
   await trashFirst();
   await expect.poll(() => total(page)).toBe(before - 2);
   // The newer change's toast Undo, then Cmd+Z reaches the older one, not the same one again.
-  await page.getByRole("button", { name: "Undo" }).last().click();
+  await (await settledToastButton(page, "Undo")).click();
   await expect.poll(() => total(page)).toBe(before - 1);
   await page.getByRole("option").first().focus();
   await page.keyboard.press("ControlOrMeta+z");

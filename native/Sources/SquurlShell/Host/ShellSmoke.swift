@@ -60,7 +60,13 @@ public enum ShellSmoke {
         return Fixtures(folder: folder, image: image, impostor: impostor, svg: svg)
     }
 
+    /// The longest any page-side wait may take before it counts as a failure. Each wait is for a
+    /// condition or an event and ends as soon as it holds, so this is a bound on a hang, not a
+    /// budget: a loaded machine (load average 150 on 14 cores) must never reach it.
+    static let ceilingMilliseconds = 120_000
+
     public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
+        let started = ContinuousClock.now
         var checks: [(name: String, ok: Bool, detail: String)] = []
         func check(_ name: String, _ ok: Bool, _ detail: String) {
             checks.append((name, ok, detail))
@@ -95,10 +101,11 @@ public enum ShellSmoke {
         defer { try? FileManager.default.removeItem(at: fixtures.folder) }
 
         do {
-            let arguments = [
+            let arguments: [String: Any] = [
                 "image": fixtures.image.path(percentEncoded: false),
                 "impostor": fixtures.impostor.path(percentEncoded: false),
                 "svg": fixtures.svg.path(percentEncoded: false),
+                "ceiling": ceilingMilliseconds,
             ]
             let page = try await evaluate(webView, pageChecks, arguments)
             check(
@@ -146,7 +153,8 @@ public enum ShellSmoke {
             let idle = await library.waitUntilIngestIdle(timeout: .seconds(180))
             check("ingest idle", idle, idle ? "idle" : "timed out")
 
-            let media = try await evaluate(webView, mediaChecks, [:])
+            let media = try await evaluate(
+                webView, mediaChecks, ["ceiling": ceilingMilliseconds])
             check(
                 "thumbnail loads through squurl-media",
                 media["thumbStatus"] as? Int == 200 && (media["thumbWidth"] as? Int ?? 0) > 0,
@@ -180,7 +188,8 @@ public enum ShellSmoke {
 
             let nonce = UUID().uuidString
             host.bridge.emit("shell.smoke", payload: #"{"nonce":"\#(nonce)"}"#)
-            let event = try await evaluate(webView, "return await window.__squurlSmokeEvent", [:])
+            let event = try await evaluate(
+                webView, awaitSmokeEvent, ["ceiling": ceilingMilliseconds])
             check(
                 "native-to-page event", event["nonce"] as? String == nonce,
                 text(event["nonce"]))
@@ -193,6 +202,8 @@ public enum ShellSmoke {
             let hit = frame.hitTest(point).map { String(describing: type(of: $0)) } ?? "nil"
             checks.append(("title-bar hit view (info)", true, hit))
         }
+        let elapsed = (ContinuousClock.now - started).components.seconds
+        checks.append(("elapsed (info)", true, "\(elapsed) s"))
         let passed = checks.allSatisfy(\.ok)
         return Result(passed: passed, checks: checks)
     }
@@ -209,23 +220,30 @@ public enum ShellSmoke {
     }
 
     private static let pageChecks = #"""
+        // Every wait below is for a condition or an event, never for a time; `ceiling` only turns
+        // something that never happens into a failure instead of a hang.
+        const until = async (done) => {
+          for (const end = Date.now() + ceiling; !done() && Date.now() < end;) {
+            await new Promise((r) => setTimeout(r, 50));
+          }
+          return done();
+        };
         const out = { href: location.href, bridge: typeof window.squurlBridge };
         const bridge = window.squurlBridge;
         const root = document.getElementById("root");
-        for (let i = 0; i < 200 && !(root && root.childElementCount > 0 && window.__squurlBoot); i++) {
-          await new Promise((r) => setTimeout(r, 50));
-        }
+        await until(() => root && root.childElementCount > 0 && window.__squurlBoot);
         out.rootChildren = root ? root.childElementCount : -1;
         out.rendered = out.rootChildren > 0;
         out.booted = !!window.__squurlBoot;
         out.sample = window.__squurlBoot?.host?.sample === true
           || document.querySelector(".sq-shell-sample") !== null;
-        // Proves the policy is enforced, not merely unviolated. Its own violation report is
-        // left out of the later check.
-        const before = (window.__squurlCSPViolations || []).length;
+        // Proves the policy is enforced, not merely unviolated. Its own violation report (sent
+        // asynchronously, so awaited) is left out of the later check.
+        const violations = () => (window.__squurlCSPViolations || []).length;
+        const before = violations();
         try { new Function("return 1")(); out.evalBlocked = false; } catch { out.evalBlocked = true; }
-        await new Promise((r) => setTimeout(r, 100));
-        window.__squurlSmokeEvalReport = [before, (window.__squurlCSPViolations || []).length];
+        if (out.evalBlocked) await until(() => violations() > before);
+        window.__squurlSmokeEvalReport = [before, violations()];
         if (!bridge) return JSON.stringify(out);
 
         const nonce = Math.random().toString(36).slice(2);
@@ -238,8 +256,12 @@ public enum ShellSmoke {
         }
         out.frameRate = JSON.parse(await bridge.request("shell.info", "{}")).frameRateOverride;
 
-        const events = [];
-        const off = bridge.subscribe("core.event", (p) => events.push(JSON.parse(p)));
+        // Subscribed before the add, since events are not replayed.
+        let sawChanges;
+        const changes = new Promise((resolve) => { sawChanges = resolve; });
+        const off = bridge.subscribe("core.event", (p) => {
+          if (JSON.parse(p).event === "changes") sawChanges(true);
+        });
         let n = 0;
         const rpc = async (command, params, extra = {}) => JSON.parse(await bridge.request(
           "core.request", JSON.stringify({ v: 1, id: `smoke-${++n}`, command, params, ...extra })));
@@ -263,11 +285,9 @@ public enum ShellSmoke {
         out.queried = (query.result?.rows ?? []).some((row) => row[0] === good?.id);
         const invalid = await rpc("items.get", { ids: [] });
         out.invalid = invalid.status === "error" ? invalid.error.code : "ok";
-        for (let i = 0; i < 100 && !events.some((e) => e.event === "changes"); i++) {
-          await new Promise((r) => setTimeout(r, 50));
-        }
+        out.changesEvent = await Promise.race(
+          [changes, new Promise((r) => setTimeout(() => r(false), ceiling))]);
         off();
-        out.changesEvent = events.some((e) => e.event === "changes");
 
         try {
           out.traversalStatus = (await fetch("squurl-media://media/..%2F..%2Fetc/passwd")).status;
@@ -275,11 +295,24 @@ public enum ShellSmoke {
           out.traversalStatus = String(e);
         }
 
+        // Subscribed now (no replay), but native sends it only after the media checks, so no
+        // clock starts here; `awaitSmokeEvent` sets the ceiling once the event has been sent.
         window.__squurlSmokeEvent = new Promise((resolve) => {
           const stop = bridge.subscribe("shell.smoke", (payload) => { stop(); resolve(payload); });
-          setTimeout(() => resolve("{}"), 3000);
         });
         return JSON.stringify(out);
+        """#
+
+    /// Runs right after `emit("shell.smoke")`: the event is due from this moment, and arrives on
+    /// the next display frame. The ceiling is a failure bound only; it resolves on the event.
+    private static let awaitSmokeEvent = #"""
+        let timer;
+        const ceilingHit = new Promise((r) => { timer = setTimeout(() => r("{}"), ceiling); });
+        try {
+          return await Promise.race([window.__squurlSmokeEvent ?? Promise.resolve("{}"), ceilingHit]);
+        } finally {
+          clearTimeout(timer);
+        }
         """#
 
     private static let mediaChecks = #"""
@@ -303,13 +336,13 @@ public enum ShellSmoke {
 
           // The interface's own grid: the new card was shown before its thumbnail existed, and
           // media.ready made it ask again (a versioned address) with no reload. Polled, not
-          // timed: it passes as soon as the image is in.
+          // timed: it passes as soon as the image is in; `ceiling` only bounds a failure.
           const wanted = `${encodeURIComponent(ids.good)}/thumb768?v=`;
-          let card = null;
-          for (let i = 0; i < 600 && !card; i++) {
-            card = [...document.querySelectorAll(".sq-grid-card img")].find((img) =>
-              (img.getAttribute("src") ?? "").includes(wanted) && img.complete && img.naturalWidth > 0);
-            if (!card) await new Promise((r) => setTimeout(r, 100));
+          const findCard = () => [...document.querySelectorAll(".sq-grid-card img")].find((img) =>
+            (img.getAttribute("src") ?? "").includes(wanted) && img.complete && img.naturalWidth > 0);
+          let card = findCard();
+          for (const end = Date.now() + ceiling; !card && Date.now() < end; card = findCard()) {
+            await new Promise((r) => setTimeout(r, 100));
           }
           out.cardThumb = card
             ? "loaded"
