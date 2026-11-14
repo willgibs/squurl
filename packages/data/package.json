@@ -5,5 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@squurl/api": "workspace:*",
+    "@squurl/core-client": "workspace:*"
+  },
+  "devDependencies": {
+    "@squurl/core-mock": "workspace:*"
   }
 }

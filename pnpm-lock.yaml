@@ -165,7 +165,18 @@ importers:
         specifier: workspace:*
         version: link:../core-client
 
-  packages/data: {}
+  packages/data:
+    dependencies:
+      '@squurl/api':
+        specifier: workspace:*
+        version: link:../api
+      '@squurl/core-client':
+        specifier: workspace:*
+        version: link:../core-client
+    devDependencies:
+      '@squurl/core-mock':
+        specifier: workspace:*
+        version: link:../core-mock
 
   packages/dither: {}
 
