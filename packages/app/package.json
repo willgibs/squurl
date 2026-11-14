@@ -5,8 +5,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.tsx",
+    "./styles.css": "./src/styles.css",
     "./grid": "./src/grid/index.ts",
-    "./grid.css": "./src/grid/grid.css"
+    "./grid.css": "./src/grid/grid.css",
+    "./sample": "./sample/host.ts",
+    "./sample-art": "./sample/images.ts"
   },
   "scripts": {
     "demo": "vite --config demo/vite.config.ts",
@@ -14,8 +17,11 @@
     "probe": "node demo/scripts/frame-probe.mjs"
   },
   "dependencies": {
+    "@squurl/api": "workspace:*",
     "@squurl/core-client": "workspace:*",
+    "@squurl/data": "workspace:*",
     "@squurl/ui": "workspace:*",
+    "lucide-react": "1.64.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

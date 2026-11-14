@@ -1,0 +1,366 @@
+/*
+ * The shell (recipes §2 to §6, §12, §14). Values come from the tokens; anything the handoff does
+ * not draw is marked DERIVED. Unlayered, so it restyles the grid's neutral defaults.
+ */
+
+.sq-shell {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--sq-ground);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------- layout */
+
+.sq-shell-rail {
+  position: absolute;
+  left: var(--sq-window-inset);
+  top: var(--sq-window-inset);
+  bottom: var(--sq-window-inset);
+  z-index: 2;
+}
+.sq-shell-drag {
+  flex: 1;
+  align-self: stretch;
+}
+/* DERIVED: the sample-library marker, quiet text at the rail's foot. */
+.sq-shell-sample {
+  margin: auto 0 0;
+  padding: 8px 8px 2px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+
+/* The grid runs edge to edge under the floating chrome; its padding puts the first card at
+   --sq-grid-left. */
+.sq-shell-grid-area {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sq-grid-left) - var(--sq-grid-gutter));
+  right: 0;
+}
+.sq-shell-grid {
+  position: absolute;
+  inset: 0;
+}
+
+.sq-shell-toolbar-wrap {
+  position: absolute;
+  top: var(--sq-toolbar-top);
+  left: calc(var(--sq-grid-left) + 12px);
+  right: 28px;
+  z-index: 3;
+  pointer-events: none;
+}
+.sq-shell-toolbar-wrap .sq-glass {
+  pointer-events: auto;
+}
+
+/* ------------------------------------------------------------------ cards */
+
+.sq-shell .sq-grid {
+  --sq-card-radius: var(--sq-radius-card);
+  --sq-card-placeholder-fallback: var(--sq-fill-control);
+  --sq-image-fade: var(--sq-dur-image-fade);
+  --sq-image-blur: 16px;
+  --sq-lasso-fill: color-mix(in srgb, var(--sq-accent) 10%, transparent);
+  --sq-lasso-border: 1px solid var(--sq-accent);
+}
+
+.sq-shell .sq-grid-card {
+  /* Paint containment would clip the selection ring and tick, which sit outside the card. */
+  contain: layout style;
+  overflow: visible;
+  box-shadow: var(--sq-card-shadow);
+  transition:
+    translate var(--sq-dur-hover-out) var(--sq-ease-standard),
+    box-shadow var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-shell .sq-grid-card > img {
+  border-radius: inherit;
+}
+/* Hover lifts the card (§4) with `translate`, which composes with the positioning transform. */
+.sq-shell .sq-grid-card:hover {
+  translate: 0 var(--sq-lift-hover);
+  box-shadow: var(--sq-card-shadow-hover);
+  transition-duration: var(--sq-dur-hover-in);
+}
+
+/* Selection ring (2 px, 2 px clear of the card, radius 14) and the keyboard focus ring share
+   the geometry (§4, §11, §14). Drawn on ::before so they ride every card animation. */
+.sq-shell .sq-grid-card::before {
+  content: "";
+  position: absolute;
+  inset: var(--sq-selection-ring-offset);
+  border-radius: var(--sq-radius-group);
+  box-shadow: var(--sq-selection-ring);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--sq-dur-select) var(--sq-ease-standard);
+}
+.sq-shell .sq-grid-card[aria-selected="true"],
+.sq-shell .sq-grid-card:focus-visible {
+  outline: none;
+}
+.sq-shell .sq-grid-card[aria-selected="true"]::before {
+  opacity: 1;
+}
+.sq-shell .sq-grid-card:focus-visible::before {
+  box-shadow: var(--sq-focus-ring);
+  opacity: 1;
+}
+.sq-shell .sq-grid-card[aria-selected="true"]:focus-visible::before {
+  box-shadow: var(--sq-selection-ring), var(--sq-focus-halo);
+}
+.sq-grid-tick {
+  position: absolute;
+  top: -11px;
+  right: -11px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--sq-accent);
+  color: var(--sq-accent-on);
+  box-shadow: var(--sq-tick-shadow);
+  pointer-events: none;
+  animation: sq-tick-in var(--sq-dur-select) var(--sq-ease-standard);
+}
+@keyframes sq-tick-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--sq-scale-tick-from));
+  }
+}
+.sq-shell .sq-grid:focus-visible {
+  outline: none;
+}
+
+/* --------------------------------------------------------------- selection */
+
+.sq-shell-selection {
+  position: absolute;
+  bottom: 24px;
+  left: var(--sq-grid-left);
+  right: var(--sq-grid-gutter);
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.sq-shell-selection-bar {
+  height: var(--sq-control-xl);
+  padding: 0 6px;
+  box-sizing: border-box;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(var(--sq-rise-bar));
+  transition:
+    transform var(--sq-dur-bar-out) var(--sq-ease-travel),
+    opacity var(--sq-dur-bar-out) var(--sq-ease-travel);
+}
+.sq-shell-selection[data-open] > .sq-shell-selection-bar {
+  opacity: 1;
+  transform: none;
+  transition-duration: var(--sq-dur-bar-in);
+}
+.sq-shell-selection:not([data-open]) > .sq-shell-selection-bar {
+  pointer-events: none;
+}
+.sq-shell-selection-count {
+  padding: 0 6px 0 12px;
+  font-weight: var(--sq-weight-semibold);
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+}
+.sq-shell-selection-bar .sq-button {
+  height: 36px;
+  border-radius: 18px;
+}
+
+/* DERIVED: the tag field. The handoff draws no text input; this is the control fill. */
+.sq-shell-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sq-radius-row);
+  background: var(--sq-fill-control);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-input:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-tag-popover {
+  width: 280px;
+}
+.sq-shell-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sq-shell-tag-option {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--sq-fill-control);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-primary);
+}
+.sq-shell-tag-option:hover {
+  background: var(--sq-fill-current);
+}
+.sq-shell-tag-option:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+
+/* ------------------------------------------------------------------ states */
+
+.sq-shell-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sq-space-2);
+  padding: 0 var(--sq-space-6);
+  text-align: center;
+  pointer-events: none;
+}
+.sq-shell-state > * {
+  pointer-events: auto;
+}
+.sq-shell-state-title {
+  margin: 0;
+  font: var(--sq-type-title);
+  letter-spacing: var(--sq-type-title-tracking);
+  color: var(--sq-text-primary);
+}
+.sq-shell-state-text {
+  max-width: 360px;
+  margin: 0 0 var(--sq-space-2);
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+/* DERIVED: loading says nothing for a moment, then a quiet caption fades in. */
+.sq-shell-loading .sq-shell-state-text {
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard) 400ms both;
+}
+@keyframes sq-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------- focused view */
+
+.sq-shell .sq-morph {
+  /* DERIVED: the focused view sits on the neutral ground, so the image reads true. */
+  --sq-morph-backdrop: color-mix(in srgb, var(--sq-ground) 96%, transparent);
+  z-index: var(--sq-layer-modal);
+}
+.sq-shell .sq-morph-image {
+  border-radius: var(--sq-radius-card);
+}
+.sq-shell-inspector {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--sq-inspector-width);
+  padding: 20px 20px 0;
+  overflow: auto;
+  border-radius: var(--sq-radius-float);
+  animation: sq-panel-in var(--sq-dur-focus-open) var(--sq-ease-travel);
+}
+@keyframes sq-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--sq-shift-panel));
+  }
+}
+.sq-shell-inspector-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: var(--sq-radius-key);
+  background: transparent;
+  color: var(--sq-text-on-glass);
+  font: var(--sq-type-title);
+  letter-spacing: var(--sq-type-title-tracking);
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-inspector-title::placeholder {
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-inspector-title:hover {
+  background: var(--sq-fill-control-on-glass);
+}
+.sq-shell-inspector-title:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-inspector-text {
+  margin: 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-link {
+  font: var(--sq-type-ui);
+  color: var(--sq-text-on-glass);
+  text-decoration: underline;
+  text-decoration-color: var(--sq-line-outline);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.sq-shell-link:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------------ drop */
+
+/* DERIVED: a drop shows the scrim and one glass capsule; nothing in the grid moves. */
+.sq-shell-drop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--sq-layer-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sq-scrim);
+  pointer-events: none;
+  animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+.sq-shell-drop-label {
+  height: var(--sq-control-lg);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  font-weight: var(--sq-weight-medium);
+}

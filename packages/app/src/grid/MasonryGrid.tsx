@@ -136,7 +136,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
         transform: `translate(${p.x}px, ${p.y}px)`,
         width: p.w,
         height: p.h,
-        backgroundColor: p.colour,
+        backgroundColor: p.colour || undefined,
         visibility: p.hidden ? "hidden" : undefined,
       }}
     >
@@ -152,6 +152,20 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
             e.currentTarget.dataset.loaded = "";
           }}
         />
+      ) : null}
+      {p.selected ? (
+        // The selection tick (recipes §4); mounted only while selected.
+        <span className="sq-grid-tick" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path
+              d="M2.5 6.25 5 8.75l4.5-5.5"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
       ) : null}
     </div>
   );

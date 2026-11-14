@@ -1,0 +1,109 @@
+// The grid's empty, loading, no-results and error states, and the placeholder screens.
+// DERIVED: none of these is drawn on a board; they use the quietest form the system allows
+// (title type, secondary text, a neutral button), centred in the grid area.
+import { Button } from "@squurl/ui";
+import type { ReactElement, ReactNode } from "react";
+import type { FixedView } from "./views.ts";
+
+function Message({
+  title,
+  children,
+  action,
+  role,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  role?: "status" | "alert";
+}): ReactElement {
+  return (
+    <div className="sq-shell-state" role={role}>
+      <h2 className="sq-shell-state-title">{title}</h2>
+      {children ? <p className="sq-shell-state-text">{children}</p> : null}
+      {action}
+    </div>
+  );
+}
+
+const EMPTY: Record<FixedView | "collection", { title: string; text: string }> = {
+  all: { title: "Your library is empty", text: "Drop images here, paste one, or choose Add." },
+  rediscover: { title: "Nothing to rediscover yet", text: "Saved items come back here over time." },
+  inbox: { title: "Inbox is empty", text: "Items that are in no collection show here." },
+  hidden: {
+    title: "Nothing is hidden",
+    text: "Hidden items stay out of the library until you show them.",
+  },
+  trash: { title: "Trash is empty", text: "Items you move to the Trash wait here." },
+  collection: {
+    title: "This collection is empty",
+    text: "Select items and choose Add to collection.",
+  },
+};
+
+export function EmptyState({ view }: { view: FixedView | "collection" }): ReactElement {
+  const m = EMPTY[view];
+  return (
+    <Message title={m.title} role="status">
+      {m.text}
+    </Message>
+  );
+}
+
+export function NoResults({ text, onClear }: { text: string; onClear(): void }): ReactElement {
+  return (
+    <Message
+      title={`No results for “${text}”`}
+      role="status"
+      action={
+        <Button variant="neutral" size="sm" onClick={onClear}>
+          Clear search
+        </Button>
+      }
+    >
+      Try fewer words, or search another view.
+    </Message>
+  );
+}
+
+export function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry(): void;
+}): ReactElement {
+  return (
+    <Message
+      title="The library could not be loaded"
+      role="alert"
+      action={
+        <Button variant="neutral" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      }
+    >
+      {message}
+    </Message>
+  );
+}
+
+/** Shown only if loading takes a moment (the caption fades in after a delay, in CSS). */
+export function LoadingState(): ReactElement {
+  return (
+    <div className="sq-shell-state sq-shell-loading" role="status">
+      <p className="sq-shell-state-text">Loading</p>
+    </div>
+  );
+}
+
+export function PlaceholderScreen({ mode }: { mode: "collections" | "boards" }): ReactElement {
+  return mode === "collections" ? (
+    <Message title="Collections" role="status">
+      The Collections screen is not built yet. Your collections are in the sidebar.
+    </Message>
+  ) : (
+    <Message title="Boards" role="status">
+      Boards are not built yet.
+    </Message>
+  );
+}

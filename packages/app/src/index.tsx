@@ -1,15 +1,21 @@
-import type { CoreClient } from "@squurl/core-client";
-import { UiPlaceholder } from "@squurl/ui";
+/**
+ * @squurl/app: the interface. `<App client={coreClient} host={hostServices} />` runs against any
+ * CoreClient (the bridge in the Mac app, the mock core in a browser). It never imports a
+ * transport. Import `@squurl/app/styles.css` once at the root (it brings the tokens and
+ * @squurl/ui's recipes).
+ */
+import { TooltipProvider } from "@squurl/ui";
 import type { ReactElement } from "react";
+import { type AppProps, Shell } from "./shell/Shell.tsx";
 
-/** The host passes in a CoreClient; the app never imports a transport. */
-export function App({ client }: { client: CoreClient }): ReactElement {
+export { browserHost, type HostServices } from "./host.ts";
+export type { AppProps, InitialState, ShellProbe } from "./shell/Shell.tsx";
+export type { CardSize, Mode, ViewId } from "./shell/views.ts";
+
+export function App(props: AppProps): ReactElement {
   return (
-    <main data-has-client={client !== undefined}>
-      <h1>
-        <UiPlaceholder label="squurl" />
-      </h1>
-      <p>Placeholder interface. The real one lands with the ui lane.</p>
-    </main>
+    <TooltipProvider>
+      <Shell {...props} />
+    </TooltipProvider>
   );
 }

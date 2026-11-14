@@ -1,0 +1,701 @@
+// The app shell: the rail, the floating toolbar, the grid, the selection bar, the focused view
+// and every state around them, wired to the Core API through @squurl/data.
+import type { ActivityID, Item, ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import {
+  type AddReport,
+  addFiles,
+  addTag,
+  addToCollection,
+  affectsQuery,
+  changeState,
+  type IngestFile,
+  type LibraryStoreOptions,
+  undo,
+  withOptimisticRemoval,
+} from "@squurl/data";
+import { createToastManager, ToastProvider } from "@squurl/ui";
+import {
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  type FocusMorphHandle,
+  FocusMorphLayer,
+  fitRect,
+  type GridHandle,
+  MasonryGrid,
+  neighbor,
+  type Selection,
+} from "../grid/index.ts";
+import { browserHost, type HostServices } from "../host.ts";
+import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
+import { Inspector } from "./Inspector.tsx";
+import { Rail } from "./Rail.tsx";
+import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
+import { ShellToolbar } from "./ShellToolbar.tsx";
+import { EmptyState, ErrorState, LoadingState, NoResults, PlaceholderScreen } from "./States.tsx";
+import {
+  type CardSize,
+  collectionOf,
+  columnsFor,
+  type FixedView,
+  type Mode,
+  queryFor,
+  type ViewId,
+} from "./views.ts";
+
+/** Where the shell starts; for stories, tests and deep links. */
+export interface InitialState {
+  mode?: Mode;
+  view?: ViewId;
+  search?: string;
+  size?: CardSize;
+  /** Select the first n items once they are laid out. */
+  select?: number;
+}
+
+export interface AppProps {
+  client: CoreClient;
+  host?: HostServices;
+  initial?: InitialState;
+  library?: LibraryStoreOptions;
+}
+
+/** Test and probe hook: the grid, for scripted checks. Never read by the interface. */
+export interface ShellProbe {
+  grid: GridHandle<ItemID, Item> | null;
+}
+declare global {
+  interface Window {
+    __squurlShell?: ShellProbe;
+  }
+}
+
+const GAP = 16; // --sq-grid-gutter
+const PAD = 16;
+// DERIVED: the grid's top inset clears the floating toolbar (12 + 40 + 12).
+const PAD_TOP = 64;
+const INSPECTOR = 368 + 24; // --sq-inspector-width plus its 12 px insets
+const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+function message(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error) return String(error.message);
+  return String(error);
+}
+
+function placeOf(view: ViewId): "library" | "hidden" | "trash" {
+  return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
+}
+
+export function Shell({ client, host = browserHost, initial, library }: AppProps): ReactElement {
+  const { store, snap } = useLibrary(client, library);
+  const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
+  const [view, setView] = useState<ViewId>(initial?.view ?? "all");
+  const [search, setSearch] = useState(initial?.search ?? "");
+  const [size, setSize] = useState<CardSize>(initial?.size ?? "medium");
+  const debounced = useDebounced(search, 150);
+  const text = search.trim() === "" ? "" : debounced;
+  const viewQuery = useMemo(
+    () => (mode === "library" ? queryFor(view, text) : null),
+    [mode, view, text],
+  );
+  const query = useItemQuery(client, viewQuery);
+
+  const grid = useRef<GridHandle<ItemID, Item>>(null);
+  const morph = useRef<FocusMorphHandle<ItemID>>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const toasts = useMemo(() => createToastManager(), []);
+
+  const [status, setStatus] = useState<{ state: "loading" | "ready" | "error"; total: number }>({
+    state: "loading",
+    total: 0,
+  });
+  const [gridError, setGridError] = useState<unknown>(null);
+  const [selected, setSelected] = useState(0);
+  const [columns, setColumns] = useState(4);
+  const [dropping, setDropping] = useState(false);
+  const [focusId, setFocusId] = useState<ItemID | null>(null);
+  const [focusItem, setFocusItem] = useState<Item | null>(null);
+
+  // A new query starts loading.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per query.
+  useLayoutEffect(() => {
+    setStatus({ state: "loading", total: 0 });
+    setGridError(null);
+  }, [query]);
+
+  // Columns follow the grid width and the chosen card size (the area remounts with the mode).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measured when the mode changes.
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const update = () => setColumns(columnsFor(el.clientWidth - PAD * 2, size, GAP));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [size, mode]);
+
+  // Rows the core changed after the first load replace the grid's rows in place.
+  useEffect(() => {
+    if (!query) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const apply = () => {
+      const ctl = grid.current?.controller;
+      if (!ctl) return;
+      // Still laying out the first load: try again shortly with the latest rows.
+      if (!ctl.replaceRows(query.rows(), query.total)) timer = setTimeout(apply, 100);
+    };
+    const off = query.subscribe(() => {
+      clearTimeout(timer);
+      apply();
+    });
+    return () => {
+      off();
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  // Changes from any client: refresh the view if they can touch it, refetch changed records.
+  useEffect(() => {
+    if (!store || !query) return;
+    return store.onItemsChanged((change) => {
+      if (affectsQuery(query.query.filter, change.entities)) void query.refresh().catch(() => {});
+      grid.current?.controller.invalidateRecords(change.itemIds);
+      if (focusId && change.itemIds.includes(focusId)) {
+        void client.call("items.get", { ids: [focusId] }).then(
+          (r) => setFocusItem(r.items[0] ?? null),
+          () => {},
+        );
+      }
+    });
+  }, [store, query, client, focusId]);
+
+  // Test hook.
+  useEffect(() => {
+    window.__squurlShell = {
+      get grid() {
+        return grid.current;
+      },
+    };
+  }, []);
+
+  // ------------------------------------------------------------------ toasts
+
+  const toast = useCallback(
+    (title: string, activityIds?: readonly ActivityID[]) => {
+      const id = toasts.add({
+        title,
+        ...(activityIds && activityIds.length > 0
+          ? {
+              actionProps: {
+                children: "Undo",
+                onClick: () => {
+                  toasts.close(id);
+                  undo(client, activityIds).catch((e: unknown) =>
+                    toasts.add({ title: `Could not undo: ${message(e)}` }),
+                  );
+                },
+              },
+            }
+          : {}),
+      });
+    },
+    [toasts, client],
+  );
+
+  // ----------------------------------------------------------------- actions
+
+  const selectedIds = useCallback((): ItemID[] => {
+    const ctl = grid.current?.controller;
+    if (!ctl) return [];
+    if (!ctl.selection.all) return ctl.selection.toArray(ctl.selection.set);
+    return ctl.selection.toArray(ctl.rows.rows.map((r) => r[0]));
+  }, []);
+
+  const runAction = useCallback(
+    async (action: BarAction) => {
+      const ids = selectedIds();
+      if (ids.length === 0) return;
+      const n = plural(ids.length, "item");
+      try {
+        switch (action.kind) {
+          case "trash":
+          case "restore":
+          case "hide":
+          case "unhide": {
+            const r = await withOptimisticRemoval(query, ids, () =>
+              changeState(client, action.kind, ids),
+            );
+            const verb = {
+              trash: `Moved ${n} to Trash`,
+              restore: `Restored ${n}`,
+              hide: `Hid ${n}`,
+              unhide: `Showed ${n} in the library`,
+            }[action.kind];
+            toast(verb, r.activityIds);
+            break;
+          }
+          case "collection": {
+            const r = await addToCollection(client, action.id, ids);
+            toast(`Added ${n} to ${action.name}`, r.activityIds);
+            break;
+          }
+          case "tag": {
+            const r = await addTag(client, action.name, ids);
+            toast(`Tagged ${n} “${action.name}”`, r.activityIds);
+            break;
+          }
+        }
+      } catch (e) {
+        toast(`Could not change ${n}: ${message(e)}`);
+      }
+    },
+    [client, query, selectedIds, toast],
+  );
+
+  const clearSelection = useCallback(() => grid.current?.controller.clearSelection(), []);
+
+  // ------------------------------------------------------------ getting in
+
+  const ingest = useCallback(
+    async (files: readonly IngestFile[]) => {
+      if (files.length === 0) return;
+      let report: AddReport;
+      try {
+        report = await addFiles(client, files);
+      } catch (e) {
+        toast(`Could not add: ${message(e)}`);
+        return;
+      }
+      const { added, duplicates, failed } = report;
+      if (added.length > 0) toast(`Added ${plural(added.length, "item")}`, report.activityIds);
+      if (duplicates.length > 0) {
+        const d = duplicates[0];
+        const where = d?.trashed ? "in the Trash" : d?.hidden ? "hidden" : "in your library";
+        toast(
+          duplicates.length === 1
+            ? `${d?.name || "This item"} is already ${where}`
+            : `${plural(duplicates.length, "item")} already in your library`,
+        );
+      }
+      if (failed.length > 0) {
+        const f = failed[0];
+        const why =
+          f?.reason === "too_large"
+            ? "it is larger than 20 MB"
+            : f?.reason === "unsupported"
+              ? "only images and videos can be added"
+              : (f?.message ?? "the library refused it");
+        toast(
+          failed.length === 1
+            ? `Could not add ${f?.name}: ${why}`
+            : `Could not add ${plural(failed.length, "file")}`,
+        );
+      }
+    },
+    [client, toast],
+  );
+
+  // Drop anywhere on the window; paste an image anywhere but a text field.
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth++;
+      setDropping(true);
+    };
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDropping(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDropping(false);
+      void ingest([...(e.dataTransfer?.files ?? [])]);
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      // Text pastes into fields as usual; only files are taken.
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length === 0) return;
+      e.preventDefault();
+      void ingest(files);
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("paste", onPaste);
+    };
+  }, [ingest]);
+
+  const onAdd = useCallback(() => fileInput.current?.click(), []);
+
+  // -------------------------------------------------------------- focus view
+
+  const recordOf = useCallback(
+    (id: ItemID): Item | undefined => grid.current?.controller.records?.get(id),
+    [],
+  );
+
+  const showFocus = useCallback(
+    (id: ItemID, how: "open" | "go") => {
+      const rec = recordOf(id);
+      const src = rec ? (host.mediaUrl(rec, "original") ?? host.mediaUrl(rec, "thumb") ?? "") : "";
+      if (how === "open") morph.current?.open(id, src);
+      else morph.current?.go(id, src);
+      setFocusId(id);
+      setFocusItem(rec ?? null);
+      void client.call("items.get", { ids: [id] }).then(
+        (r) => setFocusItem((cur) => (cur && cur.id !== id ? cur : (r.items[0] ?? null))),
+        () => {},
+      );
+    },
+    [client, host, recordOf],
+  );
+
+  const closeFocus = useCallback(() => {
+    morph.current?.close();
+    setFocusId(null);
+  }, []);
+
+  const onOpen = useCallback((id: ItemID) => showFocus(id, "open"), [showFocus]);
+
+  const quickLook = useRef(false);
+
+  // ----------------------------------------------------------------- keyboard
+
+  const state = useRef({ mode, view, selected, focusId });
+  state.current = { mode, view, selected, focusId };
+
+  useEffect(() => {
+    const step = (dir: 1 | -1 | "up" | "down") => {
+      const ctl = grid.current?.controller;
+      const id = state.current.focusId;
+      if (!ctl || !id) return;
+      const at = ctl.rows.indexOf(id);
+      if (at < 0) return;
+      const next =
+        typeof dir === "number"
+          ? Math.max(0, Math.min(ctl.rows.count - 1, at + dir))
+          : neighbor(ctl.layout, at, dir);
+      if (next === at || next < 0) return;
+      ctl.setFocus(next);
+      showFocus(ctl.rows.idAt(next), "go");
+    };
+
+    // Capture: the focused view and Quick Look take keys before the grid sees them.
+    const onCapture = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const typing = !!t.closest?.("input, textarea, [contenteditable='true']");
+      if (state.current.focusId) {
+        if (typing) return;
+        const keys: Record<string, 1 | -1 | "up" | "down"> = {
+          j: 1,
+          k: -1,
+          ArrowRight: 1,
+          ArrowLeft: -1,
+          ArrowDown: "down",
+          ArrowUp: "up",
+        };
+        const dir = keys[e.key];
+        if (e.key === "Escape" || e.key === " ") closeFocus();
+        else if (dir !== undefined && !e.metaKey && !e.ctrlKey) step(dir);
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      // Space in the grid: Quick Look where the host has it (Enter still opens the focused view).
+      if (e.key === " " && host.quickLook && t.closest?.(".sq-grid")) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (quickLook.current) {
+          quickLook.current = false;
+          host.closeQuickLook?.();
+          return;
+        }
+        const ctl = grid.current?.controller;
+        if (!ctl) return;
+        const ids = selectedIds();
+        const focused = ctl.focusIdx >= 0 ? ctl.rows.idAt(ctl.focusIdx) : null;
+        const list = ids.length > 1 ? ids : focused ? [focused] : ids;
+        if (list.length === 0) return;
+        quickLook.current = true;
+        host.quickLook(list.slice(0, 500), Math.max(0, focused ? list.indexOf(focused) : 0));
+      }
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const t = e.target as HTMLElement;
+      const meta = e.metaKey || e.ctrlKey;
+      if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {
+        setMode((["library", "collections", "boards"] as const)[Number(e.key) - 1] ?? "library");
+        e.preventDefault();
+        return;
+      }
+      if (meta && !e.shiftKey && e.key.toLowerCase() === "f") {
+        setMode("library");
+        requestAnimationFrame(() => searchRef.current?.focus());
+        e.preventDefault();
+        return;
+      }
+      if (
+        t.closest?.("input, textarea, [contenteditable='true'], [role='menu'], [role='dialog']")
+      ) {
+        return;
+      }
+      if (state.current.mode !== "library") return;
+      const ctl = grid.current?.controller;
+      if (meta && !e.shiftKey && e.key.toLowerCase() === "a") {
+        ctl?.selectAll();
+        e.preventDefault();
+      } else if (
+        (e.key === "Backspace" || e.key === "Delete") &&
+        state.current.selected > 0 &&
+        state.current.view !== "trash"
+      ) {
+        void runAction({ kind: "trash" });
+        e.preventDefault();
+      } else if (e.key === "Escape" && state.current.selected > 0) {
+        ctl?.clearSelection();
+        e.preventDefault();
+      } else if (
+        !meta &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) &&
+        !t.closest?.("[role='toolbar'], nav")
+      ) {
+        // Arrows from outside the grid start in the grid.
+        grid.current?.focus();
+        if (ctl?.key(e)) e.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onCapture, { capture: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onCapture, { capture: true });
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [closeFocus, host, runAction, selectedIds, showFocus]);
+
+  // Close Quick Look when the view or mode changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs on view and mode changes.
+  useEffect(() => {
+    if (quickLook.current) {
+      quickLook.current = false;
+      host.closeQuickLook?.();
+    }
+  }, [host, view, mode]);
+
+  // ------------------------------------------------------------------ initial
+
+  const initialSelect = useRef(initial?.select ?? 0);
+  const onProgress = useCallback((loaded: number, total: number) => {
+    if (loaded >= total) {
+      setStatus({ state: "ready", total });
+      const n = initialSelect.current;
+      const ctl = grid.current?.controller;
+      if (n > 0 && ctl && ctl.rows.count > 0) {
+        initialSelect.current = 0;
+        const ids: ItemID[] = [];
+        for (let i = 0; i < Math.min(n, ctl.rows.count); i++) ids.push(ctl.rows.idAt(i));
+        queueMicrotask(() => ctl.setSelection(ctl.selection.union(ids)));
+      }
+    } else setStatus((s) => (s.state === "loading" ? s : { state: "loading", total }));
+  }, []);
+
+  const onSelectionChange = useCallback((s: Selection<ItemID>) => {
+    const ctl = grid.current?.controller;
+    setSelected(s.size(ctl?.total ?? 0));
+  }, []);
+
+  const onGridError = useCallback((e: unknown) => {
+    setGridError(e);
+    setStatus((s) => ({ ...s, state: "error" }));
+  }, []);
+
+  const retry = useCallback(() => {
+    if (snap?.status === "error") void store?.retry();
+    if (gridError) {
+      setGridError(null);
+      setStatus((s) => ({ ...s, state: "loading" }));
+      grid.current?.retry();
+    }
+  }, [snap?.status, store, gridError]);
+
+  const onView = useCallback((v: ViewId) => {
+    setView(v);
+    setMode("library");
+  }, []);
+
+  const onRename = useCallback(
+    (title: string) => {
+      if (!focusId) return;
+      client
+        .call("items.update", { id: focusId, title: title === "" ? null : title })
+        .then((r) => {
+          setFocusItem(r.item);
+          toast("Renamed", r.activityId ? [r.activityId] : []);
+        })
+        .catch((e: unknown) => toast(`Could not rename: ${message(e)}`));
+    },
+    [client, focusId, toast],
+  );
+
+  const imageOf = useCallback((r: Item) => host.mediaUrl(r, "thumb"), [host]);
+  const labelOf = useCallback(
+    (r: Item | undefined, id: ItemID) => r?.title ?? r?.fileName ?? r?.kind ?? String(id),
+    [],
+  );
+  const morphOptions = useMemo(
+    () => ({
+      targetRect: (natural: { w: number; h: number }, vp: { w: number; h: number }) =>
+        fitRect(natural, { w: vp.w - INSPECTOR, h: vp.h }, 48),
+    }),
+    [],
+  );
+
+  // ------------------------------------------------------------------ render
+
+  const libraryError = snap?.status === "error" ? snap.error : null;
+  const error = libraryError ?? gridError;
+  const collection = collectionOf(view);
+  const emptyKind: FixedView | "collection" = collection ? "collection" : (view as FixedView);
+  const settled = status.state !== "loading" && snap?.status !== "loading";
+
+  let overlay: ReactElement | null = null;
+  if (mode !== "library") overlay = <PlaceholderScreen mode={mode} />;
+  else if (error) overlay = <ErrorState message={message(error)} onRetry={retry} />;
+  else if (status.state === "loading") overlay = <LoadingState />;
+  else if (status.total === 0) {
+    overlay = text ? (
+      <NoResults text={text} onClear={() => setSearch("")} />
+    ) : (
+      <EmptyState view={emptyKind} />
+    );
+  }
+
+  return (
+    <ToastProvider toastManager={toasts} aboveSelectionBar={selected > 0}>
+      <div
+        className="sq-shell"
+        data-settling={settled ? undefined : ""}
+        data-window-controls={host.windowControls ? "" : undefined}
+      >
+        <div ref={area} className="sq-shell-grid-area">
+          {mode === "library" ? (
+            <MasonryGrid<ItemID, Item>
+              ref={grid}
+              className="sq-shell-grid"
+              source={query}
+              columns={columns}
+              options={GRID_OPTIONS}
+              imageOf={imageOf}
+              labelOf={labelOf}
+              aria-label={collection ? "Collection" : "Library"}
+              onProgress={onProgress}
+              onError={onGridError}
+              onSelectionChange={onSelectionChange}
+              onOpen={onOpen}
+            />
+          ) : null}
+          {overlay}
+        </div>
+        <Rail
+          view={mode === "library" ? view : ("none" as ViewId)}
+          onView={onView}
+          collections={snap?.collections ?? []}
+          mosaics={snap?.mosaics ?? new Map()}
+          inboxCount={snap?.inboxCount ?? null}
+          sample={host.sample === true}
+        />
+        <div className="sq-shell-toolbar-wrap">
+          <ShellToolbar
+            mode={mode}
+            onMode={setMode}
+            search={search}
+            onSearch={setSearch}
+            searchRef={searchRef}
+            size={size}
+            onSize={setSize}
+            onAdd={onAdd}
+            libraryControls={mode === "library"}
+          />
+        </div>
+        {mode === "library" ? (
+          <SelectionBar
+            count={selected}
+            place={placeOf(view)}
+            collections={snap?.collections ?? []}
+            tags={snap?.tags ?? []}
+            onAction={runAction}
+            onClear={clearSelection}
+          />
+        ) : null}
+        <FocusMorphLayer<ItemID>
+          ref={morph}
+          host={() => grid.current?.morphHost() ?? null}
+          options={morphOptions}
+          onDismiss={closeFocus}
+        >
+          {focusId ? (
+            <Inspector
+              item={focusItem}
+              collections={snap?.collections ?? []}
+              onRename={onRename}
+              onClose={closeFocus}
+            />
+          ) : null}
+        </FocusMorphLayer>
+        {dropping ? (
+          <div className="sq-shell-drop" aria-hidden="true">
+            <div className="sq-glass sq-shell-drop-label" data-shape="capsule">
+              Drop to add to your library
+            </div>
+          </div>
+        ) : null}
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          accept="image/*,video/*"
+          className="sq-visually-hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            const files = [...(e.currentTarget.files ?? [])];
+            e.currentTarget.value = "";
+            void ingest(files);
+          }}
+        />
+      </div>
+    </ToastProvider>
+  );
+}

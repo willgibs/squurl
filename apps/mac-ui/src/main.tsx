@@ -1,16 +1,24 @@
 import { App } from "@squurl/app";
-import { createMockCore } from "@squurl/core-mock";
+import "@squurl/app/styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./index.css";
+import { type Boot, boot } from "./hosts.ts";
 
-// The bridge transport replaces the mock once the shell lane lands it.
-const client = createMockCore();
+declare global {
+  interface Window {
+    /** Test hook: the host the interface booted with. */
+    __squurlBoot?: Boot;
+  }
+}
+
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 
-createRoot(root).render(
-  <StrictMode>
-    <App client={client} />
-  </StrictMode>,
-);
+void boot().then((b) => {
+  window.__squurlBoot = b;
+  createRoot(root).render(
+    <StrictMode>
+      <App client={b.client} host={b.host} library={{ countInbox: (b.items ?? 0) <= 5000 }} />
+    </StrictMode>,
+  );
+});

@@ -40,6 +40,7 @@ export class RowStore<Id> {
 
 /** CSS for a placeholder colour: 0xRRGGBB becomes `#rrggbb`, strings pass through. */
 export function cssColour(c: GridColour): string {
+  if (c === null) return "";
   if (typeof c === "string") return c;
   return `#${(c & 0xffffff).toString(16).padStart(6, "0")}`;
 }
