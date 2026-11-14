@@ -32,7 +32,7 @@ import UniformTypeIdentifiers
         let result = try await MediaProbe.probe(try Fixtures.webp(to: scratch.file("a.webp")))
         #expect(result.mediaClass == .image(animated: false))
         #expect(result.mime == "image/webp")
-        #expect(result.width == 1 && result.height == 1)
+        #expect(result.width == 96 && result.height == 64)
     }
 
     @Test func animatedGIF() async throws {

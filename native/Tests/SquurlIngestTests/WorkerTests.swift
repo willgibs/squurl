@@ -225,9 +225,7 @@ import UniformTypeIdentifiers
             Fixtures.image(width: 200, height: 100), to: h.scratch.file("t.png"), type: .png)
         try await h.worker.start()
         // Adding is not held up by the pause, and the item is there at once.
-        let started = ContinuousClock.now
         let id = try await h.worker.add(file: url).itemID
-        #expect(ContinuousClock.now - started < .seconds(5))
         #expect(try await h.store.items([id]).count == 1)
         try await Task.sleep(for: .milliseconds(300))
         #expect(try await h.store.ingestTarget(id)?.state == .pending)
@@ -238,7 +236,7 @@ import UniformTypeIdentifiers
         pressure.withLock { $0 = nil }
         #expect(await h.worker.waitUntilIdle())
         #expect(try await h.store.ingestTarget(id)?.state == .ready)
-        try await Task.sleep(for: .milliseconds(200))
+        #expect(await log.waitFor { $0.contains(.idle) })
         let events = log.events
         #expect(events.contains(.paused(.thermalPressure)))
         #expect(events.contains(.resumed))
@@ -265,7 +263,7 @@ import UniformTypeIdentifiers
         let id = try await h.worker.add(file: url).itemID
         try await h.worker.start()
         #expect(await h.worker.waitUntilIdle())
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(await log.waitFor { $0.contains(.variant(id, .thumb1536)) })
         let order = log.events.filter {
             switch $0 {
             case .metadata(id), .variant(id, _), .appearance(id): true

@@ -45,10 +45,7 @@ import UniformTypeIdentifiers
             let item = try #require(try await h.store.items([id]).first)
             #expect(item.width > 0 && item.height > 0, "\(name)")
             #expect(try await h.store.ingestTarget(id)?.state == .ready, "\(name)")
-            // The sample WebP is a single transparent pixel, so it has no colours.
-            if !name.hasSuffix(".webp") {
-                #expect(try await h.store.palette(of: id).isEmpty == false, "\(name)")
-            }
+            #expect(try await h.store.palette(of: id).isEmpty == false, "\(name)")
             let thumb256 = try #require(await locator.locate(id, .thumb256), "\(name)")
             let thumb768 = try #require(await locator.locate(id, .thumb768), "\(name)")
             let thumb1536 = try #require(await locator.locate(id, .thumb1536), "\(name)")
@@ -79,6 +76,21 @@ import UniformTypeIdentifiers
         #expect(video.mimeType == "video/mp4")
         let gif = try #require(try await h.store.items([ids[3]]).first)
         #expect(gif.kind == .gif)
+        // The WebP decodes to its real pixels, transparency included.
+        let webp = try #require(await locator.locate(ids[4], .thumb256))
+        let (r, g, b) = try Fixtures.pixel(of: webp, x: 10, y: 10)
+        #expect(r > 180 && g < 80 && b < 80, "red left half: \(r) \(g) \(b)")
+        #expect(try ColourTests.alpha(of: webp, x: 10, y: 10) == 255)
+    }
+
+    @Test func theWebPFixtureIsARealPicture() throws {
+        let scratch = try Scratch()
+        let url = try Fixtures.webp(to: scratch.file("w.webp"))
+        #expect(Fixtures.info(of: url)?.type == "org.webmproject.webp")
+        let left = try Fixtures.pixel(of: url, x: 5, y: 30)
+        let right = try Fixtures.pixel(of: url, x: 90, y: 30)
+        #expect(left.0 > 200 && left.2 < 50, "\(left)")
+        #expect(right.2 > 200 && right.0 < 50, "\(right)")
     }
 
     @Test func videoPosterShowsThePicture() async throws {
@@ -111,7 +123,11 @@ import UniformTypeIdentifiers
         #expect(bottom.2 > bottom.0, "bottom is blue")
     }
 
-    @Test func aHundredMegapixelImageIsNeverLoadedWhole() async throws {
+    /// Measures process memory, which depends on what else the process runs, so it is not in
+    /// the gate: `SQURL_INGEST_MEMORY=1 swift test --filter aHundredMegapixel`. The bound the
+    /// gate does enforce is the pixel budget (HostileInputTests).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SQURL_INGEST_MEMORY"] != nil))
+    func aHundredMegapixelImageIsNeverLoadedWhole() async throws {
         let h = try Harness(concurrency: 1)
         defer { Task { await h.finish() } }
         let url = try Fixtures.hugeJPEG(
@@ -160,7 +176,10 @@ import UniformTypeIdentifiers
 
         let log = EventLog(h.worker.events())
         let ids = try await ingest(h, [garbage, cut, broken, good])
-        try await Task.sleep(for: .milliseconds(100))
+        #expect(
+            await log.waitFor { events in
+                events.filter { if case .failed = $0 { true } else { false } }.count >= 3
+            })
 
         for id in ids.prefix(3) {
             #expect(try await h.store.ingestTarget(id)?.state == .failed)
@@ -205,6 +224,10 @@ import UniformTypeIdentifiers
         let log = EventLog(h.worker.events())
         try await h.worker.start()
         #expect(await h.worker.waitUntilIdle(timeout: .seconds(30)))
+        #expect(
+            await log.waitFor { events in
+                events.contains { if case .failed = $0 { true } else { false } }
+            })
         let retries = log.events.filter { if case .retrying = $0 { true } else { false } }.count
         #expect(retries == 1)
         #expect(try await h.store.jobCounts(prefix: "ingest.").failed == 1)

@@ -72,7 +72,19 @@ import UniformTypeIdentifiers
         let addStart = clock.now
         for url in urls { _ = try await h.worker.add(file: url) }
         let addTime = clock.now - addStart
-        let log = EventLog(h.worker.events())
+        // A dedicated consumer that only counts, so it keeps up and the stream's bounded
+        // buffer never drops an event; it stamps the moment the last grid tile was ready.
+        let events = h.worker.events()
+        let gridReady = Task { () -> ContinuousClock.Instant? in
+            var ready = 0
+            for await event in events {
+                if case .appearance = event {
+                    ready += 1
+                    if ready >= count { return ContinuousClock.now }
+                }
+            }
+            return nil
+        }
         func cpu() -> Double {
             var usage = rusage()
             getrusage(RUSAGE_SELF, &usage)
@@ -82,19 +94,17 @@ import UniformTypeIdentifiers
         let cpuStart = cpu()
         let start = clock.now
         try await h.worker.start()
-        var firstThumbs: Duration?
-        while true {
-            if firstThumbs == nil {
-                let done = log.events.filter {
-                    if case .appearance = $0 { true } else { false }
-                }.count
-                if done >= count { firstThumbs = clock.now - start }
-            }
-            if let counts = try? await h.store.jobCounts(prefix: "ingest."), counts.isIdle { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        #expect(await h.worker.waitUntilIdle(timeout: .seconds(3600)))
         let total = clock.now - start
         let cpuSeconds = cpu() - cpuStart
+        // Every appearance was sent before the queue drained; give delivery a moment, and stop
+        // waiting if an item failed and the count can never be reached.
+        let watchdog = Task {
+            try? await Task.sleep(for: .seconds(30))
+            gridReady.cancel()
+        }
+        let firstThumbs = await gridReady.value.map { $0 - start }
+        watchdog.cancel()
         func seconds(_ d: Duration) -> Double {
             Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
         }
@@ -104,7 +114,7 @@ import UniformTypeIdentifiers
               add (hash, clone, insert): \(String(format: "%.2f", seconds(addTime))) s = \(String(format: "%.1f", Double(count) / seconds(addTime))) items/s
               ingest, all variants:      \(String(format: "%.2f", seconds(total))) s = \(String(format: "%.1f", Double(count) / seconds(total))) items/s
               CPU time: \(String(format: "%.2f", cpuSeconds)) s = \(String(format: "%.0f", cpuSeconds / Double(count) * 1000)) ms per item (load independent)
-              until every grid item had thumb256 + colour: \(String(format: "%.2f", seconds(firstThumbs ?? total))) s
+              until every grid item had thumb256 + colour: \(firstThumbs.map { String(format: "%.2f s", seconds($0)) } ?? "not measured")
             """)
         #expect(try await h.store.jobCounts(prefix: "ingest.").failed == 0)
     }

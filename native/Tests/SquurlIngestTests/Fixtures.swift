@@ -89,11 +89,86 @@ enum Fixtures {
         return url
     }
 
-    /// A 1x1 lossless WebP (ImageIO decodes WebP but cannot encode it).
-    static func webp(to url: URL) throws -> URL {
-        let data = Data(base64Encoded: "UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")!
+    /// A real lossless WebP of `image` (ImageIO decodes WebP but cannot encode it), from a
+    /// minimal VP8L encoder: no transforms, no back-references, every channel a flat 8-bit
+    /// prefix code. Large files, but a genuine bitstream with real pixels and alpha.
+    static func webp(to url: URL, image: CGImage? = nil) throws -> URL {
+        let picture = image ?? Fixtures.image(width: 96, height: 64, alpha: true)
+        let (width, height) = (picture.width, picture.height)
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+
+        var bits = BitWriter()
+        bits.write(0x2F, 8)
+        bits.write(UInt32(width - 1), 14)
+        bits.write(UInt32(height - 1), 14)
+        bits.write(1, 1)  // alpha is used
+        bits.write(0, 3)  // version
+        bits.write(0, 1)  // no transform
+        bits.write(0, 1)  // no colour cache
+        bits.write(0, 1)  // no meta prefix codes
+        // Green (280 symbols), red, blue, alpha (256 each): symbols 0-255 have length 8.
+        for alphabet in [280, 256, 256, 256] {
+            bits.write(0, 1)  // normal code
+            bits.write(12 - 4, 4)  // code-length code lengths for order[0...11]
+            // Order: 17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8. Lengths 0 and 8 get 1-bit codes.
+            for symbol in [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8] {
+                bits.write(symbol == 0 || symbol == 8 ? 1 : 0, 3)
+            }
+            bits.write(0, 1)  // no max_symbol
+            for symbol in 0..<alphabet { bits.write(symbol < 256 ? 1 : 0, 1) }
+        }
+        // Distance: a simple code with the single symbol 0 (zero bits per use).
+        bits.write(1, 1)
+        bits.write(0, 1)
+        bits.write(0, 1)
+        bits.write(0, 1)
+        func code(_ value: UInt8) {
+            // Prefix codes are read most significant bit first.
+            for bit in (0..<8).reversed() { bits.write(UInt32(value >> bit & 1), 1) }
+        }
+        for y in 0..<height {
+            for x in 0..<width {
+                let p = pixels + y * width * 4 + x * 4
+                let alpha = Int(p[3])
+                func straight(_ v: UInt8) -> UInt8 {
+                    alpha == 0 ? 0 : UInt8(min(255, (Int(v) * 255 + alpha / 2) / alpha))
+                }
+                code(straight(p[1]))
+                code(straight(p[0]))
+                code(straight(p[2]))
+                code(p[3])
+            }
+        }
+        var payload = bits.bytes
+        let chunkSize = UInt32(payload.count)
+        if payload.count % 2 == 1 { payload.append(0) }
+        var data = Data("RIFF".utf8)
+        func le(_ value: UInt32) -> [UInt8] { withUnsafeBytes(of: value.littleEndian, Array.init) }
+        data += le(UInt32(4 + 8 + payload.count))
+        data += Data("WEBPVP8L".utf8)
+        data += le(chunkSize)
+        data += payload
         try data.write(to: url)
         return url
+    }
+
+    struct BitWriter {
+        var bytes: [UInt8] = []
+        private var used = 0
+
+        /// Appends the low `count` bits of `value`, least significant first.
+        mutating func write(_ value: UInt32, _ count: Int) {
+            for index in 0..<count {
+                if used == 0 { bytes.append(0) }
+                if value >> index & 1 == 1 { bytes[bytes.count - 1] |= 1 << used }
+                used = (used + 1) % 8
+            }
+        }
     }
 
     static func pdf(to url: URL, width: CGFloat = 300, height: CGFloat = 400) throws -> URL {
