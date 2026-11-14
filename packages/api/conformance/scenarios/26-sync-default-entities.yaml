@@ -1,0 +1,70 @@
+name: sync-default-entities
+description: sync.changes without entities returns changes to every entity, the same as asking for all of them; with entities it returns only those.
+layer: core
+covers: [sync.changes]
+steps:
+  - call: library.info
+    save: { start: result.latestCursor }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: synced }], tags: [Feed] }
+    save: { id: result.outcomes.0.id }
+  - call: collections.create
+    params: { name: Feed }
+    save: { col: result.collection.id }
+  - call: collections.addItems
+    params: { id: "${col}", itemIds: ["${id}"] }
+  - call: sync.upsert
+    params:
+      {
+        system: raindrop,
+        records: [{ externalId: "1", input: { kind: note, text: from raindrop } }],
+      }
+  - call: sync.changes
+    params:
+      cursor: "${start}"
+      entities:
+        [
+          item,
+          item_media,
+          item_tag,
+          item_color,
+          item_text,
+          collection,
+          collection_item,
+          tag,
+          board,
+          board_node,
+          external_ref,
+          client,
+        ]
+    save: { every: result.changes }
+  - call: sync.changes
+    note: the default is every entity
+    params: { cursor: "${start}" }
+    expect:
+      result:
+        changes:
+          $eq: "${every}"
+  - call: sync.changes
+    params: { cursor: "${start}" }
+    expect:
+      result:
+        changes:
+          $contains: { entity: item_tag }
+  - call: sync.changes
+    params: { cursor: "${start}" }
+    expect:
+      result:
+        changes:
+          $contains: { entity: external_ref }
+  - call: sync.changes
+    params: { cursor: "${start}" }
+    expect:
+      result:
+        changes:
+          $contains: { entity: collection_item }
+  - call: sync.changes
+    params: { cursor: "${start}", entities: [tag] }
+    expect:
+      result:
+        changes: [{ entity: tag }]

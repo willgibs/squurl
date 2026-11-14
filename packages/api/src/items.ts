@@ -91,11 +91,16 @@ export const ItemFilter = named(
     collectionId: CollectionID.optional(),
     tagId: TagID.optional(),
     kinds: z.array(ItemKind).max(7).optional(),
-    /** Full-text search over title, note, item text and source. */
+    /**
+     * Full-text search over title, note, item text and source. Words only: query syntax is never
+     * interpreted, and text with no words (punctuation, spaces) matches nothing.
+     */
     text: z.string().max(500).optional(),
     /** Only items with no tags. */
     untagged: z.boolean().optional(),
+    /** Strictly after: an item added at exactly this time is left out. */
     addedAfter: Timestamp.optional(),
+    /** Strictly before: an item added at exactly this time is left out. */
     addedBefore: Timestamp.optional(),
   }),
 );

@@ -662,15 +662,6 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
 
 // Sync ------------------------------------------------------------------------------
 
-const SYNC_ENTITIES = new Set<ChangeEntity>([
-  "item",
-  "collection",
-  "collection_item",
-  "tag",
-  "item_tag",
-  "external_ref",
-]);
-
 function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.changes"> {
   const lib = ctx.lib;
   const feed = lib.tables.feed;
@@ -683,9 +674,12 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
   }
   const limit = p.limit ?? 500;
   const window = feed.filter((c) => c.seq > from).slice(0, limit);
-  const wanted = p.entities ? new Set(p.entities) : SYNC_ENTITIES;
+  // Left out, every entity is included (as in the Swift core).
+  const wanted = p.entities ? new Set<ChangeEntity>(p.entities) : undefined;
   const changes = window
-    .filter((c) => wanted.has(c.entity) && !(p.excludeOwn && c.clientId === ctx.client.id))
+    .filter(
+      (c) => (!wanted || wanted.has(c.entity)) && !(p.excludeOwn && c.clientId === ctx.client.id),
+    )
     .map((c) => ({ ...c, at: iso(c.at) }));
   const last = window.at(-1)?.seq ?? from;
   const cursor: SyncCursor = { epoch: lib.epoch, seq: last };

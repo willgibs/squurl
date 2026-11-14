@@ -91,8 +91,9 @@ Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, whe
 "too_large"` for a request over the size limit on the socket), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, and from the service `label_taken` and `revoked`),
-SCOPE_DENIED (`details.reason`: `not_own_activity`, `force_not_allowed`, `command_not_allowed`, or
-none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
+SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
+already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
+`command_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
 retryable), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
 any command runs, when the client itself may not act: `details.reason` `not_paired` (no or unknown
@@ -147,7 +148,9 @@ generated `validate()`, which the core runs once, centrally, on every request (a
 null until known, so the first painted frame need not be grey. Continue with `{ cursor }` alone
 (the cursor carries the filter and sort); the last page has `cursor: null`. Fetch layout pages
 eagerly and in order (masonry placement depends on every earlier item), then records for what is
-on screen with `items.get` (500 at most).
+on screen with `items.get` (500 at most). Filters: `addedAfter` and `addedBefore` are strict
+bounds (an item added at exactly that time is left out); `text` searches words only, never
+interprets query syntax, and text with no words (punctuation, spaces) matches nothing.
 
 **Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
 (release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
@@ -167,7 +170,9 @@ so 50,000 items arrive as 25 small pages instead of one 130 ms stall.
 **Change feed.** `sync.changes` takes a cursor `{ epoch, seq }`. The epoch names one unbroken
 history of the feed; after a snapshot restore or rebuild it changes and old cursors fail with
 CURSOR_EXPIRED (as does a seq past the end): resync from scratch. `excludeOwn` hides the caller's
-own writes. The returned cursor moves past skipped rows too. `library.info` gives the current
+own writes. `entities` keeps only changes to those entities; left out, every entity is included
+(the feed carries what clients sync; derived media and colours are not in it, see `media.ready`).
+The returned cursor moves past skipped rows too. `library.info` gives the current
 position. Query cursors expire the same way when the core cannot honour them.
 
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that

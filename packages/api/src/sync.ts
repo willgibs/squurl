@@ -72,6 +72,7 @@ export const SyncChangesParams = named(
     limit: z.int().min(1).max(10_000).optional(),
     /** Leave out the calling client's own changes, so it does not see its own echoes. */
     excludeOwn: z.boolean().optional(),
+    /** Only changes to these entities. Leave out for every entity. */
     entities: z.array(ChangeEntity).max(12).optional(),
   }),
 );
