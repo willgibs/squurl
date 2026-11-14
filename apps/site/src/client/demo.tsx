@@ -15,6 +15,8 @@ import type { FromWorker, ToWorker } from "./demo-worker.ts";
 /** protocol.ts READY, written out: importing it would split it into a chunk the shell then has
  * to fetch as a second script. The tests fail if the two drift apart (the demo never goes live). */
 const READY = "squurl-demo-ready";
+/** protocol.ts RELEASE, written out for the same reason. */
+const RELEASE = "squurl-demo-release";
 
 /** The sample library's size: enough to scroll, small enough to seed at once. */
 const ITEMS = 200;
@@ -64,6 +66,28 @@ function announceWhenSettled(): void {
   };
   requestAnimationFrame(check);
 }
+
+// The framing page fixes the appearance when the site does (site.config.ts); otherwise the app
+// follows the system, as the tokens do with no data-scheme.
+const scheme = new URLSearchParams(location.search).get("scheme");
+if (scheme === "light" || scheme === "dark") document.documentElement.dataset.scheme = scheme;
+
+/** Escape with nothing open in the app (no dialog, menu, inspector or typed search) asks the page
+ * to take the keyboard back. Captured before the app sees it, so it never closes and leaves at once. */
+addEventListener(
+  "keydown",
+  (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || window.parent === window) return;
+    const open = document.querySelector(
+      "[role='dialog'], [role='menu'], [role='listbox'][data-state='open'], aside[aria-label='Inspector']",
+    );
+    const field = document.activeElement;
+    const typed = field instanceof HTMLInputElement && field.value !== "";
+    if (open || typed) return;
+    window.parent.postMessage({ type: RELEASE }, location.origin);
+  },
+  { capture: true },
+);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");

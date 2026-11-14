@@ -1,10 +1,17 @@
 // The site's own script, on every content page (budget: 5 KB gzipped). The page works without it.
 //
-// On a Mac-sized screen it frames the live demo (/demo) over the still once the page has loaded,
-// the browser is idle and the hero is in view. On a phone (narrow or coarse pointer) it never
-// does, so neither the demo page nor the app bundle is requested; it shows "send to your Mac".
+// - On a wide screen with a fine pointer it frames the live demo (/demo) beneath the still, once
+//   the page has loaded, the browser is idle and the window is in view, and cross-fades to it.
+//   The app takes no wheel, click or key until the visitor clicks into it (or presses Return on
+//   the window); the pointer leaving, focus leaving, or Escape with nothing open hands it back.
+// - On a phone, a narrow window or a touch screen it never does, so neither the demo page nor the
+//   app bundle is requested; "Send this page to your Mac" opens the share sheet.
+// - It marks the chapters whose heading may pin (handoff 6).
 
-import { DEMO_WIDTH, PHONE_QUERY, READY } from "./protocol.ts";
+import { PHONE_QUERY, READY, RELEASE } from "./protocol.ts";
+
+/** --site-pin-top in site-tokens.css. */
+const PIN_TOP = 96;
 
 function whenIdle(run: () => void): void {
   const idle = () => {
@@ -15,68 +22,71 @@ function whenIdle(run: () => void): void {
   else addEventListener("load", idle, { once: true });
 }
 
-function mountDemo(frame: HTMLElement, src: string): void {
+function mountDemo(stage: HTMLElement, win: HTMLElement, src: string): void {
   const iframe = document.createElement("iframe");
   iframe.className = "demo-app";
   iframe.title = "Squurl, running with a sample library";
-  // Out of the tab order and the pointer's way until the visitor chooses to use it, so the page's
-  // own keys, scrolling and text selection are never taken.
   iframe.tabIndex = -1;
-  iframe.src = src;
-
-  const fit = () => frame.style.setProperty("--demo-scale", String(frame.clientWidth / DEMO_WIDTH));
-  fit();
-  new ResizeObserver(fit).observe(frame);
+  // The app draws in the page's appearance when the page fixes one (site.config.ts).
+  const scheme = document.documentElement.dataset.scheme;
+  iframe.src = scheme ? `${src}?scheme=${scheme}` : src;
 
   const use = document.createElement("button");
   use.type = "button";
   use.className = "demo-use";
-  // STAND-IN wording.
-  use.textContent = "Try it";
+  // STAND-IN wording: the accessible name of the window before it is handed over.
+  use.setAttribute("aria-label", "Use the live app. Press Escape inside it to leave.");
+  use.setAttribute("aria-describedby", "live-hint");
 
   const activate = () => {
-    frame.dataset.active = "";
+    win.dataset.active = "";
+    stage.dataset.used = "";
     iframe.tabIndex = 0;
     iframe.focus();
     iframe.contentWindow?.focus();
   };
   const release = () => {
-    if (!("active" in frame.dataset)) return;
-    delete frame.dataset.active;
+    if (!("active" in win.dataset)) return;
+    delete win.dataset.active;
     iframe.tabIndex = -1;
   };
   use.addEventListener("click", activate);
-  // The pointer leaving hands wheel and clicks back to the page; keys stay with the app until
-  // focus moves (a click on the page, Tab).
-  frame.addEventListener("pointerleave", release);
+  // The pointer leaving hands the wheel and clicks back to the page; keys stay with the app until
+  // focus moves (a click on the page, Tab, Escape).
+  win.addEventListener("pointerleave", release);
   iframe.addEventListener("blur", release);
 
   addEventListener("message", (e: MessageEvent) => {
     if (e.origin !== location.origin || e.source !== iframe.contentWindow) return;
-    if ((e.data as { type?: unknown } | null)?.type !== READY) return;
-    frame.dataset.state = "live";
-    frame.append(use);
+    const type = (e.data as { type?: unknown } | null)?.type;
+    if (type === READY && win.dataset.state !== "live") {
+      win.dataset.state = "live";
+      stage.dataset.live = "";
+      win.querySelector(".poster")?.setAttribute("aria-hidden", "true");
+      win.append(use);
+    } else if (type === RELEASE) {
+      release();
+      use.focus();
+    }
   });
-  frame.dataset.state = "loading";
-  frame.append(iframe);
+  win.dataset.state = "loading";
+  win.append(iframe);
 }
 
-function scheduleDemo(frame: HTMLElement): void {
-  const src = frame.dataset.demo;
+function scheduleDemo(stage: HTMLElement, win: HTMLElement): void {
+  const src = win.dataset.demo;
   if (!src || matchMedia(PHONE_QUERY).matches) return;
   whenIdle(() => {
     const seen = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       seen.disconnect();
-      mountDemo(frame, src);
+      mountDemo(stage, win, src);
     });
-    seen.observe(frame);
+    seen.observe(win);
   });
 }
 
 function setupShare(button: HTMLButtonElement): void {
-  if (!matchMedia(PHONE_QUERY).matches) return;
-  button.hidden = false;
   const label = button.textContent;
   button.addEventListener("click", async () => {
     const url = location.href.split("#")[0] ?? location.href;
@@ -96,7 +106,19 @@ function setupShare(button: HTMLButtonElement): void {
   });
 }
 
-const frame = document.querySelector<HTMLElement>("[data-demo]");
-if (frame) scheduleDemo(frame);
-const share = document.querySelector<HTMLButtonElement>("[data-share]");
-if (share) setupShare(share);
+/** A heading pins only where its chapter's content is taller than it plus the pin offset. */
+function markPins(): void {
+  for (const chapter of document.querySelectorAll<HTMLElement>(".chapter")) {
+    const head = chapter.querySelector<HTMLElement>(".chapter-pin");
+    const body = chapter.querySelector<HTMLElement>(".chapter-body");
+    if (head && body)
+      chapter.toggleAttribute("data-pin", body.offsetHeight >= head.offsetHeight + PIN_TOP);
+  }
+}
+
+const stage = document.querySelector<HTMLElement>("[data-stage]");
+const win = stage?.querySelector<HTMLElement>("[data-demo]");
+if (stage && win) scheduleDemo(stage, win);
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-share]")) setupShare(b);
+markPins();
+addEventListener("resize", markPins, { passive: true });

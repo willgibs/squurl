@@ -88,7 +88,7 @@ async function measure(base: string, throttled: boolean): Promise<Run> {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   }
   await page.goto(base, { waitUntil: "load" });
-  await page.waitForSelector(".demo[data-state='live']", { timeout: 120_000 });
+  await page.waitForSelector(".window[data-state='live']", { timeout: 120_000 });
   const live = await page.evaluate(() => performance.now());
   await page.waitForTimeout(1000);
   const result = await page.evaluate(() => {
