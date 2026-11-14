@@ -40,6 +40,20 @@ export class Selection<Id> {
     return new Selection(this.all, next);
   }
 
+  /**
+   * Keeps only the explicit ids that pass (ids that left the query). Returns this selection
+   * unchanged when nothing was dropped.
+   */
+  retain(keep: (id: Id) => boolean): Selection<Id> {
+    let dropped = false;
+    const next = new Set<Id>();
+    for (const id of this.set) {
+      if (keep(id)) next.add(id);
+      else dropped = true;
+    }
+    return dropped ? new Selection(this.all, next) : this;
+  }
+
   /** Adds ids to the selection. */
   union(ids: Iterable<Id>): Selection<Id> {
     const next = new Set(this.set);

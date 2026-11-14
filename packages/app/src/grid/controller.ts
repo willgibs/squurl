@@ -10,6 +10,7 @@ import {
   contentHeight,
   createLayout,
   type Layout,
+  type LayoutRow,
   appendRows as layoutAppend,
   queryRect,
   type Rect,
@@ -44,6 +45,8 @@ export interface GridOptions {
   /** Placeholder spacing; the design system will own these. */
   gap: number;
   padding: number;
+  /** Top inset, when the top needs more room than the sides (a toolbar floats over it). Defaults to `padding`. */
+  paddingTop?: number;
   /** Extra px mounted above and below the viewport. */
   overscanPx: number;
   /** Above this scroll speed (px/ms) newly mounted cards do not request images. */
@@ -175,6 +178,11 @@ export class GridController<Id, R> {
     this.opts = { ...DEFAULT_OPTIONS, ...opts };
     this.opts.columns = clamp(Math.round(this.opts.columns), MIN_COLUMNS, MAX_GRID_COLUMNS);
     this.layout = createLayout(this.opts.columns, this.opts.gap, 1);
+  }
+
+  /** The top inset in px: `paddingTop`, else `padding`. */
+  get padTop(): number {
+    return this.opts.paddingTop ?? this.opts.padding;
   }
 
   // ---------------------------------------------------------------- store
@@ -420,6 +428,115 @@ export class GridController<Id, R> {
     }, RECORD_RETRY_MS);
   }
 
+  /**
+   * Replaces the rows of the current query in place (items added, removed or reordered by a
+   * change), without starting the query again. The item at the top of the screen (or the
+   * focused one) keeps its place, selection and focus follow their ids, and mounted cards that
+   * survive glide to their new place with the relayout spring. A no-op while pages are loading.
+   */
+  replaceRows(rows: readonly LayoutRow<Id>[], total = rows.length): boolean {
+    if (!this.source || this.loading) return false;
+    const animate = !this.opts.reducedMotion && this.scroller !== null;
+    const oldViewTop = this.viewTop;
+    const old = this.layout;
+    const idAt = (i: number) => this.rows.idAt(i);
+
+    // 1. Where each mounted card is now (screen-relative), by id.
+    const fromById = new Map<Id, Rect>();
+    if (animate) {
+      for (const idx of this.visible) {
+        const r = this.visualRect(idx);
+        fromById.set(idAt(idx), { x: r.x, y: r.y - oldViewTop, w: r.w, h: r.h });
+      }
+    }
+    // 2. Anchor: the focused card if on screen, else the card nearest the top edge.
+    const onScreen = (i: number) => {
+      const y = old.rects[i * 4 + 1] as number;
+      return y + (old.rects[i * 4 + 3] as number) > oldViewTop && y < oldViewTop + this.viewportH;
+    };
+    const next = new Set<Id>();
+    for (const row of rows) next.add(row[0]);
+    let anchor: Id | null = null;
+    let anchorOffset = 0;
+    const focusId = this.focusIdx >= 0 && this.focusIdx < old.count ? idAt(this.focusIdx) : null;
+    if (focusId !== null && next.has(focusId) && onScreen(this.focusIdx)) {
+      anchor = focusId;
+      anchorOffset = (old.rects[this.focusIdx * 4 + 1] as number) - oldViewTop;
+    } else {
+      let best = Number.POSITIVE_INFINITY;
+      for (const i of this.visible) {
+        if (!onScreen(i) || !next.has(idAt(i))) continue;
+        const d = Math.abs((old.rects[i * 4 + 1] as number) - oldViewTop);
+        if (d < best) {
+          best = d;
+          anchor = idAt(i);
+          anchorOffset = (old.rects[i * 4 + 1] as number) - oldViewTop;
+        }
+      }
+    }
+    const active = typeof document === "undefined" ? null : document.activeElement;
+    const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
+    const oldFocusIdx = this.focusIdx;
+    this.cancelFlights();
+
+    // 3. New rows and layout.
+    this.rows.clear();
+    this.rows.append(rows);
+    this.total = Math.max(total, rows.length);
+    this.layout = computeLayout(this.rows.rows, this.opts.columns, this.opts.gap, this.width);
+    this.mapping = scrollMapping(this.docHeight(), this.viewportH, this.opts.maxScrollHeight);
+    let newScroll = this.scrollTop;
+    const ai = anchor === null ? -1 : this.rows.indexOf(anchor);
+    if (ai >= 0) {
+      const ay = this.layout.rects[ai * 4 + 1] as number;
+      newScroll = Math.round(toScroll(this.mapping, ay - anchorOffset + this.padTop));
+    }
+    newScroll = clamp(newScroll, 0, this.maxScrollTop());
+    this.placeFromScroll(newScroll);
+    this.lastScroll = { t: performance.now(), top: newScroll };
+    this.pendingScroll = this.scroller ? newScroll : null;
+
+    // 4. Selection and focus follow ids; a removed focus moves to the item now in its place.
+    const sel = this.sel.selection;
+    const retained = sel.retain((id) => next.has(id));
+    if (retained !== sel) this.setSel({ selection: retained, anchor: -1 });
+    else if (this.sel.anchor >= this.rows.count) this.sel = { selection: sel, anchor: -1 };
+    let focus = focusId === null ? -1 : this.rows.indexOf(focusId);
+    if (focus < 0 && oldFocusIdx >= 0 && this.rows.count > 0) {
+      focus = Math.min(oldFocusIdx, this.rows.count - 1);
+    }
+    this.focusIdx = focus;
+    if (focus >= 0 ? idAt(focus) !== focusId : focusId !== null) {
+      this.callbacks.onFocusChange?.(focus >= 0 ? idAt(focus) : null);
+    }
+    if (domFocus) {
+      if (focus >= 0) this.pendingFocus = focus;
+      else this.focusScroller = true;
+    }
+    if (this.hiddenId !== null && !next.has(this.hiddenId)) this.hiddenId = null;
+    for (const id of this.imageLoaded) if (!next.has(id)) this.imageLoaded.delete(id);
+
+    // 5. Survivors fly from where they were; newcomers fade in.
+    const from = new Map<number, Rect>();
+    for (const [id, r] of fromById) {
+      const i = this.rows.indexOf(id);
+      if (i >= 0) from.set(i, r);
+    }
+    clearTimeout(this.transientTimer);
+    this.transientPins = new Set();
+    this.pendingRelayout = animate ? { from } : null;
+    this.callbacks.onProgress?.(this.rows.count, this.total);
+    this.updateWindow(true);
+    return true;
+  }
+
+  /** Drops cached records so they are fetched again (they changed in the core). */
+  invalidateRecords(ids: Iterable<Id>): void {
+    if (!this.records) return;
+    this.records.invalidate(ids);
+    this.records.request(this.visible.map((i) => this.rows.idAt(i)));
+  }
+
   record(idx: number): R | undefined {
     return this.records?.get(this.rows.idAt(idx));
   }
@@ -429,7 +546,7 @@ export class GridController<Id, R> {
   /** Height of the scrolled document, estimated until every page has arrived. */
   docHeight(): number {
     const laid = contentHeight(this.layout);
-    return estimatedHeight(laid, this.layout.count, this.total) + this.opts.padding * 2;
+    return estimatedHeight(laid, this.layout.count, this.total) + this.padTop + this.opts.padding;
   }
 
   private refreshMapping(): void {
@@ -458,7 +575,7 @@ export class GridController<Id, R> {
   /** Derives the content position and card layer placement from a scrollTop. */
   private placeFromScroll(top: number): boolean {
     this.scrollTop = top;
-    this.viewTop = toContent(this.mapping, top) - this.opts.padding;
+    this.viewTop = toContent(this.mapping, top) - this.padTop;
     const { base, offset } = layerPlacement(this.mapping, top);
     const baseChanged = base !== this.layerBase;
     this.layerBase = base;
@@ -477,7 +594,7 @@ export class GridController<Id, R> {
   }
 
   domY(y: number): number {
-    return y + this.opts.padding - this.layerBase;
+    return y + this.padTop - this.layerBase;
   }
 
   /**
@@ -606,12 +723,13 @@ export class GridController<Id, R> {
   scrollToRange(y: number, h: number, align: "nearest" | "center" = "nearest"): void {
     const vt = this.viewTop;
     const pad = this.opts.padding;
+    const padTop = this.padTop;
     let top = vt;
     if (align === "center") top = y + h / 2 - this.viewportH / 2;
-    else if (y < vt + pad) top = y - pad;
+    else if (y < vt + padTop) top = y - padTop;
     else if (y + h > vt + this.viewportH - pad) top = y + h - this.viewportH + pad;
     if (top === vt) return;
-    const s = clamp(Math.round(toScroll(this.mapping, top + pad)), 0, this.maxScrollTop());
+    const s = clamp(Math.round(toScroll(this.mapping, top + padTop)), 0, this.maxScrollTop());
     this.writeScroll(s);
   }
 
@@ -692,7 +810,7 @@ export class GridController<Id, R> {
     let newScroll = this.scrollTop;
     if (anchor >= 0) {
       const ay = this.layout.rects[anchor * 4 + 1] as number;
-      const contentTop = ay - anchorOffset + this.opts.padding;
+      const contentTop = ay - anchorOffset + this.padTop;
       newScroll = Math.round(toScroll(this.mapping, contentTop));
     }
     newScroll = clamp(newScroll, 0, this.maxScrollTop());
@@ -860,7 +978,7 @@ export class GridController<Id, R> {
           this.layout,
           this.focusIdx,
           cmd.move,
-          this.viewportH - this.opts.padding * 2,
+          this.viewportH - this.padTop - this.opts.padding,
           this.firstOnScreen(),
         );
         if (next < 0) return false;
