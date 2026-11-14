@@ -1,0 +1,399 @@
+import Foundation
+import SquurlModels
+import Synchronization
+
+/// Bounds on what unpaired programs can make the app show.
+public struct PairingLimits: Sendable, Hashable {
+    /// Pending requests at once, over every label (the contract lists at most 100).
+    public var maxPending: Int
+    /// How long an unanswered request stays in Settings → Agents after it was made. The
+    /// asking connection itself gives up after 120 seconds (the host's timer).
+    public var lifetime: TimeInterval
+    /// At most `maxNewPerWindow` new requests in any `window` seconds, whatever their labels,
+    /// so a program cannot refill the list faster than a person answers it.
+    public var window: TimeInterval
+    public var maxNewPerWindow: Int
+
+    public init(
+        maxPending: Int = 5, lifetime: TimeInterval = 600, window: TimeInterval = 60,
+        maxNewPerWindow: Int = 3
+    ) {
+        self.maxPending = maxPending
+        self.lifetime = lifetime
+        self.window = window
+        self.maxNewPerWindow = maxNewPerWindow
+    }
+}
+
+/// The app-level service: the consent store (docs/protocols/socket.md, docs/adr/0005, 0007).
+///
+/// It keeps the app-wide client registry and credential files, turns what a connecting client
+/// presents into an identity or a refusal, runs pairing, answers `clients.*` (and routes
+/// `inbox.*`), and tells the host when sessions must change. It is independent of the socket:
+/// the transport calls `authenticate`, `requestPairing`, `sessionOpened`/`sessionClosed`,
+/// `checkAccess` before every core request, and `handle` for service commands.
+///
+/// What it can promise is limited by the honest boundary: any program running as the same user
+/// can read the credential files and the registry. Tokens identify clients for scoping and
+/// audit; visibility, pause, revoke and undo are the real controls. What this type guarantees is
+/// that nothing a client sends turns agent access on, raises a grant, or pairs a client: only
+/// the app's own commands do, and every request is checked against the registry as it is now.
+public final class ClientService: Sendable {
+    public struct Configuration: Sendable {
+        /// The app's support folder (`~/Library/Application Support/Squurl`), holding
+        /// `clients.json` and `credentials/`.
+        public var folder: URL
+        public var now: @Sendable () -> Date
+        public var limits: PairingLimits
+        /// The extension origins the app wrote into native-messaging manifests.
+        public var extensionOrigins: @Sendable () -> Set<String>
+        /// Where problems go (never a token). The host sends it to the unified log.
+        public var log: @Sendable (String) -> Void
+        /// Tests only: called before each file step, to simulate a crash there.
+        var fault: FaultHook?
+
+        public init(
+            folder: URL, now: @escaping @Sendable () -> Date = { Date() },
+            limits: PairingLimits = PairingLimits(),
+            extensionOrigins: @escaping @Sendable () -> Set<String> = { [] },
+            log: @escaping @Sendable (String) -> Void = { _ in }
+        ) {
+            self.folder = folder
+            self.now = now
+            self.limits = limits
+            self.extensionOrigins = extensionOrigins
+            self.log = log
+        }
+    }
+
+    struct Pending {
+        var request: API.PairingRequest
+        var expiresAt: Date
+        let ticket: PairingTicket
+    }
+
+    struct State {
+        /// Nil while failed closed.
+        var registry: Registry?
+        var problem: RegistryProblem?
+        var pending: [Pending] = []
+        /// When recent requests were made, for the rate limit.
+        var made: [Date] = []
+        var sessions: [ClientID: Int] = [:]
+        var open: [UInt64: ClientID] = [:]
+        var serial: UInt64 = 0
+    }
+
+    /// Callbacks collected under the lock and run after it.
+    struct Effects {
+        var changes: [ServiceChange] = []
+        var directives: [SessionDirective] = []
+        var presence: [API.ClientPresenceEvent] = []
+        var resolutions: [(PairingTicket, PairingOutcome)] = []
+
+        mutating func changed(_ change: ServiceChange) {
+            if !changes.contains(change) { changes.append(change) }
+        }
+    }
+
+    struct Host {
+        var hooks = ServiceHooks()
+        var inbox: (any InboxCommands)?
+    }
+
+    let files: RegistryFiles
+    let now: @Sendable () -> Date
+    let limits: PairingLimits
+    let origins: @Sendable () -> Set<String>
+    let log: @Sendable (String) -> Void
+    let state: Mutex<State>
+    let host = Mutex(Host())
+
+    /// Reads the registry. A missing file means no clients and agent access off; a file that
+    /// cannot be trusted leaves the service failed closed (see `status`), never reset.
+    public init(_ configuration: Configuration) {
+        files = RegistryFiles(path: configuration.folder.path, fault: configuration.fault)
+        now = configuration.now
+        limits = configuration.limits
+        origins = configuration.extensionOrigins
+        log = configuration.log
+        var initial = State()
+        do {
+            let registry = try files.load()
+            initial.registry = registry
+            do { try files.clean(keeping: registry) } catch {
+                configuration.log("client registry: cleaning leftovers failed: \(error)")
+            }
+        } catch {
+            initial.problem = error
+            configuration.log("client registry failed closed: \(error)")
+        }
+        state = Mutex(initial)
+    }
+
+    /// Sets the host's callbacks. They must not call back into the service synchronously.
+    public func setHooks(_ hooks: ServiceHooks) { host.withLock { $0.hooks = hooks } }
+
+    /// Supplies (or removes) the Inbox importer that answers `inbox.*`.
+    public func setInbox(_ inbox: (any InboxCommands)?) { host.withLock { $0.inbox = inbox } }
+
+    public var status: RegistryStatus {
+        state.withLock { s in s.problem.map { .failedClosed($0) } ?? .ready }
+    }
+
+    /// The person's explicit way out of a failed-closed registry (a button in Settings → Agents,
+    /// never automatic): moves the unusable `clients.json` aside as `clients.json.unusable-<time>`
+    /// and starts an empty registry with agent access off. Every client must be set up again.
+    /// Returns the name the old file was kept under, or nil if there was none. A folder problem
+    /// (a link, another owner) cannot be fixed from here and throws.
+    @discardableResult
+    public func resetRegistry() throws -> String? {
+        try locked { s, e in
+            guard let problem = s.problem else { return nil }
+            if case .unsafeFolder = problem { throw problem }
+            var kept: String?
+            do { kept = try files.moveAside(at: now()) } catch let error as FileFailure
+                where error.code == ENOENT
+            {
+                // It vanished meanwhile: nothing to keep.
+            }
+            let fresh = Registry()
+            try files.save(fresh)
+            try? files.clean(keeping: fresh)
+            s.registry = fresh
+            s.problem = nil
+            e.changed(.clients)
+            e.changed(.access)
+            return kept
+        }
+    }
+
+    // MARK: Identity
+
+    /// Turns what a connecting client presents into a handshake answer. This is what the
+    /// socket's authenticator calls for `hello`.
+    public func authenticate(_ hello: ClientHello) -> Handshake {
+        guard let kind = API.ClientKind(rawValue: hello.kind), Grants.usesSocket(kind) else {
+            return .refused(Refusal(.kindNotAllowed, Messages.kindNotAllowed))
+        }
+        let origins = kind == .extension ? self.origins() : []
+        let hash = hello.token.flatMap(ClientToken.init)?.sha256Hex
+        return
+            (try? locked { s, _ -> Handshake in
+                guard let registry = s.registry, Names.isLabel(hello.label) else {
+                    return .unpaired(canRequest: false)
+                }
+                if let hash, let record = registry.record(forTokenHash: hash) {
+                    guard record.label == hello.label, record.kind == kind else {
+                        return .refused(Refusal(.clientMismatch, Messages.clientMismatch))
+                    }
+                    return Self.admit(record, origin: hello.origin, origins: origins, in: registry)
+                }
+                return .unpaired(canRequest: Self.mayRequest(kind, hello.label, in: registry))
+            }) ?? .unpaired(canRequest: false)
+    }
+
+    /// Checks a session's client again before a request, as the registry is now: ACCESS_DENIED
+    /// (`not_paired`, `revoked`, `agents_off`, `paused`) or the identity with its current name,
+    /// scopes and command list. The app is always allowed.
+    public func checkAccess(_ identity: ClientIdentity) -> Result<ClientIdentity, ServiceError> {
+        if identity.kind == .app { return .success(identity) }
+        let checked = try? locked { s, _ -> Result<ClientIdentity, ServiceError> in
+            guard let registry = s.registry, let i = registry.index(of: identity.id),
+                registry.clients[i].kind == identity.kind,
+                registry.clients[i].label == identity.label
+            else {
+                return .failure(.accessDenied(.notPaired, Messages.notPaired(identity.name)))
+            }
+            let record = registry.clients[i]
+            if record.state == .revoked {
+                return .failure(.accessDenied(.revoked, Messages.revoked(record.name)))
+            }
+            if record.kind == .agent, !registry.agentAccess {
+                return .failure(.accessDenied(.agentsOff, Messages.agentsOff))
+            }
+            if Grants.pausable(record.kind), registry.agentsPaused {
+                return .failure(.accessDenied(.paused, Messages.paused))
+            }
+            return .success(Self.identity(record, state: .active))
+        }
+        return checked ?? .failure(.accessDenied(.notPaired, Messages.notPaired(identity.name)))
+    }
+
+    static func identity(_ record: StoredClient, state: ClientIdentity.State) -> ClientIdentity {
+        ClientIdentity(
+            id: record.id, label: record.label, name: record.name, kind: record.kind,
+            scopes: Grants.limit(record.scopes, to: record.kind), state: state,
+            allowedCommands: Grants.allowedCommands(for: record.kind))
+    }
+
+    /// The checks after a token matched a record (or after pairing created one).
+    static func admit(
+        _ record: StoredClient, origin: String?, origins: Set<String>, in registry: Registry
+    ) -> Handshake {
+        if record.state == .revoked {
+            return .refused(Refusal(.revoked, Messages.revoked(record.name)))
+        }
+        if record.kind == .extension {
+            guard let origin, origins.contains(origin) else {
+                return .refused(Refusal(.originNotAllowed, Messages.originNotAllowed))
+            }
+        }
+        if record.kind == .agent, !registry.agentAccess {
+            return .refused(Refusal(.agentsOff, Messages.agentsOff))
+        }
+        let paused = Grants.pausable(record.kind) && registry.agentsPaused
+        return .welcome(identity(record, state: paused ? .paused : .active))
+    }
+
+    static func mayRequest(_ kind: API.ClientKind, _ label: String, in registry: Registry) -> Bool {
+        guard Grants.mayRequestPairing(kind) else { return false }
+        if kind == .agent, !registry.agentAccess { return false }
+        return !registry.declined.contains(label)
+    }
+
+    // MARK: Pairing
+
+    /// Handles a `pair` control line from an unpaired connection whose `hello` was `hello`.
+    /// On success the request is pending and the ticket waits for the person's answer.
+    public func requestPairing(
+        hello: ClientHello, claim: PairingClaim, executablePath: String?
+    ) -> Result<PairingTicket, Refusal> {
+        guard let kind = API.ClientKind(rawValue: claim.kind), Grants.mayRequestPairing(kind) else {
+            return .failure(Refusal(.kindNotAllowed, Messages.pairKindNotAllowed))
+        }
+        guard claim.kind == hello.kind, claim.label == hello.label, Names.isLabel(claim.label)
+        else {
+            return .failure(Refusal(.clientMismatch, Messages.clientMismatch))
+        }
+        let name = Names.clientName(claim.name) ?? Names.clientName(hello.name) ?? claim.label
+        let scopes = Grants.limit(claim.scopes.compactMap(API.Scope.init(rawValue:)), to: kind)
+        guard let random = try? SecureRandom.hex(12) else {
+            return .failure(Refusal(.pairingBusy, Messages.pairingBusy))
+        }
+        let busy = Refusal(.pairingBusy, Messages.pairingBusy)
+        let result = try? locked { s, e -> Result<PairingTicket, Refusal> in
+            guard let registry = s.registry else {
+                return .failure(Refusal(.pairingBusy, Messages.registryUnavailable))
+            }
+            if kind == .agent, !registry.agentAccess {
+                return .failure(Refusal(.agentsOff, Messages.agentsOff))
+            }
+            if registry.declined.contains(claim.label) {
+                return .failure(Refusal(.denied, Messages.denied(name)))
+            }
+            if registry.active(label: claim.label) != nil {
+                return .failure(Refusal(.labelTaken, Messages.labelTaken(claim.label)))
+            }
+            // One request per label, a cap on the list, and a rate over every label.
+            if s.pending.contains(where: { $0.request.label == claim.label }) {
+                return .failure(busy)
+            }
+            if s.pending.count >= limits.maxPending { return .failure(busy) }
+            if s.made.count >= limits.maxNewPerWindow { return .failure(busy) }
+            let at = now()
+            let request = API.PairingRequest(
+                requestId: "pair_\(random)", kind: kind, label: claim.label, name: name,
+                scopes: scopes, executablePath: Names.executablePath(executablePath),
+                requestedAt: at)
+            let ticket = PairingTicket(requestId: request.requestId)
+            s.pending.append(
+                Pending(request: request, expiresAt: at + limits.lifetime, ticket: ticket))
+            s.made.append(at)
+            e.changed(.pending)
+            return .success(ticket)
+        }
+        return result ?? .failure(busy)
+    }
+
+    /// Expires pending requests whose time is up. Every other call does this too; the host
+    /// calls it on a timer so the list in Settings stays current.
+    public func sweep() { _ = try? locked { _, _ in () } }
+
+    // MARK: Sessions
+
+    /// Counts an open session (after `welcome`) for `sessions` and presence, and notes when the
+    /// client was last seen.
+    public func sessionOpened(_ identity: ClientIdentity) -> SessionTicket {
+        let serial =
+            (try? locked { s, e -> UInt64 in
+                s.serial += 1
+                guard identity.kind != .app else { return s.serial }
+                s.open[s.serial] = identity.id
+                s.sessions[identity.id, default: 0] += 1
+                touch(identity.id, in: &s, effects: &e)
+                return s.serial
+            }) ?? 0
+        return SessionTicket(clientId: identity.id, serial: serial)
+    }
+
+    /// Ends a session opened with `sessionOpened`. Closing twice does nothing.
+    public func sessionClosed(_ ticket: SessionTicket) {
+        _ = try? locked { s, e in
+            guard s.open.removeValue(forKey: ticket.serial) != nil else { return }
+            let left = max(0, (s.sessions[ticket.clientId] ?? 1) - 1)
+            s.sessions[ticket.clientId] = left == 0 ? nil : left
+            touch(ticket.clientId, in: &s, effects: &e)
+        }
+    }
+
+    /// Updates `lastSeenAt` (saved best effort) and announces presence.
+    private func touch(_ id: ClientID, in s: inout State, effects e: inout Effects) {
+        guard var registry = s.registry, let i = registry.index(of: id) else { return }
+        let at = now()
+        registry.clients[i].lastSeenAt = at
+        do {
+            try files.save(registry)
+            s.registry = registry
+        } catch {
+            log("client registry: saving last seen failed: \(error)")
+        }
+        let record = registry.clients[i]
+        let count = sessionCount(record, in: s)
+        e.presence.append(
+            API.ClientPresenceEvent(
+                at: at, clientId: id, name: record.name, kind: record.kind, connected: count > 0,
+                sessions: count))
+    }
+
+    func sessionCount(_ record: StoredClient, in s: State) -> Int {
+        record.state == .active ? s.sessions[record.id] ?? 0 : 0
+    }
+
+    // MARK: Locking
+
+    /// Runs `body` under the lock after expiring old requests, then runs the collected
+    /// callbacks outside it.
+    func locked<T: Sendable>(_ body: (inout State, inout Effects) throws -> T) throws -> T {
+        var effects = Effects()
+        let at = now()
+        let result: Result<T, any Error> = state.withLock { s in
+            expire(&s, at: at, effects: &effects)
+            do { return .success(try body(&s, &effects)) } catch { return .failure(error) }
+        }
+        perform(effects)
+        return try result.get()
+    }
+
+    private func expire(_ s: inout State, at: Date, effects e: inout Effects) {
+        s.made.removeAll { $0 <= at - limits.window }
+        let expired = s.pending.filter { $0.expiresAt <= at }
+        guard !expired.isEmpty else { return }
+        s.pending.removeAll { $0.expiresAt <= at }
+        for p in expired {
+            e.resolutions.append(
+                (p.ticket, .refused(Refusal(.pairingTimeout, Messages.pairingTimeout))))
+        }
+        e.changed(.pending)
+    }
+
+    private func perform(_ effects: Effects) {
+        for (ticket, outcome) in effects.resolutions { ticket.resolve(outcome) }
+        guard !effects.changes.isEmpty || !effects.directives.isEmpty || !effects.presence.isEmpty
+        else { return }
+        let hooks = host.withLock { $0.hooks }
+        for d in effects.directives { hooks.directive(d) }
+        for p in effects.presence { hooks.presence(p) }
+        for c in effects.changes { hooks.changed(c) }
+    }
+}
