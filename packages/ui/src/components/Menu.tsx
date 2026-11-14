@@ -1,10 +1,11 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
 import { cx } from "./util.tsx";
 
-/** Root: `open`, `defaultOpen`, `onOpenChange`. */
-export function Menu(props: ComponentProps<typeof BaseMenu.Root>): ReactElement {
-  return <BaseMenu.Root {...props} />;
+/** Root: `open`, `defaultOpen`, `onOpenChange`. Closes when a modal surface opens over it. */
+export function Menu({ actionsRef, ...props }: ComponentProps<typeof BaseMenu.Root>): ReactElement {
+  return <BaseMenu.Root {...props} {...usePopupRoot(props, actionsRef)} />;
 }
 /** Pass your button through `render`. Enter, Space or Down opens the menu on the first item. */
 export function MenuTrigger(props: ComponentProps<typeof BaseMenu.Trigger>): ReactElement {
@@ -46,10 +47,11 @@ export function MenuContent({
   finalFocus,
   label,
 }: MenuContentProps): ReactElement {
+  const layer = usePopupLayerClass();
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner
-        className="sq-layer-popup"
+        className={layer}
         side={side}
         align={align}
         sideOffset={sideOffset}

@@ -15,6 +15,7 @@ import {
   MenuItem,
   MenuSeparator,
   MenuTrigger,
+  modalOpen,
   Popover,
   PopoverContent,
   SwatchButton,
@@ -31,9 +32,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { modalPanelOpen, plural } from "../shell/messages.ts";
+import { plural } from "../shell/messages.ts";
 import { LoadingState } from "../shell/States.tsx";
-import { useCloseForConsent } from "./consent.ts";
 import { displayName, fullName, NAME_MAX } from "./names.ts";
 import { COLLECTION_COLOURS, colourName } from "./palette.ts";
 import { type CollectionsController, useCovers } from "./useCollections.ts";
@@ -104,15 +104,6 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [colourFor, setColourFor] = useState<Collection | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
-  // A consent panel closes whatever menu or popover is open here.
-  useCloseForConsent(
-    menu !== null || colourFor !== null || sortOpen,
-    useCallback(() => {
-      setMenu(null);
-      setColourFor(null);
-      setSortOpen(false);
-    }, []),
-  );
   const suppressClick = useRef(false);
 
   const active = shown.some((c) => c.id === activeId) ? activeId : (shown[0]?.id ?? null);
@@ -237,7 +228,7 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
       setDrag(null);
       focusCard(c.id);
       // A consent panel that appeared mid-drag owns the window: the drop does nothing.
-      if (ev.type === "pointerup" && !modalPanelOpen()) void ctl.move(c, base, to);
+      if (ev.type === "pointerup" && !modalOpen()) void ctl.move(c, base, to);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);

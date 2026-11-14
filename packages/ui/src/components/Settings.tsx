@@ -2,6 +2,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { RailLink, RailNav, SidebarRail } from "../compositions/SidebarRail.tsx";
+import { modalOpen, PopupLayer } from "../modal.ts";
 import { AgentMark } from "./AgentMark.tsx";
 import { IconButton } from "./Button.tsx";
 import { Icon } from "./util.tsx";
@@ -46,46 +47,43 @@ export function SettingsSurface({
       onOpenChange={(next, details) => {
         if (next) return;
         // A consent prompt above Settings owns Escape: it closes the prompt, never Settings too.
-        if (details.reason === "escape-key" && consentPromptOpen()) return;
+        if (details.reason === "escape-key" && modalOpen("consent")) return;
         onClose();
       }}
       onOpenChangeComplete={(isOpen) => {
         if (!isOpen) onClosed?.();
       }}
     >
-      <BaseDialog.Portal>
-        <BaseDialog.Popup
-          className="sq-settings"
-          aria-label="Settings"
-          data-sq-modal=""
-          data-settling={settling ? "" : undefined}
-          {...(initialFocus ? { initialFocus } : {})}
-          {...(finalFocus ? { finalFocus: () => finalFocus() ?? true } : {})}
-        >
-          <SidebarRail label="Settings sections" className="sq-settings-rail">
-            <div className="sq-rail-header sq-settings-rail-header">
-              <BaseDialog.Close
-                render={
-                  <IconButton label="Close settings" size={28} tone="muted">
-                    <Icon icon={X} />
-                  </IconButton>
-                }
-              />
-            </div>
-            <RailNav label="Sections">
-              <RailLink href="#agents" icon={<AgentMark />} current onNavigate={() => {}}>
-                Agents
-              </RailLink>
-            </RailNav>
-          </SidebarRail>
-          <main className="sq-settings-main">{children}</main>
-        </BaseDialog.Popup>
-      </BaseDialog.Portal>
+      <PopupLayer.Provider value="modal">
+        <BaseDialog.Portal>
+          <BaseDialog.Popup
+            className="sq-settings"
+            aria-label="Settings"
+            data-sq-modal=""
+            data-settling={settling ? "" : undefined}
+            {...(initialFocus ? { initialFocus } : {})}
+            {...(finalFocus ? { finalFocus: () => finalFocus() ?? true } : {})}
+          >
+            <SidebarRail label="Settings sections" className="sq-settings-rail">
+              <div className="sq-rail-header sq-settings-rail-header">
+                <BaseDialog.Close
+                  render={
+                    <IconButton label="Close settings" size={28} tone="muted">
+                      <Icon icon={X} />
+                    </IconButton>
+                  }
+                />
+              </div>
+              <RailNav label="Sections">
+                <RailLink href="#agents" icon={<AgentMark />} current onNavigate={() => {}}>
+                  Agents
+                </RailLink>
+              </RailNav>
+            </SidebarRail>
+            <main className="sq-settings-main">{children}</main>
+          </BaseDialog.Popup>
+        </BaseDialog.Portal>
+      </PopupLayer.Provider>
     </BaseDialog.Root>
   );
-}
-
-/** An alert dialog (the pairing panel) is on screen. */
-function consentPromptOpen(): boolean {
-  return document.querySelector("[role='alertdialog']") !== null;
 }

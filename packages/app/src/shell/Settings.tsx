@@ -20,6 +20,7 @@ import {
   type AgentsNotice,
   AgentsPage,
   cleanUntrustedText,
+  modalOpen,
   SettingsSurface,
 } from "@squurl/ui";
 import {
@@ -35,11 +36,6 @@ import type { HostServices, SettingsControls } from "../host.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 
 const noop = () => () => {};
-
-/** A consent prompt (an alert dialog) is on screen: Settings neither opens nor closes. */
-function consentPromptOpen(): boolean {
-  return document.querySelector("[role='alertdialog']") !== null;
-}
 
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
@@ -136,7 +132,7 @@ export function Settings({
   const noticeId = useRef(0);
 
   const show = useCallback(() => {
-    if (openRef.current || consentPromptOpen()) return;
+    if (openRef.current || modalOpen("consent")) return;
     const a = document.activeElement;
     returnTo.current = a instanceof HTMLElement && a !== document.body ? a : null;
     setMounted(true);
@@ -144,7 +140,7 @@ export function Settings({
     setNotices([]);
   }, []);
   const hide = useCallback(() => {
-    if (!openRef.current || consentPromptOpen()) return;
+    if (!openRef.current || modalOpen("consent")) return;
     setOpen(false);
   }, []);
   const controls = useMemo<SettingsControls>(
@@ -191,7 +187,7 @@ export function Settings({
   useEffect(() => {
     if (!open) return;
     const a = document.activeElement;
-    if ((a === null || a === document.body) && !consentPromptOpen()) heading.current?.focus();
+    if ((a === null || a === document.body) && !modalOpen("consent")) heading.current?.focus();
   });
 
   if (!mounted) return null;

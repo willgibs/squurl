@@ -14,6 +14,7 @@ import {
   MenuGroupLabel,
   MenuItem,
   MenuSeparator,
+  modalOpen,
 } from "@squurl/ui";
 import {
   type FormEvent,
@@ -25,8 +26,7 @@ import {
   useState,
 } from "react";
 import type { GridHandle, ItemDragSession, ItemDragStart } from "../grid/index.ts";
-import { modalPanelOpen, plural } from "../shell/messages.ts";
-import { useCloseForConsent } from "./consent.ts";
+import { plural } from "../shell/messages.ts";
 import { displayName, typedName } from "./names.ts";
 
 /** What the menu and a drop ask the shell to do with the selection. */
@@ -89,7 +89,6 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
 
   const others = p.collections.filter((c) => c.id !== p.inCollection?.id);
   const close = useCallback(() => setAnchor(null), []);
-  useCloseForConsent(anchor !== null, close);
   const act = (a: CollectionAction) => {
     close();
     p.onAction(a);
@@ -271,7 +270,7 @@ export function useItemDrag(
             | undefined;
           const c = id ? list.current.find((x) => x.id === id) : undefined;
           // A consent panel that appeared mid-drag owns the window: the drop does nothing.
-          if (c && !modalPanelOpen()) {
+          if (c && !modalOpen()) {
             drop.current({ kind: "collection", id: c.id, name: displayName(c) });
           }
         },

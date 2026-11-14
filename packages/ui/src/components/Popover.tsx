@@ -1,10 +1,17 @@
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
 import { cx } from "./util.tsx";
 
-/** Root: `open`, `defaultOpen`, `onOpenChange`. Escape and an outside press close it. */
-export function Popover(props: ComponentProps<typeof BasePopover.Root>): ReactElement {
-  return <BasePopover.Root {...props} />;
+/**
+ * Root: `open`, `defaultOpen`, `onOpenChange`. Escape and an outside press close it, and so does a
+ * modal surface opening over it.
+ */
+export function Popover({
+  actionsRef,
+  ...props
+}: ComponentProps<typeof BasePopover.Root>): ReactElement {
+  return <BasePopover.Root {...props} {...usePopupRoot(props, actionsRef)} />;
 }
 /** Pass your button through `render`, e.g. `<PopoverTrigger render={<IconButton …/>} />`. */
 export function PopoverTrigger(props: ComponentProps<typeof BasePopover.Trigger>): ReactElement {
@@ -42,10 +49,11 @@ export function PopoverContent({
   anchor,
   finalFocus,
 }: PopoverContentProps): ReactElement {
+  const layer = usePopupLayerClass();
   return (
     <BasePopover.Portal>
       <BasePopover.Positioner
-        className="sq-layer-popup"
+        className={layer}
         side={side}
         align={align}
         sideOffset={sideOffset}

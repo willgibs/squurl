@@ -296,6 +296,32 @@ test("Cmd+, and the host's controls do nothing while the pairing panel is open",
   await expect(settings(page)).toBeVisible();
 });
 
+test("an open menu closes when Settings opens, and one in Settings when the pairing panel does", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  const menus = page.locator("[role='menu']");
+  // A card's context menu, on the library's layer: Settings takes it away rather than leave it
+  // floating over Settings.
+  await page.getByRole("option").first().click({ button: "right" });
+  await expect(page.locator(".sq-layer-popup [role='menu']")).toHaveCount(1);
+  await toggleKey(page);
+  await expect(settings(page)).toBeVisible();
+  await expect(menus).toHaveCount(0);
+  // A menu opened in Settings sits over it (an item takes the pointer), under the consent
+  // panel, and closes as that panel comes up.
+  await settings(page)
+    .getByRole("button", { name: /^More for / })
+    .first()
+    .click();
+  await expect(page.locator(".sq-layer-modal-popup [role='menu']")).toHaveCount(1);
+  await menus.getByRole("menuitem").first().hover();
+  await ask(page, "Zed");
+  await expect(panel(page)).toBeVisible();
+  await expect(menus).toHaveCount(0);
+  await expect(page.locator(".sq-settings")).toHaveCount(1);
+});
+
 test("the pairing panel appears above Settings, and Escape closes only the panel", async ({
   page,
 }) => {

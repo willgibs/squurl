@@ -98,3 +98,12 @@ export const focusRing = "sq-focus-ring";
 export function UiPlaceholder({ label }: { label: string }): ReactElement {
   return <span>{label}</span>;
 }
+export {
+  MODAL_SELECTOR,
+  type ModalLevel,
+  modalOpen,
+  PopupLayer,
+  useCloseOnModal,
+  usePopupLayerClass,
+  usePopupRoot,
+} from "./modal.ts";

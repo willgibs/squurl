@@ -1,6 +1,7 @@
 // The React view of the grid. State lives in GridController; this renders the
 // mounted window, wires native input to the controller, and calls
 // `afterCommit()` after every commit so writes land in the same frame.
+import { modalOpen } from "@squurl/ui";
 import {
   type CSSProperties,
   memo,
@@ -15,7 +16,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
-import { modalPanelOpen } from "../modal.ts";
 import { GridController, type GridOptions } from "./controller.ts";
 import type { MorphHost } from "./morph.ts";
 import { cssColour } from "./rows.ts";
@@ -433,7 +433,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || modalPanelOpen()) return;
+      if (e.defaultPrevented || modalOpen()) return;
       if (ctl.key(e)) e.preventDefault();
     };
 
