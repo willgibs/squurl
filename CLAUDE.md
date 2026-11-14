@@ -50,7 +50,7 @@ Planned, not yet present: `bench`, `release`. A spike documents its own commands
 - **Contract first.** An API schema change is its own change and merges before anything that depends on it.
 - **Branches and commits.** `lane/<lane>/<topic>`, Conventional Commits, small changes (under about 400 changed lines, not counting generated code). Commit your work on your branch; do not push and do not merge. The orchestrator pushes, reviews and merges.
 - **Verify before you report.** Run the gate that applies (`just verify`, or the spike's own checks) and say exactly what passed, what failed and what you could not run. Never report something as working that you did not run.
-- **Learnings.** Read `docs/learnings.md` before you start. Append at most five dated lines when you finish: things the next agent would otherwise rediscover.
+- **Learnings.** Read `docs/learnings.md` and every file in `docs/learnings/` before you start. When you finish, add one new file, `docs/learnings/<yyyy-mm-dd>-<lane>-<topic>.md`, with at most five lines: things the next agent would otherwise rediscover. Do not edit `docs/learnings.md` or another lane's file; a file of your own cannot conflict with anyone's.
 - **Reports.** End with: what changed (paths), how it was verified, what is left or uncertain, and anything that needs Will. Ten lines or fewer unless asked for more.
 - **Dependencies.** Add one only when it clearly earns its place, with a permissive license (MIT, BSD, Apache-2.0, ISC; OFL for fonts). Say so in your report.
 - **Privacy.** Never put real emails, tokens, account ids or local absolute paths in committed files.

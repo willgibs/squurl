@@ -23,4 +23,4 @@ Work is split into lanes. Each lane has owned paths in [`ownership.yaml`](owners
 - Scope lives in `docs/parity.yaml`; a row is done only with tests (`just parity`).
 - A brief names the goal, owned paths, contract version, gates and return format.
 
-Shared files open to every lane: `docs/learnings.md` (append only), and the `docs/parity.yaml` status and tests of rows in your own lane.
+Shared paths open to every lane: `docs/learnings/` (one new file per lane and topic; never edit another lane's file or `docs/learnings.md`), and the `docs/parity.yaml` status and tests of rows in your own lane.
