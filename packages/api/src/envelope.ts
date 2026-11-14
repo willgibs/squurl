@@ -3,36 +3,8 @@ import { z } from "zod";
 import { BatchID, JsonValue } from "./primitives.ts";
 import { named } from "./registry.ts";
 
-/**
- * The largest encoded request envelope (UTF-8 JSON) any transport carries: 32 MiB. A larger
- * request fails with INVALID and one issue at `$`. Send bulk byte adds in several calls.
- */
-export const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
-
-/** UTF-8 length of a string, without encoding it. */
-export function utf8Length(s: string): number {
-  let n = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
-      n += 4; // a surrogate pair is one 4-byte code point
-      i++;
-    } else n += 3;
-  }
-  return n;
-}
-
-/** The INVALID error for a request envelope (already encoded as JSON) over the limit, or null. */
-export function requestTooLarge(json: string): z.infer<typeof ApiError> | null {
-  // Each UTF-16 unit is at most 3 bytes, so short strings need no counting.
-  if (json.length * 3 <= MAX_REQUEST_BYTES) return null;
-  const bytes = utf8Length(json);
-  if (bytes <= MAX_REQUEST_BYTES) return null;
-  const message = `the request is ${bytes} bytes; the limit is ${MAX_REQUEST_BYTES} (send bulk adds in several calls)`;
-  return { code: "INVALID", message, issues: [{ path: "$", message }] };
-}
+// Zod-free, so clients can check the size limit without loading the schemas.
+export { MAX_REQUEST_BYTES, requestTooLarge, utf8Length } from "./limits.ts";
 
 /** Generic slots. Generators turn these into type parameters (`RequestEnvelope<Params>`). */
 export const ParamsSlot = named("Params", z.unknown(), { "x-generic": "Params" });
@@ -57,7 +29,7 @@ export const ErrorCode = named(
   ]),
   {
     description:
-      "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.",
+      "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.",
   },
 );
 
