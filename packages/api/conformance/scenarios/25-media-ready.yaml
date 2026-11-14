@@ -1,0 +1,29 @@
+name: media-ready
+description: Derived media is made after an add and is not in the change feed; media.ready names the item once its thumbnail exists, and items.media then describes it.
+layer: core
+covers: [items.media, items.add]
+clients:
+  agent: { kind: agent, scopes: [read] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+    save: { id: result.outcomes.0.id }
+  - await: media.ready
+    note: events are hints; this scenario is about the event, so it waits for it
+    within: 30000
+    expect: { event: { itemIds: { $contains: "${id}" }, variants: { $contains: thumbnail } } }
+  - call: items.media
+    params: { ids: ["${id}"], variant: thumbnail }
+    expect:
+      result:
+        media: [{ id: "${id}", variant: thumbnail, width: { $gte: 1 }, path: { $absent: true } }]
+        missing: []
+        pending: []
+  - call: items.media
+    as: agent
+    params: { ids: ["${id}"], variant: thumbnail }
+    expect: { result: { media: [{ id: "${id}", path: { $type: string } }] } }

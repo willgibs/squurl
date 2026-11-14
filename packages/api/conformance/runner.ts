@@ -10,9 +10,11 @@ import type {
   RequestEnvelope,
   ResponseEnvelope,
   Scope,
+  Event as WireEvent,
 } from "../generated/types.gen.ts";
 import { commandsByName } from "../src/commands.ts";
 import { ApiError } from "../src/envelope.ts";
+import { Event } from "../src/events.ts";
 
 export interface ClientSpec {
   name?: string;
@@ -29,15 +31,26 @@ export interface ClientSpec {
 export type ScenarioLayer = "core" | "service";
 
 export interface Step {
-  /** A command name. */
-  call: string;
+  /** A command name. A step has `call` or `await`. */
+  call?: string;
+  /**
+   * An event name: wait until the client has received an event of this name, not matched by an
+   * earlier step, that matches `expect.event`. Events are hints, so only scenarios about events
+   * wait for them.
+   */
+  await?: string;
+  /** For `await`: how long to wait, in ms. Default 20000. */
+  within?: number;
   /** Which client sends it (a key of `clients`). Default "app". */
   as?: string;
   params?: unknown;
   /** Groups the call for undo; usually "${someVar}". */
   batch?: string;
-  expect?: { result?: unknown; error?: unknown };
-  /** Variables to capture: name -> path in the response, such as "result.outcomes.0.id". */
+  expect?: { result?: unknown; error?: unknown; event?: unknown };
+  /**
+   * Variables to capture: name -> path in the response (or, for `await`, in `{ event }`), such
+   * as "result.outcomes.0.id".
+   */
   save?: Record<string, string>;
   /** Shown when the step fails. */
   note?: string;
@@ -61,6 +74,8 @@ export interface Scenario {
 /** One fresh, empty library with the scenario's clients connected. */
 export interface Session {
   send(client: string, request: RequestEnvelope): Promise<ResponseEnvelope>;
+  /** Every event the client has received since the session opened, in order. */
+  events(client: string): readonly WireEvent[];
   close(): Promise<void>;
 }
 
@@ -99,7 +114,7 @@ export function scenarioLayer(s: Scenario): ScenarioLayer {
 /** The layer a scenario needs at least: service when it calls a service command or client state. */
 export function requiredLayer(s: Scenario): ScenarioLayer {
   const service =
-    s.steps.some((step) => commandsByName.get(step.call)?.layer === "service") ||
+    s.steps.some((step) => commandsByName.get(step.call ?? "")?.layer === "service") ||
     Object.values(s.clients ?? {}).some((c) => (c.state ?? "paired") !== "paired");
   return service ? "service" : "core";
 }
@@ -236,12 +251,55 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
   const vars: Vars = {};
   const failures: string[] = [];
   let n = 0;
+  // Per client: how many of its events earlier `await` steps have looked past.
+  const consumed = new Map<string, number>();
   try {
     for (const [index, step] of scenario.steps.entries()) {
-      const where = `step ${index + 1} (${step.call}${step.note ? `: ${step.note}` : ""})`;
+      const what = step.call ?? `await ${step.await}`;
+      const where = `step ${index + 1} (${what}${step.note ? `: ${step.note}` : ""})`;
       const as = step.as ?? "app";
       if (!clients[as]) {
         failures.push(`${where}: unknown client ${as}`);
+        break;
+      }
+      if (step.await !== undefined) {
+        const pattern = interpolate(step.expect?.event ?? {}, vars);
+        const deadline = Date.now() + (step.within ?? 20_000);
+        let found: WireEvent | undefined;
+        let last: string[] = [];
+        for (;;) {
+          const events = session.events(as);
+          for (let i = consumed.get(as) ?? 0; i < events.length; i++) {
+            const event = events[i] as WireEvent;
+            if (event.event !== step.await) continue;
+            last = match(event, pattern, "event");
+            if (last.length === 0) {
+              found = event;
+              consumed.set(as, i + 1);
+              break;
+            }
+          }
+          if (found || Date.now() > deadline) break;
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        if (!found) {
+          failures.push(
+            `${where}: no matching ${step.await} event in ${step.within ?? 20_000} ms${last.length ? `; the last one: ${last.join("; ")}` : ""}`,
+          );
+          break;
+        }
+        const shape = Event.safeParse(found);
+        if (!shape.success) {
+          failures.push(`${where}: the event breaks the contract: ${shape.error.message}`);
+          break;
+        }
+        for (const [name, path] of Object.entries(step.save ?? {})) {
+          vars[name] = lookup({ event: found }, path);
+        }
+        continue;
+      }
+      if (step.call === undefined) {
+        failures.push(`${where}: a step needs call or await`);
         break;
       }
       const request = {
@@ -258,7 +316,7 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
       // Whatever the step expects, the reply must have the contract's shape.
       const shape =
         response.status === "ok"
-          ? commandsByName.get(step.call)?.result.safeParse(response.result)
+          ? commandsByName.get(step.call ?? "")?.result.safeParse(response.result)
           : ApiError.safeParse(response.error);
       if (shape && !shape.success) {
         failures.push(

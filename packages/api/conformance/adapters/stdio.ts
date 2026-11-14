@@ -29,7 +29,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { ResponseEnvelope } from "../../generated/types.gen.ts";
+import type { Event, ResponseEnvelope } from "../../generated/types.gen.ts";
 import type { Adapter, ClientSpec } from "../runner.ts";
 
 export interface StdioOptions {
@@ -62,6 +62,8 @@ class Host {
   private readonly pending = new Map<string, (r: ResponseEnvelope) => void>();
   private readonly opening = new Map<string, (ok: boolean, detail: string) => void>();
   private stderr = "";
+  /** Events received per session, in order. */
+  readonly events = new Map<string, Event[]>();
 
   constructor(command: string, args: string[]) {
     this.child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
@@ -90,7 +92,16 @@ class Host {
         this.opening.get(session)?.(verb === "opened", payload);
         this.opening.delete(session);
         break;
-      // "evt" and "closed": events are not asserted by scenarios yet.
+      case "evt": {
+        let list = this.events.get(session);
+        if (!list) {
+          list = [];
+          this.events.set(session, list);
+        }
+        list.push(JSON.parse(payload) as Event);
+        break;
+      }
+      // "closed" needs nothing.
     }
   }
 
@@ -170,6 +181,9 @@ export function stdioAdapter(options: StdioOptions): Adapter {
         send(client, request) {
           if (!(client in clients)) throw new Error(`no client ${client}`);
           return host.send(tag(client), request, timeout);
+        },
+        events(client) {
+          return host.events.get(tag(client)) ?? [];
         },
         async close() {
           await host.close();
