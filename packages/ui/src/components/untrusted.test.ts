@@ -25,6 +25,36 @@ describe("cleanUntrustedText", () => {
     expect(Array.from(emoji)).toEqual([..."😀".repeat(9), "…"]);
   });
 
+  it("strips invisible characters, so a name cannot be blank or hide letters", () => {
+    expect(cleanUntrustedText("\u200B\u200C\u200D\u2060\u3164\u115F\uFFA0\u00AD\u2800")).toBe("");
+    expect(cleanUntrustedText("Cl\u200Baude\u00AD Desk\u2060top\u{E0041}")).toBe("Claude Desktop");
+    expect(cleanUntrustedText("A \u200B B\uE000\uF8FF")).toBe("A B");
+  });
+
+  it("keeps emoji whole: joiners between pictographs and their variation selectors", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(cleanUntrustedText(`${family} Fox \u2764\uFE0F 1\uFE0F\u20E3`)).toBe(
+      `${family} Fox \u2764\uFE0F 1\uFE0F\u20E3`,
+    );
+    // A joiner or selector anywhere else is dropped.
+    expect(cleanUntrustedText("a\u200Db\uFE0Fc")).toBe("abc");
+    // The cap counts what the person sees, so a sequence is never cut in half.
+    expect(cleanUntrustedText(`${family.repeat(5)}`, 3)).toBe(`${family}${family}…`);
+  });
+
+  it("cuts stacks of combining marks short", () => {
+    const zalgo = `Z${"\u0336\u0301\u0310\u0352\u0353".repeat(6)}`;
+    expect(Array.from(cleanUntrustedText(zalgo))).toHaveLength(4);
+    // Ordinary accents survive.
+    expect(cleanUntrustedText("Tie\u0302\u0301ng Vie\u0323\u0302t")).toBe("Ti\u1EBFng Vi\u1EC7t");
+  });
+
+  it("keeps right-to-left names as they are, minus their overrides", () => {
+    expect(cleanUntrustedText("\u05E9\u05DC\u05D5\u05DD \u202Babc\u202C")).toBe(
+      "\u05E9\u05DC\u05D5\u05DD abc",
+    );
+  });
+
   it("leaves markup as text", () => {
     expect(cleanUntrustedText("<img src=x onerror=alert(1)>")).toBe("<img src=x onerror=alert(1)>");
   });
