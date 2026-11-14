@@ -1,0 +1,94 @@
+import Foundation
+import SquurlCore
+import SquurlModels
+import SquurlStore
+
+/// Carries whole Core API envelopes between the page and the app's one `Session`.
+///
+/// The page sends `core.request` with a request envelope (JSON text) as the payload and gets the
+/// response envelope back as the reply. Nothing is unpacked or re-encoded on the way: `batchId`,
+/// error details and the request size limit behave exactly as through `squurl rpc --stdio`.
+/// Session events go to the page in order, each as one `core.event` whose payload is the event
+/// envelope.
+public final class CoreConnection: Sendable {
+    public static let requestCommand = "core.request"
+    public static let eventName = "core.event"
+
+    private let session: Task<Session, any Error>
+
+    /// `session` is still opening when the window loads; requests wait for it.
+    public init(session: Task<Session, any Error>) {
+        self.session = session
+    }
+
+    /// Answers one request envelope with one response envelope. Never throws: when the library
+    /// could not be opened, the response is an API error the interface shows as such.
+    public func handle(_ envelope: String) async -> String {
+        let session: Session
+        do {
+            session = try await self.session.value
+        } catch {
+            return String(decoding: Self.openFailure(error, request: envelope), as: UTF8.self)
+        }
+        let response = await session.handle(Data(envelope.utf8))
+        return String(decoding: response, as: UTF8.self)
+    }
+
+    /// The bridge's handler for everything outside `shell.`: only `core.request` exists.
+    public static func commandHandler(_ connection: CoreConnection?) -> BridgeCommandHandler {
+        { command, payload in
+            guard command == requestCommand else { throw BridgeError.unknownCommand(command) }
+            guard let connection else {
+                throw BridgeError.unavailable("no library is open (the sample library is showing)")
+            }
+            return await connection.handle(payload)
+        }
+    }
+
+    /// Forwards the session's events to the page, one at a time, in the order the core sent them.
+    @MainActor
+    public func forwardEvents(to bridge: ShellBridge) -> Task<Void, Never> {
+        forwardEvents { [weak bridge] name, payload in bridge?.emit(name, payload: payload) }
+    }
+
+    /// The same, to any sink (tests).
+    @MainActor
+    func forwardEvents(_ emit: @escaping @MainActor (String, String) -> Void) -> Task<Void, Never> {
+        let session = self.session
+        return Task { @MainActor in
+            guard let events = try? await session.value.events else { return }
+            for await event in events {
+                if Task.isCancelled { return }
+                emit(Self.eventName, String(decoding: event, as: UTF8.self))
+            }
+        }
+    }
+
+    /// A response envelope for a request that reached no session.
+    static func openFailure(_ error: any Error, request: String) -> Data {
+        let id =
+            (try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any])?[
+                "id"] as? String
+        let apiError: API.ApiError
+        switch error as? StoreError {
+        case .libraryLocked?:
+            apiError = API.ApiError(
+                code: .libraryLocked,
+                message: "The library is open in another copy of Squurl or in another tool.",
+                retryable: true)
+        case let storeError?:
+            apiError = API.ApiError(
+                code: .internal, message: "The library could not be opened: \(storeError)")
+        case nil:
+            apiError = API.ApiError(
+                code: .internal, message: "The library could not be opened: \(error)")
+        }
+        let envelope = API.ResponseEnvelope<API.LibraryInfoParams>.error(
+            API.ResponseError(
+                id: id.flatMap { (1...64).contains($0.count) ? $0 : nil }, error: apiError))
+        return (try? APICoders.encoder().encode(envelope))
+            ?? Data(
+                #"{"status":"error","id":null,"error":{"code":"INTERNAL","message":"encoding failed"}}"#
+                    .utf8)
+    }
+}

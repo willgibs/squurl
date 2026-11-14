@@ -24,8 +24,24 @@ Feature-detect with `window.squurlBridge`; it is absent in a browser, the workbe
 ## Requests
 
 - `command` is a dotted name: a lowercase first segment, then one or more segments of ASCII letters and digits (`items.query`, `canvas.applyOps`, `shell.contextMenu`). At most 64 characters.
-- `payload` and the reply are **JSON strings**, not objects. Stringify before sending and `JSON.parse` the reply. Large replies are about three times cheaper this way (measured in the spike), and the core can encode off the main thread. Payloads above 32 MB are refused.
-- Commands under `shell.` are answered by the shell itself (below). Every other command goes unchanged to the core's command handler: `(command, payloadJSON) async throws -> replyJSON`. Until the core lands, those reject with `unavailable`.
+- `payload` and the reply are **JSON strings**, not objects. Stringify before sending and `JSON.parse` the reply. Large replies are about three times cheaper this way (measured in the spike), and the core can encode off the main thread. Payloads above 32 MB are refused, except for `core.request` (below).
+- Commands under `shell.` are answered by the shell itself (below). The only other command is `core.request`; anything else rejects with `unknown_command`.
+
+## Core requests
+
+The interface talks to the real core through one command and one event, carrying whole Core API envelopes (`packages/api`), the same bytes `squurl rpc --stdio` carries:
+
+- `request("core.request", JSON.stringify(requestEnvelope))` resolves with the **response envelope** as a JSON string, `{status: "ok", id, result}` or `{status: "error", id, error}`. API errors (INVALID with `issues`, SCOPE_DENIED with `details`, anything else) arrive inside the envelope, not as a rejection. `batchId` passes through. The shell does not apply its own 32 MB cap here: the core answers an envelope over `MAX_REQUEST_BYTES` with INVALID and the envelope's id.
+- `subscribe("core.event", listener)`: each payload is one event envelope (`{event: "changes", …}`, `job.progress`, `agent.activity`), in the order the core sent them.
+- The page is one session of kind `app` with every scope, opened when the app starts. It may add files by path. If the library could not be opened, every response is an error envelope (LIBRARY_LOCKED, retryable, when another process holds it; INTERNAL otherwise), and the interface shows its error state. It never falls back to sample data.
+- A rejection (`unavailable` when the app runs the sample library, `busy`, `forbidden`) is a shell-level failure; `apps/mac-ui/src/envelope.ts` turns it into an error envelope.
+
+## The library
+
+- The app opens one library at launch and keeps one `Core` over it (`LibraryHost`) until it quits, when it stops ingest and closes the store.
+- Default: `~/Pictures/Squurl/Main.squurllibrary`, created (with its folders) when missing.
+- Override for tests and development: `--library <path>` or `SQUURL_LIBRARY=<path>` (the argument wins). The smoke check always uses a temporary library; nothing automated may use the default one.
+- Demo switch: `--sample-library` or `SQUURL_SAMPLE_LIBRARY=1` opens no library; `shell.info` reports `sampleLibrary: true` and the page runs the bundled sample library, marked as such. Without the switch the page never shows sample data.
 - Requests may run in parallel; each promise settles exactly once. At most 256 may be unanswered at a time; beyond that a request rejects at once with `busy`. A request made while a native menu is open settles after the menu closes.
 - Only the interface's main frame may call the bridge: `squurl-app://app`, or `http://localhost:5173` in a Debug build run with `SQUURL_UI_DEV=1`. Anything else is rejected with `forbidden`.
 
@@ -58,7 +74,11 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | command | payload | reply |
 |---|---|---|
 | `shell.ping` | any JSON | the same JSON |
-| `shell.info` | `{}` | `{frameRateOverride: "applied" \| "featureNotFound" \| "apiMissing" \| "didNotStick", screenMaxFPS, titlebarHeight, trafficLights: [[x,y,w,h]×3], vibrancy, devServer}` |
+| `shell.info` | `{}` | `{frameRateOverride: "applied" \| "featureNotFound" \| "apiMissing" \| "didNotStick", screenMaxFPS, titlebarHeight, trafficLights: [[x,y,w,h]×3], vibrancy, devServer, sampleLibrary}` |
+| `shell.takeDrop` | `{}` | `{paths: string[], release: null}`: the files of the drop that just reached the page (once, within 10 s) |
+| `shell.chooseFiles` | `{}` | `{paths: string[], release: null}`: the open panel as a sheet (images and movies); empty when cancelled |
+| `shell.pasteFiles` | `{}` | `{paths: string[], release: string \| null}`: files on the clipboard, or pasted image data written to a temporary file |
+| `shell.releasePasted` | `{release: string}` | `null`: removes that temporary file (by token; never a path) |
 | `shell.setDragRegions` | `{drag: [[x,y,w,h]…], noDrag: [[x,y,w,h]…]}` (≤ 512 each) | `null` |
 | `shell.contextMenu` | `{x, y, items: MenuItem[]}` | `{id: string \| null}` (null when dismissed) |
 | `shell.beginFileDrag` | `{items: MediaRef[]}` (1 to 500) | `{operation: "copy" \| "none"}` when the drag ends |
@@ -81,6 +101,11 @@ Notes per command:
 - **Quick Look.** Space-bar handling is the page's job; call `shell.quickLook` to open and again with `items: []` to close.
 - **Colour sampler.** Opens the system loupe. While it is open the app defers quitting (up to 10 s) and refuses to reload, because the loupe belongs to a system service that stays on screen if the app goes away.
 - **Share.** Shows the system share picker anchored at `{x, y}`.
+- **Files in.** The page adds files by path with `items.add` file inputs, so nothing large is read into JavaScript. On a `drop` event it asks `shell.takeDrop` (the shell read the file URLs from the drag before WebKit handed the drop on); on a `paste` with files, `shell.pasteFiles`; the Add button calls `shell.chooseFiles`. With no paths (an image dragged from a web page has no file) the page reads the event's files as in a browser. After adding pasted data, call `shell.releasePasted`; leftovers are removed at launch and quit. The shell never adds anything itself.
+
+## Main menu
+
+The app menu (About, Hide, Hide Others, Show All, Quit), Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom, the window list). Edit items go to the first responder, so text fields edit and the page gets its `paste` event. WebKit offers a key equivalent to the page first: a page shortcut that calls `preventDefault()` wins over the menu.
 
 ## Links
 
@@ -89,7 +114,8 @@ Notes per command:
 ## Media and the origin
 
 - The bundled interface is served from `squurl-app://app/` (a secure context). Extensionless paths that are not files serve `index.html`, so client-side routes survive a reload.
-- Library files are `squurl-media://media/<item id>/<variant>`; ids and variants are letters, digits, `_`, `-` and `.`, not starting with a dot. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and `Content-Security-Policy: sandbox; default-src 'none'` (a saved SVG or HTML file stays inert even as a document), expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
+- Library files are `squurl-media://media/<item id>/<variant>`; ids and variants are letters, digits, `_`, `-` and `.`, not starting with a dot. Variants are `thumb256`, `thumb768`, `thumb1536`, `original` and `poster`, resolved through the ingest lane's `MediaLocator` inside the library package; a variant that is not ready (or an unknown one) answers 404. The page never names a path.
+- The `Content-Type` comes from an allow-list of image and video types by extension (`MediaContentType`); anything else, HTML, SVG and XML included, is `application/octet-stream`. Every response carries `X-Content-Type-Options: nosniff`. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and `Content-Security-Policy: sandbox; default-src 'none'` (a saved SVG or HTML file stays inert even as a document), expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
 - Content-Security-Policy for the bundled interface, sent on every `squurl-app` response: scripts and workers only from `'self'` (no inline, no eval, no `blob:` workers), styles from `'self'` plus inline, images, video and `fetch` from `'self'` and `squurl-media:`, no frames, no plugins, no network. If the interface needs more (a WebAssembly module, say), the shell lane changes `ContentSecurityPolicy.bundledInterface`.
 
 ## Timing guidance from the spike

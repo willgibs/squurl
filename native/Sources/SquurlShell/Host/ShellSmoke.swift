@@ -1,25 +1,14 @@
 import AppKit
 import WebKit
 
-/// The headless smoke check behind `Squurl --smoke`: load the bundled interface through
-/// `squurl-app://`, round-trip bridge calls both ways, fetch a byte range through
-/// `squurl-media://`, and confirm the 120 Hz override applied.
+/// The headless smoke check behind `Squurl --smoke`, run on a temporary library: load the
+/// bundled interface through `squurl-app://`, round-trip bridge calls both ways, add an image
+/// and an HTML file renamed `.png` by path through `core.request`, find the image with
+/// `items.query`, and once ingest is idle load its thumbnail and a byte range of its original
+/// through `squurl-media://`, check the impostor is refused or served inert, and confirm the
+/// 120 Hz override applied.
 @MainActor
 public enum ShellSmoke {
-    /// Item the smoke resolver serves: 256 bytes, each equal to its offset.
-    public static let mediaRef = MediaRef(id: "smoke", variant: "original")
-
-    /// Writes the smoke media file into a fresh temporary folder and returns that folder.
-    public static func makeMediaFolder() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appending(
-            path: "squurl-smoke-\(UUID().uuidString)")
-        let folder = root.appending(path: mediaRef.id)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data((0...255).map(UInt8.init)).write(
-            to: folder.appending(path: "\(mediaRef.variant).bin"))
-        return root
-    }
-
     public struct Result: Sendable {
         public var passed: Bool
         public var checks: [(name: String, ok: Bool, detail: String)]
@@ -30,65 +19,156 @@ public enum ShellSmoke {
         }
     }
 
-    public static func run(host: ShellHost) async -> Result {
+    struct Fixtures {
+        var folder: URL
+        var image: URL
+        var impostor: URL
+    }
+
+    /// A 64 x 48 PNG and an HTML document named `.png`, in a fresh temporary folder.
+    static func makeFixtures() throws -> Fixtures {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-smoke-fixtures-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 48, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0)
+        else { throw CocoaError(.fileWriteUnknown) }
+        for x in 0..<64 {
+            for y in 0..<48 {
+                let color = NSColor(
+                    red: CGFloat(x) / 64, green: CGFloat(y) / 48, blue: 0.5, alpha: 1)
+                rep.setColor(color, atX: x, y: y)
+            }
+        }
+        guard let png = rep.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let image = folder.appending(path: "Smoke image.png")
+        try png.write(to: image)
+        let impostor = folder.appending(path: "Not an image.png")
+        let html = "<!doctype html><title>x</title><script>top.__pwned = 1</script>"
+        try Data(html.utf8).write(to: impostor)
+        return Fixtures(folder: folder, image: image, impostor: impostor)
+    }
+
+    public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
         var checks: [(name: String, ok: Bool, detail: String)] = []
         func check(_ name: String, _ ok: Bool, _ detail: String) {
             checks.append((name, ok, detail))
         }
+        func text(_ value: Any?) -> String { value.map { "\($0)" } ?? "?" }
 
         check(
             "frame-rate override", host.frameRateStatus.isApplied, host.frameRateStatus.rawValue)
+        check("library opened", library != nil, library == nil ? "no library" : "temporary")
+        let menus = NSApplication.shared.mainMenu?.items.map(\.title) ?? []
+        let paste = NSApplication.shared.mainMenu?.item(withTitle: "Edit")?.submenu?.item(
+            withTitle: "Paste")
+        check(
+            "main menu installed",
+            menus.dropFirst() == ["Edit", "Window"] && paste?.action == #selector(NSText.paste(_:)),
+            menus.joined(separator: ", "))
 
         let loaded = await host.waitForLoad()
         check(
             "interface loaded", loaded,
             host.lastLoadError ?? host.webView?.url?.absoluteString ?? "")
-        guard loaded, let webView = host.webView else {
+        guard loaded, let webView = host.webView, let library else {
             return Result(passed: false, checks: checks)
         }
 
+        let fixtures: Fixtures
+        do { fixtures = try makeFixtures() } catch {
+            check("fixtures written", false, "\(error)")
+            return Result(passed: false, checks: checks)
+        }
+        defer { try? FileManager.default.removeItem(at: fixtures.folder) }
+
         do {
-            let page = try await evaluate(webView, pageChecks)
+            let arguments = [
+                "image": fixtures.image.path(percentEncoded: false),
+                "impostor": fixtures.impostor.path(percentEncoded: false),
+            ]
+            let page = try await evaluate(webView, pageChecks, arguments)
             check(
                 "origin is squurl-app",
-                page["href"] as? String == ShellScheme.indexURL.absoluteString,
-                page["href"] as? String ?? "?")
-            check(
-                "bridge injected", page["bridge"] as? String == "object", "\(page["bridge"] ?? "?")"
-            )
+                page["href"] as? String == ShellScheme.indexURL.absoluteString, text(page["href"]))
+            check("bridge injected", page["bridge"] as? String == "object", text(page["bridge"]))
             check(
                 "interface rendered under CSP", page["rendered"] as? Bool == true,
-                "root children: \(page["rootChildren"] ?? "?")")
-            let violations = page["csp"] as? [String] ?? ["?"]
+                "root children: \(text(page["rootChildren"]))")
             check(
-                "no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
+                "real core, no sample library",
+                page["booted"] as? Bool == true && page["sample"] as? Bool == false,
+                "booted \(text(page["booted"])), sample \(text(page["sample"]))")
             check(
                 "CSP enforced (eval blocked)", page["evalBlocked"] as? Bool == true,
-                "\(page["evalBlocked"] ?? "?")")
-            check("shell.ping round trip", page["ping"] as? Bool == true, "\(page["ping"] ?? "?")")
+                text(page["evalBlocked"]))
+            check("shell.ping round trip", page["ping"] as? Bool == true, text(page["ping"]))
             check(
-                "core commands reach the injected handler",
-                page["coreRouted"] as? String == "unavailable", "\(page["coreRouted"] ?? "?")")
+                "other commands are unknown",
+                page["unknownCommand"] as? String == "unknown_command", text(page["unknownCommand"])
+            )
             check(
                 "page sees override applied",
                 page["frameRate"] as? String == FrameRateOverride.Status.applied.rawValue,
-                "\(page["frameRate"] ?? "?")")
+                text(page["frameRate"]))
             check(
-                "media range request",
-                page["mediaStatus"] as? Int == 206
-                    && page["mediaRange"] as? String == "bytes 10-19/256"
-                    && page["mediaBytes"] as? String == "10,11,12,13,14,15,16,17,18,19",
-                "\(page["mediaStatus"] ?? "?") \(page["mediaRange"] ?? "?")")
+                "library.info through core.request", page["libraryInfo"] as? String == "ok",
+                text(page["libraryInfo"]))
+            check(
+                "items.add by path with batchId", page["added"] as? String == "added",
+                text(page["added"]))
+            check(
+                "items.query finds the image", page["queried"] as? Bool == true,
+                text(page["queried"]))
+            check(
+                "invalid envelope answered by the core", page["invalid"] as? String == "INVALID",
+                text(page["invalid"]))
+            check(
+                "changes event reached the page", page["changesEvent"] as? Bool == true,
+                text(page["changesEvent"]))
             check(
                 "media traversal refused", page["traversalStatus"] as? Int == 404,
-                "\(page["traversalStatus"] ?? "?")")
+                text(page["traversalStatus"]))
+
+            let idle = await library.waitUntilIngestIdle(timeout: .seconds(180))
+            check("ingest idle", idle, idle ? "idle" : "timed out")
+
+            let media = try await evaluate(webView, mediaChecks, [:])
+            check(
+                "thumbnail loads through squurl-media",
+                media["thumbStatus"] as? Int == 200 && (media["thumbWidth"] as? Int ?? 0) > 0,
+                "\(text(media["thumbStatus"])) \(text(media["thumbType"])) width \(text(media["thumbWidth"]))"
+            )
+            check(
+                "original byte range",
+                media["rangeStatus"] as? Int == 206
+                    && (media["rangeHeader"] as? String ?? "").hasPrefix("bytes 0-7/")
+                    && media["rangeType"] as? String == "image/png",
+                "\(text(media["rangeStatus"])) \(text(media["rangeHeader"]))")
+            check(
+                "original carries sandbox and nosniff",
+                (media["originalCSP"] as? String ?? "").hasPrefix("sandbox")
+                    && media["originalNosniff"] as? String == "nosniff",
+                "\(text(media["originalCSP"])) / \(text(media["originalNosniff"]))")
+            let impostor = media["impostor"] as? String
+            check(
+                "HTML renamed .png refused or inert",
+                impostor == "inert" || impostor == "refused",
+                "\(text(impostor)) \(text(media["impostorDetail"]))")
+            let violations = media["csp"] as? [String] ?? ["?"]
+            check("no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
 
             let nonce = UUID().uuidString
             host.bridge.emit("shell.smoke", payload: #"{"nonce":"\#(nonce)"}"#)
-            let event = try await evaluate(webView, "return await window.__squurlSmokeEvent")
+            let event = try await evaluate(webView, "return await window.__squurlSmokeEvent", [:])
             check(
                 "native-to-page event", event["nonce"] as? String == nonce,
-                "\(event["nonce"] ?? "none")")
+                text(event["nonce"]))
         } catch {
             check("page checks ran", false, "\(error)")
         }
@@ -102,11 +182,11 @@ public enum ShellSmoke {
         return Result(passed: passed, checks: checks)
     }
 
-    private static func evaluate(_ webView: WKWebView, _ body: String) async throws
-        -> [String: Any]
-    {
+    private static func evaluate(
+        _ webView: WKWebView, _ body: String, _ arguments: [String: Any]
+    ) async throws -> [String: Any] {
         let value = try await webView.callAsyncJavaScript(
-            body, arguments: [:], in: nil, contentWorld: .page)
+            body, arguments: arguments, in: nil, contentWorld: .page)
         guard let json = value as? String,
             let object = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
         else { return [:] }
@@ -117,30 +197,55 @@ public enum ShellSmoke {
         const out = { href: location.href, bridge: typeof window.squurlBridge };
         const bridge = window.squurlBridge;
         const root = document.getElementById("root");
-        for (let i = 0; i < 60 && !(root && root.childElementCount > 0); i++) {
+        for (let i = 0; i < 200 && !(root && root.childElementCount > 0 && window.__squurlBoot); i++) {
           await new Promise((r) => setTimeout(r, 50));
         }
         out.rootChildren = root ? root.childElementCount : -1;
         out.rendered = out.rootChildren > 0;
-        out.csp = [...(window.__squurlCSPViolations || [])];
-        // Proves the policy is enforced, not merely unviolated (copied above, before this one).
+        out.booted = !!window.__squurlBoot;
+        out.sample = window.__squurlBoot?.host?.sample === true
+          || document.querySelector(".sq-shell-sample") !== null;
+        // Proves the policy is enforced, not merely unviolated.
         try { new Function("return 1")(); out.evalBlocked = false; } catch { out.evalBlocked = true; }
         if (!bridge) return JSON.stringify(out);
 
         const nonce = Math.random().toString(36).slice(2);
         out.ping = JSON.parse(await bridge.request("shell.ping", JSON.stringify({ nonce }))).nonce === nonce;
         try {
-          await bridge.request("core.notConnected", "{}");
-          out.coreRouted = "resolved";
+          await bridge.request("core.notACommand", "{}");
+          out.unknownCommand = "resolved";
         } catch (e) {
-          out.coreRouted = e.code;
+          out.unknownCommand = e.code;
         }
         out.frameRate = JSON.parse(await bridge.request("shell.info", "{}")).frameRateOverride;
 
-        const media = await fetch("squurl-media://media/smoke/original", { headers: { Range: "bytes=10-19" } });
-        out.mediaStatus = media.status;
-        out.mediaRange = media.headers.get("Content-Range");
-        out.mediaBytes = [...new Uint8Array(await media.arrayBuffer())].join(",");
+        const events = [];
+        const off = bridge.subscribe("core.event", (p) => events.push(JSON.parse(p)));
+        let n = 0;
+        const rpc = async (command, params, extra = {}) => JSON.parse(await bridge.request(
+          "core.request", JSON.stringify({ v: 1, id: `smoke-${++n}`, command, params, ...extra })));
+
+        const info = await rpc("library.info", {});
+        out.libraryInfo = info.status === "ok" ? "ok" : JSON.stringify(info.error);
+        const add = await rpc("items.add",
+          { inputs: [{ kind: "file", path: image }, { kind: "file", path: impostor }] },
+          { batchId: "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" });
+        const outcomes = add.result?.outcomes ?? [];
+        const good = outcomes.find((o) => o.index === 0);
+        const bad = outcomes.find((o) => o.index === 1);
+        out.added = add.status === "ok" ? good?.status : JSON.stringify(add.error);
+        window.__squurlSmokeIds = { good: good?.id, bad: bad?.status === "added" ? bad.id : null,
+          badStatus: bad?.status, badError: bad?.error?.message };
+        const query = await rpc("items.query", {});
+        out.queried = (query.result?.rows ?? []).some((row) => row[0] === good?.id);
+        const invalid = await rpc("items.get", { ids: [] });
+        out.invalid = invalid.status === "error" ? invalid.error.code : "ok";
+        for (let i = 0; i < 100 && !events.some((e) => e.event === "changes"); i++) {
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        off();
+        out.changesEvent = events.some((e) => e.event === "changes");
+
         try {
           out.traversalStatus = (await fetch("squurl-media://media/..%2F..%2Fetc/passwd")).status;
         } catch (e) {
@@ -148,9 +253,51 @@ public enum ShellSmoke {
         }
 
         window.__squurlSmokeEvent = new Promise((resolve) => {
-          const off = bridge.subscribe("shell.smoke", (payload) => { off(); resolve(payload); });
+          const stop = bridge.subscribe("shell.smoke", (payload) => { stop(); resolve(payload); });
           setTimeout(() => resolve("{}"), 3000);
         });
+        return JSON.stringify(out);
+        """#
+
+    private static let mediaChecks = #"""
+        const out = {};
+        const ids = window.__squurlSmokeIds ?? {};
+        const media = (id, variant) => `squurl-media://media/${encodeURIComponent(id)}/${variant}`;
+        if (ids.good) {
+          const thumb = await fetch(media(ids.good, "thumb256"));
+          out.thumbStatus = thumb.status;
+          out.thumbType = thumb.headers.get("Content-Type");
+          const img = new Image();
+          img.src = media(ids.good, "thumb256");
+          try { await img.decode(); out.thumbWidth = img.naturalWidth; } catch (e) { out.thumbWidth = String(e); }
+
+          const range = await fetch(media(ids.good, "original"), { headers: { Range: "bytes=0-7" } });
+          out.rangeStatus = range.status;
+          out.rangeHeader = range.headers.get("Content-Range");
+          out.rangeType = range.headers.get("Content-Type");
+          out.originalCSP = range.headers.get("Content-Security-Policy");
+          out.originalNosniff = range.headers.get("X-Content-Type-Options");
+        }
+        if (!ids.bad) {
+          // The core refused it: nothing of it is served.
+          out.impostor = ids.badStatus === "error" ? "refused" : "missing";
+          out.impostorDetail = `${ids.badStatus} ${ids.badError ?? ""}`;
+        } else {
+          const original = await fetch(media(ids.bad, "original"));
+          const type = original.headers.get("Content-Type") ?? "";
+          const csp = original.headers.get("Content-Security-Policy") ?? "";
+          const nosniff = original.headers.get("X-Content-Type-Options");
+          const thumb = await fetch(media(ids.bad, "thumb256"));
+          const img = new Image();
+          img.src = media(ids.bad, "original");
+          let decoded = false;
+          try { await img.decode(); decoded = true; } catch {}
+          const inert = !/html|xml|script/i.test(type) && csp.startsWith("sandbox")
+            && nosniff === "nosniff" && !decoded && window.__pwned === undefined;
+          out.impostor = inert ? "inert" : "served";
+          out.impostorDetail = `${original.status} ${type}, thumb ${thumb.status}, decoded ${decoded}`;
+        }
+        out.csp = [...(window.__squurlCSPViolations || [])];
         return JSON.stringify(out);
         """#
 }

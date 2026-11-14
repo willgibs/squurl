@@ -68,7 +68,7 @@ public final class MediaSchemeHandler: NSObject, WKURLSchemeHandler {
             }
             let range = ByteRange.evaluate(header: rangeHeader, fileSize: info.size)
             let head = MediaResponseHead.make(
-                range: range, fileSize: info.size, mimeType: MIMEType.forFile(file))
+                range: range, fileSize: info.size, mimeType: MediaContentType.forFile(file))
             registry.respond(token, status: head.status, headers: head.headers)
             guard !isHead, let body = head.body else {
                 registry.finish(token)

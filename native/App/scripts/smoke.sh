@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Smoke check for the built app: launches Squurl.app with --smoke, which loads the bundled
-# interface through squurl-app://, round-trips bridge calls both ways, reads a byte range through
-# squurl-media://, checks the 120 Hz override applied, prints a report and exits non-zero on any
-# failure. Takes a few seconds and leaves nothing running.
+# Smoke check for the built app: launches Squurl.app with --smoke, which opens a temporary library
+# (never the default one), loads the bundled interface through squurl-app://, round-trips bridge
+# calls both ways, adds an image and an HTML file renamed .png by path through core.request, finds
+# the image with items.query, waits for ingest, loads its thumbnail and a byte range of its
+# original through squurl-media://, checks the impostor is refused or inert, checks the 120 Hz
+# override applied, prints a report and exits non-zero on any failure. Leaves nothing running and
+# removes the temporary library.
 # Usage: native/App/scripts/smoke.sh [path/to/Squurl.app]
 set -euo pipefail
 
@@ -15,8 +18,8 @@ fi
 
 "$bin" --smoke &
 pid=$!
-# The app has its own 20 s watchdog; this one covers a launch that never gets that far.
-(sleep 30 && kill -9 "$pid" && echo "smoke: FAIL killed after 30 s") 2>/dev/null &
+# The app has its own 240 s watchdog; this one covers a launch that never gets that far.
+(sleep 300 && kill -9 "$pid" && echo "smoke: FAIL killed after 300 s") 2>/dev/null &
 watchdog=$!
 
 status=0
