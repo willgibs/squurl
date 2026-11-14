@@ -18,7 +18,15 @@ export interface ClientSpec {
   name?: string;
   kind?: ClientKind;
   scopes?: Scope[];
+  /**
+   * paired (default): set up and active. unpaired: connected without a valid token. pending:
+   * unpaired, and has asked to pair with its kind, name and scopes. Needs the service layer.
+   */
+  state?: "paired" | "unpaired" | "pending";
 }
+
+/** Which layers a scenario needs; `squurl rpc --stdio` has only the core. */
+export type ScenarioLayer = "core" | "service";
 
 export interface Step {
   /** A command name. */
@@ -38,6 +46,11 @@ export interface Step {
 export interface Scenario {
   name: string;
   description?: string;
+  /**
+   * core (default): runs against any core. service: calls a service command or needs a
+   * host-side state or session option (pairing states, pause, allowedCommands).
+   */
+  layer?: ScenarioLayer;
   /** Clients besides "app" (the app itself, every scope). */
   clients?: Record<string, ClientSpec>;
   steps: Step[];
@@ -71,8 +84,24 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
     .map((f) => {
       const s = parse(readFileSync(join(dir, f), "utf8")) as Scenario;
       if (!s?.name || !Array.isArray(s.steps)) throw new Error(`${f}: needs name and steps`);
+      if (s.layer !== undefined && s.layer !== "core" && s.layer !== "service") {
+        throw new Error(`${f}: layer must be core or service`);
+      }
       return s;
     });
+}
+
+/** The layer a scenario declares (core when it says nothing). */
+export function scenarioLayer(s: Scenario): ScenarioLayer {
+  return s.layer ?? "core";
+}
+
+/** The layer a scenario needs at least: service when it calls a service command or client state. */
+export function requiredLayer(s: Scenario): ScenarioLayer {
+  const service =
+    s.steps.some((step) => commandsByName.get(step.call)?.layer === "service") ||
+    Object.values(s.clients ?? {}).some((c) => (c.state ?? "paired") !== "paired");
+  return service ? "service" : "core";
 }
 
 // Values --------------------------------------------------------------------------

@@ -1,0 +1,49 @@
+name: items-media
+description: items.media describes a variant per item; only host-side agent and cli sessions get a local path, and ids with no media are missing.
+layer: core
+covers: [items.media]
+clients:
+  agent: { kind: agent, scopes: [read] }
+  cli: { kind: cli, scopes: [read] }
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+        - { kind: note, text: no pixels here }
+    save: { image: result.outcomes.0.id, note: result.outcomes.1.id }
+  - call: items.media
+    note: the app loads media through its own URL scheme, so it gets no path
+    params: { ids: ["${image}"], variant: original }
+    expect:
+      result:
+        media:
+          - {
+              id: "${image}",
+              variant: original,
+              mime: image/png,
+              width: 4,
+              height: 2,
+              path: { $absent: true },
+            }
+        missing: []
+  - call: items.media
+    as: agent
+    params: { ids: ["${image}", "${note}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E], variant: original }
+    expect:
+      result:
+        media:
+          [{ id: "${image}", variant: original, path: { $type: string }, byteSize: { $gte: 1 } }]
+        missing: ["${note}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E]
+  - call: items.media
+    as: cli
+    note: a derived variant is described, or pending until the ingest worker makes it
+    params: { ids: ["${image}"], variant: thumbnail }
+  - call: items.media
+    params: { ids: [], variant: large }
+    expect: { error: { code: INVALID } }
+  - call: items.media
+    params: { ids: ["${image}"], variant: huge }
+    expect: { error: { code: INVALID } }

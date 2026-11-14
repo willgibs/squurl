@@ -1,0 +1,27 @@
+name: host-session-options
+description: The app-level service opens extension sessions with allowedCommands, so the extension can add and read lists but never reach items.media or anything else.
+layer: service
+covers: [items.media, items.add]
+clients:
+  extension: { kind: extension }
+steps:
+  - call: items.add
+    as: extension
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+    save: { id: result.outcomes.0.id }
+  - call: items.media
+    as: extension
+    note: read is in its scopes, but the command is not in its allowed list
+    params: { ids: ["${id}"], variant: thumbnail }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: command_not_allowed } } }
+  - call: items.get
+    as: extension
+    params: { ids: ["${id}"] }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: command_not_allowed } } }
+  - call: tags.list
+    as: extension
+    expect: { result: { tags: [] } }
