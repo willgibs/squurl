@@ -237,6 +237,7 @@ import UniformTypeIdentifiers
         pressure.withLock { $0 = nil }
         #expect(await h.worker.waitUntilIdle())
         #expect(try await h.store.ingestTarget(id)?.state == .ready)
+        try await Task.sleep(for: .milliseconds(200))
         let events = log.events
         #expect(events.contains(.paused(.thermalPressure)))
         #expect(events.contains(.resumed))

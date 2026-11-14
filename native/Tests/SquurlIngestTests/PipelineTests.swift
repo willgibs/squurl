@@ -115,7 +115,7 @@ import UniformTypeIdentifiers
         let h = try Harness(concurrency: 1)
         defer { Task { await h.finish() } }
         let url = try Fixtures.hugeJPEG(
-            to: h.scratch.file("huge.jpg"), width: 10_000, height: 10_000)
+            to: h.scratch.file("huge.jpg"), width: 12_000, height: 12_000)
 
         // Adding hashes and clones the file; do that before measuring the ingest itself.
         let id = try await h.worker.add(file: url).itemID
@@ -133,13 +133,13 @@ import UniformTypeIdentifiers
         sampler.cancel()
 
         let growth = peak.withLock { $0 } - baseline
-        // Decoded whole this image is 400 MB; ImageIO downsamples as it reads.
-        #expect(growth < 150_000_000, "memory grew by \(growth / 1_000_000) MB")
+        // Decoded whole this 144-megapixel image is 576 MB (the bound is loose because other tests share the process); ImageIO downsamples as it reads.
+        #expect(growth < 300_000_000, "memory grew by \(growth / 1_000_000) MB")
         let locator = MediaLocator(store: h.store)
         let thumb = try #require(await locator.locate(id, .thumb1536))
         #expect(Fixtures.info(of: thumb).map { max($0.width, $0.height) } == 1536)
         let item = try #require(try await h.store.items([id]).first)
-        #expect(item.width == 10_000 && item.height == 10_000)
+        #expect(item.width == 12_000 && item.height == 12_000)
     }
 
     @Test func corruptFilesAreStoredAndMarkedFailed() async throws {

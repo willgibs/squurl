@@ -253,12 +253,13 @@ public actor IngestWorker {
             hub.send(.retrying(id, attempt: job.attempts))
             return
         }
-        try? await store.failJob(job.id, error: message)
         // Without a first thumbnail the item is a plain tile; a failed large size is not worth
-        // flagging, the 256 is enough to show it.
+        // flagging, the 256 is enough to show it. Marked before the job is parked, so anything
+        // waiting for the queue to drain sees the final state.
         if job.kind != IngestPipeline.Step.large.rawValue {
             try? await store.setIngestState(id, .failed)
         }
+        try? await store.failJob(job.id, error: message)
         hub.send(.failed(id, reason: message))
         await announceIdleIfDrained()
     }
