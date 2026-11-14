@@ -1,4 +1,4 @@
-import type { Collection, CollectionID, ItemID } from "@squurl/api/types";
+import type { Collection, CollectionID, HexColor, ItemID } from "@squurl/api/types";
 import {
   type CoreClient,
   CoreError,
@@ -9,6 +9,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it, vi } from "vitest";
 import {
   addToCollection,
+  coreOrder,
   createCollection,
   deleteCollection,
   LIMITS,
@@ -17,7 +18,10 @@ import {
   moveCollection,
   PartialChangeError,
   removeFromCollection,
+  reorderPlan,
   reorderPosition,
+  siblingIndex,
+  siblingPlace,
   undo,
   updateCollection,
   withOptimisticCollections,
@@ -222,6 +226,157 @@ describe("optimistic collections", () => {
       const core = (await client.call("collections.list")).collections[0];
       expect(core?.name).toBe("Renamed");
       expect(store.getSnapshot().collections[0]?.name).toBe("Renamed");
+    });
+    store.dispose();
+  });
+});
+
+describe("review: nothing lost, nothing drifts", () => {
+  it("deleting a parent takes its child, and one undo restores both with their saves", async () => {
+    const lib = new MockLibrary({ items: 6 });
+    const client = connect(lib);
+    const ids = await itemIds(client, 4);
+    const parent = (await createCollection(client, { name: "Parent" })).collection;
+    const made = await client.call("collections.create", { name: "Child", parentId: parent.id });
+    const child = made.collection;
+    await addToCollection(client, parent.id, ids.slice(0, 2));
+    await addToCollection(client, child.id, ids.slice(2, 4));
+    const gone = await deleteCollection(client, parent.id);
+    expect(new Set(gone.deletedIds)).toEqual(new Set([parent.id, child.id]));
+    await undo(client, gone.activityIds);
+    const list = (await client.call("collections.list")).collections;
+    expect(list.find((c) => c.id === child.id)?.parentId).toBe(parent.id);
+    const inChild = await client.call("items.query", { filter: { collectionId: child.id } });
+    const inParent = await client.call("items.query", { filter: { collectionId: parent.id } });
+    expect(new Set(inChild.rows.map((r) => r[0]))).toEqual(new Set(ids.slice(2, 4)));
+    expect(inParent.total).toBe(2);
+  });
+
+  it("replacing a cover undoes to the cover before it", async () => {
+    const lib = new MockLibrary({ items: 6 });
+    const client = connect(lib);
+    const ids = await itemIds(client, 2);
+    const c = (await createCollection(client, { name: "Covered" })).collection;
+    await addToCollection(client, c.id, ids);
+    await updateCollection(client, c.id, { coverItemId: ids[0] as ItemID });
+    const replaced = await updateCollection(client, c.id, { coverItemId: ids[1] as ItemID });
+    await undo(client, replaced.activityIds);
+    const list = (await client.call("collections.list")).collections;
+    expect(list.find((x) => x.id === c.id)?.coverItemId).toBe(ids[0]);
+  });
+
+  it("a hundred moves into the same gap keep the order (positions are respaced)", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    for (const name of ["A", "B", "C", "D"]) await createCollection(client, { name });
+    const names = async () =>
+      (await client.call("collections.list")).collections
+        .filter((c) => ["A", "B", "C", "D"].includes(c.name))
+        .map((c) => c.name);
+    let respaced = 0;
+    for (let i = 0; i < 100; i++) {
+      const list = (await client.call("collections.list")).collections.filter((c) =>
+        ["A", "B", "C", "D"].includes(c.name),
+      );
+      // Always drop the last one right after the first: the gap halves every time.
+      const last = list[list.length - 1] as Collection;
+      const want = moveCollection(list, last.id, 1).map((c) => c.name);
+      const plan = reorderPlan(list, last.id, 1);
+      expect(plan).not.toBeNull();
+      if ((plan?.length ?? 0) > 1) respaced++;
+      for (const x of plan ?? []) await updateCollection(client, x.id, { position: x.position });
+      expect(await names()).toEqual(want);
+    }
+    expect(respaced).toBeGreaterThan(0);
+  });
+
+  it("keyboard moves step over a parent's children; the core's order keeps families together", () => {
+    const nested = [col("a", 1), col("a1", 1, "a"), col("b", 2), col("c", 3)];
+    // b one place earlier lands before a (not between a and its child).
+    expect(siblingIndex(nested, "b" as CollectionID, -1)).toBe(0);
+    // a one place later lands after b, past its own child.
+    const to = siblingIndex(nested, "a" as CollectionID, 1) as number;
+    const plan = reorderPlan(nested, "a" as CollectionID, to);
+    expect(plan).toEqual([{ id: "a", position: 2.5 }]);
+    const moved = coreOrder(nested.map((c) => (c.id === "a" ? { ...c, position: 2.5 } : c)));
+    expect(moved.map((c) => c.id)).toEqual(["b", "a", "a1", "c"]);
+    // A child moves among its own siblings only.
+    expect(siblingIndex(nested, "a1" as CollectionID, 1)).toBeNull();
+    expect(siblingPlace(nested, "c" as CollectionID)).toEqual({ index: 2, count: 3 });
+  });
+});
+
+describe("review: optimistic changes in flight", () => {
+  const gate = () => {
+    let open!: () => void;
+    let fail!: (e: Error) => void;
+    const p = new Promise<void>((r, j) => {
+      open = r;
+      fail = j;
+    });
+    return { p, open, fail };
+  };
+
+  it("two changes at once: the second refused leaves the first, answers in any order", async () => {
+    const lib = new MockLibrary({ items: 2 });
+    const client = connect(lib);
+    const store = new LibraryStore(client, { countInbox: false, debounceMs: 0 });
+    await store.start();
+    const [x, y] = store.getSnapshot().collections as [Collection, Collection];
+    const rename = (id: CollectionID, name: string) => (l: readonly Collection[]) =>
+      l.map((c) => (c.id === id ? { ...c, name } : c));
+    const first = gate();
+    const second = gate();
+    const a = withOptimisticCollections(store, rename(x.id, "X2"), async () => {
+      await first.p;
+      return updateCollection(client, x.id, { name: "X2" });
+    });
+    const b = withOptimisticCollections(store, rename(y.id, "Y2"), async () => {
+      await second.p;
+      throw new Error("refused");
+    });
+    const shown = (id: CollectionID) =>
+      store.getSnapshot().collections.find((c) => c.id === id)?.name;
+    expect([shown(x.id), shown(y.id)]).toEqual(["X2", "Y2"]);
+    // The second answers first, refused: only its change is taken back.
+    second.fail(new Error("refused"));
+    await expect(b).rejects.toThrow("refused");
+    expect([shown(x.id), shown(y.id)]).toEqual(["X2", y.name]);
+    first.open();
+    await a;
+    await vi.waitFor(() => expect([shown(x.id), shown(y.id)]).toEqual(["X2", y.name]));
+    store.dispose();
+  });
+
+  it("another client's change while ours is pending shows both, and ours is kept", async () => {
+    const lib = new MockLibrary({ items: 2 });
+    const client = connect(lib);
+    const agent = createCoreClient(inProcessTransport(lib.connect({ kind: "agent" })));
+    const store = new LibraryStore(client, { countInbox: false, debounceMs: 0 });
+    await store.start();
+    const [x, y] = store.getSnapshot().collections as [Collection, Collection];
+    const hold = gate();
+    const ours = withOptimisticCollections(
+      store,
+      (l) => l.map((c) => (c.id === x.id ? { ...c, color: "#e4422b" as HexColor } : c)),
+      async () => {
+        await hold.p;
+        return updateCollection(client, x.id, { color: "#e4422b" as HexColor });
+      },
+    );
+    await agent.call("collections.update", { id: y.id, name: "From an agent" });
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().collections.find((c) => c.id === y.id)?.name).toBe(
+        "From an agent",
+      ),
+    );
+    expect(store.getSnapshot().collections.find((c) => c.id === x.id)?.color).toBe("#e4422b");
+    hold.open();
+    await ours;
+    await vi.waitFor(() => {
+      const list = store.getSnapshot().collections;
+      expect(list.find((c) => c.id === x.id)?.color).toBe("#e4422b");
+      expect(list.find((c) => c.id === y.id)?.name).toBe("From an agent");
     });
     store.dispose();
   });

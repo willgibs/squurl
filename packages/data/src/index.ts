@@ -17,12 +17,18 @@ export {
   type CollectionPatch,
   type CollectionResult,
   type Covers,
+  coreOrder,
   createCollection,
   deleteCollection,
   loadCovers,
   moveCollection,
+  type PositionChange,
+  reorderPlan,
   reorderPosition,
+  siblingIndex,
+  siblingPlace,
   updateCollection,
+  withChildren,
 } from "./collections.ts";
 export {
   type AddFilesOptions,

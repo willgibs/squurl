@@ -87,6 +87,104 @@ export function reorderPosition(
 
 const sameParent = (a: Collection, b: Collection) => (a.parentId ?? null) === (b.parentId ?? null);
 
+/** A position to send for one collection. */
+export interface PositionChange {
+  id: CollectionID;
+  position: number;
+}
+
+/**
+ * What to send so `id` lands at `toIndex` in `list`: one new position between the neighbours,
+ * or, once repeated moves have halved that gap down to nothing (about 50 moves into the same
+ * place), fresh whole positions for every sibling in the new order. Null when nothing moves.
+ */
+export function reorderPlan(
+  list: readonly Collection[],
+  id: CollectionID,
+  toIndex: number,
+): PositionChange[] | null {
+  const position = reorderPosition(list, id, toIndex);
+  if (position === null) return null;
+  const moving = list.find((c) => c.id === id) as Collection;
+  const rest = list.filter((c) => c.id !== id);
+  const at = Math.max(0, Math.min(rest.length, toIndex));
+  const before = [...rest.slice(0, at)].reverse().find((c) => sameParent(c, moving));
+  const sibs = siblingsOf(rest, moving);
+  const below = before ? sibs.indexOf(before) + 1 : 0;
+  const prev = sibs[below - 1];
+  const next = sibs[below];
+  const squeezed =
+    (prev !== undefined && !(position > prev.position)) ||
+    (next !== undefined && !(position < next.position));
+  if (!squeezed) return [{ id, position }];
+  // Respace: the siblings in their new order, at 1, 2, 3…; only those that change are sent.
+  const order = moveCollection(siblingsOf(list, moving), id, below);
+  return order
+    .map((c, i) => ({ id: c.id, position: i + 1, was: c.position }))
+    .filter((c) => c.position !== c.was)
+    .map(({ id: x, position: p }) => ({ id: x, position: p }));
+}
+
+/**
+ * Where in `list` (the order shown) to drop `id` so it moves `delta` places among its siblings
+ * (the collections that share its parent), or null when it is already at that end. Keyboard and
+ * menu moves step over a parent's children instead of landing among them.
+ */
+export function siblingIndex(
+  list: readonly Collection[],
+  id: CollectionID,
+  delta: number,
+): number | null {
+  const moving = list.find((c) => c.id === id);
+  if (!moving || delta === 0) return null;
+  const sibs = siblingsOf(list, moving);
+  const at = sibs.indexOf(moving);
+  const to = Math.max(0, Math.min(sibs.length - 1, at + delta));
+  const target = sibs[to];
+  if (to === at || !target) return null;
+  const rest = list.filter((c) => c.id !== id);
+  const i = rest.indexOf(target);
+  if (delta < 0) return i;
+  // After the target and any collections inside it.
+  let end = i + 1;
+  while (end < rest.length && rest[end]?.parentId === target.id) end++;
+  return end;
+}
+
+/** Where `id` stands among its siblings, and how many there are (for menu items). */
+export function siblingPlace(
+  list: readonly Collection[],
+  id: CollectionID,
+): { index: number; count: number } {
+  const moving = list.find((c) => c.id === id);
+  if (!moving) return { index: -1, count: 0 };
+  const sibs = siblingsOf(list, moving);
+  return { index: sibs.indexOf(moving), count: sibs.length };
+}
+
+/**
+ * `list` in the core's order (`collections.list`): top-level collections by position, each
+ * followed by the collections inside it. An optimistic change re-sorted this way shows exactly
+ * what the core will, so a parent visibly takes its children along when it moves.
+ */
+export function coreOrder(list: readonly Collection[]): Collection[] {
+  const byPos = (a: Collection, b: Collection) =>
+    a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const ids = new Set(list.map((c) => c.id));
+  const top = list.filter((c) => !c.parentId || !ids.has(c.parentId)).sort(byPos);
+  const out: Collection[] = [];
+  for (const t of top) {
+    out.push(t);
+    if (!t.parentId) out.push(...list.filter((c) => c.parentId === t.id).sort(byPos));
+  }
+  return out;
+}
+
+/** `id` and every collection inside it (collections nest one level). */
+export function withChildren(list: readonly Collection[], id: CollectionID): Collection[] {
+  return list.filter((c) => c.id === id || c.parentId === id);
+}
+
 /** `list` with `id` moved to `toIndex`, for an optimistic reorder. */
 export function moveCollection(
   list: readonly Collection[],
