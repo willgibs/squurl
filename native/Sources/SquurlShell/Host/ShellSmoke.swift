@@ -169,6 +169,10 @@ public enum ShellSmoke {
                 impostor == "inert" || impostor == "refused",
                 "\(text(impostor)) \(text(media["impostorDetail"]))")
             check(
+                "new card gets its thumbnail after media.ready, no reload",
+                media["cardThumb"] as? String == "loaded" && host.navigationCount == 1,
+                "\(text(media["cardThumb"])), navigations \(host.navigationCount)")
+            check(
                 "SVG with script shown as an inert image", media["svg"] as? String == "inert image",
                 text(media["svg"]))
             let violations = media["csp"] as? [String] ?? ["?"]
@@ -296,6 +300,22 @@ public enum ShellSmoke {
           out.rangeType = range.headers.get("Content-Type");
           out.originalCSP = range.headers.get("Content-Security-Policy");
           out.originalNosniff = range.headers.get("X-Content-Type-Options");
+
+          // The interface's own grid: the new card was shown before its thumbnail existed, and
+          // media.ready made it ask again (a versioned address) with no reload. Polled, not
+          // timed: it passes as soon as the image is in.
+          const wanted = `${encodeURIComponent(ids.good)}/thumb768?v=`;
+          let card = null;
+          for (let i = 0; i < 600 && !card; i++) {
+            card = [...document.querySelectorAll(".sq-grid-card img")].find((img) =>
+              (img.getAttribute("src") ?? "").includes(wanted) && img.complete && img.naturalWidth > 0);
+            if (!card) await new Promise((r) => setTimeout(r, 100));
+          }
+          out.cardThumb = card
+            ? "loaded"
+            : [...document.querySelectorAll(".sq-grid-card img")]
+                .map((img) => `${img.getAttribute("src")} ${img.naturalWidth}`).join(", ")
+              || "no card images";
         }
         if (!ids.bad) {
           // The core refused it: nothing of it is served.

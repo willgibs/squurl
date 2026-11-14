@@ -1,5 +1,5 @@
 import { LAYOUT_PAGE_DEFAULT, MAX_IDS, MAX_REQUEST_BYTES } from "@squurl/api";
-import type { ItemID, LayoutRow } from "@squurl/api/types";
+import type { Event, ItemID, LayoutRow } from "@squurl/api/types";
 import {
   type CoreClient,
   CoreError,
@@ -13,6 +13,7 @@ import {
   addPaths,
   affectsQuery,
   changeState,
+  type ItemChange,
   ItemQuery,
   LIMITS,
   LibraryStore,
@@ -283,6 +284,53 @@ describe("LibraryStore", () => {
     await tick();
     await tick();
     expect(store.getSnapshot().tags.some((t) => t.name === "second")).toBe(true);
+    store.dispose();
+  });
+
+  it("media.ready refetches the items it names and moves their media version", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    const real = connect(lib);
+    let emit: (e: Event) => void = () => {};
+    const client: CoreClient = {
+      call: real.call,
+      subscribe: (h) => {
+        emit = h;
+        return () => {};
+      },
+    };
+    const store = new LibraryStore(client, { debounceMs: 0, countInbox: false });
+    await store.start();
+    const a = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" as ItemID;
+    const b = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F" as ItemID;
+    const seen: ItemChange[] = [];
+    store.onItemsChanged((c) => seen.push(c));
+    expect(store.mediaVersion(a)).toBe(0);
+    const ready = (itemIds: ItemID[], truncated = false) =>
+      ({
+        event: "media.ready",
+        at: "2026-11-13T00:00:00.000Z",
+        itemIds,
+        truncated,
+        variants: ["thumb768"],
+      }) as Event;
+    emit(ready([a]));
+    expect(seen).toEqual([
+      {
+        itemIds: [a],
+        truncated: false,
+        entities: ["item_media", "item_color"],
+        own: false,
+        media: true,
+      },
+    ]);
+    expect(affectsQuery({}, seen[0]?.entities ?? [])).toBe(true);
+    const first = store.mediaVersion(a);
+    expect(first).not.toBe(0);
+    expect(store.mediaVersion(b)).toBe(0);
+    // A truncated event may cover any item: every version moves.
+    emit(ready([], true));
+    expect(store.mediaVersion(a)).not.toBe(first);
+    expect(store.mediaVersion(b)).not.toBe(0);
     store.dispose();
   });
 

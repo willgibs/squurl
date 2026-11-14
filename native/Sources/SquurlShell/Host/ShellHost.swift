@@ -19,6 +19,8 @@ public final class ShellHost: NSObject {
     private var frameProbe: FrameProbe?
     private var loadWaiters: [CheckedContinuation<Bool, Never>] = []
     private(set) var lastLoadError: String?
+    /// Page loads committed so far (the first load and every reload). For the smoke check.
+    public private(set) var navigationCount = 0
     private var firstLoad: Bool?
     private var reloadBudget = ReloadBudget()
     private let log = Logger(subsystem: "com.squurl.app", category: "shell")
@@ -246,6 +248,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        navigationCount += 1
         windowController?.webView.dragRegions = DragRegions()
         native?.pageDidReload()
         bridge.reset()

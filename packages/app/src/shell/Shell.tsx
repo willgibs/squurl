@@ -35,7 +35,7 @@ import {
   neighbor,
   type Selection,
 } from "../grid/index.ts";
-import { browserHost, type HostFiles, type HostServices } from "../host.ts";
+import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { failureMessage, plural } from "./messages.ts";
@@ -110,6 +110,14 @@ interface UndoEntry {
 
 /** How many of this session's changes Cmd+Z can reach back through. */
 const UNDO_LIMIT = 100;
+
+/** Adds `v=<version>` to an image address once the item's media has become ready. */
+export function withVersion(url: string | undefined, version: number): string | undefined {
+  if (!url || version === 0 || /^(data|blob):/.test(url)) return url;
+  const hash = url.indexOf("#");
+  const [base, frag] = hash < 0 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];
+  return `${base}${base.includes("?") ? "&" : "?"}v=${version}${frag}`;
+}
 
 function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
@@ -425,6 +433,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   // -------------------------------------------------------------- focus view
 
+  // An item's image, asked for again (a new address) each time its media becomes ready.
+  const mediaOf = useCallback(
+    (r: Item, use: MediaUse) => withVersion(host.mediaUrl(r, use), store?.mediaVersion(r.id) ?? 0),
+    [host, store],
+  );
+
   const recordOf = useCallback(
     (id: ItemID): Item | undefined => grid.current?.controller.records?.get(id),
     [],
@@ -434,8 +448,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     (id: ItemID, how: "open" | "go") => {
       const rec = recordOf(id);
       // The card's image stands in if the focus image cannot be shown.
-      const card = rec ? host.mediaUrl(rec, "card") : undefined;
-      const src = rec ? (host.mediaUrl(rec, "focus") ?? card ?? "") : "";
+      const card = rec ? mediaOf(rec, "card") : undefined;
+      const src = rec ? (mediaOf(rec, "focus") ?? card ?? "") : "";
       if (how === "open") morph.current?.open(id, src, card);
       else morph.current?.go(id, src, card);
       focusShown.current = id;
@@ -446,7 +460,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         () => {},
       );
     },
-    [client, host, recordOf, takeFocusItem],
+    [client, mediaOf, recordOf, takeFocusItem],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
@@ -654,7 +668,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     [client, focusId, toast, takeFocusItem],
   );
 
-  const imageOf = useCallback((r: Item) => host.mediaUrl(r, "card"), [host]);
+  const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
   const labelOf = useCallback(
     (r: Item | undefined, id: ItemID) => r?.title ?? r?.fileName ?? r?.kind ?? String(id),
     [],

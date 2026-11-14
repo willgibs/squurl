@@ -1,6 +1,6 @@
 # Mac bridge: the page-side contract
 
-How the interface talks to the Mac app. This is what the Mac transport in `packages/core-client` implements. The native side lives in `Bridge/` (`ShellBridge.swift`, `BridgeFrame.swift`, `BridgeScript.swift`); change this file and the script together.
+How the interface talks to the Mac app. This is what `bridgeTransport` in `packages/core-client` implements. The native side lives in `Bridge/` (`ShellBridge.swift`, `BridgeFrame.swift`, `BridgeScript.swift`); change this file and the script together.
 
 ## What the page gets
 
@@ -32,9 +32,9 @@ Feature-detect with `window.squurlBridge`; it is absent in a browser, the workbe
 The interface talks to the real core through one command and one event, carrying whole Core API envelopes (`packages/api`), the same bytes `squurl rpc --stdio` carries:
 
 - `request("core.request", JSON.stringify(requestEnvelope))` resolves with the **response envelope** as a JSON string, `{status: "ok", id, result}` or `{status: "error", id, error}`. API errors (INVALID with `issues`, SCOPE_DENIED with `details`, anything else) arrive inside the envelope, not as a rejection. `batchId` passes through. The shell does not apply its own 32 MB cap here: the core answers an envelope over `MAX_REQUEST_BYTES` with INVALID and the envelope's id.
-- `subscribe("core.event", listener)`: each payload is one event envelope (`{event: "changes", …}`, `job.progress`, `agent.activity`), in the order the core sent them.
+- `subscribe("core.event", listener)`: each payload is one event envelope (`{event: "changes", …}`, `job.progress`, `agent.activity`, `media.ready`, `client.presence`), in the order the core sent them.
 - The page is one session of kind `app` with every scope, opened when the app starts. It may add files by path. If the library could not be opened, every response is an error envelope (LIBRARY_LOCKED, retryable, when another process holds it; INTERNAL otherwise), and the interface shows its error state. It never falls back to sample data.
-- A rejection (`unavailable` when the app runs the sample library, `busy`, `forbidden`) is a shell-level failure; `apps/mac-ui/src/envelope.ts` turns it into an error envelope.
+- A rejection (`unavailable` when the app runs the sample library, `busy`, `forbidden`) is a shell-level failure; `bridgeTransport` turns it into an error envelope.
 
 ## The library
 
@@ -114,7 +114,7 @@ The app menu (About, Hide, Hide Others, Show All, Quit), File (Close Window), Ed
 ## Media and the origin
 
 - The bundled interface is served from `squurl-app://app/` (a secure context). Extensionless paths that are not files serve `index.html`, so client-side routes survive a reload.
-- Library files are `squurl-media://media/<item id>/<variant>`; ids and variants are letters, digits, `_`, `-` and `.`, not starting with a dot. Variants are `thumb256`, `thumb768`, `thumb1536`, `original` and `poster`, resolved through the ingest lane's `MediaLocator` inside the library package; a variant that is not ready (or an unknown one) answers 404. The page never names a path.
+- Library files are `squurl-media://media/<item id>/<variant>`; ids and variants are letters, digits, `_`, `-` and `.`, not starting with a dot. Variants are `thumb256`, `thumb768`, `thumb1536`, `original` and `poster`, resolved through the ingest lane's `MediaLocator` inside the library package; a variant that is not ready (or an unknown one) answers 404. A query string is ignored: the interface adds `?v=<n>` when a `media.ready` event names the item, so an image that missed (asked for before its thumbnail existed) is requested again without a reload. The page never names a path.
 - The `Content-Type` comes from an allow-list of image and video types by extension (`MediaContentType`); anything else, HTML, XHTML and XML included, is `application/octet-stream`. SVG is sent as `image/svg+xml` so it renders in an `<img>` (where WebKit never runs its script or loads what it links to); opened as a document it is held by the sandbox policy below. Every response carries `X-Content-Type-Options: nosniff`. Responses support single `Range` requests (206 with `Content-Range`, 416 when out of range), send `Access-Control-Allow-Origin: *` and `Content-Security-Policy: sandbox; default-src 'none'` (a saved SVG or HTML file stays inert even as a document), expose `Content-Range`, so `fetch` with a `Range` header and `<video crossorigin="anonymous">` drawn to a canvas both work.
 - Content-Security-Policy for the bundled interface, sent on every `squurl-app` response: scripts and workers only from `'self'` (no inline, no eval, no `blob:` workers), styles from `'self'` plus inline, images, video and `fetch` from `'self'` and `squurl-media:`, no frames, no plugins, no network. If the interface needs more (a WebAssembly module, say), the shell lane changes `ContentSecurityPolicy.bundledInterface`.
 

@@ -9,6 +9,7 @@ import type {
   CollectionID,
   ItemID,
   LibraryInfoResult,
+  MediaReadyEvent,
   RGB24,
   Tag,
 } from "@squurl/api/types";
@@ -34,6 +35,11 @@ export interface ItemChange {
   entities: readonly ChangeEntity[];
   /** True when this window made the change. */
   own: boolean;
+  /**
+   * Derived media (thumbnails, colour, pixel size) became available (`media.ready`): load these
+   * items' images again, with `mediaVersion` in the address so an earlier miss is not reused.
+   */
+  media?: boolean;
 }
 
 export interface LibraryStoreOptions {
@@ -80,6 +86,9 @@ export class LibraryStore {
    * replaces a newer one.
    */
   private readonly started = { info: 0, collections: 0, tags: 0, inbox: 0 };
+  /** Per item, how many times its media became ready this session; `mediaAll` for everyone. */
+  private readonly mediaReady = new Map<ItemID, number>();
+  private mediaAll = 0;
 
   constructor(
     readonly client: CoreClient,
@@ -112,6 +121,7 @@ export class LibraryStore {
   async start(): Promise<void> {
     this.unsubscribe = this.client.subscribe((event) => {
       if (event.event === "changes") this.onChanges(event);
+      else if (event.event === "media.ready") this.onMediaReady(event);
     });
     try {
       await Promise.all([this.loadInfo(), this.loadCollections(), this.loadTags()]);
@@ -128,6 +138,33 @@ export class LibraryStore {
     this.unsubscribe?.();
     this.set({ status: "loading", error: null });
     return this.start();
+  }
+
+  /**
+   * A token that changes each time an item's derived media becomes ready (0 until then). Put it
+   * in the image address so the image is requested again: an image that missed (asked for
+   * before its thumbnail existed) is not loaded again for the same address.
+   */
+  mediaVersion(id: ItemID): number {
+    return this.mediaAll * 1_000_000 + (this.mediaReady.get(id) ?? 0);
+  }
+
+  private onMediaReady(event: MediaReadyEvent): void {
+    if (event.truncated) this.mediaAll++;
+    for (const id of event.itemIds) this.mediaReady.set(id, (this.mediaReady.get(id) ?? 0) + 1);
+    // Derived media is not in the change feed: the rows (size, colour), records and images of
+    // these items are refetched as for a change to them. Mosaics show item colours too.
+    const change: ItemChange = {
+      itemIds: event.itemIds,
+      truncated: event.truncated,
+      entities: ["item_media", "item_color"],
+      own: false,
+      media: true,
+    };
+    for (const l of this.itemListeners) l(change);
+    this.dirty.add("collections");
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flush(), this.debounceMs);
   }
 
   private onChanges(event: ChangesEvent): void {
