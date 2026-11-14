@@ -6,7 +6,14 @@ import { describe, expect, test } from "vitest";
 import { ROOT, render } from "../codegen/main.ts";
 import { EDGE_CASES, everyVariant, payloads, rejects, schemaFor } from "../codegen/payloads.ts";
 import { commandTable } from "../generated/commands.gen.ts";
-import { API_VERSION, commands, ItemsUpdateParams, NAMESPACES, requestFor } from "./index.ts";
+import {
+  API_VERSION,
+  commands,
+  GRANTABLE_SCOPES,
+  ItemsUpdateParams,
+  NAMESPACES,
+  requestFor,
+} from "./index.ts";
 
 // ajv-formats ships CommonJS with a default export.
 const addFormats = addFormatsModule as unknown as (ajv: Ajv2020) => Ajv2020;
@@ -25,9 +32,32 @@ test("every command declares scope, mutation and MCP exposure, in a known namesp
     expect(NAMESPACES).toContain(c.name.split(".")[0]);
     // Agents never get settings or destroy, so no MCP command may need them.
     if (info.mcp) expect(["settings", "destroy"]).not.toContain(info.scope);
-    // Reading never mutates and mutating never needs only read.
-    expect(info.mutates).toBe(info.scope !== "read");
+    expect(info.layer).toBe(c.layer);
+    if (info.layer === "core") {
+      // Reading never mutates and mutating never needs only read.
+      expect(info.mutates).toBe(info.scope !== "read");
+    } else {
+      // The app-level service changes app state, not the library, and only the app reaches it.
+      expect(info.mutates).toBe(false);
+      expect(info.mcp).toBe(false);
+      expect(GRANTABLE_SCOPES.agent as readonly string[]).not.toContain(info.scope);
+      expect(GRANTABLE_SCOPES.cli as readonly string[]).not.toContain(info.scope);
+      expect(GRANTABLE_SCOPES.extension as readonly string[]).not.toContain(info.scope);
+    }
   }
+  // Each namespace belongs to one layer.
+  const layerOf = new Map<string, string>();
+  for (const c of commands) {
+    const noun = c.name.split(".")[0] ?? "";
+    expect(layerOf.get(noun) ?? c.layer, c.name).toBe(c.layer);
+    layerOf.set(noun, c.layer);
+  }
+});
+
+test("the layer of the 0.1 commands is the core, and the service holds clients and inbox", () => {
+  const service = commands.filter((c) => c.layer === "service").map((c) => c.name);
+  expect(service.every((n) => n.startsWith("clients.") || n.startsWith("inbox."))).toBe(true);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(26);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

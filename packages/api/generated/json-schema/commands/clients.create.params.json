@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "ClientKind": {
+      "enum": [
+        "app",
+        "agent",
+        "extension",
+        "cli",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "ClientLabel": {
+      "description": "Lowercase label naming a client and its credential file, such as claude-code.",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "ClientSetup": {
+      "description": "How the client was set up: an agent app's config written from Settings, by hand, by an allowed prompt, or a capture source.",
+      "enum": [
+        "claude_desktop",
+        "claude_code",
+        "cursor",
+        "vscode",
+        "manual",
+        "prompt",
+        "extension",
+        "iphone",
+        "watch_folder"
+      ],
+      "type": "string"
+    },
+    "Scope": {
+      "description": "What a client may do. Agents never get settings or destroy (docs/adr/0005-agent-consent-model.md).",
+      "enum": [
+        "read",
+        "add",
+        "organize",
+        "canvas",
+        "settings",
+        "destroy"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Set up a client from Settings and write its credential file. Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. Creating an agent turns agent access on.",
+  "properties": {
+    "kind": {
+      "$ref": "#/$defs/ClientKind"
+    },
+    "label": {
+      "$ref": "#/$defs/ClientLabel"
+    },
+    "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "maxItems": 6,
+      "type": "array"
+    },
+    "setup": {
+      "$ref": "#/$defs/ClientSetup"
+    }
+  },
+  "required": [
+    "kind",
+    "label",
+    "name",
+    "scopes",
+    "setup"
+  ],
+  "title": "clients.create",
+  "type": "object"
+}

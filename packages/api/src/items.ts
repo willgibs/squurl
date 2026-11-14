@@ -313,3 +313,46 @@ export const ItemsStateResult = named(
     activityId: ActivityID.nullable(),
   }),
 );
+
+// items.media --------------------------------------------------------------
+
+export const MediaVariant = named("MediaVariant", z.enum(["thumbnail", "large", "original"]), {
+  description:
+    "thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large.",
+});
+
+export const ItemsMediaParams = named(
+  "ItemsMediaParams",
+  z.object({ ids: z.array(ItemID).min(1).max(50), variant: MediaVariant }),
+);
+
+export const MediaFile = named(
+  "MediaFile",
+  z.object({
+    id: ItemID,
+    variant: MediaVariant,
+    /**
+     * Absolute path of a readable file inside the library package, for host-side clients that
+     * read the file themselves (the MCP shim, the CLI). Sent only to agent and cli sessions. The
+     * reader resolves links, checks the result lies inside the library root and opens it without
+     * following links. The shim never passes a path on to the agent.
+     */
+    path: z.string().min(2).max(4096).regex(/^\//).optional(),
+    mime: z.string().min(3).max(127),
+    width: z.int().nonnegative(),
+    height: z.int().nonnegative(),
+    byteSize: z.int().nonnegative(),
+  }),
+);
+
+export const ItemsMediaResult = named(
+  "ItemsMediaResult",
+  z.object({
+    /** In the order asked for. */
+    media: z.array(MediaFile),
+    /** Ids that do not exist or have no media of this kind (a note, a URL with no image). */
+    missing: z.array(ItemID),
+    /** Ids whose variant is still being made; a media.ready event follows when it is. */
+    pending: z.array(ItemID),
+  }),
+);

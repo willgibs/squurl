@@ -2,7 +2,8 @@
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
 generated from them or tested against them. Contract version: `API_VERSION` in `src/index.ts`
-(0.1.0, version 0 of the commands).
+(0.2.0: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
+and the `media.ready` and `client.presence` events).
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -31,7 +32,8 @@ schemas from `@squurl/api`.
    params and result `<Noun><Verb>Params` and `<Noun><Verb>Result` (a shared type such as
    `ItemIDsParams` is fine when commands really take the same thing). Both must be objects.
 2. Add an entry to `commands` in `src/commands.ts`: `name` (`noun.verb`, the noun from
-   `NAMESPACES`), `summary` (agents read it), `params`, `result`, `scope`, `mutates`, `mcp`.
+   `NAMESPACES`), `summary` (agents read it), `params`, `result`, `scope`, `mutates`, `mcp`,
+   `layer` (below).
 3. Run `just gen`. Commit the schema and the generated files together, as their own change, and
    bump `API_VERSION`.
 4. Implement it in `packages/core-mock/src/handlers.ts` (the handler table is typed, so a missing
@@ -44,7 +46,7 @@ schemas from `@squurl/api`.
 
 **Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
 `library`, `items`, `collections`, `tags`, `boards` (the canvas feature; reserved, no commands
-yet), `history`, `sync`, `clients` (reserved). Type and property names are the same in TypeScript
+yet), `history`, `sync`, `clients`, `inbox`. Type and property names are the same in TypeScript
 and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
 store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
 SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
@@ -56,17 +58,57 @@ branded strings in TypeScript and the hand-written `ItemID`, `CollectionID`... s
 **Scopes.** Every command declares one of read, add, organize, canvas, settings, destroy; whether
 it mutates (writes go to the activity log and can be undone); and whether MCP exposes it. Agents
 never get settings or destroy, so no MCP command needs them (a test checks). Undoable deletions
-(collections, tags) are organize; destroy is for permanent deletion only.
+(collections, tags) are organize; destroy is for permanent deletion of library records only.
+
+Each kind of client can hold only some scopes (`GRANTABLE_SCOPES`, from
+`docs/protocols/socket.md`): `app` all; `agent` and `cli` read, add, organize, canvas; `extension`
+read, add; `phone` add. Scopes outside a kind's list are dropped wherever they are granted. Only
+the app holds settings, so every settings command is app only.
+
+**Layers.** Every command names the layer that answers it. `core`: the per-library core, every
+library command. `service`: the app-level service in front of the core (`clients.*`, the registry
+and pairing; `inbox.*`, the Inbox importer). It exists only where the app runs: the socket and the
+bridge route service commands to it and everything else to the core, and `squurl rpc --stdio` has
+the core alone. Each layer checks it has a route for exactly its own commands
+(`API.Commands.all(in:)` in Swift, `commandTable[name].layer` in TypeScript). Service commands
+are settings-scoped, change app state rather than the library (`mutates: false`, never in the
+activity log, not undoable) and are not in MCP.
+
+**Host-only session options.** The app-level service opens each core session with two options no
+client can set over the wire, in any envelope or handshake. `allowedCommands`: any other command
+gets SCOPE_DENIED with `details.reason: "command_not_allowed"`; extension sessions get
+`library.info`, `collections.list`, `tags.list`, `items.add` and `sync.upsert`, so the extension
+never reaches `items.media`. `fileRoots`: in a session with roots, whatever its kind, a `file`
+input is accepted only if its path, after resolving symbolic links, lies inside a root and is a
+regular file; any other `file` input fails with SCOPE_DENIED in its outcome. The Inbox importer
+is the only user of roots (`docs/protocols/inbox-spool.md`). Without roots the kind rule under
+"Inputs the core reads" applies unchanged.
 
 **Envelope.** Request `{ v: 1, id, command, params, batchId? }`: `id` is the caller's (1-64
 characters) and comes back on the response; `batchId` groups calls so they undo together.
 Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
-`{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`),
-UNKNOWN_COMMAND, NOT_FOUND, CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`,
-`already_undone`, `changed_since`), SCOPE_DENIED (`details.reason`: `not_own_activity`,
-`force_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable),
-APP_NOT_RUNNING (raised by transports, retryable), INTERNAL. Events are `{ event: "changes" |
-"job.progress" | "agent.activity", at, ... }` and carry positions and ids, never records.
+`{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
+"too_large"` for a request over the size limit on the socket), UNKNOWN_COMMAND, NOT_FOUND,
+CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
+`changed_since`, `depends_on_later`, and from the service `label_taken` and `revoked`),
+SCOPE_DENIED (`details.reason`: `not_own_activity`, `force_not_allowed`, `command_not_allowed`, or
+none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
+when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
+retryable), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
+any command runs, when the client itself may not act: `details.reason` `not_paired` (no or unknown
+token), `paused` (agents and the CLI are paused; retryable), `revoked`, `denied` (the user
+declined its pairing) or `agents_off` (agent access was turned off). SCOPE_DENIED is about one
+command; ACCESS_DENIED is about the client.
+
+**Events** are `{ event, at, ... }`: `changes`, `job.progress`, `agent.activity`, `media.ready`
+and `client.presence`. They carry positions and ids, never records. `media.ready` lists items
+whose derived media (thumbnails, placeholder colour, pixel size) became available, coalesced;
+derived media is made after an add and is not in the change feed, so this is how an interface
+learns to refetch rows, records and images. `client.presence` (from the service, to the interface
+only) says a client other than the app connected or disconnected; `agent.activity` says it acted.
+**Events are hints:** delivery is not guaranteed (a reconnect, a full queue, a late subscriber),
+so a client must be correct if it misses one, by refetching what it shows when it reconnects or
+becomes visible.
 
 **Request size.** An encoded request envelope (UTF-8 JSON) is at most 32 MiB on every transport
 (`MAX_REQUEST_BYTES`; `API.Limits.maxRequestBytes` in Swift). A larger request fails with INVALID
@@ -142,7 +184,25 @@ that has no host (such as `https://[::1`), as Zod does. A `file`
 input names an absolute path, and only clients of kind `app` and `cli` may send one; for an agent,
 the extension or a phone it fails with SCOPE_DENIED (per input, in `outcomes`), so a paired client
 can never make the core read a file on its behalf. Those clients send bytes as a `data` input. The
-core resolves symbolic links and accepts only regular files.
+core resolves symbolic links and accepts only regular files. The one exception is a session whose
+host granted file roots (see "Host-only session options"): it may send `file` inputs for paths
+inside those roots, after resolving links, and nowhere else.
+
+**Paths in results.** No result carries a file path, except two, and neither reaches an agent or
+the extension: `items.media` gives `path` only to `agent` and `cli` sessions, which are host-side
+programs (the MCP shim, the CLI) that read the file themselves. The shim resolves links, checks the
+file lies under the library root from its handshake, opens it without following links and sends
+the agent image bytes, never the path. The extension never reaches `items.media`
+(`allowedCommands`); the app gets the entries without `path` and loads media through its own URL
+scheme. `clients.list` shows the pairing peer's `executablePath`, to the app only. `items.media`
+answers `missing` for ids that do not exist or have no media of that kind, and `pending` for a
+variant still being made (a `media.ready` event follows).
+
+**Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
+A record is `active` or `revoked` (revoked records stay so old activity keeps its name); pause is
+one switch for every `agent` and `cli` session (`clients.setAccess { agentsPaused }`), not a
+per-client state; pending pairing requests and declined labels are listed by `clients.list`.
+Tokens and their hashes never appear in any result.
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
@@ -181,13 +241,21 @@ error, with `issues` and `details`, in the message as JSON); shell codes map as 
 INVALID, `unknown_command` to UNKNOWN_COMMAND, `unavailable` to APP_NOT_RUNNING, `busy` to
 LIBRARY_LOCKED (retryable), `forbidden` and `failed` to INTERNAL. The transport keeps at most 256
 requests in flight (the shell's limit) and queues the rest, and retries `busy` with backoff.
-Events are subscribed by name (`changes`, `job.progress`, `agent.activity`). The bridge carries
+Events are subscribed by name (`changes`, `job.progress`, `agent.activity`, `media.ready`,
+`client.presence`). The shell routes `clients.*` and `inbox.*` to the app-level service. The bridge carries
 no envelope, so a call with `batchId` fails with INVALID until the bridge can carry it.
 
 ## Conformance
 
-A scenario is a YAML file: `name`, `description`, `covers` (commands), `clients` (besides `app`,
-which has every scope: `{ kind, scopes }`), and `steps`. A step has `call`, `as` (client), `params`,
+A scenario is a YAML file: `name`, `description`, `layer`, `covers` (commands), `clients`
+(besides `app`, which has every scope: `{ kind, scopes, state? }`), and `steps`. `layer` is `core`
+(the default) or `service`: a scenario that calls a service command, or needs a host-side state
+or session option (pairing states, pause, `allowedCommands`), is `service` (a test checks the
+first). The mock plays both layers; `run.ts --stdio` runs only core scenarios against `squurl rpc
+--stdio` and lists the ones it skipped; service scenarios run against the socket once it exists.
+A client's `state` is `paired` (default), `unpaired` (connected without a valid token) or
+`pending` (unpaired, and has asked to pair with its kind, name and scopes). Scopes outside the
+kind's grantable scopes are dropped. A step has `call`, `as` (client), `params`,
 `batch`, `expect: { result | error }`, `save: { var: "result.path.0.to.value" }` and `note`.
 `"${var}"` substitutes a saved value (keeping its type); `{ $repeat: n, each: ... }` repeats with
 `${i}`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,

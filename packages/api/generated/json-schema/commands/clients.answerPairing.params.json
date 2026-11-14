@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "PairingRequestID": {
+      "description": "Opaque id of a pending pairing request.",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "type": "string"
+    },
+    "Scope": {
+      "description": "What a client may do. Agents never get settings or destroy (docs/adr/0005-agent-consent-model.md).",
+      "enum": [
+        "read",
+        "add",
+        "organize",
+        "canvas",
+        "settings",
+        "destroy"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Allow or decline a pending pairing request. Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request.",
+  "properties": {
+    "allow": {
+      "type": "boolean"
+    },
+    "name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "type": "string"
+    },
+    "requestId": {
+      "$ref": "#/$defs/PairingRequestID"
+    },
+    "scopes": {
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "maxItems": 6,
+      "type": "array"
+    }
+  },
+  "required": [
+    "requestId",
+    "allow"
+  ],
+  "title": "clients.answerPairing",
+  "type": "object"
+}

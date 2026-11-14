@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "MediaFile": {
+      "properties": {
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "variant": {
+          "$ref": "#/$defs/MediaVariant"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "variant",
+        "mime",
+        "width",
+        "height",
+        "byteSize"
+      ],
+      "type": "object"
+    },
+    "MediaVariant": {
+      "description": "thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large.",
+      "enum": [
+        "thumbnail",
+        "large",
+        "original"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "media": {
+      "items": {
+        "$ref": "#/$defs/MediaFile"
+      },
+      "type": "array"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    },
+    "pending": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "media",
+    "missing",
+    "pending"
+  ],
+  "type": "object"
+}

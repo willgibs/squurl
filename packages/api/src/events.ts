@@ -1,7 +1,8 @@
 // Push events from the core to connected clients. They carry positions and ids, not records:
 // clients refetch what they show.
 import { z } from "zod";
-import { ActivityID, BatchID, ClientID, ItemID, Timestamp } from "./primitives.ts";
+import { MediaVariant } from "./items.ts";
+import { ActivityID, BatchID, ClientID, ClientKind, ItemID, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
 import { ChangeEntity, SyncCursor } from "./sync.ts";
 
@@ -53,9 +54,39 @@ export const Event = named(
         batchId: BatchID.optional(),
       }),
     ),
+    named(
+      "MediaReadyEvent",
+      z.object({
+        event: z.literal("media.ready"),
+        at: Timestamp,
+        /**
+         * Items whose derived media (thumbnails, placeholder colour, pixel size) became
+         * available, coalesced, up to 1000; truncated is true when there were more. Derived media
+         * is not in the change feed, so refetch these items' rows, records and images.
+         */
+        itemIds: z.array(ItemID).max(1000),
+        truncated: z.boolean(),
+        /** The variants that became available across those items. */
+        variants: z.array(MediaVariant).max(3),
+      }),
+    ),
+    named(
+      "ClientPresenceEvent",
+      z.object({
+        event: z.literal("client.presence"),
+        at: Timestamp,
+        clientId: ClientID,
+        name: z.string().min(1).max(120),
+        kind: ClientKind,
+        /** The client has at least one open session. */
+        connected: z.boolean(),
+        /** Its open sessions now. */
+        sessions: z.int().nonnegative(),
+      }),
+    ),
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one.",
   },
 );

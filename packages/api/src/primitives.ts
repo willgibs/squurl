@@ -82,6 +82,29 @@ export const ClientKind = named(
   z.enum(["app", "agent", "extension", "cli", "phone"]),
 );
 
+/**
+ * The scopes each kind of client can hold (docs/protocols/socket.md, "Scopes per client kind").
+ * Scopes outside a kind's list are dropped wherever scopes are granted. Only the app can hold
+ * settings, so every settings command is app only.
+ */
+export const GRANTABLE_SCOPES = {
+  app: ["read", "add", "organize", "canvas", "settings", "destroy"],
+  agent: ["read", "add", "organize", "canvas"],
+  cli: ["read", "add", "organize", "canvas"],
+  extension: ["read", "add"],
+  phone: ["add"],
+} as const satisfies Record<z.infer<typeof ClientKind>, readonly z.infer<typeof Scope>[]>;
+
+/**
+ * Which layer answers a command. `core`: the per-library core (every library command). `service`:
+ * the app-level service in front of it (the client registry and pairing, the Inbox), which exists
+ * only where the app runs; `squurl rpc --stdio` has the core layer alone.
+ */
+export const CommandLayer = named("CommandLayer", z.enum(["core", "service"]), {
+  description:
+    "core: the per-library core. service: the app-level service (clients, Inbox), app only.",
+});
+
 /** Arbitrary JSON, for open-ended details. It has no shape on either side, so use it sparingly. */
 export type JsonValue =
   | string

@@ -109,14 +109,16 @@ export interface CommandInfo {
   readonly scope: T.Scope;
   readonly mutates: boolean;
   readonly mcp: boolean;
+  /** Which layer answers it: the per-library core or the app-level service. */
+  readonly layer: T.CommandLayer;
 }
 
-/** Command namespaces; \`boards\` and \`clients\` are reserved and have no commands yet. */
+/** Command namespaces; \`boards\` is reserved and has no commands yet. */
 export const namespaces = [${namespaces.map((n) => q(n)).join(", ")}] as const;
 
 /** The command table. */
 export const commandTable = {
-${cmds.map((c) => `  ${q(c.name)}: {\n    name: ${q(c.name)},\n    summary: ${q(c.summary)},\n    scope: ${q(c.scope)},\n    mutates: ${c.mutates},\n    mcp: ${c.mcp},\n  },`).join("\n")}
+${cmds.map((c) => `  ${q(c.name)}: {\n    name: ${q(c.name)},\n    summary: ${q(c.summary)},\n    scope: ${q(c.scope)},\n    mutates: ${c.mutates},\n    mcp: ${c.mcp},\n    layer: ${q(c.layer)},\n  },`).join("\n")}
 } as const satisfies Record<string, CommandInfo>;
 
 export type CommandName = keyof typeof commandTable;

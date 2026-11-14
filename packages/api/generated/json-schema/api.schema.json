@@ -560,6 +560,322 @@
       ],
       "type": "string"
     },
+    "ClientLabel": {
+      "description": "Lowercase label naming a client and its credential file, such as claude-code.",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "ClientPresenceEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "event": {
+          "const": "client.presence",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "sessions": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "clientId",
+        "name",
+        "kind",
+        "connected",
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "ClientRecord": {
+      "description": "A client in the app's registry. Never carries a token or its hash.",
+      "properties": {
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "label": {
+          "$ref": "#/$defs/ClientLabel"
+        },
+        "lastSeenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "sessions": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "setup": {
+          "$ref": "#/$defs/ClientSetup"
+        },
+        "state": {
+          "$ref": "#/$defs/ClientRecordState"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "name",
+        "kind",
+        "scopes",
+        "state",
+        "setup",
+        "createdAt",
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "ClientRecordState": {
+      "description": "active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name.",
+      "enum": [
+        "active",
+        "revoked"
+      ],
+      "type": "string"
+    },
+    "ClientResult": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/ClientRecord"
+        }
+      },
+      "required": [
+        "client"
+      ],
+      "type": "object"
+    },
+    "ClientSetup": {
+      "description": "How the client was set up: an agent app's config written from Settings, by hand, by an allowed prompt, or a capture source.",
+      "enum": [
+        "claude_desktop",
+        "claude_code",
+        "cursor",
+        "vscode",
+        "manual",
+        "prompt",
+        "extension",
+        "iphone",
+        "watch_folder"
+      ],
+      "type": "string"
+    },
+    "ClientsAnswerPairingParams": {
+      "description": "Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request.",
+      "properties": {
+        "allow": {
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "requestId": {
+          "$ref": "#/$defs/PairingRequestID"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        }
+      },
+      "required": [
+        "requestId",
+        "allow"
+      ],
+      "type": "object"
+    },
+    "ClientsAnswerPairingResult": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/ClientRecord"
+        }
+      },
+      "type": "object"
+    },
+    "ClientsCreateParams": {
+      "description": "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. Creating an agent turns agent access on.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "label": {
+          "$ref": "#/$defs/ClientLabel"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "setup": {
+          "$ref": "#/$defs/ClientSetup"
+        }
+      },
+      "required": [
+        "kind",
+        "label",
+        "name",
+        "scopes",
+        "setup"
+      ],
+      "type": "object"
+    },
+    "ClientsListParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "ClientsListResult": {
+      "properties": {
+        "agentAccess": {
+          "type": "boolean"
+        },
+        "agentsPaused": {
+          "type": "boolean"
+        },
+        "clients": {
+          "items": {
+            "$ref": "#/$defs/ClientRecord"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "declined": {
+          "items": {
+            "$ref": "#/$defs/ClientLabel"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/PairingRequest"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "required": [
+        "clients",
+        "pending",
+        "declined",
+        "agentAccess",
+        "agentsPaused"
+      ],
+      "type": "object"
+    },
+    "ClientsRevokeParams": {
+      "description": "Revokes a client: deletes its credential file and closes its sessions. Revoking a revoked client changes nothing.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ClientsSetAccessParams": {
+      "properties": {
+        "agentAccess": {
+          "type": "boolean"
+        },
+        "agentsPaused": {
+          "type": "boolean"
+        },
+        "clearDeclined": {
+          "items": {
+            "$ref": "#/$defs/ClientLabel"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ClientsSetAccessResult": {
+      "properties": {
+        "agentAccess": {
+          "type": "boolean"
+        },
+        "agentsPaused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agentAccess",
+        "agentsPaused"
+      ],
+      "type": "object"
+    },
+    "ClientsUpdateParams": {
+      "description": "Renames a client or changes its scopes; new scopes apply to its next request. Fails with CONFLICT (details.reason revoked) for a revoked client.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
     "Collection": {
       "properties": {
         "color": {
@@ -866,6 +1182,14 @@
       ],
       "type": "object"
     },
+    "CommandLayer": {
+      "description": "core: the per-library core. service: the app-level service (clients, Inbox), app only.",
+      "enum": [
+        "core",
+        "service"
+      ],
+      "type": "string"
+    },
     "Cursor": {
       "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
       "maxLength": 1024,
@@ -873,7 +1197,7 @@
       "type": "string"
     },
     "ErrorCode": {
-      "description": "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, force_not_allowed). CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.",
+      "description": "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.",
       "enum": [
         "INVALID",
         "UNKNOWN_COMMAND",
@@ -883,12 +1207,13 @@
         "CURSOR_EXPIRED",
         "LIBRARY_LOCKED",
         "APP_NOT_RUNNING",
-        "INTERNAL"
+        "INTERNAL",
+        "ACCESS_DENIED"
       ],
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -898,6 +1223,12 @@
         },
         {
           "$ref": "#/$defs/AgentActivityEvent"
+        },
+        {
+          "$ref": "#/$defs/MediaReadyEvent"
+        },
+        {
+          "$ref": "#/$defs/ClientPresenceEvent"
         }
       ]
     },
@@ -982,6 +1313,129 @@
       "description": "An http or https URL with a host.",
       "maxLength": 4096,
       "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$",
+      "type": "string"
+    },
+    "InboxDiscardResult": {
+      "properties": {},
+      "type": "object"
+    },
+    "InboxEntryID": {
+      "description": "A spool entry's id and folder name.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$",
+      "type": "string"
+    },
+    "InboxEntryParams": {
+      "description": "One failed entry. Fails with NOT_FOUND when failed/ has no entry with this id.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/InboxEntryID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "InboxFailedEntry": {
+      "properties": {
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "failedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/InboxEntryID"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/InboxFailedInput"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "message": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "^[A-Za-z][A-Za-z_]{0,63}$",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/InboxSource"
+        },
+        "sourceApp": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "createdAt",
+        "failedAt",
+        "reason",
+        "message",
+        "inputs"
+      ],
+      "type": "object"
+    },
+    "InboxFailedInput": {
+      "description": "One input of the entry's command that failed, by its position.",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index",
+        "error"
+      ],
+      "type": "object"
+    },
+    "InboxFailedParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "InboxFailedResult": {
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/InboxFailedEntry"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "InboxRetryResult": {
+      "properties": {
+        "status": {
+          "const": "queued",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "InboxSource": {
+      "description": "Who wrote the entry: the browser extension (local root) or the phone (iCloud root).",
+      "enum": [
+        "extension",
+        "phone"
+      ],
       "type": "string"
     },
     "Item": {
@@ -1293,6 +1747,54 @@
       "required": [
         "items",
         "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsMediaParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        "variant": {
+          "$ref": "#/$defs/MediaVariant"
+        }
+      },
+      "required": [
+        "ids",
+        "variant"
+      ],
+      "type": "object"
+    },
+    "ItemsMediaResult": {
+      "properties": {
+        "media": {
+          "items": {
+            "$ref": "#/$defs/MediaFile"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "media",
+        "missing",
+        "pending"
       ],
       "type": "object"
     },
@@ -1686,6 +2188,144 @@
         "caller"
       ],
       "type": "object"
+    },
+    "MediaFile": {
+      "properties": {
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "variant": {
+          "$ref": "#/$defs/MediaVariant"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "variant",
+        "mime",
+        "width",
+        "height",
+        "byteSize"
+      ],
+      "type": "object"
+    },
+    "MediaReadyEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "const": "media.ready",
+          "type": "string"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/MediaVariant"
+          },
+          "maxItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "itemIds",
+        "truncated",
+        "variants"
+      ],
+      "type": "object"
+    },
+    "MediaVariant": {
+      "description": "thumbnail: long edge at most 512 px. large: long edge at most 1568 px. original: the stored file. Video and documents get a still image for thumbnail and large.",
+      "enum": [
+        "thumbnail",
+        "large",
+        "original"
+      ],
+      "type": "string"
+    },
+    "PairingRequest": {
+      "properties": {
+        "executablePath": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "label": {
+          "$ref": "#/$defs/ClientLabel"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "requestId": {
+          "$ref": "#/$defs/PairingRequestID"
+        },
+        "requestedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        }
+      },
+      "required": [
+        "requestId",
+        "kind",
+        "label",
+        "name",
+        "scopes",
+        "requestedAt"
+      ],
+      "type": "object"
+    },
+    "PairingRequestID": {
+      "description": "Opaque id of a pending pairing request.",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "type": "string"
     },
     "Params": {
       "x-generic": "Params"
@@ -2161,6 +2801,55 @@
       "type": "object"
     },
     "TagsRenameResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tag": {
+          "$ref": "#/$defs/Tag"
+        }
+      },
+      "required": [
+        "tag",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "TagsUpdateParams": {
+      "description": "A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expectedRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/TagID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "TagsUpdateResult": {
       "properties": {
         "activityId": {
           "anyOf": [

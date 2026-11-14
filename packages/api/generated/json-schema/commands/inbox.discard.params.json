@@ -1,0 +1,21 @@
+{
+  "$defs": {
+    "InboxEntryID": {
+      "description": "A spool entry's id and folder name.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Delete a failed Inbox entry and its payload. One failed entry. Fails with NOT_FOUND when failed/ has no entry with this id.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/InboxEntryID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "inbox.discard",
+  "type": "object"
+}
