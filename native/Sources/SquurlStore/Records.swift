@@ -269,7 +269,7 @@ public struct FeedCursor: Hashable, Sendable, Codable {
     public let epoch: String
     public let seq: Int64
 
-    init(epoch: String, seq: Int64) {
+    public init(epoch: String, seq: Int64) {
         self.epoch = epoch
         self.seq = seq
     }

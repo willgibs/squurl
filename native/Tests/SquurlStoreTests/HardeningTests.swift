@@ -127,7 +127,7 @@ import Testing
             named: "blue", to: [item], context: MutationContext(client: agent))
 
         await #expect(
-            throws: StoreError.undoConflict(
+            throws: StoreError.undoDependsOnLater(
                 "item_tags \(item.rawValue)/\(tag.rawValue) was added later by another client")
         ) {
             try await store.undo(add.id)

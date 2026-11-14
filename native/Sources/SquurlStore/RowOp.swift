@@ -130,7 +130,7 @@ struct WriteTx {
         let batch: String? = writer["batch_id"]
         if client != undoGuard.client, batch != undoGuard.batch {
             let id = try entityID(table, key: try key(of: table, row: row))
-            throw StoreError.undoConflict("\(table) \(id) was added later by another client")
+            throw StoreError.undoDependsOnLater("\(table) \(id) was added later by another client")
         }
     }
 

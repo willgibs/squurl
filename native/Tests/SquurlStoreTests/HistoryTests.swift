@@ -54,8 +54,10 @@ import Testing
         let excludedPage = try await store.changes(
             after: FeedCursor(epoch: all.cursor.epoch, seq: all.changes[1].seq), limit: 2,
             excluding: agent)
-        #expect(excludedPage.changes.isEmpty)
-        #expect(excludedPage.cursor.seq == all.changes[3].seq)
+        // Excluded rows are skipped in the query, so a page holds the next rows that remain.
+        let remaining = all.changes.dropFirst(2).filter { $0.clientID != agent }
+        #expect(excludedPage.changes == Array(remaining.prefix(2)))
+        #expect(excludedPage.changes.allSatisfy { $0.clientID != agent })
 
         try await store.updateItem(item, ItemPatch(note: .set("later")))
         let fresh = try await store.changes(after: all.cursor)

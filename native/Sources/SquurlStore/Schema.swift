@@ -81,6 +81,7 @@ enum Schema {
         }
         migrator.registerMigration("v3", migrate: v3)
         migrator.registerMigration("v4_ingest", migrate: v4Ingest)
+        migrator.registerMigration("v5_bus", migrate: v5)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }
