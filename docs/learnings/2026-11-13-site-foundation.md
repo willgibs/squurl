@@ -1,0 +1,5 @@
+- 2026-11-13 (site): Cloudflare `_headers` joins a header set by several matching rules with ", " (two CSPs both enforced); a narrower rule must `! Name` detach it first, and detach only removes what earlier rules set. `_headers` and `_redirects` are never served.
+- 2026-11-13 (site): Vite's default `publicDir` is `public/`, which here is the deployed placeholder; the site sets `publicDir: src/static`. A module both entries import (even two constants) becomes its own chunk and a second script request for the shell.
+- 2026-11-13 (site): Vite 8 `runnerImport(entry, { configFile: false, plugins: [react()] })` renders TSX at build time inside `transformIndexHtml`; development uses `ctx.server.ssrLoadModule`.
+- 2026-11-13 (site): an iframe's wheel and clicks are taken from the page whenever the pointer is over it; `pointer-events: none` until a "Try it" click, released on `pointerleave`, keeps page scrolling intact. Playwright clicks and wheels through a CSS-scaled iframe fine in Chromium and WebKit.
+- 2026-11-13 (site): Chromium keyboard scrolling animates; poll `scrollY` after PageDown instead of reading it once.
