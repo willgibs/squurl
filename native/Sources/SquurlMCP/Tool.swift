@@ -24,6 +24,26 @@ struct Tool: Sendable {
     let scope: API.Scope
     let run: @Sendable (Context, Arguments) async throws -> ToolOutput
 
+    /// The input schema is closed at the top: an argument the tool does not declare is refused
+    /// as INVALID (a misspelt filter must not silently widen a search or a change). Inside an
+    /// add input, fields the contract does not declare are dropped (`WriteTools.coreInput`).
+    init(
+        name: String, title: String, description: String, inputSchema: JSON, outputSchema: JSON,
+        annotations: Annotations, scope: API.Scope,
+        run: @escaping @Sendable (Context, Arguments) async throws -> ToolOutput
+    ) {
+        self.name = name
+        self.title = title
+        self.description = description
+        self.inputSchema =
+            inputSchema["additionalProperties"] == nil
+            ? inputSchema.setting("additionalProperties", false) : inputSchema
+        self.outputSchema = outputSchema
+        self.annotations = annotations
+        self.scope = scope
+        self.run = run
+    }
+
     var listing: JSON {
         [
             "name": .string(name), "title": .string(title), "description": .string(description),

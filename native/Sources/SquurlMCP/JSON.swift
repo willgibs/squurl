@@ -156,8 +156,7 @@ public enum JSON: Sendable, Hashable {
             case "\n": out += "\\n"
             case "\r": out += "\\r"
             case "\t": out += "\\t"
-            case "<" where forData, ">" where forData, "&" where forData,
-                "\u{2028}" where forData, "\u{2029}" where forData:
+            case _ where forData && hiddenOrLookAlike(scalar):
                 out += unicodeEscape(scalar.value)
             default:
                 // Control characters, and the C1 range and DEL for good measure, never appear raw.
@@ -171,7 +170,31 @@ public enum JSON: Sendable, Hashable {
         out += "\""
     }
 
+    /// Written as `\u` escapes inside `<squurl-data>`: the tag's own characters, line and
+    /// paragraph separators, and anything a reader cannot see or could mistake for a tag
+    /// delimiter (format characters such as bidi overrides, zero-width joiners and Unicode tag
+    /// characters, variation selectors, private use, unassigned code points and look-alike
+    /// angle brackets). The parsed value is unchanged; only the text the model reads is.
+    static func hiddenOrLookAlike(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x3C, 0x3E, 0x26, 0x2028, 0x2029: return true
+        case 0x2039, 0x203A, 0x2329, 0x232A, 0x27E8, 0x27E9, 0x3008, 0x3009, 0xFE64, 0xFE65,
+            0xFF1C, 0xFF1E:
+            return true
+        case 0xFE00...0xFE0F, 0xE0100...0xE01EF: return true
+        default: break
+        }
+        switch scalar.properties.generalCategory {
+        case .format, .privateUse, .unassigned, .surrogate: return true
+        default: return false
+        }
+    }
+
     private static func unicodeEscape(_ value: UInt32) -> String {
+        if value > 0xFFFF {
+            let offset = value - 0x10000
+            return unicodeEscape(0xD800 + (offset >> 10)) + unicodeEscape(0xDC00 + (offset & 0x3FF))
+        }
         let hex = String(value, radix: 16)
         return "\\u" + String(repeating: "0", count: max(0, 4 - hex.count)) + hex
     }

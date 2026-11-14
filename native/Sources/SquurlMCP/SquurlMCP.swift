@@ -7,7 +7,8 @@ public enum SquurlMCP {
     public static let name = "mcp"
 
     /// Serves MCP on stdin and stdout until stdin ends; logs go to stderr. Returns the exit
-    /// status: 0, or 64 (usage) for a label that is not `^[a-z][a-z0-9-]{0,31}$`.
+    /// status: 0; 64 (usage) for a label that is not `^[a-z][a-z0-9-]{0,31}$`; 70 when standard
+    /// output cannot be claimed for the protocol.
     public static func run(configuration: MCPConfiguration, link: @escaping LinkFactory) async
         -> Int32
     {
@@ -19,8 +20,13 @@ public enum SquurlMCP {
         }
         // A client that goes away must not kill the shim mid-write.
         signal(SIGPIPE, SIG_IGN)
+        let channel = claimOutput(protocol: STDOUT_FILENO, diagnostics: STDERR_FILENO)
+        guard channel >= 0 else {
+            standardError("squurl mcp: could not set up standard output")
+            return 70
+        }
         let server = MCPServer(configuration: configuration, link: link) { data in
-            writeAll(STDOUT_FILENO, data)
+            writeAll(channel, data)
         }
         await serve(fd: STDIN_FILENO, server: server, maxLineBytes: configuration.maxLineBytes)
         await server.finish()
@@ -64,6 +70,21 @@ public enum SquurlMCP {
                 offset += n
             }
         }
+    }
+
+    /// Keeps `fd` (standard output) for protocol messages only: returns a private duplicate for
+    /// the server to write to, and points `fd` itself at `diagnostics` (standard error), so a
+    /// stray `print`, a library that logs to standard output or a runtime message can never
+    /// corrupt the stream the agent parses. -1 when the descriptors cannot be set up.
+    static func claimOutput(protocol fd: Int32, diagnostics: Int32) -> Int32 {
+        let channel = fcntl(fd, F_DUPFD_CLOEXEC, 3)
+        guard channel >= 0 else { return -1 }
+        fflush(stdout)
+        guard dup2(diagnostics, fd) >= 0 else {
+            close(channel)
+            return -1
+        }
+        return channel
     }
 
     static func standardError(_ line: String) {

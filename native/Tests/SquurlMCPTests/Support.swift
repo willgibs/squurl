@@ -6,6 +6,7 @@ import SquurlIngest
 import SquurlModels
 import SquurlStore
 import Synchronization
+import Testing
 
 @testable import SquurlMCP
 
@@ -48,8 +49,22 @@ final class Harness: Sendable {
     @discardableResult
     func send(_ line: String) async -> [JSON] {
         server.receive(Data(line.utf8))
-        await server.waitUntilIdle()
-        return take().map { JSON.parse($0)! }
+        if !(await idle(within: .seconds(20))) {
+            Issue.record("the server did not answer within 20 s: \(line.prefix(120))")
+        }
+        return take().map { JSON.parse($0) ?? ["unparsable": .string($0)] }
+    }
+
+    /// Waits for every request in flight to finish, at most `deadline`, so a hang fails the test
+    /// in seconds instead of blocking the run. False when requests are still running.
+    func idle(within deadline: Duration) async -> Bool {
+        let clock = ContinuousClock()
+        let end = clock.now.advanced(by: deadline)
+        while server.inFlightCount > 0 {
+            if clock.now >= end { return false }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        return true
     }
 
     /// One request; returns its single response.

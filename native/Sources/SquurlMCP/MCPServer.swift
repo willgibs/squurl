@@ -61,7 +61,9 @@ public final class MCPServer: Sendable {
         let validID: Bool =
             switch id {
             case .string?, .int?: true
-            case .double(let value)? where value.rounded() == value: true
+            // Only integers the shim writes back digit for digit (1e20 would come back as
+            // 100000000000000000000 or 1e+20, and the client would wait forever for its id).
+            case .double(let value)? where value.rounded() == value && abs(value) < 9.0e15: true
             default: false
             }
         guard object["jsonrpc"]?.string == "2.0", let method = object["method"]?.string else {
@@ -83,11 +85,13 @@ public final class MCPServer: Sendable {
             guard !current.shuttingDown, current.inFlight[id] == nil else { return false }
             let task = Task { [self] in
                 let response = await respond(request)
-                let silenced = state.withLock { after in
+                // Written before the request leaves the in-flight table, so "idle" means every
+                // answer is out (a cancel that loses this race lets the answer through).
+                if !state.withLock({ $0.silenced.contains(id) }) { write(response) }
+                state.withLock { after in
                     after.inFlight[id] = nil
-                    return after.silenced.remove(id) != nil
+                    after.silenced.remove(id)
                 }
-                if !silenced { write(response) }
             }
             current.inFlight[id] = task
             return true
@@ -134,6 +138,9 @@ public final class MCPServer: Sendable {
         }
         for task in left { task.cancel() }
     }
+
+    /// How many requests are running now.
+    var inFlightCount: Int { state.withLock { $0.inFlight.count } }
 
     /// Waits until no request is in flight.
     public func waitUntilIdle() async {
