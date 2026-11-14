@@ -2,4 +2,4 @@
 - 2026-11-13 Socket tests: never time out a blocked read with a task group; the group waits for the uncancellable child and the test hangs instead of failing. Race a continuation resumed once (`within` in SquurlIPCTests/Support.swift), and do blocking socket calls on their own `Thread`, not the shared pool.
 - 2026-11-13 Never `close` a socket descriptor while another thread may still read or write it: `LineChannel` counts its two users and closes on the last, and `shutdown` (not `close`) wakes a blocked read.
 - 2026-11-13 Inside a `static` method of a class that has an instance `close()`, a bare `close(fd)` resolves to the method and fails to compile; write `Darwin.close(fd)`.
-- 2026-11-13 `NSCondition.lock()` is unavailable from async functions in Swift 6; use `condition.withLock {}` there, or register a continuation under the lock inside `withCheckedContinuation`.
+- 2026-11-13 Sibling agents can share one scratchpad folder: a detached gate writing `verify.log`/`verify.exit` there was overwritten by another worktree's gate (its biome and vitest output, its exit code). Name gate logs after your worktree and print `pwd` as the first log line.
