@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { CanvasEngine } from "./engine.ts";
-import { type BoardDoc, checkDoc, emptyDoc, paintOrder } from "./model.ts";
-import { applyOp, applyOps, type Op, OpError, parseOp } from "./ops.ts";
+import { type BoardDoc, emptyDoc, paintOrder } from "./model.ts";
+import { applyOp, applyOps, checkDoc, type Op, OpError, parseOp } from "./ops.ts";
 import { randomDoc, randomNode, randomOp, rng } from "./testing/gen.ts";
 
 /** Byte-exact form: node keys in a fixed order and nodes listed in `order`. */

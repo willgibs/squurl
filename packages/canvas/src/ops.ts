@@ -16,9 +16,15 @@ import {
   type BoardDoc,
   type Box,
   type CanvasNode,
+  isCoord,
   isFiniteBox,
+  MAX_COORD,
+  MAX_ID,
+  MAX_NODES,
+  MAX_TEXT,
   MIN_SIZE,
   type NodeId,
+  nodeOf,
   type TextStyle,
 } from "./model.ts";
 
@@ -79,12 +85,17 @@ export function applyOps(doc: BoardDoc, ops: readonly Op[]): Applied {
   return { doc: cur, applied, inverse };
 }
 
-/** Applies one op. Throws OpError and leaves `doc` untouched if the op does not fit. */
-export function applyOp(doc: BoardDoc, op: Op): { doc: BoardDoc; applied: Op; inverse: Op } {
+/**
+ * Applies one op. Throws OpError and leaves `doc` untouched if the op does not fit. The op is
+ * checked with `parseOp` first, so nothing below trusts a shape it did not check.
+ */
+export function applyOp(doc: BoardDoc, raw: Op): { doc: BoardDoc; applied: Op; inverse: Op } {
+  const op = parseOp(raw);
   switch (op.op) {
     case "add": {
-      const node = normalizeNode(op.node);
-      if (doc.nodes[node.id]) throw new OpError("exists", `node ${node.id} already exists`);
+      const node = op.node;
+      if (nodeOf(doc, node.id)) throw new OpError("exists", `node ${node.id} already exists`);
+      if (doc.order.length >= MAX_NODES) invalid(`a board holds at most ${MAX_NODES} nodes`);
       checkParent(doc, node, node.parent);
       const index = op.index ?? doc.order.length;
       checkIndex(index, doc.order.length);
@@ -101,7 +112,7 @@ export function applyOp(doc: BoardDoc, op: Op): { doc: BoardDoc; applied: Op; in
       const index = doc.order.indexOf(op.id);
       if (op.index !== undefined && op.index !== index) conflict(op.id, "index");
       if (op.node !== undefined && !sameNode(op.node, node)) conflict(op.id, "node");
-      if (node.kind === "frame" && doc.order.some((id) => doc.nodes[id]?.parent === node.id)) {
+      if (node.kind === "frame" && doc.order.some((id) => nodeOf(doc, id)?.parent === node.id)) {
         throw new OpError("has_children", `frame ${node.id} still owns nodes`);
       }
       const nodes = { ...doc.nodes };
@@ -118,7 +129,7 @@ export function applyOp(doc: BoardDoc, op: Op): { doc: BoardDoc; applied: Op; in
       const node = get(doc, op.id);
       const from = { x: node.x, y: node.y };
       if (op.from && (op.from.x !== from.x || op.from.y !== from.y)) conflict(op.id, "position");
-      const to = point(op.to);
+      const to = op.to;
       return {
         doc: put(doc, { ...node, x: to.x, y: to.y }),
         applied: { op: "move", id: op.id, to, from },
@@ -129,7 +140,7 @@ export function applyOp(doc: BoardDoc, op: Op): { doc: BoardDoc; applied: Op; in
       const node = get(doc, op.id);
       const from = { x: node.x, y: node.y, w: node.w, h: node.h };
       if (op.from && !sameBox(op.from, from)) conflict(op.id, "box");
-      const to = box(op.to);
+      const to = op.to;
       return {
         doc: put(doc, { ...node, ...to }),
         applied: { op: "resize", id: op.id, to, from },
@@ -152,7 +163,6 @@ export function applyOp(doc: BoardDoc, op: Op): { doc: BoardDoc; applied: Op; in
     }
     case "edit": {
       const node = get(doc, op.id);
-      if (typeof op.to !== "string") invalid("edit needs a string");
       let from: string;
       let next: CanvasNode;
       if (node.kind === "text") {
@@ -187,7 +197,7 @@ export function applyOp(doc: BoardDoc, op: Op): { doc: BoardDoc; applied: Op; in
 
 /**
  * Checks untrusted JSON (from an agent or the Core API) and returns a typed op. Unknown keys are
- * dropped. Throws OpError("invalid").
+ * dropped (as the Core API does); nothing is coerced. Throws OpError("invalid").
  */
 export function parseOp(value: unknown): Op {
   if (!isObject(value)) invalid("an op must be an object");
@@ -241,10 +251,10 @@ export function normalizeNode(value: unknown): CanvasNode {
   if (!isObject(value)) invalid("a node must be an object");
   const base = {
     id: nodeId(value.id),
-    x: num(value.x),
-    y: num(value.y),
-    w: num(value.w),
-    h: num(value.h),
+    x: coord(value.x),
+    y: coord(value.y),
+    w: coord(value.w),
+    h: coord(value.h),
     rotation: value.rotation === undefined ? 0 : num(value.rotation),
     parent: parentRef(value.parent ?? null),
   };
@@ -254,7 +264,8 @@ export function normalizeNode(value: unknown): CanvasNode {
     case "image": {
       const naturalWidth = num(value.naturalWidth);
       const naturalHeight = num(value.naturalHeight);
-      if (naturalWidth <= 0 || naturalHeight <= 0) invalid("natural size must be positive");
+      if (!(naturalWidth > 0 && naturalHeight > 0)) invalid("natural size must be positive");
+      if (naturalWidth > MAX_COORD || naturalHeight > MAX_COORD) invalid("natural size too large");
       return {
         ...base,
         kind: "image",
@@ -275,6 +286,37 @@ export function normalizeNode(value: unknown): CanvasNode {
   }
 }
 
+/**
+ * Problems with a document's invariants; an empty list means it is well formed. Every node is
+ * checked as strictly as an added one, and every id in `order` names exactly one node.
+ */
+export function checkDoc(doc: BoardDoc): string[] {
+  const issues: string[] = [];
+  if (!isObject(doc) || !isObject(doc.nodes) || !Array.isArray(doc.order)) return ["not a board"];
+  const ids = Object.keys(doc.nodes);
+  if (doc.version !== 1) issues.push("unknown version");
+  if (ids.length > MAX_NODES) issues.push(`more than ${MAX_NODES} nodes`);
+  if (new Set(doc.order).size !== doc.order.length) issues.push("order has duplicates");
+  if (doc.order.length !== ids.length) issues.push("order and nodes differ in size");
+  for (const id of doc.order) if (!nodeOf(doc, id)) issues.push(`order names missing node ${id}`);
+  for (const id of ids) {
+    const n = nodeOf(doc, id) as CanvasNode;
+    try {
+      normalizeNode(n);
+    } catch (e) {
+      issues.push(`node ${id}: ${(e as Error).message}`);
+      continue;
+    }
+    if (n.id !== id) issues.push(`node ${id} has id ${n.id}`);
+    if (n.parent !== null) {
+      const p = nodeOf(doc, n.parent);
+      if (p?.kind !== "frame") issues.push(`node ${id} has a parent that is not a frame`);
+      if (n.kind === "frame") issues.push(`frame ${id} is nested`);
+    }
+  }
+  return issues;
+}
+
 /** The id of the node an op touches. */
 export function opTarget(op: Op): NodeId {
   return op.op === "add" ? op.node.id : op.id;
@@ -283,7 +325,7 @@ export function opTarget(op: Op): NodeId {
 // --- helpers ---
 
 function get(doc: BoardDoc, id: NodeId): CanvasNode {
-  const n = doc.nodes[id];
+  const n = nodeOf(doc, id);
   if (!n) throw new OpError("not_found", `no node ${id}`);
   return n;
 }
@@ -295,7 +337,7 @@ function put(doc: BoardDoc, node: CanvasNode): BoardDoc {
 function checkParent(doc: BoardDoc, node: CanvasNode, parent: NodeId | null): void {
   if (parent === null) return;
   if (node.kind === "frame") invalid("frames cannot be nested");
-  const p = doc.nodes[parent];
+  const p = nodeOf(doc, parent);
   if (!p) throw new OpError("not_found", `no frame ${parent}`);
   if (p.kind !== "frame") invalid(`${parent} is not a frame`);
 }
@@ -337,12 +379,12 @@ function int(v: unknown): number {
 
 function str(v: unknown): string {
   if (typeof v !== "string") invalid("expected a string");
-  if (v.length > 10_000) invalid("text is longer than 10,000 characters");
+  if (v.length > MAX_TEXT) invalid(`text is longer than ${MAX_TEXT} characters`);
   return v;
 }
 
 function nodeId(v: unknown): NodeId {
-  if (typeof v !== "string" || v.length === 0 || v.length > 128) invalid("expected an id");
+  if (typeof v !== "string" || v.length === 0 || v.length > MAX_ID) invalid("expected an id");
   return v;
 }
 
@@ -350,14 +392,19 @@ function parentRef(v: unknown): NodeId | null {
   return v === null ? null : nodeId(v);
 }
 
+function coord(v: unknown): number {
+  if (!isCoord(v)) invalid(`expected a coordinate within ±${MAX_COORD}`);
+  return v;
+}
+
 function point(v: unknown): Point {
   if (!isObject(v)) invalid("expected a point");
-  return { x: num(v.x), y: num(v.y) };
+  return { x: coord(v.x), y: coord(v.y) };
 }
 
 function box(v: unknown): Box {
   if (!isObject(v)) invalid("expected a box");
-  const b = { x: num(v.x), y: num(v.y), w: num(v.w), h: num(v.h) };
+  const b = { x: coord(v.x), y: coord(v.y), w: coord(v.w), h: coord(v.h) };
   if (!isFiniteBox(b)) invalid(`a box must be at least ${MIN_SIZE} px each way`);
   return b;
 }

@@ -48,6 +48,7 @@ import {
   MIN_SIZE,
   type NodeId,
   nodeLabel,
+  nodeOf,
   paintOrder,
 } from "./model.ts";
 import { easingFromToken } from "./motion.ts";
@@ -296,7 +297,7 @@ export class CanvasView {
   }
 
   zoomToSelection(animate = true): void {
-    const b = union(this.#selectedIds().map((id) => this.#engine.doc.nodes[id] as CanvasNode));
+    const b = union(this.#selectedIds().map((id) => nodeOf(this.#engine.doc, id) as CanvasNode));
     if (b) this.setViewport(fitBox(inflate(b, 24), this.#size, 64, 2), animate);
   }
 
@@ -312,8 +313,8 @@ export class CanvasView {
     if (e.kinds.has("selection")) this.#dirty.doc = true;
     if (e.kinds.has("doc")) {
       this.#dirty.doc = true;
-      if (this.#focused && !this.#engine.doc.nodes[this.#focused]) this.#focused = null;
-      if (this.#editing && !this.#engine.doc.nodes[this.#editing.id]) this.#endEdit(false);
+      if (this.#focused && !nodeOf(this.#engine.doc, this.#focused)) this.#focused = null;
+      if (this.#editing && !nodeOf(this.#engine.doc, this.#editing.id)) this.#endEdit(false);
     }
     this.#invalidate("overlay");
   };
@@ -390,7 +391,7 @@ export class CanvasView {
     };
     const want = new Set<NodeId>();
     for (const id of doc.order) {
-      const n = doc.nodes[id] as CanvasNode;
+      const n = nodeOf(doc, id) as CanvasNode;
       const b = this.#preview.get(id) ?? n;
       // A frame's title sits above its box.
       const hit = n.kind === "frame" ? { ...b, y: b.y - 32, h: b.h + 32 } : b;
@@ -419,7 +420,7 @@ export class CanvasView {
         continue;
       }
       budget--;
-      const m = this.#create(doc.nodes[id] as CanvasNode);
+      const m = this.#create(nodeOf(doc, id) as CanvasNode);
       this.#mounted.set(id, m);
       fresh.push(m.el);
       this.#update(id, m);
@@ -463,7 +464,7 @@ export class CanvasView {
   }
 
   #update(id: NodeId, m: Mounted): void {
-    const n = this.#engine.doc.nodes[id];
+    const n = nodeOf(this.#engine.doc, id);
     if (!n) return;
     const box = this.#preview.get(id) ?? n;
     const el = m.el;
@@ -537,15 +538,15 @@ export class CanvasView {
       parts.push(rect(cls, inflate(b, gap), r + gap - RING_GAP));
     };
     for (const id of selected) {
-      const n = doc.nodes[id] as CanvasNode;
+      const n = nodeOf(doc, id) as CanvasNode;
       if (intersects(this.#preview.get(id) ?? n, view)) ring(n, "sq-board__ring", RING_GAP);
     }
-    const focused = this.#focused ? doc.nodes[this.#focused] : undefined;
+    const focused = this.#focused ? nodeOf(doc, this.#focused) : undefined;
     if (focused && this.#keyboardFocus && document.activeElement === this.root) {
       ring(focused, "sq-board__focus-halo", RING_GAP + 1.5);
       if (!this.#engine.selection.has(focused.id)) ring(focused, "sq-board__ring", RING_GAP);
     }
-    const single = selected.length === 1 ? doc.nodes[selected[0] as NodeId] : undefined;
+    const single = selected.length === 1 ? nodeOf(doc, selected[0] as NodeId) : undefined;
     const showHandles =
       single &&
       !this.#editing &&
@@ -633,7 +634,7 @@ export class CanvasView {
       return;
     } else if (handle) {
       const sel = this.#selectedIds();
-      const n = sel.length === 1 ? this.#engine.doc.nodes[sel[0] as NodeId] : undefined;
+      const n = sel.length === 1 ? nodeOf(this.#engine.doc, sel[0] as NodeId) : undefined;
       if (!n) return;
       this.#gesture = {
         kind: "resize",
@@ -644,7 +645,7 @@ export class CanvasView {
         others: this.#snapTargets(new Set([n.id])),
         box: boxOf(n),
       };
-    } else if (id && this.#engine.doc.nodes[id]) {
+    } else if (id && nodeOf(this.#engine.doc, id)) {
       const wasSelected = this.#engine.selection.has(id);
       if (!wasSelected && !additive) this.#engine.select([id]);
       this.#focused = id;
@@ -739,7 +740,7 @@ export class CanvasView {
         const roots = this.#selectedIds();
         const ids = withChildren(this.#engine.doc, roots);
         const base = new Map(
-          ids.map((id) => [id, boxOf(this.#engine.doc.nodes[id] as CanvasNode)] as const),
+          ids.map((id) => [id, boxOf(nodeOf(this.#engine.doc, id) as CanvasNode)] as const),
         );
         const moving: Gesture = {
           kind: "move",
@@ -778,7 +779,7 @@ export class CanvasView {
         return;
       }
       case "resize": {
-        const n = this.#engine.doc.nodes[g.id];
+        const n = nodeOf(this.#engine.doc, g.id);
         if (!n) return;
         const w = toWorld(v, p);
         const aspect = n.kind === "image" || latest.shift ? g.start.w / g.start.h : undefined;
@@ -801,7 +802,7 @@ export class CanvasView {
         const doc = this.#engine.doc;
         const hits: NodeId[] = [];
         for (const id of doc.order) {
-          const n = doc.nodes[id] as CanvasNode;
+          const n = nodeOf(doc, id) as CanvasNode;
           if (n.kind === "frame" ? containsBox(area, n) : intersects(area, n)) hits.push(id);
         }
         this.#engine.select(new Set([...g.base, ...hits]));
@@ -828,13 +829,13 @@ export class CanvasView {
         break;
       }
       case "move": {
-        const live = g.roots.filter((id) => engine.doc.nodes[id]);
+        const live = g.roots.filter((id) => nodeOf(engine.doc, id));
         if (g.dx === 0 && g.dy === 0) break;
         this.#apply(moveOps(engine.doc, live, g.dx, g.dy), "move", `Moved ${count(live.length)}`);
         break;
       }
       case "resize": {
-        const n = engine.doc.nodes[g.id];
+        const n = nodeOf(engine.doc, g.id);
         if (!n) break;
         const b = g.box;
         if (b.x === n.x && b.y === n.y && b.w === n.w && b.h === n.h) break;
@@ -892,7 +893,7 @@ export class CanvasView {
     const out: Box[] = [];
     for (const id of doc.order) {
       if (exclude.has(id)) continue;
-      const n = doc.nodes[id] as CanvasNode;
+      const n = nodeOf(doc, id) as CanvasNode;
       if (intersects(n, view)) out.push(boxOf(n));
     }
     return out;
@@ -1102,7 +1103,7 @@ export class CanvasView {
 
   /** Pans the least distance that brings a node into view. */
   #reveal(id: NodeId): void {
-    const n = this.#engine.doc.nodes[id];
+    const n = nodeOf(this.#engine.doc, id);
     if (!n) return;
     const pad = 48;
     const b = boxToScreen(this.#viewport, n);
@@ -1123,7 +1124,7 @@ export class CanvasView {
 
   #resizeByKey(sel: NodeId[], dw: number, dh: number): void {
     if (sel.length !== 1) return;
-    const n = this.#engine.doc.nodes[sel[0] as NodeId];
+    const n = nodeOf(this.#engine.doc, sel[0] as NodeId);
     if (!n) return;
     let w = Math.max(MIN_SIZE, n.w + dw);
     let h = Math.max(MIN_SIZE, n.h + dh);
@@ -1167,7 +1168,7 @@ export class CanvasView {
   // --- text editing ---
 
   #startEdit(id: NodeId): void {
-    const n = this.#engine.doc.nodes[id];
+    const n = nodeOf(this.#engine.doc, id);
     if (!n || n.kind === "image") return;
     if (this.#editing) this.#endEdit(true);
     this.#engine.select([id]);
@@ -1223,7 +1224,7 @@ export class CanvasView {
     delete host.dataset.editing;
     window.getSelection()?.removeAllRanges();
     if (refocus) this.root.focus({ preventScroll: true });
-    const n = this.#engine.doc.nodes[id];
+    const n = nodeOf(this.#engine.doc, id);
     if (commit && n) {
       const current = n.kind === "text" ? n.text : n.kind === "frame" ? n.title : "";
       const ops: Op[] = [];
@@ -1289,7 +1290,7 @@ export class CanvasView {
   #fitAll(): Viewport {
     const doc = this.#engine.doc;
     const boxes = doc.order.map((id) => {
-      const n = doc.nodes[id] as CanvasNode;
+      const n = nodeOf(doc, id) as CanvasNode;
       return n.kind === "frame" ? { ...n, y: n.y - 32, h: n.h + 32 } : n;
     });
     const b = union(boxes);
@@ -1381,7 +1382,7 @@ function paintOrderOf(ids: NodeId[], paint: ReadonlyMap<NodeId, number>): NodeId
 export function readingOrder(doc: BoardDoc): NodeId[] {
   const byPos = (a: CanvasNode, b: CanvasNode) =>
     Math.round(a.y / 8) - Math.round(b.y / 8) || a.x - b.x || (a.id < b.id ? -1 : 1);
-  const all = doc.order.map((id) => doc.nodes[id] as CanvasNode);
+  const all = doc.order.map((id) => nodeOf(doc, id) as CanvasNode);
   const top = all.filter((n) => n.parent === null).sort(byPos);
   const out: NodeId[] = [];
   for (const n of top) {

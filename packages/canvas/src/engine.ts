@@ -5,8 +5,8 @@
  * since (say, by an agent) is refused instead of applied.
  */
 
-import { type BoardDoc, checkDoc, emptyDoc, type NodeId } from "./model.ts";
-import { applyOps, type Op, OpError } from "./ops.ts";
+import { type BoardDoc, emptyDoc, type NodeId, nodeOf } from "./model.ts";
+import { applyOps, checkDoc, type Op, OpError } from "./ops.ts";
 
 export interface HistoryEntry {
   label: string;
@@ -173,7 +173,7 @@ export class CanvasEngine {
 
   #pruned(ids: Iterable<NodeId>): ReadonlySet<NodeId> {
     const out = new Set<NodeId>();
-    for (const id of ids) if (this.#doc.nodes[id]) out.add(id);
+    for (const id of ids) if (nodeOf(this.#doc, id)) out.add(id);
     return out;
   }
 

@@ -4,7 +4,14 @@
  */
 
 import { center, containsPoint } from "./geometry.ts";
-import { type BoardDoc, type CanvasNode, childrenOf, type NodeId, paintOrder } from "./model.ts";
+import {
+  type BoardDoc,
+  type CanvasNode,
+  childrenOf,
+  type NodeId,
+  nodeOf,
+  paintOrder,
+} from "./model.ts";
 import { applyOp, type Op } from "./ops.ts";
 
 /** Runs ops one by one against a scratch copy, so later ops see earlier ones; returns them resolved. */
@@ -26,7 +33,7 @@ export class OpBuilder {
 export function withChildren(doc: BoardDoc, ids: Iterable<NodeId>): NodeId[] {
   const set = new Set<NodeId>();
   for (const id of ids) {
-    const n = doc.nodes[id];
+    const n = nodeOf(doc, id);
     if (!n) continue;
     set.add(id);
     if (n.kind === "frame") for (const c of childrenOf(doc, id)) set.add(c);
@@ -40,13 +47,13 @@ export function moveOps(doc: BoardDoc, ids: Iterable<NodeId>, dx: number, dy: nu
   const all = withChildren(doc, ids);
   if (dx !== 0 || dy !== 0) {
     for (const id of all) {
-      const n = doc.nodes[id] as CanvasNode;
+      const n = nodeOf(doc, id) as CanvasNode;
       b.push({ op: "move", id, to: { x: n.x + dx, y: n.y + dy } });
     }
   }
-  const carried = new Set(all.filter((id) => doc.nodes[id]?.kind === "frame"));
+  const carried = new Set(all.filter((id) => nodeOf(doc, id)?.kind === "frame"));
   const loose = all.filter((id) => {
-    const p = doc.nodes[id]?.parent;
+    const p = nodeOf(doc, id)?.parent;
     return !(p && carried.has(p));
   });
   for (const op of membershipOps(b.doc, loose)) b.push(op);
@@ -66,7 +73,7 @@ export function dropTarget(
   const c = center(node);
   const order = paintOrder(doc);
   for (let i = order.length - 1; i >= 0; i--) {
-    const f = doc.nodes[order[i] as NodeId] as CanvasNode;
+    const f = nodeOf(doc, order[i] as NodeId) as CanvasNode;
     if (f.kind === "frame" && !exclude.has(f.id) && containsPoint(f, c)) return f.id;
   }
   return null;
@@ -76,7 +83,7 @@ export function dropTarget(
 export function membershipOps(doc: BoardDoc, ids: Iterable<NodeId>): Op[] {
   const ops: Op[] = [];
   for (const id of ids) {
-    const n = doc.nodes[id];
+    const n = nodeOf(doc, id);
     if (!n || n.kind === "frame") continue;
     const target = dropTarget(doc, n);
     if (target !== n.parent) ops.push({ op: "parent", id, to: target, from: n.parent });
@@ -109,7 +116,7 @@ export function duplicateOps(
   for (const id of all) map.set(id, newId());
   const b = new OpBuilder(doc);
   for (const id of all) {
-    const n = doc.nodes[id] as CanvasNode;
+    const n = nodeOf(doc, id) as CanvasNode;
     const parent = n.parent && map.has(n.parent) ? (map.get(n.parent) as NodeId) : n.parent;
     b.push({
       op: "add",
@@ -130,8 +137,8 @@ export function stepOrderOps(doc: BoardDoc, ids: Iterable<NodeId>, dir: 1 | -1):
   const sorted = doc.order.filter((id) => wanted.has(id));
   if (dir === 1) sorted.reverse();
   for (const id of sorted) {
-    const n = b.doc.nodes[id] as CanvasNode;
-    const siblings = b.doc.order.filter((s) => b.doc.nodes[s]?.parent === n.parent);
+    const n = nodeOf(b.doc, id) as CanvasNode;
+    const siblings = b.doc.order.filter((s) => nodeOf(b.doc, s)?.parent === n.parent);
     const at = siblings.indexOf(id);
     const next = siblings[at + dir];
     if (next === undefined || wanted.has(next)) continue;

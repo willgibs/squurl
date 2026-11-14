@@ -3,7 +3,7 @@
  * dependency: a small PRNG (mulberry32) keeps every case reproducible from its seed.
  */
 
-import type { BoardDoc, CanvasNode, NodeId } from "../model.ts";
+import { type BoardDoc, type CanvasNode, type NodeId, nodeOf } from "../model.ts";
 import type { Op } from "../ops.ts";
 
 export type Rng = () => number;
@@ -98,9 +98,9 @@ export function randomDoc(r: Rng, count = int(r, 0, 14)): BoardDoc {
  */
 export function randomOp(r: Rng, doc: BoardDoc): Op {
   const ids = doc.order;
-  const frames = ids.filter((id) => doc.nodes[id]?.kind === "frame");
+  const frames = ids.filter((id) => nodeOf(doc, id)?.kind === "frame");
   const any = (): NodeId => (ids.length > 0 && r() < 0.95 ? pick(r, ids) : "missing");
-  const node = (id: NodeId) => doc.nodes[id];
+  const node = (id: NodeId) => nodeOf(doc, id);
   switch (int(r, 0, 6)) {
     case 0: {
       const parent = frames.length > 0 && r() < 0.4 ? pick(r, frames) : null;

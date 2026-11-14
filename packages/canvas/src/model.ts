@@ -60,9 +60,25 @@ export interface Box {
 
 /** Smallest width or height a node can be resized to, in world px. */
 export const MIN_SIZE = 8;
+/** Largest coordinate, width or height, in world px; keeps every sum of them finite and exact. */
+export const MAX_COORD = 10_000_000;
+/** Most nodes on one board. */
+export const MAX_NODES = 10_000;
+/** Longest text or frame title, in UTF-16 code units. */
+export const MAX_TEXT = 10_000;
+/** Longest node or item id. */
+export const MAX_ID = 128;
 
 export function emptyDoc(): BoardDoc {
   return { version: 1, nodes: {}, order: [] };
+}
+
+/**
+ * The node with this id, or undefined. Always look nodes up through this: the node map is a plain
+ * object, so `doc.nodes["constructor"]` would otherwise return a function from its prototype.
+ */
+export function nodeOf(doc: BoardDoc, id: NodeId): CanvasNode | undefined {
+  return Object.hasOwn(doc.nodes, id) ? doc.nodes[id] : undefined;
 }
 
 export function boxOf(n: Box): Box {
@@ -71,7 +87,7 @@ export function boxOf(n: Box): Box {
 
 /** Children of a frame in paint order. */
 export function childrenOf(doc: BoardDoc, frameId: NodeId): NodeId[] {
-  return doc.order.filter((id) => doc.nodes[id]?.parent === frameId);
+  return doc.order.filter((id) => nodeOf(doc, id)?.parent === frameId);
 }
 
 /**
@@ -82,7 +98,7 @@ export function paintOrder(doc: BoardDoc): NodeId[] {
   const kids = new Map<NodeId, NodeId[]>();
   const top: NodeId[] = [];
   for (const id of doc.order) {
-    const n = doc.nodes[id];
+    const n = nodeOf(doc, id);
     if (!n) continue;
     if (n.parent === null) top.push(id);
     else {
@@ -100,34 +116,18 @@ export function paintOrder(doc: BoardDoc): NodeId[] {
   return out;
 }
 
-/** Problems with a document's invariants; an empty list means it is well formed. */
-export function checkDoc(doc: BoardDoc): string[] {
-  const issues: string[] = [];
-  const ids = Object.keys(doc.nodes);
-  if (doc.version !== 1) issues.push("unknown version");
-  if (new Set(doc.order).size !== doc.order.length) issues.push("order has duplicates");
-  if (doc.order.length !== ids.length) issues.push("order and nodes differ in size");
-  for (const id of doc.order) if (!doc.nodes[id]) issues.push(`order names missing node ${id}`);
-  for (const id of ids) {
-    const n = doc.nodes[id] as CanvasNode;
-    if (n.id !== id) issues.push(`node ${id} has id ${n.id}`);
-    if (!isFiniteBox(n)) issues.push(`node ${id} has a bad box`);
-    if (n.rotation !== 0) issues.push(`node ${id} is rotated`);
-    if (n.parent !== null) {
-      const p = doc.nodes[n.parent];
-      if (p?.kind !== "frame") issues.push(`node ${id} has a parent that is not a frame`);
-      if (n.kind === "frame") issues.push(`frame ${id} is nested`);
-    }
-  }
-  return issues;
+/** A coordinate a node may have: finite and within ±MAX_COORD. */
+export function isCoord(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MAX_COORD;
 }
 
+/** A box a node may have: coordinates in range and each side from MIN_SIZE to MAX_COORD. */
 export function isFiniteBox(b: Box): boolean {
   return (
-    Number.isFinite(b.x) &&
-    Number.isFinite(b.y) &&
-    Number.isFinite(b.w) &&
-    Number.isFinite(b.h) &&
+    isCoord(b.x) &&
+    isCoord(b.y) &&
+    isCoord(b.w) &&
+    isCoord(b.h) &&
     b.w >= MIN_SIZE &&
     b.h >= MIN_SIZE
   );

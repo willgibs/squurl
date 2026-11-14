@@ -8,8 +8,8 @@ import {
   withChildren,
 } from "./edit.ts";
 import { CanvasEngine } from "./engine.ts";
-import { type BoardDoc, type CanvasNode, checkDoc, paintOrder } from "./model.ts";
-import { applyOps } from "./ops.ts";
+import { type BoardDoc, type CanvasNode, paintOrder } from "./model.ts";
+import { applyOps, checkDoc } from "./ops.ts";
 import { int, pick, randomDoc, rng } from "./testing/gen.ts";
 
 function board(): BoardDoc {
