@@ -1,0 +1,5 @@
+- 2026-11-14 (site review): the app keeps closed overlays in the document (the focused view's layer is a hidden `role=dialog`), so an "is anything open" check must test visibility, not presence; the demo's Escape never handed the window back after the rebase.
+- An `inert` iframe keeps focus, the pointer and a screen reader's cursor out of the demo until it is handed over; releasing it must also blur the frame, or Chromium leaves the keys in the app after the pointer leaves (WebKit lets PageDown through).
+- Chromium encodes WebP itself (`OffscreenCanvas.convertToBlob({ type: "image/webp" })`), so the stills need no cwebp; encode in a blank page, since the demo's CSP refuses data: images.
+- The round 7 board pictures are browser screenshots: about 83 px of browser chrome on each and overlapping scroll slices, so compare them with the build section by section at 1:1, never stacked.
+- Playwright's `screenshot({ clip })` cannot reach below the viewport unless `fullPage: true` is set; `.window` at 1440 x 900 is cut at 332 px.
