@@ -182,10 +182,15 @@ describe("layout", () => {
 
   it("lays out 50,000 items quickly", () => {
     const all = rows(50_000);
-    const t = performance.now();
-    const l = computeLayout(all, 2, 12, 1400);
-    const ms = performance.now() - t;
-    expect(l.count).toBe(50_000);
-    expect(ms).toBeLessThan(100); // about 2 ms on an M3; generous for loaded CI
+    // The fastest of several runs: one run can be descheduled for longer than the whole limit
+    // on a busy machine, which says nothing about the layout. About 2 ms on an M3.
+    let fastest = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < 7; run++) {
+      const t = performance.now();
+      const l = computeLayout(all, 2, 12, 1400);
+      fastest = Math.min(fastest, performance.now() - t);
+      expect(l.count).toBe(50_000);
+    }
+    expect(fastest).toBeLessThan(100);
   });
 });
