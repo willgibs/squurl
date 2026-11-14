@@ -238,6 +238,9 @@
   .sq-agents-tile[data-kind="cli"] {
     background: #3a3a3c; /* the command-line tile (§15a) */
   }
+  .sq-agents-levels {
+    flex-shrink: 0;
+  }
   /* R4: a paused or revoked app keeps its row, dimmed. */
   .sq-agents-row[data-dimmed] .sq-agents-tile,
   .sq-agents-row[data-dimmed] .sq-agents-levels {
@@ -259,9 +262,6 @@
     white-space: nowrap;
     unicode-bidi: isolate;
   }
-  .sq-agents-strong .sq-agents-name {
-    display: inline;
-  }
   .sq-agents-presence {
     display: flex;
     flex-shrink: 0;
@@ -276,9 +276,6 @@
     height: 6px;
     border-radius: 3px;
     background: var(--sq-accent);
-  }
-  .sq-agents-levels {
-    flex-shrink: 0;
   }
 
   /* R4 state 3: a request waiting in the list */
@@ -297,10 +294,18 @@
     gap: var(--sq-space-3);
     min-width: 0;
   }
+  /* A long name gives way; "is asking to connect" always shows whole. */
   .sq-agents-request .sq-agents-strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    min-width: 0;
     white-space: nowrap;
+  }
+  .sq-agents-request .sq-agents-strong .sq-agents-name {
+    display: block;
+  }
+  .sq-agents-suffix {
+    flex-shrink: 0;
+    white-space: pre;
   }
   .sq-agents-request-actions {
     display: flex;

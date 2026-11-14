@@ -388,7 +388,8 @@ function WaitingRequest({
         <AppTile name={request.name} kind={request.kind} />
         <span className="sq-agents-stack sq-agents-grow">
           <span className="sq-agents-strong">
-            <bdi className="sq-agents-name">{name}</bdi> is asking to connect
+            <bdi className="sq-agents-name">{name}</bdi>
+            <span className="sq-agents-suffix"> is asking to connect</span>
           </span>
           <span className="sq-agents-sub">{asked(request.requestedAt, now, timeZone)}</span>
         </span>
