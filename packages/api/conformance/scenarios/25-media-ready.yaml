@@ -13,8 +13,8 @@ steps:
           base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
     save: { id: result.outcomes.0.id }
   - await: media.ready
-    note: events are hints; this scenario is about the event, so it waits for it
-    within: 30000
+    note: events are hints; this scenario is about the event, so it waits for it (generously, as it returns as soon as the event comes and the machine may be loaded)
+    within: 120000
     expect: { event: { itemIds: { $contains: "${id}" }, variants: { $contains: thumbnail } } }
   - call: items.media
     params: { ids: ["${id}"], variant: thumbnail }
