@@ -13,7 +13,16 @@ import { type ReactElement, useEffect, useState } from "react";
 declare global {
   interface Window {
     /** Test hooks: the mock library, a second client (an agent) and the story's own client. */
-    __collectionsMock?: { library: MockLibrary; agent: CoreClient; client: CoreClient };
+    __collectionsMock?: {
+      library: MockLibrary;
+      agent: CoreClient;
+      client: CoreClient;
+      /** Calls the page made, by command; `coverQueries` counts cover loads. */
+      calls(command: string): number;
+      coverQueries(): number;
+      /** An agent asks to pair: the pairing panel comes up over the window. */
+      ask(name: string): void;
+    };
   }
 }
 
@@ -77,9 +86,15 @@ function CollectionsStory({
     const library = new MockLibrary({ items, seed: 3 });
     const real = createCoreClient(inProcessTransport(library.connect()));
     let adds = 0;
+    const counts = new Map<string, number>();
+    let coverQueries = 0;
     const client: CoreClient = {
       subscribe: real.subscribe,
       call: ((command: string, ...args: unknown[]) => {
+        counts.set(command, (counts.get(command) ?? 0) + 1);
+        const q = args[0] as { filter?: { collectionId?: string }; limit?: number } | undefined;
+        // Covers ask for three items (COVER_TILES); the rail's mosaics ask for four colours.
+        if (command === "items.query" && q?.filter?.collectionId && q.limit === 3) coverQueries++;
         if (core === "loading" && command === "collections.list") return new Promise(() => {});
         if (failAdd && command === "collections.addItems" && ++adds === failAdd.call) {
           return Promise.reject(Object.assign(new Error("The library is busy"), { code: "BUSY" }));
@@ -90,7 +105,18 @@ function CollectionsStory({
     const agent = createCoreClient(
       inProcessTransport(library.connect({ kind: "agent", name: "Story agent" })),
     );
-    window.__collectionsMock = { library, agent, client: real };
+    window.__collectionsMock = {
+      library,
+      agent,
+      client: real,
+      calls: (c) => counts.get(c) ?? 0,
+      coverQueries: () => coverQueries,
+      ask: (name) => {
+        library.connect({ kind: "agent", name, state: "pending" });
+        // A paired agent connecting is the hint that makes the app read the list again.
+        library.connect({ kind: "agent", name: "Story agent" }).close();
+      },
+    };
     return { client };
   });
   const [initial, setInitial] = useState<InitialState | null>(
@@ -297,6 +323,24 @@ export const PartialFailure: Story = {
     items: 40,
     prepare: async () => ({ view: "all" }),
     failAdd: { call: 2, runSize: 3 },
+  },
+  tags: ["no-snap"],
+};
+
+/** For the interaction tests: 300 more collections, each with saves, to measure cover loading. */
+export const Many: Story = {
+  args: {
+    items: 60,
+    prepare: async (client) => {
+      const rows = (await client.call("items.query", { filter: {}, limit: 3 })).rows;
+      const itemIds = rows.map((r) => r[0]);
+      for (let i = 1; i <= 300; i++) {
+        const name = `Many ${String(i).padStart(3, "0")}`;
+        const { collection } = await client.call("collections.create", { name });
+        await client.call("collections.addItems", { id: collection.id, itemIds });
+      }
+      return undefined;
+    },
   },
   tags: ["no-snap"],
 };
