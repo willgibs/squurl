@@ -235,3 +235,23 @@ test.describe("Toolbar", () => {
     await page.mouse.up();
   });
 });
+
+test.describe("Card", () => {
+  // Every backdrop-filter is a compositing layer; a grid holds hundreds of cards.
+  test("the hover chips blur only while they show", async ({ page }) => {
+    await openStory(page, "ui-card--states-pale");
+    const card = page.getByLabel("Poster, Rest");
+    const chip = card.locator(".sq-card-actions");
+    const blur = () =>
+      chip.evaluate((el) => {
+        const s = getComputedStyle(el) as CSSStyleDeclaration & { webkitBackdropFilter?: string };
+        return s.backdropFilter || s.webkitBackdropFilter || "";
+      });
+    await page.mouse.move(0, 0);
+    await expect.poll(blur).toBe("none");
+    await card.hover();
+    await expect.poll(blur).toContain("blur(30px)");
+    await page.mouse.move(0, 0);
+    await expect.poll(blur).toBe("none");
+  });
+});
