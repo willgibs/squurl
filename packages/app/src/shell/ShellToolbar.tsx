@@ -10,6 +10,7 @@ import {
   MenuTrigger,
   ModeSwitcher,
   SearchField,
+  Tag,
   Toolbar,
   ToolbarActions,
   Tooltip,
@@ -43,6 +44,12 @@ export interface ShellToolbarProps {
   onNewCollection?: (() => void) | undefined;
   /** Search and size apply to the library only. */
   libraryControls: boolean;
+  /**
+   * The tag the library is narrowed to (already cleaned for display), or null. It is shown as a
+   * removable token in the search field (recipes §6, §8, §14), so the narrowing is never hidden.
+   */
+  tag: string | null;
+  onClearTag(): void;
 }
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
@@ -63,7 +70,17 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
             value={p.search}
             onValueChange={p.onSearch}
             inputRef={p.searchRef}
-          />
+          >
+            {p.tag !== null ? (
+              <Tag
+                className="sq-shell-tag-token"
+                onRemove={p.onClearTag}
+                removeLabel={`Remove tag ${p.tag}`}
+              >
+                <span className="sq-shell-tag-token-text">{p.tag}</span>
+              </Tag>
+            ) : null}
+          </SearchField>
         ) : null
       }
       end={

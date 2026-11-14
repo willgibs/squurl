@@ -1,0 +1,5 @@
+- 2026-11-14 (palette review): contract 0.2 has no query release; every `items.query` without a cursor is remembered in a ring (mock 200, Swift 1000), so a client that queries per keystroke must debounce and must not re-ask text it already has an answer for, or it can evict the grid's live cursor.
+- 2026-11-14 (palette review): `flushSync` called from a `useEffect` is deferred (React warns), so a choice made from an effect ran before the close handed focus back; hand the choice to `queueMicrotask` instead.
+- 2026-11-14 (palette review): a live region must be mounted before its text changes and must sit outside a listbox (only options and groups belong there); a `role="status"` rendered with its text is often never announced.
+- 2026-11-14 (palette review): the workbench sets `data-motion` on the root, so `page.emulateMedia({ reducedMotion })` changes nothing there; set `dataset.motion = "reduce"` to test Reduce Motion.
+- 2026-11-14 (palette review): Base UI menus are modal and keep focus; to open something over one, dismiss it with an Escape keydown dispatched on `[role='menu']` and open on the next frame.

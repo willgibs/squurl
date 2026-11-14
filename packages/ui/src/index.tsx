@@ -16,6 +16,16 @@ export {
 } from "./components/Button.tsx";
 export { Card, CardMedia, type CardMediaProps, type CardProps } from "./components/Card.tsx";
 export {
+  CommandPalette,
+  type CommandPaletteProps,
+  type PaletteGroup,
+  PaletteHint,
+  type PaletteOption,
+  PaletteThumb,
+  PaletteTile,
+  splitMatch,
+} from "./components/CommandPalette.tsx";
+export {
   Dialog,
   DialogClose,
   DialogContent,

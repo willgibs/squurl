@@ -1,6 +1,6 @@
 // The app shell: the rail, the floating toolbar, the grid, the selection bar, the focused view
 // and every state around them, wired to the Core API through @squurl/data.
-import type { ActivityID, Item, ItemID } from "@squurl/api/types";
+import type { ActivityID, Collection, Item, ItemID, Tag } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
@@ -18,7 +18,7 @@ import {
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
-import { createToastManager, ToastProvider } from "@squurl/ui";
+import { cleanUntrustedText, createToastManager, ToastProvider } from "@squurl/ui";
 import {
   type ReactElement,
   useCallback,
@@ -45,6 +45,7 @@ import {
   type Selection,
 } from "../grid/index.ts";
 import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
+import { ShellPalette } from "../palette/index.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
@@ -63,6 +64,8 @@ import {
   type FixedView,
   type Mode,
   queryFor,
+  tagOf,
+  tagView,
   type ViewId,
 } from "./views.ts";
 
@@ -556,6 +559,26 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   const quickLook = useRef(false);
 
+  // A save chosen in the command palette opens in the focused view from its card. When it is not
+  // in this view, the library's All view loads first and it opens once laid out.
+  const pendingOpen = useRef<ItemID | null>(null);
+  const openFromGrid = useRef((_id: ItemID): boolean => false);
+  openFromGrid.current = (id: ItemID) => {
+    const ctl = grid.current?.controller;
+    const at = ctl ? ctl.rows.indexOf(id) : -1;
+    if (!ctl || at < 0) return false;
+    ctl.setFocus(at, { scroll: true, domFocus: true });
+    requestAnimationFrame(() => showFocus(id, focusShown.current ? "go" : "open"));
+    return true;
+  };
+  const openItem = useCallback((id: ItemID) => {
+    if (state.current.mode === "library" && openFromGrid.current(id)) return;
+    pendingOpen.current = id;
+    setMode("library");
+    setView("all");
+    setSearch("");
+  }, []);
+
   // ----------------------------------------------------------------- keyboard
 
   const state = useRef({ mode, view, selected, focusId });
@@ -706,6 +729,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const onProgress = useCallback((loaded: number, total: number) => {
     if (loaded >= total) {
       setStatus({ state: "ready", total });
+      const pending = pendingOpen.current;
+      pendingOpen.current = null;
+      if (pending) openFromGrid.current(pending);
       const n = initialSelect.current;
       const ctl = grid.current?.controller;
       if (n > 0 && ctl && ctl.rows.count > 0) {
@@ -739,6 +765,15 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const onView = useCallback((v: ViewId) => {
     setView(v);
     setMode("library");
+  }, []);
+  const openCollection = useCallback((c: Collection) => onView(collectionView(c.id)), [onView]);
+  const openTag = useCallback((t: Tag) => onView(tagView(t.id)), [onView]);
+  // The palette closed and what had focus before it is gone (a menu item, a removed card).
+  const paletteFocusLost = useCallback(() => grid.current?.focus(), []);
+  // The token's remove button: the library without the tag, keeping any text being searched.
+  const clearTag = useCallback(() => {
+    setView("all");
+    requestAnimationFrame(() => searchRef.current?.focus());
   }, []);
 
   const onRename = useCallback(
@@ -779,7 +814,19 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const error = libraryError ?? gridError;
   const collection = collectionOf(view);
   const inCollection = (collection && snap?.collections.find((c) => c.id === collection)) || null;
-  const emptyKind: FixedView | "collection" = collection ? "collection" : (view as FixedView);
+  const tagId = tagOf(view);
+  const emptyKind: FixedView | "collection" | "tag" = collection
+    ? "collection"
+    : tagId
+      ? "tag"
+      : (view as FixedView);
+  // A tag view is the library narrowed to one tag: the rail shows All and the search field shows
+  // the tag as a removable token, so the narrowing is always on screen with a way out.
+  const tagName = useMemo(() => {
+    if (!tagId) return null;
+    const tag = snap?.tags.find((t) => t.id === tagId);
+    return (tag && cleanUntrustedText(tag.name, 60)) || "Tag";
+  }, [tagId, snap?.tags]);
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;
   const settled =
@@ -841,7 +888,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           {overlay}
         </main>
         <Rail
-          view={mode === "library" ? view : ("none" as ViewId)}
+          view={mode !== "library" ? ("none" as ViewId) : tagId ? "all" : view}
           onView={onView}
           collections={snap?.collections ?? []}
           mosaics={snap?.mosaics ?? new Map()}
@@ -860,6 +907,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             onAdd={onAdd}
             libraryControls={mode === "library"}
             onNewCollection={mode === "collections" ? startCreate : undefined}
+            tag={tagName}
+            onClearTag={clearTag}
           />
         </div>
         {mode === "library" ? (
@@ -927,6 +976,34 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             const files = [...(e.currentTarget.files ?? [])];
             e.currentTarget.value = "";
             void ingest(files);
+          }}
+        />
+        <ShellPalette
+          client={client}
+          snap={snap}
+          mediaOf={mediaOf}
+          openItem={openItem}
+          openCollection={openCollection}
+          openTag={openTag}
+          onFocusLost={paletteFocusLost}
+          actions={{
+            mode: () => state.current.mode,
+            setMode,
+            showView: onView,
+            setSize,
+            add: onAdd,
+            undo: undoLatest,
+            canUndo: () => undoLog.current.some((e) => !e.undone),
+            focusSearch: () => {
+              setMode("library");
+              requestAnimationFrame(() => searchRef.current?.focus());
+            },
+            selectAll: () => grid.current?.controller.selectAll(),
+            hasFocused: () => !focusShown.current && (grid.current?.controller.focusIdx ?? -1) >= 0,
+            openFocused: () => {
+              const ctl = grid.current?.controller;
+              if (ctl && ctl.focusIdx >= 0) showFocus(ctl.rows.idAt(ctl.focusIdx), "open");
+            },
           }}
         />
         <PairingPrompt client={client} onError={toast} />

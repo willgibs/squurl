@@ -1,0 +1,18 @@
+/*
+ * The palette in the shell (recipes §7): centred on the search capsule, which it replaces while
+ * open. The toolbar's insets, so the centres line up (shell.css, .sq-shell-toolbar-wrap).
+ */
+.sq-shell-palette {
+  --sq-palette-left: calc(var(--sq-grid-left) + 12px);
+  --sq-palette-right: 28px;
+}
+/* DERIVED: a window too narrow for the toolbar's insets centres the palette in the window. */
+@media (max-width: 920px) {
+  .sq-shell-palette {
+    --sq-palette-left: 0px;
+    --sq-palette-right: 0px;
+  }
+}
+.sq-shell:has(.sq-shell-palette[data-open]) .sq-shell-toolbar .sq-search {
+  visibility: hidden;
+}

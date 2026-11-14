@@ -15,6 +15,7 @@ export {
   type HostServices,
   type MediaUse,
 } from "./host.ts";
+export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./palette/index.tsx";
 export type { AppProps, InitialState, ShellProbe } from "./shell/Shell.tsx";
 export type { CardSize, Mode, ViewId } from "./shell/views.ts";
 

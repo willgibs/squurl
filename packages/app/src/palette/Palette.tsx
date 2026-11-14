@@ -1,0 +1,319 @@
+// The command palette's contents in the app, loaded on first use (index.tsx owns Cmd+K and
+// whether it is open). It finds saves (a few rows of a windowed
+// `items.query` with the text filter), collections and tags (already in memory) and the
+// registered commands. Nothing is asked of the core until the person types.
+import type { Collection, Item, ItemID, RGB24, Tag } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import {
+  type LibrarySnapshot,
+  matchByName,
+  type PaletteSaves,
+  PaletteSearch,
+  paletteText,
+} from "@squurl/data";
+import {
+  CommandPalette,
+  cleanUntrustedText,
+  Icon,
+  type PaletteGroup,
+  PaletteHint,
+  type PaletteOption,
+  PaletteThumb,
+  PaletteTile,
+  RailMosaic,
+} from "@squurl/ui";
+import { Tag as TagIcon } from "lucide-react";
+import {
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { flushSync } from "react-dom";
+import type { MediaUse } from "../host.ts";
+import { type ShellCommandActions, useShellCommands } from "./builtins.ts";
+import { type PaletteCommand, paletteCommands } from "./registry.ts";
+
+/** Rows per group while searching (saves are limited by the query itself). */
+const SAVES = 5;
+const NAMED = 4;
+const COMMANDS = 6;
+/** Untrusted names are cut here; the row's ellipsis does the rest. */
+const NAME_MAX = 200;
+
+export interface PaletteProps {
+  client: CoreClient;
+  snap: LibrarySnapshot | null;
+  /** An image for a save's thumbnail, or undefined for its colour alone. */
+  mediaOf(item: Item, use: MediaUse): string | undefined;
+  openItem(id: ItemID): void;
+  openCollection(collection: Collection): void;
+  openTag(tag: Tag): void;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  /** The shell's own commands, registered while the palette is mounted. */
+  actions: ShellCommandActions;
+  /** Closing could not give focus back to what had it (it is gone): focus goes here. */
+  onFocusLost?: () => void;
+}
+
+const hex = (c: RGB24 | null | undefined): string | undefined =>
+  c === null || c === undefined ? undefined : `#${c.toString(16).padStart(6, "0")}`;
+
+const KIND: Record<Item["kind"], string> = {
+  image: "image",
+  gif: "GIF",
+  video: "video",
+  url: "web page",
+  post: "post",
+  note: "note",
+  file: "file",
+};
+
+const IDLE: PaletteSaves = { text: "", items: [], total: 0 };
+const idle = () => IDLE;
+const noop = () => () => {};
+
+const clean = (s: string | undefined) => (s ? cleanUntrustedText(s, NAME_MAX) : "");
+
+function dateOf(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    ...(thisYear ? {} : { year: "numeric" }),
+  });
+}
+
+const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`;
+
+export function Palette({
+  client,
+  snap,
+  mediaOf,
+  openItem,
+  openCollection,
+  openTag,
+  open,
+  onOpenChange,
+  actions: shellActions,
+  onFocusLost,
+}: PaletteProps): ReactElement {
+  useShellCommands(shellActions);
+  const [value, setValue] = useState("");
+  // Created in an effect, so StrictMode's mount, unmount, mount gets a live one.
+  const [search, setSearch] = useState<PaletteSearch | null>(null);
+  useEffect(() => {
+    const s = new PaletteSearch(client, { limit: SAVES });
+    setSearch(s);
+    return () => s.dispose();
+  }, [client]);
+  const saves: PaletteSaves = useSyncExternalStore(
+    search ? search.subscribe : noop,
+    search ? search.getSnapshot : idle,
+  );
+  const commandsVersion = useSyncExternalStore(
+    paletteCommands.subscribe,
+    paletteCommands.getVersion,
+  );
+
+  // Each opening starts empty.
+  const [shownOpen, setShownOpen] = useState(open);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) setValue("");
+  }
+  // Before the first frame of an opening, so it never shows the last search's results.
+  useLayoutEffect(() => {
+    if (open) search?.setText("");
+  }, [open, search]);
+
+  const onValueChange = useCallback(
+    (v: string) => {
+      setValue(v);
+      search?.setText(v);
+    },
+    [search],
+  );
+
+  // What the list shows answers `saves.text`: names and commands are matched against the same
+  // text as the saves, so the whole list changes at once when the core answers.
+  const text = saves.text;
+  const collections = snap?.collections;
+  const tags = snap?.tags;
+  const mosaics = snap?.mosaics;
+  const actions = useRef(new Map<string, () => void>());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: commandsVersion re-reads the registry; open re-reads `available`.
+  const groups = useMemo((): PaletteGroup[] => {
+    const run = new Map<string, () => void>();
+    const out: PaletteGroup[] = [];
+    const names = new Map((collections ?? []).map((c) => [c.id, clean(c.name)]));
+    if (text && saves.items && saves.items.length > 0) {
+      out.push({
+        id: "saves",
+        label: "Saves",
+        options: saves.items.map((item): PaletteOption => {
+          const id = `save:${item.id}`;
+          run.set(id, () => openItem(item.id));
+          const where = item.collectionIds
+            .map((c) => names.get(c))
+            .filter(Boolean)
+            .slice(0, 2)
+            .join(", ");
+          return {
+            id,
+            title:
+              clean(item.title) ||
+              clean(item.fileName) ||
+              clean(item.sourceTitle) ||
+              KIND[item.kind],
+            subtitle: [where, KIND[item.kind], dateOf(item.addedAt)].filter(Boolean).join(" · "),
+            leading: <PaletteThumb color={hex(item.color)} src={mediaOf(item, "card")} />,
+            hint: "Open",
+          };
+        }),
+      });
+    }
+    if (text) {
+      const cs = matchByName(collections ?? [], text, (c) => [clean(c.name)], NAMED);
+      if (cs.length > 0) {
+        out.push({
+          id: "collections",
+          label: "Collections",
+          options: cs.map((c): PaletteOption => {
+            const id = `collection:${c.id}`;
+            run.set(id, () => openCollection(c));
+            const m = mosaics?.get(c.id) ?? [];
+            const cell = (i: number) => hex(m[i]) ?? "var(--sq-fill-control)";
+            return {
+              id,
+              title: clean(c.name),
+              subtitle: `Collection · ${plural(c.itemCount, "save")}`,
+              leading: (
+                <PaletteTile>
+                  <RailMosaic colours={[cell(0), cell(1), cell(2), cell(3)]} />
+                </PaletteTile>
+              ),
+              hint: "Open",
+            };
+          }),
+        });
+      }
+      const ts = matchByName(
+        (tags ?? []).filter((t) => t.itemCount > 0),
+        text,
+        (t) => [clean(t.name)],
+        NAMED,
+      );
+      if (ts.length > 0) {
+        out.push({
+          id: "tags",
+          label: "Tags",
+          options: ts.map((t): PaletteOption => {
+            const id = `tag:${t.id}`;
+            run.set(id, () => openTag(t));
+            return {
+              id,
+              title: clean(t.name),
+              subtitle: `Tag · ${plural(t.itemCount, "save")}`,
+              leading: (
+                <PaletteTile>
+                  <Icon icon={TagIcon} size={18} />
+                </PaletteTile>
+              ),
+              hint: "Open",
+            };
+          }),
+        });
+      }
+    }
+    const all = paletteCommands.list();
+    const cmds: PaletteCommand[] = text
+      ? matchByName(all, text, (c) => [c.label, ...(c.keywords ?? [])], COMMANDS)
+      : all;
+    if (cmds.length > 0) {
+      out.push({
+        id: "commands",
+        label: "Commands",
+        options: cmds.map((c): PaletteOption => {
+          const id = `command:${c.id}`;
+          run.set(id, c.run);
+          return {
+            id,
+            title: c.label,
+            compact: true,
+            ...(c.shortcut ? { shortcut: c.shortcut } : {}),
+            ...(c.icon
+              ? {
+                  leading: (
+                    <PaletteTile compact>
+                      <Icon icon={c.icon} size={14} />
+                    </PaletteTile>
+                  ),
+                }
+              : {}),
+          };
+        }),
+      });
+    }
+    actions.current = run;
+    return out;
+  }, [
+    text,
+    saves,
+    collections,
+    tags,
+    mosaics,
+    commandsVersion,
+    open,
+    mediaOf,
+    openItem,
+    openCollection,
+    openTag,
+  ]);
+
+  const onChoose = useCallback(
+    (option: PaletteOption) => {
+      const act = actions.current.get(option.id);
+      // Close first, so focus is back where it was before the choice moves it anywhere. The
+      // choice's own updates are committed at once too: a choice made once a late answer arrives
+      // runs outside any event, and a command that focuses something on the next frame (Search
+      // this view) must find it rendered.
+      flushSync(() => onOpenChange(false));
+      if (act) flushSync(act);
+    },
+    [onOpenChange],
+  );
+
+  const onClose = useCallback(() => onOpenChange(false), [onOpenChange]);
+
+  return (
+    <CommandPalette
+      className="sq-shell-palette"
+      open={open}
+      value={value}
+      onValueChange={onValueChange}
+      groups={groups}
+      match={text}
+      pending={paletteText(value) !== text}
+      onChoose={onChoose}
+      onClose={onClose}
+      {...(onFocusLost ? { onFocusLost } : {})}
+      // UNDRAWN: the field's placeholder and the no-results line.
+      placeholder="Search saves, collections, tags and commands"
+      emptyText={text && saves.items ? `No results for “${cleanUntrustedText(text, 60)}”` : null}
+      footer={
+        <>
+          <PaletteHint keys={["↑", "↓"]}>Move</PaletteHint>
+          <PaletteHint keys={["↵"]}>Open</PaletteHint>
+        </>
+      }
+    />
+  );
+}

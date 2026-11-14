@@ -59,6 +59,21 @@
 .sq-shell-toolbar-wrap .sq-glass {
   pointer-events: auto;
 }
+/* The tag the library is narrowed to, as a token in the search field (recipes §6, §8, §14). A
+   long name ends in an ellipsis and never pushes the text out of the capsule. */
+.sq-shell-tag-token {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+}
+.sq-shell-tag-token-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-shell-tag-token > .sq-tag-remove {
+  flex: none;
+}
 
 /* ------------------------------------------------------------------ cards */
 

@@ -1,0 +1,254 @@
+/*
+ * §7 Command palette (board "Palette"). The overlay glass over the scrim, grown from the top
+ * centre of the search capsule: scale from .98 and fade in --sq-dur-palette-in, out in
+ * --sq-dur-palette-out; only transform and opacity animate, and Reduce Motion makes it a short
+ * crossfade (the tokens set the scale to 1 and the durations to --sq-dur-reduced).
+ * Values as drawn: field 60 px (padding 0 16 0 20, gap 12), rows 48 px (commands 40), radius 12,
+ * gap 12, thumbs 36 px radius 7, tiles 36 px radius 10 (commands 28 / 8), group labels
+ * 12 12 4, list padding 4 8 8, footer 40 px (padding 0 20, gap 16).
+ * UNDRAWN: the empty-results line, the list's maximum height and the narrow-window inset.
+ */
+@layer components {
+  .sq-palette-layer {
+    position: fixed;
+    inset: 0;
+    z-index: var(--sq-layer-modal);
+    pointer-events: none;
+    visibility: hidden;
+    /* Stays visible until the exit has played. */
+    transition: visibility 0s linear var(--sq-dur-palette-out);
+  }
+  .sq-palette-layer[data-open] {
+    pointer-events: auto;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .sq-palette-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--sq-scrim);
+    opacity: 0;
+    transition: opacity var(--sq-dur-palette-out) var(--sq-ease-standard);
+  }
+  .sq-palette-layer[data-open] > .sq-palette-scrim {
+    opacity: 1;
+    transition-duration: var(--sq-dur-palette-in);
+  }
+
+  /* Hosts set --sq-palette-left and --sq-palette-right to centre it on their search capsule. */
+  .sq-palette-frame {
+    position: absolute;
+    top: var(--sq-toolbar-top);
+    left: var(--sq-palette-left, 0px);
+    right: var(--sq-palette-right, 0px);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .sq-palette {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: var(--sq-palette-width);
+    max-width: calc(100vw - 2 * var(--sq-space-4));
+    border-radius: var(--sq-radius-float);
+    color: var(--sq-text-primary);
+    font: var(--sq-type-ui);
+    pointer-events: auto;
+    transform-origin: 50% 0;
+    transform: scale(var(--sq-scale-palette-from));
+    opacity: 0;
+    transition:
+      transform var(--sq-dur-palette-out) var(--sq-ease-travel),
+      opacity var(--sq-dur-palette-out) var(--sq-ease-travel);
+  }
+  /* Closing: still drawn while the exit plays, but it never takes a click meant for the page. */
+  .sq-palette-layer:not([data-open]) .sq-palette {
+    pointer-events: none;
+  }
+  .sq-palette-layer[data-open] .sq-palette {
+    transform: none;
+    opacity: 1;
+    transition-duration: var(--sq-dur-palette-in);
+  }
+
+  .sq-palette-field {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sq-space-3);
+    height: 60px;
+    padding: 0 16px 0 20px;
+    border-bottom: 0.5px solid var(--sq-line-divider);
+  }
+  .sq-palette-search-icon {
+    display: flex;
+    flex: none;
+    color: var(--sq-text-secondary);
+  }
+  .sq-palette-input {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font: var(--sq-type-palette-input);
+    color: var(--sq-text-primary);
+    caret-color: var(--sq-accent);
+    appearance: none;
+  }
+  .sq-palette-input::placeholder {
+    color: var(--sq-text-secondary);
+  }
+  .sq-palette-input::-webkit-search-cancel-button {
+    display: none;
+    appearance: none;
+  }
+
+  .sq-palette-list {
+    display: flex;
+    flex-direction: column;
+    /* UNDRAWN: the list scrolls past about ten rows, or what the window leaves. */
+    max-height: min(520px, calc(100vh - var(--sq-toolbar-top) - 60px - 40px - 48px));
+    padding: 4px 8px 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding: 8px 0;
+  }
+  .sq-palette-list:empty {
+    display: none;
+  }
+  .sq-palette-group {
+    padding: 12px 12px 4px;
+    font: var(--sq-type-label);
+    color: var(--sq-text-secondary);
+  }
+
+  .sq-palette-option {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sq-space-3);
+    height: 48px;
+    padding: 0 12px;
+    border-radius: 12px;
+    color: var(--sq-text-primary);
+    cursor: default;
+    user-select: none;
+  }
+  .sq-palette-option[data-compact] {
+    height: 40px;
+  }
+  /* The active row: the neutral highlight, never Ember. */
+  .sq-palette-option[aria-selected="true"] {
+    background: var(--sq-fill-current);
+  }
+
+  .sq-palette-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  /* Long names end in an ellipsis on one line; the row never grows. */
+  .sq-palette-title,
+  .sq-palette-subtitle {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sq-palette-option > .sq-palette-title {
+    flex: 1;
+  }
+  .sq-palette-title strong {
+    font-weight: var(--sq-weight-semibold);
+  }
+  .sq-palette-subtitle {
+    font: var(--sq-type-caption);
+    font-variant-numeric: var(--sq-numeric);
+    color: var(--sq-text-secondary);
+  }
+  .sq-palette-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
+
+  .sq-palette-thumb {
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    overflow: hidden;
+    border-radius: 7px;
+    background: var(--sq-fill-control);
+    box-shadow: 0 0 0 0.5px var(--sq-line-divider);
+  }
+  .sq-palette-thumb > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .sq-palette-tile {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--sq-fill-control);
+    color: var(--sq-icon-default);
+  }
+  .sq-palette-tile[data-compact] {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  .sq-palette-tile > .sq-rail-mosaic {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+
+  /* UNDRAWN: no results is one quiet line where the first row would be (the list's padding). */
+  .sq-palette-empty {
+    margin: 4px 8px 8px;
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 12px;
+    color: var(--sq-text-secondary);
+  }
+
+  .sq-palette-footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sq-space-4);
+    height: 40px;
+    padding: 0 20px;
+    border-top: 0.5px solid var(--sq-line-divider);
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
+  .sq-palette-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sq-palette-end > .sq-kbd-group {
+    gap: 4px;
+  }
+}

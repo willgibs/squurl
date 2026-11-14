@@ -1,9 +1,10 @@
 // The rail's rows as Core API queries.
-import type { CollectionID, ItemFilter } from "@squurl/api/types";
+import type { CollectionID, ItemFilter, TagID } from "@squurl/api/types";
 import type { ViewQuery } from "@squurl/data";
 
 export type FixedView = "all" | "inbox" | "rediscover" | "hidden" | "trash";
-export type ViewId = FixedView | `collection:${CollectionID}`;
+/** `tag:` is the library narrowed to one tag (opened from the command palette). */
+export type ViewId = FixedView | `collection:${CollectionID}` | `tag:${TagID}`;
 export type Mode = "library" | "collections" | "boards";
 export type CardSize = "small" | "medium" | "large";
 
@@ -21,6 +22,12 @@ export function collectionOf(view: ViewId): CollectionID | null {
   return view.startsWith("collection:") ? (view.slice(11) as CollectionID) : null;
 }
 
+export const tagView = (id: TagID): ViewId => `tag:${id}`;
+
+export function tagOf(view: ViewId): TagID | null {
+  return view.startsWith("tag:") ? (view.slice(4) as TagID) : null;
+}
+
 /**
  * The query behind a view. Inbox is the library items in no collection (`unsorted`).
  * DERIVED: Rediscover is the library oldest first, until the core has a resurfacing query.
@@ -29,7 +36,9 @@ export function queryFor(view: ViewId, text: string): ViewQuery {
   const filter: ItemFilter = {};
   let sort: ViewQuery["sort"] = "newest";
   const collection = collectionOf(view);
+  const tag = tagOf(view);
   if (collection) filter.collectionId = collection;
+  else if (tag) filter.tagId = tag;
   else if (view === "inbox") filter.scope = "unsorted";
   else if (view === "hidden") filter.scope = "hidden";
   else if (view === "trash") filter.scope = "trash";
