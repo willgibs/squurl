@@ -20,6 +20,8 @@ declare global {
       searches(): string[];
       /** The titles the palette should show for a text, asked of the core directly. */
       titles(text: string): Promise<string[]>;
+      /** Any command, straight to the core (to make hostile names, say). */
+      call(command: string, params?: unknown): Promise<unknown>;
     };
   }
 }
@@ -27,6 +29,8 @@ declare global {
 const plainHost: HostServices = { mediaUrl: () => undefined };
 
 function PaletteStory({ items = 60 }: { items?: number }): ReactElement {
+  // A large library skips the Inbox count, which the mock core computes slowly (see learnings).
+  const [library] = useState(() => (items > 5000 ? { countInbox: false } : undefined));
   const [client] = useState(() => {
     const library = new MockLibrary({ items, seed: 3 });
     const real = createCoreClient(inProcessTransport(library.connect()));
@@ -49,6 +53,8 @@ function PaletteStory({ items = 60 }: { items?: number }): ReactElement {
         waiting.get(t)?.();
       },
       searches: () => [...searches],
+      call: (command, params) =>
+        (real.call as (c: string, p?: unknown) => Promise<unknown>)(command, params),
       titles: async (text) => {
         const res = await real.call("items.query", { filter: { text }, sort: "newest", limit: 5 });
         const got = await real.call("items.get", { ids: res.rows.map((r) => r[0]) });
@@ -58,7 +64,7 @@ function PaletteStory({ items = 60 }: { items?: number }): ReactElement {
     };
     return { subscribe: real.subscribe, call } satisfies CoreClient;
   });
-  return <App client={client} host={plainHost} />;
+  return <App client={client} host={plainHost} {...(library ? { library } : {})} />;
 }
 
 export default {
@@ -72,3 +78,6 @@ type Story = StoryObj<typeof PaletteStory>;
 
 /** A library of 60 items; Cmd+K opens the palette. */
 export const Library: Story = { args: {} };
+
+/** 50,000 items, for measuring typing to results; not in the test runs. */
+export const Large: Story = { args: { items: 50_000 } };
