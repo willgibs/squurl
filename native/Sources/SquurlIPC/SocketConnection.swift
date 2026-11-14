@@ -23,10 +23,21 @@ public final class SocketConnection: Sendable {
         var ended = false
         /// The peer closed its side: write what is still due, then close.
         var finishWhenIdle = false
-        var inFlight: [Int: (id: String?, task: Task<Void, Never>?)] = [:]
+        var inFlight: [Int: (id: String?, bytes: Int, task: Task<Void, Never>?)] = [:]
+        var inFlightBytes = 0
+        /// Answers taken off `inFlight` but not yet queued; the channel is not finished under
+        /// them.
+        var answering = 0
         var nextToken = 0
         var eventPump: Task<Void, Never>?
+        /// Host code the handshake is waiting on (authenticator, session provider); cancelled
+        /// when the connection ends so a pairing prompt can be withdrawn.
+        var hostTask: Task<Void, Never>?
         var reported = false
+        /// `.opened` has been reported; `.closed` is reported only after it.
+        var openReported = false
+        /// The connection ended while `.opened` was being reported.
+        var closeDeferred = false
     }
 
     init(fd: Int32, server: SocketServer) {
@@ -50,22 +61,26 @@ public final class SocketConnection: Sendable {
     /// What the client said in `hello`.
     public var hello: SocketHello? { state.withLock { $0.hello } }
 
-    /// Sends one host-made `control` line (a JSON object). False once the connection is closing.
+    /// Sends one host-made `control` line (a JSON object) to a client that has had `welcome`.
+    /// False before `welcome` (the authenticator talks through `SocketHandshake` instead) and
+    /// once the connection is closing.
     @discardableResult
     public func send(control line: Data) -> Bool {
-        guard state.withLock({ !$0.ended }) else { return false }
+        guard state.withLock({ !$0.ended && $0.client != nil }) else { return false }
         return channel.send(line)
     }
 
     /// Ends the connection with `bye`: nothing more is read, requests still running finish but
-    /// their answers are dropped, and the socket closes once the line is written (or after the
-    /// grace period if the peer does not read).
+    /// their answers are dropped, and the socket closes once the line is written (or once the
+    /// peer has read nothing for the grace period).
     public func bye(reason: String, message: String? = nil) {
         end(with: Control.bye(reason, message: message))
     }
 
     /// Unwritten bytes at their peak (tests check back-pressure with it).
     var peakPendingBytes: Int { channel.peakPendingBytes }
+    /// The socket has been shut down and will write nothing more.
+    var isClosed: Bool { channel.isWriterDone }
 
     // MARK: Lifecycle
 
@@ -97,11 +112,7 @@ public final class SocketConnection: Sendable {
     /// Reads `hello` and answers it. True when the session is open.
     private func handshake() -> Bool {
         let config = server.configuration
-        let timeout = config.helloTimeout.components
-        let nanoseconds =
-            UInt64(max(timeout.seconds, 0)) * 1_000_000_000
-            + UInt64(max(timeout.attoseconds, 0) / 1_000_000_000)
-        let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + nanoseconds
+        let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + config.helloTimeout.nanoseconds
         let hello: SocketHello
         switch channel.read(until: deadline) {
         case .end:
@@ -128,9 +139,17 @@ public final class SocketConnection: Sendable {
         state.withLock { $0.hello = hello }
         let peer = self.peer
         let server = self.server
-        let authentication = Self.blocking {
-            await server.authenticator.authenticate(hello, peer: peer)
+        // Closing a client's connections (revoke, agents off) races with a handshake already
+        // under way; the server refuses this one at `admit` if the close came after this point.
+        let epoch = server.handshakeEpoch()
+        let conversation = SocketHandshake(channel: channel) { [self] in
+            end(with: Control.bye("frame_too_large"))
         }
+        let authentication = host(serving: conversation) {
+            await server.authenticator.authenticate(hello, peer: peer, handshake: conversation)
+        }
+        // Ended meanwhile (bye, peer gone, a line too long): its line has been sent.
+        guard !isEnded else { return closeAfterHandshake() }
         let client: SocketClientIdentity
         switch authentication {
         case .refused(let refusal):
@@ -139,25 +158,42 @@ public final class SocketConnection: Sendable {
         case .client(let identity):
             client = identity
         }
-        let opening = Self.blocking {
+        if let refusal = server.admit(self, clientID: client.id, since: epoch) {
+            end(with: Control.refused(refusal))
+            return false
+        }
+        let opening = host {
             await server.sessions.openSession(for: client, hello: hello, peer: peer)
         }
-        guard case .opened(let session, let library) = opening else {
-            if case .refused(let refusal) = opening { end(with: Control.refused(refusal)) }
+        let session: any SocketSession
+        let library: SocketLibrary
+        switch opening {
+        case .refused(let refusal):
+            end(with: Control.refused(refusal))
             return false
+        case .opened(let opened, let openedLibrary):
+            session = opened
+            library = openedLibrary
         }
         let sessionID = "s-" + String(UInt32.random(in: 0...UInt32.max), radix: 16)
         let welcome = Control.welcome(
             session: sessionID, client: client, library: library,
             maxFrameBytes: config.maxFrameBytes, maxInFlight: config.maxInFlight)
-        let open = state.withLock { state -> Bool in
+        // The session is recorded even when the connection ended meanwhile, so it is closed
+        // exactly once: here if the end already ran, by the end otherwise.
+        let open = state.withLock { state -> Bool? in
+            if state.ended && state.sessionClosed { return nil }
             state.session = session
             guard !state.ended else { return false }
             state.client = client
             state.sessionID = sessionID
             return true
         }
-        // A `bye` (server stopping) during the handshake wins; the session is closed unused.
+        guard let open else {
+            session.close()
+            return false
+        }
+        // A `bye` (server stopping, client revoked) during the handshake wins.
         guard open, channel.send(welcome) else {
             closeSessionIfIdle()
             return false
@@ -165,7 +201,20 @@ public final class SocketConnection: Sendable {
         channel.setReadLimits(maxLine: config.maxFrameBytes, hardCap: config.hardCapBytes)
         startEvents(session, wanted: hello.events)
         server.onChange?(.opened(self))
+        let closeNow = state.withLock { state -> Bool in
+            state.openReported = true
+            return state.closeDeferred
+        }
+        if closeNow { server.onChange?(.closed(self)) }
         return true
+    }
+
+    private var isEnded: Bool { state.withLock { $0.ended } }
+
+    /// The connection ended while host code ran.
+    private func closeAfterHandshake() -> Bool {
+        end(with: nil)
+        return false
     }
 
     private func readRequests() {
@@ -214,42 +263,54 @@ public final class SocketConnection: Sendable {
             return
         }
         let maxInFlight = server.configuration.maxInFlight
+        let maxBytes = server.configuration.maxInFlightBytes
+        // Bounded by count and by the bytes held for requests still running, so 64 requests of
+        // 32 MiB each cannot pin 2 GiB per connection.
         let reserved = state.withLock { state -> (Int, any SocketSession)? in
             guard !state.ended, let session = state.session,
-                state.inFlight.count < maxInFlight
+                state.inFlight.count < maxInFlight,
+                state.inFlight.isEmpty || state.inFlightBytes + line.count <= maxBytes
             else { return nil }
             let token = state.nextToken
             state.nextToken += 1
-            state.inFlight[token] = (header.id, nil)
+            state.inFlight[token] = (header.id, line.count, nil)
+            state.inFlightBytes += line.count
             return (token, session)
         }
         guard let (token, session) = reserved else {
             channel.send(
                 Control.errorResponse(
                     id: header.id, code: .libraryLocked,
-                    message:
-                        "\(maxInFlight) requests are already waiting; retry when one is answered",
+                    message: "too many requests are already waiting; retry when one is answered",
                     retryable: true, reason: "busy"))
             return
         }
         let channel = self.channel
         let task = Task { [self] in
             let response = await session.handle(line)
-            let deliver = state.withLock { !$0.ended || $0.finishWhenIdle }
+            // The slot is free before the answer is queued, so a client that sends its next
+            // request as soon as it reads this answer is never told `busy`.
+            let deliver = state.withLock { state -> Bool in
+                if let removed = state.inFlight.removeValue(forKey: token) {
+                    state.inFlightBytes -= removed.bytes
+                }
+                state.answering += 1
+                return !state.ended || state.finishWhenIdle
+            }
             if deliver { channel.send(response) }
-            requestFinished(token)
+            answered()
         }
         state.withLock { state in
             if state.inFlight[token] != nil { state.inFlight[token]?.task = task }
         }
     }
 
-    private func requestFinished(_ token: Int) {
+    private func answered() {
         let finish = state.withLock { state -> Bool in
-            state.inFlight.removeValue(forKey: token)
-            return state.inFlight.isEmpty && state.finishWhenIdle
+            state.answering -= 1
+            return state.inFlight.isEmpty && state.answering == 0 && state.finishWhenIdle
         }
-        if finish { channel.finish() }
+        if finish { finishChannel(with: nil) }
         closeSessionIfIdle()
     }
 
@@ -275,38 +336,42 @@ public final class SocketConnection: Sendable {
         let (pump, idle) = state.withLock { state -> (Task<Void, Never>?, Bool) in
             state.ended = true
             state.finishWhenIdle = true
-            return (state.eventPump, state.inFlight.isEmpty)
+            return (state.eventPump, state.inFlight.isEmpty && state.answering == 0)
         }
         pump?.cancel()
-        if idle { channel.finish() }
+        if idle { finishChannel(with: nil) }
         closeSessionIfIdle()
     }
 
     /// Stops reading and answering, sends `last` (if any) and closes after it.
     private func end(with last: Data?) {
-        let (pump, already) = state.withLock { state -> (Task<Void, Never>?, Bool) in
+        let (pump, hostTask, already) = state.withLock {
+            state -> (Task<Void, Never>?, Task<Void, Never>?, Bool) in
             defer {
                 state.ended = true
                 state.finishWhenIdle = false
             }
-            return (state.eventPump, state.ended && !state.finishWhenIdle)
+            return (state.eventPump, state.hostTask, state.ended && !state.finishWhenIdle)
         }
         pump?.cancel()
-        if !already {
-            channel.finish(with: last)
-            let grace = server.configuration.closeGrace.components
-            let delay = Double(grace.seconds) + Double(grace.attoseconds) / 1e18
-            let channel = self.channel
-            DispatchQueue.global().asyncAfter(deadline: .now() + delay) { channel.abort() }
-        }
+        hostTask?.cancel()
+        if !already { finishChannel(with: last) }
         closeSessionIfIdle()
+    }
+
+    /// Writes what is queued (and `last`), then closes; a peer that stops reading is dropped
+    /// after the grace period without progress.
+    private func finishChannel(with last: Data?) {
+        channel.finish(with: last)
+        channel.abortWhenStalled(period: server.configuration.closeGrace)
     }
 
     /// Closes the session once the connection has ended and nothing is running; reports the
     /// connection closed once.
     private func closeSessionIfIdle() {
         let toClose = state.withLock { state -> (any SocketSession)?? in
-            guard state.ended, state.inFlight.isEmpty, !state.sessionClosed else { return nil }
+            guard state.ended, state.inFlight.isEmpty, state.answering == 0, !state.sessionClosed
+            else { return nil }
             state.sessionClosed = true
             return .some(state.session)
         }
@@ -316,13 +381,17 @@ public final class SocketConnection: Sendable {
     }
 
     private func report() {
-        let first = state.withLock { state -> Bool in
+        let (first, opened) = state.withLock { state -> (Bool, Bool) in
             defer { state.reported = true }
-            return !state.reported
+            if !state.reported && !state.openReported && state.client != nil {
+                // Welcome went out and `.opened` is on its way: `.closed` follows it.
+                state.closeDeferred = true
+            }
+            return (!state.reported, state.openReported)
         }
         guard first else { return }
         server.connectionEnded(self)
-        server.onChange?(.closed(self))
+        if opened { server.onChange?(.closed(self)) }
     }
 
     private struct EventHeader: Decodable { var event: String }
@@ -331,16 +400,124 @@ public final class SocketConnection: Sendable {
         (try? JSONDecoder().decode(EventHeader.self, from: event))?.event
     }
 
-    /// Runs async host code from this connection's own thread.
-    private static func blocking<T: Sendable>(_ body: @escaping @Sendable () async -> T) -> T {
+    /// Runs async host code from this connection's own thread, serving `conversation` while
+    /// it runs. The task is cancelled if the connection ends meanwhile; its result is returned
+    /// anyway (an opened session must still be closed).
+    private func host<T: Sendable>(
+        serving conversation: SocketHandshake? = nil,
+        _ body: @escaping @Sendable () async -> T
+    ) -> T {
         let result = Mutex<T?>(nil)
         let done = DispatchSemaphore(value: 0)
-        Task {
+        let task = Task {
             let value = await body()
             result.withLock { $0 = value }
+            conversation?.finish()
             done.signal()
         }
+        let ended = state.withLock { state -> Bool in
+            state.hostTask = task
+            return state.ended
+        }
+        if ended { task.cancel() }
+        conversation?.serve()
         done.wait()
+        state.withLock { $0.hostTask = nil }
         return result.withLock { $0! }
+    }
+}
+
+/// The exchange between `hello` and `welcome`, for the authenticator: the pairing flow sends
+/// `unpaired`, reads `pair`, sends `pairing` and `paired` through it. Lines read here are at most
+/// the `hello` limit; a longer one ends the connection with `bye frame_too_large`.
+///
+/// The connection's reader thread does the reading, one `receive` at a time, so nothing else
+/// ever reads the socket.
+public final class SocketHandshake: @unchecked Sendable {
+    public enum Input: Sendable, Equatable {
+        /// One line, without its newline.
+        case line(Data)
+        /// The peer closed, or the connection ended.
+        case closed
+        /// Nothing arrived in the time given.
+        case timeout
+    }
+
+    private let channel: LineChannel
+    private let overflowed: @Sendable () -> Void
+    private let condition = NSCondition()
+    // Guarded by `condition`.
+    private var request: (deadline: UInt64, reply: CheckedContinuation<Input, Never>)?
+    private var finished = false
+    /// Touched only by the reader thread.
+    private var atEnd = false
+
+    init(channel: LineChannel, overflowed: @escaping @Sendable () -> Void) {
+        self.channel = channel
+        self.overflowed = overflowed
+    }
+
+    /// Sends one `control` line (a JSON object). False once the connection is closing.
+    @discardableResult
+    public func send(control line: Data) -> Bool { channel.send(line) }
+
+    /// The client's next line. One call at a time; a second concurrent call gets `.closed`.
+    public func receive(within timeout: Duration) async -> Input {
+        let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + timeout.nanoseconds
+        return await withCheckedContinuation { continuation in
+            condition.lock()
+            guard !finished, request == nil else {
+                condition.unlock()
+                continuation.resume(returning: .closed)
+                return
+            }
+            request = (deadline, continuation)
+            condition.broadcast()
+            condition.unlock()
+        }
+    }
+
+    /// The authenticator returned.
+    func finish() {
+        condition.lock()
+        finished = true
+        let orphan = request
+        request = nil
+        condition.broadcast()
+        condition.unlock()
+        orphan?.reply.resume(returning: .closed)
+    }
+
+    /// Reader thread: answers `receive` calls until `finish`.
+    func serve() {
+        while true {
+            condition.lock()
+            while !finished && request == nil { condition.wait() }
+            guard !finished, let (deadline, _) = request else {
+                condition.unlock()
+                return
+            }
+            condition.unlock()
+            let input = atEnd ? .closed : read(until: deadline)
+            condition.lock()
+            let reply = request?.reply
+            request = nil
+            condition.unlock()
+            reply?.resume(returning: input)
+        }
+    }
+
+    private func read(until deadline: UInt64) -> Input {
+        switch channel.read(until: deadline) {
+        case .timeout: return .timeout
+        case .end:
+            atEnd = true
+            return .closed
+        case .frame(.line(let line)): return .line(line)
+        case .frame(.tooLarge), .frame(.overflow):
+            atEnd = true
+            overflowed()
+            return .closed
+        }
     }
 }

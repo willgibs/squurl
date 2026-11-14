@@ -16,12 +16,19 @@ public final class SocketServer: Sendable {
         /// How long the app waits for `hello`.
         public var helloTimeout: Duration = .seconds(10)
         public var maxInFlight = SocketProtocol.maxInFlight
+        /// Request bytes held for requests still running, per connection. A request that would
+        /// go past it gets LIBRARY_LOCKED `busy` like the 65th request (one request is always
+        /// admitted).
+        public var maxInFlightBytes = 2 * SocketProtocol.maxFrameBytes
+        /// Connections open at once, handshakes included. Each costs two threads; past this a
+        /// new connection gets `bye too_many_connections` and is closed at once.
+        public var maxConnections = 128
         /// Above this many unwritten bytes the connection stops reading requests and pulling
         /// events until the peer has read down to `lowWaterBytes`.
         public var highWaterBytes = 8 * 1024 * 1024
         public var lowWaterBytes = 1024 * 1024
-        /// How long a closing connection may take to deliver its last lines to a peer that
-        /// does not read.
+        /// How long a closing connection may go without writing a byte while it has lines for
+        /// a peer that does not read, before it is dropped.
         public var closeGrace: Duration = .seconds(5)
 
         public init() {}
@@ -47,6 +54,12 @@ public final class SocketServer: Sendable {
 
     private struct State {
         var connections: [ObjectIdentifier: SocketConnection] = [:]
+        /// Client ids of connections past authentication, for `closeConnections(ofClient:)`.
+        var clientIDs: [ObjectIdentifier: String] = [:]
+        /// Bumped by every `closeConnections(ofClient:)`.
+        var epoch: UInt64 = 0
+        /// The last close of each client: a handshake that began before it is refused.
+        var closedClients: [String: (epoch: UInt64, refusal: SocketRefusal)] = [:]
         var stopped = false
     }
 
@@ -113,9 +126,30 @@ public final class SocketServer: Sendable {
         throw .cannotBind(failures)
     }
 
+    deinit {
+        close(wake.read)
+        close(wake.write)
+    }
+
     /// Connections that passed the handshake and have not ended.
     public var connections: [SocketConnection] {
         state.withLock { Array($0.connections.values) }.filter { $0.client != nil }
+    }
+
+    /// Ends every connection of one client with `bye` (revoke, agent access turned off),
+    /// including any still in its handshake: one that authenticated before this call gets
+    /// `refused` with the same reason instead of `welcome`.
+    public func closeConnections(ofClient id: String, reason: String, message: String? = nil) {
+        let targets = state.withLock { state -> [SocketConnection] in
+            state.epoch += 1
+            state.closedClients[id] = (
+                state.epoch, SocketRefusal(reason: reason, message: message ?? reason)
+            )
+            return state.clientIDs.filter { $0.value == id }.compactMap {
+                state.connections[$0.key]
+            }
+        }
+        for connection in targets { connection.bye(reason: reason, message: message) }
     }
 
     /// Stops accepting, removes the socket file if it is still ours, and closes every
@@ -141,7 +175,28 @@ public final class SocketServer: Sendable {
     // MARK: Internals
 
     func connectionEnded(_ connection: SocketConnection) {
-        state.withLock { _ = $0.connections.removeValue(forKey: ObjectIdentifier(connection)) }
+        state.withLock { state in
+            let key = ObjectIdentifier(connection)
+            state.connections.removeValue(forKey: key)
+            state.clientIDs.removeValue(forKey: key)
+        }
+    }
+
+    /// Taken before a handshake asks the authenticator.
+    func handshakeEpoch() -> UInt64 { state.withLock { $0.epoch } }
+
+    /// Records an authenticated connection's client, or refuses it when that client's
+    /// connections were closed after its handshake began.
+    func admit(_ connection: SocketConnection, clientID: String, since epoch: UInt64)
+        -> SocketRefusal?
+    {
+        state.withLock { state in
+            if let closed = state.closedClients[clientID], closed.epoch > epoch {
+                return closed.refusal
+            }
+            state.clientIDs[ObjectIdentifier(connection)] = clientID
+            return nil
+        }
     }
 
     private func acceptLoop() {
@@ -155,10 +210,28 @@ public final class SocketServer: Sendable {
             if ready < 0 || entries[1].revents != 0 { break }
             guard entries[0].revents != 0 else { continue }
             let fd = accept(listener, nil, nil)
-            guard fd >= 0 else { continue }
+            guard fd >= 0 else {
+                let code = errno
+                // Out of descriptors or memory: the listener stays readable, so wait a little
+                // (or for stop) instead of spinning.
+                if code == EMFILE || code == ENFILE || code == ENOBUFS || code == ENOMEM {
+                    var wakeOnly = entries[1]
+                    _ = poll(&wakeOnly, 1, 100)
+                    if wakeOnly.revents != 0 { break }
+                }
+                continue
+            }
             _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
             var on: Int32 = 1
             setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+            let full = state.withLock { $0.connections.count >= configuration.maxConnections }
+            if full {
+                // No threads for it: a short line into an empty send buffer cannot block.
+                let line = Control.bye("too_many_connections") + Data([0x0A])
+                _ = line.withUnsafeBytes { send(fd, $0.baseAddress, $0.count, MSG_DONTWAIT) }
+                close(fd)
+                continue
+            }
             let connection = SocketConnection(fd: fd, server: self)
             let admitted = state.withLock { state -> Bool in
                 guard !state.stopped else { return false }
@@ -167,9 +240,8 @@ public final class SocketServer: Sendable {
             }
             if admitted { connection.start() } else { connection.discard() }
         }
+        // The wake pipe is closed in deinit: `stop` may still write to it.
         close(listener)
-        close(wake.read)
-        close(wake.write)
         _ = lock  // the lock lives as long as the server
     }
 

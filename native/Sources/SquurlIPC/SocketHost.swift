@@ -15,8 +15,16 @@ public protocol SocketSession: AnyObject, Sendable {
 
 /// Turns the credential in `hello` into a client identity or a refusal. Phase 2 implements it
 /// over the pairing registry; tests use a fake.
+///
+/// `handshake` carries any exchange before `welcome`: the pairing flow sends `unpaired`, reads
+/// `pair` (`receive(within:)`), sends `pairing`, waits for the person, sends `paired` and then
+/// returns the identity, after which the transport sends `welcome`. A refusal is sent as
+/// `refused` and the connection closes. The task is cancelled if the connection ends meanwhile
+/// (server stopping, peer gone), so a pending prompt can be withdrawn.
 public protocol SocketAuthenticator: Sendable {
-    func authenticate(_ hello: SocketHello, peer: SocketPeer) async -> SocketAuthentication
+    func authenticate(
+        _ hello: SocketHello, peer: SocketPeer, handshake: SocketHandshake
+    ) async -> SocketAuthentication
 }
 
 /// Opens the core session for an authenticated client, or refuses (`library_closed`,
