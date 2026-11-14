@@ -46,6 +46,8 @@ export class PairingStore {
   private readonly dismissed = new Set<PairingRequestID>();
   /** Requests answered here; hidden even if a read that started earlier still lists them. */
   private readonly answered = new Set<PairingRequestID>();
+  /** The request Settings asked to see: shown next, ahead of older ones. */
+  private reviewing: PairingRequestID | null = null;
   private unsubscribe: (() => void) | null = null;
   private loads = 0;
   private inFlight = 0;
@@ -73,7 +75,10 @@ export class PairingStore {
     const kept = shown
       ? pending.find((r) => r.requestId === shown.requestId && !this.dismissed.has(r.requestId))
       : undefined;
-    next.current = kept ?? pending.find((r) => !this.dismissed.has(r.requestId)) ?? null;
+    const asked = this.reviewing
+      ? pending.find((r) => r.requestId === this.reviewing && !this.dismissed.has(r.requestId))
+      : undefined;
+    next.current = kept ?? asked ?? pending.find((r) => !this.dismissed.has(r.requestId)) ?? null;
     this.snap = next;
     for (const l of this.listeners) l();
   }
@@ -101,6 +106,7 @@ export class PairingStore {
       // Forget what the service no longer lists.
       for (const id of this.dismissed) if (!live.has(id)) this.dismissed.delete(id);
       for (const id of this.answered) if (!live.has(id)) this.answered.delete(id);
+      if (this.reviewing && !live.has(this.reviewing)) this.reviewing = null;
       this.set({ status: "ready", error: null, pending: oldestFirst(res.pending) });
     } catch (error) {
       if (n !== this.loads) return;
@@ -130,7 +136,23 @@ export class PairingStore {
   /** Closes a request without answering: it stays pending, hidden until `reactivate`. */
   dismiss(id: PairingRequestID): void {
     this.dismissed.add(id);
+    if (this.reviewing === id) this.reviewing = null;
     this.set({});
+  }
+
+  /**
+   * Settings asks to see a waiting request (one closed with Escape, say): the panel shows it
+   * next, with everything the panel does (the asking file, Read preselected, the arming delay).
+   * This is the only way Settings can lead to an answer; it never answers itself. A request the
+   * store has not read yet is looked for with a fresh read.
+   */
+  review(id: PairingRequestID): Promise<void> {
+    this.dismissed.delete(id);
+    this.reviewing = id;
+    this.quiet = false;
+    this.set({});
+    if (this.snap.pending.some((r) => r.requestId === id)) return Promise.resolve();
+    return this.refresh();
   }
 
   /** The window became active: dismissed requests come back, and the list is read again. */

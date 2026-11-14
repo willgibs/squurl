@@ -5,11 +5,13 @@
 // asks again (the window became active). Presence also patches the client's session count at
 // once, and `agent.activity` marks a client as working for a short while.
 //
-// Changes are optimistic: the snapshot shows them at once as an overlay on the last read, and a
-// failure takes the overlay away again (the rollback) and rethrows. A read that lands while a
-// change is on its way never undoes what the person sees: the overlay stays on top until its own
-// answer comes back.
-import type { ClientID, ClientRecord, PairingRequest, PairingRequestID } from "@squurl/api/types";
+// Changes are never shown before the service confirms them: this is a consent surface, and a
+// switch that reads "off" while agents can still connect is a lie. While a change is on its way
+// the snapshot names it in `changing` (the page shows it as pending) and the state shown stays
+// the last one the service gave; the answer then becomes the state, and a refusal leaves the old
+// state in place and rethrows. Pairing requests are answered only in the pairing panel
+// (PairingStore), never here.
+import type { ClientID, ClientRecord, PairingRequest } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type PairingLevel, scopesFor } from "./pairing.ts";
 
@@ -30,6 +32,20 @@ export interface ClientsSnapshot {
   pending: readonly PairingRequest[];
   /** Clients that ran a command in the last few seconds. */
   working: ReadonlySet<ClientID>;
+  /** Changes sent and not answered yet. What they will do is not shown as done until then. */
+  changing: ClientsChanging;
+}
+
+/** A change to one paired app that is on its way. */
+export type ClientChange = { kind: "level"; level: PairingLevel } | { kind: "revoke" };
+
+export interface ClientsChanging {
+  /** Agent access is being turned to this. */
+  agentAccess?: boolean;
+  /** Agents are being paused (true) or resumed (false). */
+  agentsPaused?: boolean;
+  /** Per app, the change on its way. */
+  clients: ReadonlyMap<ClientID, ClientChange>;
 }
 
 /** The access level a client's scopes amount to. Each level includes the ones before it. */
@@ -51,11 +67,7 @@ interface Server {
   pending: PairingRequest[];
 }
 
-/** An optimistic change shown on top of the last read until its answer comes back. */
-type Overlay =
-  | { kind: "access"; agentAccess?: boolean; agentsPaused?: boolean }
-  | { kind: "client"; id: ClientID; patch: Partial<ClientRecord> }
-  | { kind: "answer"; requestId: PairingRequestID };
+type ChangeKey = "access" | "paused" | `client:${string}`;
 
 const EMPTY: Server = { agentAccess: false, agentsPaused: false, clients: [], pending: [] };
 
@@ -68,8 +80,9 @@ export class ClientsStore {
   private server: Server = EMPTY;
   private status: ClientsSnapshot["status"] = "loading";
   private error: unknown = null;
-  private readonly overlays = new Map<number, Overlay>();
-  private nextOverlay = 0;
+  /** Changes on their way, by what they change: one at a time for each. */
+  private readonly inFlight = new Map<ChangeKey, Promise<void>>();
+  private changing: ClientsChanging = { clients: new Map() };
   private readonly working = new Map<ClientID, ReturnType<typeof setTimeout>>();
   private snap: ClientsSnapshot;
   private readonly listeners = new Set<() => void>();
@@ -94,30 +107,15 @@ export class ClientsStore {
   getSnapshot = (): ClientsSnapshot => this.snap;
 
   private compute(): ClientsSnapshot {
-    let { agentAccess, agentsPaused } = this.server;
-    const patches = new Map<ClientID, Partial<ClientRecord>>();
-    const answered = new Set<PairingRequestID>();
-    // In the order the changes were made, so the latest one shows.
-    for (const o of this.overlays.values()) {
-      if (o.kind === "access") {
-        agentAccess = o.agentAccess ?? agentAccess;
-        agentsPaused = o.agentsPaused ?? agentsPaused;
-      } else if (o.kind === "client") {
-        patches.set(o.id, { ...patches.get(o.id), ...o.patch });
-      } else answered.add(o.requestId);
-    }
-    const clients = this.server.clients.map((c) => {
-      const p = patches.get(c.id);
-      return p ? { ...c, ...p } : c;
-    });
     return {
       status: this.status,
       error: this.error,
-      agentAccess,
-      agentsPaused,
-      clients,
-      pending: this.server.pending.filter((r) => !answered.has(r.requestId)),
+      agentAccess: this.server.agentAccess,
+      agentsPaused: this.server.agentsPaused,
+      clients: this.server.clients,
+      pending: this.server.pending,
       working: new Set(this.working.keys()),
+      changing: this.changing,
     };
   }
 
@@ -175,7 +173,7 @@ export class ClientsStore {
 
   /** Turns agent access on or off. Off closes every agent session. */
   setAgentAccess(on: boolean): Promise<void> {
-    return this.change({ kind: "access", agentAccess: on }, async () => {
+    return this.change("access", { agentAccess: on }, async () => {
       const r = await this.client.call("clients.setAccess", { agentAccess: on });
       this.server = { ...this.server, ...r };
     });
@@ -183,7 +181,7 @@ export class ClientsStore {
 
   /** Pauses or resumes every agent and command-line session. */
   setAgentsPaused(paused: boolean): Promise<void> {
-    return this.change({ kind: "access", agentsPaused: paused }, async () => {
+    return this.change("paused", { agentsPaused: paused }, async () => {
       const r = await this.client.call("clients.setAccess", { agentsPaused: paused });
       this.server = { ...this.server, ...r };
     });
@@ -192,7 +190,7 @@ export class ClientsStore {
   /** Gives a paired app a new access level; it applies to the app's next request. */
   setLevel(id: ClientID, level: PairingLevel): Promise<void> {
     const scopes = scopesFor(level);
-    return this.change({ kind: "client", id, patch: { scopes } }, async () => {
+    return this.change(`client:${id}`, { id, change: { kind: "level", level } }, async () => {
       const r = await this.client.call("clients.update", { id, scopes });
       this.replaceClient(r.client);
     });
@@ -200,54 +198,63 @@ export class ClientsStore {
 
   /** Revokes a paired app: its credential goes and its sessions close. */
   revoke(id: ClientID): Promise<void> {
-    return this.change(
-      { kind: "client", id, patch: { state: "revoked", sessions: 0 } },
-      async () => {
-        const r = await this.client.call("clients.revoke", { id });
-        this.replaceClient(r.client);
-        this.stopWorking(id);
-      },
-    );
-  }
-
-  /** Answers a waiting pairing request: allowed at a level, or declined. */
-  answer(
-    requestId: PairingRequestID,
-    answer: { allow: true; level: PairingLevel } | { allow: false },
-  ): Promise<void> {
-    return this.change({ kind: "answer", requestId }, async () => {
-      const r = await this.client.call(
-        "clients.answerPairing",
-        answer.allow
-          ? { requestId, allow: true, scopes: scopesFor(answer.level) }
-          : { requestId, allow: false },
-      );
-      this.server = {
-        ...this.server,
-        pending: this.server.pending.filter((p) => p.requestId !== requestId),
-        clients: r.client ? [...this.server.clients, r.client] : this.server.clients,
-      };
+    return this.change(`client:${id}`, { id, change: { kind: "revoke" } }, async () => {
+      const r = await this.client.call("clients.revoke", { id });
+      this.replaceClient(r.client);
+      this.stopWorking(id);
     });
   }
 
   /**
-   * Shows `overlay` at once, runs `send`, then takes the overlay away: the answer is in the
-   * server state on success, and on failure the view rolls back to it. Either way the list is
-   * read again, since the service may have moved on.
+   * Marks a change as on its way, runs `send` (which writes the service's answer into the state)
+   * and clears the mark. Nothing is shown as done before the answer, so a refusal needs no
+   * rollback: the state was never changed. A second change to the same thing while one is on its
+   * way sends nothing and waits for the first. Either way the list is read again afterwards,
+   * since the service may have moved on.
    */
-  private async change(overlay: Overlay, send: () => Promise<void>): Promise<void> {
-    const key = this.nextOverlay++;
-    this.overlays.set(key, overlay);
+  private change(
+    key: ChangeKey,
+    what: { agentAccess?: boolean; agentsPaused?: boolean; id?: ClientID; change?: ClientChange },
+    send: () => Promise<void>,
+  ): Promise<void> {
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    this.mark(what, true);
     // A read already on its way began before this change: it must not be the last word.
     this.loads++;
     this.emit();
-    try {
-      await send();
-    } finally {
-      this.overlays.delete(key);
-      this.emit();
-      void this.refresh();
+    const done = (async () => {
+      try {
+        await send();
+      } finally {
+        this.inFlight.delete(key);
+        this.mark(what, false);
+        this.emit();
+        void this.refresh();
+      }
+    })();
+    this.inFlight.set(key, done);
+    return done;
+  }
+
+  private mark(
+    what: { agentAccess?: boolean; agentsPaused?: boolean; id?: ClientID; change?: ClientChange },
+    on: boolean,
+  ): void {
+    const next: ClientsChanging = { ...this.changing, clients: new Map(this.changing.clients) };
+    if (what.agentAccess !== undefined) {
+      if (on) next.agentAccess = what.agentAccess;
+      else delete next.agentAccess;
     }
+    if (what.agentsPaused !== undefined) {
+      if (on) next.agentsPaused = what.agentsPaused;
+      else delete next.agentsPaused;
+    }
+    if (what.id !== undefined && what.change) {
+      if (on) (next.clients as Map<ClientID, ClientChange>).set(what.id, what.change);
+      else (next.clients as Map<ClientID, ClientChange>).delete(what.id);
+    }
+    this.changing = next;
   }
 
   private replaceClient(record: ClientRecord): void {

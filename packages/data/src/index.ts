@@ -13,6 +13,8 @@ export {
   undo,
 } from "./actions.ts";
 export {
+  type ClientChange,
+  type ClientsChanging,
   type ClientsSnapshot,
   ClientsStore,
   type ClientsStoreOptions,

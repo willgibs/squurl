@@ -75,62 +75,94 @@ describe("ClientsStore", () => {
     expect(s.clients).toEqual([]);
   });
 
-  it("turns access on optimistically and keeps it on once the service agrees", async () => {
+  it("shows turning access on as pending until the service answers, slow or not", async () => {
     const t = setup({ agentAccess: false });
     await started(t);
     t.hold("clients.setAccess");
     const p = t.store.setAgentAccess(true);
-    expect(t.store.getSnapshot().agentAccess).toBe(true);
+    let s = t.store.getSnapshot();
+    expect(s.agentAccess).toBe(false);
+    expect(s.changing.agentAccess).toBe(true);
+    // A second press while the first is on its way sends nothing more.
+    void t.store.setAgentAccess(true);
+    expect(t.calls("clients.setAccess")).toBe(1);
+    await tick();
+    expect(t.store.getSnapshot().agentAccess).toBe(false);
     t.release("clients.setAccess");
     await p;
-    await tick();
-    expect(t.store.getSnapshot().agentAccess).toBe(true);
+    s = t.store.getSnapshot();
+    expect(s.agentAccess).toBe(true);
+    expect(s.changing.agentAccess).toBeUndefined();
     expect((await t.real.call("clients.list", {})).agentAccess).toBe(true);
   });
 
-  it("rolls the switch back and rethrows when the service refuses", async () => {
-    const t = setup({ agentAccess: false });
+  it("never shows agents off before the service turns them off", async () => {
+    const t = setup();
     await started(t);
-    t.fail("clients.setAccess");
-    const p = t.store.setAgentAccess(true);
+    t.hold("clients.setAccess");
+    const p = t.store.setAgentAccess(false);
     expect(t.store.getSnapshot().agentAccess).toBe(true);
-    await expect(p).rejects.toThrow("clients.setAccess refused");
+    expect(t.store.getSnapshot().changing.agentAccess).toBe(false);
+    t.release("clients.setAccess");
+    await p;
     expect(t.store.getSnapshot().agentAccess).toBe(false);
   });
 
-  it("a read that lands while a change is on its way does not undo it", async () => {
+  it("keeps the old state and rethrows when the service refuses", async () => {
+    const t = setup();
+    await started(t);
+    t.fail("clients.setAccess");
+    const p = t.store.setAgentAccess(false);
+    expect(t.store.getSnapshot().agentAccess).toBe(true);
+    await expect(p).rejects.toThrow("clients.setAccess refused");
+    const s = t.store.getSnapshot();
+    expect(s.agentAccess).toBe(true);
+    expect(s.changing.agentAccess).toBeUndefined();
+  });
+
+  it("a read that started before a change never overwrites its answer", async () => {
     const t = setup({ agentAccess: false });
     await started(t);
     t.hold("clients.list", "clients.setAccess");
     const stale = t.store.refresh(); // reads "off"
     const change = t.store.setAgentAccess(true);
     t.hold();
-    t.release("clients.list");
-    await stale;
-    expect(t.store.getSnapshot().agentAccess).toBe(true);
     t.release("clients.setAccess");
     await change;
+    expect(t.store.getSnapshot().agentAccess).toBe(true);
+    t.release("clients.list");
+    await stale;
     await tick();
     expect(t.store.getSnapshot().agentAccess).toBe(true);
   });
 
-  it("changes a level optimistically, and rolls back on error", async () => {
+  it("changes a level only once the service agrees, up or down", async () => {
     const t = setup();
     t.pair("Claude Desktop", ["read"]);
     await started(t);
     const id = t.store.getSnapshot().clients[0]?.id as ClientID;
-    await t.store.setLevel(id, "organize");
+    t.hold("clients.update");
+    const up = t.store.setLevel(id, "organize");
+    expect(t.store.getSnapshot().clients[0]?.scopes).toEqual(["read"]);
+    expect(t.store.getSnapshot().changing.clients.get(id)).toEqual({
+      kind: "level",
+      level: "organize",
+    });
+    t.hold();
+    t.release("clients.update");
+    await up;
     expect(t.store.getSnapshot().clients[0]?.scopes).toEqual(["read", "add", "organize"]);
+    expect(t.store.getSnapshot().changing.clients.has(id)).toBe(false);
     t.fail("clients.update");
-    const p = t.store.setLevel(id, "add");
-    expect(levelOf(t.store.getSnapshot().clients[0]?.scopes ?? [])).toBe("add");
-    await expect(p).rejects.toThrow();
+    const down = t.store.setLevel(id, "read");
+    expect(levelOf(t.store.getSnapshot().clients[0]?.scopes ?? [])).toBe("organize");
+    await expect(down).rejects.toThrow();
     expect(levelOf(t.store.getSnapshot().clients[0]?.scopes ?? [])).toBe("organize");
     const list = await t.real.call("clients.list", {});
     expect(list.clients[0]?.scopes).toEqual(["read", "add", "organize"]);
   });
 
-  it("revokes optimistically, and rolls back on error", async () => {
+  it("revokes only once the service agrees, and keeps the app on error", async () => {
     const t = setup();
     t.pair("Cursor");
     await started(t);
@@ -138,26 +170,53 @@ describe("ClientsStore", () => {
     expect(t.store.getSnapshot().clients[0]?.sessions).toBe(1);
     t.fail("clients.revoke");
     const failed = t.store.revoke(id);
-    expect(t.store.getSnapshot().clients[0]?.state).toBe("revoked");
+    expect(t.store.getSnapshot().clients[0]?.state).toBe("active");
+    expect(t.store.getSnapshot().changing.clients.get(id)).toEqual({ kind: "revoke" });
     await expect(failed).rejects.toThrow();
     expect(t.store.getSnapshot().clients[0]?.state).toBe("active");
+    expect(t.store.getSnapshot().changing.clients.has(id)).toBe(false);
     t.fail("clients.revoke", false);
-    await t.store.revoke(id);
+    t.hold("clients.revoke");
+    const slow = t.store.revoke(id);
     await tick();
+    expect(t.store.getSnapshot().clients[0]?.state).toBe("active");
+    t.hold();
+    t.release("clients.revoke");
+    await slow;
     const c = t.store.getSnapshot().clients[0];
     expect(c?.state).toBe("revoked");
     expect(c?.sessions).toBe(0);
   });
 
-  it("pauses and resumes every agent", async () => {
+  it("pauses and resumes every agent once the service agrees", async () => {
     const t = setup();
     await started(t);
-    await t.store.setAgentsPaused(true);
+    t.hold("clients.setAccess");
+    const p = t.store.setAgentsPaused(true);
+    expect(t.store.getSnapshot().agentsPaused).toBe(false);
+    expect(t.store.getSnapshot().changing.agentsPaused).toBe(true);
+    t.hold();
+    t.release("clients.setAccess");
+    await p;
     expect(t.store.getSnapshot().agentsPaused).toBe(true);
     expect((await t.real.call("clients.list", {})).agentsPaused).toBe(true);
     t.fail("clients.setAccess");
     await expect(t.store.setAgentsPaused(false)).rejects.toThrow();
     expect(t.store.getSnapshot().agentsPaused).toBe(true);
+  });
+
+  it("is right again after a missed event: the next read is the truth", async () => {
+    const t = setup();
+    await started(t);
+    // Changed behind the store's back, with no event (another window, or an event lost).
+    t.lib.service.agentsPaused = true;
+    t.pair("Cursor");
+    t.lib.service.agentAccess = false;
+    await t.store.refresh();
+    const s = t.store.getSnapshot();
+    expect(s.agentAccess).toBe(false);
+    expect(s.agentsPaused).toBe(true);
+    expect(s.clients.map((c) => c.name)).toEqual(["Cursor"]);
   });
 
   it("follows client.presence: sessions at once, then a fresh read", async () => {
@@ -207,22 +266,12 @@ describe("ClientsStore", () => {
     expect(t.store.getSnapshot().working.has(id)).toBe(false);
   });
 
-  it("answers a waiting request from the list, optimistically", async () => {
+  it("lists waiting requests but cannot answer them (only the pairing panel can)", async () => {
     const t = setup();
     t.lib.connect({ kind: "agent", name: "Cursor", state: "pending" });
     await started(t);
-    const req = t.store.getSnapshot().pending[0];
-    expect(req?.name).toBe("Cursor");
-    t.fail("clients.answerPairing");
-    const failed = t.store.answer(req?.requestId ?? "", { allow: true, level: "add" });
-    expect(t.store.getSnapshot().pending).toEqual([]);
-    await expect(failed).rejects.toThrow();
-    expect(t.store.getSnapshot().pending).toHaveLength(1);
-    t.fail("clients.answerPairing", false);
-    await t.store.answer(req?.requestId ?? "", { allow: true, level: "add" });
-    const s = t.store.getSnapshot();
-    expect(s.pending).toEqual([]);
-    expect(s.clients.map((c) => [c.name, c.scopes])).toEqual([["Cursor", ["read", "add"]]]);
+    expect(t.store.getSnapshot().pending.map((r) => r.name)).toEqual(["Cursor"]);
+    expect("answer" in t.store).toBe(false);
   });
 
   it("keeps the last good list when a read fails, and reports a first failure", async () => {
