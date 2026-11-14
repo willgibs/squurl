@@ -146,12 +146,95 @@ export class MockError extends Error {
 const sameRow = (a: AnyRow | undefined, b: AnyRow | undefined): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * A link table (item to tag, collection to item) indexed by both ends. Every write goes through
+ * `set`, `delete` or `clear` (transactions, rollback, undo, fixtures), so the indexes cannot drift.
+ * `visited` counts link rows read through `forItem` and `forOwner`, so tests can check how much
+ * work a command does without timing it.
+ */
+export class LinkMap<R extends { itemId: string }> extends Map<string, R> {
+  private readonly byItem = new Map<string, Map<string, R>>();
+  private readonly byOwner = new Map<string, Map<string, R>>();
+  visited = 0;
+  private readonly ownerOf: (row: R) => string;
+
+  constructor(ownerOf: (row: R) => string) {
+    super();
+    this.ownerOf = ownerOf;
+  }
+
+  override set(key: string, row: R): this {
+    const old = super.get(key);
+    // A rewrite of the same link keeps its place in the buckets, as Map.set keeps it in the map.
+    if (old && (old.itemId !== row.itemId || this.ownerOf(old) !== this.ownerOf(row))) {
+      this.unindex(key);
+    }
+    super.set(key, row);
+    LinkMap.add(this.byItem, row.itemId, key, row);
+    LinkMap.add(this.byOwner, this.ownerOf(row), key, row);
+    return this;
+  }
+
+  override delete(key: string): boolean {
+    this.unindex(key);
+    return super.delete(key);
+  }
+
+  override clear(): void {
+    this.byItem.clear();
+    this.byOwner.clear();
+    super.clear();
+  }
+
+  /** The item's links. */
+  forItem(itemId: string): R[] {
+    const rows = [...(this.byItem.get(itemId)?.values() ?? [])];
+    this.visited += rows.length;
+    return rows;
+  }
+
+  /** The links of one tag or collection, with their keys. */
+  forOwner(ownerId: string): [string, R][] {
+    const rows = [...(this.byOwner.get(ownerId)?.entries() ?? [])];
+    this.visited += rows.length;
+    return rows;
+  }
+
+  /** How many links the item has, without reading them. */
+  countForItem(itemId: string): number {
+    return this.byItem.get(itemId)?.size ?? 0;
+  }
+
+  private unindex(key: string): void {
+    const old = super.get(key);
+    if (!old) return;
+    LinkMap.remove(this.byItem, old.itemId, key);
+    LinkMap.remove(this.byOwner, this.ownerOf(old), key);
+  }
+
+  private static add<R>(index: Map<string, Map<string, R>>, id: string, key: string, row: R) {
+    let bucket = index.get(id);
+    if (!bucket) {
+      bucket = new Map();
+      index.set(id, bucket);
+    }
+    bucket.set(key, row);
+  }
+
+  private static remove<R>(index: Map<string, Map<string, R>>, id: string, key: string) {
+    const bucket = index.get(id);
+    if (!bucket) return;
+    bucket.delete(key);
+    if (bucket.size === 0) index.delete(id);
+  }
+}
+
 export class Tables {
   readonly item = new Map<string, ItemRow>();
   readonly collection = new Map<string, CollectionRow>();
-  readonly collection_item = new Map<string, MembershipRow>();
+  readonly collection_item = new LinkMap<MembershipRow>((m) => m.collectionId);
   readonly tag = new Map<string, TagRow>();
-  readonly item_tag = new Map<string, ItemTagRow>();
+  readonly item_tag = new LinkMap<ItemTagRow>((t) => t.tagId);
   readonly external_ref = new Map<string, ExternalRefRow>();
   readonly feed: FeedRow[] = [];
   readonly activities: ActivityRow[] = [];

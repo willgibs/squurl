@@ -48,8 +48,8 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" 
 // Views ----------------------------------------------------------------------
 
 function itemView(lib: MockLibrary, row: ItemRow): Item {
-  const tags = [...lib.tables.item_tag.values()]
-    .filter((t) => t.itemId === row.id)
+  const tags = lib.tables.item_tag
+    .forItem(row.id)
     .map((t) => {
       const tag = lib.tables.tag.get(t.tagId) as TagRow;
       return {
@@ -60,9 +60,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const collectionIds = [...lib.tables.collection_item.values()]
-    .filter((m) => m.itemId === row.id)
-    .map((m) => m.collectionId);
+  const collectionIds = lib.tables.collection_item.forItem(row.id).map((m) => m.collectionId);
   const { contentKey: _k, capturedAt, addedAt, updatedAt, hiddenAt, trashedAt, ...rest } = row;
   return {
     ...rest,
@@ -83,9 +81,7 @@ function liveCount(lib: MockLibrary, ids: Iterable<ItemID>): number {
 }
 
 function collectionView(lib: MockLibrary, row: CollectionRow): Collection {
-  const members = [...lib.tables.collection_item.values()]
-    .filter((m) => m.collectionId === row.id)
-    .map((m) => m.itemId);
+  const members = lib.tables.collection_item.forOwner(row.id).map(([, m]) => m.itemId);
   const { createdAt, updatedAt, ...rest } = row;
   return {
     ...rest,
@@ -96,9 +92,7 @@ function collectionView(lib: MockLibrary, row: CollectionRow): Collection {
 }
 
 function tagView(lib: MockLibrary, row: TagRow): Tag {
-  const tagged = [...lib.tables.item_tag.values()]
-    .filter((t) => t.tagId === row.id)
-    .map((t) => t.itemId);
+  const tagged = lib.tables.item_tag.forOwner(row.id).map(([, t]) => t.itemId);
   const { createdAt, ...rest } = row;
   return { ...rest, itemCount: liveCount(lib, tagged), createdAt: iso(createdAt) };
 }
@@ -127,14 +121,13 @@ interface Query {
 function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
   const scope = f.scope ?? "library";
   const inLibrary = row.trashedAt === undefined && row.hiddenAt === undefined;
-  const memberships = () =>
-    [...lib.tables.collection_item.values()].filter((m) => m.itemId === row.id);
+  const inCollections = () => lib.tables.collection_item.countForItem(row.id) > 0;
   switch (scope) {
     case "library":
       if (!inLibrary) return false;
       break;
     case "unsorted":
-      if (!inLibrary || memberships().length > 0) return false;
+      if (!inLibrary || inCollections()) return false;
       break;
     case "hidden":
       if (row.trashedAt !== undefined || row.hiddenAt === undefined) return false;
@@ -150,9 +143,7 @@ function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
   }
   if (f.tagId && !lib.tables.item_tag.has(`${row.id}/${f.tagId}`)) return false;
   if (f.kinds && !f.kinds.includes(row.kind)) return false;
-  if (f.untagged && [...lib.tables.item_tag.values()].some((t) => t.itemId === row.id)) {
-    return false;
-  }
+  if (f.untagged && lib.tables.item_tag.countForItem(row.id) > 0) return false;
   if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
   if (f.text) {
@@ -348,8 +339,8 @@ function addToCollection(
   const key = `${collectionId}/${itemId}`;
   if (tx.get("collection_item", key)) return false;
   let position = 0;
-  for (const m of lib.tables.collection_item.values()) {
-    if (m.collectionId === collectionId) position = Math.max(position, m.position);
+  for (const [, m] of lib.tables.collection_item.forOwner(collectionId)) {
+    position = Math.max(position, m.position);
   }
   tx.put("collection_item", key, {
     collectionId,
@@ -534,15 +525,14 @@ function dependentsOf(lib: MockLibrary, target: ActivityRow): { entity: Entity; 
   for (const op of removed) {
     const id = op.key;
     if (op.entity === "item") {
-      for (const [k, m] of lib.tables.collection_item)
-        if (m.itemId === id) add("collection_item", k);
-      for (const [k, t] of lib.tables.item_tag) if (t.itemId === id) add("item_tag", k);
+      for (const m of lib.tables.collection_item.forItem(id))
+        add("collection_item", `${m.collectionId}/${id}`);
+      for (const t of lib.tables.item_tag.forItem(id)) add("item_tag", `${id}/${t.tagId}`);
       for (const [k, r] of lib.tables.external_ref) if (r.itemId === id) add("external_ref", k);
     } else if (op.entity === "collection") {
-      for (const [k, m] of lib.tables.collection_item)
-        if (m.collectionId === id) add("collection_item", k);
+      for (const [k] of lib.tables.collection_item.forOwner(id)) add("collection_item", k);
     } else if (op.entity === "tag") {
-      for (const [k, t] of lib.tables.item_tag) if (t.tagId === id) add("item_tag", k);
+      for (const [k] of lib.tables.item_tag.forOwner(id)) add("item_tag", k);
     }
   }
   return out;
@@ -954,8 +944,10 @@ export const handlers: Handlers = {
       ...[...lib.tables.collection.values()].filter((c) => c.parentId === row.id).map((c) => c.id),
     ];
     const { activityId } = ctx.write(`Deleted collection ${row.name}`, (tx) => {
-      for (const [key, m] of lib.tables.collection_item) {
-        if (ids.includes(m.collectionId)) tx.delete("collection_item", key);
+      for (const id of ids) {
+        for (const [key] of lib.tables.collection_item.forOwner(id)) {
+          tx.delete("collection_item", key);
+        }
       }
       for (const id of [...ids].reverse()) tx.delete("collection", id);
     });
@@ -1094,11 +1086,9 @@ export const handlers: Handlers = {
     const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
     const { value: untagged, activityId } = ctx.write(`Deleted tag ${tag.name}`, (tx) => {
       let n = 0;
-      for (const [key, t] of lib.tables.item_tag) {
-        if (t.tagId === tag.id) {
-          tx.delete("item_tag", key);
-          n++;
-        }
+      for (const [key] of lib.tables.item_tag.forOwner(tag.id)) {
+        tx.delete("item_tag", key);
+        n++;
       }
       tx.delete("tag", tag.id);
       return n;

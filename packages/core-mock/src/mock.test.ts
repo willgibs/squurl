@@ -130,6 +130,93 @@ test("the Inbox hook fills inbox.failed; retry and discard take entries out", as
   expect((await core.call("inbox.failed")).entries).toEqual([]);
 });
 
+test("unsorted and untagged queries and item records read only indexed links (50,000 items)", async () => {
+  // Work done, not wall-clock time: link rows read through the indexes are counted.
+  const core = createMockCore({ items: 50_000 });
+  const t = core.library.tables;
+  const reads = () => t.item_tag.visited + t.collection_item.visited;
+  const before = reads();
+  const unsorted = await core.call("items.query", { filter: { scope: "unsorted" } });
+  const untagged = await core.call("items.query", { filter: { untagged: true }, limit: 100 });
+  expect(unsorted.total).toBeGreaterThan(0);
+  expect(untagged.total).toBeGreaterThan(0);
+  // Counting and paging look at link counts per item, never at link rows.
+  expect(reads()).toBe(before);
+  const ids = unsorted.rows.slice(0, 500).map((r) => r[0]);
+  const own = ids.reduce(
+    (n, id) => n + t.item_tag.countForItem(id) + t.collection_item.countForItem(id),
+    0,
+  );
+  await core.call("items.get", { ids });
+  // Each record reads exactly its own links.
+  expect(reads() - before).toBe(own);
+}, 30_000);
+
+test("the link indexes stay equal to a full scan through writes, rollback and undo", async () => {
+  const lib = new MockLibrary({ items: 300 });
+  const app = lib.connect();
+  let n = 0;
+  const call = async (command: string, params: unknown) => {
+    const r = await app.handle({ v: 1, id: `r${++n}`, command, params });
+    if (r.status !== "ok") throw new Error(`${command}: ${r.error.code} ${r.error.message}`);
+    return r.result as Record<string, unknown>;
+  };
+  const check = () => {
+    const t = lib.tables;
+    for (const id of t.item.keys()) {
+      const tags = [...t.item_tag.values()].filter((x) => x.itemId === id);
+      const cols = [...t.collection_item.values()].filter((x) => x.itemId === id);
+      expect(t.item_tag.forItem(id)).toEqual(tags);
+      expect(t.collection_item.forItem(id)).toEqual(cols);
+    }
+    for (const id of t.tag.keys()) {
+      const rows = [...t.item_tag].filter(([, x]) => x.tagId === id);
+      expect(t.item_tag.forOwner(id)).toEqual(rows);
+    }
+    for (const id of t.collection.keys()) {
+      const rows = [...t.collection_item].filter(([, x]) => x.collectionId === id);
+      expect(t.collection_item.forOwner(id)).toEqual(rows);
+    }
+  };
+  check();
+  const page = (await call("items.query", { limit: 20 })) as { rows: [string][] };
+  const ids = page.rows.map((r) => r[0]);
+  const added = (await call("items.add", {
+    inputs: [{ kind: "note", text: "fresh" }],
+    tags: ["fresh"],
+  })) as { outcomes: { id: string }[]; activityId: string };
+  const tagged = await call("tags.add", { name: "Indexed", itemIds: ids });
+  const col = (await call("collections.create", { name: "Indexed" })) as {
+    collection: { id: string };
+  };
+  await call("collections.addItems", { id: col.collection.id, itemIds: ids });
+  await call("collections.removeItems", { id: col.collection.id, itemIds: ids.slice(0, 5) });
+  await call("items.trash", { ids: ids.slice(5, 10) });
+  check();
+  // A failing write rolls back.
+  const bad = await app.handle({
+    v: 1,
+    id: "bad",
+    command: "tags.add",
+    params: { name: "x", itemIds: ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"] },
+  });
+  expect(bad.status).toBe("error");
+  await call("tags.delete", { id: (tagged.tag as { id: string }).id });
+  await call("collections.delete", { id: col.collection.id });
+  check();
+  await call("history.undo", { target: { kind: "activity", id: added.activityId }, force: true });
+  const list = (await call("history.list", { limit: 3 })) as { activities: { id: string }[] };
+  for (const a of list.activities.slice(1)) {
+    await app.handle({
+      v: 1,
+      id: `u${++n}`,
+      command: "history.undo",
+      params: { target: { kind: "activity", id: a.id } },
+    });
+  }
+  check();
+});
+
 test("latency is adjustable and the library can be locked", async () => {
   const core = createMockCore({ items: 0, latency: 30 });
   const t0 = performance.now();
