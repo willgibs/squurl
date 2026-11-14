@@ -245,25 +245,25 @@ private func cosineDistance(_ a: [Float], _ b: [Float]) -> Double {
         }
     }
 
-    /// On a time-out the work is cancelled and lets go of what it holds.
+    /// On a time-out the caller gets `.timedOut` and the work is cancelled, so it lets go of what
+    /// it holds. Nothing is timed: on a busy machine the 50 ms timer has fired 8.4 s late. If the
+    /// time-out never comes, the work's own 60 s sleep ends the test (the hang limit).
     @Test func timeoutCancelsTheWork() async throws {
-        let sawCancel = Atomic(false)
-        let start = ContinuousClock.now
-        await #expect(throws: AnalysisFailure.self) {
+        let (cancellations, record) = AsyncStream<Void>.makeStream()
+        let failure = try await #require(throws: AnalysisFailure.self) {
             try await Bounded.run(within: 0.05) {
+                defer { record.finish() }
                 do { try await Task.sleep(for: .seconds(60)) } catch {
-                    sawCancel.store(true, ordering: .relaxed)
+                    record.yield()
                     throw error
                 }
                 return 1
             }
         }
-        #expect(ContinuousClock.now - start < .seconds(5))
-        for _ in 0..<100 where !sawCancel.load(ordering: .relaxed) {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        let cancelled = sawCancel.load(ordering: .relaxed)
-        #expect(cancelled)
+        #expect(failure.kind == .timedOut)
+        var count = 0
+        for await _ in cancellations { count += 1 }
+        #expect(count == 1)
     }
 
     /// Work, timer and cancellation racing: every call settles exactly once (a double or missing
