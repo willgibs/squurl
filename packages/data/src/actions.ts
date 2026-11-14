@@ -79,6 +79,18 @@ export function addToCollection(
   });
 }
 
+/** Takes items out of a collection; the items themselves stay in the library. */
+export function removeFromCollection(
+  client: CoreClient,
+  collectionId: CollectionID,
+  ids: readonly ItemID[],
+): Promise<ActionResult> {
+  return inRuns(ids, async (part) => {
+    const res = await client.call("collections.removeItems", { id: collectionId, itemIds: part });
+    return { changed: res.removed, activityId: res.activityId };
+  });
+}
+
 /** Tags items by name; the tag is created when it does not exist. */
 export function addTag(
   client: CoreClient,

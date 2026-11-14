@@ -8,9 +8,22 @@ export {
   addToCollection,
   changeState,
   PartialChangeError,
+  removeFromCollection,
   type StateChange,
   undo,
 } from "./actions.ts";
+export {
+  COVER_TILES,
+  type CollectionPatch,
+  type CollectionResult,
+  type Covers,
+  createCollection,
+  deleteCollection,
+  loadCovers,
+  moveCollection,
+  reorderPosition,
+  updateCollection,
+} from "./collections.ts";
 export {
   type AddFilesOptions,
   type AddReport,
@@ -21,10 +34,12 @@ export {
   toBase64,
 } from "./ingest.ts";
 export {
+  type CollectionsChange,
   type ItemChange,
   type LibrarySnapshot,
   LibraryStore,
   type LibraryStoreOptions,
+  withOptimisticCollections,
 } from "./library.ts";
 export { chunk, LIMITS } from "./limits.ts";
 export {

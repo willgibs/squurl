@@ -42,6 +42,29 @@ export interface ItemChange {
   media?: boolean;
 }
 
+/** An optimistic change to the collections list, laid over the core's list until it agrees. */
+export type CollectionsChange = (list: readonly Collection[]) => readonly Collection[];
+
+/**
+ * Runs a change to collections with its effect shown at once: it stays shown once the core
+ * confirms (until a fresh list includes it) and is taken back if the core refuses.
+ */
+export async function withOptimisticCollections<T>(
+  store: LibraryStore | null,
+  apply: CollectionsChange,
+  change: () => Promise<T>,
+): Promise<T> {
+  const token = store?.changeCollections(apply) ?? 0;
+  try {
+    const result = await change();
+    void store?.commitCollections(token);
+    return result;
+  } catch (error) {
+    store?.rollbackCollections(token);
+    throw error;
+  }
+}
+
 export interface LibraryStoreOptions {
   /** Count the Inbox (an `unsorted` query). Default true. */
   countInbox?: boolean;
@@ -89,6 +112,14 @@ export class LibraryStore {
   /** Per item, how many times its media became ready this session; `mediaAll` for everyone. */
   private readonly mediaReady = new Map<ItemID, number>();
   private mediaAll = 0;
+  /** The core's collections, before optimistic changes are laid over them. */
+  private baseCollections: readonly Collection[] = [];
+  /**
+   * Optimistic collection changes, in the order made. `committedAt` is 0 until the core
+   * confirms; then the first collections load started at or after it drops the change.
+   */
+  private readonly overlays = new Map<number, { apply: CollectionsChange; committedAt: number }>();
+  private nextOverlay = 1;
 
   constructor(
     readonly client: CoreClient,
@@ -210,11 +241,46 @@ export class LibraryStore {
     if (n === this.started.info) this.set({ info });
   }
 
+  // ----------------------------------------------------- optimistic collections
+
+  /** The collections as shown: the core's list with pending optimistic changes applied. */
+  private shownCollections(): readonly Collection[] {
+    let list = this.baseCollections;
+    for (const o of this.overlays.values()) list = o.apply(list);
+    return list;
+  }
+
+  /** Shows a change to the collections at once. Returns a token for `commit` or `rollback`. */
+  changeCollections(apply: CollectionsChange): number {
+    const token = this.nextOverlay++;
+    this.overlays.set(token, { apply, committedAt: 0 });
+    this.set({ collections: this.shownCollections() });
+    return token;
+  }
+
+  /** The core confirmed the change: keep showing it until a fresh list includes it. */
+  commitCollections(token: number): Promise<void> {
+    const o = this.overlays.get(token);
+    if (!o) return Promise.resolve();
+    o.committedAt = this.started.collections + 1;
+    return this.loadCollections().catch(() => {});
+  }
+
+  /** The core refused the change: show the list as it was. */
+  rollbackCollections(token: number): void {
+    if (this.overlays.delete(token)) this.set({ collections: this.shownCollections() });
+  }
+
   private async loadCollections(): Promise<void> {
     const n = ++this.started.collections;
     const { collections } = await this.client.call("collections.list");
     if (n !== this.started.collections) return;
-    const sorted = [...collections].sort((a, b) => a.position - b.position);
+    // The core's order: parents before their children, each level by position.
+    this.baseCollections = collections;
+    for (const [token, o] of this.overlays) {
+      if (o.committedAt > 0 && o.committedAt <= n) this.overlays.delete(token);
+    }
+    const sorted = this.shownCollections();
     this.set({ collections: sorted });
     const mosaics = new Map<CollectionID, (RGB24 | null)[]>();
     await Promise.all(
