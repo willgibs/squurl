@@ -55,6 +55,12 @@ export {
   scopesFor,
 } from "./pairing.ts";
 export {
+  matchByName,
+  type PaletteSaves,
+  PaletteSearch,
+  type PaletteSearchOptions,
+} from "./palette.ts";
+export {
   affectsQuery,
   ItemQuery,
   type ItemQueryOptions,
