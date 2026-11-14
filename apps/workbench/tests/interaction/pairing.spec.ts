@@ -5,7 +5,8 @@ import { openStory } from "../helpers/story.ts";
 // WebKit and Chromium. Time is Playwright's clock: it flows on its own, and the 500 ms arming is
 // checked with it paused, so nothing here depends on how fast the machine is.
 
-const panel = (page: Page) => page.getByRole("alertdialog", { name: "Pairing request" });
+// The dialog is named by its title ("Claude Desktop wants to connect").
+const panel = (page: Page) => page.getByRole("alertdialog", { name: /wants to connect$/ });
 const radio = (page: Page, name: string) => panel(page).getByRole("radio", { name });
 const allow = (page: Page) => panel(page).getByRole("button", { name: "Allow", exact: true });
 const decline = (page: Page) => panel(page).getByRole("button", { name: "Don’t Allow" });
@@ -22,7 +23,13 @@ const registry = (page: Page) =>
   });
 const ask = (page: Page, name: string) => page.evaluate((n) => window.__pairingMock?.ask(n), name);
 
-async function open(page: Page, story: "request" | "two-requests" | "idle"): Promise<void> {
+const calls = (page: Page, command: string) =>
+  page.evaluate((c) => window.__pairingMock?.calls(c) ?? 0, command);
+
+async function open(
+  page: Page,
+  story: "request" | "two-requests" | "idle" | "service-missing",
+): Promise<void> {
   await page.clock.install();
   await openStory(page, `app-pairing--${story}`);
 }
@@ -264,4 +271,125 @@ test("keys pressed in the panel never reach the library behind it", async ({ pag
     page.getByRole("toolbar", { name: "Selection" }).getByText("1 selected"),
   ).toBeVisible();
   expect(await page.evaluate(() => window.__squurlShell?.grid?.controller.total)).toBe(24);
+});
+
+test("the dialog is named by its title and described by its text", async ({ page }) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await expect(
+    page.getByRole("alertdialog", { name: "Claude Desktop wants to connect" }),
+  ).toBeVisible();
+  await expect(panel(page)).toHaveAccessibleDescription(/Everything an agent does is logged/);
+});
+
+test("a panel that replaces another is armed afresh", async ({ page }) => {
+  await open(page, "two-requests");
+  await armed(page, "Claude Desktop");
+  await allow(page).click();
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 1000);
+  await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect");
+  await allow(page).click({ force: true });
+  await allow(page).focus();
+  await page.keyboard.press("Enter");
+  await page.clock.runFor(499);
+  await allow(page).focus();
+  await page.keyboard.press("Enter");
+  expect(await pending(page)).toEqual(["Cursor"]);
+  await page.clock.runFor(1);
+  await allow(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => pending(page)).toEqual([]);
+});
+
+test("a press that began while unarmed does not answer when released later", async ({ page }) => {
+  await open(page, "idle");
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 1000);
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(100);
+  const box = await allow(page).boundingBox();
+  if (!box) throw new Error("no Allow button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.clock.runFor(900);
+  await page.mouse.up();
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  await expect(panel(page)).toBeVisible();
+  // A fresh press now answers.
+  await allow(page).click();
+  await expect.poll(() => pending(page)).toEqual([]);
+});
+
+test("a double click answers once", async ({ page }) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await allow(page).dblclick();
+  await expect(panel(page)).toHaveCount(0);
+  expect(await calls(page, "clients.answerPairing")).toBe(1);
+  await expect(page.locator(".sq-toast")).toHaveCount(0);
+});
+
+test("a request that goes away while shown closes its panel and answers nothing", async ({
+  page,
+}) => {
+  await open(page, "two-requests");
+  await armed(page, "Claude Desktop");
+  await radio(page, "Organise").click();
+  await page.evaluate(() => window.__pairingMock?.drop("Claude Desktop"));
+  await page.clock.fastForward(2100); // the next read of the list
+  await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect");
+  // The next request starts at Read, and nothing was answered for either.
+  await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
+  expect(await calls(page, "clients.answerPairing")).toBe(0);
+  expect((await registry(page)).clients.some((c) => c.name === "Claude Desktop")).toBe(false);
+});
+
+test("no shortcut acts on the library while the panel is open, wherever focus is", async ({
+  page,
+}) => {
+  await open(page, "idle");
+  const first = page.getByRole("option").first();
+  await first.click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByText(/^Moved /)).toBeVisible();
+  const total = () => page.evaluate(() => window.__squurlShell?.grid?.controller.total);
+  await expect.poll(total).toBe(23);
+  await ask(page, "Claude Desktop");
+  await armed(page, "Claude Desktop");
+  // Cmd+Z from inside the panel, then from nowhere (focus dropped to the page).
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+2");
+  expect(await total()).toBe(23);
+  await expect(panel(page)).toBeVisible();
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  // Closed, Cmd+Z works again: the check above was not vacuous.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(total).toBe(24);
+});
+
+test("a core without the service: no panel, no toast, and no asking every 2 s", async ({
+  page,
+}) => {
+  await open(page, "service-missing");
+  await page.clock.fastForward(1000);
+  const before = await calls(page, "clients.list");
+  expect(before).toBeGreaterThan(0);
+  await page.clock.fastForward(20_000);
+  expect(await calls(page, "clients.list")).toBe(before);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(page.locator(".sq-toast")).toHaveCount(0);
+  // The window becomes active again: one more read, then quiet again.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => calls(page, "clients.list")).toBe(before + 1);
+  await page.clock.fastForward(20_000);
+  expect(await calls(page, "clients.list")).toBe(before + 1);
+  await expect(page.locator(".sq-toast")).toHaveCount(0);
 });

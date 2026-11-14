@@ -4,7 +4,12 @@
 import type { ClientRecord, PairingRequest } from "@squurl/api/types";
 import { App, type HostServices } from "@squurl/app";
 import "@squurl/app/styles.css";
-import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import {
+  type CoreClient,
+  CoreError,
+  createCoreClient,
+  inProcessTransport,
+} from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
@@ -21,26 +26,42 @@ declare global {
       registry(): Promise<{ clients: ClientRecord[]; declined: string[] }>;
       /** Answers fail until set back to false. */
       failAnswers(fail: boolean): void;
+      /** The service drops a request (its 120 s ran out, or it was answered elsewhere). */
+      drop(name: string): void;
+      /** How many times the app has called a command. */
+      calls(command: string): number;
     };
   }
 }
 
 const plainHost: HostServices = { mediaUrl: () => undefined };
 
-function PairingStory({ ask = [] }: { ask?: string[] }): ReactElement {
+function PairingStory({
+  ask = [],
+  refuseList = false,
+}: {
+  ask?: string[];
+  /** The core has no app-level service (the Mac app today): clients.list is refused. */
+  refuseList?: boolean;
+}): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 24, seed: 5 });
     const real = createCoreClient(inProcessTransport(library.connect()));
     let fail = false;
+    const counts = new Map<string, number>();
     const client: CoreClient = {
       subscribe: real.subscribe,
-      call: ((command: string, ...args: unknown[]) =>
-        fail && command === "clients.answerPairing"
+      call: ((command: string, ...args: unknown[]) => {
+        counts.set(command, (counts.get(command) ?? 0) + 1);
+        if (refuseList && command === "clients.list") {
+          return Promise.reject(
+            new CoreError({ code: "UNKNOWN_COMMAND", message: "unknown command clients.list" }),
+          );
+        }
+        return fail && command === "clients.answerPairing"
           ? Promise.reject(new Error("The pairing service did not answer"))
-          : (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
-              command,
-              ...args,
-            )) as CoreClient["call"],
+          : (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+      }) as CoreClient["call"],
     };
     const request = (name: string) => {
       library.connect({ kind: "agent", name, state: "pending" });
@@ -60,6 +81,11 @@ function PairingStory({ ask = [] }: { ask?: string[] }): ReactElement {
       failAnswers: (f) => {
         fail = f;
       },
+      drop: (name) => {
+        const at = library.service.pending.findIndex((r) => r.name === name);
+        if (at >= 0) library.service.pending.splice(at, 1);
+      },
+      calls: (command) => counts.get(command) ?? 0,
     };
     return { client };
   });
@@ -80,3 +106,5 @@ export const Request: Story = { args: { ask: ["Claude Desktop"] } };
 export const TwoRequests: Story = { args: { ask: ["Claude Desktop", "Cursor"] } };
 /** Nothing pending yet; tests ask through `window.__pairingMock`. */
 export const Idle: Story = { args: {} };
+/** The Mac app today: a core with no service layer refuses clients.list. Nothing shows. */
+export const ServiceMissing: Story = { args: { refuseList: true } };
