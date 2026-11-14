@@ -76,6 +76,11 @@ extension Core {
                 details: ["missing": .array(ids.map(API.JSONValue.string))]
             ).error
         case .invalid(let message): return CoreError(.invalid, message).error
+        case .batchOfAnotherClient(let batch):
+            return CoreError.scopeDenied(
+                "batch \(batch) belongs to another client; use a batch id of your own",
+                reason: "not_own_batch"
+            ).error
         case .outsideFileRoots(let name):
             return CoreError.scopeDenied(
                 "\(name) is outside the folders this client may add from"

@@ -28,6 +28,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case alreadyUndone(String)
     /// Invalid input, such as an empty name.
     case invalid(String)
+    /// The batch already holds another client's activities; nothing was written.
+    case batchOfAnotherClient(String)
     /// A file input lies outside the folders the caller may add from (its name is attached).
     case outsideFileRoots(String)
     /// Another store (in this or another process) has the library open.

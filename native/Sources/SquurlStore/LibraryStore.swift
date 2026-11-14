@@ -252,6 +252,15 @@ public final class LibraryStore: Sendable {
         undoes: ActivityID?
     ) throws {
         guard !tx.isEmpty else { return }
+        // A batch belongs to the client that wrote in it first. Joining another client's batch
+        // would let a client mix its work into someone else's undo (and block theirs).
+        if try Bool.fetchOne(
+            db,
+            sql: "SELECT EXISTS (SELECT 1 FROM activity WHERE batch_id = ? AND client_id != ?)",
+            arguments: [context.batch.rawValue, context.client.rawValue]) == true
+        {
+            throw StoreError.batchOfAnotherClient(context.batch.rawValue)
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         try db.execute(

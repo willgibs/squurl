@@ -16,6 +16,26 @@ import Testing
         return id
     }
 
+    @Test func aBatchBelongsToTheClientThatWroteInItFirst() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let owner = MutationContext(client: .generate())
+        let id = try await note(store, "mine", context: owner)
+        let intruder = MutationContext(client: .generate(), batch: owner.batch)
+        await #expect(throws: StoreError.batchOfAnotherClient(owner.batch.rawValue)) {
+            _ = try await store.tagItems(named: "sneaky", [id], context: intruder)
+        }
+        // Nothing was written, not even the tag.
+        #expect(try await store.tagInfos().isEmpty)
+        // Any write is held to the rule, and an undo by the owner still works.
+        let other = try await note(store, "other's")
+        await #expect(throws: StoreError.batchOfAnotherClient(owner.batch.rawValue)) {
+            _ = try await store.setItemState(.trashed, true, ids: [other], context: intruder)
+        }
+        _ = try await store.tagItems(named: "mine", [id], context: owner)
+        #expect(try await store.undo(.batch(owner.batch), context: owner).count == 2)
+    }
+
     @Test func fileRootsAreCheckedOnTheOpenedFile() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
