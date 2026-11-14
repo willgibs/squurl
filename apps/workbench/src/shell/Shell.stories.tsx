@@ -53,7 +53,15 @@ function ShellStory({ items = 60, initial, sample = false, core = "ok" }: Setup)
     if (!sample) return { client, host: plainHost };
     return sampleHost(client, { noArt: true });
   });
-  return <App client={env.client} host={env.host} {...(initial ? { initial } : {})} />;
+  const app = <App client={env.client} host={env.host} {...(initial ? { initial } : {})} />;
+  // Its queries never answer, so it never settles: the screenshot helper takes it as it is.
+  return core === "loading" ? (
+    <div data-never-settles="" style={{ display: "contents" }}>
+      {app}
+    </div>
+  ) : (
+    app
+  );
 }
 
 export default {
