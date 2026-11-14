@@ -1,0 +1,4 @@
+- 2026-11-13 (canvas review): a board's node map is a plain object, so `doc.nodes["constructor"]` finds a prototype member; an op on that id "succeeded" and wrote a node under the key "undefined". Look nodes up only through `nodeOf` (Object.hasOwn); `hostile.test.ts` covers the reserved ids.
+- 2026-11-13 (canvas review): `applyOp` runs `parseOp` on whatever it is handed, so a shape is checked once, at the door; build new op kinds into `parseOp` first, never into the switch alone.
+- 2026-11-13 (canvas review): absolute paint-order indices make poor preconditions: an agent adding any node shifted them and made Undo refuse unrelated steps. Replayed history keeps value checks (`from`, the removed node) and takes indices as they are now (`rebaseIndices` in engine.ts).
+- 2026-11-13 (canvas review): in an editor, check `e.isComposing || e.keyCode === 229` before treating Enter or Escape as commit or cancel, or an input method's confirm ends the edit mid-word.
