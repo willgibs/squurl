@@ -127,19 +127,20 @@ public struct SpoolDraft: Sendable, Hashable {
             createdAt: createdAt)
     }
 
-    /// The extension the core will read the type from: the file name's if it is plain, else
-    /// the MIME type's, else `bin`.
+    /// The extension the core will read the type from, chosen as the core's own `data` path
+    /// chooses the type: the MIME type's if it has a plain one, else the file name's, else
+    /// `bin`. (The file name never overrides the MIME type.)
     static func fileExtension(mime: String, fileName: String?) -> String {
         func plain(_ ext: String) -> Bool {
             (1...16).contains(ext.utf8.count)
                 && ext.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x7A).contains($0) }
         }
+        if let ext = UTType(mimeType: mime)?.preferredFilenameExtension?.lowercased(), plain(ext) {
+            return ext
+        }
         if let fileName {
             let ext = (fileName as NSString).pathExtension.lowercased()
             if plain(ext) { return ext }
-        }
-        if let ext = UTType(mimeType: mime)?.preferredFilenameExtension?.lowercased(), plain(ext) {
-            return ext
         }
         return "bin"
     }

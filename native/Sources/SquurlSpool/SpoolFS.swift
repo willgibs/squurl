@@ -161,6 +161,11 @@ final class Directory {
         let child = openat(fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard child >= 0 else { throw SpoolIOError("open \(name)") }
         let directory = Directory(fd: child)
+        // A folder of ours made read-only cannot be emptied until its mode is put back.
+        var mode = Darwin.stat()
+        if fstat(child, &mode) == 0, mode.st_uid == geteuid(), mode.st_mode & 0o700 != 0o700 {
+            _ = fchmod(child, 0o700)
+        }
         for inner in try directory.names() { try directory.removeTree(inner, depth: depth - 1) }
         guard unlinkat(fd, name, AT_REMOVEDIR) == 0 || errno == ENOENT else {
             throw SpoolIOError("remove \(name)")

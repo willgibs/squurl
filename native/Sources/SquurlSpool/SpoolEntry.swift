@@ -28,6 +28,10 @@ public enum SpoolLimits {
     /// One payload file in the iCloud root or a watch folder.
     public static let remotePayloadBytes: Int64 = 2 << 30
     public static let entryBytes: Int64 = 4 << 30
+    /// Arrays and objects inside one another in `entry.json` or `failure.json`. Decoding
+    /// recurses once per level and a few hundred levels overflow a thread's stack, so deeper
+    /// JSON is refused before it is decoded.
+    public static let jsonDepth = 32
     /// All of `new/` and `processing/` in the local root.
     public static let localSpoolBytes: Int64 = 2 << 30
     /// The local volume must keep this much free.
@@ -110,6 +114,9 @@ public struct SpoolEntry: Sendable, Hashable {
         guard data.count <= SpoolLimits.entryJSONBytes else {
             return .failure(.bad("entry.json is over 1 MiB"))
         }
+        guard !isNested(data, deeperThan: SpoolLimits.jsonDepth) else {
+            return .failure(.bad("entry.json is nested more than \(SpoolLimits.jsonDepth) deep"))
+        }
         guard let json = try? JSONDecoder().decode(API.JSONValue.self, from: data),
             case .object(let top) = json
         else { return .failure(.bad("entry.json is not a JSON object")) }
@@ -117,6 +124,37 @@ public struct SpoolEntry: Sendable, Hashable {
             return .success(try parse(top, folder: folder, root: root))
         } catch {
             return .failure(error)
+        }
+    }
+
+    /// Whether JSON text nests arrays and objects more than `limit` deep, counted on the bytes
+    /// (brackets inside strings do not count) and stopping at the first level past the limit.
+    static func isNested(_ data: Data, deeperThan limit: Int) -> Bool {
+        data.withUnsafeBytes { bytes in
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for byte in bytes {
+                if inString {
+                    if escaped {
+                        escaped = false
+                    } else if byte == 0x5C {
+                        escaped = true
+                    } else if byte == 0x22 {
+                        inString = false
+                    }
+                    continue
+                }
+                switch byte {
+                case 0x22: inString = true
+                case 0x5B, 0x7B:
+                    depth += 1
+                    if depth > limit { return true }
+                case 0x5D, 0x7D: depth -= 1
+                default: break
+                }
+            }
+            return false
         }
     }
 

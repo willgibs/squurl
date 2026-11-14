@@ -388,3 +388,30 @@ private final class Signal: Sendable {
         await h.core.stop()
     }
 }
+
+extension InboxImporterTests {
+    /// The watch follows `new/` when it is removed and made again: arrivals are still noticed
+    /// at once, not at the next rescan (an hour here).
+    @Test func theWatchSurvivesNewBeingRemovedAndRecreated() async throws {
+        let h = try Harness()
+        let inbox = importer(h, watch: true)
+        try await inbox.start()
+        let app = try await h.session()
+        let new = inbox.spool.root.appending(path: "new")
+        try FileManager.default.removeItem(at: new)
+        // The removal wakes a scan, which makes the folder again.
+        var deadline = ContinuousClock.now + .seconds(60)
+        while !FileManager.default.fileExists(atPath: new.path), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        // Let that scan finish, so only the watch can notice what comes next.
+        try await Task.sleep(for: .milliseconds(500))
+        _ = try inbox.spool.write(noteDraft("after the folder came back"))
+        deadline = ContinuousClock.now + .seconds(60)
+        while try await itemCount(app) == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await itemCount(app) == 1)
+        await h.core.stop()
+    }
+}

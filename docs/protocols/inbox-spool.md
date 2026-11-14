@@ -66,7 +66,7 @@ new/01JD3T6W2K8M4N6P8Q0R2S4T6V/
 | `source.kind` | `extension` in the local root, `phone` in the iCloud root. Any other pairing of source and root is rejected (`wrong_root`). |
 | `source.app` | Optional, up to 120 characters, for display only. |
 | `command` | `items.add` or `sync.upsert`. Nothing else. |
-| `params` | That command's params, with one spool-only input kind `{ kind: "spoolFile", file, mime, ...details }` in place of `data` (the bytes are a file in the entry, not base64), in `inputs` for `items.add` and in each record's `input` for `sync.upsert`. `file` inputs (absolute paths) make the entry `bad_entry`. `force` is dropped. `collectionId` is dropped, with a note in the import log, if the open library has no such collection. |
+| `params` | That command's params, with one spool-only input kind `{ kind: "spoolFile", file, mime, ...details }` in place of `data` (the bytes are a file in the entry, not base64), in `inputs` for `items.add` and in each record's `input` for `sync.upsert`. `file` inputs (absolute paths) make the entry `bad_entry`. A `spoolFile` input's `mime` and `fileName` are dropped at import: the core takes the type from the payload's extension, which the writer picks the way the core's `data` path does (the MIME type's extension first, then the file name's, else `bin`). `force` is dropped. `collectionId` is dropped, with a note in the import log, if the open library has no such collection. |
 | `files` | Every payload file and its size in bytes. Required for local entries; optional for iCloud entries (a Shortcut may not know sizes). |
 
 Payload file names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`. The entry folder must be a real directory owned by the user (`lstat`). `entry.json` and each payload must be a regular file with one link, owned by the user, opened with `O_NOFOLLOW` and checked with `fstat` on the descriptor: no symbolic links, hard links, folders, or files not named in `files` or `params`. The id and name patterns cannot express `..` or `/`, so no path built from them leaves the entry.
@@ -82,6 +82,7 @@ Payload file names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`. The entry folder m
 | Limit | Value | Over it |
 |---|---|---|
 | `entry.json` | 1 MiB | `bad_entry` |
+| Arrays and objects nested in `entry.json` (or a `failure.json`) | 32 levels, counted on the bytes before decoding (a few hundred levels overflow a thread's stack) | `bad_entry` (a `failure.json` is listed as unreadable) |
 | Inputs per entry | 200 (the API's limit) | `bad_entry` |
 | Payload files per entry | 64 | `bad_entry` |
 | One payload file, local root | 32 MiB (the envelope limit) | host refuses to write it |
@@ -91,12 +92,12 @@ Payload file names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`. The entry folder m
 
 ## Importing
 
-The importer runs inside the app, only while a library is open. It scans at launch, on FSEvents for each root, and every 60 seconds.
+The importer runs inside the app, only while a library is open. It scans at launch, on a kqueue watch of the local `new/` (moved to the new folder when `new/` is removed and made again), and every 60 seconds. Names in `new/` that cannot be an entry id (dot names aside) are moved, never followed, to `failed/bad-<ulid>/entry` with a `failure.json`. An entry folder of the user's that another process made read-only gets mode `0700` back before it is moved or deleted, so it cannot stick.
 
 1. **Claim.** Local: `rename` `new/<id>` to `processing/<id>`. iCloud: when ready, and only if the local volume keeps at least 1 GiB free afterwards, copy the entry to local `processing/<id>`, then delete it from iCloud Drive (so the phone sees it go and iCloud storage does not fill). An id already in `imported.log` is deleted unread (`duplicate_entry`, logged). A replay older than the log's 10,000 ids imports again and de-duplicates by content or external id.
 2. **Check.** Parse `entry.json`, check every rule above, check the source's client is set up.
 3. **Run.** Open a core session as the source's client (below) and send the command, with each `spoolFile` input turned into a contract `file` input naming the payload's absolute path inside `processing/<id>/`. The core copies the file; the entry is not changed.
-4. **Finish.** If the command succeeded, delete `processing/<id>` and append the id to `imported.log`. `duplicate` outcomes count as success. Inputs that `failed` are copied, with their payload, into `failed/<id>/` with a `failure.json` listing their indexes and errors, so nothing is lost silently.
+4. **Finish.** If no input failed, append the id to `imported.log` (flushed to disk) and then delete `processing/<id>`: a crash in between finds the id in the log at the next start and deletes the folder unread, so an entry is never imported twice and never lost. `duplicate` outcomes count as success. If any input `failed`, the whole entry moves to `failed/<id>/` with a `failure.json` listing the failed indexes and errors, and its id is not logged; a retry runs every input again and the ones already added come back `duplicate` (files by content hash, URLs and notes by content key), so nothing is lost silently and nothing is added twice. A new failure with the same id replaces the older one.
 5. **Retry.** A retryable error (LIBRARY_LOCKED) leaves the entry in `processing/` and retries with backoff up to an hour. At launch, everything still in `processing/` is run again: a crash mid-import is safe because adds de-duplicate by content and upserts by external id.
 
 **Clients.** Each source imports as its own client, so the activity reads "Added from iPhone" and undoes as one batch per entry:
@@ -109,7 +110,7 @@ The importer runs inside the app, only while a library is open. It scans at laun
 
 These sessions are opened in process by the app-level service, not over the socket, so they need no token.
 
-The contract refuses `file` inputs from `extension` and `phone` clients. The importer opens these sessions with the host-only session option `fileRoots` (being added by the core lane now), listing the one folder it may read from: `processing/<id>/`, or the watch folder. In a session with `fileRoots`, whatever its kind, the core accepts a `file` input only if the path, after resolving symbolic links, lies inside a root and is a regular file; any other `file` input fails with SCOPE_DENIED in its outcome. Without `fileRoots` the contract's kind rule applies unchanged. No client can set `fileRoots` (or `allowedCommands`) over the wire: they are parameters of the host's in-process session call and appear in no message. The importer checks link counts before the call; a same-user process that swaps a file between that check and the core's read gains nothing it could not do itself.
+The contract refuses `file` inputs from `extension` and `phone` clients. The importer opens these sessions with the host-only session option `fileRoots` (being added by the core lane now), listing the one folder it may read from: `processing/<id>/`, or the watch folder. In a session with `fileRoots`, whatever its kind, the core accepts a `file` input only if the path, after resolving symbolic links, lies inside a root and is a regular file; any other `file` input fails with SCOPE_DENIED in its outcome. Without `fileRoots` the contract's kind rule applies unchanged. No client can set `fileRoots` (or `allowedCommands`) over the wire: they are parameters of the host's in-process session call and appear in no message. The importer checks link counts before the call; a same-user process that swaps a file, or the entry folder itself, between that check and the core's read gains nothing it could not do itself (the core resolves the root again when it checks, so a folder swapped for a link moves the root with it; this is within the trust rule above, not a boundary).
 
 If the source's client is revoked or not set up: an `extension` entry moves to `failed/` with `not_paired`; the iCloud root and watch folders are simply not scanned unless set up, so their files wait.
 
@@ -138,7 +139,7 @@ Both outcomes count as success: the folder is deleted and the id appended to `im
 | The core rejects the whole command (INVALID, NOT_FOUND) | the API code | Moved to `failed/`. |
 | `spool` newer than 1 | `newer_format` | Left in `new/`; reported once. |
 
-`failure.json` is `{ "reason", "message", "at", "inputs"?: [{ "index", "error" }] }`. Entries in `failed/` are kept for 30 days, shown in the Inbox so the user can retry or drag the payload in by hand, then deleted. Agents and the extension cannot see or touch them; only the interface can (proposed commands below).
+`failure.json` is `{ "reason", "message", "at", "inputs"?: [{ "index", "error" }], "source"?, "sourceApp"?, "createdAt"? }`; the last three are copied from the entry when it was checked, so listing the Inbox never reads a hostile `entry.json` again. Out-of-bounds values in a record (a same-user process may edit it) are clipped or replaced when listed. Entries in `failed/` are kept for 30 days, shown in the Inbox so the user can retry or drag the payload in by hand, then deleted. Agents and the extension cannot see or touch them; only the interface can (proposed commands below).
 
 ## Watch folders
 

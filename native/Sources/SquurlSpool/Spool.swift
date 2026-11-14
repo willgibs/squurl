@@ -157,16 +157,30 @@ public final class Spool: Sendable {
                 info.st_uid == geteuid()
             else { throw SpoolIOError("\(Self.logFile) is not a regular file", EFTYPE) }
             try file.write(Data((id + "\n").utf8), name: Self.logFile)
+            // On disk before the entry's folder is deleted, so a crash between them never
+            // re-imports it.
+            guard fsync(fd) == 0 else { throw SpoolIOError("sync \(Self.logFile)") }
         }
     }
 
     // MARK: Removing
+
+    /// Gives an entry folder of ours back its 0700 mode before it is moved: a folder another
+    /// process made read-only cannot change parent, and would stick where it is. Links and
+    /// folders that are not ours are left alone (the move then handles or refuses them).
+    func unlock(_ name: String, in directory: Directory) {
+        guard let info = try? directory.info(name), info.st_mode & S_IFMT == S_IFDIR,
+            info.st_uid == geteuid(), info.st_mode & 0o700 != 0o700
+        else { return }
+        _ = try? directory.child(name, fixMode: true)
+    }
 
     /// Deletes `name` from `directory` for good: renamed out of sight first, so it leaves
     /// listings at once and a crash mid-delete leaves only a `.trash-` name that `cleanUp`
     /// finishes. Links are removed, never followed.
     func remove(_ name: String, from directory: Directory) throws(SpoolIOError) {
         let trash = Self.trashPrefix + ULID.make()
+        unlock(name, in: directory)
         try directory.rename(name, to: directory, as: trash, exclusive: true)
         try directory.removeTree(trash)
     }

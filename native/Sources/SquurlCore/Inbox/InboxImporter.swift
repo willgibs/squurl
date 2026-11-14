@@ -65,6 +65,9 @@ public final class InboxImporter: Sendable {
         var loop: Task<Void, Never>?
         var ticker: Task<Void, Never>?
         var watcher: (any DispatchSourceFileSystemObject)?
+        /// The `new/` folder the watcher listens to (device, inode): when `new/` is removed and
+        /// made again, the next scan moves the watch to the new folder.
+        var watched: [UInt64] = []
         var kick: AsyncStream<Void>.Continuation?
         var service: UUID?
     }
@@ -114,13 +117,12 @@ public final class InboxImporter: Sendable {
                 kick.yield()
             }
         }
-        let watcher = configuration.watch ? watchNew(kick) : nil
         state.withLock { state in
             state.service = token
             state.loop = loop
             state.ticker = ticker
-            state.watcher = watcher
         }
+        rearmWatch()
         kick.yield()
     }
 
@@ -156,25 +158,42 @@ public final class InboxImporter: Sendable {
     /// Asks for a scan soon (after a retry, say). Does nothing before `start()`.
     func wake() { _ = state.withLock { $0.kick }?.yield() }
 
-    /// Watches `new/` with kqueue: an entry renamed in is a write to the folder.
-    private func watchNew(_ kick: AsyncStream<Void>.Continuation) -> (
-        any DispatchSourceFileSystemObject
-    )? {
+    /// Watches `new/` with kqueue (an entry renamed in is a write to the folder), or moves the
+    /// watch when `new/` is no longer the folder being watched (it was removed and made again).
+    /// Without a watch, the rescan every `rescanInterval` still finds everything.
+    private func rearmWatch() {
+        guard configuration.watch else { return }
         let path = spool.root.appending(path: "new").path
+        var info = Darwin.stat()
+        guard lstat(path, &info) == 0 else { return }
+        let node = [UInt64(UInt32(bitPattern: info.st_dev)), UInt64(info.st_ino)]
+        let (current, kick) = state.withLock { ($0.watched, $0.kick) }
+        guard let kick, current != node else { return }
         let fd = Darwin.open(path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else {
             log(
                 "inbox: cannot watch new/ (\(errno)); scanning every \(configuration.rescanInterval)"
             )
-            return nil
+            return
         }
+        var opened = Darwin.stat()
+        fstat(fd, &opened)
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd, eventMask: [.write, .link, .rename, .delete],
             queue: DispatchQueue(label: "squurl.inbox.watch"))
         source.setEventHandler { kick.yield() }
         source.setCancelHandler { Darwin.close(fd) }
         source.activate()
-        return source
+        let replaced = state.withLock { state -> (any DispatchSourceFileSystemObject)? in
+            // Stopped meanwhile: this watch is not kept.
+            guard !state.stopped, state.kick != nil else { return source }
+            defer {
+                state.watcher = source
+                state.watched = [UInt64(UInt32(bitPattern: opened.st_dev)), UInt64(opened.st_ino)]
+            }
+            return state.watcher
+        }
+        replaced?.cancel()
     }
 
     // MARK: Scanning
@@ -191,6 +210,8 @@ public final class InboxImporter: Sendable {
         defer { gate.release() }
         guard !isStopped else { return }
         do { try spool.cleanUp() } catch { log("inbox: clean-up failed: \(error)") }
+        // After the clean-up, which makes `new/` again if it was removed.
+        rearmWatch()
         let now = configuration.now()
         var work: [Work] = []
         do {

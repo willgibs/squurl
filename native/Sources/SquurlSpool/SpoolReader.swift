@@ -104,6 +104,7 @@ extension Spool {
             try remove(id, from: new)
             return .duplicate
         }
+        unlock(id, in: new)
         do {
             try new.rename(id, to: open(.processing, in: rootDirectory), as: id, exclusive: true)
             return .claimed
@@ -126,8 +127,9 @@ extension Spool {
     /// Puts a claimed entry back in `new/` (an entry for a newer Squurl is left there).
     public func unclaim(_ id: String) throws(SpoolIOError) {
         let rootDirectory = try openRoot(create: false)
-        try open(.processing, in: rootDirectory).rename(
-            id, to: open(.new, in: rootDirectory), as: id, exclusive: true)
+        let processing = try open(.processing, in: rootDirectory)
+        unlock(id, in: processing)
+        try processing.rename(id, to: open(.new, in: rootDirectory), as: id, exclusive: true)
     }
 
     /// Checks a claimed entry: its folder, `entry.json`, every payload (regular file, one
@@ -223,7 +225,7 @@ extension Spool {
             source: entry?.source ?? kind.source, sourceApp: entry?.sourceApp,
             createdAt: entry?.createdAt)
         if try failed.info(id) != nil { try remove(id, from: failed) }
-        if let folder = try? processing.child(id) {
+        if let folder = try? processing.child(id, fixMode: true) {
             try? folder.removeTree(SpoolNames.failureFile)
             try folder.create(SpoolNames.failureFile, try encode(record))
             try folder.sync()
@@ -282,6 +284,7 @@ extension Spool {
             let modified = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))
             let record = (try? failed.child(id))
                 .flatMap { try? $0.read(SpoolNames.failureFile, limit: Self.failureRecordBytes) }
+                .flatMap { SpoolEntry.isNested($0, deeperThan: SpoolLimits.jsonDepth) ? nil : $0 }
                 .flatMap { try? APICoders.decoder().decode(FailureRecord.self, from: $0) }
             return Self.listed(id, record, modified: modified, fallbackSource: kind.source)
         }
@@ -319,8 +322,9 @@ extension Spool {
     public func retry(_ id: String) throws(SpoolIOError) {
         guard SpoolNames.isEntryID(id) else { throw SpoolIOError("no failed entry \(id)", ENOENT) }
         let rootDirectory = try openRoot(create: false)
-        try open(.failed, in: rootDirectory).rename(
-            id, to: open(.new, in: rootDirectory), as: id, exclusive: true)
+        let failed = try open(.failed, in: rootDirectory)
+        unlock(id, in: failed)
+        try failed.rename(id, to: open(.new, in: rootDirectory), as: id, exclusive: true)
     }
 
     /// Deletes `failed/<id>` and everything in it for good (`inbox.discard`): exactly that
