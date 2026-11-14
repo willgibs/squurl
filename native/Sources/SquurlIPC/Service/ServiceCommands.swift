@@ -1,0 +1,434 @@
+import Foundation
+import SquurlModels
+
+// The service layer's commands (`layer: service` in the contract): `clients.*` answered here and
+// `inbox.*` routed to the host's Inbox importer. Every one is settings-scoped, so only the app
+// may call them; the checks run in the contract's order: ACCESS_DENIED for the client itself,
+// UNKNOWN_COMMAND, the host-only command list, INVALID, then SCOPE_DENIED.
+
+extension ClientService {
+    /// The commands `handle` answers.
+    public static let commands: Set<String> = Set(API.Commands.all(in: .service).map(\.name))
+
+    /// Runs one service request envelope (UTF-8 JSON) for `caller` and returns the response
+    /// envelope. Never throws.
+    public func handle(_ request: Data, caller: ClientIdentity) async -> Data {
+        guard request.count <= API.Limits.maxRequestBytes else {
+            let message =
+                "the request is \(request.count) bytes; the limit is \(API.Limits.maxRequestBytes)"
+            return Self.encode(
+                id: nil,
+                ServiceError(
+                    .invalid, message, details: ["reason": .string("too_large")],
+                    issues: [API.ValidationIssue(path: "$", message: message)]))
+        }
+        guard
+            let object = try? JSONSerialization.jsonObject(with: request, options: [])
+                as? [String: Any]
+        else {
+            return Self.encode(
+                id: nil,
+                ServiceError(
+                    .invalid, "the request is not a JSON object",
+                    issues: [API.ValidationIssue(path: "$", message: "expected an object")]))
+        }
+        let id = (object["id"] as? String).flatMap {
+            (1...64).contains($0.unicodeScalars.count) ? $0 : nil
+        }
+        // The client itself first: a refused client learns nothing about commands.
+        var caller = caller
+        switch checkAccess(caller) {
+        case .failure(let error): return Self.encode(id: id, error)
+        case .success(let current): caller = current
+        }
+        guard let name = object["command"] as? String, Self.commands.contains(name) else {
+            let text = (object["command"] as? String).map { "unknown command \($0)" }
+            return Self.encode(
+                id: id, ServiceError(.unknownCommand, text ?? "the request names no command"))
+        }
+        if let allowed = caller.allowedCommands, !allowed.contains(name) {
+            return Self.encode(
+                id: id,
+                ServiceError(
+                    .scopeDenied, "this client may not use \(name)",
+                    details: ["reason": .string("command_not_allowed")]))
+        }
+        switch name {
+        case API.Commands.ClientsList.info.name:
+            return await run(API.Commands.ClientsList.self, request, id, caller) { _ in
+                try self.list(for: caller)
+            }
+        case API.Commands.ClientsCreate.info.name:
+            return await run(API.Commands.ClientsCreate.self, request, id, caller) {
+                try self.create($0)
+            }
+        case API.Commands.ClientsUpdate.info.name:
+            return await run(API.Commands.ClientsUpdate.self, request, id, caller) {
+                try self.update($0)
+            }
+        case API.Commands.ClientsRevoke.info.name:
+            return await run(API.Commands.ClientsRevoke.self, request, id, caller) {
+                try self.revoke($0)
+            }
+        case API.Commands.ClientsAnswerPairing.info.name:
+            return await run(API.Commands.ClientsAnswerPairing.self, request, id, caller) {
+                try self.answerPairing($0)
+            }
+        case API.Commands.ClientsSetAccess.info.name:
+            return await run(API.Commands.ClientsSetAccess.self, request, id, caller) {
+                try self.setAccess($0)
+            }
+        case API.Commands.InboxFailed.info.name:
+            return await run(API.Commands.InboxFailed.self, request, id, caller) { _ in
+                try await self.inbox().failed()
+            }
+        case API.Commands.InboxRetry.info.name:
+            return await run(API.Commands.InboxRetry.self, request, id, caller) {
+                try await self.inbox().retry($0)
+            }
+        case API.Commands.InboxDiscard.info.name:
+            return await run(API.Commands.InboxDiscard.self, request, id, caller) {
+                try await self.inbox().discard($0)
+            }
+        default:
+            // A service command added to the contract but not routed here yet.
+            return Self.encode(id: id, ServiceError(.unknownCommand, "unknown command \(name)"))
+        }
+    }
+
+    /// Decode and validate, check the scope (and that the caller is the app), run, encode.
+    private func run<C: APICommand>(
+        _: C.Type, _ data: Data, _ id: String?, _ caller: ClientIdentity,
+        _ body: (C.Params) async throws -> C.Result
+    ) async -> Data {
+        let info = C.info
+        var issues: [API.ValidationIssue] = []
+        var envelope: API.RequestEnvelope<C.Params>?
+        do {
+            envelope = try APICoders.decoder().decode(
+                API.RequestEnvelope<C.Params>.self, from: data)
+        } catch let error as DecodingError {
+            issues.append(Self.issue(error))
+        } catch {
+            issues.append(API.ValidationIssue(path: "$", message: "not valid JSON"))
+        }
+        envelope?.validate(at: "$", into: &issues)
+        guard let envelope, issues.isEmpty, let id else {
+            if issues.isEmpty {
+                issues.append(API.ValidationIssue(path: "$.id", message: "required"))
+            }
+            return Self.encode(
+                id: id, ServiceError(.invalid, "\(info.name): invalid request", issues: issues))
+        }
+        // Settings is the app's alone: no other kind can hold it (Grants), and the kind is
+        // checked too, so a host that built a wrong identity still cannot reach these.
+        guard caller.kind == .app, caller.scopes.contains(info.scope) else {
+            return Self.encode(
+                id: id,
+                ServiceError(
+                    .scopeDenied, "\(info.name) needs the \(info.scope.rawValue) scope",
+                    details: ["scope": .string(info.scope.rawValue)]))
+        }
+        do {
+            let result = try await body(envelope.params)
+            return try APICoders.encoder().encode(
+                API.ResponseEnvelope<C.Result>.ok(API.ResponseOk(id: id, result: result)))
+        } catch let error as ServiceError {
+            return Self.encode(id: id, error)
+        } catch {
+            log("\(info.name): internal error: \(String(reflecting: error))")
+            return Self.encode(id: id, ServiceError(.internal, "\(info.name) failed in the app"))
+        }
+    }
+
+    static func encode(id: String?, _ error: ServiceError) -> Data {
+        let envelope = API.ResponseEnvelope<API.ClientsListParams>.error(
+            API.ResponseError(id: id, error: error.error))
+        return (try? APICoders.encoder().encode(envelope))
+            ?? Data(
+                #"{"error":{"code":"INTERNAL","message":"encoding failed"},"id":null,"status":"error"}"#
+                    .utf8)
+    }
+
+    static func issue(_ error: DecodingError) -> API.ValidationIssue {
+        func path(_ keys: [any CodingKey]) -> String {
+            var out = "$"
+            for key in keys {
+                if let index = key.intValue {
+                    out += "[\(index)]"
+                } else {
+                    out += "." + key.stringValue
+                }
+            }
+            return String(out.unicodeScalars.prefix(500))
+        }
+        switch error {
+        case .keyNotFound(let key, let context):
+            return API.ValidationIssue(path: path(context.codingPath + [key]), message: "required")
+        case .typeMismatch(_, let context), .valueNotFound(_, let context),
+            .dataCorrupted(let context):
+            return API.ValidationIssue(
+                path: path(context.codingPath),
+                message: String(context.debugDescription.unicodeScalars.prefix(500)))
+        @unknown default:
+            return API.ValidationIssue(path: "$", message: "invalid")
+        }
+    }
+
+    private func inbox() throws -> any InboxCommands {
+        guard let inbox = host.withLock({ $0.inbox }) else {
+            throw ServiceError(
+                .libraryLocked, "The Inbox isn't available right now; try again shortly.",
+                details: ["reason": .string("inbox_unavailable")], retryable: true)
+        }
+        return inbox
+    }
+
+    // MARK: clients.*
+
+    private static let unavailable = ServiceError(
+        .internal, Messages.registryUnavailable,
+        details: ["reason": .string("registry_unavailable")])
+
+    func view(_ record: StoredClient, in s: State) -> API.ClientRecord {
+        API.ClientRecord(
+            id: record.id, label: record.label, name: record.name, kind: record.kind,
+            scopes: record.scopes, state: record.state, setup: record.setup,
+            createdAt: record.createdAt, lastSeenAt: record.lastSeenAt,
+            sessions: sessionCount(record, in: s))
+    }
+
+    func list(for caller: ClientIdentity) throws -> API.ClientsListResult {
+        try locked { s, _ in
+            guard let registry = s.registry else { throw Self.unavailable }
+            let clients = registry.clients
+                .sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+                .suffix(1000)
+                .map { view($0, in: s) }
+            let pending = s.pending.prefix(100).map { p -> API.PairingRequest in
+                var request = p.request
+                // The peer's executable path is for the app's prompt only.
+                if caller.kind != .app { request.executablePath = nil }
+                return request
+            }
+            return API.ClientsListResult(
+                clients: clients, pending: pending, declined: registry.declined.sorted(),
+                agentAccess: registry.agentAccess, agentsPaused: registry.agentsPaused)
+        }
+    }
+
+    func create(_ p: API.ClientsCreateParams) throws -> API.ClientResult {
+        // The app is never a registered client: nothing may mint an app-level identity.
+        guard p.kind != .app else {
+            throw ServiceError(
+                .invalid, "clients.create cannot create the app",
+                details: ["reason": .string("kind_not_allowed")],
+                issues: [
+                    API.ValidationIssue(
+                        path: "$.params.kind", message: "the app is never a registered client")
+                ])
+        }
+        // The label names a file. The generated pattern check uses NSRegularExpression, whose
+        // `$` also matches before a final newline, so "cursor\n" passes it; check it here.
+        guard Names.isLabel(p.label) else {
+            throw ServiceError(
+                .invalid, "clients.create: invalid request",
+                issues: [API.ValidationIssue(path: "$.params.label", message: "invalid label")])
+        }
+        return try locked { s, e in
+            guard var registry = s.registry else { throw Self.unavailable }
+            let record = try add(
+                kind: p.kind, label: p.label, name: p.name, scopes: p.scopes, setup: p.setup,
+                to: &registry)
+            s.registry = registry
+            e.changed(.clients)
+            return API.ClientResult(client: view(record, in: s))
+        }
+    }
+
+    /// Adds an active record and, for a socket client, writes its credential file first: a
+    /// crash after the file but before the registry leaves a file nobody accepts, which the
+    /// next launch removes. Never changes agent access.
+    private func add(
+        kind: API.ClientKind, label: String, name: String, scopes: [API.Scope],
+        setup: API.ClientSetup, to registry: inout Registry
+    ) throws -> StoredClient {
+        guard registry.active(label: label) == nil else {
+            throw ServiceError(
+                .conflict, Messages.labelTaken(label),
+                details: ["reason": .string("label_taken"), "label": .string(label)])
+        }
+        let at = now()
+        let needsToken =
+            Grants.usesSocket(kind) && setup != .iphone && setup != .watchFolder
+        let token = needsToken ? try ClientToken.generate() : nil
+        let record = StoredClient(
+            id: .generate(at: at), label: label, name: name, kind: kind,
+            scopes: Grants.limit(scopes, to: kind), state: .active, setup: setup,
+            tokenSha256: token?.sha256Hex, createdAt: at)
+        var next = registry
+        next.clients.append(record)
+        if let token { try files.writeToken(token, label: label) }
+        do {
+            try files.save(next)
+        } catch is SimulatedCrash {
+            throw SimulatedCrash()
+        } catch {
+            if token != nil { try? files.removeToken(label: label) }
+            throw error
+        }
+        registry = next
+        return record
+    }
+
+    func update(_ p: API.ClientsUpdateParams) throws -> API.ClientResult {
+        try locked { s, e in
+            guard var registry = s.registry else { throw Self.unavailable }
+            guard let i = registry.index(of: p.id) else {
+                throw ServiceError.notFound("client \(p.id) does not exist", id: p.id.rawValue)
+            }
+            guard registry.clients[i].state == .active else {
+                throw ServiceError(
+                    .conflict, "\(registry.clients[i].name) is revoked",
+                    details: ["reason": .string("revoked")])
+            }
+            if let name = p.name { registry.clients[i].name = name }
+            if let scopes = p.scopes {
+                registry.clients[i].scopes = Grants.limit(scopes, to: registry.clients[i].kind)
+            }
+            let record = registry.clients[i]
+            if registry != s.registry {
+                try files.save(registry)
+                s.registry = registry
+                e.directives.append(
+                    .grantChanged(record.id, name: record.name, scopes: record.scopes))
+                e.changed(.clients)
+            }
+            return API.ClientResult(client: view(record, in: s))
+        }
+    }
+
+    func revoke(_ p: API.ClientsRevokeParams) throws -> API.ClientResult {
+        try locked { s, e in
+            guard var registry = s.registry else { throw Self.unavailable }
+            guard let i = registry.index(of: p.id) else {
+                throw ServiceError.notFound("client \(p.id) does not exist", id: p.id.rawValue)
+            }
+            var unsaved = false
+            if registry.clients[i].state == .active {
+                // The record first: once it says revoked, the token is refused even if the
+                // file outlives a crash (the next launch removes it).
+                registry.clients[i].state = .revoked
+                do { try files.save(registry) } catch is SimulatedCrash {
+                    throw SimulatedCrash()
+                } catch {
+                    // A revoke holds now even when it cannot be saved (a full disk): the record
+                    // is revoked in memory and the credential file goes, so the client stays
+                    // locked out after a restart unless it kept a copy of its token.
+                    log("revoke: saving the registry failed: \(error)")
+                    unsaved = true
+                }
+                s.registry = registry
+                let record = registry.clients[i]
+                if record.tokenSha256 != nil {
+                    do { try files.removeToken(label: record.label) } catch is SimulatedCrash {
+                        throw SimulatedCrash()
+                    } catch {
+                        log("revoke: removing the credential file failed: \(error)")
+                    }
+                }
+                e.directives.append(.closeClient(record.id, message: Messages.revoked(record.name)))
+                e.changed(.clients)
+            }
+            if unsaved { throw ServiceError.notSaved }
+            return API.ClientResult(client: view(registry.clients[i], in: s))
+        }
+    }
+
+    func answerPairing(_ p: API.ClientsAnswerPairingParams) throws
+        -> API.ClientsAnswerPairingResult
+    {
+        let origins = self.origins()
+        return try locked { s, e in
+            guard var registry = s.registry else { throw Self.unavailable }
+            guard let i = s.pending.firstIndex(where: { $0.request.requestId == p.requestId })
+            else {
+                throw ServiceError.notFound(
+                    "no pairing request \(p.requestId) is pending", id: p.requestId)
+            }
+            let pending = s.pending[i]
+            let request = pending.request
+            guard p.allow else {
+                registry.decline(request.label)
+                try files.save(registry)
+                s.registry = registry
+                s.pending.remove(at: i)
+                e.resolutions.append(
+                    (pending.ticket, .refused(Refusal(.denied, Messages.denied(request.name)))))
+                e.changed(.pending)
+                e.changed(.access)
+                return API.ClientsAnswerPairingResult()
+            }
+            let record = try add(
+                kind: request.kind, label: request.label, name: p.name ?? request.name,
+                scopes: p.scopes ?? request.scopes, setup: .prompt, to: &registry)
+            s.registry = registry
+            s.pending.remove(at: i)
+            let handshake = Self.admit(record, origin: nil, origins: origins, in: registry)
+            e.resolutions.append((pending.ticket, .paired(label: record.label, handshake)))
+            e.changed(.pending)
+            e.changed(.clients)
+            return API.ClientsAnswerPairingResult(client: view(record, in: s))
+        }
+    }
+
+    func setAccess(_ p: API.ClientsSetAccessParams) throws -> API.ClientsSetAccessResult {
+        try locked { s, e in
+            guard let before = s.registry else { throw Self.unavailable }
+            var after = before
+            if let on = p.agentAccess { after.agentAccess = on }
+            if let paused = p.agentsPaused { after.agentsPaused = paused }
+            if let labels = p.clearDeclined {
+                let clear = Set(labels)
+                after.declined.removeAll { clear.contains($0) }
+            }
+            var unsaved = false
+            if after != before {
+                do { try files.save(after) } catch is SimulatedCrash {
+                    throw SimulatedCrash()
+                } catch {
+                    // Turning access off or pausing must hold now even when it cannot be saved
+                    // (a full disk); turning anything on must not happen unsaved.
+                    var narrowed = before
+                    narrowed.agentAccess = before.agentAccess && after.agentAccess
+                    narrowed.agentsPaused = before.agentsPaused || after.agentsPaused
+                    guard narrowed != before else { throw error }
+                    log("clients.setAccess: saving the registry failed: \(error)")
+                    after = narrowed
+                    unsaved = true
+                }
+                s.registry = after
+                e.changed(.access)
+            }
+            if before.agentAccess, !after.agentAccess {
+                e.directives.append(.closeAgents(message: Messages.agentsOff))
+                // Agents may not ask while access is off, so their open requests are withdrawn.
+                let withdrawn = s.pending.filter { $0.request.kind == .agent }
+                if !withdrawn.isEmpty {
+                    s.pending.removeAll { $0.request.kind == .agent }
+                    for w in withdrawn {
+                        e.resolutions.append(
+                            (w.ticket, .refused(Refusal(.agentsOff, Messages.agentsOff))))
+                    }
+                    e.changed(.pending)
+                }
+            }
+            if before.agentsPaused != after.agentsPaused {
+                e.directives.append(.setPaused(after.agentsPaused))
+            }
+            if unsaved { throw ServiceError.notSaved }
+            return API.ClientsSetAccessResult(
+                agentAccess: after.agentAccess, agentsPaused: after.agentsPaused)
+        }
+    }
+}

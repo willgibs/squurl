@@ -1,0 +1,62 @@
+import Foundation
+import Synchronization
+
+/// One connection's wait for the person's answer to its pairing request. The service resolves
+/// it once (allowed, declined, expired, withdrawn); the host may stop waiting at any time with
+/// `cancel()` (its 120-second limit, a dropped connection), which leaves the request pending.
+public final class PairingTicket: Sendable {
+    public let requestId: String
+
+    private enum State {
+        case waiting([CheckedContinuation<PairingOutcome, Never>])
+        case done(PairingOutcome)
+    }
+
+    private let state = Mutex<State>(.waiting([]))
+
+    init(requestId: String) { self.requestId = requestId }
+
+    /// Waits for the outcome. Cancelling the task ends the wait with `.cancelled`.
+    public func outcome() async -> PairingOutcome {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let ready: PairingOutcome? = state.withLock { state in
+                    switch state {
+                    case .done(let outcome): return outcome
+                    case .waiting(var waiters):
+                        waiters.append(continuation)
+                        state = .waiting(waiters)
+                        return nil
+                    }
+                }
+                if let ready { continuation.resume(returning: ready) }
+            }
+        } onCancel: {
+            cancel()
+        }
+    }
+
+    /// The outcome if there is one yet.
+    public var current: PairingOutcome? {
+        state.withLock { state in
+            if case .done(let outcome) = state { return outcome }
+            return nil
+        }
+    }
+
+    /// Stops waiting. The pairing request itself stays pending in the app.
+    public func cancel() { resolve(.cancelled) }
+
+    /// Sets the outcome once; later calls do nothing. Returns whether this call set it.
+    @discardableResult
+    func resolve(_ outcome: PairingOutcome) -> Bool {
+        let waiters: [CheckedContinuation<PairingOutcome, Never>]? = state.withLock { state in
+            guard case .waiting(let waiters) = state else { return nil }
+            state = .done(outcome)
+            return waiters
+        }
+        guard let waiters else { return false }
+        for waiter in waiters { waiter.resume(returning: outcome) }
+        return true
+    }
+}
