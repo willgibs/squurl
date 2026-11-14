@@ -64,6 +64,16 @@ export class Selection<Id> {
     return new Selection(this.all, next);
   }
 
+  /** Takes ids out of the selection. */
+  exclude(ids: Iterable<Id>): Selection<Id> {
+    const next = new Set(this.set);
+    for (const id of ids) {
+      if (this.all) next.add(id);
+      else next.delete(id);
+    }
+    return new Selection(this.all, next);
+  }
+
   /** Materialises the selected ids in query order (use sparingly; select all walks every id). */
   toArray(ids: Iterable<Id>): Id[] {
     if (!this.all) {

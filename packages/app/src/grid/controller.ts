@@ -73,6 +73,8 @@ export const DEFAULT_OPTIONS: GridOptions = {
   recordCapacity: 4000,
 };
 
+/** How many decoded images the grid remembers: many screens' worth, never the whole library. */
+export const IMAGE_MEMORY = 2000;
 /** Wait before asking again for records whose batch failed. */
 const RECORD_RETRY_MS = 1000;
 /** A failed layout page is retried this many times, after 1, 2, 4, 8 and 16 s. */
@@ -145,6 +147,11 @@ export class GridController<Id, R> {
   lasso: Rect | null = null;
 
   fast = false;
+  /**
+   * Ids whose image has decoded once (they show without the fade when they mount again). Kept
+   * to the most recent IMAGE_MEMORY, so scrolling through a large library does not grow it to
+   * the library's size.
+   */
   readonly imageLoaded = new Set<Id>();
   private lastScroll = { t: 0, top: 0 };
   private settleTimer = 0;
@@ -478,6 +485,12 @@ export class GridController<Id, R> {
     const domFocus = !!this.scroller && active !== this.scroller && this.scroller.contains(active);
     const oldFocusIdx = this.focusIdx;
     this.cancelFlights();
+    // Select all covers the items that were there: items another client adds meanwhile are not
+    // selected, so a Delete never takes something the person has not seen.
+    const newcomers: Id[] = [];
+    if (this.sel.selection.all) {
+      for (const row of rows) if (this.rows.indexOf(row[0]) < 0) newcomers.push(row[0]);
+    }
 
     // 3. New rows and layout.
     this.rows.clear();
@@ -498,7 +511,8 @@ export class GridController<Id, R> {
 
     // 4. Selection and focus follow ids; a removed focus moves to the item now in its place.
     const sel = this.sel.selection;
-    const retained = sel.retain((id) => next.has(id));
+    let retained = sel.retain((id) => next.has(id));
+    if (newcomers.length > 0) retained = retained.exclude(newcomers);
     if (retained !== sel) this.setSel({ selection: retained, anchor: -1 });
     else if (this.sel.anchor >= this.rows.count) this.sel = { selection: sel, anchor: -1 };
     let focus = focusId === null ? -1 : this.rows.indexOf(focusId);
@@ -716,7 +730,16 @@ export class GridController<Id, R> {
   }
 
   markLoaded(id: Id): void {
-    this.imageLoaded.add(id);
+    const seen = this.imageLoaded;
+    seen.delete(id);
+    seen.add(id);
+    if (seen.size > IMAGE_MEMORY) {
+      // A Set iterates in insertion order: the first id is the one loaded longest ago.
+      for (const old of seen) {
+        seen.delete(old);
+        break;
+      }
+    }
   }
 
   /** Scrolls so that layout y range [y, y + h] is in view. Writes, never reads. */

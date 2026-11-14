@@ -55,6 +55,8 @@ export class RecordCache<Id, R> {
   private readonly cache = new Map<Id, R>();
   private readonly inflight = new Set<Id>();
   private readonly queued = new Set<Id>();
+  /** Ids invalidated while a fetch for them was in flight: that answer is already out of date. */
+  private readonly stale = new Set<Id>();
   private cancelFrame: (() => void) | null = null;
   private readonly abort = new AbortController();
   /** Number of `records()` calls made, for tests and probes. */
@@ -97,7 +99,10 @@ export class RecordCache<Id, R> {
 
   /** Forgets records (they changed); the next request fetches them again. */
   invalidate(ids: Iterable<Id>): void {
-    for (const id of ids) this.cache.delete(id);
+    for (const id of ids) {
+      this.cache.delete(id);
+      if (this.inflight.has(id)) this.stale.add(id);
+    }
   }
 
   private flush(): void {
@@ -110,8 +115,13 @@ export class RecordCache<Id, R> {
     this.source.records(batch, this.abort.signal).then(
       (recs) => {
         if (this.abort.signal.aborted) return;
+        const again: Id[] = [];
         for (const id of batch) {
           this.inflight.delete(id);
+          if (this.stale.delete(id)) {
+            again.push(id);
+            continue;
+          }
           const r = recs.get(id);
           if (r !== undefined) {
             this.cache.delete(id);
@@ -120,9 +130,13 @@ export class RecordCache<Id, R> {
         }
         this.evict(batch);
         this.onChange();
+        if (again.length > 0) this.request(again);
       },
       (err) => {
-        for (const id of batch) this.inflight.delete(id);
+        for (const id of batch) {
+          this.inflight.delete(id);
+          this.stale.delete(id);
+        }
         if (!this.abort.signal.aborted) this.onError(err);
       },
     );
