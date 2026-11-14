@@ -319,3 +319,62 @@ The dot grid appears on boards only, never behind the library.
 - **Sheet:** the inspector recipe as a modal panel. It is modal, so it also gets `--scrim`.
 - **Toast:** one glass capsule at bottom centre with the selection bar's motion, `--toast-timeout`. It pauses while hovered and sits 8 px above the selection bar when the bar is open.
 - **Selected and focused card:** the selection ring plus the focus halo outside it: `box-shadow: var(--selection-ring), 0 0 0 3px rgba(229,83,26,.20)` (dark `rgba(255,122,61,.22)`).
+
+## 15. Pairing panel (option B, chosen by Will on 2026-11-13)
+
+Source: board R4-Pairing, option B (light scheme). Shown when an agent app asks to connect. One per request; the person answers in Squurl.
+
+**Values introduced here** (no existing token): panel width 460 px, top offset 150 px, header gap 14 px, app tile 44 px with radius 11, radio 18 px, unselected radio edge `rgba(0,0,0,0.28)`, footer line height 18 px, secondary button height 32 px.
+
+```css
+.pairing-scrim { position: absolute; inset: 0; background: var(--scrim); }        /* whole window */
+.pairing { position: absolute; top: 150px; left: calc(50% - 230px); width: 460px; /* centred in the window */
+  box-sizing: border-box; padding: var(--space-6); border-radius: var(--radius-float);
+  display: flex; flex-direction: column; gap: var(--space-4);
+  background: var(--glass-overlay-tint);
+  -webkit-backdrop-filter: var(--blur-overlay); backdrop-filter: var(--blur-overlay);
+  box-shadow: var(--overlay-shadow); color: var(--text-primary); }
+
+/* Header */
+.pairing-head { display: flex; align-items: center; gap: 14px; }
+.pairing-tile { width: 44px; height: 44px; border-radius: 11px; flex-shrink: 0; } /* the app's own icon; the board draws a letter placeholder, 20 px / 600 white on #2B2B2E */
+.pairing-title { font: var(--type-title); letter-spacing: var(--type-title-tracking); }   /* “Claude Desktop wants to connect” */
+.pairing-sub   { font: var(--type-ui); color: var(--text-secondary); margin-top: 4px; }  /* “Through Squurl’s built-in MCP server, on this Mac” */
+
+/* Access levels: a radiogroup */
+.pairing-levels { display: flex; flex-direction: column; border-radius: var(--radius-group);
+                  background: var(--surface-raised); box-shadow: var(--panel-shadow); }
+.pairing-level { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: 0 var(--space-4);
+                 text-align: left; }
+.pairing-level + .pairing-level { box-shadow: inset 0 0.5px 0 var(--line-divider); }
+.pairing-level .name { font: var(--type-ui); font-weight: var(--weight-semibold); }
+.pairing-level .desc { font: var(--type-caption); color: var(--text-secondary); margin-top: 2px; }
+.pairing-radio { width: 18px; height: 18px; border-radius: 9px; flex-shrink: 0;
+                 background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.28); }          /* unselected */
+.pairing-level[aria-checked="true"] .pairing-radio { box-shadow: inset 0 0 0 5px var(--accent); } /* selected: Ember ring, white centre */
+
+/* Footer and actions */
+.pairing-note { font: 400 12px/18px var(--font-ui); color: var(--text-secondary); }
+.pairing-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.pairing-actions .secondary { height: 32px; padding: 0 16px; border-radius: var(--radius-capsule);
+                              background: var(--fill-control); font: var(--type-ui); font-weight: var(--weight-medium); } /* Don’t Allow */
+.pairing-actions .primary { height: 32px; padding: 0 18px; border-radius: var(--radius-capsule);
+                            background: var(--button-ink); color: var(--button-ink-text); box-shadow: var(--button-ink-shadow);
+                            font: var(--type-ui); font-weight: var(--weight-medium); }    /* Allow; hover and press as in §10 */
+```
+
+**Copy, exactly as drawn.** Read: “See saves, collections and boards”. Add: “Also save new items to your Inbox”. Organise: “Also tag, file, arrange and move to Trash”. The footer has two lines: “Everything an agent does is logged and can be undone.” and “You can change or revoke this any time in Settings › Agents.” Read is preselected.
+
+**Motion.** The scrim fades in over `--dur-palette-in` with `--ease-standard`. The panel scales from `--scale-palette-from` and fades in over `--dur-palette-in` with `--ease-travel`. Out, both take `--dur-palette-out`. Under Reduce Motion, both are a `--dur-reduced` crossfade (from `tokens.css`).
+
+**Dark scheme.** The surface, scrim, text, divider, accent and button values come from the dark tokens (the dark overlay tint is still a proposal). No dark version of this panel has been drawn.
+
+**Not specified (do not guess; ask before building):**
+- Hover on an access row. Not drawn.
+- Keyboard focus on an access row. Not drawn. Standard radiogroup keys apply (arrow keys move the selection, Tab leaves the group); what the focus ring looks like on a row is undecided.
+- The unselected radio in dark. Not drawn.
+- Which button Return and Escape trigger.
+- The scale origin for the panel; the palette scales from its top edge.
+- Whether the 150 px top offset changes with window height.
+- Behaviour when a second request arrives while one is open.
+- The real app icon's size and masking inside the 44 px tile.
