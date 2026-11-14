@@ -16,6 +16,8 @@ export interface FocusMorphHandle<Id> {
   go(id: Id, src: string, fallback?: string): void;
   readonly openId: Id | null;
   readonly busy: boolean;
+  /** Moves keyboard focus into the layer (a modal dialog when `label` is set). */
+  focus(): void;
 }
 
 export interface FocusMorphLayerProps<Id> {
@@ -23,6 +25,11 @@ export interface FocusMorphLayerProps<Id> {
   host: () => MorphHost<Id> | null;
   options?: Omit<MorphOptions, "reducedMotion">;
   reducedMotion?: boolean;
+  /**
+   * Names the open layer, which makes it a modal dialog for assistive technology. The host keeps
+   * the rest of the page inert while it is open and moves focus in with the handle's `focus()`.
+   */
+  label?: string;
   /** Called when the backdrop is clicked. */
   onDismiss?(): void;
   children?: ReactNode;
@@ -67,6 +74,7 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
     (): FocusMorphHandle<Id> => ({
       open: (id, src, fallback) => get()?.open(id, src, fallback),
       close: () => get()?.close(),
+      focus: () => root.current?.focus({ preventScroll: true }),
       go: (id, src, fallback) => get()?.go(id, src, fallback),
       get openId() {
         return morph.current?.openId ?? null;
@@ -79,7 +87,14 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
   );
 
   return (
-    <div ref={root} className="sq-morph" style={{ visibility: "hidden", pointerEvents: "none" }}>
+    <div
+      ref={root}
+      className="sq-morph"
+      style={{ visibility: "hidden", pointerEvents: "none" }}
+      {...(props.label === undefined
+        ? {}
+        : { role: "dialog", "aria-modal": true, "aria-label": props.label, tabIndex: -1 })}
+    >
       <div
         ref={backdrop}
         className="sq-morph-backdrop"

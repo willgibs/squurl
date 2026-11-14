@@ -19,6 +19,8 @@ export interface ToolbarProps {
   end: ReactNode;
   className?: string;
   style?: CSSProperties | undefined;
+  /** Names the toolbar as a region landmark, so it can be reached by landmark navigation. */
+  label?: string;
 }
 
 /**
@@ -26,9 +28,20 @@ export interface ToolbarProps {
  * Position it with the host's layout (the boards put it at `top: 12px`, `left: grid-left + 12`,
  * `right: 28px`). The grid scrolls underneath.
  */
-export function Toolbar({ start, center, end, className, style }: ToolbarProps): ReactElement {
+export function Toolbar({
+  start,
+  center,
+  end,
+  className,
+  style,
+  label,
+}: ToolbarProps): ReactElement {
   return (
-    <div className={cx("sq-toolbar", className)} style={style}>
+    <div
+      className={cx("sq-toolbar", className)}
+      style={style}
+      {...(label ? { role: "region", "aria-label": label } : {})}
+    >
       <div>{start}</div>
       <div>{center}</div>
       <div>{end}</div>

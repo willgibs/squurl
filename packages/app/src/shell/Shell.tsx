@@ -36,8 +36,10 @@ import {
   type Selection,
 } from "../grid/index.ts";
 import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
+import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
+import { itemLabel } from "./labels.ts";
 import { failureMessage, plural } from "./messages.ts";
 import { PairingPrompt } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
@@ -149,10 +151,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   const grid = useRef<GridHandle<ItemID, Item>>(null);
   const morph = useRef<FocusMorphHandle<ItemID>>(null);
+  const shellRoot = useRef<HTMLDivElement>(null);
+  // Set when the focused view opens; focus moves into it once it has rendered.
+  const focusDialog = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const area = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLElement>(null);
   const toasts = useMemo(() => createToastManager(), []);
+  const [announcer, announce] = useAnnouncer();
 
   const [status, setStatus] = useState<{ state: "loading" | "ready" | "error"; total: number }>({
     state: "loading",
@@ -247,12 +253,15 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       entry.undone = true;
       if (entry.toastId) toasts.close(entry.toastId);
       undoChain.current = undoChain.current.then(() =>
-        undo(client, entry.activityIds).catch((e: unknown) => {
-          toasts.add({ title: `Could not undo: ${message(e)}` });
-        }),
+        undo(client, entry.activityIds).then(
+          () => announce("Undone"),
+          (e: unknown) => {
+            toasts.add({ title: `Could not undo: ${message(e)}` });
+          },
+        ),
       );
     },
-    [toasts, client],
+    [toasts, client, announce],
   );
   const undoLatest = useCallback(() => {
     const log = undoLog.current;
@@ -466,17 +475,36 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       focusShown.current = id;
       setFocusId(id);
       setFocusItem(rec ?? null);
+      // Opening moves focus into the dialog, which reads its name; a step (J/K) does not.
+      if (how === "open") focusDialog.current = true;
+      else if (rec) announce(itemLabel(rec));
       void client.call("items.get", { ids: [id] }).then(
         (r) => takeFocusItem(id, r.items[0] ?? null),
         () => {},
       );
     },
-    [client, mediaOf, recordOf, takeFocusItem],
+    [client, mediaOf, recordOf, takeFocusItem, announce],
   );
 
   // Focus that was in the focused view (or nowhere) goes back to the grid once the card is back
   // in place: the card is hidden while the image flies, and a hidden card cannot take focus.
   const refocusGrid = useRef(false);
+  // The focused view is a modal dialog: focus moves in once it is named, then everything behind
+  // it goes inert (in that order: inert on an ancestor of the focused card drops focus to the
+  // body). The selection bar keeps its own inert prop. Toasts stay reachable.
+  useLayoutEffect(() => {
+    if (focusId && focusDialog.current) {
+      focusDialog.current = false;
+      morph.current?.focus();
+    }
+    const root = shellRoot.current;
+    if (!root) return;
+    for (const el of root.querySelectorAll<HTMLElement>(
+      ":scope > .sq-shell-grid-area, :scope > .sq-shell-rail, :scope > .sq-shell-toolbar-wrap",
+    )) {
+      el.inert = focusId !== null;
+    }
+  }, [focusId]);
   const closeFocus = useCallback(() => {
     const a = document.activeElement;
     refocusGrid.current = !a || a === document.body || !!a.closest(".sq-morph");
@@ -574,7 +602,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         e.preventDefault();
         return;
       }
-      if (isTextField(t) || t.closest?.("[role='menu'], [role='dialog']")) return;
+      // The focused view is a dialog too, but the shell's own: Cmd+Z still undoes there.
+      if (isTextField(t) || t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph)")) return;
       // Cmd+Z undoes this session's latest change not yet undone, the toast's own call. Always
       // taken outside text fields, so the menu's Undo never reaches WebKit's text undo for a
       // field that no longer has focus. There is no redo command in the contract yet.
@@ -681,10 +710,6 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   );
 
   const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
-  const labelOf = useCallback(
-    (r: Item | undefined, id: ItemID) => r?.title ?? r?.fileName ?? r?.kind ?? String(id),
-    [],
-  );
   const morphOptions = useMemo(
     () => ({
       targetRect: (natural: { w: number; h: number }, vp: { w: number; h: number }) =>
@@ -693,7 +718,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         if (open || !refocusGrid.current) return;
         refocusGrid.current = false;
         const a = document.activeElement;
-        if (!a || a === document.body) grid.current?.focus();
+        // WebKit can leave focus on the hidden layer (or a field in it) rather than the body.
+        if (!a || a === document.body || a.closest(".sq-morph")) grid.current?.focus();
       },
     }),
     [],
@@ -729,11 +755,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   return (
     <ToastProvider toastManager={toasts} aboveSelectionBar={selected > 0}>
       <div
+        ref={shellRoot}
         className="sq-shell"
         data-settling={settled ? undefined : ""}
         data-window-controls={host.windowControls ? "" : undefined}
       >
-        <div ref={area} className="sq-shell-grid-area">
+        <main ref={area} className="sq-shell-grid-area">
           {mode === "library" ? (
             <MasonryGrid<ItemID, Item>
               ref={grid}
@@ -742,7 +769,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               columns={columns}
               options={GRID_OPTIONS}
               imageOf={imageOf}
-              labelOf={labelOf}
+              labelOf={itemLabel}
               aria-label={collection ? "Collection" : "Library"}
               onProgress={onProgress}
               onError={onGridError}
@@ -751,7 +778,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             />
           ) : null}
           {overlay}
-        </div>
+        </main>
         <Rail
           view={mode === "library" ? view : ("none" as ViewId)}
           onView={onView}
@@ -782,12 +809,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             onAction={runAction}
             onClear={clearSelection}
             onFocusLeaving={onBarFocusLeaving}
+            blocked={focusId !== null}
           />
         ) : null}
         <FocusMorphLayer<ItemID>
           ref={morph}
           host={() => grid.current?.morphHost() ?? null}
           options={morphOptions}
+          label={focusItem ? itemLabel(focusItem) : "Item"}
           onDismiss={closeFocus}
         >
           {focusId ? (
@@ -821,6 +850,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           }}
         />
         <PairingPrompt client={client} onError={toast} />
+        {announcer}
       </div>
     </ToastProvider>
   );
