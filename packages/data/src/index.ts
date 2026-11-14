@@ -28,6 +28,12 @@ export {
 } from "./library.ts";
 export { chunk, LIMITS } from "./limits.ts";
 export {
+  type PairingLevel,
+  type PairingSnapshot,
+  PairingStore,
+  scopesFor,
+} from "./pairing.ts";
+export {
   affectsQuery,
   ItemQuery,
   type ItemQueryOptions,
