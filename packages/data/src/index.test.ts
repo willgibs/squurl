@@ -101,7 +101,7 @@ describe("ItemQuery", () => {
   });
 
   it("refreshes when another client adds an item, and reports the new rows", async () => {
-    const lib = new MockLibrary({ items: 20 });
+    const lib = new MockLibrary({ items: 20, agentAccess: true });
     const app = connect(lib);
     const agent = connect(lib, "agent");
     const q = new ItemQuery(app, { filter: {}, sort: "newest" });
@@ -242,7 +242,7 @@ describe("affectsQuery", () => {
 
 describe("LibraryStore", () => {
   it("loads lists and follows changes from any client", async () => {
-    const lib = new MockLibrary({ items: 50 });
+    const lib = new MockLibrary({ items: 50, agentAccess: true });
     const store = new LibraryStore(connect(lib), { debounceMs: 0 });
     await store.start();
     const s = store.getSnapshot();
@@ -264,7 +264,7 @@ describe("LibraryStore", () => {
   });
 
   it("an older answer that arrives late never replaces a newer one", async () => {
-    const lib = new MockLibrary({ items: 10 });
+    const lib = new MockLibrary({ items: 10, agentAccess: true });
     const h = heldClient(connect(lib), "tags.list");
     const store = new LibraryStore(h.client, { debounceMs: 0, countInbox: false });
     await store.start();

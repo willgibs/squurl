@@ -54,7 +54,7 @@ function PairingStory({
   refuseList?: boolean;
 }): ReactElement {
   const [env] = useState(() => {
-    const library = new MockLibrary({ items: 24, seed: 5 });
+    const library = new MockLibrary({ items: 24, seed: 5, agentAccess: true }); // agents may ask
     const real = createCoreClient(inProcessTransport(library.connect()));
     let fail = false;
     const counts = new Map<string, number>();

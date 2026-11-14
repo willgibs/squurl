@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { PairingStore, scopesFor } from "./index.ts";
 
 function setup() {
-  const lib = new MockLibrary({ items: 0, seed: 1 });
+  const lib = new MockLibrary({ items: 0, seed: 1, agentAccess: true });
   const client = createCoreClient(inProcessTransport(lib.connect()), { validate: true });
   const store = new PairingStore(client);
   const ask = (name: string) => lib.connect({ kind: "agent", name, state: "pending" });
@@ -112,6 +112,31 @@ describe("PairingStore", () => {
     expect(store.getSnapshot().current).toBeNull();
     await store.reactivate();
     expect(store.getSnapshot().current?.requestId).toBe(id);
+  });
+
+  it("review brings a dismissed request back as the current one, ahead of older ones", async () => {
+    const { store, ask } = setup();
+    ask("Claude Desktop");
+    ask("Cursor");
+    await store.start();
+    const [first, second] = store.getSnapshot().pending;
+    store.dismiss(first?.requestId ?? "");
+    store.dismiss(second?.requestId ?? "");
+    expect(store.getSnapshot().current).toBeNull();
+    await store.review(second?.requestId ?? "");
+    expect(store.getSnapshot().current?.name).toBe("Cursor");
+    // Dismissed again, it stays away until reviewed or the window is active again.
+    store.dismiss(second?.requestId ?? "");
+    expect(store.getSnapshot().current).toBeNull();
+  });
+
+  it("review reads the list for a request it has not seen yet", async () => {
+    const { store, ask } = setup();
+    await store.start();
+    ask("Cursor");
+    const id = (await store.client.call("clients.list", {})).pending[0]?.requestId ?? "";
+    await store.review(id);
+    expect(store.getSnapshot().current?.name).toBe("Cursor");
   });
 
   it("a dismissed request does not hide the one after it", async () => {

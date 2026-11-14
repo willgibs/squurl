@@ -1,6 +1,7 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { PopupLayer } from "../modal.ts";
 import { IconButton } from "./Button.tsx";
 import { cx, Icon } from "./util.tsx";
 
@@ -37,21 +38,23 @@ export function DialogContent({
   className,
 }: DialogContentProps): ReactElement {
   return (
-    <BaseDialog.Portal>
-      <BaseDialog.Backdrop className="sq-scrim" />
-      <BaseDialog.Viewport className="sq-dialog-viewport">
-        <BaseDialog.Popup className={cx("sq-glass sq-dialog", className)} data-material="overlay">
-          <BaseDialog.Title className="sq-dialog-title">{title}</BaseDialog.Title>
-          {description ? (
-            <BaseDialog.Description className="sq-dialog-description">
-              {description}
-            </BaseDialog.Description>
-          ) : null}
-          {children}
-          {actions ? <div className="sq-dialog-actions">{actions}</div> : null}
-        </BaseDialog.Popup>
-      </BaseDialog.Viewport>
-    </BaseDialog.Portal>
+    <PopupLayer.Provider value="modal">
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className="sq-scrim" />
+        <BaseDialog.Viewport className="sq-dialog-viewport">
+          <BaseDialog.Popup className={cx("sq-glass sq-dialog", className)} data-material="overlay">
+            <BaseDialog.Title className="sq-dialog-title">{title}</BaseDialog.Title>
+            {description ? (
+              <BaseDialog.Description className="sq-dialog-description">
+                {description}
+              </BaseDialog.Description>
+            ) : null}
+            {children}
+            {actions ? <div className="sq-dialog-actions">{actions}</div> : null}
+          </BaseDialog.Popup>
+        </BaseDialog.Viewport>
+      </BaseDialog.Portal>
+    </PopupLayer.Provider>
   );
 }
 
@@ -67,22 +70,24 @@ export interface SheetContentProps {
  */
 export function SheetContent({ title, children, className }: SheetContentProps): ReactElement {
   return (
-    <BaseDialog.Portal>
-      <BaseDialog.Backdrop className="sq-scrim" />
-      <BaseDialog.Popup className={cx("sq-glass sq-sheet", className)} data-shape="float">
-        <div className="sq-sheet-header">
-          <BaseDialog.Title className="sq-sheet-title">{title}</BaseDialog.Title>
-          <BaseDialog.Close
-            render={
-              <IconButton label="Close" size={28} tone="on-glass">
-                <Icon icon={X} />
-              </IconButton>
-            }
-          />
-        </div>
-        {children}
-      </BaseDialog.Popup>
-    </BaseDialog.Portal>
+    <PopupLayer.Provider value="modal">
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className="sq-scrim" />
+        <BaseDialog.Popup className={cx("sq-glass sq-sheet", className)} data-shape="float">
+          <div className="sq-sheet-header">
+            <BaseDialog.Title className="sq-sheet-title">{title}</BaseDialog.Title>
+            <BaseDialog.Close
+              render={
+                <IconButton label="Close" size={28} tone="on-glass">
+                  <Icon icon={X} />
+                </IconButton>
+              }
+            />
+          </div>
+          {children}
+        </BaseDialog.Popup>
+      </BaseDialog.Portal>
+    </PopupLayer.Provider>
   );
 }
 

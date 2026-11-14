@@ -1,0 +1,97 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ReactElement, useRef } from "react";
+import { type AgentAppView, AgentsPage, type AgentsPageProps } from "../components/AgentsPage.tsx";
+import { SettingsSurface } from "../components/Settings.tsx";
+
+// The Agents page's own states that the boards do not draw and the mock cannot hold still: changes
+// sent and not yet confirmed by the core, a refusal that stays until dismissed, and a waiting
+// request with its one action (it brings up the pairing panel). For the owner's eye.
+
+/** Friday 13 November 2026, 21:45 UTC. */
+const NOW = Date.UTC(2026, 10, 13, 21, 45);
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+const apps: AgentAppView[] = [
+  {
+    id: "c1",
+    name: "Claude Desktop",
+    kind: "agent",
+    level: "read",
+    state: "active",
+    presence: "connected",
+    lastUsedAt: ago(3),
+    change: { kind: "level", level: "organize" },
+  },
+  {
+    id: "c2",
+    name: "Cursor",
+    kind: "agent",
+    level: "add",
+    state: "active",
+    presence: "idle",
+    lastUsedAt: ago(90),
+    change: { kind: "revoke" },
+  },
+  {
+    id: "c3",
+    name: "squurl",
+    kind: "cli",
+    level: "read",
+    state: "active",
+    presence: "idle",
+    lastUsedAt: ago(20),
+  },
+];
+
+const noop = () => {};
+
+function Page(props: Partial<AgentsPageProps>): ReactElement {
+  const heading = useRef<HTMLHeadingElement>(null);
+  return (
+    <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
+      <SettingsSurface open onClose={noop} initialFocus={heading}>
+        <AgentsPage
+          status="ready"
+          agentAccess
+          agentsPaused={false}
+          apps={apps}
+          revoked={[]}
+          requests={[{ id: "r1", name: "VS Code", kind: "agent", requestedAt: ago(0) }]}
+          onAccessChange={noop}
+          onResumeAll={noop}
+          onLevelChange={noop}
+          onRevoke={noop}
+          onReview={noop}
+          headingRef={heading}
+          now={NOW}
+          timeZone="UTC"
+          {...props}
+        />
+      </SettingsSurface>
+    </div>
+  );
+}
+
+export default {
+  title: "Settings/Agents page states",
+  component: Page,
+  parameters: { layout: "fullscreen" },
+  tags: ["snap-wide"],
+} satisfies Meta<typeof Page>;
+type Story = StoryObj<typeof Page>;
+
+/** Agents being turned off, a level being raised, an app being revoked: each still pending. */
+export const Pending: Story = { args: { changing: { agentAccess: false } } };
+
+/** The core refused a change: the old state stays, with an error until dismissed. */
+export const Refused: Story = {
+  args: {
+    apps: apps.map(({ change: _, ...a }) => a),
+    notices: [{ id: "1", text: "Could not revoke Cursor. The service did not answer" }],
+  },
+};
+
+/** Agents off and being turned on. */
+export const TurningOn: Story = {
+  args: { agentAccess: false, apps: [], requests: [], changing: { agentAccess: true } },
+};

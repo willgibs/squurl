@@ -16,28 +16,48 @@ const noop = () => () => {};
  */
 export const PAIRING_POLL_MS = 2000;
 
-/** The pairing store for a client, created in an effect so StrictMode gets a live one. */
-export function usePairing(client: CoreClient): {
-  store: PairingStore | null;
-  snap: PairingSnapshot | null;
-} {
+/**
+ * The pairing store for a client, created in an effect so StrictMode gets a live one; null makes
+ * no store. The shell owns one, so Settings can ask the panel to show a waiting request, and
+ * does not subscribe to it: only the prompt and an open Settings re-render when it changes.
+ */
+export function usePairingStore(client: CoreClient | null): PairingStore | null {
   const [store, setStore] = useState<PairingStore | null>(null);
   useEffect(() => {
+    if (!client) return;
     const s = new PairingStore(client);
     setStore(s);
     void s.start();
-    return () => s.dispose();
+    return () => {
+      s.dispose();
+      setStore(null);
+    };
   }, [client]);
-  const snap = useSyncExternalStore(
+  return store;
+}
+
+/** A pairing store's snapshot, or null without one. */
+export function usePairingSnapshot(store: PairingStore | null): PairingSnapshot | null {
+  return useSyncExternalStore(
     store ? store.subscribe : noop,
     () => store?.getSnapshot() ?? null,
     () => store?.getSnapshot() ?? null,
   );
-  return { store, snap };
+}
+
+/** The pairing store for a client and its snapshot. */
+export function usePairing(client: CoreClient): {
+  store: PairingStore | null;
+  snap: PairingSnapshot | null;
+} {
+  const store = usePairingStore(client);
+  return { store, snap: usePairingSnapshot(store) };
 }
 
 export interface PairingPromptProps {
   client: CoreClient;
+  /** The shell's pairing store, shared with Settings; left out, the prompt makes its own. */
+  store?: PairingStore | null;
   /** Shows a failure the app's usual way (a toast). */
   onError: (message: string) => void;
   /** Reads the pending list this often while the window is visible; 0 never. */
@@ -53,11 +73,14 @@ function message(error: unknown): string {
 
 export function PairingPrompt({
   client,
+  store: shared,
   onError,
   pollMs = PAIRING_POLL_MS,
   now,
 }: PairingPromptProps): ReactElement | null {
-  const { store, snap } = usePairing(client);
+  const own = usePairingStore(shared === undefined ? client : null);
+  const store = shared === undefined ? own : shared;
+  const snap = usePairingSnapshot(store);
   // The request on screen. It stays set through the exit motion, so the panel never swaps one
   // app's name for another's while open: the next request opens a fresh panel.
   const [shown, setShown] = useState<PairingRequest | null>(null);

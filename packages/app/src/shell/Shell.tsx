@@ -18,7 +18,7 @@ import {
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
-import { cleanUntrustedText, createToastManager, ToastProvider } from "@squurl/ui";
+import { cleanUntrustedText, createToastManager, modalOpen, ToastProvider } from "@squurl/ui";
 import {
   type ReactElement,
   useCallback,
@@ -50,10 +50,11 @@ import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { itemLabel } from "./labels.ts";
-import { failureMessage, modalPanelOpen, plural } from "./messages.ts";
-import { PairingPrompt } from "./Pairing.tsx";
+import { failureMessage, plural } from "./messages.ts";
+import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
+import { Settings } from "./Settings.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { EmptyState, ErrorState, LoadingState, NoResults, PlaceholderScreen } from "./States.tsx";
 import {
@@ -141,6 +142,8 @@ function placeOf(view: ViewId): "library" | "hidden" | "trash" {
 
 export function Shell({ client, host = browserHost, initial, library }: AppProps): ReactElement {
   const { store, snap } = useLibrary(client, library);
+  // One pairing store for the panel and for Settings, whose "Review request" brings the panel up.
+  const pairing = usePairingStore(client);
   const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
   const [view, setView] = useState<ViewId>(initial?.view ?? "all");
   const [search, setSearch] = useState(initial?.search ?? "");
@@ -443,14 +446,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     let depth = 0;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e) || modalPanelOpen()) return;
+      if (!hasFiles(e) || modalOpen()) return;
       depth++;
       setDropping(true);
     };
     const onOver = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = modalPanelOpen() ? "none" : "copy";
+      if (e.dataTransfer) e.dataTransfer.dropEffect = modalOpen() ? "none" : "copy";
     };
     const onLeave = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -462,13 +465,13 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       e.preventDefault();
       depth = 0;
       setDropping(false);
-      if (modalPanelOpen()) return;
+      if (modalOpen()) return;
       void ingest([...(e.dataTransfer?.files ?? [])], host.intake?.drop);
     };
     const onPaste = (e: ClipboardEvent) => {
       // A paste into a text field belongs to the field, even when the clipboard also has files
       // (Finder puts the file and its name there); elsewhere only files are taken.
-      if (isTextField(e.target) || modalPanelOpen()) return;
+      if (isTextField(e.target) || modalOpen()) return;
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length === 0) return;
       e.preventDefault();
@@ -603,7 +606,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
     // Capture: the focused view and Quick Look take keys before the grid sees them.
     const onCapture = (e: KeyboardEvent) => {
-      if (modalPanelOpen()) return;
+      if (modalOpen()) return;
       const t = e.target as HTMLElement;
       const typing = isTextField(t);
       if (state.current.focusId) {
@@ -651,7 +654,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || modalPanelOpen()) return;
+      if (e.defaultPrevented || modalOpen()) return;
       const t = e.target as HTMLElement;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {
@@ -1006,7 +1009,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             },
           }}
         />
-        <PairingPrompt client={client} onError={toast} />
+        <PairingPrompt client={client} store={pairing} onError={toast} />
+        <Settings client={client} host={host} pairing={pairing} />
         {announcer}
       </div>
     </ToastProvider>

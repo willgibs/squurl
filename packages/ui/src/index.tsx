@@ -6,6 +6,14 @@ import type { ReactElement } from "react";
 
 export { AgentMark } from "./components/AgentMark.tsx";
 export {
+  type AgentAppView,
+  type AgentRequestView,
+  type AgentsNotice,
+  AgentsPage,
+  type AgentsPageProps,
+  lastUsed,
+} from "./components/AgentsPage.tsx";
+export {
   Button,
   type ButtonProps,
   type ButtonSize,
@@ -61,6 +69,7 @@ export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./compone
 export { displayPath, middleTruncatePath } from "./components/path.ts";
 export { SearchField, type SearchFieldProps } from "./components/SearchField.tsx";
 export { SegmentedControl, type SegmentOption } from "./components/SegmentedControl.tsx";
+export { SettingsSurface, type SettingsSurfaceProps } from "./components/Settings.tsx";
 export { Swatch, SwatchButton } from "./components/Swatch.tsx";
 export { Switch } from "./components/Switch.tsx";
 export { Tag } from "./components/Tag.tsx";
@@ -89,3 +98,12 @@ export const focusRing = "sq-focus-ring";
 export function UiPlaceholder({ label }: { label: string }): ReactElement {
   return <span>{label}</span>;
 }
+export {
+  MODAL_SELECTOR,
+  type ModalLevel,
+  modalOpen,
+  PopupLayer,
+  useCloseOnModal,
+  usePopupLayerClass,
+  usePopupRoot,
+} from "./modal.ts";

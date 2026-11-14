@@ -1,0 +1,302 @@
+// The paired apps and the agent access switches (Settings → Agents), from `clients.list`.
+//
+// No polling: the list is read when the store starts, after each change made here, on every
+// `client.presence` event (events are hints: the read that follows is the truth) and when the app
+// asks again (the window became active). Presence also patches the client's session count at
+// once, and `agent.activity` marks a client as working for a short while.
+//
+// Changes are never shown before the service confirms them: this is a consent surface, and a
+// switch that reads "off" while agents can still connect is a lie. While a change is on its way
+// the snapshot names it in `changing` (the page shows it as pending) and the state shown stays
+// the last one the service gave; the answer then becomes the state, and a refusal leaves the old
+// state in place and rethrows. Pairing requests are answered only in the pairing panel
+// (PairingStore), never here.
+import type { ClientID, ClientRecord, PairingRequest } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import { type PairingLevel, scopesFor } from "./pairing.ts";
+
+/** How long a client shows as working after its last action. */
+export const WORKING_MS = 5000;
+
+export interface ClientsSnapshot {
+  /** error: the last read failed and nothing was read before it. */
+  status: "loading" | "ready" | "error";
+  error: unknown;
+  /** Agents may connect at all. Off until the person turns it on. */
+  agentAccess: boolean;
+  /** Every agent and command-line session is paused. */
+  agentsPaused: boolean;
+  /** Every client the service knows, revoked ones included, oldest first. */
+  clients: readonly ClientRecord[];
+  /** Pairing requests waiting for an answer, oldest first. */
+  pending: readonly PairingRequest[];
+  /** Clients that ran a command in the last few seconds. */
+  working: ReadonlySet<ClientID>;
+  /** Changes sent and not answered yet. What they will do is not shown as done until then. */
+  changing: ClientsChanging;
+}
+
+/** A change to one paired app that is on its way. */
+export type ClientChange = { kind: "level"; level: PairingLevel } | { kind: "revoke" };
+
+export interface ClientsChanging {
+  /** Agent access is being turned to this. */
+  agentAccess?: boolean;
+  /** Agents are being paused (true) or resumed (false). */
+  agentsPaused?: boolean;
+  /** Per app, the change on its way. */
+  clients: ReadonlyMap<ClientID, ClientChange>;
+}
+
+/** The access level a client's scopes amount to. Each level includes the ones before it. */
+export function levelOf(scopes: readonly string[]): PairingLevel {
+  if (scopes.includes("organize")) return "organize";
+  if (scopes.includes("add")) return "add";
+  return "read";
+}
+
+/** Agents and command-line tools: the clients Settings → Agents is about. */
+export function isAgentClient(client: Pick<ClientRecord, "kind">): boolean {
+  return client.kind === "agent" || client.kind === "cli";
+}
+
+interface Server {
+  agentAccess: boolean;
+  agentsPaused: boolean;
+  clients: ClientRecord[];
+  pending: PairingRequest[];
+}
+
+type ChangeKey = "access" | "paused" | `client:${string}`;
+
+const EMPTY: Server = { agentAccess: false, agentsPaused: false, clients: [], pending: [] };
+
+export interface ClientsStoreOptions {
+  /** How long a client shows as working after its last action. */
+  workingMs?: number;
+}
+
+export class ClientsStore {
+  private server: Server = EMPTY;
+  private status: ClientsSnapshot["status"] = "loading";
+  private error: unknown = null;
+  /** Changes on their way, by what they change: one at a time for each. */
+  private readonly inFlight = new Map<ChangeKey, Promise<void>>();
+  private changing: ClientsChanging = { clients: new Map() };
+  private readonly working = new Map<ClientID, ReturnType<typeof setTimeout>>();
+  private snap: ClientsSnapshot;
+  private readonly listeners = new Set<() => void>();
+  private unsubscribe: (() => void) | null = null;
+  private loads = 0;
+  private disposed = false;
+  private readonly workingMs: number;
+
+  constructor(
+    readonly client: CoreClient,
+    options: ClientsStoreOptions = {},
+  ) {
+    this.workingMs = options.workingMs ?? WORKING_MS;
+    this.snap = this.compute();
+  }
+
+  // useSyncExternalStore
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  getSnapshot = (): ClientsSnapshot => this.snap;
+
+  private compute(): ClientsSnapshot {
+    return {
+      status: this.status,
+      error: this.error,
+      agentAccess: this.server.agentAccess,
+      agentsPaused: this.server.agentsPaused,
+      clients: this.server.clients,
+      pending: this.server.pending,
+      working: new Set(this.working.keys()),
+      changing: this.changing,
+    };
+  }
+
+  private emit(): void {
+    if (this.disposed) return;
+    this.snap = this.compute();
+    for (const l of this.listeners) l();
+  }
+
+  /** Subscribes to events (before the first read, so nothing is missed) and reads the list. */
+  async start(): Promise<void> {
+    this.unsubscribe = this.client.subscribe((event) => {
+      if (event.event === "client.presence") {
+        const known = this.server.clients.some((c) => c.id === event.clientId);
+        if (known) {
+          this.server = {
+            ...this.server,
+            clients: this.server.clients.map((c) =>
+              c.id === event.clientId ? { ...c, sessions: event.sessions } : c,
+            ),
+          };
+        }
+        if (!event.connected) this.stopWorking(event.clientId);
+        this.emit();
+        void this.refresh();
+      } else if (event.event === "agent.activity") {
+        this.markWorking(event.clientId);
+      }
+    });
+    await this.refresh();
+  }
+
+  /** Reads the list again. Only the latest read started may write. */
+  async refresh(): Promise<void> {
+    const n = ++this.loads;
+    try {
+      const res = await this.client.call("clients.list", {});
+      if (n !== this.loads || this.disposed) return;
+      this.server = {
+        agentAccess: res.agentAccess,
+        agentsPaused: res.agentsPaused,
+        clients: res.clients,
+        pending: oldestFirst(res.pending),
+      };
+      this.status = "ready";
+      this.error = null;
+    } catch (error) {
+      if (n !== this.loads || this.disposed) return;
+      // Keep what was shown; a later read may succeed.
+      this.status = this.status === "ready" ? "ready" : "error";
+      this.error = error;
+    }
+    this.emit();
+  }
+
+  /** Turns agent access on or off. Off closes every agent session. */
+  setAgentAccess(on: boolean): Promise<void> {
+    return this.change("access", { agentAccess: on }, async () => {
+      const r = await this.client.call("clients.setAccess", { agentAccess: on });
+      this.server = { ...this.server, ...r };
+    });
+  }
+
+  /** Pauses or resumes every agent and command-line session. */
+  setAgentsPaused(paused: boolean): Promise<void> {
+    return this.change("paused", { agentsPaused: paused }, async () => {
+      const r = await this.client.call("clients.setAccess", { agentsPaused: paused });
+      this.server = { ...this.server, ...r };
+    });
+  }
+
+  /** Gives a paired app a new access level; it applies to the app's next request. */
+  setLevel(id: ClientID, level: PairingLevel): Promise<void> {
+    const scopes = scopesFor(level);
+    return this.change(`client:${id}`, { id, change: { kind: "level", level } }, async () => {
+      const r = await this.client.call("clients.update", { id, scopes });
+      this.replaceClient(r.client);
+    });
+  }
+
+  /** Revokes a paired app: its credential goes and its sessions close. */
+  revoke(id: ClientID): Promise<void> {
+    return this.change(`client:${id}`, { id, change: { kind: "revoke" } }, async () => {
+      const r = await this.client.call("clients.revoke", { id });
+      this.replaceClient(r.client);
+      this.stopWorking(id);
+    });
+  }
+
+  /**
+   * Marks a change as on its way, runs `send` (which writes the service's answer into the state)
+   * and clears the mark. Nothing is shown as done before the answer, so a refusal needs no
+   * rollback: the state was never changed. A second change to the same thing while one is on its
+   * way sends nothing and waits for the first. Either way the list is read again afterwards,
+   * since the service may have moved on.
+   */
+  private change(
+    key: ChangeKey,
+    what: { agentAccess?: boolean; agentsPaused?: boolean; id?: ClientID; change?: ClientChange },
+    send: () => Promise<void>,
+  ): Promise<void> {
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    this.mark(what, true);
+    // A read already on its way began before this change: it must not be the last word.
+    this.loads++;
+    this.emit();
+    const done = (async () => {
+      try {
+        await send();
+      } finally {
+        this.inFlight.delete(key);
+        this.mark(what, false);
+        this.emit();
+        void this.refresh();
+      }
+    })();
+    this.inFlight.set(key, done);
+    return done;
+  }
+
+  private mark(
+    what: { agentAccess?: boolean; agentsPaused?: boolean; id?: ClientID; change?: ClientChange },
+    on: boolean,
+  ): void {
+    const next: ClientsChanging = { ...this.changing, clients: new Map(this.changing.clients) };
+    if (what.agentAccess !== undefined) {
+      if (on) next.agentAccess = what.agentAccess;
+      else delete next.agentAccess;
+    }
+    if (what.agentsPaused !== undefined) {
+      if (on) next.agentsPaused = what.agentsPaused;
+      else delete next.agentsPaused;
+    }
+    if (what.id !== undefined && what.change) {
+      if (on) (next.clients as Map<ClientID, ClientChange>).set(what.id, what.change);
+      else (next.clients as Map<ClientID, ClientChange>).delete(what.id);
+    }
+    this.changing = next;
+  }
+
+  private replaceClient(record: ClientRecord): void {
+    const has = this.server.clients.some((c) => c.id === record.id);
+    this.server = {
+      ...this.server,
+      clients: has
+        ? this.server.clients.map((c) => (c.id === record.id ? record : c))
+        : [...this.server.clients, record],
+    };
+  }
+
+  private markWorking(id: ClientID): void {
+    const old = this.working.get(id);
+    if (old !== undefined) clearTimeout(old);
+    this.working.set(
+      id,
+      setTimeout(() => this.stopWorking(id), this.workingMs),
+    );
+    if (old === undefined) this.emit();
+  }
+
+  private stopWorking(id: ClientID): void {
+    const t = this.working.get(id);
+    if (t === undefined) return;
+    clearTimeout(t);
+    this.working.delete(id);
+    this.emit();
+  }
+
+  dispose(): void {
+    this.loads++;
+    this.disposed = true;
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    for (const t of this.working.values()) clearTimeout(t);
+    this.working.clear();
+    this.listeners.clear();
+  }
+}
+
+function oldestFirst(list: readonly PairingRequest[]): PairingRequest[] {
+  const at = (r: PairingRequest) => Date.parse(r.requestedAt) || 0;
+  return [...list].sort((a, b) => at(a) - at(b));
+}

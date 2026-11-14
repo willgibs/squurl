@@ -1,0 +1,5 @@
+- 2026-11-13 The mock core now starts with agent access off (`MockLibrary` default `agentAccess: false`): agents cannot ask to pair or run commands until a test, story or sample passes `agentAccess: true` or calls `clients.setAccess`.
+- 2026-11-13 A Base UI alert dialog opened over a modal Dialog hides the dialog from the accessibility tree: `getByRole("dialog")` finds nothing while the pairing panel is up, so check Settings by class (`.sq-settings`) there.
+- 2026-11-13 Two Base UI roots are not one floating tree: Escape reaches both, so a dialog under a consent prompt must ignore `escape-key` while `[role='alertdialog']` exists. The pairing viewport and scrim sit at `--sq-layer-modal + 1`.
+- 2026-11-13 Settings marks itself `data-sq-modal`; the shell's `modalPanelOpen()` blocks shortcuts, paste and drop for it as for alert dialogs. Hosts open it through `HostServices.connectSettings` (open, close, toggle, isOpen).
+- 2026-11-13 ClientsStore shows optimistic changes as overlays on the last read, so a stale `clients.list` landing mid-change cannot undo what the person sees; stories pin "last used" with `now` and `timeZone` props.

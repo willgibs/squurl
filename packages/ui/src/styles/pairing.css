@@ -14,7 +14,7 @@
   .sq-pairing-viewport {
     position: fixed;
     inset: 0;
-    z-index: var(--sq-layer-modal);
+    z-index: var(--sq-layer-consent); /* above Settings, whichever opened first */
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -22,6 +22,9 @@
     padding: 24px;
     overflow: auto;
     overscroll-behavior: contain;
+  }
+  .sq-scrim.sq-pairing-scrim {
+    z-index: var(--sq-layer-consent);
   }
   .sq-pairing-offset {
     flex: 0 1 126px; /* 150 px from the top, less the 24 px margin */

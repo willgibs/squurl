@@ -1,6 +1,7 @@
 // The shell's palette: its commands, Cmd+K, and the palette itself. The palette's code is a
 // separate chunk fetched just after the shell mounts (never on the first frame), so opening it
 // later is instant and the page's first load does not carry it.
+import { modalOpen } from "@squurl/ui";
 import {
   type ComponentType,
   type ReactElement,
@@ -16,14 +17,6 @@ export type { ShellCommandActions } from "./builtins.ts";
 export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./registry.ts";
 
 export type ShellPaletteProps = Omit<PaletteProps, "open" | "onOpenChange">;
-
-/**
- * A consent prompt (the pairing panel) or another modal (one marked `data-sq-modal`, such as
- * Settings) is on screen: the palette must not open over it.
- */
-function modalOpen(): boolean {
-  return document.querySelector("[role='alertdialog'], [data-sq-modal]") !== null;
-}
 
 let loading: Promise<ComponentType<PaletteProps>> | null = null;
 const loadPalette = () => {

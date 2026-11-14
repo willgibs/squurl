@@ -349,7 +349,7 @@ describe("review: optimistic changes in flight", () => {
   });
 
   it("another client's change while ours is pending shows both, and ours is kept", async () => {
-    const lib = new MockLibrary({ items: 2 });
+    const lib = new MockLibrary({ items: 2, agentAccess: true });
     const client = connect(lib);
     const agent = createCoreClient(inProcessTransport(lib.connect({ kind: "agent" })));
     const store = new LibraryStore(client, { countInbox: false, debounceMs: 0 });

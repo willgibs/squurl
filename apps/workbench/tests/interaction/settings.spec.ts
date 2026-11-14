@@ -1,0 +1,438 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// Settings → Agents in the whole app on the mock core (App/Settings in app), in WebKit and
+// Chromium, with real keys and pointer. The mock's registry is the truth checked after each change.
+
+const settings = (page: Page) => page.getByRole("dialog", { name: "Settings" });
+const panel = (page: Page) => page.getByRole("alertdialog", { name: /wants to connect$/ });
+const toggleKey = (page: Page) => page.keyboard.press("ControlOrMeta+,");
+const list = (page: Page) => page.evaluate(() => window.__settingsMock?.list());
+const ask = (page: Page, name: string) => page.evaluate((n) => window.__settingsMock?.ask(n), name);
+const group = (page: Page, name: string) => settings(page).getByRole("group", { name });
+const mock = (page: Page, op: "hold" | "release", command: string) =>
+  page.evaluate(
+    ([o, c]) => window.__settingsMock?.[o as "hold" | "release"](c as string),
+    [op, command],
+  );
+
+async function open(page: Page, story: "fresh" | "paired"): Promise<void> {
+  await page.clock.install();
+  await openStory(page, `app-settings-in-app--${story}`);
+}
+
+test("Cmd+, opens Settings and closes it again; focus returns where it was", async ({ page }) => {
+  await open(page, "fresh");
+  const search = page.getByRole("searchbox").first();
+  await search.focus();
+  await toggleKey(page);
+  await expect(settings(page)).toBeVisible();
+  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  await toggleKey(page);
+  await expect(settings(page)).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
+test("Escape closes Settings and focus returns where it was", async ({ page }) => {
+  await open(page, "fresh");
+  const search = page.getByRole("searchbox").first();
+  await search.focus();
+  await toggleKey(page);
+  await expect(settings(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toHaveCount(0);
+  await expect(search).toBeFocused();
+});
+
+test("the host's controls open, toggle and close Settings", async ({ page }) => {
+  await open(page, "fresh");
+  await page.evaluate(() => window.__settingsMock?.controls()?.open());
+  await expect(settings(page)).toBeVisible();
+  expect(await page.evaluate(() => window.__settingsMock?.controls()?.isOpen())).toBe(true);
+  await page.evaluate(() => window.__settingsMock?.controls()?.toggle());
+  await expect(settings(page)).toHaveCount(0);
+  await page.evaluate(() => window.__settingsMock?.controls()?.toggle());
+  await expect(settings(page)).toBeVisible();
+  await settings(page).getByRole("button", { name: "Close settings" }).click();
+  await expect(settings(page)).toHaveCount(0);
+});
+
+test("off by default; Turn on agents and the switch go through clients.setAccess", async ({
+  page,
+}) => {
+  await open(page, "fresh");
+  await toggleKey(page);
+  await expect(settings(page).getByText("Agents are off")).toBeVisible();
+  await expect(settings(page).getByRole("switch")).toHaveCount(0);
+  expect((await list(page))?.agentAccess).toBe(false);
+  await settings(page).getByRole("button", { name: "Turn on agents" }).click();
+  const sw = settings(page).getByRole("switch", { name: "Allow agents" });
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => (await list(page))?.agentAccess).toBe(true);
+  await expect(settings(page).getByText("No apps yet")).toBeVisible();
+  await sw.click();
+  await expect(settings(page).getByText("Agents are off")).toBeVisible();
+  await expect.poll(async () => (await list(page))?.agentAccess).toBe(false);
+});
+
+test("a refused switch keeps the old state, with an error that stays until dismissed", async ({
+  page,
+}) => {
+  await open(page, "fresh");
+  await toggleKey(page);
+  await page.evaluate(() => window.__settingsMock?.fail("clients.setAccess", true));
+  await settings(page).getByRole("button", { name: "Turn on agents" }).click();
+  const error = settings(page).getByRole("alert");
+  await expect(error).toHaveText(/Could not turn on agents\. The service did not answer/);
+  await expect(settings(page).getByText("Agents are off")).toBeVisible();
+  expect((await list(page))?.agentAccess).toBe(false);
+  // Not a toast: it is still there long after any toast would have gone.
+  await page.clock.fastForward(30_000);
+  await expect(error).toBeVisible();
+  await error.getByRole("button", { name: "Dismiss" }).click();
+  await expect(settings(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("turning agents off shows as pending until the core confirms, however slow", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  const sw = settings(page).getByRole("switch", { name: "Allow agents" });
+  await mock(page, "hold", "clients.setAccess");
+  await sw.click();
+  await expect(settings(page).getByText("Turning off…")).toBeVisible();
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  await page.clock.fastForward(10_000);
+  // Still on screen as on, because it is still on.
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+  expect((await list(page))?.agentAccess).toBe(true);
+  await sw.click(); // a second press while pending sends nothing
+  await mock(page, "release", "clients.setAccess");
+  await expect(settings(page).getByText("Agents are off")).toBeVisible();
+  expect((await list(page))?.agentAccess).toBe(false);
+});
+
+test("a level change and a revoke show as pending, then as confirmed or refused", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  const access = group(page, "Claude Desktop’s access");
+  await mock(page, "hold", "clients.update");
+  await access.getByRole("button", { name: "Organise" }).click();
+  await expect(settings(page).getByText("Changing to Organise…")).toBeVisible();
+  await expect(access.getByRole("button", { name: "Read" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await mock(page, "release", "clients.update");
+  await expect(access.getByRole("button", { name: "Organise" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(settings(page).getByText("Changing to Organise…")).toHaveCount(0);
+  // A refused revoke: Cursor stays paired, and the error says so until dismissed.
+  await page.evaluate(() => window.__settingsMock?.fail("clients.revoke", true));
+  await settings(page).getByRole("button", { name: "More for Cursor" }).click();
+  await page.getByRole("menuitem", { name: "Revoke" }).click();
+  await expect(settings(page).getByRole("alert")).toHaveText(
+    /Could not revoke Cursor\. The service did not answer/,
+  );
+  await expect(group(page, "Cursor’s access")).toBeVisible();
+  expect((await list(page))?.clients.find((c) => c.name === "Cursor")?.state).toBe("active");
+});
+
+test("focus starts on the heading: a stray Space or Return grants nothing", async ({ page }) => {
+  await open(page, "fresh");
+  await toggleKey(page);
+  const heading = settings(page).getByRole("heading", { name: "Agents", level: 1 });
+  await expect(heading).toBeFocused();
+  await expect(settings(page).getByText("Agents are off")).toBeVisible();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await expect(heading).toBeFocused();
+  expect((await list(page))?.agentAccess).toBe(false);
+  await expect(settings(page).getByText("Agents are off")).toBeVisible();
+  // Turning on by a deliberate press (from the keys, so focus is on the button in every engine);
+  // once the button goes, focus returns to the heading, not to the switch that took its place.
+  await settings(page).getByRole("button", { name: "Turn on agents" }).focus();
+  await page.keyboard.press("Enter");
+  const sw = settings(page).getByRole("switch", { name: "Allow agents" });
+  await expect(sw).toBeVisible();
+  await expect(heading).toBeFocused();
+  await page.keyboard.press("Space");
+  expect((await list(page))?.agentAccess).toBe(true);
+  await expect(sw).toHaveAttribute("aria-checked", "true");
+});
+
+test("changing a permission goes through clients.update", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  const access = group(page, "Claude Desktop’s access");
+  await expect(access.getByRole("button", { name: "Read" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await access.getByRole("button", { name: "Organise" }).click();
+  await expect(access.getByRole("button", { name: "Organise" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect
+    .poll(async () => (await list(page))?.clients.find((c) => c.name === "Claude Desktop")?.scopes)
+    .toEqual(["read", "add", "organize"]);
+  // Cursor is untouched.
+  expect((await list(page))?.clients.find((c) => c.name === "Cursor")?.scopes).toEqual(["read"]);
+});
+
+test("revoking moves the app to Revoked", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await settings(page).getByRole("button", { name: "More for Cursor" }).click();
+  await page.getByRole("menuitem", { name: "Revoke" }).click();
+  const revoked = settings(page).getByRole("region", { name: "Revoked" });
+  await expect(revoked.getByText("Cursor")).toBeVisible();
+  await expect(revoked.getByText("It must ask again to reconnect.")).toBeVisible();
+  await expect(group(page, "Cursor’s access")).toHaveCount(0);
+  await expect
+    .poll(async () => (await list(page))?.clients.find((c) => c.name === "Cursor")?.state)
+    .toBe("revoked");
+  // Settings is still open: the menu closing did not close it.
+  await expect(settings(page)).toBeVisible();
+});
+
+test("keyboard only: a sensible order, and every action from the keys", async ({
+  page,
+  browserName,
+}) => {
+  await open(page, "paired");
+  await page.getByRole("searchbox").first().focus();
+  await toggleKey(page);
+  const heading = settings(page).getByRole("heading", { name: "Agents", level: 1 });
+  await expect(heading).toBeFocused();
+  const sw = settings(page).getByRole("switch", { name: "Allow agents" });
+  const claudeRead = group(page, "Claude Desktop’s access").getByRole("button", { name: "Read" });
+  const claudeMore = settings(page).getByRole("button", { name: "More for Claude Desktop" });
+  const cursorRead = group(page, "Cursor’s access").getByRole("button", { name: "Read" });
+  if (browserName === "chromium") {
+    // WebKit (Safari) does not Tab to buttons by default; the order is checked in Chromium.
+    await page.keyboard.press("Tab");
+    await expect(sw).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(claudeRead).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(claudeMore).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(cursorRead).toBeFocused();
+    // Shift+Tab from the heading reaches the rail, and focus never leaves Settings.
+    await heading.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(settings(page).getByRole("link", { name: "Agents" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(settings(page).getByRole("button", { name: "Close settings" })).toBeFocused();
+  }
+  // Change a level with the arrow keys and Space.
+  await claudeRead.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect
+    .poll(async () => (await list(page))?.clients.find((c) => c.name === "Claude Desktop")?.scopes)
+    .toEqual(["read", "add", "organize"]);
+  // Revoke from the menu with Return.
+  await claudeMore.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Revoke" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await list(page))?.clients.find((c) => c.name === "Claude Desktop")?.state)
+    .toBe("revoked");
+  // The switch with Space.
+  await sw.focus();
+  await page.keyboard.press("Space");
+  await expect.poll(async () => (await list(page))?.agentAccess).toBe(false);
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toHaveCount(0);
+});
+
+test("keys pressed in Settings never reach the library behind it", async ({ page }) => {
+  await open(page, "paired");
+  const first = page.getByRole("option").first();
+  await first.click();
+  // The selection exists before Settings opens, so its survival below means something.
+  await expect(
+    page.getByRole("toolbar", { name: "Selection" }).getByText("1 selected"),
+  ).toBeVisible();
+  await toggleKey(page);
+  await expect(settings(page)).toBeVisible();
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+2");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toHaveCount(0);
+  await expect(page.getByText(/^Moved /)).toHaveCount(0);
+  await expect(
+    page.getByRole("toolbar", { name: "Selection" }).getByText("1 selected"),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.__squurlShell?.grid?.controller.total)).toBe(24);
+});
+
+test("Cmd+, and the host's controls do nothing while the pairing panel is open", async ({
+  page,
+}) => {
+  await open(page, "fresh");
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeVisible();
+  await toggleKey(page);
+  await page.evaluate(() => window.__settingsMock?.controls()?.open());
+  await expect(settings(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await toggleKey(page);
+  await expect(settings(page)).toBeVisible();
+});
+
+test("an open menu closes when Settings opens, and one in Settings when the pairing panel does", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  const menus = page.locator("[role='menu']");
+  // A card's context menu, on the library's layer: Settings takes it away rather than leave it
+  // floating over Settings.
+  await page.getByRole("option").first().click({ button: "right" });
+  await expect(page.locator(".sq-layer-popup [role='menu']")).toHaveCount(1);
+  await toggleKey(page);
+  await expect(settings(page)).toBeVisible();
+  await expect(menus).toHaveCount(0);
+  // A menu opened in Settings sits over it (an item takes the pointer), under the consent
+  // panel, and closes as that panel comes up.
+  await settings(page)
+    .getByRole("button", { name: /^More for / })
+    .first()
+    .click();
+  await expect(page.locator(".sq-layer-modal-popup [role='menu']")).toHaveCount(1);
+  await menus.getByRole("menuitem").first().hover();
+  await ask(page, "Zed");
+  await expect(panel(page)).toBeVisible();
+  await expect(menus).toHaveCount(0);
+  await expect(page.locator(".sq-settings")).toHaveCount(1);
+});
+
+test("the pairing panel appears above Settings, and Escape closes only the panel", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await expect(settings(page)).toBeVisible();
+  await ask(page, "Cursor Nightly");
+  await expect(panel(page)).toBeVisible();
+  // The panel is on top: the point at its centre belongs to it.
+  const box = await panel(page).boundingBox();
+  if (!box) throw new Error("no panel");
+  const onTop = await page.evaluate(
+    ({ x, y }) => !!document.elementFromPoint(x, y)?.closest("[role='alertdialog']"),
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  expect(onTop).toBe(true);
+  // Cmd+, does not close Settings under the panel.
+  // (The panel hides everything else from assistive technology, so look for it by class.)
+  await toggleKey(page);
+  await expect(page.locator(".sq-settings")).toBeAttached();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(settings(page)).toBeVisible();
+  // The request now waits in Settings. Settings cannot answer it: its one action brings the
+  // pairing panel back, with everything the panel does.
+  const waiting = settings(page).getByRole("region", { name: "Waiting for you" });
+  await expect(waiting.getByText("Cursor Nightly is asking to connect")).toBeVisible();
+  await expect(waiting.getByRole("button", { name: /allow/i })).toHaveCount(0);
+  await expect(waiting.getByRole("button", { name: "Read" })).toHaveCount(0);
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 1000);
+  // From the keys, so focus is on the button in every engine (WebKit does not focus on click).
+  await waiting.getByRole("button", { name: "Review request from Cursor Nightly" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(100);
+  await expect(panel(page).getByText("/usr/local/bin/cursor-nightly").first()).toBeAttached();
+  const read = panel(page).getByRole("radio", { name: "Read" });
+  await expect(read).toBeFocused();
+  await expect(read).toHaveAttribute("aria-checked", "true");
+  // Armed only after 500 ms: an early press answers nothing.
+  const allow = panel(page).getByRole("button", { name: "Allow", exact: true });
+  await allow.click({ force: true });
+  await expect(panel(page)).toBeAttached();
+  expect((await list(page))?.pending).toEqual(["Cursor Nightly"]);
+  await page.clock.runFor(500);
+  await page.clock.resume();
+  await panel(page).getByRole("radio", { name: "Add" }).click();
+  await allow.click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(waiting).toHaveCount(0);
+  await expect
+    .poll(async () => (await list(page))?.clients.find((c) => c.name === "Cursor Nightly")?.scopes)
+    .toEqual(["read", "add"]);
+  await expect(group(page, "Cursor Nightly’s access")).toBeVisible();
+  // The button that opened the panel is gone; focus is back on Settings' heading.
+  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+});
+
+test("Escape from a reviewed request returns focus to its Review button", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await ask(page, "Kestrel");
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  const review = settings(page).getByRole("button", { name: "Review request from Kestrel" });
+  await review.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel(page)).toBeVisible();
+  // Focus moves to the chosen level (never Allow) before the panel takes keys.
+  await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(review).toBeFocused();
+  expect((await list(page))?.pending).toEqual(["Kestrel"]);
+});
+
+test("allowed in the pairing panel, the app appears in Settings behind it", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await ask(page, "Kestrel");
+  await expect(panel(page)).toBeVisible();
+  await page.clock.fastForward(600); // the panel's arming
+  await panel(page).getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(group(page, "Kestrel’s access")).toBeVisible();
+  await expect(settings(page)).toBeVisible();
+});
+
+test("hostile names are plain text and never break the layout", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openStory(page, "app-settings--hostile-names");
+  const s = settings(page);
+  await expect(s.getByRole("region", { name: "Paired apps" })).toBeVisible();
+  await expect(s.locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
+  const names = await s.locator(".sq-agents-name").allTextContents();
+  for (const n of names) {
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: asserting they are gone.
+    expect(n).not.toMatch(/[\u0000-\u001F\u202A-\u202E\u2066-\u2069\u200B]/u);
+    expect(Array.from(n).length).toBeLessThanOrEqual(80);
+  }
+  expect(names).toContain("Unnamed app");
+  // Every row keeps its controls inside the panel, however long the name.
+  const panelBox = await s.locator(".sq-agents-list").first().boundingBox();
+  const more = s.getByRole("button", { name: /^More for / });
+  for (const b of await more.all()) {
+    const box = await b.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+      (panelBox?.x ?? 0) + (panelBox?.width ?? 0),
+    );
+  }
+});

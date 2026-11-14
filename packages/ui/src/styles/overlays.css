@@ -8,6 +8,9 @@
   .sq-layer-popup {
     z-index: var(--sq-layer-popup);
   }
+  .sq-layer-modal-popup {
+    z-index: var(--sq-layer-modal-popup);
+  }
   .sq-layer-tooltip {
     z-index: var(--sq-layer-tooltip);
   }

@@ -13,6 +13,16 @@ export {
   undo,
 } from "./actions.ts";
 export {
+  type ClientChange,
+  type ClientsChanging,
+  type ClientsSnapshot,
+  ClientsStore,
+  type ClientsStoreOptions,
+  isAgentClient,
+  levelOf,
+  WORKING_MS,
+} from "./clients.ts";
+export {
   COVER_TILES,
   type CollectionPatch,
   type CollectionResult,

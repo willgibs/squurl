@@ -1,0 +1,258 @@
+// Settings over the window, opened and closed with Cmd+, or by the host (its menu). Holds the
+// Agents page, wired to the clients store. Nothing here opens while a consent prompt (the pairing
+// panel, an alert dialog) is on screen; the panel itself still appears above Settings.
+//
+// Settings never answers a pairing request: "Review request" asks the shell's pairing store to
+// show that request in the panel, the one consent surface. And it never shows an access change
+// as done before the core confirms it; a refusal leaves an error on the page until dismissed.
+import type { ClientRecord, PairingRequestID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import {
+  type ClientsSnapshot,
+  ClientsStore,
+  isAgentClient,
+  levelOf,
+  type PairingStore,
+} from "@squurl/data";
+import {
+  type AgentAppView,
+  type AgentRequestView,
+  type AgentsNotice,
+  AgentsPage,
+  cleanUntrustedText,
+  modalOpen,
+  SettingsSurface,
+} from "@squurl/ui";
+import {
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { HostServices, SettingsControls } from "../host.ts";
+import { usePairingSnapshot } from "./Pairing.tsx";
+
+const noop = () => () => {};
+
+function message(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error) return String(error.message);
+  return String(error);
+}
+
+/** The clients store for a client while `active`, created in an effect so StrictMode gets a live one. */
+export function useClients(
+  client: CoreClient,
+  active: boolean,
+  workingMs?: number,
+): { store: ClientsStore | null; snap: ClientsSnapshot | null } {
+  const [store, setStore] = useState<ClientsStore | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const s = new ClientsStore(client, workingMs === undefined ? {} : { workingMs });
+    setStore(s);
+    void s.start();
+    return () => {
+      s.dispose();
+      setStore(null);
+    };
+  }, [client, active, workingMs]);
+  // Read again when the window becomes active: another app may have paired meanwhile.
+  useEffect(() => {
+    if (!store) return;
+    const again = () => {
+      if (document.visibilityState === "visible") void store.refresh();
+    };
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, [store]);
+  const snap = useSyncExternalStore(
+    store ? store.subscribe : noop,
+    () => store?.getSnapshot() ?? null,
+    () => store?.getSnapshot() ?? null,
+  );
+  return { store, snap };
+}
+
+function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
+  const working = snap?.working ?? new Set<string>();
+  return {
+    change: snap?.changing.clients.get(c.id),
+    id: c.id,
+    name: c.name,
+    kind: c.kind,
+    level: levelOf(c.scopes),
+    state: c.state,
+    presence: working.has(c.id) ? "working" : c.sessions > 0 ? "connected" : "idle",
+    lastUsedAt: c.lastSeenAt,
+  };
+}
+
+export interface SettingsProps {
+  client: CoreClient;
+  host: HostServices;
+  /**
+   * The shell's pairing store. "Review request" asks it to show a waiting request in the pairing
+   * panel; its pending list is the one shown here. Without it (a story of the page on its own)
+   * the page lists what clients.list says and "Review request" does nothing.
+   */
+  pairing?: PairingStore | null;
+  /** Open from the start (stories and tests). */
+  initialOpen?: boolean;
+  /** Clock and time zone for "last used" (stories pin both). */
+  now?: number;
+  timeZone?: string;
+  /** How long an app shows as working after its last action (stories hold it). */
+  workingMs?: number;
+}
+
+export function Settings({
+  client,
+  host,
+  pairing = null,
+  initialOpen = false,
+  now,
+  timeZone,
+  workingMs,
+}: SettingsProps): ReactElement | null {
+  const [open, setOpen] = useState(initialOpen);
+  // Mounted through the exit motion, so the page does not vanish while it fades.
+  const [mounted, setMounted] = useState(initialOpen);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const [notices, setNotices] = useState<AgentsNotice[]>([]);
+  const noticeId = useRef(0);
+
+  const show = useCallback(() => {
+    if (openRef.current || modalOpen("consent")) return;
+    const a = document.activeElement;
+    returnTo.current = a instanceof HTMLElement && a !== document.body ? a : null;
+    setMounted(true);
+    setOpen(true);
+    setNotices([]);
+  }, []);
+  const hide = useCallback(() => {
+    if (!openRef.current || modalOpen("consent")) return;
+    setOpen(false);
+  }, []);
+  const controls = useMemo<SettingsControls>(
+    () => ({
+      open: show,
+      close: hide,
+      toggle: () => (openRef.current ? hide() : show()),
+      isOpen: () => openRef.current,
+    }),
+    [show, hide],
+  );
+
+  // Cmd+, anywhere in the page, text fields included, as in every Mac app.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "," || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      controls.toggle();
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [controls]);
+
+  // The host's menu item calls the same controls.
+  useEffect(() => host.connectSettings?.(controls), [host, controls]);
+
+  const { store, snap } = useClients(client, mounted, workingMs);
+
+  // Subscribed only while Settings is mounted, so a closed Settings never re-renders on a poll.
+  const pairingSnap = usePairingSnapshot(mounted ? pairing : null);
+  // A request answered in the pairing panel (allowed: a new app) changes the lists here; nothing
+  // in the contract announces that, so read again whenever a request leaves the pairing list.
+  const pendingKey = (pairingSnap?.pending ?? []).map((r) => r.requestId).join(" ");
+  const lastKey = useRef(pendingKey);
+  useEffect(() => {
+    if (lastKey.current === pendingKey) return;
+    lastKey.current = pendingKey;
+    if (store) void store.refresh();
+  }, [store, pendingKey]);
+
+  // A control that disappears (Turn on agents, once agents are on; a row once revoked) drops
+  // focus to the page body. Bring it back to the heading, never to a control that grants access.
+  useEffect(() => {
+    if (!open) return;
+    const a = document.activeElement;
+    if ((a === null || a === document.body) && !modalOpen("consent")) heading.current?.focus();
+  });
+
+  if (!mounted) return null;
+
+  // A refusal stays on the page until dismissed: a toast that fades could be missed, and the
+  // state it leaves (agents still on, an app still paired) matters.
+  const fail = (what: string) => (e: unknown) => {
+    const text = `Could not ${what}. ${cleanUntrustedText(message(e), 200)}`.trim();
+    setNotices((list) => [...list, { id: String(noticeId.current++), text }]);
+  };
+  const nameOf = (id: string) => {
+    const c = snap?.clients.find((x) => x.id === id);
+    return c ? cleanUntrustedText(c.name) || c.label : "the app";
+  };
+  const agents = (snap?.clients ?? []).filter(isAgentClient);
+  const requests: AgentRequestView[] = (pairingSnap?.pending ?? snap?.pending ?? []).map((r) => ({
+    id: r.requestId,
+    name: r.name,
+    kind: r.kind,
+    requestedAt: r.requestedAt,
+  }));
+
+  return (
+    <SettingsSurface
+      open={open}
+      onClose={hide}
+      onClosed={() => setMounted(false)}
+      initialFocus={heading}
+      finalFocus={() => (returnTo.current?.isConnected ? returnTo.current : null)}
+      settling={!snap || snap.status === "loading"}
+    >
+      <AgentsPage
+        headingRef={heading}
+        status={snap?.status ?? "loading"}
+        errorMessage={snap?.error ? message(snap.error) : undefined}
+        agentAccess={snap?.agentAccess ?? false}
+        agentsPaused={snap?.agentsPaused ?? false}
+        apps={agents.filter((c) => c.state === "active").map((c) => view(c, snap))}
+        revoked={agents.filter((c) => c.state === "revoked").map((c) => view(c, snap))}
+        requests={requests}
+        changing={snap?.changing ?? {}}
+        notices={notices}
+        onDismissNotice={(id) => setNotices((list) => list.filter((n) => n.id !== id))}
+        {...(now === undefined ? {} : { now })}
+        timeZone={timeZone}
+        onRetry={() => void store?.refresh()}
+        onAccessChange={(on) => {
+          store?.setAgentAccess(on).catch(fail(on ? "turn on agents" : "turn off agents"));
+        }}
+        onResumeAll={() => {
+          store?.setAgentsPaused(false).catch(fail("resume agents"));
+        }}
+        onLevelChange={(id, level) => {
+          store
+            ?.setLevel(id as ClientRecord["id"], level)
+            .catch(fail(`change what ${nameOf(id)} can do`));
+        }}
+        onRevoke={(id) => {
+          const name = nameOf(id);
+          store?.revoke(id as ClientRecord["id"]).catch(fail(`revoke ${name}`));
+        }}
+        onReview={(id) => {
+          void pairing?.review(id as PairingRequestID);
+        }}
+      />
+    </SettingsSurface>
+  );
+}

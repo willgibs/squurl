@@ -1,0 +1,333 @@
+/*
+ * Settings and its Agents page (boards Agents and R4-AgentSettings). The boards draw Settings as
+ * its own 1200 x 732 window; here it fills the app's window as a modal dialog, with the same
+ * insets: a 196 px glass rail 8 px from the edges and the page at 204 px, padded 36 / 40.
+ * Values the boards introduce stay literal: page header gap 6 px, section heading 28 px high,
+ * rows 72 px (apps) and 44 px (rules), app tile 32 px / radius 8, panel padding 16 / 20, the off
+ * panel 56 / 64 with 200 px points, and the two columns at 500 : 384 with a 32 px gap.
+ * UNDRAWN, filled from existing tokens: the crossfade in and out (--sq-dur-crossfade), the empty
+ * Paired apps panel, the error panel, the "Connected" line, and the dark scheme throughout.
+ * Also UNDRAWN: the pending wording ("Turning off…", "Changing to Add…", "Revoking…"), the
+ * error that stays until dismissed (the paused banner's layout), and "Review request".
+ */
+@layer components {
+  .sq-settings {
+    position: fixed;
+    inset: 0;
+    z-index: var(--sq-layer-modal);
+    background: var(--sq-ground);
+    color: var(--sq-text-primary);
+    font: var(--sq-type-ui);
+    transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard);
+  }
+  .sq-settings[data-starting-style],
+  .sq-settings[data-ending-style] {
+    opacity: 0;
+  }
+  .sq-settings:focus-visible {
+    outline: none;
+  }
+  .sq-settings-rail {
+    position: absolute;
+    top: var(--sq-window-inset);
+    bottom: var(--sq-window-inset);
+    left: var(--sq-window-inset);
+  }
+  /* The row the window's own controls sit in; the close button at its right. */
+  .sq-settings-rail-header {
+    justify-content: flex-end;
+  }
+  .sq-settings-main {
+    position: absolute;
+    inset: 0 0 0 calc(var(--sq-window-inset) + var(--sq-rail-width));
+    box-sizing: border-box;
+    padding: 36px 40px 40px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* The Agents page */
+  .sq-agents {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sq-space-6);
+    min-width: 0;
+  }
+  .sq-agents-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sq-space-6);
+    min-height: 60px;
+  }
+  .sq-agents-intro {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sq-agents-title {
+    margin: 0;
+    font: var(--sq-type-title);
+    letter-spacing: var(--sq-type-title-tracking);
+  }
+  .sq-agents-title:focus-visible {
+    outline: none;
+  }
+  .sq-agents-lede {
+    margin: 0;
+    max-width: 520px;
+    font: var(--sq-type-body);
+    color: var(--sq-text-secondary);
+    text-wrap: pretty;
+  }
+  .sq-agents-panel {
+    border-radius: var(--sq-radius-group);
+    background: var(--sq-surface-raised);
+    box-shadow: var(--sq-panel-shadow);
+  }
+  .sq-agents-master {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--sq-space-4);
+    height: 56px;
+    padding: 0 16px 0 20px;
+  }
+  .sq-agents-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .sq-agents-grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .sq-agents-strong {
+    font-weight: var(--sq-weight-semibold);
+  }
+  .sq-agents-sub {
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
+
+  /* R4 state 1: agents are off */
+  .sq-agents-off {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding: 56px 64px;
+    text-align: center;
+  }
+  .sq-agents-off-mark .sq-agent-mark {
+    width: 48px;
+    height: 48px;
+  }
+  .sq-agents-off-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sq-space-2);
+    max-width: 520px;
+  }
+  .sq-agents-off-title {
+    margin: 0;
+    font: var(--sq-type-title);
+  }
+  .sq-agents-points {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 200px));
+    gap: var(--sq-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    text-align: left;
+  }
+  .sq-agents-points li {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 16px;
+    border-radius: var(--sq-radius-cover);
+    background: var(--sq-surface-sunken);
+  }
+  .sq-button.sq-agents-cta {
+    height: 32px;
+    padding: 0 16px;
+  }
+
+  /* R4 state 6: everything paused */
+  .sq-agents-banner {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-4);
+    padding: 16px 16px 16px 20px;
+  }
+  .sq-agents-banner-icon {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: var(--sq-fill-control);
+    color: var(--sq-text-primary);
+  }
+
+  /* The left column; the right one (Recent activity) is another lane's. */
+  .sq-agents-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 500fr) minmax(0, 384fr);
+    gap: 32px;
+    align-items: start;
+  }
+  .sq-agents-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sq-space-6);
+    min-width: 0;
+  }
+  .sq-agents-h2 {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    margin: 0 0 var(--sq-space-2);
+    padding: 0 4px;
+    font: var(--sq-type-ui);
+    font-weight: var(--sq-weight-semibold);
+  }
+  .sq-agents-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .sq-agents-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-3);
+    min-height: 72px;
+    padding: 0 16px;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  .sq-agents-row + .sq-agents-row {
+    box-shadow: inset 0 0.5px 0 var(--sq-line-divider);
+  }
+  .sq-agents-rules .sq-agents-row {
+    min-height: 44px;
+  }
+  .sq-agents-rules .sq-icon {
+    color: var(--sq-segment-label);
+  }
+  .sq-agents-app .sq-agents-stack {
+    gap: 4px;
+  }
+  .sq-agents-tile {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--sq-radius-row);
+    background: #2b2b2e; /* the pairing panel's letter tile (§15) */
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .sq-agents-tile[data-kind="cli"] {
+    background: #3a3a3c; /* the command-line tile (§15a) */
+  }
+  .sq-agents-levels {
+    flex-shrink: 0;
+  }
+  /* R4: a paused or revoked app keeps its row, dimmed. */
+  .sq-agents-row[data-dimmed] .sq-agents-tile,
+  .sq-agents-row[data-dimmed] .sq-agents-levels {
+    opacity: 0.4;
+  }
+  .sq-agents-name-line {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-2);
+    min-width: 0;
+  }
+  /* A long name ends in an ellipsis; it never pushes the controls out of the row. */
+  .sq-agents-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: var(--sq-weight-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    unicode-bidi: isolate;
+  }
+  .sq-agents-presence {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--sq-space-2);
+    font: var(--sq-type-caption);
+    color: var(--sq-text-primary);
+  }
+  /* Ember: an agent that is working (§11). */
+  .sq-agents-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--sq-accent);
+  }
+
+  /* R4 state 3: a request waiting in the list */
+  .sq-agents-request {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 16px;
+  }
+  .sq-agents-request + .sq-agents-request {
+    margin-top: var(--sq-space-2);
+  }
+  .sq-agents-request-head {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-3);
+    min-width: 0;
+  }
+  /* A long name gives way; "is asking to connect" always shows whole. */
+  .sq-agents-request .sq-agents-strong {
+    display: flex;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .sq-agents-request .sq-agents-strong .sq-agents-name {
+    display: block;
+  }
+  .sq-agents-suffix {
+    flex-shrink: 0;
+    white-space: pre;
+  }
+  /* UNDRAWN: the one action a waiting request offers (it brings up the pairing panel). */
+  .sq-button.sq-agents-review {
+    flex-shrink: 0;
+    height: 32px;
+    padding: 0 14px;
+  }
+
+  /* UNDRAWN: no apps yet, and the list that could not be read. */
+  .sq-agents-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 120px;
+    padding: 0 32px;
+    text-align: center;
+  }
+  .sq-button.sq-agents-retry {
+    margin-top: var(--sq-space-2);
+  }
+}
