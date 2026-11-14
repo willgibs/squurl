@@ -9,7 +9,7 @@ const STORY = "canvas-board--playground";
 declare global {
   interface Window {
     __canvas?: {
-      engine: { doc: unknown; canUndo: boolean };
+      engine: { doc: unknown; canUndo: boolean; applyRemote(ops: unknown[]): unknown };
       view: {
         viewport: { x: number; y: number; zoom: number };
         setViewport(v: { x: number; y: number; zoom: number }): void;
@@ -298,5 +298,118 @@ test.describe("Canvas", () => {
     await expect
       .poll(async () => Number(await board(page).getAttribute("data-mounted")))
       .toBeLessThan(10);
+  });
+
+  test("an agent's text and titles show as text, never as markup", async ({ page }) => {
+    const hostile = '<img src="x" onerror="window.__pwned=1"><b>bold</b>';
+    await page.evaluate(
+      (t) =>
+        window.__canvas?.engine.applyRemote([
+          { op: "edit", id: "note", to: t },
+          { op: "edit", id: "frame", to: t },
+        ]),
+      hostile,
+    );
+    for (const id of ["note", "frame"]) {
+      await expect(node(page, id)).toContainText(hostile);
+      await expect(node(page, id).locator("img, b")).toHaveCount(0);
+      await expect(node(page, id)).toHaveAttribute("aria-label", hostile);
+    }
+    expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
+  });
+
+  test("keyboard focus stays on the board when another client removes the focused node", async ({
+    page,
+  }) => {
+    await board(page).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const active = () => board(page).getAttribute("aria-activedescendant");
+    const before = (await active()) as string;
+    const gone = before.slice(before.lastIndexOf("-") + 1);
+    expect(gone).not.toBe("frame");
+    await page.evaluate((id) => window.__canvas?.engine.applyRemote([{ op: "remove", id }]), gone);
+    await expect(node(page, gone)).toHaveCount(0);
+    await expect(board(page)).toBeFocused();
+    // Focus moves to the next node in reading order instead of to nothing.
+    await expect.poll(active).toMatch(/-[\w]+$/);
+    expect(await active()).not.toBe(before);
+    const now = (await active()) as string;
+    await expect(page.locator(`#${now}`)).toHaveAttribute("role", "option");
+  });
+
+  test("double-click edits text and renames a frame", async ({ page }) => {
+    await node(page, "note").dblclick();
+    await expect(page.getByRole("textbox", { name: "Text" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.locator('[data-node-id="frame"] .sq-node__title').dblclick();
+    await expect(page.getByRole("textbox", { name: "Frame title" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    // The frame's body is for dragging, not renaming.
+    const fb = (await node(page, "frame").boundingBox()) as { x: number; y: number };
+    await page.mouse.dblclick(fb.x + 700, fb.y + 460);
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+  });
+
+  test("Enter while an input method composes does not end a rename", async ({ page }) => {
+    await page.locator('[data-node-id="frame"] .sq-node__title').dblclick();
+    const editor = page.getByRole("textbox", { name: "Frame title" });
+    await expect(editor).toBeFocused();
+    await editor.evaluate((el) =>
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }),
+      ),
+    );
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(board(page)).toBeFocused();
+  });
+
+  test("pointercancel mid-drag puts everything back and records nothing", async ({ page }) => {
+    const before = await nodeOf(page, "tile");
+    await page.evaluate(() => {
+      const w = window as { __pointer?: number };
+      document.addEventListener("pointerdown", (e) => (w.__pointer = e.pointerId), true);
+    });
+    const at = await centre(node(page, "tile"));
+    await drag(page, at, { x: at.x - 150, y: at.y + 80 }, { release: false });
+    await expect(node(page, "tile")).toHaveAttribute("data-lifted", "");
+    await board(page).evaluate((el) => {
+      const pointerId = (window as { __pointer?: number }).__pointer ?? 1;
+      el.dispatchEvent(new PointerEvent("pointercancel", { pointerId, bubbles: true }));
+    });
+    await page.mouse.up();
+    expect(await nodeOf(page, "tile")).toMatchObject({ x: before.x, y: before.y });
+    await expect(node(page, "tile")).not.toHaveAttribute("data-lifted", "");
+    expect(await page.evaluate(() => window.__canvas?.engine.canUndo)).toBe(false);
+    const captured = await board(page).evaluate((el) =>
+      el.hasPointerCapture((window as { __pointer?: number }).__pointer ?? 1),
+    );
+    expect(captured).toBe(false);
+  });
+
+  test("a long pan and zoom session leaves no extra nodes behind", async ({ page }) => {
+    const count = () =>
+      page.evaluate(() => ({
+        world: document.querySelector(".sq-board__world")?.childElementCount,
+        overlay: document.querySelector(".sq-board__overlay")?.childElementCount,
+        all: document.querySelector(".sq-board")?.getElementsByTagName("*").length,
+      }));
+    await node(page, "sign").click();
+    const start = await count();
+    const v0 = await viewport(page);
+    const b = (await board(page).boundingBox()) as { x: number; y: number };
+    await page.mouse.move(b.x + 600, b.y + 400);
+    for (let i = 0; i < 120; i++) {
+      await page.mouse.wheel(i % 40 < 20 ? 300 : -300, i % 60 < 30 ? 200 : -200);
+      if (i % 10 === 0) {
+        await page.keyboard.down("Control");
+        await page.mouse.wheel(0, i % 20 === 0 ? -50 : 50);
+        await page.keyboard.up("Control");
+      }
+    }
+    await page.evaluate((v) => window.__canvas?.view.setViewport(v), v0);
+    await expect.poll(async () => (await count()).world).toBe(start.world);
+    expect(await count()).toEqual(start);
   });
 });

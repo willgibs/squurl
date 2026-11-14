@@ -313,11 +313,31 @@ export class CanvasView {
     if (e.kinds.has("selection")) this.#dirty.doc = true;
     if (e.kinds.has("doc")) {
       this.#dirty.doc = true;
-      if (this.#focused && !nodeOf(this.#engine.doc, this.#focused)) this.#focused = null;
+      if (this.#focused && !nodeOf(this.#engine.doc, this.#focused)) {
+        // Another client (or undo) removed the focused node: keep the place in reading order
+        // rather than dropping focus to nothing. #reading is still the order before this change.
+        this.#focused = this.#neighbour(this.#focused);
+      }
       if (this.#editing && !nodeOf(this.#engine.doc, this.#editing.id)) this.#endEdit(false);
     }
     this.#invalidate("overlay");
   };
+
+  /** The nearest node that still exists after `id` in reading order, else before it. */
+  #neighbour(id: NodeId): NodeId | null {
+    const doc = this.#engine.doc;
+    const at = this.#reading.indexOf(id);
+    if (at === -1) return null;
+    for (let i = at + 1; i < this.#reading.length; i++) {
+      const next = this.#reading[i] as NodeId;
+      if (nodeOf(doc, next)) return next;
+    }
+    for (let i = at - 1; i >= 0; i--) {
+      const prev = this.#reading[i] as NodeId;
+      if (nodeOf(doc, prev)) return prev;
+    }
+    return null;
+  }
 
   #invalidate(what: "viewport" | "doc" | "overlay" | "preview"): void {
     this.#dirty[what] = true;
@@ -831,7 +851,11 @@ export class CanvasView {
       case "move": {
         const live = g.roots.filter((id) => nodeOf(engine.doc, id));
         if (g.dx === 0 && g.dy === 0) break;
-        this.#apply(moveOps(engine.doc, live, g.dx, g.dy), "move", `Moved ${count(live.length)}`);
+        this.#apply(
+          () => moveOps(engine.doc, live, g.dx, g.dy),
+          "move",
+          `Moved ${count(live.length)}`,
+        );
         break;
       }
       case "resize": {
@@ -900,7 +924,13 @@ export class CanvasView {
   }
 
   #onDoubleClick = (e: MouseEvent): void => {
-    const target = e.target as Element;
+    // The press captured the pointer on the board, so the click lands on the board itself;
+    // find what is under the pointer instead.
+    const target =
+      e.target === this.root
+        ? document.elementFromPoint(e.clientX, e.clientY)
+        : (e.target as Element);
+    if (!target || !this.root.contains(target)) return;
     const host = target.closest<HTMLElement>("[data-node-id]");
     const id = host?.dataset.nodeId;
     if (!id) return;
@@ -975,6 +1005,11 @@ export class CanvasView {
 
   #onKeyDown = (e: KeyboardEvent): void => {
     if (this.#editing) {
+      // An input method owns Enter and Escape while it composes (keyCode 229 in older WebKit).
+      if (e.isComposing || e.keyCode === 229) {
+        e.stopPropagation();
+        return;
+      }
       if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         this.#endEdit(true);
@@ -997,6 +1032,8 @@ export class CanvasView {
       }
       return;
     }
+    // A modifier on its own (Control for a zoom wheel, Shift for a click) is not keyboard use.
+    if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta") return;
     this.#keyboardFocus = true;
     delete this.root.dataset.pointer;
     if (key === "Tab") {
@@ -1023,14 +1060,15 @@ export class CanvasView {
       this.#announceSelection();
     } else if (mod && (key === "d" || key === "D")) {
       if (sel.length > 0) {
-        const { ops, ids } = duplicateOps(engine.doc, sel, this.#newId, DUPLICATE_OFFSET);
-        this.#apply(ops, "duplicate", `Duplicated ${count(sel.length)}`, ids);
-        this.#focused = ids[0] ?? this.#focused;
+        const d = this.#build(() => duplicateOps(engine.doc, sel, this.#newId, DUPLICATE_OFFSET));
+        if (d && this.#apply(d.ops, "duplicate", `Duplicated ${count(sel.length)}`, d.ids)) {
+          this.#focused = d.ids[0] ?? this.#focused;
+        }
       }
     } else if (mod && key === "]") {
-      this.#apply(stepOrderOps(engine.doc, sel, 1), "bring forward", "Brought forward");
+      this.#apply(() => stepOrderOps(engine.doc, sel, 1), "bring forward", "Brought forward");
     } else if (mod && key === "[") {
-      this.#apply(stepOrderOps(engine.doc, sel, -1), "send backward", "Sent backward");
+      this.#apply(() => stepOrderOps(engine.doc, sel, -1), "send backward", "Sent backward");
     } else if (mod && (key === "=" || key === "+")) this.#zoomStep(1);
     else if (mod && key === "-") this.#zoomStep(-1);
     else if (mod && key === "0") {
@@ -1050,7 +1088,7 @@ export class CanvasView {
       } else handled = false;
     } else if (key === "Delete" || key === "Backspace") {
       if (sel.length > 0)
-        this.#apply(removeOps(engine.doc, sel), "delete", `Deleted ${count(sel.length)}`, []);
+        this.#apply(() => removeOps(engine.doc, sel), "delete", `Deleted ${count(sel.length)}`, []);
     } else if (key === "Enter") {
       const id = this.#focused ?? (sel.length === 1 ? sel[0] : undefined);
       if (id) this.#startEdit(id);
@@ -1064,7 +1102,7 @@ export class CanvasView {
         this.#viewport = panBy(this.#viewport, -ax * s, -ay * s);
         this.#invalidate("viewport");
       } else if (e.altKey) this.#resizeByKey(sel, ax * step, ay * step);
-      else this.#apply(moveOps(engine.doc, sel, ax * step, ay * step), "move", undefined);
+      else this.#apply(() => moveOps(engine.doc, sel, ax * step, ay * step), "move", undefined);
     } else handled = false;
     if (handled) e.preventDefault();
   };
@@ -1248,14 +1286,35 @@ export class CanvasView {
 
   // --- helpers ---
 
-  #apply(ops: Op[], label: string, announce?: string, select?: Iterable<NodeId>): void {
-    if (ops.length === 0) return;
+  /**
+   * Builds (when given a function) and applies one undo step. Building can be refused too (a move
+   * past the board's range, an id that is taken), so both happen under the same catch.
+   */
+  #apply(
+    build: Op[] | (() => Op[]),
+    label: string,
+    announce?: string,
+    select?: Iterable<NodeId>,
+  ): boolean {
+    const ops = typeof build === "function" ? this.#build(build) : build;
+    if (!ops || ops.length === 0) return false;
+    return (
+      this.#build(() => {
+        this.#engine.apply(ops, select === undefined ? { label } : { label, select });
+        if (announce) this.#announce(announce);
+        return true;
+      }) ?? false
+    );
+  }
+
+  /** Runs `fn`; a refused op (OpError) is announced and gives null instead of throwing. */
+  #build<T>(fn: () => T): T | null {
     try {
-      this.#engine.apply(ops, select === undefined ? { label } : { label, select });
-      if (announce) this.#announce(announce);
+      return fn();
     } catch (e) {
       if (!(e instanceof OpError)) throw e;
       this.#announce("That change no longer fits the board");
+      return null;
     }
   }
 
