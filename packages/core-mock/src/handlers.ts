@@ -13,6 +13,8 @@ import type {
   ItemKind,
   ItemSort,
   LayoutRow,
+  MediaFile,
+  MediaVariant,
   SyncCursor,
   Tag,
   TagID,
@@ -408,8 +410,71 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
       done: added.length,
       total: added.length,
     });
+    // The mock makes derived media at once; the real core does it in its ingest worker.
+    const withMedia = added.filter((id) => hasMedia(lib.tables.item.get(id)));
+    if (withMedia.length) {
+      lib.emit({
+        event: "media.ready",
+        at: iso(lib.now()),
+        itemIds: withMedia.slice(0, 1000),
+        truncated: withMedia.length > 1000,
+        variants: ["thumbnail", "large"],
+      });
+    }
   }
   return { outcomes, activityId };
+}
+
+// items.media ----------------------------------------------------------------------
+
+const MEDIA_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
+const LONG_EDGE: Record<Exclude<MediaVariant, "original">, number> = {
+  thumbnail: 512,
+  large: 1568,
+};
+
+function hasMedia(row: ItemRow | undefined): row is ItemRow {
+  return row !== undefined && MEDIA_KINDS.has(row.kind) && row.width > 0 && row.height > 0;
+}
+
+function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.media"> {
+  const lib = ctx.lib;
+  const media: MediaFile[] = [];
+  const missing: ItemID[] = [];
+  // Host-side programs read the file themselves; nobody else gets a path.
+  const withPath = ctx.client.kind === "agent" || ctx.client.kind === "cli";
+  for (const id of p.ids) {
+    const row = lib.tables.item.get(id);
+    if (!hasMedia(row)) {
+      missing.push(id);
+      continue;
+    }
+    const original = p.variant === "original";
+    const scale = original
+      ? 1
+      : Math.min(1, LONG_EDGE[p.variant as "thumbnail"] / Math.max(row.width, row.height));
+    const width = Math.max(1, Math.round(row.width * scale));
+    const height = Math.max(1, Math.round(row.height * scale));
+    const mime = original ? (row.mime ?? "image/jpeg") : "image/jpeg";
+    const ext = mime.split("/")[1] ?? "bin";
+    media.push({
+      id,
+      variant: p.variant,
+      ...(withPath
+        ? {
+            path: original
+              ? `${lib.root}/originals/${id}.${ext}`
+              : `${lib.root}/derived/${id}/${p.variant}.jpg`,
+          }
+        : {}),
+      mime,
+      width,
+      height,
+      byteSize:
+        original && row.byteSize !== undefined ? row.byteSize : Math.ceil((width * height) / 8),
+    });
+  }
+  return { media, missing, pending: [] };
 }
 
 function setSummary(lib: MockLibrary, id: ActivityID, summary: string): void {
@@ -743,7 +808,12 @@ export const handlers: Handlers = {
       collectionCount: lib.tables.collection.size,
       tagCount: lib.tables.tag.size,
       latestCursor: { epoch: lib.epoch, seq: lib.tables.seq },
-      caller: { ...ctx.client },
+      caller: {
+        id: ctx.client.id,
+        name: ctx.client.name,
+        kind: ctx.client.kind,
+        scopes: [...ctx.client.scopes],
+      },
     };
   },
 
@@ -761,6 +831,7 @@ export const handlers: Handlers = {
   },
 
   "items.add": itemsAdd,
+  "items.media": itemsMedia,
 
   "items.update": (ctx, p) => {
     const lib = ctx.lib;
@@ -1001,6 +1072,23 @@ export const handlers: Handlers = {
     return { tag: tagView(lib, lib.tables.tag.get(tag.id) as TagRow), activityId };
   },
 
+  "tags.update": (ctx, p) => {
+    const lib = ctx.lib;
+    const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
+    checkRev(tag.rev, p.expectedRev);
+    let activityId: ActivityID | null = null;
+    if (p.color !== undefined) {
+      const { color: _old, ...rest } = tag;
+      const next: TagRow = p.color === null ? rest : { ...rest, color: p.color };
+      const summary =
+        p.color === null ? `Cleared the colour of ${tag.name}` : `Recoloured ${tag.name}`;
+      activityId = ctx.write(summary, (tx) => {
+        tx.put("tag", tag.id, next);
+      }).activityId;
+    }
+    return { tag: tagView(lib, lib.tables.tag.get(tag.id) as TagRow), activityId };
+  },
+
   "tags.delete": (ctx, p) => {
     const lib = ctx.lib;
     const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
@@ -1047,4 +1135,15 @@ export const handlers: Handlers = {
   "history.undo": historyUndo,
   "sync.changes": syncChanges,
   "sync.upsert": syncUpsert,
+
+  // The app-level service.
+  "clients.list": (ctx) => ctx.lib.service.handlers["clients.list"](),
+  "clients.create": (ctx, p) => ctx.lib.service.handlers["clients.create"](ctx, p),
+  "clients.update": (ctx, p) => ctx.lib.service.handlers["clients.update"](ctx, p),
+  "clients.revoke": (ctx, p) => ctx.lib.service.handlers["clients.revoke"](ctx, p),
+  "clients.answerPairing": (ctx, p) => ctx.lib.service.handlers["clients.answerPairing"](ctx, p),
+  "clients.setAccess": (ctx, p) => ctx.lib.service.handlers["clients.setAccess"](ctx, p),
+  "inbox.failed": (ctx) => ctx.lib.service.handlers["inbox.failed"](),
+  "inbox.retry": (ctx, p) => ctx.lib.service.handlers["inbox.retry"](ctx, p),
+  "inbox.discard": (ctx, p) => ctx.lib.service.handlers["inbox.discard"](ctx, p),
 };

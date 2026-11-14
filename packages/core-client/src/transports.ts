@@ -50,8 +50,15 @@ declare global {
   }
 }
 
-/** The core's events; the bridge subscribes by name. */
-export const EVENT_NAMES: readonly Event["event"][] = ["changes", "job.progress", "agent.activity"];
+/** Every event name, from the core and the app-level service; the bridge subscribes by name. */
+const EVENTS = {
+  changes: true,
+  "job.progress": true,
+  "agent.activity": true,
+  "media.ready": true,
+  "client.presence": true,
+} as const satisfies Record<Event["event"], true>;
+export const EVENT_NAMES = Object.keys(EVENTS) as readonly Event["event"][];
 
 /** At most this many bridge requests may be unanswered; the shell refuses more with `busy`. */
 export const BRIDGE_MAX_IN_FLIGHT = 256;

@@ -7,6 +7,7 @@ import {
 import { type MockClientSpec, MockLibrary, type MockOptions } from "./library.ts";
 
 export {
+  EXTENSION_COMMANDS,
   type MockClient,
   type MockClientSpec,
   type MockConnection,

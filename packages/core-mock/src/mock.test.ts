@@ -62,6 +62,74 @@ test("mutations emit changes events; agents also emit agent.activity", async () 
   expect(changes?.event === "changes" && changes.clientId).toBe(agent.client.id);
 });
 
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==";
+
+test("adding an image emits media.ready for it; a note does not", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  const app = lib.connect();
+  const events: Event[] = [];
+  app.subscribe((e) => events.push(e));
+  const reply = await app.handle({
+    v: 1,
+    id: "1",
+    command: "items.add",
+    params: {
+      inputs: [
+        { kind: "data", mime: "image/png", base64: PNG },
+        { kind: "note", text: "no media" },
+      ],
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(reply.status).toBe("ok");
+  const added = (reply as { result: { outcomes: { id: string }[] } }).result.outcomes;
+  const ready = events.filter((e) => e.event === "media.ready");
+  expect(ready).toEqual([
+    expect.objectContaining({
+      itemIds: [added[0]?.id],
+      truncated: false,
+      variants: ["thumbnail", "large"],
+    }),
+  ]);
+});
+
+test("client.presence follows sessions opening and closing; the app is not listed", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  const app = lib.connect();
+  const events: Event[] = [];
+  app.subscribe((e) => events.push(e));
+  const a = lib.connect({ kind: "agent", name: "Claude" });
+  const b = lib.connect({ kind: "agent", name: "Claude" });
+  b.close();
+  a.close();
+  await new Promise((r) => setTimeout(r, 0));
+  const presence = events.filter((e) => e.event === "client.presence");
+  expect(presence.map((e) => e.event === "client.presence" && e.sessions)).toEqual([1, 2, 1, 0]);
+  expect(a.client.id).toBe(b.client.id);
+  const api = createApi(createMockCore({ items: 0 }));
+  expect((await api.clients.list()).clients).toEqual([]);
+});
+
+test("the Inbox hook fills inbox.failed; retry and discard take entries out", async () => {
+  const core = createMockCore({ items: 0, validate: true });
+  const entry = {
+    id: "01JD3T6W2K8M4N6P8Q0R2S4T6V",
+    source: "extension" as const,
+    createdAt: "2026-11-13T09:30:00.000Z",
+    failedAt: "2026-11-13T09:31:00.000Z",
+    reason: "bad_entry",
+    message: "entry.json is not valid JSON",
+    inputs: [],
+  };
+  core.library.service.fail(entry);
+  core.library.service.fail({ ...entry, id: "20261113-093000-123456" });
+  expect((await core.call("inbox.failed")).entries).toHaveLength(2);
+  expect(await core.call("inbox.retry", { id: entry.id })).toEqual({ status: "queued" });
+  expect(await core.call("inbox.discard", { id: "20261113-093000-123456" })).toEqual({});
+  expect((await core.call("inbox.failed")).entries).toEqual([]);
+});
+
 test("latency is adjustable and the library can be locked", async () => {
   const core = createMockCore({ items: 0, latency: 30 });
   const t0 = performance.now();
