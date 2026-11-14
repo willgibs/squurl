@@ -46,7 +46,7 @@ The assumed folders are verified by the extension lane, per browser, before that
 
 The extension is one client: label `extension`, kind `extension`, created when the user ticks the first browser and revoked when they untick the last (or press revoke). The token is in `credentials/extension.token`; the host reads it at start, as `socket.md` says (no following links, regular file, owned by the user). The host sends `client.origin` (its first argument) in `hello`; the app accepts only origins it wrote into a manifest and refuses others with `origin_not_allowed`. That is a consistency check against misconfiguration, not a boundary: any same-user process can start the host with any argument. Activity reads "Browser extension"; the app does not try to tell which browser is calling.
 
-The extension never pairs by prompt. If the token file is missing, every request fails with ACCESS_DENIED (proposed) `not_paired` and the message "Turn on the browser extension in Squurl Settings." Revoke deletes the token file, so a revoked extension also stops writing to the spool.
+The extension never pairs by prompt. If the token file is missing, every request fails with ACCESS_DENIED (proposed 0.2) `not_paired` and the message "Turn on the browser extension in Squurl Settings." Revoke deletes the token file, so a revoked extension also stops writing to the spool.
 
 The app-level service opens `extension` sessions with the host-only option `allowedCommands` = `library.info`, `collections.list`, `tags.list`, `items.add`, `sync.upsert` (`socket.md`); anything else is SCOPE_DENIED with `details.reason: "command_not_allowed"`. The host does not filter: a process that talks to the socket directly with the extension's token gets the same limits. Pause and agent access do not apply to the extension; revoke does.
 
@@ -132,6 +132,6 @@ A web page is the hostile party here: it can script the DOM the user captures, c
 - **Launching the app from the host**: breaks "nothing launches the app hidden"; the spool covers the closed case.
 - **A host-side command allowlist**: not a boundary (the token works on the socket directly); the core enforces it once.
 - **Chunking large responses to the browser**: no allowed command needs it.
-- **One client per browser**: more pairing state for the same scopes; the browser is shown from the parent process instead.
+- **One client per browser**: more pairing state for the same scopes, and the browser could not be verified anyway.
 - **Forwarding core events to the extension**: nothing in the extension needs them, and a service worker may be asleep.
 - **Talking to the app over a localhost HTTP port from the extension**: any web page could reach it; native messaging is restricted to listed extension origins by Chrome.
