@@ -146,3 +146,48 @@ describe("snapping", () => {
     }
   });
 });
+
+describe("long sessions and extremes", () => {
+  test("hundreds of zoom steps about one pointer never drift, even against the limits", () => {
+    const r = rng(2024);
+    for (let run = 0; run < 20; run++) {
+      let v = { x: int(r, -3000, 3000), y: int(r, -3000, 3000), zoom: 1 };
+      const p = { x: int(r, 0, 1600), y: int(r, 0, 1000) };
+      const w = toWorld(v, p);
+      for (let i = 0; i < 600; i++) {
+        // Trackpad-sized steps, with runs that push well past both limits.
+        const step = i % 200 < 100 ? -25 : 25;
+        v = zoomAt(v, p, Math.exp(-(step + (r() - 0.5) * 10) * 0.01));
+        expect(v.zoom).toBeGreaterThanOrEqual(MIN_ZOOM);
+        expect(v.zoom).toBeLessThanOrEqual(MAX_ZOOM);
+        const now = toWorld(v, p);
+        expect(Math.abs(now.x - w.x)).toBeLessThan(1e-6);
+        expect(Math.abs(now.y - w.y)).toBeLessThan(1e-6);
+      }
+    }
+  });
+
+  test("resizing from every handle through zero stops at the minimum and never flips", () => {
+    const start = { x: 100, y: 100, w: 120, h: 60 };
+    for (const h of HANDLES) {
+      for (const aspect of [undefined, 2, 0.25, 40]) {
+        const east = h === "ne" || h === "se";
+        const south = h === "sw" || h === "se";
+        const fixedX = east ? start.x : start.x + start.w;
+        const fixedY = south ? start.y : start.y + start.h;
+        // Sweep the pointer from beyond the moving corner, across the fixed one, and far past it.
+        for (let t = -300; t <= 300; t += 1) {
+          const p = { x: fixedX + (east ? t : -t), y: fixedY + (south ? t : -t) };
+          const b = resizeBox(start, h, p, aspect);
+          expect(b.w).toBeGreaterThanOrEqual(MIN_SIZE - 1e-9);
+          expect(b.h).toBeGreaterThanOrEqual(MIN_SIZE - 1e-9);
+          // The fixed corner stays exactly where it was: the box never jumps to the other side.
+          expect(east ? b.x : b.x + b.w).toBeCloseTo(fixedX, 9);
+          expect(south ? b.y : b.y + b.h).toBeCloseTo(fixedY, 9);
+          if (aspect) expect(b.w / b.h).toBeCloseTo(aspect, 9);
+          if (t <= 0 && !aspect) expect(b).toMatchObject({ w: MIN_SIZE, h: MIN_SIZE });
+        }
+      }
+    }
+  });
+});
