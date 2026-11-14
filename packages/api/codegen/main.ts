@@ -86,7 +86,17 @@ ${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.inf
   files.set(`${SWIFT}/Models.gen.swift`, models);
   files.set(
     `${SWIFT}/Commands.gen.swift`,
-    swift.commands(commands, nameOf, src.MAX_REQUEST_BYTES, src.API_VERSION),
+    swift.commands(
+      commands,
+      nameOf,
+      {
+        maxRequestBytes: src.MAX_REQUEST_BYTES,
+        urlFetchMaxBytes: src.URL_FETCH_MAX_BYTES,
+        urlFetchTimeoutMs: src.URL_FETCH_TIMEOUT_MS,
+        urlFetchMaxRedirects: src.URL_FETCH_MAX_REDIRECTS,
+      },
+      src.API_VERSION,
+    ),
   );
   files.set(`${SWIFT_TESTS}/RoundTripRegistry.gen.swift`, swift.registry(roundTripTypes()));
   return files;

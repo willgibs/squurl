@@ -2,8 +2,9 @@
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
 generated from them or tested against them. Contract version: `API_VERSION` in `src/index.ts`
-(0.2.0: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
-and the `media.ready` and `client.presence` events).
+(0.3.0: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
+and the `media.ready` and `client.presence` events from 0.2, and in 0.3 `expect` on a `url` input,
+the FETCH_FAILED code and the `URL_FETCH_*` limits; see "Fetching a url input").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -192,6 +193,49 @@ can never make the core read a file on its behalf. Those clients send bytes as a
 core resolves symbolic links and accepts only regular files. The one exception is a session whose
 host granted file roots (see "Host-only session options"): it may send `file` inputs for paths
 inside those roots, after resolving links, and nowhere else.
+
+**Fetching a url input.** A `url` input carries `expect`:
+
+- `link` (the default, and all a 0.2 core did): a link item; nothing is fetched at add time.
+  Bookmark imports and `sync.upsert` use it, so a bulk import makes no network request.
+  `sync.upsert` never fetches: a record whose input says `expect: "media"` fails with INVALID.
+- `media`: the core downloads the address during `items.add`, before the command answers (there
+  is no "fetching" item state). The bytes must be an image or a video the core can ingest, judged
+  from the bytes alone, never from Content-Type or the name. They are then stored exactly as a
+  `data` input (the same duplicate check by content, so an outcome may be `duplicate`; the same
+  ingest), with the input's details; `sourceUrl` defaults to `url`, and `fileName` is the last
+  path segment of the final address. Otherwise that input's outcome is `failed` with code
+  FETCH_FAILED and `details.reason`; other inputs in the call are unaffected.
+
+| `details.reason` | When | `retryable` |
+|---|---|---|
+| `blocked_address` | the address, a redirect target or the address actually connected to is refused (below); a user name or password in the address; a redirect to any scheme but http or https, or from https to http | no |
+| `unreachable` | the name does not resolve, or the connection or TLS fails | yes |
+| `timed_out` | the whole download, redirects included, took longer than `URL_FETCH_TIMEOUT_MS` (30 s) | yes |
+| `http_status` | a final status outside 200-299, with `details.status`; a 3xx with no usable Location | for 408, 429, 5xx |
+| `too_large` | more than `URL_FETCH_MAX_BYTES` (64 MiB) of body, counted while reading | no |
+| `not_media` | the bytes are not an image or video the core can ingest | no |
+| `too_many_redirects` | more than `URL_FETCH_MAX_REDIRECTS` (5) redirects | no |
+
+No reason or message carries a response body, a header, or the address connected to.
+
+Refused addresses, for every client kind except `app` (the app can fetch what its own user
+points it at): loopback, link-local, private, unique-local, carrier-grade NAT, multicast,
+broadcast, reserved and unspecified addresses in IPv4 and IPv6 (IPv4-mapped, IPv4-compatible,
+NAT64 and 6to4 IPv6 forms are judged by the IPv4 inside), the names `localhost` (and anything
+under it) and anything under `.local`, and IPv4 written in decimal, hex or octal parts as
+`inet_aton` reads them. A core checks the host before connecting and again on the address it
+actually connected to, on every redirect; a response from a refused address is discarded.
+Requests carry no cookies, credentials or cache, go through no proxy, and send a generic
+User-Agent.
+
+A conformance fake (no network): the reserved host `media.squurl.test` serves fixtures, and every
+other address is `unreachable` (after the address rules, so `http://127.0.0.1/` is still
+`blocked_address` for an extension). Paths: `/image.png` (a 4x2 PNG), `/page.html` (not media),
+`/status/<code>`, `/huge` (one byte past the limit), `/redirect/<n>` (n hops, then the image),
+`/redirect-to-private` (a redirect to `https://10.0.0.1/image.png`), `/redirect-to-ftp`,
+`/rebind` (connects to 127.0.0.1, as a rebinding name would) and `/slow` (times out). The mock
+always uses it; `squurl rpc --stdio --fake-fetch` (debug builds) installs the same fake.
 
 **Paths in results.** No result carries a file path, except two, and neither reaches an agent or
 the extension: `items.media` gives `path` only to `agent` and `cli` sessions, which are host-side

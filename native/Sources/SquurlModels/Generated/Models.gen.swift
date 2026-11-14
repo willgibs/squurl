@@ -464,6 +464,7 @@ extension API {
     /// A case of `AddInput` (kind = "url").
     public struct AddUrlInput: APIPayload {
         public var url: HttpUrl
+        public var expect: UrlExpect?
         public var title: String?
         public var note: String?
         public var sourceUrl: HttpUrl?
@@ -471,8 +472,9 @@ extension API {
         public var author: String?
         public var capturedAt: Date?
 
-        public init(url: HttpUrl, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
+        public init(url: HttpUrl, expect: UrlExpect? = nil, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, capturedAt: Date? = nil) {
             self.url = url
+            self.expect = expect
             self.title = title
             self.note = note
             self.sourceUrl = sourceUrl
@@ -483,6 +485,7 @@ extension API {
 
         private enum CodingKeys: String, CodingKey {
             case url
+            case expect
             case title
             case note
             case sourceUrl
@@ -494,6 +497,7 @@ extension API {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.url = try c.decode(HttpUrl.self, forKey: .url)
+            self.expect = try c.decodeAbsentOrValue(UrlExpect.self, forKey: .expect)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
             self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
@@ -505,6 +509,7 @@ extension API {
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(url, forKey: .url)
+            try c.encodeIfPresent(expect, forKey: .expect)
             try c.encodeIfPresent(title, forKey: .title)
             try c.encodeIfPresent(note, forKey: .note)
             try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
@@ -1500,7 +1505,7 @@ extension API {
     /// Opaque page cursor. Pass it back unchanged; never parse it.
     public typealias Cursor = String
 
-    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. INTERNAL: a bug.
+    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx. INTERNAL: a bug.
     public enum ErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
         case invalid = "INVALID"
         case unknownCommand = "UNKNOWN_COMMAND"
@@ -1512,6 +1517,7 @@ extension API {
         case appNotRunning = "APP_NOT_RUNNING"
         case `internal` = "INTERNAL"
         case accessDenied = "ACCESS_DENIED"
+        case fetchFailed = "FETCH_FAILED"
     }
 
     /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one.
@@ -3820,6 +3826,12 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.number(Double(self.index), at: path + ".index", min: 0, max: 9007199254740991, into: &issues)
         }
+    }
+
+    /// What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.
+    public enum UrlExpect: String, Codable, Hashable, Sendable, CaseIterable {
+        case link = "link"
+        case media = "media"
     }
 
     public struct ValidationIssue: APIPayload {

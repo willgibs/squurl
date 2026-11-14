@@ -158,6 +158,9 @@
         "capturedAt": {
           "$ref": "#/$defs/Timestamp"
         },
+        "expect": {
+          "$ref": "#/$defs/UrlExpect"
+        },
         "kind": {
           "const": "url",
           "type": "string"
@@ -238,6 +241,14 @@
         "input"
       ],
       "type": "object"
+    },
+    "UrlExpect": {
+      "description": "What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.",
+      "enum": [
+        "link",
+        "media"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
