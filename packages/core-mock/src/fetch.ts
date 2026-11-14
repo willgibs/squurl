@@ -44,6 +44,10 @@ function serve(path: string): Served {
       return { status: 302, location: "https://10.0.0.1/image.png" };
     case "/redirect-to-ftp":
       return { status: 302, location: "ftp://media.squurl.test/image.png" };
+    case "/redirect-to-http":
+      return { status: 302, location: "http://media.squurl.test/image.png" };
+    case "/empty":
+      return { status: 200, body: new Uint8Array() };
     case "/rebind":
       return { status: 200, body: FAKE_PNG, connected: "127.0.0.1" };
     case "/slow":
@@ -63,11 +67,13 @@ const MESSAGES: Record<FetchFailureReason, string> = {
   too_many_redirects: "the address redirected too many times",
 };
 
-export function fetchFailure(reason: FetchFailureReason, status?: number): ApiError {
+/** The outcome error. `final`: the address was upgraded from http, so it is never retryable. */
+export function fetchFailure(reason: FetchFailureReason, status?: number, final = false): ApiError {
   const retryable =
-    reason === "unreachable" ||
-    reason === "timed_out" ||
-    (status !== undefined && (status === 408 || status === 429 || status >= 500));
+    !final &&
+    (reason === "unreachable" ||
+      reason === "timed_out" ||
+      (status !== undefined && (status === 408 || status === 429 || status >= 500)));
   return {
     code: "FETCH_FAILED",
     message: status !== undefined ? `${MESSAGES[reason]} (HTTP ${status})` : MESSAGES[reason],
@@ -88,50 +94,63 @@ export function sniffMedia(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** Downloads `address` from the fixtures. `guarded`: apply the address rules (every kind but app). */
+type Fetched =
+  | { ok: true; bytes: Uint8Array; mime: string; finalUrl: URL }
+  | { ok: false; reason: FetchFailureReason; status?: number };
+
+/**
+ * Downloads `address` from the fixtures. `guarded`: apply the address rules (every kind but app).
+ * Plain http is never requested: http on the default port is fetched over https and its failure
+ * is never retryable; other http addresses and redirects to http are refused.
+ */
 export function fakeFetch(address: string, guarded: boolean): FetchResult {
-  let url = new URL(address);
+  const given = new URL(address);
+  const upgraded = given.protocol === "http:";
+  const result = follow(given, guarded);
+  if (result.ok) return result;
+  return { ok: false, error: fetchFailure(result.reason, result.status, upgraded) };
+}
+
+function follow(given: URL, guarded: boolean): Fetched {
+  if (given.protocol === "http:" && given.port !== "")
+    return { ok: false, reason: "blocked_address" };
+  let url = new URL(given);
+  if (url.protocol === "http:") url.protocol = "https:";
   let redirects = 0;
   for (;;) {
     const refused = refusedUrl(url, guarded);
-    if (refused) return { ok: false, error: fetchFailure(refused) };
-    if (url.hostname !== FAKE_FETCH_HOST) return { ok: false, error: fetchFailure("unreachable") };
+    if (refused) return { ok: false, reason: refused };
+    if (url.hostname !== FAKE_FETCH_HOST) return { ok: false, reason: "unreachable" };
     const served = serve(url.pathname);
-    if (served === "timeout") return { ok: false, error: fetchFailure("timed_out") };
+    if (served === "timeout") return { ok: false, reason: "timed_out" };
+    // A response from a refused address is never used: nothing else about it is reported.
     if (guarded && served.connected && isRefusedHost(served.connected)) {
-      return { ok: false, error: fetchFailure("blocked_address") };
+      return { ok: false, reason: "blocked_address" };
     }
     if (served.status >= 300 && served.status < 400 && served.location !== undefined) {
       redirects++;
-      if (redirects > URL_FETCH_MAX_REDIRECTS) {
-        return { ok: false, error: fetchFailure("too_many_redirects") };
-      }
+      if (redirects > URL_FETCH_MAX_REDIRECTS) return { ok: false, reason: "too_many_redirects" };
       const next = new URL(served.location, url);
-      if (!(next.protocol === "http:" || next.protocol === "https:")) {
-        return { ok: false, error: fetchFailure("blocked_address") };
-      }
-      if (url.protocol === "https:" && next.protocol === "http:") {
-        return { ok: false, error: fetchFailure("blocked_address") };
-      }
+      if (next.protocol !== "https:") return { ok: false, reason: "blocked_address" };
       url = next;
       continue;
     }
     if (served.status < 200 || served.status > 299) {
-      return { ok: false, error: fetchFailure("http_status", served.status) };
+      return { ok: false, reason: "http_status", status: served.status };
     }
     if ((served.bodySize ?? served.body?.length ?? 0) > URL_FETCH_MAX_BYTES) {
-      return { ok: false, error: fetchFailure("too_large") };
+      return { ok: false, reason: "too_large" };
     }
     const bytes = served.body ?? new Uint8Array();
     const mime = sniffMedia(bytes);
-    if (!mime) return { ok: false, error: fetchFailure("not_media") };
+    if (!mime) return { ok: false, reason: "not_media" };
     return { ok: true, bytes, mime, finalUrl: url };
   }
 }
 
 /** Why an address is refused before connecting, or undefined. */
 function refusedUrl(url: URL, guarded: boolean): FetchFailureReason | undefined {
-  if (url.protocol !== "http:" && url.protocol !== "https:") return "blocked_address";
+  if (url.protocol !== "https:") return "blocked_address";
   if (url.username || url.password) return "blocked_address";
   if (guarded && isRefusedHost(url.hostname)) return "blocked_address";
   return undefined;
@@ -145,7 +164,7 @@ function refusedUrl(url: URL, guarded: boolean): FetchFailureReason | undefined 
 export function isRefusedHost(host: string): boolean {
   let h = host.toLowerCase();
   if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1);
-  if (h.endsWith(".")) h = h.slice(0, -1);
+  while (h.endsWith(".")) h = h.slice(0, -1);
   if (h === "localhost" || h.endsWith(".localhost") || h === "local" || h.endsWith(".local")) {
     return true;
   }
@@ -207,12 +226,15 @@ function parseIPv6(text: string): number[] | undefined {
 function isRefusedIPv6(g: number[]): boolean {
   const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0, g6 = 0, g7 = 0] = g;
   const v4 = [g6 >> 8, g6 & 0xff, g7 >> 8, g7 & 0xff];
-  const zeroHead = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
-  if (zeroHead && g5 === 0 && g6 === 0) return true; // ::, ::1 and ::/96 below 0.1.0.0
-  if (zeroHead && (g5 === 0 || g5 === 0xffff)) return isRefusedIPv4(v4); // compatible, mapped
+  const zeroHead = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0;
+  if (zeroHead && g4 === 0 && g5 === 0) return true; // ::, ::1 and IPv4-compatible (deprecated)
+  if (zeroHead && g4 === 0 && g5 === 0xffff) return isRefusedIPv4(v4); // mapped
+  if (zeroHead && g4 === 0xffff && g5 === 0) return isRefusedIPv4(v4); // translated
   if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) {
     return isRefusedIPv4(v4); // NAT64
   }
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 1) return true; // local-use NAT64
+  if (g0 === 0x100 && g1 === 0 && g2 === 0 && g3 === 0) return true; // discard-only
   if (g0 === 0x2002) return isRefusedIPv4([g1 >> 8, g1 & 0xff, g2 >> 8, g2 & 0xff]); // 6to4
   return (
     (g0 & 0xfe00) === 0xfc00 || // unique local

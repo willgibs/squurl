@@ -208,7 +208,8 @@ export const AddInput = named(
          * stored exactly as a data input would be (the same duplicate check by content, the same
          * ingest), with this input's details; sourceUrl defaults to `url`. Otherwise the input
          * fails on its own with FETCH_FAILED and details.reason. Limits: URL_FETCH_MAX_BYTES,
-         * URL_FETCH_TIMEOUT_MS, URL_FETCH_MAX_REDIRECTS. For any client other than the app,
+         * URL_FETCH_TIMEOUT_MS, URL_FETCH_MAX_REDIRECTS. Plain http is never requested: an
+         * http address on the default port is fetched over https. For any client other than the app,
          * local and private addresses are refused (blocked_address). sync.upsert never fetches:
          * a record whose input asks for media fails with INVALID.
          */

@@ -60,6 +60,7 @@ steps:
         - { kind: url, url: "https://media.squurl.test/slow", expect: media }
         - { kind: url, url: "https://elsewhere.squurl.test/image.png", expect: media }
         - { kind: note, text: still added }
+        - { kind: url, url: "https://media.squurl.test/empty", expect: media }
     expect:
       result:
         outcomes:
@@ -92,7 +93,59 @@ steps:
             index: 6
             error: { code: FETCH_FAILED, retryable: true, details: { reason: unreachable } }
           - { status: added, index: 7 }
+          - status: failed
+            index: 8
+            error:
+              { code: FETCH_FAILED, retryable: { $absent: true }, details: { reason: not_media } }
         activityId: { $type: string }
+  - call: items.add
+    note: plain http is never requested; on the default port it is fetched over https and any failure is final, other ports and redirects to http are refused
+    as: extension
+    params:
+      inputs:
+        - { kind: url, url: "http://media.squurl.test/image.png", expect: media }
+        - { kind: url, url: "http://media.squurl.test:8080/image.png", expect: media }
+        - { kind: url, url: "http://media.squurl.test/status/503", expect: media }
+        - { kind: url, url: "http://elsewhere.squurl.test/image.png", expect: media }
+        - { kind: url, url: "http://media.squurl.test/slow", expect: media }
+        - { kind: url, url: "https://media.squurl.test/redirect-to-http", expect: media }
+    expect:
+      result:
+        outcomes:
+          - { status: duplicate, index: 0, id: "${image}" }
+          - status: failed
+            index: 1
+            error:
+              {
+                code: FETCH_FAILED,
+                retryable: { $absent: true },
+                details: { reason: blocked_address },
+              }
+          - status: failed
+            index: 2
+            error:
+              {
+                code: FETCH_FAILED,
+                retryable: { $absent: true },
+                details: { reason: http_status, status: 503 },
+              }
+          - status: failed
+            index: 3
+            error:
+              { code: FETCH_FAILED, retryable: { $absent: true }, details: { reason: unreachable } }
+          - status: failed
+            index: 4
+            error:
+              { code: FETCH_FAILED, retryable: { $absent: true }, details: { reason: timed_out } }
+          - status: failed
+            index: 5
+            error:
+              {
+                code: FETCH_FAILED,
+                retryable: { $absent: true },
+                details: { reason: blocked_address },
+              }
+        activityId: null
   - call: items.add
     note: local and private addresses in every spelling, credentials, and refused redirects or connections
     as: extension
@@ -123,6 +176,12 @@ steps:
         - { kind: url, url: "http://[ff02::1]/image.png", expect: media }
         - { kind: url, url: "http://[64:ff9b::7f00:1]/image.png", expect: media }
         - { kind: url, url: "http://[2002:7f00:1::1]/image.png", expect: media }
+        - { kind: url, url: "http://[::ffff:0:7f00:1]/image.png", expect: media }
+        - { kind: url, url: "http://[::808:808]/image.png", expect: media }
+        - { kind: url, url: "http://[64:ff9b:1::808:808]/image.png", expect: media }
+        - { kind: url, url: "http://[100::1]/image.png", expect: media }
+        - { kind: url, url: "http://198.18.0.1/image.png", expect: media }
+        - { kind: url, url: "http://240.0.0.1/image.png", expect: media }
         - { kind: url, url: "https://user:secret@media.squurl.test/image.png", expect: media }
         - { kind: url, url: "https://media.squurl.test/redirect-to-private", expect: media }
         - { kind: url, url: "https://media.squurl.test/redirect-to-ftp", expect: media }
@@ -130,7 +189,7 @@ steps:
     expect:
       result:
         outcomes:
-          $repeat: 29
+          $repeat: 35
           each:
             {
               status: failed,
@@ -157,7 +216,12 @@ steps:
           - {
               status: failed,
               index: 0,
-              error: { code: FETCH_FAILED, details: { reason: unreachable } },
+              error:
+                {
+                  code: FETCH_FAILED,
+                  retryable: { $absent: true },
+                  details: { reason: unreachable },
+                },
             }
           - {
               status: failed,
