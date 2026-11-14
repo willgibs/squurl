@@ -132,14 +132,17 @@ export interface ActivityRow {
 export class MockError extends Error {
   readonly code: import("@squurl/api/types").ErrorCode;
   readonly details: Record<string, import("@squurl/api/types").JsonValue> | undefined;
+  readonly issues: { path: string; message: string }[] | undefined;
   constructor(
     code: MockError["code"],
     message: string,
     details?: Record<string, import("@squurl/api/types").JsonValue>,
+    issues?: { path: string; message: string }[],
   ) {
     super(message);
     this.code = code;
     this.details = details;
+    this.issues = issues;
   }
 }
 

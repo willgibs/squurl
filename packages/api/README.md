@@ -363,7 +363,8 @@ A client's `state` is `paired` (default), `unpaired` (connected without a valid 
 kind's grantable scopes are dropped. A step has `call`, `as` (client), `params`,
 `batch`, `expect: { result | error }`, `save: { var: "result.path.0.to.value" }` and `note`.
 `"${var}"` substitutes a saved value (keeping its type); `{ $repeat: n, each: ... }` repeats with
-`${i}`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
+`${i}`; `{ $nest: n, objects?: true, value?: v }` puts `v` (default 0) inside n arrays, or n objects
+keyed `a`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
 `$type`, `$len`, `$gte`, `$lte`, `$contains`, `$not`, `$eq`. Each scenario starts from an empty
 library and stops at its first failing step.
 

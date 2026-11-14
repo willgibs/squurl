@@ -155,6 +155,13 @@ export function interpolate(value: unknown, vars: Vars): unknown {
       const n = Number(o.$repeat);
       return Array.from({ length: n }, (_, i) => interpolate(o.each, { ...vars, i }));
     }
+    if ("$nest" in o) {
+      // { $nest: n, objects?: true, value?: v }: v (default 0) inside n arrays, or n objects
+      // keyed "a". Built without recursion, so a scenario can send hundreds of levels.
+      let nested = o.value === undefined ? 0 : interpolate(o.value, vars);
+      for (let i = 0; i < Number(o.$nest); i++) nested = o.objects ? { a: nested } : [nested];
+      return nested;
+    }
     return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, interpolate(v, vars)]));
   }
   return value;

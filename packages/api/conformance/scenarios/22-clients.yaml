@@ -135,6 +135,32 @@ steps:
   - call: clients.create
     params: { kind: agent, label: Bad Label, name: x, scopes: [], setup: manual }
     expect: { error: { code: INVALID } }
+  - call: clients.create
+    note: the app is never a registered client, so nothing may mint an app-level identity
+    params: { kind: app, label: impostor, name: App, scopes: [read], setup: manual }
+    expect:
+      error:
+        {
+          code: INVALID,
+          details: { reason: kind_not_allowed },
+          issues: [{ path: "$.params.kind" }],
+        }
+  - call: clients.create
+    note: a label names a file; a line break after, before or inside it is refused
+    params: { kind: agent, label: "cursor\n", name: x, scopes: [], setup: manual }
+    expect: { error: { code: INVALID } }
+  - call: clients.create
+    params: { kind: agent, label: "cursor\L", name: x, scopes: [], setup: manual }
+    expect: { error: { code: INVALID } }
+  - call: clients.create
+    params: { kind: agent, label: "\ncursor", name: x, scopes: [], setup: manual }
+    expect: { error: { code: INVALID } }
+  - call: clients.create
+    params: { kind: agent, label: "cur\nsor", name: x, scopes: [], setup: manual }
+    expect: { error: { code: INVALID } }
+  - call: clients.list
+    note: none of them was set up
+    expect: { result: { clients: { $not: { $contains: { label: impostor } } } } }
   - call: clients.revoke
     params: { id: "${agentId}" }
     expect: { result: { client: { id: "${agentId}", state: revoked, sessions: 0 } } }

@@ -5,6 +5,7 @@ import {
   commandsByName,
   GRANTABLE_SCOPES,
   requestFor,
+  requestTooDeep,
   requestTooLarge,
 } from "@squurl/api";
 import type { CommandName } from "@squurl/api/commands";
@@ -237,12 +238,14 @@ export class MockLibrary {
         : this.latency;
     if (latency && latency > 0) await new Promise((r) => setTimeout(r, latency));
     else await Promise.resolve();
-    // On receipt, as a real core reads it off the wire.
-    const tooLarge = requestTooLarge(JSON.stringify(raw) ?? "");
-    if (tooLarge) {
+    // On receipt, as a real core reads it off the wire. Nesting first: the count is iterative,
+    // while serializing a value nested thousands deep throws. (A request over both limits is
+    // refused here for its depth and by the Swift core for its size: INVALID at `$` either way.)
+    const refused = requestTooDeep(raw) ?? requestTooLarge(JSON.stringify(raw) ?? "");
+    if (refused) {
       const rawId = (raw as { id?: unknown } | null)?.id;
       const id = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 ? rawId : null;
-      return { status: "error", id, error: tooLarge };
+      return { status: "error", id, error: refused };
     }
     return this.dispatch(client, raw);
   }
@@ -320,7 +323,10 @@ export class MockLibrary {
       return { status: "ok", id, result };
     } catch (error) {
       if (error instanceof MockError) {
-        return fail(error.code, error.message, error.details ? { details: error.details } : {});
+        return fail(error.code, error.message, {
+          ...(error.details ? { details: error.details } : {}),
+          ...(error.issues ? { issues: error.issues } : {}),
+        });
       }
       return fail("INTERNAL", `mock core bug: ${String(error)}`);
     }

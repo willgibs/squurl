@@ -202,9 +202,18 @@ export class MockService {
       agentsPaused: this.agentsPaused,
     }),
 
-    "clients.create": (_: Context, p: ParamsOf<"clients.create">): ResultOf<"clients.create"> => ({
-      client: this.view(this.create(p, p.setup)),
-    }),
+    "clients.create": (_: Context, p: ParamsOf<"clients.create">): ResultOf<"clients.create"> => {
+      // The app is never a registered client: nothing may mint an app-level identity.
+      if (p.kind === "app") {
+        throw new MockError(
+          "INVALID",
+          "clients.create cannot create the app",
+          { reason: "kind_not_allowed" },
+          [{ path: "$.params.kind", message: "the app is never a registered client" }],
+        );
+      }
+      return { client: this.view(this.create(p, p.setup)) };
+    },
 
     "clients.update": (_: Context, p: ParamsOf<"clients.update">): ResultOf<"clients.update"> => {
       const row = this.mustGet(p.id);
