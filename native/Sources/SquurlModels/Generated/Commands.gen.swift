@@ -3,12 +3,15 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.3.0"
+    public static let version = "0.3.1"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
         /// The largest encoded request envelope (UTF-8 JSON) in bytes; larger is INVALID at `$`.
         public static let maxRequestBytes = 33554432
+        /// The deepest a request envelope may nest arrays and objects (its own object is 1);
+        /// deeper is INVALID at `$` with details.reason too_deep. Check with `JSONGuard` first.
+        public static let maxJSONDepth = 64
         /// The most body bytes one url download (expect media) may read.
         public static let urlFetchMaxBytes = 67108864
         /// Milliseconds one url download may take, redirects included.

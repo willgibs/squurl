@@ -91,6 +91,7 @@ ${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.inf
       nameOf,
       {
         maxRequestBytes: src.MAX_REQUEST_BYTES,
+        maxJSONDepth: src.MAX_JSON_DEPTH,
         urlFetchMaxBytes: src.URL_FETCH_MAX_BYTES,
         urlFetchTimeoutMs: src.URL_FETCH_TIMEOUT_MS,
         urlFetchMaxRedirects: src.URL_FETCH_MAX_REDIRECTS,

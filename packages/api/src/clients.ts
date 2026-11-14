@@ -109,7 +109,7 @@ export const ClientsCreateParams = named(
   }),
   {
     description:
-      "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access.",
+      "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label, and with INVALID (details.reason kind_not_allowed, an issue at $.params.kind) for kind app: the app is never a registered client. It never changes agent access.",
   },
 );
 

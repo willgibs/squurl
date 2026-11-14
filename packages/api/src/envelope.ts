@@ -3,11 +3,14 @@ import { z } from "zod";
 import { BatchID, JsonValue } from "./primitives.ts";
 import { named } from "./registry.ts";
 
-// Zod-free, so clients can check the size limit without loading the schemas.
+// Zod-free, so clients can check the size and depth limits without loading the schemas.
 export {
   FETCH_FAILURE_REASONS,
   type FetchFailureReason,
+  MAX_JSON_DEPTH,
   MAX_REQUEST_BYTES,
+  nestedDeeperThan,
+  requestTooDeep,
   requestTooLarge,
   URL_FETCH_MAX_BYTES,
   URL_FETCH_MAX_REDIRECTS,

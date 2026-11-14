@@ -105,6 +105,45 @@ export function payloads(samples: number, seed: number): { type: string; json: s
   return out;
 }
 
+/** Plain line breaks, and the line terminators ICU's `$` matched before (fixed in 0.3.1). */
+const LINE_BREAKS = ["\n", "\r", "\r\n", "\v", "\f"].concat(
+  [0x85, 0x2028, 0x2029].map((c) => String.fromCharCode(c)),
+);
+
+/** A valid request for each pattern-checked request field, given the field's value. */
+export const PATTERN_FIELDS: [command: string, params: (v: string) => object, valid: string][] = [
+  ["collections.create", (v) => ({ name: "c", color: v }), "#a1b2c3"],
+  ["tags.update", (v) => ({ id: "tag_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", color: v }), "#a1b2c3"],
+  [
+    "sync.upsert",
+    (v) => ({ system: v, records: [{ externalId: "1", input: { kind: "note", text: "n" } }] }),
+    "raindrop",
+  ],
+  ["items.add", (v) => ({ inputs: [{ kind: "url", url: v }] }), "https://example.com/a"],
+  ["items.update", (v) => ({ id: ITM, sourceUrl: v }), "https://example.com/a"],
+  [
+    "clients.create",
+    (v) => ({ kind: "agent", label: v, name: "A", scopes: ["read"], setup: "manual" }),
+    "cursor",
+  ],
+  ["clients.answerPairing", (v) => ({ requestId: v, allow: false }), "req_1"],
+  ["inbox.retry", (v) => ({ id: v }), "abcdefgh1"],
+];
+
+/** Each pattern field with a line break after, before or inside its valid value. */
+export function lineBreakCases(): { type: string; value: unknown }[] {
+  return PATTERN_FIELDS.flatMap(([command, params, valid]) =>
+    [
+      ...LINE_BREAKS.map((b) => valid + b),
+      `\n${valid}`,
+      `${valid.slice(0, 3)}\n${valid.slice(3)}`,
+    ].map((v) => ({
+      type: `request:${command}`,
+      value: { v: 1, id: "r", command, params: params(v) },
+    })),
+  );
+}
+
 /** Payloads Zod rejects that random mutation would rarely produce. */
 export const REJECT_CASES: { type: string; value: unknown }[] = [
   { type: "AddInput", value: { kind: "url", url: "file:///etc/passwd" } },
@@ -177,7 +216,7 @@ export function rejects(seed: number): { type: string; json: string }[] {
     if (d?.kind === "object") mutate(type, type);
     if (d?.kind === "union") for (const v of d.variants) mutate(type, v.type, d.discriminator);
   }
-  for (const e of REJECT_CASES) push(e.type, e.value);
+  for (const e of [...REJECT_CASES, ...lineBreakCases()]) push(e.type, e.value);
   return out;
 }
 

@@ -4,15 +4,28 @@ import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import addFormatsModule from "ajv-formats";
 import { describe, expect, test } from "vitest";
 import { ROOT, render } from "../codegen/main.ts";
-import { EDGE_CASES, everyVariant, payloads, rejects, schemaFor } from "../codegen/payloads.ts";
+import {
+  EDGE_CASES,
+  everyVariant,
+  lineBreakCases,
+  PATTERN_FIELDS,
+  payloads,
+  rejects,
+  schemaFor,
+} from "../codegen/payloads.ts";
+import { icuPattern } from "../codegen/swift.ts";
 import { commandTable } from "../generated/commands.gen.ts";
 import {
   API_VERSION,
   commands,
   GRANTABLE_SCOPES,
+  HttpUrl,
   ItemsUpdateParams,
+  MAX_JSON_DEPTH,
   NAMESPACES,
+  nestedDeeperThan,
   requestFor,
+  requestTooDeep,
 } from "./index.ts";
 
 // ajv-formats ships CommonJS with a default export.
@@ -144,4 +157,87 @@ test("unknown keys are ignored", () => {
   const parsed = env.parse({ v: 1, id: "r1", command: "library.info", params: {}, extra: true });
   expect(parsed).not.toHaveProperty("extra");
   expect(schemaFor("request:library.info").safeParse({ v: 2 }).success).toBe(false);
+});
+
+describe("patterns mean what ECMAScript means, in Swift too", () => {
+  test("the Swift spelling turns every $ into \\z, outside classes and escapes, in every branch", () => {
+    expect(icuPattern("^[a-z][a-z0-9-]{0,31}$")).toBe("^[a-z][a-z0-9-]{0,31}\\z");
+    expect(icuPattern("^$|^(?:[0-9a-zA-Z+/]{4})*$")).toBe("^\\z|^(?:[0-9a-zA-Z+/]{4})*\\z");
+    expect(icuPattern("^\\/")).toBe("^\\/");
+    expect(icuPattern("^[$]\\$$")).toBe("^[$]\\$\\z");
+    expect(icuPattern("^[\\]$]x$")).toBe("^[\\]$]x\\z");
+  });
+
+  test("every pattern field takes its value and refuses a line break after, before or inside it", () => {
+    for (const [command, params, valid] of PATTERN_FIELDS) {
+      const request = { v: 1, id: "r", command, params: params(valid) };
+      expect(schemaFor(`request:${command}`).safeParse(request).success, command).toBe(true);
+    }
+    const cases = lineBreakCases();
+    expect(cases.length).toBe(PATTERN_FIELDS.length * 10);
+    for (const c of cases) expect(schemaFor(c.type).safeParse(c.value).success).toBe(false);
+  });
+
+  test("HttpUrl refuses surrounding whitespace instead of trimming it, and parses the URL", () => {
+    expect(HttpUrl.parse("https://example.com/a")).toBe("https://example.com/a");
+    for (const bad of [
+      "https://example.com/a\n",
+      " https://example.com/a",
+      "\thttps://example.com/a",
+      "https://example.com/a\r\n",
+      "https://exa\nmple.com/a",
+      `https://example.com/a${String.fromCharCode(0x85)}`,
+      `https://example.com/${String.fromCharCode(0x2028)}a`,
+      "https://[::1",
+      "ftp://example.com/a",
+    ]) {
+      expect(HttpUrl.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+});
+
+describe("the depth limit", () => {
+  const nested = (depth: number, objects = false): unknown => {
+    let v: unknown = 0;
+    for (let i = 0; i < depth; i++) v = objects ? { a: v } : [v];
+    return v;
+  };
+
+  test("counts arrays and objects, the outermost as 1, and stops past the limit", () => {
+    expect(MAX_JSON_DEPTH).toBe(64);
+    expect(nestedDeeperThan(nested(64), 64)).toBe(false);
+    expect(nestedDeeperThan(nested(65), 64)).toBe(true);
+    expect(nestedDeeperThan(nested(65, true), 64)).toBe(true);
+    expect(nestedDeeperThan("[[[[", 1)).toBe(false);
+    expect(nestedDeeperThan({ a: [1, { b: [] }] }, 4)).toBe(false);
+    expect(nestedDeeperThan({ a: [1, { b: [] }] }, 3)).toBe(true);
+  });
+
+  test.each([100, 500, 5_000, 100_000])("refuses a request nested %i deep", (depth) => {
+    for (const objects of [false, true]) {
+      const request = {
+        v: 1,
+        id: "r",
+        command: "library.info",
+        params: { deep: nested(depth, objects) },
+      };
+      expect(requestTooDeep(request)).toMatchObject({
+        code: "INVALID",
+        issues: [{ path: "$" }],
+        details: { reason: "too_deep" },
+      });
+    }
+  });
+
+  test("takes the deepest request any command accepts with a wide margin", () => {
+    const deepest = {
+      v: 1,
+      id: "r",
+      command: "sync.upsert",
+      params: { system: "s", records: [{ externalId: "1", input: { kind: "note", text: "n" } }] },
+    };
+    expect(nestedDeeperThan(deepest, 5)).toBe(false);
+    expect(nestedDeeperThan(deepest, 4)).toBe(true);
+    expect(requestTooDeep(deepest)).toBeNull();
+  });
 });

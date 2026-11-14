@@ -47,17 +47,33 @@ export const Cursor = named("Cursor", z.string().min(1).max(1024), {
  * An http or https URL with a host, at most 4096 characters. Used for every URL the core fetches
  * (url inputs) and every URL a client renders as a link (sourceUrl), so neither can be file:,
  * javascript:, data: or squurl-media:. The pattern is the portable rule (JSON Schema and Swift
- * check it); Zod also parses the URL, and a core must too (see README, "Inputs the core reads").
+ * check it): no space, control character (C0, DEL, C1 with NEL) or line separator anywhere, so
+ * "https://a.test/x\n" is refused, not trimmed. The URL must also parse, and a core must parse it
+ * too (see README, "Inputs the core reads"). Not `z.url()`: it trims the input before checking,
+ * so a leading or trailing line break would pass here and fail in Swift.
  */
 export const HttpUrl = named(
   "HttpUrl",
   z
-    .url({ protocol: /^https?$/ })
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters and space end a URL.
-    .regex(/^https?:\/\/[^/?#\x00-\x20]+([/?#][^\x00-\x20]*)?$/)
-    .max(4096),
+    .string()
+    .regex(
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters, space and line breaks end a URL.
+      /^https?:\/\/[^/?#\x00-\x20\x7f-\x9f\u2028\u2029]+([/?#][^\x00-\x20\x7f-\x9f\u2028\u2029]*)?$/,
+    )
+    .max(4096)
+    .refine(parsesAsHttpUrl, { message: "Invalid URL" }),
   { description: "An http or https URL with a host." },
 );
+
+/** Whether the URL parser accepts `s` as an http or https URL, as given (untrimmed). */
+function parsesAsHttpUrl(s: string): boolean {
+  try {
+    const { protocol } = new URL(s);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 export const HexColor = named("HexColor", z.string().regex(/^#[0-9a-f]{6}$/), {
   description: "Lowercase #rrggbb.",
