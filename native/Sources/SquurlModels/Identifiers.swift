@@ -22,9 +22,15 @@ extension PrefixedID {
         self.init(unchecked: description)
     }
 
-    /// A new id stamped with the given time.
+    /// A new id stamped with the given time, or with the latest time already used if that is
+    /// later, so ids stay in creation order.
     public static func generate(at date: Date = Date()) -> Self {
-        Self(unchecked: "\(prefix)_\(ULID.make(at: date))")
+        generate(at: date, using: ULID.shared)
+    }
+
+    /// A new id from the given generator. Tests that check the encoded time use their own.
+    static func generate(at date: Date, using generator: ULID.Generator) -> Self {
+        Self(unchecked: "\(prefix)_\(generator.make(at: date))")
     }
 
     public var description: String { rawValue }

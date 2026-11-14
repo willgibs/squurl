@@ -19,14 +19,30 @@ import Testing
 }
 
 @Test func idsSortByCreationTimeAndStayMonotonicWithinAMillisecond() throws {
+    // Its own generator: every test target runs in this process at once, and other tests' fake
+    // clocks move the shared one (SquurlIPCTests' starts in 2027).
+    let generator = ULID.Generator()
     let now = Date()
-    let ids = (0..<1000).map { _ in ActivityID.generate(at: now) }
+    let ids = (0..<1000).map { _ in ActivityID.generate(at: now, using: generator) }
     #expect(ids == ids.sorted())
     #expect(Set(ids).count == ids.count)
-    let later = ItemID.generate(at: now.addingTimeInterval(60))
+    let later = ItemID.generate(at: now.addingTimeInterval(60), using: generator)
     #expect(ids[0].rawValue.dropFirst(4) < later.rawValue.dropFirst(4))
     let date = try #require(later.date)
     #expect(abs(date.timeIntervalSince(now.addingTimeInterval(60))) < 0.002)
+}
+
+/// A generator never goes backwards, so a time from a fake clock moves the generator it feeds
+/// and only that one.
+@Test func aFutureTimeMovesOnlyItsOwnGenerator() throws {
+    let moved = ULID.Generator()
+    let future = ClientID.generate(at: Date(timeIntervalSince1970: 1_800_000_000), using: moved)
+    let now = Date()
+    let next = ItemID.generate(at: now, using: moved)
+    #expect(future.rawValue.dropFirst(4) < next.rawValue.dropFirst(4))
+    #expect(next.date == future.date)
+    let fresh = try #require(ItemID.generate(at: now, using: ULID.Generator()).date)
+    #expect(abs(fresh.timeIntervalSince(now)) < 0.002)
 }
 
 @Test func idsEncodeAsPlainJSONStrings() throws {
