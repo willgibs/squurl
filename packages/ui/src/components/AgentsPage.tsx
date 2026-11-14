@@ -1,6 +1,6 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Lock, MoreHorizontal, Settings, Terminal, Trash2 } from "lucide-react";
-import { type ReactElement, type RefObject, useId, useState } from "react";
+import { type ReactElement, type RefObject, useId } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { MenuContent, MenuItem, Menu as MenuRoot, MenuTrigger } from "./Menu.tsx";
@@ -13,6 +13,11 @@ import { cx, Icon } from "./util.tsx";
 // has a command for. Left out because no command backs them: per-app Pause and Resume, the
 // revoked list's Remove, "Copy setup" for agent apps, the MCP server status and Recent activity
 // (another lane). Every name an agent app chose is untrusted: cleaned, capped and shown as text.
+//
+// This page never answers a pairing request: a waiting request offers one action, which brings
+// up the pairing panel (the asking file, Read preselected, the arming delay). And it never shows a
+// change as done before the core confirms it: a change on its way shows as pending, and a refusal
+// leaves the old state with a plain error that stays until dismissed.
 
 /** One paired (or revoked) app, as the page shows it. */
 export interface AgentAppView {
@@ -27,6 +32,15 @@ export interface AgentAppView {
   presence: "idle" | "connected" | "working";
   /** When it last made a request (ISO), if ever. */
   lastUsedAt?: string | undefined;
+  /** A change sent and not answered yet: the row shows it as pending, not as done. */
+  change?: { kind: "level"; level: PairingLevel } | { kind: "revoke" } | undefined;
+}
+
+/** An error that stays on the page until the person dismisses it. */
+export interface AgentsNotice {
+  id: string;
+  /** Plain text; anything from another program in it must already be cleaned. */
+  text: string;
 }
 
 /** A pairing request no one has answered yet. */
@@ -47,13 +61,19 @@ export interface AgentsPageProps {
   apps: readonly AgentAppView[];
   revoked: readonly AgentAppView[];
   requests: readonly AgentRequestView[];
+  /** Agent access or the pause is being changed to this; shown as pending until confirmed. */
+  changing?: { agentAccess?: boolean | undefined; agentsPaused?: boolean | undefined };
+  /** Errors that stay until dismissed. */
+  notices?: readonly AgentsNotice[];
+  onDismissNotice?: (id: string) => void;
   onAccessChange: (on: boolean) => void;
   onResumeAll: () => void;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
-  onAnswer: (id: string, answer: { allow: true; level: PairingLevel } | { allow: false }) => void;
+  /** Brings up the pairing panel for a waiting request. Settings never answers one itself. */
+  onReview: (id: string) => void;
   onRetry?: () => void;
-  /** The page heading, for initial focus. */
+  /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
@@ -75,12 +95,19 @@ function shownName(name: string): string {
 
 export function AgentsPage(props: AgentsPageProps): ReactElement {
   const { status, agentAccess } = props;
+  const changingAccess = props.changing?.agentAccess;
   const id = useId();
   return (
     <section className="sq-agents" aria-labelledby={`${id}-title`}>
       <header className="sq-agents-header">
         <div className="sq-agents-intro">
-          <h1 id={`${id}-title`} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+          <h1
+            id={`${id}-title`}
+            ref={props.headingRef}
+            tabIndex={-1}
+            className="sq-agents-title"
+            data-sq-focus-home=""
+          >
             Agents
           </h1>
           <p className="sq-agents-lede">
@@ -89,15 +116,26 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           </p>
         </div>
         {status === "ready" && agentAccess ? (
-          <MasterSwitch on onChange={props.onAccessChange} />
+          <MasterSwitch on turningOff={changingAccess === false} onChange={props.onAccessChange} />
         ) : null}
       </header>
+      {(props.notices ?? []).map((n) => (
+        <div key={n.id} className="sq-agents-panel sq-agents-banner" role="alert">
+          <span className="sq-agents-grow">{n.text}</span>
+          <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
+            Dismiss
+          </Button>
+        </div>
+      ))}
       {status === "error" ? (
         <LoadFailed message={props.errorMessage} onRetry={props.onRetry} />
       ) : status === "loading" ? null : agentAccess ? (
         <AgentsOn {...props} />
       ) : (
-        <AgentsOff onTurnOn={() => props.onAccessChange(true)} />
+        <AgentsOff
+          turningOn={changingAccess === true}
+          onTurnOn={() => props.onAccessChange(true)}
+        />
       )}
     </section>
   );
@@ -105,9 +143,12 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
 
 function MasterSwitch({
   on,
+  turningOff,
   onChange,
 }: {
   on: boolean;
+  /** Sent and not confirmed: the switch stays on (agents can still connect) and says so. */
+  turningOff: boolean;
   onChange: (on: boolean) => void;
 }): ReactElement {
   const id = useId();
@@ -117,8 +158,8 @@ function MasterSwitch({
         <span id={`${id}-label`} className="sq-agents-strong">
           Allow agents
         </span>
-        <span id={`${id}-desc`} className="sq-agents-sub">
-          Off disconnects every app at once
+        <span id={`${id}-desc`} className="sq-agents-sub" aria-live="polite">
+          {turningOff ? "Turning off…" : "Off disconnects every app at once"}
         </span>
       </span>
       <BaseSwitch.Root
@@ -126,7 +167,11 @@ function MasterSwitch({
         render={<button type="button" />}
         nativeButton
         checked={on}
-        onCheckedChange={(next: boolean) => onChange(next)}
+        readOnly={turningOff}
+        aria-busy={turningOff || undefined}
+        onCheckedChange={(next: boolean) => {
+          if (!turningOff) onChange(next);
+        }}
         aria-labelledby={`${id}-label`}
         aria-describedby={`${id}-desc`}
       >
@@ -137,7 +182,13 @@ function MasterSwitch({
 }
 
 /** R4 state 1: what turning agents on means, and the one way to do it. */
-function AgentsOff({ onTurnOn }: { onTurnOn: () => void }): ReactElement {
+function AgentsOff({
+  turningOn,
+  onTurnOn,
+}: {
+  turningOn: boolean;
+  onTurnOn: () => void;
+}): ReactElement {
   return (
     <section className="sq-agents-panel sq-agents-off" aria-label="Agents are off">
       <span className="sq-agents-off-mark" aria-hidden="true">
@@ -163,8 +214,17 @@ function AgentsOff({ onTurnOn }: { onTurnOn: () => void }): ReactElement {
           <span className="sq-agents-sub">Undo any change it makes</span>
         </li>
       </ul>
-      <Button variant="ink" className="sq-agents-cta" onClick={onTurnOn}>
-        Turn on agents
+      {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
+      <Button
+        variant="ink"
+        className="sq-agents-cta"
+        aria-disabled={turningOn || undefined}
+        aria-busy={turningOn || undefined}
+        onClick={() => {
+          if (!turningOn) onTurnOn();
+        }}
+      >
+        {turningOn ? "Turning on…" : "Turn on agents"}
       </Button>
     </section>
   );
@@ -172,6 +232,7 @@ function AgentsOff({ onTurnOn }: { onTurnOn: () => void }): ReactElement {
 
 function AgentsOn(props: AgentsPageProps): ReactElement {
   const { apps, revoked, requests, agentsPaused } = props;
+  const resuming = props.changing?.agentsPaused === false;
   return (
     <>
       {agentsPaused ? (
@@ -188,8 +249,15 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
               Apps stay paired but can’t read or change anything until you resume.
             </span>
           </span>
-          <Button variant="ink" onClick={props.onResumeAll}>
-            Resume all
+          <Button
+            variant="ink"
+            aria-disabled={resuming || undefined}
+            aria-busy={resuming || undefined}
+            onClick={() => {
+              if (!resuming) props.onResumeAll();
+            }}
+          >
+            {resuming ? "Resuming…" : "Resume all"}
           </Button>
         </div>
       ) : null}
@@ -204,7 +272,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
                   request={r}
                   now={props.now}
                   timeZone={props.timeZone}
-                  onAnswer={props.onAnswer}
+                  onReview={props.onReview}
                 />
               ))}
             </Section>
@@ -324,12 +392,22 @@ function AppRow({
 }): ReactElement {
   const name = shownName(app.name);
   const used = app.lastUsedAt ? lastUsed(app.lastUsedAt, now ?? Date.now(), timeZone) : null;
-  // R4: "Organise · last used 21:42"; while everything is paused, "Paused".
-  const sub = paused
-    ? "Paused"
-    : `${levelName(app.level)} · ${used ? `last used ${used}` : "not used yet"}`;
+  const change = app.change;
+  // R4: "Organise · last used 21:42"; while everything is paused, "Paused". A change on its way
+  // says what it will do; the level shown stays the one the core confirmed.
+  const sub = change
+    ? change.kind === "revoke"
+      ? "Revoking…"
+      : `Changing to ${levelName(change.level)}…`
+    : paused
+      ? "Paused"
+      : `${levelName(app.level)} · ${used ? `last used ${used}` : "not used yet"}`;
   return (
-    <li className="sq-agents-row sq-agents-app" data-dimmed={paused ? "" : undefined}>
+    <li
+      className="sq-agents-row sq-agents-app"
+      data-dimmed={paused ? "" : undefined}
+      aria-busy={change ? true : undefined}
+    >
       <AppTile name={app.name} kind={app.kind} />
       <span className="sq-agents-stack sq-agents-grow">
         <span className="sq-agents-name-line">
@@ -343,14 +421,18 @@ function AppRow({
             <span className="sq-agents-presence">Connected</span>
           ) : null}
         </span>
-        <span className="sq-agents-sub">{sub}</span>
+        <span className="sq-agents-sub" aria-live="polite">
+          {sub}
+        </span>
       </span>
       <SegmentedControl
         className="sq-agents-levels"
         label={`${name}’s access`}
         options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
         value={app.level}
-        onValueChange={(v) => onLevelChange(app.id, v as PairingLevel)}
+        onValueChange={(v) => {
+          if (!change) onLevelChange(app.id, v as PairingLevel);
+        }}
       />
       <MenuRoot>
         <MenuTrigger
@@ -361,26 +443,36 @@ function AppRow({
           }
         />
         <MenuContent align="end">
-          <MenuItem onClick={() => onRevoke(app.id)}>Revoke</MenuItem>
+          <MenuItem
+            disabled={!!change}
+            onClick={() => {
+              if (!change) onRevoke(app.id);
+            }}
+          >
+            Revoke
+          </MenuItem>
         </MenuContent>
       </MenuRoot>
     </li>
   );
 }
 
-/** R4 state 3: a request waiting in the list, least access preselected. */
+/**
+ * R4 state 3, changed by the owner's rule of one consent surface: a request waiting in the list
+ * shows that it waits and offers one action, which brings up the pairing panel for it. Nothing
+ * here can allow or decline. UNDRAWN: the button's wording and place.
+ */
 function WaitingRequest({
   request,
   now = Date.now(),
   timeZone,
-  onAnswer,
+  onReview,
 }: {
   request: AgentRequestView;
   now: number | undefined;
   timeZone: string | undefined;
-  onAnswer: AgentsPageProps["onAnswer"];
+  onReview: (id: string) => void;
 }): ReactElement {
-  const [level, setLevel] = useState<PairingLevel>("read");
   const name = shownName(request.name);
   return (
     <div className="sq-agents-panel sq-agents-request">
@@ -393,22 +485,14 @@ function WaitingRequest({
           </span>
           <span className="sq-agents-sub">{asked(request.requestedAt, now, timeZone)}</span>
         </span>
-      </div>
-      <div className="sq-agents-request-actions">
-        <SegmentedControl
-          label={`Access for ${name}`}
-          options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
-          value={level}
-          onValueChange={(v) => setLevel(v as PairingLevel)}
-        />
-        <span className="sq-agents-buttons">
-          <Button variant="neutral" onClick={() => onAnswer(request.id, { allow: false })}>
-            Don’t Allow
-          </Button>
-          <Button variant="ink" onClick={() => onAnswer(request.id, { allow: true, level })}>
-            Allow
-          </Button>
-        </span>
+        <Button
+          variant="neutral"
+          className="sq-agents-review"
+          aria-label={`Review request from ${name}`}
+          onClick={() => onReview(request.id)}
+        >
+          Review request
+        </Button>
       </div>
     </div>
   );

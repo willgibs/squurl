@@ -8,6 +8,7 @@ export { AgentMark } from "./components/AgentMark.tsx";
 export {
   type AgentAppView,
   type AgentRequestView,
+  type AgentsNotice,
   AgentsPage,
   type AgentsPageProps,
   lastUsed,

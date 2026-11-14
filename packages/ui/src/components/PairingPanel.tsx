@@ -118,6 +118,20 @@ export function PairingPanel({
 
   // When the popup mounted; +Infinity while it is not mounted, so nothing is armed early.
   const openedAt = useRef(Number.POSITIVE_INFINITY);
+  // Where focus was when the panel opened. If that control is gone when it closes (Settings drops
+  // the "Review request" button once the request is answered), focus goes to the dialog
+  // underneath (its `data-sq-focus-home`) rather than to the page body.
+  const before = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const a = document.activeElement;
+    before.current = a instanceof HTMLElement && a !== document.body ? a : null;
+  }, [open]);
+  const finalFocus = (): HTMLElement | boolean => {
+    const prev = before.current;
+    if (prev?.isConnected) return prev;
+    return document.querySelector<HTMLElement>("[data-sq-modal] [data-sq-focus-home]") ?? true;
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: resets per panel.
   useLayoutEffect(() => {
     setKeyed(false);
@@ -194,6 +208,7 @@ export function PairingPanel({
             aria-labelledby={`${id}-title`}
             aria-describedby={`${id}-sub ${id}-origin ${id}-note`}
             initialFocus={checkedRef}
+            finalFocus={finalFocus}
             onKeyDown={() => setKeyed(true)}
           >
             <ArmClock at={openedAt} now={now} open={open} requestKey={requestKey} />

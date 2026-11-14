@@ -7,6 +7,8 @@
  * panel 56 / 64 with 200 px points, and the two columns at 500 : 384 with a 32 px gap.
  * UNDRAWN, filled from existing tokens: the crossfade in and out (--sq-dur-crossfade), the empty
  * Paired apps panel, the error panel, the "Connected" line, and the dark scheme throughout.
+ * Also UNDRAWN: the pending wording ("Turning off…", "Changing to Add…", "Revoking…"), the
+ * error that stays until dismissed (the paused banner's layout), and "Review request".
  */
 @layer components {
   .sq-settings {
@@ -307,18 +309,9 @@
     flex-shrink: 0;
     white-space: pre;
   }
-  .sq-agents-request-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--sq-space-2);
-  }
-  .sq-agents-buttons {
-    display: flex;
-    gap: var(--sq-space-2);
-  }
-  .sq-agents-buttons .sq-button {
+  /* UNDRAWN: the one action a waiting request offers (it brings up the pairing panel). */
+  .sq-button.sq-agents-review {
+    flex-shrink: 0;
     height: 32px;
     padding: 0 14px;
   }
