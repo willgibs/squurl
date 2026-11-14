@@ -1,0 +1,209 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+/// Where an item is in ingest.
+public enum IngestState: String, Sendable, Hashable {
+    /// Added; thumbnails and colours not made yet.
+    case pending
+    /// The first thumbnail exists.
+    case ready
+    /// Stored as is; there is nothing to preview (an archive, a text file).
+    case noPreview = "no_preview"
+    /// The file could not be read or decoded. It is kept; the interface shows a plain tile.
+    case failed
+}
+
+/// What ingest needs to know about an item to work on it.
+public struct IngestTarget: Sendable, Hashable {
+    public var id: ItemID
+    public var kind: ItemKind
+    /// The stored original, nil for items without a file.
+    public var originalURL: URL?
+    public var fileExtension: String?
+    public var state: IngestState
+}
+
+/// Facts read from the file itself.
+public struct MediaFacts: Sendable, Hashable {
+    public var kind: ItemKind?
+    public var mime: String?
+    public var byteSize: Int64?
+    public var width: Int
+    public var height: Int
+    public var duration: Double?
+
+    public init(
+        kind: ItemKind? = nil, mime: String?, byteSize: Int64?, width: Int, height: Int,
+        duration: Double?
+    ) {
+        self.kind = kind
+        self.mime = mime
+        self.byteSize = byteSize
+        self.width = width
+        self.height = height
+        self.duration = duration
+    }
+}
+
+/// One palette entry: sRGB hex plus CIE LAB (D65), with the share of the image it covers.
+public struct PaletteColor: Sendable, Hashable {
+    public var hex: String
+    public var l: Double
+    public var a: Double
+    public var b: Double
+    public var weight: Double
+
+    public init(hex: String, l: Double, a: Double, b: Double, weight: Double) {
+        self.hex = hex
+        self.l = l
+        self.a = a
+        self.b = b
+        self.weight = weight
+    }
+}
+
+extension LibraryStore {
+    /// The item as ingest sees it, or nil if it no longer exists.
+    public func ingestTarget(_ id: ItemID) async throws -> IngestTarget? {
+        let package = self.package
+        return try await pool.read { db in
+            guard
+                let row = try Row.fetchOne(
+                    db,
+                    sql: "SELECT kind, original_path, ext, ingest_state FROM items WHERE id = ?",
+                    arguments: [id.rawValue])
+            else { return nil }
+            return IngestTarget(
+                id: id, kind: ItemKind(rawValue: row["kind"]) ?? .file,
+                originalURL: Self.insidePackage(row["original_path"], package),
+                fileExtension: row["ext"],
+                state: IngestState(rawValue: row["ingest_state"]) ?? .pending)
+        }
+    }
+
+    /// The original file of an item, only if it exists and lies inside the library package.
+    public func originalFileURL(for id: ItemID) async throws -> URL? {
+        guard let url = try await ingestTarget(id)?.originalURL,
+            FileManager.default.fileExists(atPath: url.path)
+        else { return nil }
+        return url
+    }
+
+    /// Resolves a stored relative path, refusing anything that leaves the package (a tampered
+    /// database row, a symlink out).
+    static func insidePackage(_ relative: String?, _ package: LibraryPackage) -> URL? {
+        guard let relative, !relative.isEmpty, !relative.hasPrefix("/") else { return nil }
+        let url = package.url(forRelativePath: relative)
+        let root = package.root.resolvingSymlinksInPath().path + "/"
+        let resolved = url.resolvingSymlinksInPath().path
+        return resolved.hasPrefix(root) ? url : nil
+    }
+
+    /// Ingest results are derived from the stored file, not edits: they bypass the write path,
+    /// so they add no activity (undo history belongs to people and agents), leave `rev` alone
+    /// (sync must not see `edited_locally` because thumbnails were made) and stay out of the
+    /// change feed. Only ingest's own columns and `item_colors` are written here; palette rows
+    /// carry rev 0 like other bookkeeping. Clients learn of them through the worker's events.
+    private func systemWrite(_ body: @escaping @Sendable (Database) throws -> Void) async throws {
+        try await pool.write { db in try body(db) }
+    }
+
+    /// Records what the file turned out to be. A system write (see `systemWrite`).
+    public func recordMediaFacts(
+        _ id: ItemID, _ facts: MediaFacts, state: IngestState? = nil
+    ) async throws {
+        try await systemWrite { db in
+            try db.execute(
+                sql: """
+                    UPDATE items SET width = ?, height = ?, mime = ?, byte_size = ?, duration = ?,
+                        kind = COALESCE(?, kind), ingest_state = COALESCE(?, ingest_state)
+                    WHERE id = ?
+                    """,
+                arguments: [
+                    facts.width, facts.height, facts.mime, facts.byteSize, facts.duration,
+                    facts.kind?.rawValue, state?.rawValue, id.rawValue,
+                ])
+        }
+    }
+
+    /// A system write (see `systemWrite`).
+    public func setIngestState(_ id: ItemID, _ state: IngestState) async throws {
+        try await systemWrite { db in
+            try db.execute(
+                sql: "UPDATE items SET ingest_state = ? WHERE id = ?",
+                arguments: [state.rawValue, id.rawValue])
+        }
+    }
+
+    /// Stores the placeholder colour and the palette (replacing any earlier one) and marks the
+    /// item ready. A system write (see `systemWrite`).
+    public func recordAppearance(
+        _ id: ItemID, placeholder: UInt32, palette: [PaletteColor]
+    ) async throws {
+        let colors = Array(palette.prefix(8))
+        try await systemWrite { db in
+            try db.execute(
+                sql: "UPDATE items SET placeholder = ?, ingest_state = ? WHERE id = ?",
+                arguments: [Int64(placeholder), IngestState.ready.rawValue, id.rawValue])
+            // The item may have gone meanwhile; colours of a missing item would break the FK.
+            guard db.changesCount > 0 else { return }
+            try db.execute(
+                sql: "DELETE FROM item_colors WHERE item_id = ?", arguments: [id.rawValue])
+            for (index, color) in colors.enumerated() {
+                try db.execute(
+                    sql: """
+                        INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 0)
+                        """,
+                    arguments: [
+                        id.rawValue, index, color.hex, color.l, color.a, color.b, color.weight,
+                    ])
+            }
+        }
+    }
+
+    /// The stored palette, strongest first.
+    public func palette(of id: ItemID) async throws -> [PaletteColor] {
+        try await pool.read { db in
+            try Row.fetchAll(
+                db,
+                sql: "SELECT hex, l, a, b, weight FROM item_colors WHERE item_id = ? ORDER BY idx",
+                arguments: [id.rawValue]
+            ).map {
+                PaletteColor(
+                    hex: $0["hex"], l: $0["l"], a: $0["a"], b: $0["b"], weight: $0["weight"])
+            }
+        }
+    }
+
+    /// Items with a file that ingest has not finished with and that have no live job (for
+    /// example the app quit between adding the item and queueing its jobs).
+    public func itemsAwaitingIngest(limit: Int = 500) async throws -> [ItemID] {
+        try await pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT id FROM items
+                    WHERE ingest_state = 'pending' AND original_path IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = items.id
+                                      AND j.kind LIKE 'ingest.%')
+                    ORDER BY rid LIMIT ?
+                    """, arguments: [limit]
+            ).map(ItemID.init(unchecked:))
+        }
+    }
+
+    /// Item ids that have a file, for regenerating derived data library-wide.
+    public func itemIDsWithFiles(after: ItemID? = nil, limit: Int = 1000) async throws -> [ItemID] {
+        try await pool.read { db in
+            try String.fetchAll(
+                db,
+                sql: """
+                    SELECT id FROM items WHERE original_path IS NOT NULL AND id > ?
+                    ORDER BY id LIMIT ?
+                    """, arguments: [after?.rawValue ?? "", limit]
+            ).map(ItemID.init(unchecked:))
+        }
+    }
+}

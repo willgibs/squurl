@@ -1,0 +1,324 @@
+import AVFoundation
+import CoreGraphics
+import Darwin
+import Foundation
+import ImageIO
+import SquurlModels
+import Synchronization
+import UniformTypeIdentifiers
+
+/// Decoding and scaling. Images go through ImageIO's thumbnail path, which downsamples while
+/// decoding (JPEG by DCT scaling, others row by row), so a 100-megapixel file is never held
+/// whole in memory.
+enum Rendering {
+    /// Decodes the first frame no larger than `maxPixel` on its long edge, never upscaled,
+    /// with orientation applied. Blocking.
+    static func thumbnail(of url: URL, maxPixel: Int) throws -> CGImage {
+        guard
+            let source = CGImageSourceCreateWithURL(
+                url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+                as? [CFString: Any],
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0,
+            let type = CGImageSourceGetType(source) as String?
+        else { throw IngestError.unreadable("image header is damaged") }
+        try MediaProbe.checkPixelBudget(type: type, width: width, height: height)
+        let target = min(maxPixel, max(width, height))
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: target,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceShouldCache: false,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { throw IngestError.unreadable("image data cannot be decoded") }
+        return image
+    }
+
+    /// The first page of a PDF on white, with its long edge at `longEdge` pixels (vector art
+    /// has no native pixel size, so it is rendered to the size asked for).
+    static func pdfPage(of url: URL, longEdge: Int) throws -> CGImage {
+        guard let (page, size) = MediaProbe.pdfPageSize(url) else {
+            throw IngestError.unreadable("not a valid PDF")
+        }
+        let scale = Double(longEdge) / Double(max(size.width, size.height))
+        let width = max(1, Int((size.width * scale).rounded()))
+        let height = max(1, Int((size.height * scale).rounded()))
+        guard let context = bitmapContext(width: width, height: height, space: srgb) else {
+            throw IngestError.encodeFailed("cannot allocate \(width)x\(height) bitmap")
+        }
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.interpolationQuality = .high
+        let transform = page.getDrawingTransform(
+            .cropBox, rect: CGRect(x: 0, y: 0, width: width, height: height), rotate: 0,
+            preserveAspectRatio: true)
+        context.concatenate(transform)
+        context.drawPDFPage(page)
+        guard let image = context.makeImage() else {
+            throw IngestError.encodeFailed("PDF render failed")
+        }
+        return image
+    }
+
+    /// A representative frame, oriented, at most `maxPixel` on its long edge.
+    static func videoFrame(of url: URL, duration: Double?, maxPixel: Int) async throws -> CGImage {
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
+        generator.requestedTimeToleranceBefore = .positiveInfinity
+        generator.requestedTimeToleranceAfter = .positiveInfinity
+        // A moment in, so a fade from black is not the poster.
+        let moment = min(1.0, (duration ?? 0) * 0.1)
+        for seconds in [moment, 0] {
+            if let result = try? await generator.image(
+                at: CMTime(seconds: seconds, preferredTimescale: 600))
+            {
+                return result.image
+            }
+        }
+        throw IngestError.unreadable("no video frame can be decoded")
+    }
+
+    /// Scales down so the long edge is `longEdge`. Returns the image itself if it is already
+    /// that small (never upscales).
+    static func scaled(_ image: CGImage, longEdge: Int) throws -> CGImage {
+        let long = max(image.width, image.height)
+        guard long > longEdge else { return image }
+        let scale = Double(longEdge) / Double(long)
+        let width = max(1, Int((Double(image.width) * scale).rounded()))
+        let height = max(1, Int((Double(image.height) * scale).rounded()))
+        let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? srgb
+        guard let context = bitmapContext(width: width, height: height, space: space) else {
+            throw IngestError.encodeFailed("cannot allocate \(width)x\(height) bitmap")
+        }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let result = context.makeImage() else {
+            throw IngestError.encodeFailed("resize failed")
+        }
+        return result
+    }
+
+    static let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    static let displayP3 = CGColorSpace(name: CGColorSpace.displayP3)!
+
+    /// What every derived file is encoded from: 8 bits per channel, RGB with an ICC profile the
+    /// encoder embeds, alpha kept. A tagged RGB image keeps its own profile (a Display P3 or
+    /// Adobe RGB picture stays wide); CMYK, grey, Lab, untagged, extended-range (HDR) and
+    /// 16-bit images are converted: to Display P3 when their gamut is wide, otherwise to sRGB.
+    static func normalized(_ image: CGImage) throws -> CGImage {
+        let space = image.colorSpace
+        if let space, space.model == .rgb, space.copyICCData() != nil,
+            !CGColorSpaceUsesExtendedRange(space), image.bitsPerComponent == 8,
+            image.bitsPerPixel == 32 || image.bitsPerPixel == 24
+        {
+            return image
+        }
+        let wide = space.map { $0.model == .rgb && $0.isWideGamutRGB } ?? false
+        let target = wide ? displayP3 : srgb
+        let alpha = hasAlpha(image)
+        guard
+            let context = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: 0, space: target,
+                bitmapInfo: (alpha
+                    ? CGImageAlphaInfo.premultipliedLast : CGImageAlphaInfo.noneSkipLast).rawValue)
+        else { throw IngestError.encodeFailed("cannot allocate colour conversion") }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let result = context.makeImage() else {
+            throw IngestError.encodeFailed("colour conversion failed")
+        }
+        return result
+    }
+
+    static func bitmapContext(width: Int, height: Int, space: CGColorSpace) -> CGContext? {
+        CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    static func hasAlpha(_ image: CGImage) -> Bool {
+        switch image.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast: false
+        default: true
+        }
+    }
+}
+
+/// Writes derived images: HEIC (which keeps alpha and the colour profile and which WebKit
+/// decodes), or, when HEIC encoding is unavailable or fails, PNG for images with transparency
+/// and JPEG for opaque ones. Images are normalised first (`Rendering.normalized`).
+enum DerivedEncoder {
+    static let heicAvailable: Bool = {
+        let types = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
+        return types.contains(UTType.heic.identifier)
+    }()
+
+    /// Writes atomically (a temporary file in `derived/.tmp/`, then rename into the item's
+    /// folder) and returns the extension used. Any other extension of the same variant is the
+    /// caller's to remove.
+    static func write(
+        _ image: CGImage, layout: DerivedLayout, id: ItemID, variant: MediaVariant,
+        quality: Double, forceFallback: Bool = false
+    ) throws -> String {
+        let image = try Rendering.normalized(image)
+        let folder = try layout.prepareFolder(for: id)
+        let temporaries = try layout.prepareTemporaryFolder()
+        let base = folder.appending(path: variant.rawValue)
+        if heicAvailable, !forceFallback,
+            (try? encode(
+                image, as: .heic, ext: "heic", base: base, temporaries: temporaries,
+                quality: quality)) != nil
+        {
+            return "heic"
+        }
+        if Rendering.hasAlpha(image) {
+            try encode(
+                image, as: .png, ext: "png", base: base, temporaries: temporaries,
+                quality: quality)
+            return "png"
+        }
+        try encode(
+            image, as: .jpeg, ext: "jpg", base: base, temporaries: temporaries, quality: quality)
+        return "jpg"
+    }
+
+    @discardableResult
+    private static func encode(
+        _ image: CGImage, as type: UTType, ext: String, base: URL, temporaries: URL,
+        quality: Double
+    ) throws -> Bool {
+        let final = base.appendingPathExtension(ext)
+        let temporary = temporaries.appending(path: "\(UUID().uuidString).\(ext)")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        guard
+            let destination = CGImageDestinationCreateWithURL(
+                temporary as CFURL, type.identifier as CFString, 1, nil)
+        else { throw IngestError.encodeFailed("no \(ext) encoder") }
+        CGImageDestinationAddImage(
+            destination, image,
+            [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            throw IngestError.encodeFailed("\(ext) encoding failed")
+        }
+        guard rename(temporary.path, final.path) == 0 else {
+            throw IngestError.encodeFailed("cannot move file into place (errno \(errno))")
+        }
+        return true
+    }
+}
+
+/// Runs blocking image work on a utility-priority queue, so decoding never holds one of the few
+/// cooperative-pool threads, and bounds every decode in time: ImageIO, CGPDF and AVFoundation
+/// can stall on hostile input and a blocking call cannot be interrupted, so the caller is
+/// released on the deadline or on cancellation (`stop()`) and the stalled work is abandoned
+/// on its own thread. Its result, if it ever comes, is dropped.
+enum IngestExecutor {
+    private static let queue = DispatchQueue(
+        label: "squurl.ingest.work", qos: .utility, attributes: .concurrent)
+    private static let timers = DispatchQueue(label: "squurl.ingest.deadlines", qos: .utility)
+
+    /// The limit used where the caller gives none.
+    static let defaultLimit: Duration = .seconds(60)
+
+    static func run<T: Sendable>(
+        limit: Duration = defaultLimit, _ body: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        try await race(limit: limit) { once in
+            queue.async { once.resume(with: Result { try autoreleasepool { try body() } }) }
+            return nil
+        }
+    }
+
+    /// The same bound for async work (AVFoundation): on the deadline or on cancellation the
+    /// work's task is cancelled and the caller released at once.
+    static func deadline<T: Sendable>(
+        limit: Duration = defaultLimit, _ body: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        try await race(limit: limit) { once in
+            let task = Task {
+                do { once.resume(with: .success(try await body())) } catch {
+                    once.resume(with: .failure(error))
+                }
+            }
+            return { task.cancel() }
+        }
+    }
+
+    private static func race<T: Sendable>(
+        limit: Duration, start: @escaping @Sendable (Once<T>) -> (@Sendable () -> Void)?
+    ) async throws -> T {
+        let once = Once<T>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                guard once.arm(continuation) else { return }
+                let stop = start(once)
+                once.onFinish(stop)
+                let (seconds, attoseconds) = limit.components
+                let delay = Double(seconds) + Double(attoseconds) / 1e18
+                timers.asyncAfter(deadline: .now() + delay) {
+                    once.resume(with: .failure(IngestError.timedOut(limit)))
+                }
+            }
+        } onCancel: {
+            once.resume(with: .failure(CancellationError()))
+        }
+    }
+}
+
+/// A continuation resumed exactly once, by whichever of work, deadline or cancellation comes
+/// first, even if cancellation comes before it is armed.
+final class Once<T: Sendable>: Sendable {
+    private enum State {
+        case idle
+        case armed(CheckedContinuation<T, any Error>)
+        case done
+    }
+    private let state = Mutex<(State, (@Sendable () -> Void)?)>((.idle, nil))
+
+    /// False when the outcome is already decided (cancelled first); the continuation has been
+    /// resumed then.
+    func arm(_ continuation: CheckedContinuation<T, any Error>) -> Bool {
+        let early = state.withLock { value -> Bool in
+            if case .done = value.0 { return true }
+            value.0 = .armed(continuation)
+            return false
+        }
+        if early { continuation.resume(throwing: CancellationError()) }
+        return !early
+    }
+
+    /// Called when the outcome is decided before the work ends (to cancel async work).
+    func onFinish(_ stop: (@Sendable () -> Void)?) {
+        let finished = state.withLock { value -> Bool in
+            if case .done = value.0 { return true }
+            value.1 = stop
+            return false
+        }
+        if finished { stop?() }
+    }
+
+    func resume(with result: Result<T, any Error>) {
+        let (continuation, stop) = state.withLock {
+            value -> (CheckedContinuation<T, any Error>?, (@Sendable () -> Void)?) in
+            switch value.0 {
+            case .armed(let continuation):
+                value.0 = .done
+                let stop = value.1
+                value.1 = nil
+                return (continuation, stop)
+            case .idle:
+                value.0 = .done
+                return (nil, nil)
+            case .done:
+                return (nil, nil)
+            }
+        }
+        continuation?.resume(with: result)
+        stop?()
+    }
+}

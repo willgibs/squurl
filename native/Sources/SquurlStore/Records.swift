@@ -143,6 +143,9 @@ public struct LayoutRow: Hashable, Sendable {
     public var id: ItemID
     public var width: Int
     public var height: Int
+    /// One 24-bit colour (`0xRRGGBB`) standing in for the image until its thumbnail loads. Nil
+    /// until ingest has seen the file.
+    public var placeholder: UInt32?
 }
 
 /// Which items a windowed query covers.

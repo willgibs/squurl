@@ -33,8 +33,13 @@ let package = Package(
         .testTarget(name: "SquurlStoreTests", dependencies: ["SquurlStore", "SquurlModels"]),
         .target(name: "SquurlSearch", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlSearchTests", dependencies: ["SquurlSearch"]),
-        .target(name: "SquurlIngest", dependencies: ["SquurlModels"]),
-        .testTarget(name: "SquurlIngestTests", dependencies: ["SquurlIngest"]),
+        .target(name: "SquurlIngest", dependencies: ["SquurlModels", "SquurlStore"]),
+        .testTarget(
+            name: "SquurlIngestTests",
+            dependencies: [
+                "SquurlIngest", "SquurlStore", "SquurlModels",
+                .product(name: "GRDB", package: "GRDB.swift"),
+            ]),
         .target(name: "SquurlIntelligence", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlIntelligenceTests", dependencies: ["SquurlIntelligence"]),
         .target(
