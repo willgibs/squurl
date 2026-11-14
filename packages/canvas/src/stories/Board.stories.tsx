@@ -135,11 +135,13 @@ async function runDemo(view: CanvasView, demo: Demo): Promise<void> {
     return;
   }
   if (demo === "resize") {
-    const handle = root.querySelector('[data-handle="se"]') as Element;
+    // Pull the top-right handle up into clear space: from the bottom-right, the facade grew
+    // under the tile and over the "Loose references" note, which read as a rendering fault.
+    const handle = root.querySelector('[data-handle="ne"]') as Element;
     const at = centreOf(handle);
     handle.dispatchEvent(pointer("pointerdown", at));
     root.dispatchEvent(
-      pointer("pointermove", { clientX: at.clientX + 40, clientY: at.clientY + 2 }),
+      pointer("pointermove", { clientX: at.clientX + 12, clientY: at.clientY - 12 }),
     );
     await nextFrame();
     await nextFrame();
@@ -186,7 +188,7 @@ export const Snapping: Story = {
   render: () => <BoardStory board={sample} select={["tile"]} demo="snapping" />,
 };
 
-/** Mid-resize from the bottom-right handle; the image keeps its ratio. */
+/** Mid-resize from the top-right handle; the image keeps its ratio. */
 export const Resizing: Story = {
   tags: ["snap-wide"],
   parameters: { layout: "fullscreen" },
