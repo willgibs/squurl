@@ -1,10 +1,11 @@
 import AppKit
 
-/// The standard main menu: the app menu, Edit and Window, nothing invented. Edit items send the
+/// The standard main menu: the app menu, File (Close Window only), Edit and Window, nothing
+/// invented. Edit items send the
 /// standard selectors to the first responder, so the web view gets Cut, Copy, Paste and Select
 /// All (and the page its `paste` event). WebKit offers each key equivalent to the page first and
 /// only runs the menu item when the page did not call `preventDefault()`, so the interface's own
-/// shortcuts win. File, View and Help come later with designed commands.
+/// shortcuts win. More of File, and View and Help, come later with designed commands.
 @MainActor
 public enum MainMenu {
     public static func make(appName: String = "Squurl") -> NSMenu {
@@ -23,6 +24,11 @@ public enum MainMenu {
         app.addItem(.separator())
         app.addItem(item("Quit \(appName)", #selector(NSApplication.terminate(_:)), "q"))
         main.addItem(submenu: app, title: appName)
+
+        // Closing the window keeps the app (and the library) running; the Dock icon reopens it.
+        let file = NSMenu(title: "File")
+        file.addItem(item("Close Window", #selector(NSWindow.performClose(_:)), "w"))
+        main.addItem(submenu: file, title: "File")
 
         let edit = NSMenu(title: "Edit")
         edit.addItem(item("Undo", Selector(("undo:")), "z"))

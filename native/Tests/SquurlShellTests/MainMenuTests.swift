@@ -37,7 +37,7 @@ import Testing
 
     @Test func standardMenusOnly() throws {
         let menu = MainMenu.make()
-        #expect(menu.items.map { $0.submenu?.title } == ["Squurl", "Edit", "Window"])
+        #expect(menu.items.map { $0.submenu?.title } == ["Squurl", "File", "Edit", "Window"])
         #expect(
             entries(menu.items[0].submenu) == [
                 Entry("About Squurl", "orderFrontStandardAboutPanel:"),
@@ -48,6 +48,11 @@ import Testing
             ])
         #expect(
             entries(menu.items[1].submenu) == [
+                Entry("Close Window", "performClose:", "w", .command)
+            ]
+        )
+        #expect(
+            entries(menu.items[2].submenu) == [
                 Entry("Undo", "undo:", "z", .command),
                 Entry("Redo", "redo:", "z", [.command, .shift]),
                 Entry("Cut", "cut:", "x", .command),
@@ -56,7 +61,7 @@ import Testing
                 Entry("Select All", "selectAll:", "a", .command),
             ])
         #expect(
-            entries(menu.items[2].submenu) == [
+            entries(menu.items[3].submenu) == [
                 Entry("Minimize", "performMiniaturize:", "m", .command),
                 Entry("Zoom", "performZoom:"),
                 Entry("Bring All to Front", "arrangeInFront:"),

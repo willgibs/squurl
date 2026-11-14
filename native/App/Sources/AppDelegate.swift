@@ -79,8 +79,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host?.terminationReply() ?? .terminateNow
     }
 
+    /// Close Window keeps the app and the library running, like any document-less Mac app.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        false
+    }
+
+    /// Clicking the Dock icon (or opening the app again) brings the closed window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
+        -> Bool
+    {
+        if !flag, !smoke { host?.showWindow() }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
