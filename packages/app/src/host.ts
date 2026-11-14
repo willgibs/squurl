@@ -2,12 +2,16 @@
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
 import type { Item, ItemID } from "@squurl/api/types";
 
+/** What an image is for: a card in the grid, or the focused view. */
+export type MediaUse = "card" | "focus";
+
 export interface HostServices {
   /**
-   * URL of an item's media: `thumb` for the grid, `original` for the focused view. Undefined
-   * shows the item's dominant colour only.
+   * URL of an image for an item, for a use. The host owns media addresses and decides which
+   * size or variant serves the use; the interface never assembles one. Undefined shows the
+   * item's dominant colour only.
    */
-  mediaUrl(item: Item, variant: "thumb" | "original"): string | undefined;
+  mediaUrl(item: Item, use: MediaUse): string | undefined;
   /** Opens Quick Look on items (Space in the grid). Absent: Space opens the focused view. */
   quickLook?(ids: readonly ItemID[], index: number): void;
   /** Closes Quick Look if it is open. */

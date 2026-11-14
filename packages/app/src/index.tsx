@@ -8,7 +8,7 @@ import { TooltipProvider } from "@squurl/ui";
 import type { ReactElement } from "react";
 import { type AppProps, Shell } from "./shell/Shell.tsx";
 
-export { browserHost, type HostServices } from "./host.ts";
+export { browserHost, type HostServices, type MediaUse } from "./host.ts";
 export type { AppProps, InitialState, ShellProbe } from "./shell/Shell.tsx";
 export type { CardSize, Mode, ViewId } from "./shell/views.ts";
 

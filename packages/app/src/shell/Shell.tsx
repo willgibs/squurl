@@ -376,7 +376,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const showFocus = useCallback(
     (id: ItemID, how: "open" | "go") => {
       const rec = recordOf(id);
-      const src = rec ? (host.mediaUrl(rec, "original") ?? host.mediaUrl(rec, "thumb") ?? "") : "";
+      const src = rec ? (host.mediaUrl(rec, "focus") ?? host.mediaUrl(rec, "card") ?? "") : "";
       if (how === "open") morph.current?.open(id, src);
       else morph.current?.go(id, src);
       setFocusId(id);
@@ -585,7 +585,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     [client, focusId, toast],
   );
 
-  const imageOf = useCallback((r: Item) => host.mediaUrl(r, "thumb"), [host]);
+  const imageOf = useCallback((r: Item) => host.mediaUrl(r, "card"), [host]);
   const labelOf = useCallback(
     (r: Item | undefined, id: ItemID) => r?.title ?? r?.fileName ?? r?.kind ?? String(id),
     [],
