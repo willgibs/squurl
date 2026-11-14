@@ -22,6 +22,10 @@ export interface PopoverContentProps {
   align?: "start" | "center" | "end";
   sideOffset?: number;
   className?: string;
+  /** What to place the popover against instead of its trigger. */
+  anchor?: ComponentProps<typeof BasePopover.Positioner>["anchor"];
+  /** Where focus goes when the popover closes; by default its trigger. */
+  finalFocus?: ComponentProps<typeof BasePopover.Popup>["finalFocus"];
 }
 
 /**
@@ -35,6 +39,8 @@ export function PopoverContent({
   align = "start",
   sideOffset = 8,
   className,
+  anchor,
+  finalFocus,
 }: PopoverContentProps): ReactElement {
   return (
     <BasePopover.Portal>
@@ -43,8 +49,13 @@ export function PopoverContent({
         side={side}
         align={align}
         sideOffset={sideOffset}
+        {...(anchor ? { anchor } : {})}
       >
-        <BasePopover.Popup className={cx("sq-glass sq-popover", className)} data-material="overlay">
+        <BasePopover.Popup
+          className={cx("sq-glass sq-popover", className)}
+          data-material="overlay"
+          {...(finalFocus !== undefined ? { finalFocus } : {})}
+        >
           {title ? (
             <BasePopover.Title className="sq-popover-title">{title}</BasePopover.Title>
           ) : null}
