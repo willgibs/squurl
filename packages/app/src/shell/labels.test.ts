@@ -1,6 +1,6 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { itemLabel } from "./labels.ts";
+import { cleanName, itemLabel, LABEL_MAX } from "./labels.ts";
 
 const base = {
   id: "itm_01",
@@ -36,8 +36,36 @@ describe("itemLabel", () => {
     const note = { ...base, kind: "note" as const, note: `${"x".repeat(100)}\nsecond` };
     const label = itemLabel(note);
     expect(label).toHaveLength(80);
-    expect(label.endsWith("…")).toBe(true);
+    expect(label.endsWith("\u2026")).toBe(true);
     expect(itemLabel({ ...base, kind: "note", note: "Call back\nlater" })).toBe("Call back");
+  });
+
+  it("cleans untrusted text: controls, bidirectional overrides, invisible characters", () => {
+    expect(itemLabel({ ...base, title: "Line\none\ttab\u0007bell" })).toBe("Line one tab bell");
+    // A right-to-left override would read "Opened ..." backwards around it.
+    expect(itemLabel({ ...base, title: "\u202egnp.exe\u202c poster" })).toBe("gnp.exe poster");
+    expect(itemLabel({ ...base, title: "a\u200bb\u2066c\u2069\ufeff" })).toBe("abc");
+    // Only invisible characters is no title at all.
+    expect(itemLabel({ ...base, title: "\u200b\u202e ", sourceTitle: "Page" })).toBe("Page");
+    // Markup stays text.
+    expect(itemLabel({ ...base, title: "<img src=x onerror=alert(1)>" })).toBe(
+      "<img src=x onerror=alert(1)>",
+    );
+  });
+
+  it("caps a long name by code point without splitting an emoji", () => {
+    const long = itemLabel({ ...base, title: "🐿\ufe0f".repeat(400) });
+    expect(Array.from(long).length).toBeLessThanOrEqual(LABEL_MAX);
+    expect(long.endsWith("\u2026")).toBe(true);
+    expect(long).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    expect(cleanName("x".repeat(500))).toHaveLength(LABEL_MAX);
+    expect(cleanName(undefined)).toBe("");
+  });
+
+  it("works a name out once per record", () => {
+    const item = { ...base, title: "Once" };
+    expect(itemLabel(item)).toBe(itemLabel(item));
+    expect(itemLabel({ ...item, title: "Twice" })).toBe("Twice");
   });
 
   it("falls back to the kind and the day it was added", () => {
