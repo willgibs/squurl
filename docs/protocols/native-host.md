@@ -120,7 +120,7 @@ A web page is the hostile party here: it can script the DOM the user captures, c
 
 - Do not declare `externally_connectable`, and never turn a message from a content script or a page into an envelope. Envelopes are built only in the extension's own pages and service worker, after a user gesture.
 - Show `library.info`, `collections.list` and `tags.list` results only in the extension's own UI (popup, side panel), never in a page's DOM, where page scripts can read them.
-- Captured `sourceUrl`, `sourceTitle` and page text are untrusted strings; the contract's `HttpUrl` rule applies. The URL a user saves can point anywhere, including the local network; what the core's fetcher may reach is a core decision (open item).
+- Captured `sourceUrl`, `sourceTitle` and page text are untrusted strings; the contract's `HttpUrl` rule applies. The URL a user saves can point anywhere, including the local network. Decided (2026-11-13): when the core fetches a URL for any client other than the app, it refuses loopback, link-local, private and unique-local addresses and `.local` names, checked on the address it actually connects to and again on every redirect. The item is still saved, without a preview, and the user can fetch it from the app. The capture lane implements this; version 0 fetches nothing.
 
 - Use `connectNative` from the service worker while the capture panel is open, and `sendNativeMessage` for a one-off right-click save. Both reach the same host.
 - Ids are the extension's own (1 to 64 characters), unique per port.
