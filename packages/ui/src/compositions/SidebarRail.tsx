@@ -1,0 +1,118 @@
+import type { CSSProperties, MouseEvent, ReactElement, ReactNode } from "react";
+import { Glass } from "../components/Glass.tsx";
+import { cx } from "../components/util.tsx";
+
+/** The slim sidebar rail (recipes §3): a glass panel 8 px from the window edge. */
+export function SidebarRail({
+  children,
+  label = "Sidebar",
+  className,
+  style,
+}: {
+  children: ReactNode;
+  label?: string;
+  className?: string;
+  style?: CSSProperties | undefined;
+}): ReactElement {
+  return (
+    <Glass
+      as="aside"
+      material="rail"
+      shape="window"
+      aria-label={label}
+      className={cx("sq-rail", className)}
+      style={style}
+    >
+      {children}
+    </Glass>
+  );
+}
+
+/** The top row: room for the window controls and the hide-sidebar button. */
+export function RailHeader({ children }: { children: ReactNode }): ReactElement {
+  return <div className="sq-rail-header">{children}</div>;
+}
+
+export function RailNav({ label, children }: { label: string; children: ReactNode }): ReactElement {
+  return (
+    <nav aria-label={label} className="sq-rail-nav">
+      {children}
+    </nav>
+  );
+}
+
+/** A section label (11 px, the floor), with an optional trailing button such as New collection. */
+export function RailSection({
+  title,
+  action,
+}: {
+  title: string;
+  action?: ReactNode;
+}): ReactElement {
+  return (
+    <div className="sq-rail-section">
+      <span>{title}</span>
+      {action}
+    </div>
+  );
+}
+
+export interface RailLinkProps {
+  href: string;
+  children: ReactNode;
+  /** An `<Icon>` or a `<RailMosaic>`. */
+  icon?: ReactNode;
+  /** Only Inbox shows a count at rest. */
+  count?: number;
+  current?: boolean;
+  onNavigate?: () => void;
+  "data-preview"?: string | undefined;
+}
+
+/** A row: a real link. The current row is neutral, never Ember. */
+export function RailLink({
+  href,
+  children,
+  icon,
+  count,
+  current = false,
+  onNavigate,
+  "data-preview": preview,
+}: RailLinkProps): ReactElement {
+  return (
+    <a
+      href={href}
+      className="sq-rail-row"
+      aria-current={current ? "page" : undefined}
+      data-preview={preview}
+      onClick={
+        onNavigate
+          ? (e: MouseEvent) => {
+              e.preventDefault();
+              onNavigate();
+            }
+          : undefined
+      }
+    >
+      {icon}
+      <span className="sq-rail-label">{children}</span>
+      {count === undefined ? null : <span className="sq-rail-count">{count}</span>}
+    </a>
+  );
+}
+
+/** A collection's 2 x 2 colour mosaic. */
+export function RailMosaic({
+  colours,
+}: {
+  colours: [string, string, string, string];
+}): ReactElement {
+  return (
+    <span className="sq-rail-mosaic" aria-hidden="true">
+      {colours.map((c, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: four fixed cells.
+        <span key={i} style={{ background: c }} />
+      ))}
+    </span>
+  );
+}

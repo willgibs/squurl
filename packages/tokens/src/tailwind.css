@@ -1,0 +1,144 @@
+/*
+ * Tailwind v4 mapping of the Squurl tokens. Import after Tailwind:
+ *
+ *   @import "tailwindcss";
+ *   @import "@squurl/tokens/tailwind.css";
+ *
+ * Every utility resolves to a `--sq-*` custom property, so the scheme still switches at the root.
+ * Tailwind's default colours and radii are cleared: only the semantic roles exist, which keeps
+ * stray palette colours out of the interface. Spacing stays Tailwind's 4 px step.
+ */
+@import "./tokens.css";
+
+@theme inline {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  /* Grounds and surfaces: bg-ground, bg-surface-raised ... */
+  --color-ground: var(--sq-ground);
+  --color-surface-raised: var(--sq-surface-raised);
+  --color-surface-sunken: var(--sq-surface-sunken);
+  --color-surface-key: var(--sq-surface-key);
+
+  /* Glass tints (use the `glass` utility for the full material) */
+  --color-glass: var(--sq-glass-tint);
+  --color-glass-rail: var(--sq-glass-rail-tint);
+  --color-glass-overlay: var(--sq-glass-overlay-tint);
+  --color-scrim: var(--sq-scrim);
+
+  /* Text: text-fg, text-fg-secondary, text-fg-on-glass ... */
+  --color-fg: var(--sq-text-primary);
+  --color-fg-secondary: var(--sq-text-secondary);
+  --color-fg-tertiary: var(--sq-text-tertiary);
+  --color-fg-on-glass: var(--sq-text-on-glass);
+  --color-fg-on-glass-muted: var(--sq-text-on-glass-muted);
+  --color-fg-placeholder: var(--sq-text-placeholder-on-glass);
+  --color-fg-on-ink: var(--sq-text-on-ink);
+  --color-icon: var(--sq-icon-default);
+
+  /* Lines and fills */
+  --color-line-hairline: var(--sq-line-hairline);
+  --color-line-divider: var(--sq-line-divider);
+  --color-line-in-capsule: var(--sq-line-in-capsule);
+  --color-fill-current: var(--sq-fill-current);
+  --color-fill-control: var(--sq-fill-control);
+  --color-fill-segment-on: var(--sq-fill-segment-on);
+  --color-fill-control-on-glass: var(--sq-fill-control-on-glass);
+  --color-line-outline: var(--sq-line-outline);
+
+  /* Buttons */
+  --color-ink: var(--sq-button-ink);
+  --color-ink-text: var(--sq-button-ink-text);
+
+  /* Ember: state only (selection, keyboard focus, a switch that is on, a working agent) */
+  --color-accent: var(--sq-accent);
+  --color-accent-text: var(--sq-accent-text);
+  --color-accent-fill: var(--sq-accent-fill-under-white);
+  --color-accent-on: var(--sq-accent-on);
+
+  /* Always available */
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Radii: rounded-card, rounded-float, rounded-capsule ... */
+  --radius-mosaic: var(--sq-radius-mosaic);
+  --radius-key: var(--sq-radius-key);
+  --radius-row: var(--sq-radius-row);
+  --radius-card: var(--sq-radius-card);
+  --radius-cover: var(--sq-radius-cover);
+  --radius-group: var(--sq-radius-group);
+  --radius-window: var(--sq-radius-window);
+  --radius-float: var(--sq-radius-float);
+  --radius-capsule: var(--sq-radius-capsule);
+
+  /* Shadows: shadow-card, shadow-card-hover, shadow-panel ... */
+  --shadow-glass: var(--sq-glass-shadow);
+  --shadow-chip: var(--sq-chip-shadow);
+  --shadow-overlay: var(--sq-overlay-shadow);
+  --shadow-card: var(--sq-card-shadow);
+  --shadow-card-hover: var(--sq-card-shadow-hover);
+  --shadow-panel: var(--sq-panel-shadow);
+  --shadow-board-object: var(--sq-board-object-shadow);
+  --shadow-focus: var(--sq-focus-ring);
+  --shadow-selection: var(--sq-selection-ring);
+
+  /* Type */
+  --font-sans: var(--sq-font-ui);
+  --font-ui: var(--sq-font-ui);
+  --font-mono: var(--sq-font-mono);
+
+  /* Motion: ease-standard, ease-travel; durations via duration-(--sq-dur-hover-in) */
+  --ease-standard: var(--sq-ease-standard);
+  --ease-travel: var(--sq-ease-travel);
+
+  --spacing: 4px;
+}
+
+/* Type roles as single utilities: type-label, type-caption, type-ui ... */
+@utility type-label {
+  font: var(--sq-type-label);
+}
+@utility type-caption {
+  font: var(--sq-type-caption);
+}
+@utility type-ui {
+  font: var(--sq-type-ui);
+}
+@utility type-body {
+  font: var(--sq-type-body);
+}
+@utility type-card-title {
+  font: var(--sq-type-card-title);
+}
+@utility type-title {
+  font: var(--sq-type-title);
+  letter-spacing: var(--sq-type-title-tracking);
+}
+@utility type-display {
+  font: var(--sq-type-display);
+  letter-spacing: var(--sq-type-display-tracking);
+}
+@utility numeric {
+  font-variant-numeric: var(--sq-numeric);
+}
+
+/* Materials. The `.sq-glass` class in @squurl/ui is the same recipe. */
+@utility glass {
+  background: var(--sq-glass-tint);
+  -webkit-backdrop-filter: var(--sq-blur-glass);
+  backdrop-filter: var(--sq-blur-glass);
+  box-shadow: var(--sq-glass-shadow);
+  color: var(--sq-text-on-glass);
+}
+@utility glass-overlay {
+  background: var(--sq-glass-overlay-tint);
+  -webkit-backdrop-filter: var(--sq-blur-overlay);
+  backdrop-filter: var(--sq-blur-overlay);
+  box-shadow: var(--sq-overlay-shadow);
+  color: var(--sq-text-on-glass);
+}
+@utility focus-ring {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}

@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@squurl/ui";
 import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
 import "./preview.css";
@@ -21,7 +22,12 @@ const withRoot: Decorator = (Story, context) => {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [scheme, forced]);
-  return <Story />;
+  // As at the app root: moving from one tooltip to the next skips the delay.
+  return (
+    <TooltipProvider>
+      <Story />
+    </TooltipProvider>
+  );
 };
 
 const preview: Preview = {

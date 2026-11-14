@@ -1,0 +1,47 @@
+/*
+ * Shared resets and the focus ring. Recipes: docs/design/handoff/recipes.md.
+ * `data-preview="hover active focus"` forces a state for stories and screenshots; production
+ * code never sets it.
+ */
+@layer components {
+  .sq-unbutton {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-decoration: none;
+    cursor: default;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* §11 Focus ring: 1.5 px Ember inset plus a 3 px halo. Keyboard focus only. */
+  .sq-focus-ring:focus-visible,
+  .sq-focus-ring[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+
+  .sq-icon {
+    display: block;
+    flex: none;
+  }
+
+  .sq-numeric {
+    font-variant-numeric: var(--sq-numeric);
+  }
+
+  .sq-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}

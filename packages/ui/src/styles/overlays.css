@@ -1,0 +1,312 @@
+/*
+ * Floating surfaces. Popovers and menus follow the palette recipe (§7, §8): the 94% overlay,
+ * scale from .98 and fade, in --sq-dur-palette-in, out --sq-dur-palette-out. Inside them,
+ * secondary text is --sq-text-secondary, never tertiary.
+ */
+@layer components {
+  /* Portalled surfaces stack by role, not by the order they were opened in. */
+  .sq-layer-popup {
+    z-index: var(--sq-layer-popup);
+  }
+  .sq-layer-tooltip {
+    z-index: var(--sq-layer-tooltip);
+  }
+
+  .sq-popover,
+  .sq-menu,
+  .sq-dialog {
+    transform-origin: var(--transform-origin, 50% 0);
+    transition:
+      transform var(--sq-dur-palette-in) var(--sq-ease-travel),
+      opacity var(--sq-dur-palette-in) var(--sq-ease-travel);
+  }
+  .sq-popover[data-starting-style],
+  .sq-popover[data-ending-style],
+  .sq-menu[data-starting-style],
+  .sq-menu[data-ending-style],
+  .sq-dialog[data-starting-style],
+  .sq-dialog[data-ending-style] {
+    opacity: 0;
+    transform: scale(var(--sq-scale-palette-from));
+  }
+  .sq-popover[data-ending-style],
+  .sq-menu[data-ending-style],
+  .sq-dialog[data-ending-style] {
+    transition-duration: var(--sq-dur-palette-out);
+  }
+  .sq-popover:focus-visible,
+  .sq-menu:focus-visible,
+  .sq-dialog:focus-visible {
+    outline: none;
+  }
+
+  /* §8 Popover. */
+  .sq-popover {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sq-space-3);
+    box-sizing: border-box;
+    width: var(--sq-search-width);
+    max-width: var(--available-width, 100vw);
+    padding: 16px;
+    border-radius: var(--sq-radius-float);
+    font: var(--sq-type-ui);
+  }
+  .sq-popover-title,
+  .sq-overlay-label {
+    margin: 0;
+    font: var(--sq-type-label);
+    color: var(--sq-text-secondary);
+  }
+
+  /* Menu (§14): overlay surface, 14 px radius with 6 px padding so 8 px rows nest. */
+  .sq-menu {
+    box-sizing: border-box;
+    min-width: 200px;
+    max-width: var(--available-width, 100vw);
+    padding: 6px;
+    border-radius: var(--sq-radius-group);
+    font: var(--sq-type-ui);
+  }
+  .sq-menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-2);
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--sq-radius-row);
+    color: var(--sq-text-on-glass);
+    cursor: default;
+    user-select: none;
+    outline: none;
+  }
+  /* A long label ends in an ellipsis; the menu never grows past the space it has. */
+  .sq-menu-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sq-menu-item[data-highlighted] {
+    background: var(--sq-fill-current);
+  }
+  .sq-menu-item[data-disabled] {
+    opacity: var(--sq-opacity-disabled);
+  }
+  .sq-menu-item > .sq-icon {
+    color: var(--sq-icon-default);
+  }
+  .sq-menu-shortcut {
+    margin-left: auto;
+    padding-left: var(--sq-space-4);
+    font: var(--sq-type-caption);
+    font-variant-numeric: var(--sq-numeric);
+    color: var(--sq-text-secondary);
+  }
+  .sq-menu-check {
+    width: 16px;
+    display: inline-flex;
+    justify-content: center;
+  }
+  .sq-menu-separator {
+    height: 0.5px;
+    margin: 6px 8px;
+    background: var(--sq-line-divider);
+  }
+  .sq-menu-group-label {
+    display: flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    font: var(--sq-type-label);
+    color: var(--sq-text-secondary);
+  }
+
+  /* Tooltip (§14): a small overlay label that crossfades. */
+  .sq-tooltip {
+    box-sizing: border-box;
+    max-width: 240px;
+    padding: 4px 8px;
+    border-radius: var(--sq-radius-row);
+    font: var(--sq-type-caption);
+    transition: opacity var(--sq-dur-hover-in) var(--sq-ease-standard);
+  }
+  .sq-tooltip[data-starting-style],
+  .sq-tooltip[data-ending-style] {
+    opacity: 0;
+  }
+  .sq-tooltip[data-ending-style] {
+    transition-duration: var(--sq-dur-hover-out);
+  }
+  .sq-tooltip[data-instant] {
+    transition-duration: 0ms;
+  }
+  .sq-tooltip .sq-kbd-group {
+    margin-left: 6px;
+  }
+
+  /* §7 Scrim: a neutral dim, so the library keeps its true colour. */
+  .sq-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: var(--sq-layer-modal);
+    background: var(--sq-scrim);
+    transition: opacity var(--sq-dur-palette-in) var(--sq-ease-standard);
+  }
+  .sq-scrim[data-starting-style],
+  .sq-scrim[data-ending-style] {
+    opacity: 0;
+  }
+  .sq-scrim[data-ending-style] {
+    transition-duration: var(--sq-dur-palette-out);
+  }
+
+  /* Dialog (§14): the overlay recipe, 420 px wide, over the scrim. */
+  .sq-dialog-viewport {
+    position: fixed;
+    inset: 0;
+    z-index: var(--sq-layer-modal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    pointer-events: none;
+  }
+  .sq-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sq-space-2);
+    box-sizing: border-box;
+    width: var(--sq-dialog-width);
+    max-width: 100%;
+    padding: 20px;
+    border-radius: var(--sq-radius-float);
+    pointer-events: auto;
+  }
+  .sq-dialog-title,
+  .sq-sheet-title {
+    margin: 0;
+    font: var(--sq-type-title);
+    letter-spacing: var(--sq-type-title-tracking);
+  }
+  .sq-dialog-description {
+    margin: 0;
+    font: var(--sq-type-body);
+    color: var(--sq-text-secondary);
+  }
+  .sq-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--sq-space-2);
+    margin-top: var(--sq-space-3);
+  }
+
+  /* Sheet: the inspector recipe (§6), slid 16 px in from the right over --sq-dur-focus-open. */
+  .sq-sheet {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: var(--sq-layer-modal);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: var(--sq-inspector-width);
+    max-width: calc(100vw - 24px);
+    padding: 20px 20px 0;
+    overflow: auto;
+    border-radius: var(--sq-radius-float);
+    transition:
+      transform var(--sq-dur-focus-open) var(--sq-ease-travel),
+      opacity var(--sq-dur-focus-open) var(--sq-ease-travel);
+  }
+  .sq-sheet:focus-visible {
+    outline: none;
+  }
+  .sq-sheet[data-starting-style],
+  .sq-sheet[data-ending-style] {
+    opacity: 0;
+    transform: translateX(var(--sq-shift-panel));
+  }
+  .sq-sheet-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--sq-space-2);
+    padding-bottom: 14px;
+  }
+  .sq-sheet-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sq-space-2);
+    padding: 14px 0;
+    border-top: 0.5px solid var(--sq-line-divider);
+  }
+  /* Text on glass is on-glass or on-glass-muted, never secondary (recipes, rule 2). */
+  .sq-sheet-section > h3 {
+    margin: 0;
+    font: var(--sq-type-label);
+    color: var(--sq-text-on-glass-muted);
+  }
+
+  /* Toast (§14): one glass capsule that rises like the selection bar (§5). */
+  .sq-toast-viewport {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 24px; /* the selection bar's bottom inset (§5) */
+    z-index: var(--sq-layer-toast);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  /* With the selection bar open, the toast sits 8 px above it. */
+  .sq-toast-viewport[data-above-selection-bar] {
+    bottom: calc(24px + var(--sq-control-xl) + var(--sq-space-2));
+  }
+  .sq-toast {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-2);
+    max-width: calc(100vw - 2 * var(--sq-space-4));
+    white-space: nowrap;
+    height: var(--sq-control-lg);
+    padding: 0 4px 0 16px;
+    box-sizing: border-box;
+    border-radius: var(--sq-radius-capsule);
+    font: var(--sq-type-ui);
+    font-weight: var(--sq-weight-medium);
+    pointer-events: auto;
+    transition:
+      transform var(--sq-dur-bar-in) var(--sq-ease-travel),
+      opacity var(--sq-dur-bar-in) var(--sq-ease-travel);
+  }
+  .sq-toast[data-starting-style],
+  .sq-toast[data-ending-style],
+  .sq-toast[data-limited] {
+    opacity: 0;
+    transform: translateY(var(--sq-rise-bar));
+  }
+  .sq-toast[data-ending-style] {
+    transition-duration: var(--sq-dur-bar-out);
+  }
+  .sq-toast-title {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: inherit;
+  }
+  .sq-toast-description {
+    margin: 0;
+    font: var(--sq-type-caption);
+    color: var(--sq-text-on-glass-muted);
+  }
+  .sq-toast-description:empty {
+    display: none;
+  }
+}

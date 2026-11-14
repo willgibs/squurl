@@ -1,0 +1,101 @@
+import { Search, X } from "lucide-react";
+import {
+  type ChangeEvent,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useRef,
+  useState,
+} from "react";
+import { Glass } from "./Glass.tsx";
+import { Kbd } from "./Kbd.tsx";
+import { cx, Icon } from "./util.tsx";
+
+export interface SearchFieldProps {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  /** Accessible name of the field. */
+  label: string;
+  placeholder?: string;
+  /** The key hint shown while the field is empty, e.g. "⌘K". */
+  shortcut?: string;
+  /** Tokens inside the field, before the text (a chosen colour, say). */
+  children?: ReactNode;
+  className?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  "data-preview"?: string | undefined;
+}
+
+/**
+ * The search capsule (recipes §2). A real `<input type="search">`; the system clear button is
+ * hidden and a neutral one appears once there is text. Escape clears the text.
+ */
+export function SearchField({
+  value,
+  defaultValue = "",
+  onValueChange,
+  label,
+  placeholder,
+  shortcut,
+  children,
+  className,
+  inputRef,
+  "data-preview": preview,
+}: SearchFieldProps): ReactElement {
+  const [inner, setInner] = useState(defaultValue);
+  const text = value ?? inner;
+  const own = useRef<HTMLInputElement | null>(null);
+
+  const set = (next: string) => {
+    if (value === undefined) setInner(next);
+    onValueChange?.(next);
+  };
+  const clear = () => {
+    set("");
+    own.current?.focus();
+  };
+
+  return (
+    <Glass as="label" className={cx("sq-search", className)} data-preview={preview}>
+      <span className="sq-search-icon">
+        <Icon icon={Search} />
+      </span>
+      {children}
+      <input
+        ref={(el) => {
+          own.current = el;
+          if (typeof inputRef === "function") inputRef(el);
+          else if (inputRef) inputRef.current = el;
+        }}
+        type="search"
+        className="sq-search-input"
+        aria-label={label}
+        placeholder={placeholder}
+        value={text}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => set(e.target.value)}
+        onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+          if (e.key === "Escape" && text) {
+            e.preventDefault();
+            set("");
+          }
+        }}
+        autoComplete="off"
+        spellCheck={false}
+      />
+      {text ? (
+        <button
+          type="button"
+          className="sq-unbutton sq-search-clear"
+          aria-label="Clear search"
+          onClick={clear}
+        >
+          <Icon icon={X} size={12} />
+        </button>
+      ) : shortcut ? (
+        <Kbd aria-hidden="true">{shortcut}</Kbd>
+      ) : null}
+    </Glass>
+  );
+}

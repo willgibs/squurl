@@ -1,0 +1,116 @@
+/* §2 Toolbar and §3 sidebar rail. */
+@layer components {
+  /* Three separate capsules floating over the grid. They never form a bar. */
+  .sq-toolbar {
+    display: grid;
+    /* The search keeps the centre and gives way first when the window narrows. */
+    grid-template-columns: minmax(max-content, 1fr) minmax(200px, var(--sq-search-width)) minmax(
+        max-content,
+        1fr
+      );
+    align-items: center;
+    gap: var(--sq-space-3);
+  }
+  .sq-toolbar > :first-child {
+    justify-self: start;
+  }
+  .sq-toolbar > :last-child {
+    justify-self: end;
+  }
+  .sq-toolbar > :nth-child(2) > .sq-search {
+    width: 100%;
+  }
+  .sq-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--sq-radius-capsule);
+  }
+
+  .sq-rail {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: var(--sq-rail-width);
+    padding: 12px 10px;
+    overflow: auto;
+    border-radius: var(--sq-radius-window);
+  }
+  .sq-rail-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 28px;
+    padding-left: 8px;
+  }
+  .sq-rail-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sq-rail-header + .sq-rail-nav {
+    margin-top: 16px;
+  }
+  .sq-rail-section {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 24px;
+    margin: 20px 0 2px;
+    padding: 0 8px;
+    font: var(--sq-type-label);
+    color: var(--sq-text-secondary);
+  }
+  .sq-rail-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-2);
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--sq-radius-row);
+    font: var(--sq-type-ui);
+    color: var(--sq-icon-default);
+    text-decoration: none;
+    cursor: default;
+    transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  .sq-rail-row:hover,
+  .sq-rail-row[data-preview~="hover"] {
+    background: var(--sq-fill-control);
+    transition-duration: var(--sq-dur-hover-in);
+  }
+  /* The current row is neutral, never Ember. */
+  .sq-rail-row[aria-current="page"] {
+    background: var(--sq-fill-current);
+    color: var(--sq-text-primary);
+    font-weight: var(--sq-weight-medium);
+  }
+  .sq-rail-row:focus-visible,
+  .sq-rail-row[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-rail-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sq-rail-count {
+    margin-left: auto;
+    font: var(--sq-type-caption);
+    font-variant-numeric: var(--sq-numeric);
+    color: var(--sq-text-secondary);
+  }
+  .sq-rail-mosaic {
+    display: grid;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    width: 14px;
+    height: 14px;
+    overflow: hidden;
+    border-radius: var(--sq-radius-mosaic);
+    box-shadow: 0 0 0 0.5px var(--sq-line-divider);
+  }
+}

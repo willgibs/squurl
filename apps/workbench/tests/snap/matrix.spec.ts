@@ -13,7 +13,12 @@ for (const story of listStories().filter((s) => !s.tags.includes("no-snap"))) {
   for (const scheme of schemes) {
     for (const motion of motions) {
       test.describe(`${story.id} ${scheme} ${motion.name}`, () => {
-        test.use({ colorScheme: scheme, reducedMotion: motion.reducedMotion });
+        test.use({
+          colorScheme: scheme,
+          reducedMotion: motion.reducedMotion,
+          // Compositions (toolbar, rail) need a window-sized frame; tag them `snap-wide`.
+          ...(story.tags.includes("snap-wide") ? { viewport: { width: 1280, height: 800 } } : {}),
+        });
         test("matches baseline", async ({ page }) => {
           await openStory(page, story.id, scheme);
           await expect(page).toHaveScreenshot(`${story.id}--${scheme}--${motion.name}.png`, {

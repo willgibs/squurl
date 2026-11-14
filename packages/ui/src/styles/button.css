@@ -1,0 +1,181 @@
+/* §10 Buttons. No button is ever filled with Ember. */
+@layer components {
+  .sq-button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--sq-control-md);
+    padding: 0 14px;
+    border-radius: var(--sq-radius-capsule);
+    font: var(--sq-type-ui);
+    font-weight: var(--sq-weight-medium);
+    white-space: nowrap;
+    user-select: none;
+    transition:
+      background-color var(--sq-dur-hover-out) var(--sq-ease-standard),
+      transform var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  .sq-button:hover,
+  .sq-button[data-preview~="hover"] {
+    transition-duration: var(--sq-dur-hover-in);
+  }
+  .sq-button[data-has-icon] {
+    padding-left: 11px;
+  }
+  .sq-button[data-size="sm"] {
+    height: 28px;
+    padding: 0 12px;
+    font: var(--sq-type-small-button);
+  }
+  .sq-button[data-size="sm"][data-has-icon] {
+    padding-left: 9px; /* DERIVED: the md icon inset scaled to 28 px */
+  }
+  /* A toolbar-height button (40 px capsule), the size of the glass button (§10). */
+  .sq-button[data-size="lg"],
+  .sq-button[data-variant="glass"] {
+    height: var(--sq-control-lg);
+    padding: 0 16px;
+  }
+  .sq-button[data-size="lg"][data-has-icon],
+  .sq-button[data-variant="glass"][data-has-icon] {
+    padding-left: 12px;
+  }
+
+  /* Ink: "Add" and "New collection", one per screen. */
+  .sq-button[data-variant="ink"] {
+    background: var(--sq-button-ink);
+    color: var(--sq-button-ink-text);
+    box-shadow: var(--sq-button-ink-shadow);
+  }
+  .sq-button[data-variant="ink"]:hover,
+  .sq-button[data-variant="ink"][data-preview~="hover"] {
+    background: var(--sq-button-ink-hover);
+  }
+  .sq-button[data-variant="ink"]:active,
+  .sq-button[data-variant="ink"][data-preview~="active"] {
+    background: var(--sq-button-ink-press);
+  }
+
+  .sq-button[data-variant="neutral"] {
+    background: var(--sq-fill-control);
+    color: var(--sq-text-primary);
+  }
+  .sq-button[data-variant="outline"] {
+    background: transparent;
+    color: var(--sq-text-primary);
+    box-shadow: var(--sq-button-outline-edge);
+  }
+  .sq-button[data-variant="neutral"]:hover,
+  .sq-button[data-variant="neutral"][data-preview~="hover"],
+  .sq-button[data-variant="outline"]:hover,
+  .sq-button[data-variant="outline"][data-preview~="hover"] {
+    background: var(--sq-button-neutral-hover);
+  }
+
+  /* Quiet: no fill at rest, the control fill on hover (selection bar actions, §5). */
+  .sq-button[data-variant="quiet"] {
+    background: transparent;
+    color: inherit;
+  }
+  .sq-button[data-variant="quiet"]:hover,
+  .sq-button[data-variant="quiet"][data-preview~="hover"] {
+    background: var(--sq-fill-control);
+  }
+
+  /* Glass: a capsule of its own, floating over content. */
+  .sq-button[data-variant="glass"] {
+    background: var(--sq-glass-tint);
+    -webkit-backdrop-filter: var(--sq-blur-glass);
+    backdrop-filter: var(--sq-blur-glass);
+    box-shadow: var(--sq-glass-shadow);
+    color: var(--sq-text-on-glass);
+  }
+  /* Glass hover lays the on-glass fill over the tint; it darkens in both schemes. */
+  .sq-button[data-variant="glass"]:hover,
+  .sq-button[data-variant="glass"][data-preview~="hover"] {
+    background-image: linear-gradient(
+      var(--sq-fill-control-on-glass),
+      var(--sq-fill-control-on-glass)
+    );
+  }
+
+  /* Press scales every button to --sq-press-scale. */
+  .sq-button:active:not(:disabled, [aria-disabled="true"]),
+  .sq-button[data-preview~="active"] {
+    transform: scale(var(--sq-press-scale));
+  }
+
+  .sq-button:focus-visible,
+  .sq-button[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-button[data-variant="glass"]:focus-visible,
+  .sq-button[data-variant="glass"][data-preview~="focus"] {
+    box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
+  }
+
+  .sq-button:disabled,
+  .sq-button[aria-disabled="true"] {
+    opacity: var(--sq-opacity-disabled);
+    pointer-events: none;
+  }
+
+  /* Icon button (§2): 32 px round, icon colour, the control fill on hover. */
+  .sq-icon-button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--sq-control-md);
+    height: var(--sq-control-md);
+    border-radius: var(--sq-radius-capsule);
+    color: var(--sq-icon-default);
+    transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  .sq-icon-button[data-size="28"] {
+    width: 28px;
+    height: 28px;
+  }
+  .sq-icon-button[data-size="24"] {
+    width: var(--sq-control-sm);
+    height: var(--sq-control-sm);
+  }
+  /* The rail's square buttons (hide sidebar, new collection). */
+  .sq-icon-button[data-shape="square"] {
+    border-radius: var(--sq-radius-row);
+  }
+  .sq-icon-button[data-shape="square"][data-size="24"] {
+    border-radius: var(--sq-radius-key);
+  }
+  .sq-icon-button[data-tone="muted"] {
+    color: var(--sq-text-secondary);
+  }
+  .sq-icon-button[data-tone="on-glass"] {
+    color: var(--sq-text-on-glass);
+  }
+  .sq-icon-button:hover,
+  .sq-icon-button[data-preview~="hover"],
+  .sq-icon-button[data-popup-open] {
+    background: var(--sq-fill-control);
+    transition-duration: var(--sq-dur-hover-in);
+  }
+  /* On glass the hover fill darkens in both schemes (§2). */
+  .sq-glass .sq-icon-button:hover,
+  .sq-glass .sq-icon-button[data-preview~="hover"],
+  .sq-glass .sq-icon-button[data-popup-open] {
+    background: var(--sq-fill-control-on-glass);
+  }
+  .sq-icon-button:focus-visible,
+  .sq-icon-button[data-preview~="focus"] {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-icon-button:disabled,
+  .sq-icon-button[aria-disabled="true"] {
+    opacity: var(--sq-opacity-disabled);
+    pointer-events: none;
+  }
+}

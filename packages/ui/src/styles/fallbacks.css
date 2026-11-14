@@ -1,0 +1,24 @@
+/*
+ * Fallbacks for glass, imported last so they win over every recipe (glass button, card chips).
+ * Without backdrop-filter, or with Reduce Transparency on, glass is a solid raised surface.
+ * background-color only, so hover fills laid over the tint as a background-image still show.
+ */
+@layer components {
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .sq-glass,
+    .sq-glass[data-material],
+    .sq-button[data-variant="glass"] {
+      background-color: var(--sq-surface-raised);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .sq-glass,
+    .sq-glass[data-material],
+    .sq-button[data-variant="glass"],
+    .sq-card .sq-card-overlay > .sq-glass[data-material="chip"] {
+      background-color: var(--sq-surface-raised);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+}

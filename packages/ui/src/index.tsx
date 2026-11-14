@@ -1,5 +1,67 @@
+/**
+ * @squurl/ui: the Quiet glass primitives. Import `@squurl/ui/styles.css` once at the app root
+ * (it brings the tokens). Recipes: docs/design/handoff/recipes.md.
+ */
 import type { ReactElement } from "react";
 
+export {
+  Button,
+  type ButtonProps,
+  type ButtonSize,
+  type ButtonVariant,
+  IconButton,
+  type IconButtonProps,
+  type LinkButtonProps,
+} from "./components/Button.tsx";
+export { Card, CardMedia, type CardMediaProps, type CardProps } from "./components/Card.tsx";
+export {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTrigger,
+  SheetContent,
+  SheetSection,
+} from "./components/Dialog.tsx";
+export {
+  Glass,
+  type GlassMaterial,
+  type GlassProps,
+  type GlassShape,
+} from "./components/Glass.tsx";
+export { Kbd, KeyCombo } from "./components/Kbd.tsx";
+export {
+  Menu,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "./components/Menu.tsx";
+export { type ModeItem, ModeSwitcher } from "./components/ModeSwitcher.tsx";
+export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
+export { SearchField, type SearchFieldProps } from "./components/SearchField.tsx";
+export { SegmentedControl, type SegmentOption } from "./components/SegmentedControl.tsx";
+export { Swatch, SwatchButton } from "./components/Swatch.tsx";
+export { Switch } from "./components/Switch.tsx";
+export { Tag } from "./components/Tag.tsx";
+export { createToastManager, ToastProvider, useToast } from "./components/Toast.tsx";
+export { Tooltip, TooltipProvider } from "./components/Tooltip.tsx";
+export { cx, Icon } from "./components/util.tsx";
+export {
+  RailHeader,
+  RailLink,
+  RailMosaic,
+  RailNav,
+  RailSection,
+  SidebarRail,
+} from "./compositions/SidebarRail.tsx";
+export { Divider, Toolbar, ToolbarActions } from "./compositions/Toolbar.tsx";
+
+/** Keyboard focus ring class for custom controls (recipes §11). */
+export const focusRing = "sq-focus-ring";
+
+/** @deprecated The pre-handoff placeholder; kept until the app lane stops importing it. */
 export function UiPlaceholder({ label }: { label: string }): ReactElement {
   return <span>{label}</span>;
 }

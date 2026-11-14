@@ -1,6 +1,16 @@
+import { createHash } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 6007;
+// One port per checkout, and never a running server: worktrees share the machine, and reusing
+// another checkout's server on a fixed port would test (and baseline) its build instead.
+const port =
+  Number(process.env.WORKBENCH_PORT) ||
+  6100 +
+    (createHash("sha1")
+      .update(import.meta.dirname)
+      .digest()
+      .readUInt16BE(0) %
+      800);
 const mac = process.platform === "darwin";
 
 // Screenshot baselines are generated on macOS only (font rasterisation differs per OS),
@@ -20,7 +30,7 @@ export default defineConfig({
   webServer: {
     command: "node scripts/serve.mjs",
     url: `http://127.0.0.1:${port}/index.json`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     env: { PORT: String(port) },
   },
   projects: [
