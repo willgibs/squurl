@@ -116,7 +116,7 @@ final class Fixture {
     }
 
     func hello(_ label: String, kind: String = "agent", token: String? = nil, origin: String? = nil)
-        -> Handshake
+        -> ClientAuthentication
     {
         service.authenticate(
             ClientHello(kind: kind, label: label, name: label, token: token, origin: origin))

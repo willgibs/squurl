@@ -97,7 +97,7 @@ public struct Refusal: Sendable, Hashable, Error {
 }
 
 /// The answer to `hello`.
-public enum Handshake: Sendable, Hashable {
+public enum ClientAuthentication: Sendable, Hashable {
     /// Paired: send `welcome` (with `state` paused or active) and open a core session.
     case welcome(ClientIdentity)
     /// No token or an unknown one: send `unpaired`. When `canRequest` is false, close.
@@ -124,7 +124,7 @@ public struct PairingClaim: Sendable, Hashable {
 /// How a pairing request ended for the connection waiting on it.
 public enum PairingOutcome: Sendable, Hashable {
     /// Allowed: send `paired`, then act on the handshake (normally `welcome`).
-    case paired(label: String, Handshake)
+    case paired(label: String, ClientAuthentication)
     /// Declined (`denied`), expired (`pairing_timeout`) or withdrawn because agent access was
     /// turned off (`agents_off`): send `refused`.
     case refused(Refusal)

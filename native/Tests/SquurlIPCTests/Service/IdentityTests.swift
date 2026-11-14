@@ -61,7 +61,8 @@ import Testing
         try await f.create("cursor")
         try await f.create("cli", kind: "cli")
         let cursor = try #require(f.token("cursor"))
-        let mismatch = Handshake.refused(Refusal(.clientMismatch, Messages.clientMismatch))
+        let mismatch = ClientAuthentication.refused(
+            Refusal(.clientMismatch, Messages.clientMismatch))
         #expect(f.hello("claude-code", token: cursor) == mismatch)
         #expect(f.hello("cursor", kind: "cli", token: cursor) == mismatch)
         #expect(f.hello("cli", kind: "cli", token: cursor) == mismatch)
@@ -78,7 +79,7 @@ import Testing
         let id = try #require(record["id"] as? String)
         #expect((await f.call("clients.revoke", ["id": id])).ok)
         #expect(!exists(f.tokenPath("cursor")))
-        let revoked = Handshake.refused(Refusal(.revoked, Messages.revoked("Cursor")))
+        let revoked = ClientAuthentication.refused(Refusal(.revoked, Messages.revoked("Cursor")))
         #expect(f.hello("cursor", token: old) == revoked)
         // Set up again under the same label: the old token is still the revoked one.
         try await f.create("cursor", name: "Cursor 2")
@@ -109,7 +110,8 @@ import Testing
         try await f.create(
             "extension", kind: "extension", scopes: ["read", "add", "organize"], setup: "extension")
         let token = f.token("extension")
-        let refused = Handshake.refused(Refusal(.originNotAllowed, Messages.originNotAllowed))
+        let refused = ClientAuthentication.refused(
+            Refusal(.originNotAllowed, Messages.originNotAllowed))
         #expect(f.hello("extension", kind: "extension", token: token) == refused)
         #expect(
             f.hello(

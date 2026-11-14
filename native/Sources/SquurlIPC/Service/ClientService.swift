@@ -172,14 +172,14 @@ public final class ClientService: Sendable {
 
     /// Turns what a connecting client presents into a handshake answer. This is what the
     /// socket's authenticator calls for `hello`.
-    public func authenticate(_ hello: ClientHello) -> Handshake {
+    public func authenticate(_ hello: ClientHello) -> ClientAuthentication {
         guard let kind = API.ClientKind(rawValue: hello.kind), Grants.usesSocket(kind) else {
             return .refused(Refusal(.kindNotAllowed, Messages.kindNotAllowed))
         }
         let origins = kind == .extension ? self.origins() : []
         let hash = hello.token.flatMap(ClientToken.init)?.sha256Hex
         return
-            (try? locked { s, _ -> Handshake in
+            (try? locked { s, _ -> ClientAuthentication in
                 guard let registry = s.registry, Names.isLabel(hello.label) else {
                     return .unpaired(canRequest: false)
                 }
@@ -243,7 +243,7 @@ public final class ClientService: Sendable {
     /// The checks after a token matched a record (or after pairing created one).
     static func admit(
         _ record: StoredClient, origin: String?, origins: Set<String>, in registry: Registry
-    ) -> Handshake {
+    ) -> ClientAuthentication {
         if record.state == .revoked {
             return .refused(Refusal(.revoked, Messages.revoked(record.name)))
         }
