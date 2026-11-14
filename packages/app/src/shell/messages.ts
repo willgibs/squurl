@@ -2,12 +2,13 @@
 import type { AddReport } from "@squurl/data";
 
 /**
- * A consent prompt (the pairing panel) is on screen. While it is, no shortcut, paste, drop or
- * drag may act on the library behind it, wherever focus happens to be: keys inside the panel
- * belong to it, and keys anywhere else are not the person answering the library.
+ * A consent prompt (the pairing panel) or Settings (`data-sq-modal`) is on screen. While it is,
+ * no shortcut, paste, drop or drag may act on the library behind it, wherever focus happens to
+ * be: keys inside the panel belong to it, and keys anywhere else are not the person answering
+ * the library.
  */
 export function modalPanelOpen(): boolean {
-  return document.querySelector("[role='alertdialog']") !== null;
+  return document.querySelector("[role='alertdialog'], [data-sq-modal]") !== null;
 }
 
 export const plural = (n: number, one: string, many = `${one}s`): string =>

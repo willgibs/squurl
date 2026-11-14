@@ -54,6 +54,7 @@ import { failureMessage, modalPanelOpen, plural } from "./messages.ts";
 import { PairingPrompt } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
+import { Settings } from "./Settings.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { EmptyState, ErrorState, LoadingState, NoResults, PlaceholderScreen } from "./States.tsx";
 import {
@@ -1007,6 +1008,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           }}
         />
         <PairingPrompt client={client} onError={toast} />
+        <Settings client={client} host={host} onError={toast} />
         {announcer}
       </div>
     </ToastProvider>

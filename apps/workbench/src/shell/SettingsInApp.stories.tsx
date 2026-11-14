@@ -1,0 +1,109 @@
+// Settings inside the whole app on the mock core, for the interaction tests: Cmd+, and the host's
+// controls, the pairing panel above Settings, and every change going through the real commands.
+// Tests drive it through `window.__settingsMock`.
+import type { ClientRecord } from "@squurl/api/types";
+import { App, type HostServices, type SettingsControls } from "@squurl/app";
+import "@squurl/app/styles.css";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ReactElement, useState } from "react";
+
+declare global {
+  interface Window {
+    __settingsMock?: {
+      library: MockLibrary;
+      /** What the host's menu would call. */
+      controls(): SettingsControls | null;
+      /** An agent connects without a token and asks to pair. */
+      ask(name: string): void;
+      /** The registry as clients.list returns it. */
+      list(): Promise<{
+        agentAccess: boolean;
+        agentsPaused: boolean;
+        clients: Pick<ClientRecord, "name" | "scopes" | "state">[];
+        pending: string[];
+      }>;
+      /** The next calls of a command fail. */
+      fail(command: string, on: boolean): void;
+    };
+  }
+}
+
+function SettingsInAppStory({
+  access = false,
+  apps = [],
+}: {
+  access?: boolean;
+  apps?: string[];
+}): ReactElement {
+  const [env] = useState(() => {
+    const library = new MockLibrary({ items: 24, seed: 5, agentAccess: true });
+    for (const name of apps) library.connect({ kind: "agent", name, scopes: ["read"] }).close();
+    library.service.agentAccess = access;
+    const real = createCoreClient(inProcessTransport(library.connect()));
+    const failing = new Set<string>();
+    const client: CoreClient = {
+      subscribe: real.subscribe,
+      call: ((command: string, ...args: unknown[]) =>
+        failing.has(command)
+          ? Promise.reject(new Error("The service did not answer"))
+          : (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+              command,
+              ...args,
+            )) as CoreClient["call"],
+    };
+    let controls: SettingsControls | null = null;
+    const host: HostServices = {
+      mediaUrl: () => undefined,
+      connectSettings: (c) => {
+        controls = c;
+        return () => {
+          if (controls === c) controls = null;
+        };
+      },
+    };
+    window.__settingsMock = {
+      library,
+      controls: () => controls,
+      ask: (name) => {
+        const was = library.service.agentAccess;
+        // Agents can ask only while access is on; the tests ask regardless.
+        library.service.agentAccess = true;
+        library.connect({ kind: "agent", name, state: "pending" });
+        library.service.agentAccess = was;
+        library.connect({ kind: "agent", name: "Story agent" }).close();
+      },
+      list: async () => {
+        const r = await real.call("clients.list", {});
+        return {
+          agentAccess: r.agentAccess,
+          agentsPaused: r.agentsPaused,
+          clients: r.clients
+            .filter((c) => c.name !== "Story agent")
+            .map(({ name, scopes, state }) => ({ name, scopes, state })),
+          pending: r.pending.map((p) => p.name),
+        };
+      },
+      fail: (command, on) => {
+        if (on) failing.add(command);
+        else failing.delete(command);
+      },
+    };
+    return { client, host };
+  });
+  return <App client={env.client} host={env.host} />;
+}
+
+export default {
+  title: "App/Settings in app",
+  component: SettingsInAppStory,
+  parameters: { layout: "fullscreen" },
+  tags: ["snap-wide", "no-snap"],
+} satisfies Meta<typeof SettingsInAppStory>;
+type Story = StoryObj<typeof SettingsInAppStory>;
+
+/** As the product starts: agents off, nothing paired. */
+export const Fresh: Story = { args: {} };
+/** Agents on, with two paired apps at Read. */
+export const Paired: Story = { args: { access: true, apps: ["Claude Desktop", "Cursor"] } };

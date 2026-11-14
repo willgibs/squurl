@@ -29,6 +29,21 @@ export interface HostServices {
    * no file); the interface then reads the files the event carries, as in a browser.
    */
   intake?: HostIntake;
+  /**
+   * The interface hands the host its Settings controls once mounted (and again if it remounts),
+   * so a native menu item can open them; the returned function is called on unmount. Cmd+, in
+   * the page does the same. Every control does nothing while a consent prompt is open.
+   */
+  connectSettings?(controls: SettingsControls): () => void;
+}
+
+/** Settings, for the host's menu (Squurl › Settings…, Cmd+,). */
+export interface SettingsControls {
+  open(): void;
+  close(): void;
+  /** Opens Settings, or closes it when open: what Cmd+, does in the page. */
+  toggle(): void;
+  isOpen(): boolean;
 }
 
 export interface HostFiles {
