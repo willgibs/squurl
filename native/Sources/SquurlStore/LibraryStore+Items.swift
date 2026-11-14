@@ -2,7 +2,6 @@ import CryptoKit
 import Darwin
 import Foundation
 import GRDB
-import ImageIO
 import SquurlModels
 import Synchronization
 import UniformTypeIdentifiers
@@ -11,13 +10,18 @@ extension LibraryStore {
     // MARK: Add
 
     /// Adds a file as a new item: hashes it (SHA-256), returns the existing item for an exact
-    /// duplicate (`duplicateInTrash` when that item is in the trash), otherwise clones it into `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it.
-    /// The source file is never modified.
+    /// duplicate (`duplicateInTrash` when that item is in the trash), otherwise clones it into
+    /// `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it. The file is opened once (links
+    /// resolved, regular files only) and hashed and copied from that descriptor. `measure`
+    /// reads the pixel size from the stored copy (ingest passes its header probe); without it
+    /// the size is 0 x 0 until ingest has looked at the file. The source is never modified.
     public func addItem(
-        fromFile source: URL, options: AddItemOptions = AddItemOptions(),
-        context: MutationContext? = nil
+        fromFile url: URL, options: AddItemOptions = AddItemOptions(),
+        measure: MediaMeasure? = nil, context: MutationContext? = nil
     ) async throws -> AddItemResult {
-        let digest = try await Self.fileWork { try Self.sha256(of: source) }
+        let file = try SourceFile.open(url).get()
+        let source = URL(fileURLWithPath: file.path)
+        let digest = try await Self.fileWork { try file.sha256() }
         if let existing = try await duplicate(ofSHA256: digest) { return existing }
 
         let now = clock()
@@ -25,33 +29,29 @@ extension LibraryStore {
         let ext = source.pathExtension.lowercased()
         let type = UTType(filenameExtension: ext)
         let kind = options.kind ?? Self.kind(for: type)
+        let stem = url.deletingPathExtension().lastPathComponent
+        // The on-disk name keeps only a short, plain extension so it stays under 255 bytes.
+        let relativePath = Self.originalPath(
+            for: id, slug: Self.slug(options.title ?? stem), ext: Self.diskExtension(ext),
+            date: now)
+        let destination = package.url(forRelativePath: relativePath)
+        try await Self.fileWork { try file.copy(to: destination) }
         var width = options.width ?? 0
         var height = options.height ?? 0
         if options.width == nil || options.height == nil, kind == .image || kind == .gif,
-            let size = Self.imageSize(of: source)
+            let size = await measure?(destination)
         {
             width = options.width ?? size.width
             height = options.height ?? size.height
         }
-        let byteSize = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        let stem = source.deletingPathExtension().lastPathComponent
-        // The on-disk name keeps only a short, plain extension so it stays under 255 bytes.
-        let diskExt =
-            ext.utf8.count <= 16
-                && ext.unicodeScalars.allSatisfy({
-                    $0.isASCII && CharacterSet.alphanumerics.contains($0)
-                }) ? ext : ""
-        let relativePath = Self.originalPath(
-            for: id, slug: Self.slug(options.title ?? stem), ext: diskExt, date: now)
-        let destination = package.url(forRelativePath: relativePath)
-        try await Self.fileWork { try Self.cloneFile(from: source, to: destination) }
+        let byteSize = file.size
 
         let row: SQLRow = [
             "id": .text(id.rawValue), "kind": .text(kind.rawValue),
             "title": .of(options.title), "note": .of(options.note),
             "source_url": .of(options.sourceURL), "source_title": .of(options.sourceTitle),
             "author": .of(options.author), "original_path": .text(relativePath),
-            "original_name": .text(source.lastPathComponent), "ext": .of(ext.isEmpty ? nil : ext),
+            "original_name": .text(url.lastPathComponent), "ext": .of(ext.isEmpty ? nil : ext),
             "mime": .of(type?.preferredMIMEType), "byte_size": .int(Int64(byteSize)),
             "sha256": .text(digest), "width": .int(Int64(width)), "height": .int(Int64(height)),
             "duration": .of(options.duration), "captured_at": .of(options.capturedAt?.millis),
@@ -126,18 +126,6 @@ extension LibraryStore {
         if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
         if type.conforms(to: .internetShortcut) || type.conforms(to: .url) { return .url }
         return .file
-    }
-
-    /// Pixel size with EXIF orientation applied.
-    static func imageSize(of url: URL) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
-                as? [CFString: Any],
-            let width = properties[kCGImagePropertyPixelWidth] as? Int,
-            let height = properties[kCGImagePropertyPixelHeight] as? Int
-        else { return nil }
-        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
-        return orientation >= 5 ? (height, width) : (width, height)
     }
 
     /// A short, readable, file-system-safe name: lowercase ASCII letters, digits and dashes.

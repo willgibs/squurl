@@ -12,8 +12,12 @@ import Testing
         let store = try makeStore(dir, clock: clock)
         let source = try dir.png("Mood Board Ünïcode.PNG", width: 30, height: 20, seed: 7)
 
+        // The size comes from the caller's measure, read from the stored copy.
         let result = try await store.addItem(
-            fromFile: source, options: AddItemOptions(sourceURL: "https://example.com/a"))
+            fromFile: source, options: AddItemOptions(sourceURL: "https://example.com/a"),
+            measure: { url in
+                url.path.contains("/originals/") ? (30, 20) : nil
+            })
         guard case .added(let id) = result else {
             Issue.record("expected an add, got \(result)")
             return
@@ -71,7 +75,8 @@ import Testing
         #expect(try await store.queryLayout().total == 0)
         #expect(try await store.queryLayout(ItemFilter(scope: .trash)).rows.map(\.id) == [id])
         try await store.restore([id])
-        #expect(try await store.queryLayout().rows == [LayoutRow(id: id, width: 30, height: 20)])
+        // Unmeasured (no measure passed): 0 x 0 until ingest reads the file.
+        #expect(try await store.queryLayout().rows == [LayoutRow(id: id, width: 0, height: 0)])
         await #expect(throws: StoreError.notFound("items")) {
             try await store.updateItem(ItemID.generate(), ItemPatch(title: .set("x")))
         }
