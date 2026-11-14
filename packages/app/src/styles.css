@@ -2,3 +2,4 @@
 @import "@squurl/ui/styles.css";
 @import "./grid/grid.css";
 @import "./shell/shell.css";
+@import "./collections/collections.css";
