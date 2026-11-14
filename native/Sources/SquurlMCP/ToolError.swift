@@ -1,0 +1,121 @@
+import Foundation
+
+/// A tool execution error: a fixed sentence for the agent (written by the shim, never from
+/// library text) and the error as data (`{ code, message, retryable?, details?, issues? }`),
+/// which may quote library text and so only ever appears inside `<squurl-data>`.
+struct ToolError: Error, Sendable {
+    var sentence: String
+    var code: String
+    var message: String
+    var retryable: Bool?
+    var details: JSON?
+    var issues: JSON?
+
+    var structured: JSON {
+        var error: [String: JSON] = ["code": .string(code), "message": .string(message)]
+        if let retryable { error["retryable"] = .bool(retryable) }
+        if let details { error["details"] = details }
+        if let issues { error["issues"] = issues }
+        return ["error": .object(error)]
+    }
+
+    // MARK: Sentences (docs/protocols/mcp.md, "Errors")
+
+    enum Sentence {
+        static let appNotRunning = "Squurl isn't open. Ask the user to open Squurl, then try again."
+        static let pairingPending =
+            "Squurl needs the user to allow this agent. A prompt is showing in Squurl."
+        static let notAllowed =
+            "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
+        static let noIdentity = "Set up this agent in Squurl Settings → Agents."
+        static let paused = "The user has paused agent access in Squurl."
+        static let scopeDenied =
+            "Squurl hasn't given this agent permission for that. The user can change this in Squurl Settings → Agents."
+        static let invalid = "Squurl refused the arguments; see the issues."
+        static let notApplied = "Squurl couldn't apply that; see the reason."
+        static let cursorExpired = "The search moved on; run it again without a cursor."
+        static let locked = "Squurl is busy; try again shortly."
+        static let unknownCommand =
+            "This version of Squurl doesn't support that yet; the user may need to update Squurl."
+        static let internalError = "Something went wrong in Squurl."
+    }
+
+    static let appNotRunning = ToolError(
+        sentence: Sentence.appNotRunning, code: "APP_NOT_RUNNING", message: "Squurl isn't open.",
+        retryable: true)
+
+    static let noIdentity = ToolError(
+        sentence: Sentence.noIdentity, code: "ACCESS_DENIED",
+        message: "This agent sent no client name and was started without --client.",
+        details: ["reason": "not_paired"])
+
+    static let paused = ToolError(
+        sentence: Sentence.paused, code: "ACCESS_DENIED",
+        message: "Agent access is paused in Squurl.", retryable: true,
+        details: ["reason": "paused"])
+
+    static let pairingPending = ToolError(
+        sentence: Sentence.pairingPending, code: "ACCESS_DENIED",
+        message: "Waiting for the user to allow this agent in Squurl.", retryable: true,
+        details: ["reason": "not_paired"])
+
+    static func refused(reason: String, message: String) -> ToolError {
+        ToolError(
+            sentence: Sentence.notAllowed, code: "ACCESS_DENIED", message: message,
+            details: ["reason": .string(reason)])
+    }
+
+    static func scopeDenied(_ scope: String) -> ToolError {
+        ToolError(
+            sentence: Sentence.scopeDenied, code: "SCOPE_DENIED",
+            message: "This agent doesn't have the \(scope) permission in Squurl.",
+            details: ["scope": .string(scope)])
+    }
+
+    /// Arguments the shim itself refuses, before asking the core.
+    static func invalid(_ message: String, path: String = "$") -> ToolError {
+        ToolError(
+            sentence: Sentence.invalid, code: "INVALID", message: message,
+            issues: [["path": .string(path), "message": .string(message)]])
+    }
+
+    static func invalid(issues: [ValidationIssue]) -> ToolError {
+        ToolError(
+            sentence: Sentence.invalid, code: "INVALID", message: "The arguments are not valid.",
+            issues: .array(
+                issues.map { ["path": .string($0.path), "message": .string($0.message)] }))
+    }
+
+    static func notFound(_ message: String) -> ToolError {
+        ToolError(sentence: Sentence.notApplied, code: "NOT_FOUND", message: message)
+    }
+
+    /// Maps a Core API error (`ApiError` JSON) to the sentence the contract gives its code.
+    static func fromCore(_ error: JSON) -> ToolError {
+        let code = error["code"]?.string ?? "INTERNAL"
+        let reason = error["details"]?["reason"]?.string
+        let sentence: String =
+            switch code {
+            case "APP_NOT_RUNNING": Sentence.appNotRunning
+            case "ACCESS_DENIED": reason == "paused" ? Sentence.paused : Sentence.notAllowed
+            case "SCOPE_DENIED": Sentence.scopeDenied
+            case "INVALID": Sentence.invalid
+            case "NOT_FOUND", "CONFLICT": Sentence.notApplied
+            case "CURSOR_EXPIRED": Sentence.cursorExpired
+            case "LIBRARY_LOCKED": Sentence.locked
+            case "UNKNOWN_COMMAND": Sentence.unknownCommand
+            default: Sentence.internalError
+            }
+        return ToolError(
+            sentence: sentence, code: code,
+            message: error["message"]?.string ?? "",
+            retryable: error["retryable"]?.bool,
+            details: error["details"], issues: error["issues"])
+    }
+}
+
+/// One problem with a value, at a JSON path such as `$.ids[2]`.
+struct ValidationIssue: Sendable, Hashable {
+    var path: String
+    var message: String
+}

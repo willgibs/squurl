@@ -1,0 +1,171 @@
+import Foundation
+import SquurlModels
+import Testing
+
+@testable import SquurlMCP
+
+/// `view_image` reads only the file the core names, inside the library, JPEG or PNG only.
+@Suite struct ImageTests {
+    let dir: TempDir
+    let root: URL
+    let outside: URL
+
+    init() throws {
+        dir = try TempDir()
+        root = dir.url.appending(path: "Lib.squurllibrary", directoryHint: .isDirectory)
+        outside = dir.url.appending(path: "outside", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(
+            at: root.appending(path: "derived"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+    }
+
+    func file(_ name: String, _ data: Data, in folder: URL? = nil) throws -> String {
+        let url = (folder ?? root.appending(path: "derived")).appending(path: name)
+        try data.write(to: url)
+        return url.path
+    }
+
+    /// A link whose `items.media` answers from `table` (variant → entries).
+    func harness(_ table: [String: [JSON]], pending: [JSON] = [], missing: [JSON] = []) -> (
+        Harness, FakeLink
+    ) {
+        let link = FakeLink(state: .connected(FakeLink.session(root: root.path))) {
+            command, params in
+            guard command == "items.media" else { return [:] }
+            let variant = params["variant"]?.string ?? ""
+            return [
+                "media": .array(table[variant] ?? []), "pending": .array(pending),
+                "missing": .array(missing),
+            ]
+        }
+        return (Harness(link: { _ in link }), link)
+    }
+
+    func entry(_ id: String, _ path: String?, mime: String = "image/jpeg") -> JSON {
+        var entry: JSON = [
+            "id": .string(id), "variant": "large", "mime": .string(mime), "width": 64, "height": 48,
+            "byteSize": 100,
+        ]
+        if let path { entry = entry.setting("path", .string(path)) }
+        return entry
+    }
+
+    @Test func returnsJPEGAndPNGAsImageContent() async throws {
+        let png = makeImage()
+        let jpeg = makeImage(type: "public.jpeg")
+        let (h, link) = harness([
+            "large": [
+                entry("itm_a", try file("a.png", png)), entry("itm_b", try file("b.jpg", jpeg)),
+            ]
+        ])
+        let result = await h.call("view_image", ["ids": ["itm_a", "itm_b"]], modern: true)
+        #expect(!result.isError)
+        #expect(result.images.map { $0["mimeType"] } == ["image/png", "image/jpeg"])
+        #expect(result.images.first?["data"]?.string == png.base64EncodedString())
+        #expect(result.structured["images"]?.array?.count == 2)
+        #expect(result.summary == "Returning 2 images.")
+        #expect(
+            link.sent.withLock { $0.first?.params } == [
+                "ids": ["itm_a", "itm_b"], "variant": "large",
+            ])
+        // Paths never reach the agent.
+        #expect(!result.json.serialized().contains(root.path))
+    }
+
+    @Test func heicIsNotAvailableYet() async throws {
+        var heic = Data([0, 0, 0, 0x18])
+        heic.append(Data("ftypheic".utf8))
+        heic.append(Data(repeating: 0, count: 64))
+        let (h, _) = harness([
+            "thumbnail": [entry("itm_h", try file("h.heic", heic), mime: "image/heic")]
+        ])
+        let result = await h.call("view_image", ["ids": ["itm_h"], "size": "thumbnail"])
+        #expect(!result.isError)
+        #expect(result.images.isEmpty)
+        #expect(
+            result.structured["unavailable"] == [
+                ["id": "itm_h", "reason": "format_not_supported_yet"]
+            ])
+        #expect(result.summary == "Returning 0 images; 1 not available to agents yet.")
+    }
+
+    @Test func refusesFilesOutsideTheLibraryAndLinks() async throws {
+        let png = makeImage()
+        let secret = try file("secret.png", png, in: outside)
+        let link = root.appending(path: "derived/link.png")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: secret)
+        let dirPath = root.appending(path: "derived/folder.png")
+        try FileManager.default.createDirectory(at: dirPath, withIntermediateDirectories: true)
+        let (h, _) = harness([
+            "large": [
+                entry("itm_1", secret), entry("itm_2", link.path),
+                entry("itm_3", root.path + "/derived/../../outside/secret.png"),
+                entry("itm_4", dirPath.path),
+                entry("itm_5", root.path + "/derived/gone.png"), entry("itm_6", nil),
+            ]
+        ])
+        let result = await h.call(
+            "view_image", ["ids": ["itm_1", "itm_2", "itm_3", "itm_4", "itm_5", "itm_6"]])
+        #expect(result.images.isEmpty)
+        let reasons = result.structured["unavailable"]?.array?.compactMap { $0["reason"]?.string }
+        #expect(
+            reasons == [
+                "unreadable", "unreadable", "unreadable", "unreadable", "unreadable",
+                "not_available",
+            ])
+    }
+
+    @Test func refusesBytesThatAreNotImagesAndOversizedFiles() async throws {
+        let fake = try file("fake.jpg", Data("<svg onload=alert(1)>".utf8))
+        var big = makeImage(type: "public.jpeg")
+        big.append(Data(repeating: 0, count: ImageReader.maxDerivedBytes))
+        let bigPath = try file("big.jpg", big)
+        let (h, _) = harness(["large": [entry("itm_f", fake), entry("itm_b", bigPath)]])
+        let result = await h.call("view_image", ["ids": ["itm_f", "itm_b"]])
+        #expect(
+            result.structured["unavailable"]
+                == [
+                    ["id": "itm_f", "reason": "format_not_supported_yet"],
+                    ["id": "itm_b", "reason": "too_large"],
+                ])
+    }
+
+    @Test func originalFallsBackToLarge() async throws {
+        var heic = Data([0, 0, 0, 0x18])
+        heic.append(Data("ftypheic".utf8))
+        let original = try file("o.heic", heic)
+        let large = try file("l.png", makeImage())
+        let (h, link) = harness([
+            "original": [entry("itm_o", original)], "large": [entry("itm_o", large)],
+        ])
+        let result = await h.call("view_image", ["ids": ["itm_o"], "size": "original"])
+        #expect(result.images.count == 1)
+        #expect(result.structured["images"]?.array?.first?["variant"] == "large")
+        #expect(result.structured["images"]?.array?.first?["fallbackFrom"] == "original")
+        #expect(link.commands == ["items.media", "items.media"])
+    }
+
+    @Test func pendingAndMissingAreSaid() async throws {
+        let (h, _) = harness([:], pending: ["itm_p"], missing: ["itm_m"])
+        let result = await h.call("view_image", ["ids": ["itm_p", "itm_m"]])
+        #expect(result.structured["pending"] == ["itm_p"])
+        #expect(result.structured["missing"] == ["itm_m"])
+        #expect(
+            result.summary
+                == "Returning 0 images; 1 still being prepared, try again shortly; 1 with no image."
+        )
+    }
+
+    @Test func thumbnailResource() async throws {
+        let png = makeImage()
+        let (h, _) = harness([
+            "thumbnail": [entry("itm_01JD0000000000000000000001", try file("t.png", png))]
+        ])
+        let response = await h.request(
+            "resources/read", ["uri": "squurl://items/itm_01JD0000000000000000000001/thumbnail"])
+        let content = response["result"]?["contents"]?.array?.first
+        #expect(content?["blob"]?.string == png.base64EncodedString())
+        #expect(content?["mimeType"] == "image/png")
+        #expect(response["result"]?["cacheScope"] == "private")
+    }
+}
