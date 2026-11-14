@@ -315,3 +315,27 @@ test.describe("Tooltip group", () => {
     });
   });
 });
+
+test.describe("Reduce Transparency", () => {
+  test("glass, the glass button and the card chips become a solid surface", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium can emulate the media feature");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    const solid = { bg: "rgb(255, 255, 255)", filter: "none" };
+    const look = (el: Element) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, filter: s.backdropFilter };
+    };
+    await openStory(page, "ui-overlays--dialog-closed");
+    expect(await page.getByRole("button", { name: "Empty Trash…" }).evaluate(look)).toEqual(solid);
+    await openStory(page, "ui-card--states-pale");
+    const card = page.getByLabel("Poster, Rest");
+    await card.hover();
+    expect(await card.locator(".sq-card-actions").evaluate(look)).toEqual(solid);
+  });
+});

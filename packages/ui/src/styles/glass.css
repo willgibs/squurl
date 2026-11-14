@@ -45,22 +45,6 @@
     box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
   }
 
-  @supports not (backdrop-filter: blur(1px)) {
-    .sq-glass,
-    .sq-glass[data-material] {
-      background: var(--sq-surface-raised);
-    }
-  }
-  /* Reduce Transparency: a solid raised surface. */
-  @media (prefers-reduced-transparency: reduce) {
-    .sq-glass,
-    .sq-glass[data-material] {
-      background: var(--sq-surface-raised);
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
-  }
-
   /* Vertical divider inside a capsule. */
   .sq-divider-v {
     flex: none;
