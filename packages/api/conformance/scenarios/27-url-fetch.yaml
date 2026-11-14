@@ -180,6 +180,8 @@ steps:
         - { kind: url, url: "http://[::808:808]/image.png", expect: media }
         - { kind: url, url: "http://[64:ff9b:1::808:808]/image.png", expect: media }
         - { kind: url, url: "http://[100::1]/image.png", expect: media }
+        - { kind: url, url: "http://[2001::1]/image.png", expect: media }
+        - { kind: url, url: "http://[4000::1]/image.png", expect: media }
         - { kind: url, url: "http://198.18.0.1/image.png", expect: media }
         - { kind: url, url: "http://240.0.0.1/image.png", expect: media }
         - { kind: url, url: "https://user:secret@media.squurl.test/image.png", expect: media }
@@ -189,7 +191,7 @@ steps:
     expect:
       result:
         outcomes:
-          $repeat: 35
+          $repeat: 37
           each:
             {
               status: failed,

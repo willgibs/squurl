@@ -93,37 +93,46 @@ public enum AddressPolicy {
     }
 
     /// Loopback, link-local, private, unique-local, shared (CGNAT), multicast, broadcast,
-    /// reserved and unspecified addresses. IPv6 forms that carry an IPv4 address (mapped,
-    /// translated, well-known NAT64, 6to4) are judged by that address; the deprecated
-    /// IPv4-compatible form (`::a.b.c.d`), local-use NAT64 (`64:ff9b:1::/48`) and discard-only
-    /// (`100::/64`) are refused outright.
+    /// reserved and unspecified addresses, and any address on one of this machine's own
+    /// networks (its interfaces' addresses and their subnets: a LAN host with a global IPv6
+    /// address is as local as one at 192.168.x.y). IPv6 forms that carry an IPv4 address
+    /// (mapped, translated, well-known NAT64, 6to4) are judged by that address; outside them
+    /// only global unicast (`2000::/3`) is allowed, and Teredo (`2001::/32`) is refused.
     public static func refuses(_ address: IPAddress) -> Bool {
+        refuses(address, onLink: LocalNetwork.current())
+    }
+
+    static func refuses(_ address: IPAddress, onLink networks: [LocalNetwork]) -> Bool {
+        let v4 = { (n: UInt32) in
+            refusesIPv4(n) || networks.contains { $0.contains(.v4(n)) }
+        }
         switch address {
-        case .v4(let n): return refusesIPv4(n)
+        case .v4(let n): return v4(n)
         case .v6(let b):
             guard b.count == 16 else { return true }
+            if networks.contains(where: { $0.contains(address) }) { return true }
             let group = { (i: Int) in UInt16(b[2 * i]) << 8 | UInt16(b[2 * i + 1]) }
             let embedded =
                 UInt32(b[12]) << 24 | UInt32(b[13]) << 16 | UInt32(b[14]) << 8 | UInt32(b[15])
             let zeroHead = (0..<4).allSatisfy { group($0) == 0 }
             if zeroHead, group(4) == 0, group(5) == 0 { return true }  // ::, ::1, compatible
             // IPv4-mapped (::ffff:a.b.c.d) and IPv4-translated (::ffff:0:a.b.c.d).
-            if zeroHead, group(4) == 0, group(5) == 0xffff { return refusesIPv4(embedded) }
-            if zeroHead, group(4) == 0xffff, group(5) == 0 { return refusesIPv4(embedded) }
+            if zeroHead, group(4) == 0, group(5) == 0xffff { return v4(embedded) }
+            if zeroHead, group(4) == 0xffff, group(5) == 0 { return v4(embedded) }
             if group(0) == 0x64, group(1) == 0xff9b, (2..<6).allSatisfy({ group($0) == 0 }) {
-                return refusesIPv4(embedded)  // NAT64
+                return v4(embedded)  // NAT64
             }
-            if group(0) == 0x64, group(1) == 0xff9b, group(2) == 1 { return true }  // local NAT64
-            if group(0) == 0x100, (1..<4).allSatisfy({ group($0) == 0 }) { return true }  // discard
             if group(0) == 0x2002 {  // 6to4 carries the IPv4 address in bytes 2 to 5
-                return refusesIPv4(
+                return v4(
                     UInt32(b[2]) << 24 | UInt32(b[3]) << 16 | UInt32(b[4]) << 8 | UInt32(b[5]))
             }
-            let first = group(0)
-            return first & 0xfe00 == 0xfc00  // unique local
-                || first & 0xffc0 == 0xfe80  // link-local
-                || first & 0xffc0 == 0xfec0  // site-local (deprecated)
-                || first & 0xff00 == 0xff00  // multicast
+            // Teredo's client address is obfuscated and its relays are gone: refused.
+            if group(0) == 0x2001, group(1) == 0 { return true }
+            // Everything else outside 2000::/3 (unique local, link-local, site-local, multicast,
+            // local-use NAT64, discard-only and the unassigned rest) is not on the internet.
+            // ISATAP (`::5efe:a.b.c.d` in the interface id) needs an ISATAP interface, which
+            // macOS has none of, so its IPv4 address is never reached; it is not decoded.
+            return group(0) & 0xe000 != 0x2000
         }
     }
 
@@ -140,5 +149,68 @@ public enum AddressPolicy {
             || (a == 192 && b == 168)
             || (a == 198 && (b == 18 || b == 19))  // benchmarking
             || a >= 224  // multicast, reserved, broadcast
+    }
+}
+
+/// An address of one of this machine's interfaces and its subnet.
+struct LocalNetwork: Sendable, Hashable {
+    var address: IPAddress
+    var prefix: Int
+
+    func contains(_ other: IPAddress) -> Bool {
+        switch (address, other) {
+        case (.v4(let a), .v4(let b)):
+            let p = max(0, min(prefix, 32))
+            let mask: UInt32 = p == 0 ? 0 : ~UInt32(0) << UInt32(32 - p)
+            return a & mask == b & mask
+        case (.v6(let a), .v6(let b)):
+            guard a.count == 16, b.count == 16 else { return false }
+            var left = max(0, min(prefix, 128))
+            for i in 0..<16 {
+                let bits = min(8, left)
+                left -= bits
+                let mask: UInt8 = bits == 0 ? 0 : 0xff << UInt8(8 - bits)
+                if a[i] & mask != b[i] & mask { return false }
+            }
+            return true
+        default: return false
+        }
+    }
+
+    /// The interfaces' networks now (they change as the machine moves). A subnet wider than
+    /// /16 (IPv4) or /48 (IPv6), such as a VPN's catch-all route, counts as its address only.
+    static func current() -> [LocalNetwork] {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return [] }
+        defer { freeifaddrs(first) }
+        var out: [LocalNetwork] = []
+        for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let sa = entry.pointee.ifa_addr else { continue }
+            let mask = entry.pointee.ifa_netmask
+            switch Int32(sa.pointee.sa_family) {
+            case AF_INET:
+                let a = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                    UInt32(bigEndian: $0.pointee.sin_addr.s_addr)
+                }
+                let bits =
+                    mask?.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                        $0.pointee.sin_addr.s_addr.nonzeroBitCount
+                    } ?? 32
+                out.append(LocalNetwork(address: .v4(a), prefix: bits < 16 ? 32 : bits))
+            case AF_INET6:
+                let a = sa.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+                    withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) }
+                }
+                let bits =
+                    mask?.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
+                        withUnsafeBytes(of: $0.pointee.sin6_addr) {
+                            $0.reduce(0) { $0 + $1.nonzeroBitCount }
+                        }
+                    } ?? 128
+                out.append(LocalNetwork(address: .v6(a), prefix: bits < 48 ? 128 : bits))
+            default: continue
+            }
+        }
+        return out
     }
 }
