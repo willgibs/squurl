@@ -1,5 +1,7 @@
 import Darwin
+import Dispatch
 import Foundation
+import Synchronization
 
 /// One connected socket carrying NDJSON both ways: a reader the owner pulls frames from (on its
 /// own thread) and a writer thread that drains an outbox, writing each line whole. Server and
@@ -42,6 +44,8 @@ final class LineChannel: @unchecked Sendable {
     private var users = 2  // the reader's owner and the writer thread
     private var onWriterDone: [@Sendable () -> Void] = []
     private let limits: Limits
+    /// Bytes handed to the kernel so far; the stall watchdog compares it between two looks.
+    private let written = Atomic<Int>(0)
     // The reader side: touched only by the one thread that reads.
     private var framer: LineFramer
     private var readBuffer = [UInt8](repeating: 0, count: 64 * 1024)
@@ -50,6 +54,9 @@ final class LineChannel: @unchecked Sendable {
         self.fd = fd
         self.framer = framer
         self.limits = limits
+        // Non-blocking, and every wait is a bounded `poll` (see `recheckMilliseconds`).
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
         let thread = Thread { [self] in self.writeLoop() }
         thread.name = "squurl.socket.writer"
         thread.start()
@@ -64,23 +71,36 @@ final class LineChannel: @unchecked Sendable {
 
     var hasPartialLine: Bool { framer.hasPartialLine }
 
+    /// The longest a reader or writer sleeps before looking at the socket again. macOS can
+    /// lose the wake-up of a thread blocked on an AF_UNIX socket when the peer shuts down its
+    /// write side (measured on macOS 26.5: a reader blocked in `read` slept through the end of
+    /// file for good), so no wait on the socket is unbounded; the next look sees the state.
+    static let recheckMilliseconds: Int32 = 1000
+
     /// The next frame. `deadline` (uptime nanoseconds) bounds the wait; nil waits for ever.
     func read(until deadline: UInt64? = nil) -> ReadResult {
         while true {
             if let frame = framer.next() { return .frame(frame) }
+            var wait = Self.recheckMilliseconds
             if let deadline {
                 let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
                 guard now < deadline else { return .timeout }
-                let wait = Int32(min((deadline - now) / 1_000_000 + 1, UInt64(Int32.max)))
-                if !Posix.waitReadable(fd, milliseconds: wait) { return .timeout }
+                wait = Int32(min((deadline - now) / 1_000_000 + 1, UInt64(wait)))
             }
             let count = readBuffer.withUnsafeMutableBytes {
                 Darwin.read(fd, $0.baseAddress!, $0.count)
             }
-            if count < 0 && errno == EINTR { continue }
-            guard count > 0 else { return .end }
-            readBuffer.withUnsafeBytes {
-                framer.append(UnsafeRawBufferPointer(rebasing: $0[..<count]))
+            if count > 0 {
+                readBuffer.withUnsafeBytes {
+                    framer.append(UnsafeRawBufferPointer(rebasing: $0[..<count]))
+                }
+                continue
+            }
+            if count == 0 { return .end }
+            switch errno {
+            case EINTR: continue
+            case EAGAIN: _ = Posix.waitReadable(fd, milliseconds: wait)
+            default: return .end
             }
         }
     }
@@ -156,7 +176,7 @@ final class LineChannel: @unchecked Sendable {
         queueHead = 0
         let waiters = takeWaiters()
         // Until the writer stops it holds the descriptor open, so this cannot hit a reused one.
-        if !writerDone { shutdown(fd, SHUT_RDWR) }
+        if !writerDone { Posix.shutdownBoth(fd) }
         condition.broadcast()
         condition.unlock()
         for waiter in waiters { waiter.resume() }
@@ -181,6 +201,8 @@ final class LineChannel: @unchecked Sendable {
         return maxPendingBytes
     }
 
+    var isWriterDone: Bool { condition.withLock { writerDone } }
+
     var isAccepting: Bool {
         condition.lock()
         defer { condition.unlock() }
@@ -195,15 +217,9 @@ final class LineChannel: @unchecked Sendable {
     }
 
     private func writeLoop() {
-        while let line = nextLine() {
-            let failed = line.withUnsafeBytes { raw -> Bool in
-                do {
-                    try Posix.writeAll(fd, raw)
-                    return false
-                } catch {
-                    return true
-                }
-            }
+        var failed = false
+        while !failed, let line = nextLine() {
+            failed = !writeWhole(line)
             condition.lock()
             pendingBytes -= line.count
             var waiters: [CheckedContinuation<Void, Never>] = []
@@ -221,10 +237,11 @@ final class LineChannel: @unchecked Sendable {
             }
             condition.unlock()
             for waiter in waiters { waiter.resume() }
-            if failed { break }
         }
         // Wakes a reader blocked on this socket; the peer sees end of file after our last line.
-        shutdown(fd, SHUT_RDWR)
+        // After a failed write only the write side is shut: `SHUT_RD` discards what the peer
+        // already sent (`sorflush`), such as its `bye`, and the reader still needs it.
+        if failed { shutdown(fd, SHUT_WR) } else { Posix.shutdownBoth(fd) }
         condition.lock()
         writerDone = true
         let callbacks = onWriterDone
@@ -235,6 +252,53 @@ final class LineChannel: @unchecked Sendable {
         for waiter in waiters { waiter.resume() }
         for callback in callbacks { callback() }
         release()
+    }
+
+    /// Writes one line, counting progress as it goes. False when the socket failed.
+    private func writeWhole(_ line: Data) -> Bool {
+        line.withUnsafeBytes { raw -> Bool in
+            var offset = 0
+            while offset < raw.count {
+                // In pieces, so a slow reader's progress shows between two watchdog looks.
+                let piece = min(raw.count - offset, 64 * 1024)
+                let count = Darwin.write(fd, raw.baseAddress! + offset, piece)
+                if count < 0 {
+                    switch errno {
+                    case EINTR: continue
+                    case EAGAIN:
+                        Posix.waitWritable(fd, milliseconds: Self.recheckMilliseconds)
+                        continue
+                    default: return false
+                    }
+                }
+                offset += count
+                written.add(count, ordering: .relaxed)
+            }
+            return true
+        }
+    }
+
+    /// Drops the connection once the writer has had lines to write and made no progress for a
+    /// whole `period`: a peer that stopped reading cannot hold a closing connection open. A
+    /// slow reader that keeps reading is never cut off.
+    func abortWhenStalled(period: Duration) {
+        let parts = period.components
+        let seconds = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+        // Stalled: lines were waiting at the last look and still are, and no byte moved.
+        @Sendable func look(written last: Int, waiting before: Bool) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [self] in
+                let (done, waiting) = condition.withLock { (writerDone, pendingBytes > 0) }
+                if done { return }
+                let now = written.load(ordering: .relaxed)
+                if before && waiting && now == last {
+                    abort()
+                } else {
+                    look(written: now, waiting: waiting)
+                }
+            }
+        }
+        let waiting = condition.withLock { pendingBytes > 0 }
+        look(written: written.load(ordering: .relaxed), waiting: waiting)
     }
 
     private func nextLine() -> Data? {

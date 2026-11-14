@@ -67,14 +67,26 @@ enum Posix {
         return getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &length) == 0 ? pid : nil
     }
 
-    /// The executable path of a process (`proc_pidpath`), for information only.
+    /// The executable path of a process (`proc_pidpath`, macOS only), for information only.
     static func executablePath(of pid: pid_t) -> String? {
-        // PROC_PIDPATHINFO_MAXSIZE is 4 * MAXPATHLEN; the macro is not imported.
-        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let count = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-        guard count > 0 else { return nil }
-        return String(
-            decoding: buffer.prefix(Int(count)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        #if os(macOS)
+            // PROC_PIDPATHINFO_MAXSIZE is 4 * MAXPATHLEN; the macro is not imported.
+            var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+            let count = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+            guard count > 0 else { return nil }
+            return String(
+                decoding: buffer.prefix(Int(count)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        #else
+            return nil
+        #endif
+    }
+
+    /// Shuts both directions. Never `SHUT_RDWR`: once the peer has shut its write side, macOS
+    /// fails `shutdown(SHUT_RDWR)` with ENOTCONN and does nothing at all, so a thread blocked
+    /// writing to a peer that no longer reads would never wake. `SHUT_WR` always works.
+    static func shutdownBoth(_ fd: Int32) {
+        _ = shutdown(fd, SHUT_WR)
+        _ = shutdown(fd, SHUT_RD)
     }
 
     /// Writes all of `bytes`, retrying partial writes and EINTR.
@@ -101,6 +113,12 @@ enum Posix {
         }
     }
 
+    /// Waits until `fd` can take more bytes, or `milliseconds` pass.
+    static func waitWritable(_ fd: Int32, milliseconds: Int32) {
+        var entry = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+        while poll(&entry, 1, milliseconds) < 0 && errno == EINTR {}
+    }
+
     /// `lstat` with Swift errors.
     static func lstatus(_ path: String) -> stat? {
         var info = stat()
@@ -111,4 +129,13 @@ enum Posix {
     static func isDirectory(_ info: stat) -> Bool { (info.st_mode & S_IFMT) == S_IFDIR }
     static func isRegular(_ info: stat) -> Bool { (info.st_mode & S_IFMT) == S_IFREG }
     static func permissions(_ info: stat) -> mode_t { info.st_mode & 0o7777 }
+}
+
+extension Duration {
+    /// Whole nanoseconds, never negative.
+    var nanoseconds: UInt64 {
+        let parts = components
+        return UInt64(max(parts.seconds, 0)) * 1_000_000_000
+            + UInt64(max(parts.attoseconds, 0) / 1_000_000_000)
+    }
 }
