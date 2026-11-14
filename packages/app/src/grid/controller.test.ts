@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GridController } from "./controller.ts";
+import { GridController, IMAGE_MEMORY } from "./controller.ts";
 import { contentHeight, type LayoutRow } from "./layout.ts";
 import { Selection } from "./selection.ts";
 import type { GridSource, LayoutPage } from "./source.ts";
@@ -248,5 +248,87 @@ describe("GridController re-query focus", () => {
     await reversed(ctl, 100); // ids 0..99 only
     expect(ctl.focusIdx).toBe(-1);
     expect(focus.at(-1)).toBeNull();
+  });
+});
+
+describe("replaceRows", () => {
+  it("keeps selection, focus and the top item by id when rows change in place", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    const selections: Selection<number>[] = [];
+    ctl.callbacks = { onSelectionChange: (s) => selections.push(s) };
+    ctl.setViewport(200, 300);
+    const a = manualSource(100);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 100), null);
+    ctl.handleScroll(1000); // rows 20.. at the top
+    ctl.click(24, { toggle: false, shift: false });
+    ctl.click(30, { toggle: true, shift: false });
+    const topId = ctl.rows.idAt(ctl.firstOnScreen());
+
+    // Item 30 leaves and two earlier items leave: everything after shifts.
+    const rows = rowsFor(0, 100).filter(([id]) => id !== 30 && id !== 2 && id !== 3);
+    expect(ctl.replaceRows(rows)).toBe(true);
+    expect(ctl.total).toBe(97);
+    expect(ctl.selection.has(24)).toBe(true);
+    expect(ctl.selection.size(ctl.total)).toBe(1);
+    expect(selections.at(-1)?.has(30)).toBe(false);
+    // The item that was at the top is still at the top.
+    expect(ctl.rows.idAt(ctl.firstOnScreen())).toBe(topId);
+    // Focus was on 30 (the last click); it moves to the item now in its place.
+    expect(ctl.focusIdx).toBeGreaterThanOrEqual(0);
+  });
+
+  it("does nothing while pages are still loading", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 300);
+    const a = manualSource(100);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 50), "50");
+    expect(ctl.replaceRows(rowsFor(0, 10))).toBe(false);
+    expect(ctl.rows.count).toBe(50);
+  });
+
+  it("honours a larger top inset for the floating toolbar", async () => {
+    const ctl = new GridController<number, { id: number }>({
+      columns: 2,
+      padding: 16,
+      paddingTop: 64,
+      gap: 0,
+    });
+    ctl.setViewport(232, 300);
+    const a = manualSource(10);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 10), null);
+    expect(ctl.domY(0)).toBe(64);
+    expect(ctl.docHeight()).toBe(contentHeight(ctl.layout) + 64 + 16);
+  });
+});
+
+describe("replaceRows with select all", () => {
+  it("does not select items another client adds after Select All", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 300);
+    const a = manualSource(10);
+    ctl.setSource(a.source);
+    await a.deliver(rowsFor(0, 10), null);
+    ctl.selectAll();
+    expect(ctl.selection.size(ctl.total)).toBe(10);
+    // Two items arrive at the top; one selected item leaves.
+    const rows = [...rowsFor(100, 2), ...rowsFor(0, 10).filter(([id]) => id !== 5)];
+    expect(ctl.replaceRows(rows)).toBe(true);
+    expect(ctl.selection.has(100)).toBe(false);
+    expect(ctl.selection.has(101)).toBe(false);
+    expect(ctl.selection.has(0)).toBe(true);
+    expect(ctl.selection.size(ctl.total)).toBe(9);
+  });
+});
+
+describe("decoded image memory", () => {
+  it("remembers the most recent images only", () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    for (let id = 0; id < IMAGE_MEMORY + 50; id++) ctl.markLoaded(id);
+    expect(ctl.imageLoaded.size).toBe(IMAGE_MEMORY);
+    expect(ctl.imageLoaded.has(0)).toBe(false);
+    expect(ctl.imageLoaded.has(IMAGE_MEMORY + 49)).toBe(true);
   });
 });

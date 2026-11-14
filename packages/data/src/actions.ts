@@ -1,0 +1,99 @@
+// Changes the shell makes to items, each undoable through `history.undo`. Large selections go in
+// several calls within the contract's id limit; every call's activity is kept so one Undo
+// reverses all of them. (A shared batchId would make them one activity, but the Mac bridge does
+// not carry batch ids yet.) When a later call fails, the earlier ones have still happened: the
+// error says which ids changed and carries their activities, so they can be shown and undone.
+import type { ActivityID, CollectionID, ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import { chunk, LIMITS } from "./limits.ts";
+
+export type StateChange = "trash" | "restore" | "hide" | "unhide";
+
+export interface ActionResult {
+  /** Items the core changed (others were already in that state, or are gone). */
+  changed: number;
+  /** Activities to pass to `undo`, in the order they happened. */
+  activityIds: ActivityID[];
+}
+
+/** Some calls of a split change succeeded before one failed. */
+export class PartialChangeError extends Error {
+  constructor(
+    /** Why the failing call failed. */
+    readonly reason: unknown,
+    /** What the calls that succeeded did. */
+    readonly done: ActionResult,
+    /** The ids sent in the calls that succeeded. */
+    readonly doneIds: readonly ItemID[],
+    /** Every id asked for. */
+    readonly requested: number,
+  ) {
+    super(reason instanceof Error ? reason.message : String(reason));
+    this.name = "PartialChangeError";
+  }
+}
+
+/**
+ * Runs `call` once per run of ids. Throws the first error as is when nothing changed yet, or as
+ * a `PartialChangeError` when earlier runs went through.
+ */
+async function inRuns(
+  ids: readonly ItemID[],
+  call: (part: ItemID[]) => Promise<{ changed: number; activityId?: ActivityID | null }>,
+): Promise<ActionResult> {
+  const result: ActionResult = { changed: 0, activityIds: [] };
+  const doneIds: ItemID[] = [];
+  for (const part of chunk(ids, LIMITS.ids)) {
+    let res: { changed: number; activityId?: ActivityID | null };
+    try {
+      res = await call(part);
+    } catch (error) {
+      if (doneIds.length === 0) throw error;
+      throw new PartialChangeError(error, result, doneIds, ids.length);
+    }
+    result.changed += res.changed;
+    if (res.activityId) result.activityIds.push(res.activityId);
+    for (const id of part) doneIds.push(id);
+  }
+  return result;
+}
+
+/** Moves items to the trash or back, or hides or shows them. */
+export function changeState(
+  client: CoreClient,
+  change: StateChange,
+  ids: readonly ItemID[],
+): Promise<ActionResult> {
+  const command = `items.${change}` as const;
+  return inRuns(ids, (part) => client.call(command, { ids: part }));
+}
+
+export function addToCollection(
+  client: CoreClient,
+  collectionId: CollectionID,
+  ids: readonly ItemID[],
+): Promise<ActionResult> {
+  return inRuns(ids, async (part) => {
+    const res = await client.call("collections.addItems", { id: collectionId, itemIds: part });
+    return { changed: res.added, activityId: res.activityId };
+  });
+}
+
+/** Tags items by name; the tag is created when it does not exist. */
+export function addTag(
+  client: CoreClient,
+  name: string,
+  ids: readonly ItemID[],
+): Promise<ActionResult> {
+  return inRuns(ids, async (part) => {
+    const res = await client.call("tags.add", { name, itemIds: part });
+    return { changed: res.added, activityId: res.activityId };
+  });
+}
+
+/** Undoes activities, newest first. */
+export async function undo(client: CoreClient, activityIds: readonly ActivityID[]): Promise<void> {
+  for (const id of [...activityIds].reverse()) {
+    await client.call("history.undo", { target: { kind: "activity", id } });
+  }
+}

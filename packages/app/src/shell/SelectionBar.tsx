@@ -1,0 +1,195 @@
+import type { Collection, CollectionID, Tag } from "@squurl/api/types";
+import {
+  Button,
+  Divider,
+  Icon,
+  IconButton,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  ToolbarActions,
+  Tooltip,
+} from "@squurl/ui";
+import { Eye, EyeOff, FolderPlus, RotateCcw, Tag as TagIcon, Trash2, X } from "lucide-react";
+import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
+
+export type BarAction =
+  | { kind: "trash" }
+  | { kind: "restore" }
+  | { kind: "hide" }
+  | { kind: "unhide" }
+  | { kind: "collection"; id: CollectionID; name: string }
+  | { kind: "tag"; name: string };
+
+export interface SelectionBarProps {
+  count: number;
+  /** The view the selection is in decides which actions make sense. */
+  place: "library" | "hidden" | "trash";
+  collections: readonly Collection[];
+  tags: readonly Tag[];
+  onAction(action: BarAction): void;
+  onClear(): void;
+  /** The bar is closing (it becomes inert) while focus is inside it; move focus elsewhere. */
+  onFocusLeaving?(): void;
+}
+
+function TagPopover({
+  tags,
+  onTag,
+}: {
+  tags: readonly Tag[];
+  onTag(name: string): void;
+}): ReactElement {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const t = text.trim().toLowerCase();
+  const matches = tags.filter((tag) => !t || tag.name.toLowerCase().includes(t)).slice(0, 6);
+  const apply = (name: string) => {
+    const clean = name.trim().slice(0, 100);
+    if (!clean) return;
+    onTag(clean);
+    setText("");
+    setOpen(false);
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button variant="quiet" icon={<Icon icon={TagIcon} />}>
+            Tag
+          </Button>
+        }
+      />
+      <PopoverContent title="Tag" side="top" align="center" className="sq-shell-tag-popover">
+        <form
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            apply(text);
+          }}
+        >
+          {/* DERIVED: a plain text field on the control fill; the handoff draws no input. */}
+          <input
+            ref={input}
+            className="sq-shell-input"
+            aria-label="Tag name"
+            placeholder="Tag name"
+            value={text}
+            maxLength={100}
+            onChange={(e) => setText(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </form>
+        {matches.length > 0 ? (
+          <div className="sq-shell-tag-list">
+            {matches.map((tag) => (
+              <button
+                key={tag.id}
+                type="button"
+                className="sq-unbutton sq-shell-tag-option"
+                onClick={() => apply(tag.name)}
+              >
+                {tag.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * The floating selection bar (recipes §5): count, Clear, then what can be done to the selection.
+ * It rises when the first item is selected and drops when the selection clears. Left out until
+ * those features exist: Add to board and Export.
+ */
+export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): ReactElement {
+  // Keep the last count on screen while the bar drops away.
+  const shown = useRef(p.count);
+  if (p.count > 0) shown.current = p.count;
+  const open = p.count > 0;
+  const n = shown.current;
+  const root = useRef<HTMLDivElement>(null);
+  const { onFocusLeaving } = p;
+  // Inert drops focus to the body (Chromium does so as soon as the attribute is set), so whether
+  // focus was inside is read while rendering, before the commit makes the bar inert.
+  const focusWasInside =
+    !open && typeof document !== "undefined" && !!root.current?.contains(document.activeElement);
+  useLayoutEffect(() => {
+    if (focusWasInside) onFocusLeaving?.();
+  }, [focusWasInside, onFocusLeaving]);
+  return (
+    <div ref={root} className="sq-shell-selection" data-open={open ? "" : undefined} inert={!open}>
+      <ToolbarActions label="Selection" className="sq-shell-selection-bar">
+        <span className="sq-shell-selection-count" aria-live="polite">
+          {n.toLocaleString()} selected
+        </span>
+        <Tooltip content="Clear selection" keys={["Esc"]}>
+          <IconButton label="Clear selection" size={28} onClick={p.onClear}>
+            <Icon icon={X} size={14} />
+          </IconButton>
+        </Tooltip>
+        <Divider />
+        {p.place === "trash" ? (
+          <Button
+            variant="quiet"
+            icon={<Icon icon={RotateCcw} />}
+            onClick={() => p.onAction({ kind: "restore" })}
+          >
+            Restore
+          </Button>
+        ) : (
+          <>
+            {p.collections.length > 0 ? (
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button variant="quiet" icon={<Icon icon={FolderPlus} />}>
+                      Add to collection
+                    </Button>
+                  }
+                />
+                <MenuContent side="top" align="center">
+                  {p.collections.map((c) => (
+                    <MenuItem
+                      key={c.id}
+                      onClick={() => p.onAction({ kind: "collection", id: c.id, name: c.name })}
+                    >
+                      {c.name}
+                    </MenuItem>
+                  ))}
+                </MenuContent>
+              </Menu>
+            ) : null}
+            <TagPopover tags={p.tags} onTag={(name) => p.onAction({ kind: "tag", name })} />
+            <Divider />
+            {p.place === "hidden" ? (
+              <Tooltip content="Show in the library">
+                <IconButton label="Unhide" onClick={() => p.onAction({ kind: "unhide" })}>
+                  <Icon icon={Eye} />
+                </IconButton>
+              </Tooltip>
+            ) : (
+              <Tooltip content="Hide">
+                <IconButton label="Hide" onClick={() => p.onAction({ kind: "hide" })}>
+                  <Icon icon={EyeOff} />
+                </IconButton>
+              </Tooltip>
+            )}
+            <Tooltip content="Move to Trash" keys={["⌫"]}>
+              <IconButton label="Move to Trash" onClick={() => p.onAction({ kind: "trash" })}>
+                <Icon icon={Trash2} />
+              </IconButton>
+            </Tooltip>
+          </>
+        )}
+      </ToolbarActions>
+    </div>
+  );
+});

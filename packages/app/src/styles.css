@@ -1,0 +1,4 @@
+/* @squurl/app styles: the tokens and @squurl/ui recipes, the grid structure, then the shell. */
+@import "@squurl/ui/styles.css";
+@import "./grid/grid.css";
+@import "./shell/shell.css";

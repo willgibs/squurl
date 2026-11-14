@@ -1,10 +1,12 @@
-import tailwindcss from "@tailwindcss/vite";
+import { sampleArt } from "@squurl/app/sample-art";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  // Relative asset paths so the bundle also loads from file:// inside the app shell.
+  // Relative asset paths so the bundle loads from the app shell's own scheme.
   base: "./",
-  plugins: [react(), tailwindcss()],
-  build: { outDir: "dist", emptyOutDir: true },
+  plugins: [react(), sampleArt()],
+  worker: { format: "es" },
+  // The main bundle is about 190 KB gzipped (budget 300 KB); the warning is for raw size.
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 800 },
 });

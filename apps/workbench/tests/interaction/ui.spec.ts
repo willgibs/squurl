@@ -218,6 +218,33 @@ test.describe("Toolbar", () => {
     await expect(add).toBeFocused();
   });
 
+  test("the actions capsule is one Tab stop that remembers the last control", async ({
+    page,
+    browserName,
+  }) => {
+    await openStory(page, "ui-compositions--toolbar-over-pale");
+    const bar = page.getByRole("toolbar", { name: "Library actions" });
+    const buttons = bar.getByRole("button");
+    const stops = () =>
+      bar.evaluate((el) =>
+        [...el.querySelectorAll("button")].map((b) => b.getAttribute("tabindex")),
+      );
+    // At rest only the first control is tabbable.
+    expect(await stops()).toEqual(["0", "-1", "-1", "-1"]);
+    await buttons.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    expect(await stops()).toEqual(["-1", "-1", "0", "-1"]);
+    if (browserName === "chromium") {
+      // WebKit on macOS does not Tab to buttons; Chromium shows that Tab leaves the capsule
+      // in one press and Shift+Tab comes back to the remembered control.
+      await page.keyboard.press("Tab");
+      await expect(bar.locator(":focus")).toHaveCount(0);
+      await page.keyboard.press("Shift+Tab");
+      await expect(buttons.nth(2)).toBeFocused();
+    }
+  });
+
   test("the ink button hover and press are the designer's colours, not a filter", async ({
     page,
   }) => {

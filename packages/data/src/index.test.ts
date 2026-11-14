@@ -1,7 +1,390 @@
-import { expect, test } from "vitest";
-import { queryKey } from "./index.ts";
+import { LAYOUT_PAGE_DEFAULT, MAX_IDS, MAX_REQUEST_BYTES } from "@squurl/api";
+import type { ItemID, LayoutRow } from "@squurl/api/types";
+import {
+  type CoreClient,
+  CoreError,
+  createCoreClient,
+  inProcessTransport,
+} from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import { describe, expect, it, test, vi } from "vitest";
+import {
+  addFiles,
+  affectsQuery,
+  changeState,
+  ItemQuery,
+  LIMITS,
+  LibraryStore,
+  PartialChangeError,
+  queryKey,
+  undo,
+  withOptimisticRemoval,
+} from "./index.ts";
+
+const signal = new AbortController().signal;
+
+function connect(lib: MockLibrary, kind: "app" | "agent" = "app"): CoreClient {
+  return createCoreClient(inProcessTransport(lib.connect({ kind })));
+}
+
+/** Loads a query the way the grid does: every page, in order. */
+async function loadAll(q: ItemQuery): Promise<LayoutRow[]> {
+  const rows: LayoutRow[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await q.page(cursor, signal);
+    rows.push(...page.rows);
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return rows;
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/**
+ * Wraps a client so calls to one command wait until the test releases them, one by one in any
+ * order: for answers that arrive late or out of order.
+ */
+function heldClient(real: CoreClient, command: string) {
+  const held: { release: () => void }[] = [];
+  let holding = false;
+  const client: CoreClient = {
+    subscribe: real.subscribe,
+    call: (async (c: string, ...args: unknown[]) => {
+      const result = await (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+        c,
+        ...args,
+      );
+      if (holding && c === command) {
+        await new Promise<void>((release) => held.push({ release }));
+      }
+      return result;
+    }) as CoreClient["call"],
+  };
+  return {
+    client,
+    hold: (on: boolean) => {
+      holding = on;
+    },
+    held,
+  };
+}
 
 test("builds query keys", () => {
   expect(queryKey("items.query")).toEqual(["items.query"]);
   expect(queryKey("items.query", { q: "x" })).toEqual(["items.query", { q: "x" }]);
+});
+
+test("limits match the contract", () => {
+  expect(LIMITS.pageSize).toBe(LAYOUT_PAGE_DEFAULT);
+  expect(LIMITS.ids).toBe(MAX_IDS);
+  expect(LIMITS.requestBytes).toBe(MAX_REQUEST_BYTES);
+});
+
+describe("ItemQuery", () => {
+  it("pages through every row in order and fetches records in 500s", async () => {
+    const lib = new MockLibrary({ items: 1200 });
+    const client = connect(lib);
+    const spy = vi.spyOn(client, "call");
+    const q = new ItemQuery(client, { filter: {}, sort: "newest" }, { pageSize: 500 });
+    const rows = await loadAll(q);
+    const total = (await client.call("library.info")).itemCount;
+    expect(rows.length).toBe(total);
+    expect(q.complete).toBe(true);
+    expect(spy.mock.calls.filter(([c]) => c === "items.query").length).toBe(Math.ceil(total / 500));
+    const ids = rows.slice(0, 700).map((r) => r[0]);
+    const recs = await q.records(ids, signal);
+    expect(recs.size).toBe(700);
+    expect(spy.mock.calls.filter(([c]) => c === "items.get").length).toBe(2);
+  });
+
+  it("refreshes when another client adds an item, and reports the new rows", async () => {
+    const lib = new MockLibrary({ items: 20 });
+    const app = connect(lib);
+    const agent = connect(lib, "agent");
+    const q = new ItemQuery(app, { filter: {}, sort: "newest" });
+    const before = await loadAll(q);
+    const seen: (readonly LayoutRow[])[] = [];
+    q.subscribe((rows) => seen.push(rows));
+    const res = await agent.call("items.add", { inputs: [{ kind: "note", text: "hello" }] });
+    const added = res.outcomes[0];
+    if (added?.status !== "added") throw new Error("not added");
+    await q.refresh();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.length).toBe(before.length + 1);
+    expect(seen[0]?.[0]?.[0]).toBe(added.id);
+    // Nothing changed: no new rows are announced.
+    await q.refresh();
+    expect(seen).toHaveLength(1);
+  });
+
+  it("removes optimistically, keeps them gone on success and restores them on failure", async () => {
+    const lib = new MockLibrary({ items: 20 });
+    const client = connect(lib);
+    const q = new ItemQuery(client, { filter: {}, sort: "newest" });
+    const rows = await loadAll(q);
+    const ids = rows.slice(0, 3).map((r) => r[0]);
+    const seen: number[] = [];
+    q.subscribe((r) => seen.push(r.length));
+
+    await withOptimisticRemoval(q, ids, () => changeState(client, "trash", ids));
+    expect(seen[0]).toBe(rows.length - 3); // at once
+    await vi.waitFor(() => expect(q.rows().length).toBe(rows.length - 3));
+    expect(q.rows().some((r) => ids.includes(r[0]))).toBe(false);
+
+    const more = q
+      .rows()
+      .slice(0, 2)
+      .map((r) => r[0]);
+    const failing = withOptimisticRemoval(q, more, async () => {
+      await tick();
+      throw new CoreError({ code: "INTERNAL", message: "boom" });
+    });
+    expect(q.rows().length).toBe(rows.length - 5);
+    await expect(failing).rejects.toThrow("boom");
+    expect(q.rows().length).toBe(rows.length - 3); // rolled back
+  });
+
+  it("a refresh that overlaps a reload of the first page is not applied on top of it", async () => {
+    const lib = new MockLibrary({ items: 30 });
+    const h = heldClient(connect(lib), "items.query");
+    const q = new ItemQuery(h.client, { filter: {}, sort: "newest" }, { pageSize: 10 });
+    const rows = await loadAll(q);
+    h.hold(true);
+    const refresh = q.refresh();
+    await vi.waitFor(() => expect(h.held.length).toBe(1));
+    h.hold(false);
+    // The grid starts over while the refresh's first page is still on its way.
+    const first = await q.page(null, signal);
+    h.held[0]?.release();
+    // Let the stale refresh finish its later pages; the reload is still on its first page.
+    await refresh;
+    let cursor = first.nextCursor;
+    while (cursor !== null) cursor = (await q.page(cursor, signal)).nextCursor;
+    await vi.waitFor(() => expect(q.complete).toBe(true));
+    const ids = q.rows().map((r) => r[0]);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBe(rows.length);
+  });
+
+  it("when part of a split change fails, that part stays gone and can be undone", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const real = connect(lib);
+    const inputs = Array.from({ length: 30 }, (_, i) => ({ kind: "note" as const, text: `p${i}` }));
+    await real.call("items.add", { inputs });
+    let trashCalls = 0;
+    const client: CoreClient = {
+      subscribe: real.subscribe,
+      call: (async (c: string, ...args: unknown[]) => {
+        if (c === "items.trash" && ++trashCalls === 2) {
+          throw new CoreError({ code: "LIBRARY_LOCKED", message: "busy" });
+        }
+        return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(c, ...args);
+      }) as CoreClient["call"],
+    };
+    const q = new ItemQuery(client, { filter: {}, sort: "newest" });
+    const rows = await loadAll(q);
+    const ids = rows.map((r) => r[0]);
+    const original = LIMITS.ids;
+    (LIMITS as { ids: number }).ids = 10;
+    try {
+      const run = withOptimisticRemoval(q, ids, () => changeState(client, "trash", ids));
+      const error = await run.catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(PartialChangeError);
+      const partial = error as PartialChangeError;
+      expect(partial.doneIds).toEqual(ids.slice(0, 10));
+      expect(partial.done.activityIds).toHaveLength(1);
+      expect(partial.requested).toBe(30);
+      // The first ten went to the Trash and stay out of the view; the other twenty are back.
+      expect(q.rows().map((r) => r[0])).toEqual(ids.slice(10));
+      await vi.waitFor(async () => expect((await real.call("library.info")).trashCount).toBe(10));
+      await undo(real, partial.done.activityIds);
+      expect((await real.call("library.info")).trashCount).toBe(0);
+    } finally {
+      (LIMITS as { ids: number }).ids = original;
+    }
+  });
+
+  it("a refresh during an in-flight removal does not bring the items back", async () => {
+    const lib = new MockLibrary({ items: 10 });
+    const client = connect(lib);
+    const q = new ItemQuery(client, { filter: {}, sort: "newest" });
+    const rows = await loadAll(q);
+    const id = rows[0]?.[0] as ItemID;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const done = withOptimisticRemoval(q, [id], async () => {
+      await gate;
+      return changeState(client, "trash", [id]);
+    });
+    await q.refresh(); // the core still has the item
+    expect(q.rows().some((r) => r[0] === id)).toBe(false);
+    release();
+    await done;
+    await vi.waitFor(() => expect(q.rows().length).toBe(rows.length - 1));
+  });
+});
+
+describe("affectsQuery", () => {
+  it("refreshes only for entities the filter depends on", () => {
+    expect(affectsQuery({}, ["item"])).toBe(true);
+    expect(affectsQuery({}, ["item_tag"])).toBe(false);
+    expect(affectsQuery({ tagId: "tag_x" as never }, ["item_tag"])).toBe(true);
+    expect(affectsQuery({}, ["collection_item"])).toBe(false);
+    expect(affectsQuery({ scope: "unsorted" }, ["collection_item"])).toBe(true);
+    expect(affectsQuery({}, ["tag", "collection"])).toBe(false);
+  });
+});
+
+describe("LibraryStore", () => {
+  it("loads lists and follows changes from any client", async () => {
+    const lib = new MockLibrary({ items: 50 });
+    const store = new LibraryStore(connect(lib), { debounceMs: 0 });
+    await store.start();
+    const s = store.getSnapshot();
+    expect(s.status).toBe("ready");
+    expect(s.collections.length).toBeGreaterThan(0);
+    expect(s.mosaics.size).toBe(s.collections.length);
+    await vi.waitFor(() => expect(store.getSnapshot().inboxCount).not.toBeNull());
+
+    const changes: boolean[] = [];
+    store.onItemsChanged((c) => changes.push(c.own));
+    const agent = connect(lib, "agent");
+    await agent.call("collections.create", { name: "From an agent" });
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().collections.some((c) => c.name === "From an agent")).toBe(true),
+    );
+    await agent.call("items.add", { inputs: [{ kind: "note", text: "x" }] });
+    await vi.waitFor(() => expect(changes).toEqual([false]));
+    store.dispose();
+  });
+
+  it("an older answer that arrives late never replaces a newer one", async () => {
+    const lib = new MockLibrary({ items: 10 });
+    const h = heldClient(connect(lib), "tags.list");
+    const store = new LibraryStore(h.client, { debounceMs: 0, countInbox: false });
+    await store.start();
+    const agent = connect(lib, "agent");
+    const ids = (await agent.call("items.query", { limit: 1 })).rows.map((r) => r[0]);
+    h.hold(true);
+    await agent.call("tags.add", { name: "first", itemIds: ids });
+    await vi.waitFor(() => expect(h.held.length).toBe(1));
+    await agent.call("tags.add", { name: "second", itemIds: ids });
+    await vi.waitFor(() => expect(h.held.length).toBe(2));
+    // The newer load answers first, then the older one.
+    h.held[1]?.release();
+    await vi.waitFor(() =>
+      expect(store.getSnapshot().tags.some((t) => t.name === "second")).toBe(true),
+    );
+    h.held[0]?.release();
+    await tick();
+    await tick();
+    expect(store.getSnapshot().tags.some((t) => t.name === "second")).toBe(true);
+    store.dispose();
+  });
+
+  it("reports an error and recovers on retry", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    lib.locked = true;
+    const store = new LibraryStore(connect(lib));
+    await store.start();
+    expect(store.getSnapshot().status).toBe("error");
+    lib.locked = false;
+    await store.retry();
+    expect(store.getSnapshot().status).toBe("ready");
+    store.dispose();
+  });
+});
+
+describe("actions", () => {
+  it("splits large selections and undoes every part", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    const inputs = Array.from({ length: 120 }, (_, i) => ({
+      kind: "note" as const,
+      text: `n${i}`,
+    }));
+    const res = await client.call("items.add", { inputs });
+    const ids = res.outcomes.flatMap((o) => (o.status === "added" ? [o.id] : []));
+    const spy = vi.spyOn(client, "call");
+    const original = LIMITS.ids;
+    (LIMITS as { ids: number }).ids = 50;
+    try {
+      const r = await changeState(client, "hide", ids);
+      expect(r.changed).toBe(120);
+      expect(r.activityIds).toHaveLength(3);
+      expect(spy.mock.calls.filter(([c]) => c === "items.hide")).toHaveLength(3);
+      await undo(client, r.activityIds);
+      expect((await client.call("library.info")).hiddenCount).toBe(0);
+    } finally {
+      (LIMITS as { ids: number }).ids = original;
+    }
+  });
+});
+
+describe("addFiles", () => {
+  const png = (name: string, seed: number) => {
+    // A 1x1 PNG with a seeded colour byte, so each file is distinct content.
+    const bytes = Uint8Array.from(
+      atob(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+      ),
+      (c) => c.charCodeAt(0),
+    );
+    bytes[bytes.length - 20] = seed;
+    return new File([bytes], name, { type: "image/png" });
+  };
+
+  it("adds media, reports duplicates, and refuses what the core would refuse", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    const first = await addFiles(client, [png("a.png", 1), png("b.png", 2)]);
+    expect(first.added).toHaveLength(2);
+    expect(first.activityIds).toHaveLength(1);
+    const again = await addFiles(client, [
+      png("a-copy.png", 1),
+      new File(["hi"], "notes.txt", { type: "text/plain" }),
+      {
+        name: "huge.png",
+        type: "image/png",
+        size: 30_000_000,
+        arrayBuffer: async () => new ArrayBuffer(0),
+      },
+    ]);
+    expect(again.added).toHaveLength(0);
+    expect(again.duplicates).toEqual([
+      { id: first.added[0], name: "a-copy.png", trashed: false, hidden: false },
+    ]);
+    expect(again.failed.map((f) => f.reason)).toEqual(["unsupported", "too_large"]);
+  });
+
+  it("reports a file that cannot be read and still adds the others", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    const gone = {
+      name: "moved.png",
+      type: "image/png",
+      size: 10,
+      arrayBuffer: async (): Promise<ArrayBuffer> => {
+        throw new Error("NotReadableError");
+      },
+    };
+    const r = await addFiles(client, [gone, png("ok.png", 9)]);
+    expect(r.added).toHaveLength(1);
+    expect(r.failed).toEqual([
+      { name: "moved.png", reason: "unreadable", message: "NotReadableError" },
+    ]);
+  });
+
+  it("sends in several calls when a batch would pass the input limit", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    const spy = vi.spyOn(client, "call");
+    const files = Array.from({ length: 205 }, (_, i) => png(`f${i}.png`, i % 256));
+    const r = await addFiles(client, files);
+    expect(spy.mock.calls.filter(([c]) => c === "items.add")).toHaveLength(2);
+    expect(r.added.length + r.duplicates.length).toBe(205);
+  });
 });

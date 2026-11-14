@@ -52,9 +52,12 @@ export function artColour(k: number): number {
 }
 
 /** RGB pixels for pool image k at the thumbnail width. */
-export function renderArt(k: number): { w: number; h: number; rgb: Uint8Array } {
+export function renderArt(
+  k: number,
+  width = THUMB_WIDTH,
+): { w: number; h: number; rgb: Uint8Array } {
   const [nw, nh] = artSize(k);
-  const w = THUMB_WIDTH;
+  const w = width;
   const h = Math.round((w * nh) / nw);
   const { a, b, c } = palette(k);
   const rgb = new Uint8Array(w * h * 3);

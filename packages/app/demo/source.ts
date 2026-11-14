@@ -1,8 +1,9 @@
 // A mock data source shaped like the Core API: `items.query` pages of compact
 // rows with a cursor, and `items.get` for full records. Every response crosses
 // a JSON string boundary, like the WKWebView bridge, after an adjustable delay.
+
+import { artColour, artSize, poolOf } from "../sample/art.ts";
 import type { GridSource, LayoutPage, LayoutRow } from "../src/grid/index.ts";
-import { artColour, artSize, poolOf } from "./art.ts";
 
 export interface DemoRecord {
   id: string;

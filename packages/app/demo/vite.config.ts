@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-import { demoImages } from "./images.ts";
+import { demoImages } from "../sample/images.ts";
 import { demoPort } from "./port.ts";
 
 // Cross-origin isolation un-clamps performance.now() in WebKit (1 ms otherwise).

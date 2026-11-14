@@ -2,8 +2,8 @@
 // No DOM and no React here: windowing, hit testing, the lasso, arrow keys, the
 // relayout anchor and the morph's source rectangle all read this model.
 
-/** Placeholder colour shown before the image loads: 0xRRGGBB, or any CSS colour string. */
-export type GridColour = number | string;
+/** Placeholder colour shown before the image loads: 0xRRGGBB, any CSS colour string, or null (not known yet: the grid's fallback colour). */
+export type GridColour = number | string | null;
 
 /**
  * A compact layout row as the core sends it: `[id, width, height, colour]`.

@@ -1,0 +1,110 @@
+import type { Collection, CollectionID, RGB24 } from "@squurl/api/types";
+import {
+  Icon,
+  RailHeader,
+  RailLink,
+  RailMosaic,
+  RailNav,
+  RailSection,
+  SidebarRail,
+} from "@squurl/ui";
+import { EyeOff, History, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
+import { memo, type ReactElement } from "react";
+import { collectionView, FIXED_VIEWS, type FixedView, type ViewId } from "./views.ts";
+
+const ICONS: Record<FixedView, LucideIcon> = {
+  all: LayoutGrid,
+  inbox: Inbox,
+  rediscover: History,
+  hidden: EyeOff,
+  trash: Trash2,
+};
+
+const EMPTY = "var(--sq-fill-control)";
+const hex = (c: RGB24 | null | undefined): string =>
+  c === null || c === undefined ? EMPTY : `#${c.toString(16).padStart(6, "0")}`;
+
+export interface RailProps {
+  view: ViewId;
+  onView(view: ViewId): void;
+  collections: readonly Collection[];
+  mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
+  inboxCount: number | null;
+  sample: boolean;
+}
+
+/** Parents first, each followed by the collections inside it (one level of nesting). */
+function ordered(collections: readonly Collection[]): Collection[] {
+  const top = collections.filter((c) => !c.parentId);
+  const out: Collection[] = [];
+  for (const parent of top) {
+    out.push(parent);
+    for (const c of collections) if (c.parentId === parent.id) out.push(c);
+  }
+  // Orphans (a parent that is gone) still show.
+  for (const c of collections) if (!out.includes(c)) out.push(c);
+  return out;
+}
+
+export const Rail = memo(function Rail(props: RailProps): ReactElement {
+  const { view, onView } = props;
+  return (
+    <SidebarRail className="sq-shell-rail">
+      {/* The window's own controls sit here in the Mac app; the strip drags the window. */}
+      <RailHeader>
+        <span className="sq-shell-drag" data-drag-region="" aria-hidden="true" />
+      </RailHeader>
+      <RailNav label="Library views">
+        {FIXED_VIEWS.map((v) => (
+          <RailLink
+            key={v.id}
+            href={`#${v.id}`}
+            icon={<Icon icon={ICONS[v.id]} />}
+            current={view === v.id}
+            onNavigate={() => onView(v.id)}
+            {...(v.id === "inbox" && props.inboxCount !== null && props.inboxCount > 0
+              ? { count: props.inboxCount }
+              : {})}
+          >
+            {v.label}
+          </RailLink>
+        ))}
+      </RailNav>
+      {props.collections.length > 0 ? (
+        <>
+          <RailSection title="Collections" />
+          <RailNav label="Collections">
+            {ordered(props.collections).map((c) => {
+              const colours = props.mosaics.get(c.id) ?? [];
+              const id = collectionView(c.id);
+              return (
+                <RailLink
+                  key={c.id}
+                  href={`#${id}`}
+                  icon={
+                    <RailMosaic
+                      colours={[hex(colours[0]), hex(colours[1]), hex(colours[2]), hex(colours[3])]}
+                    />
+                  }
+                  current={view === id}
+                  onNavigate={() => onView(id)}
+                >
+                  {c.name}
+                </RailLink>
+              );
+            })}
+          </RailNav>
+        </>
+      ) : null}
+      {props.sample ? (
+        // DERIVED: the sample-library marker sits quietly at the foot of the rail.
+        <p className="sq-shell-sample" role="note">
+          Sample library
+          <span className="sq-visually-hidden">
+            : the app's own library is not connected, so this is sample data.
+          </span>
+        </p>
+      ) : null}
+    </SidebarRail>
+  );
+});
