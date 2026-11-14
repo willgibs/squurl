@@ -65,7 +65,7 @@ enum Rendering {
 
     /// A representative frame, oriented, at most `maxPixel` on its long edge.
     static func videoFrame(of url: URL, duration: Double?, maxPixel: Int) async throws -> CGImage {
-        let asset = AVURLAsset(url: url)
+        let asset = MediaProbe.isolatedAsset(url)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: maxPixel, height: maxPixel)
