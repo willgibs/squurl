@@ -1,0 +1,315 @@
+import Foundation
+import SquurlModels
+
+/// The commands an entry may carry.
+public enum SpoolCommand: String, Sendable, Hashable, CaseIterable {
+    case itemsAdd = "items.add"
+    case syncUpsert = "sync.upsert"
+}
+
+/// Which root an entry was found in; it decides which source may write there and the limits.
+public enum SpoolRootKind: Sendable, Hashable {
+    /// `~/Library/Application Support/Squurl/Inbox/`, written by the native host.
+    case local
+    /// iCloud Drive `Squurl/Inbox/`, written by the iPhone Shortcut.
+    case iCloud
+
+    /// The only source allowed to write in this root.
+    var source: API.InboxSource { self == .local ? .extension : .phone }
+}
+
+/// The limits of `docs/protocols/inbox-spool.md` ("Limits").
+public enum SpoolLimits {
+    public static let entryJSONBytes = 1 << 20
+    public static let inputs = 200
+    public static let payloadFiles = 64
+    /// One payload file in the local root (the envelope limit).
+    public static let localPayloadBytes: Int64 = 32 << 20
+    /// One payload file in the iCloud root or a watch folder.
+    public static let remotePayloadBytes: Int64 = 2 << 30
+    public static let entryBytes: Int64 = 4 << 30
+    /// Arrays and objects inside one another in `entry.json` or `failure.json`. Decoding
+    /// recurses once per level and a few hundred levels overflow a thread's stack, so deeper
+    /// JSON is refused before it is decoded.
+    public static let jsonDepth = 32
+    /// All of `new/` and `processing/` in the local root.
+    public static let localSpoolBytes: Int64 = 2 << 30
+    /// The local volume must keep this much free.
+    public static let minimumFreeBytes: Int64 = 1 << 30
+}
+
+/// Why an entry could not be imported: `reason` is one of the document's reasons (or an API
+/// error code), `message` is for a person.
+public struct SpoolFailure: Error, Hashable, Sendable, CustomStringConvertible {
+    public var reason: String
+    public var message: String
+    public var inputs: [API.InboxFailedInput]
+
+    public init(_ reason: String, _ message: String, inputs: [API.InboxFailedInput] = []) {
+        self.reason = reason
+        self.message = message
+        self.inputs = inputs
+    }
+
+    public var description: String { "\(reason): \(message)" }
+
+    public static let badEntry = "bad_entry"
+    public static let wrongRoot = "wrong_root"
+    public static let notPaired = "not_paired"
+    public static let tooLarge = "too_large"
+    public static let inputsFailed = "inputs_failed"
+    public static let newerFormat = "newer_format"
+
+    static func bad(_ message: String) -> SpoolFailure { SpoolFailure(badEntry, message) }
+}
+
+/// Names the spool accepts. Both patterns are ASCII only and checked byte by byte, so neither
+/// can express `..`, `/` or a trailing newline, and no path built from them leaves its folder.
+public enum SpoolNames {
+    /// `^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$`
+    public static func isEntryID(_ name: String) -> Bool { check(name, rest: 7...63) }
+    /// `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`, and not one of the entry's own files.
+    public static func isPayloadName(_ name: String) -> Bool {
+        check(name, rest: 0...99) && name != entryFile && name != failureFile
+    }
+
+    static let entryFile = "entry.json"
+    static let failureFile = "failure.json"
+
+    private static func check(_ name: String, rest: ClosedRange<Int>) -> Bool {
+        let bytes = Array(name.utf8)
+        guard let first = bytes.first, isAlnum(first), rest.contains(bytes.count - 1) else {
+            return false
+        }
+        return bytes.dropFirst().allSatisfy {
+            isAlnum($0) || $0 == 0x2E || $0 == 0x5F || $0 == 0x2D
+        }
+    }
+
+    private static func isAlnum(_ b: UInt8) -> Bool {
+        (0x30...0x39).contains(b) || (0x41...0x5A).contains(b) || (0x61...0x7A).contains(b)
+    }
+}
+
+/// A parsed, checked `entry.json`.
+public struct SpoolEntry: Sendable, Hashable {
+    public var id: String
+    public var createdAt: Date
+    public var source: API.InboxSource
+    /// The writing app, for display only.
+    public var sourceApp: String?
+    public var command: SpoolCommand
+    /// The command's params as written, with `spoolFile` inputs.
+    public var params: [String: API.JSONValue]
+    /// Declared payload sizes (required in the local root).
+    public var files: [String: Int64]?
+    /// Every payload the entry names (in `files` or in a `spoolFile` input).
+    public var payloads: Set<String>
+
+    /// Parses and checks `entry.json` found in folder `folder` of a root of `kind`.
+    /// `newer_format` means "leave it alone"; any other failure moves the entry to `failed/`.
+    public static func parse(_ data: Data, folder: String, root: SpoolRootKind) -> Result<
+        SpoolEntry, SpoolFailure
+    > {
+        guard data.count <= SpoolLimits.entryJSONBytes else {
+            return .failure(.bad("entry.json is over 1 MiB"))
+        }
+        guard !isNested(data, deeperThan: SpoolLimits.jsonDepth) else {
+            return .failure(.bad("entry.json is nested more than \(SpoolLimits.jsonDepth) deep"))
+        }
+        guard let json = try? JSONDecoder().decode(API.JSONValue.self, from: data),
+            case .object(let top) = json
+        else { return .failure(.bad("entry.json is not a JSON object")) }
+        do {
+            return .success(try parse(top, folder: folder, root: root))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// Whether JSON text nests arrays and objects more than `limit` deep, counted on the bytes
+    /// (brackets inside strings do not count) and stopping at the first level past the limit.
+    static func isNested(_ data: Data, deeperThan limit: Int) -> Bool {
+        data.withUnsafeBytes { bytes in
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for byte in bytes {
+                if inString {
+                    if escaped {
+                        escaped = false
+                    } else if byte == 0x5C {
+                        escaped = true
+                    } else if byte == 0x22 {
+                        inString = false
+                    }
+                    continue
+                }
+                switch byte {
+                case 0x22: inString = true
+                case 0x5B, 0x7B:
+                    depth += 1
+                    if depth > limit { return true }
+                case 0x5D, 0x7D: depth -= 1
+                default: break
+                }
+            }
+            return false
+        }
+    }
+
+    private static func parse(_ top: [String: API.JSONValue], folder: String, root: SpoolRootKind)
+        throws(SpoolFailure) -> SpoolEntry
+    {
+        guard case .number(let version)? = top["spool"], version >= 1, version.rounded() == version
+        else { throw .bad("spool must be 1") }
+        guard version == 1 else {
+            throw SpoolFailure(SpoolFailure.newerFormat, "This entry needs a newer Squurl.")
+        }
+        guard case .string(let id)? = top["id"], SpoolNames.isEntryID(id), id == folder else {
+            throw .bad("id is missing, malformed or not the folder's name")
+        }
+        guard case .string(let created)? = top["createdAt"],
+            let createdAt = APITimestamp.parse(created)
+        else { throw .bad("createdAt is not a timestamp") }
+        guard case .object(let sourceObject)? = top["source"],
+            case .string(let kind)? = sourceObject["kind"],
+            let source = API.InboxSource(rawValue: kind)
+        else { throw .bad("source.kind must be extension or phone") }
+        var sourceApp: String?
+        switch sourceObject["app"] {
+        case nil: break
+        case .string(let app)? where app.unicodeScalars.count <= 120: sourceApp = app
+        default: throw .bad("source.app must be a string of at most 120 characters")
+        }
+        guard case .string(let commandName)? = top["command"],
+            let command = SpoolCommand(rawValue: commandName)
+        else { throw .bad("command must be items.add or sync.upsert") }
+        guard case .object(let params)? = top["params"] else {
+            throw .bad("params is not an object")
+        }
+        var files: [String: Int64]?
+        switch top["files"] {
+        case nil:
+            if root == .local { throw .bad("files is required") }
+        case .object(let declared)?:
+            guard declared.count <= SpoolLimits.payloadFiles else {
+                throw .bad("more than \(SpoolLimits.payloadFiles) payload files")
+            }
+            var sizes: [String: Int64] = [:]
+            for (name, value) in declared {
+                guard SpoolNames.isPayloadName(name) else { throw .bad("bad payload file name") }
+                guard case .number(let size) = value, size >= 0, size.rounded() == size,
+                    size <= Double(SpoolLimits.entryBytes)
+                else { throw .bad("files.\(name) is not a size") }
+                sizes[name] = Int64(size)
+            }
+            files = sizes
+        default: throw .bad("files is not an object")
+        }
+        // Checked after the shape, so a malformed entry is bad_entry whatever its source.
+        guard source == root.source else {
+            throw SpoolFailure(
+                SpoolFailure.wrongRoot, "A \(source.rawValue) entry cannot be in this Inbox.")
+        }
+        var referenced = Set<String>()
+        try checkInputs(command, params, files: files, referenced: &referenced)
+        let payloads = referenced.union(files.map { Set($0.keys) } ?? [])
+        guard payloads.count <= SpoolLimits.payloadFiles else {
+            throw .bad("more than \(SpoolLimits.payloadFiles) payload files")
+        }
+        return SpoolEntry(
+            id: id, createdAt: createdAt, source: source, sourceApp: sourceApp, command: command,
+            params: params, files: files, payloads: payloads)
+    }
+
+    /// Checks the inputs (count, no `file` inputs, `spoolFile` names), collecting the payloads
+    /// they name. Everything else in params is the core's to validate.
+    private static func checkInputs(
+        _ command: SpoolCommand, _ params: [String: API.JSONValue], files: [String: Int64]?,
+        referenced: inout Set<String>
+    ) throws(SpoolFailure) {
+        let list: [API.JSONValue]
+        switch command {
+        case .itemsAdd:
+            guard case .array(let inputs)? = params["inputs"] else {
+                throw .bad("params.inputs is not a list")
+            }
+            list = inputs
+        case .syncUpsert:
+            guard case .array(let records)? = params["records"] else {
+                throw .bad("params.records is not a list")
+            }
+            list = records.map { record in
+                if case .object(let fields) = record, let input = fields["input"] {
+                    input
+                } else {
+                    .null
+                }
+            }
+        }
+        guard list.count <= SpoolLimits.inputs else {
+            throw .bad("more than \(SpoolLimits.inputs) inputs")
+        }
+        for input in list {
+            guard case .object(let fields) = input, case .string(let kind)? = fields["kind"] else {
+                throw .bad("an input has no kind")
+            }
+            switch kind {
+            case "file": throw .bad("file inputs are not allowed in the Inbox")
+            case "spoolFile":
+                guard case .string(let name)? = fields["file"], SpoolNames.isPayloadName(name)
+                else {
+                    throw .bad("a spoolFile input has a bad file name")
+                }
+                guard case .string? = fields["mime"] else {
+                    throw .bad("a spoolFile input has no mime")
+                }
+                if let files, files[name] == nil { throw .bad("\(name) is not listed in files") }
+                referenced.insert(name)
+            default: break
+            }
+        }
+    }
+
+    /// The params to send to the core: each `spoolFile` input becomes a contract `file` input
+    /// naming the payload inside `folder` (an absolute, resolved path), inputs without
+    /// `capturedAt` get the entry's `createdAt`, and `force` is dropped.
+    public func commandParams(folder: String) -> [String: API.JSONValue] {
+        let base = folder.hasSuffix("/") ? folder : folder + "/"
+        let captured = API.JSONValue.string(APITimestamp.format(createdAt))
+        func convert(_ input: API.JSONValue) -> API.JSONValue {
+            guard case .object(var fields) = input else { return input }
+            if case .string("spoolFile")? = fields["kind"], case .string(let name)? = fields["file"]
+            {
+                fields["kind"] = .string("file")
+                fields["path"] = .string(base + name)
+                fields["file"] = nil
+                fields["mime"] = nil
+                fields["fileName"] = nil
+            }
+            if fields["capturedAt"] == nil { fields["capturedAt"] = captured }
+            return .object(fields)
+        }
+        var params = self.params
+        params["force"] = nil
+        switch command {
+        case .itemsAdd:
+            if case .array(let inputs)? = params["inputs"] {
+                params["inputs"] = .array(inputs.map(convert))
+            }
+        case .syncUpsert:
+            if case .array(let records)? = params["records"] {
+                params["records"] = .array(
+                    records.map { record in
+                        guard case .object(var fields) = record, let input = fields["input"] else {
+                            return record
+                        }
+                        fields["input"] = convert(input)
+                        return .object(fields)
+                    })
+            }
+        }
+        return params
+    }
+}

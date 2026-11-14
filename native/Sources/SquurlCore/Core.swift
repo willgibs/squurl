@@ -24,6 +24,8 @@ public final class Core: Sendable {
     let announcer = Announcer()
     /// Gathers ingest's events into `media.ready`, sent through `announcer`.
     let mediaAnnouncer = MediaAnnouncer()
+    /// Services stopped first by `stop()` (the Inbox importer).
+    let services = CoreServices()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
 
     /// Downloads url inputs that expect media.
@@ -128,6 +130,8 @@ public final class Core: Sendable {
     /// Sends the `media.ready` still gathered and every event queued before it, then ends
     /// every session's event stream.
     public func stop() async {
+        // The importer first, so it starts no new adds; then downloads in flight.
+        await services.stopAll()
         let tasks = downloads.withLock { d in
             d.stopped = true
             defer { d.running.removeAll() }
