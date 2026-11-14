@@ -1,5 +1,5 @@
 # Which lane owns which paths. A lane edits only its own paths; anything else goes in its report.
-# Shared append-only files (docs/learnings.md) are open to every lane.
+# docs/learnings/ is open to every lane: one new file per lane and topic, never an edit to another's.
 lanes:
   foundations:
     summary: Repo skeleton, toolchain, hooks, CI, decision records, parity tooling

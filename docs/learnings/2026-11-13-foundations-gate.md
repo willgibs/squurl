@@ -1,0 +1,3 @@
+- 2026-11-13: learnings are now one file per lane and topic in this folder. Every lane appending to `docs/learnings.md` made GitHub report a conflict on any pull request that was not on top of the latest main, because GitHub ignores the union merge rule.
+- 2026-11-13: checkouts must not share a Swift package cache. With several worktrees resolving at once, one process rebuilds the shared cache and the others fail for a minute or more with "no versions of grdb.swift match the requirement". `just resolve-native` and `just build-native` now keep packages inside the checkout; a fresh checkout clones them once.
+- 2026-11-13: after `gh pr merge`, chain cleanup with `&&`, never `;`. A refused merge followed by `;` deleted the branch and closed the pull request.

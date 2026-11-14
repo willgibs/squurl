@@ -1,6 +1,9 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 xcode_derived := "native/.build/xcode"
+# A package cache of this checkout's own. The cache every checkout shares by default breaks when
+# several of them resolve at once ("no versions of grdb.swift match"), which happens with worktrees.
+xcode_packages := justfile_directory() / "native/.build/xcode-package-cache"
 
 # List recipes.
 default:
@@ -28,16 +31,20 @@ build: build-ui build-native
 build-ui:
     pnpm build
 
-# Fetch Swift packages. Retried, because the first fetch in a fresh checkout is flaky under load.
+# Fetch Swift packages into this checkout only, without the shared cache (see xcode_packages).
+# A fresh checkout clones them once (about a minute); after that this does nothing.
 resolve-native:
-    scripts/retry.sh 6 swift package resolve --package-path native
+    scripts/retry.sh 6 swift package resolve --package-path native --disable-dependency-cache
 
+# Xcode's package cache is seeded from the clone SwiftPM just made, so Xcode does not fetch again.
 build-native: resolve-native
     swift build -c release --package-path native
     xcodegen generate --spec native/App/project.yml --project native/App --quiet
-    scripts/retry.sh 6 xcodebuild -resolvePackageDependencies -project native/App/Squurl.xcodeproj -scheme Squurl -derivedDataPath {{ xcode_derived }}
+    [ -d "{{ xcode_packages }}/repositories" ] || { mkdir -p "{{ xcode_packages }}" && cp -Rc native/.build/repositories "{{ xcode_packages }}/repositories"; }
+    scripts/retry.sh 6 xcodebuild -resolvePackageDependencies -project native/App/Squurl.xcodeproj -scheme Squurl \
+        -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}"
     xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Release -destination 'platform=macOS,arch=arm64' \
-        -derivedDataPath {{ xcode_derived }} -quiet build
+        -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}" -quiet build
     @echo "built {{ xcode_derived }}/Build/Products/Release/Squurl.app"
 
 # Swift and TypeScript unit tests.
