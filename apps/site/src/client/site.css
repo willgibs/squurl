@@ -99,18 +99,70 @@ p {
   color: var(--sq-text-secondary);
 }
 
+/* The page's structure (owner's choice): a centred hero (headline, lede, download button) over a
+ * band holding the window that fills most of the first screen; body sections with the heading
+ * left and the content right, stacking when narrow; a closing call to action; the footer. */
 .hero {
+  max-width: none;
+  padding: 32px 0 0;
+  text-align: center;
+}
+
+.hero-text {
+  max-width: var(--site-wide);
+  margin: 0 auto;
+  padding: 0 var(--site-gutter) 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.hero-text h1,
+.hero-text p {
+  margin: 0;
+}
+
+.hero-band {
+  padding: 24px var(--site-gutter) 12px;
+  background: var(--sq-surface-sunken);
+}
+
+.button {
+  display: inline-block;
+  padding: 10px 20px;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-text-primary);
+  color: var(--sq-ground);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px 32px;
   padding-top: 48px;
-  padding-bottom: 32px;
-}
-
-.hero .lede {
-  margin-top: 16px;
-}
-
-main > section:not(.hero) {
-  padding-top: 40px;
   padding-bottom: 8px;
+}
+
+.feature h2 {
+  margin: 0;
+}
+
+.closing {
+  padding-top: 64px;
+  text-align: center;
+}
+
+.closing p {
+  margin: 0 auto 16px;
+}
+
+@media (max-width: 767px) {
+  .feature {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .site-footer {
@@ -135,7 +187,10 @@ main > section:not(.hero) {
  * the live app shifts nothing. The demo is 1280 x 800 CSS px, scaled to the frame. */
 .demo {
   position: relative;
-  margin: 32px 0 12px;
+  /* As wide as the band allows while the headline and the window share the first screen. */
+  width: min(100%, calc((100svh - 260px) * 1.6), 1280px);
+  min-width: min(100%, 560px);
+  margin: 0 auto 12px;
   aspect-ratio: 16 / 10;
   overflow: hidden;
   border-radius: var(--sq-radius-window);

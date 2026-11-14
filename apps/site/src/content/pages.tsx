@@ -60,11 +60,15 @@ function Layout({ children }: { children: ReactNode }): ReactElement {
   );
 }
 
+/**
+ * A body section: heading on the left, content (text or an interface fragment) on the right;
+ * they stack on narrow screens (the owner's page structure).
+ */
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`}>
+    <section id={id} className="feature" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{title}</h2>
-      {children}
+      <div className="feature-content">{children}</div>
     </section>
   );
 }
@@ -73,20 +77,29 @@ function Home(): ReactElement {
   return (
     <Layout>
       <section className="hero" aria-labelledby="hero-title">
-        <h1 id="hero-title">{LINE}</h1>
-        <p className="lede">A free app for collecting design inspiration. Coming soon.</p>
-        {/* The shell swaps in the live app (src/demo.html) over the still on a Mac-sized screen. */}
-        <div className="demo" data-demo="/demo">
-          <Still />
+        <div className="hero-text">
+          <h1 id="hero-title">{LINE}</h1>
+          <p className="lede">A free app for collecting design inspiration. Coming soon.</p>
+          {/* The download is not out: the button leads to the page that says so. */}
+          <a className="button" href="/download">
+            Download
+          </a>
+          {/* STAND-IN wording, unconfirmed. Shown by the shell on phones only. */}
+          <button className="send-to-mac" type="button" data-share hidden>
+            Send this page to your Mac
+          </button>
         </div>
-        <p className="demo-note">
-          On a Mac, this window becomes the real app with a sample library. Nothing you do in it is
-          kept.
-        </p>
-        {/* STAND-IN wording, unconfirmed. Shown by the shell on phones only. */}
-        <button className="send-to-mac" type="button" data-share hidden>
-          Send this page to your Mac
-        </button>
+        {/* The band holding the window; the shell swaps in the live app (src/demo.html) over the
+            still on a Mac-sized screen. */}
+        <div className="hero-band">
+          <div className="demo" data-demo="/demo">
+            <Still />
+          </div>
+          <p className="demo-note">
+            On a Mac, this window becomes the real app with a sample library. Nothing you do in it
+            is kept.
+          </p>
+        </div>
       </section>
       <Section id="collect" title="Collect">
         <p>Save images, videos, links and notes from the browser, the Finder and your phone.</p>
@@ -112,12 +125,13 @@ function Home(): ReactElement {
           <a href="/privacy">How Squurl handles your data</a>
         </p>
       </Section>
-      <Section id="get" title="Get it">
+      <section id="get" className="closing" aria-labelledby="get-title">
+        <h2 id="get-title">Get it</h2>
         <p>Squurl is free. The download is not out yet.</p>
-        <p>
-          <a href="/download">Download</a>
-        </p>
-      </Section>
+        <a className="button" href="/download">
+          Download
+        </a>
+      </section>
     </Layout>
   );
 }
