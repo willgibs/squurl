@@ -1,6 +1,7 @@
 // Turns what the native host says (or fails to say) into what the toolbar button shows.
 // Host replies are untrusted input: they are validated before use, and no text from a reply
 // is ever shown or acted on; every string the user sees is in TITLES below.
+import type { ErrorCode } from "@squurl/api/types";
 
 /** Why something went wrong. Never shown as such; it picks one of the titles below. */
 export type FailReason =
@@ -96,6 +97,27 @@ export function stateFromStatus(reply: unknown): State {
   return reply["paired"] ? { kind: "idle" } : problem("not_paired");
 }
 
+/**
+ * What each Core API error code means for a save; `mapped` is the HOST_FAIL reading of
+ * `details.reason`. Keyed by the generated ErrorCode, so a code added to the contract fails to
+ * compile here until it is mapped.
+ */
+const BY_CODE: Record<ErrorCode, (mapped: FailReason | undefined) => FailReason> = {
+  // A save is spooled when the app is closed, so APP_NOT_RUNNING means it was not saved:
+  // the spool is full or unwritable, or the app quit mid-request (retryable).
+  APP_NOT_RUNNING: (m) => (m === "spool_full" ? "spool_full" : "app_not_running"),
+  // The app refuses the client itself: not_paired, revoked, paused, denied or agents_off.
+  ACCESS_DENIED: (m) => (m === "not_paired" || m === "revoked" ? m : "refused"),
+  SCOPE_DENIED: () => "refused",
+  INVALID: () => "unknown",
+  UNKNOWN_COMMAND: () => "unknown",
+  NOT_FOUND: () => "unknown",
+  CONFLICT: () => "unknown",
+  CURSOR_EXPIRED: () => "unknown",
+  LIBRARY_LOCKED: () => "unknown",
+  INTERNAL: () => "unknown",
+};
+
 /** The state after an `items.add` request with the given id. */
 export function stateFromSave(reply: unknown, id: string): State {
   if (!isObj(reply)) return problem("bad_reply");
@@ -130,19 +152,9 @@ export function stateFromSave(reply: unknown, id: string): State {
     const details = error["details"];
     const reason = isObj(details) && typeof details["reason"] === "string" ? details["reason"] : "";
     const mapped = Object.hasOwn(HOST_FAIL, reason) ? HOST_FAIL[reason] : undefined;
-    switch (error["code"]) {
-      // A save is spooled when the app is closed, so APP_NOT_RUNNING means it was not saved:
-      // the spool is full or unwritable, or the app quit mid-request (retryable).
-      case "APP_NOT_RUNNING":
-        return problem(mapped === "spool_full" ? "spool_full" : "app_not_running");
-      // ACCESS_DENIED is proposed for API 0.2 and not yet in the generated ErrorCode.
-      case "ACCESS_DENIED":
-        return problem(mapped === "not_paired" || mapped === "revoked" ? mapped : "refused");
-      case "SCOPE_DENIED":
-        return problem("refused");
-      default:
-        return problem("unknown");
-    }
+    const code = error["code"];
+    if (typeof code !== "string" || !Object.hasOwn(BY_CODE, code)) return problem("unknown");
+    return problem(BY_CODE[code as ErrorCode](mapped));
   }
 
   return problem("bad_reply");

@@ -244,6 +244,9 @@ describe("state mapping", () => {
     expect(stateFromSave(err("ACCESS_DENIED", "not_paired"), id)).toEqual(problem("not_paired"));
     expect(stateFromSave(err("ACCESS_DENIED", "revoked"), id)).toEqual(problem("revoked"));
     expect(stateFromSave(err("ACCESS_DENIED", "spool_full"), id)).toEqual(problem("refused"));
+    expect(stateFromSave(err("ACCESS_DENIED", "paused"), id)).toEqual(problem("refused"));
+    expect(stateFromSave(err("NOT_A_CODE"), id)).toEqual(problem("unknown"));
+    expect(stateFromSave(err("toString"), id)).toEqual(problem("unknown"));
     expect(stateFromSave(err("SCOPE_DENIED", "command_not_allowed"), id)).toEqual(
       problem("refused"),
     );
