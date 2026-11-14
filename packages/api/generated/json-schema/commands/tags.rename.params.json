@@ -1,0 +1,28 @@
+{
+  "$defs": {
+    "TagID": {
+      "description": "A tag: \"tag_\" and a 26-character ULID.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Rename a tag. Fails with CONFLICT (details.existingId) when another tag already has the name, ignoring case.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/TagID"
+    },
+    "name": {
+      "maxLength": 100,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name"
+  ],
+  "title": "tags.rename",
+  "type": "object"
+}

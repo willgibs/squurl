@@ -1,0 +1,43 @@
+name: duplicate-add
+description: Adding the same content again reports duplicate with the existing id, and says when that item is in the trash.
+covers: [items.add, items.trash]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+    save: { first: result.outcomes.0.id }
+  - call: items.add
+    note: same bytes twice in one call, once already in the library
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          fileName: another-name.png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+        - kind: note
+          text: new
+        - kind: note
+          text: new
+    expect:
+      result:
+        outcomes:
+          - { status: duplicate, index: 0, id: "${first}", trashed: false, hidden: false }
+          - { status: added, index: 1 }
+          - { status: duplicate, index: 2, trashed: false }
+        activityId: { $type: string }
+  - call: items.trash
+    params: { ids: ["${first}"] }
+    expect: { result: { changed: 1 } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+    expect:
+      result:
+        outcomes: [{ status: duplicate, id: "${first}", trashed: true }]
+        activityId: null

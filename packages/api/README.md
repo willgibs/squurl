@@ -1,0 +1,206 @@
+# @squurl/api
+
+The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
+generated from them or tested against them. Contract version: `API_VERSION` in `src/index.ts`
+(0.1.0, version 0 of the commands).
+
+```
+src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
+codegen/        the generator (main.ts), the Swift runtime template, the round-trip payload sampler
+generated/      committed output: types.gen.ts, commands.gen.ts, zod-parity.gen.ts, json-schema/
+conformance/    scenarios/*.yaml, runner.ts, adapters (in-process, stdio), run.ts
+```
+
+Swift output goes to `native/Sources/SquurlModels/Generated/` (and a test registry to
+`native/Tests/SquurlModelsTests/Generated/`).
+
+| Command | What it does |
+|---|---|
+| `just gen` | Regenerate everything (about 50 ms) |
+| `node packages/api/codegen/main.ts --check` | Drift check, Node only; runs first in `just lint` and in CI |
+| `just test` | Writes round-trip payloads, then `swift test` decodes, validates and re-encodes them; Vitest runs Zod, JSON Schema and the conformance suite against the mock |
+| `node packages/api/conformance/run.ts --stdio <squurl>` | The conformance suite against the real core |
+
+Clients import types from `@squurl/api/types`, the command table from `@squurl/api/commands`, and
+schemas from `@squurl/api`.
+
+## How to add a command
+
+1. Define its types in `src/<noun>.ts`. Wrap every object, enum, union and tuple in
+   `named("TypeName", schema)`; the generator stops and names the field if you inline one. Name
+   params and result `<Noun><Verb>Params` and `<Noun><Verb>Result` (a shared type such as
+   `ItemIDsParams` is fine when commands really take the same thing). Both must be objects.
+2. Add an entry to `commands` in `src/commands.ts`: `name` (`noun.verb`, the noun from
+   `NAMESPACES`), `summary` (agents read it), `params`, `result`, `scope`, `mutates`, `mcp`.
+3. Run `just gen`. Commit the schema and the generated files together, as their own change, and
+   bump `API_VERSION`.
+4. Implement it in `packages/core-mock/src/handlers.ts` (the handler table is typed, so a missing
+   command does not compile) and add a scenario in `conformance/scenarios/` that calls it and lists
+   it in `covers`. A command without a scenario is not done; a test enforces it.
+5. In Swift the core implements `API.Commands.<NounVerb>.Params -> .Result`; routing and scope
+   checks read `API.Commands.info(named:)`.
+
+## Conventions
+
+**Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
+`library`, `items`, `collections`, `tags`, `boards` (the canvas feature; reserved, no commands
+yet), `history`, `sync`, `clients` (reserved). Type and property names are the same in TypeScript
+and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
+store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
+SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
+
+**Ids.** `itm_`, `col_`, `tag_`, `cli_`, `act_`, `bat_`, `lib_` plus a 26-character ULID. They are
+branded strings in TypeScript and the hand-written `ItemID`, `CollectionID`... structs in Swift
+(`SquurlModels/Identifiers.swift`); the generator refuses an id type Swift does not have.
+
+**Scopes.** Every command declares one of read, add, organize, canvas, settings, destroy; whether
+it mutates (writes go to the activity log and can be undone); and whether MCP exposes it. Agents
+never get settings or destroy, so no MCP command needs them (a test checks). Undoable deletions
+(collections, tags) are organize; destroy is for permanent deletion only.
+
+**Envelope.** Request `{ v: 1, id, command, params, batchId? }`: `id` is the caller's (1-64
+characters) and comes back on the response; `batchId` groups calls so they undo together.
+Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
+`{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`),
+UNKNOWN_COMMAND, NOT_FOUND, CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`,
+`already_undone`, `changed_since`), SCOPE_DENIED (`details.reason`: `not_own_activity`,
+`force_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable),
+APP_NOT_RUNNING (raised by transports, retryable), INTERNAL. Events are `{ event: "changes" |
+"job.progress" | "agent.activity", at, ... }` and carry positions and ids, never records.
+
+**Request size.** An encoded request envelope (UTF-8 JSON) is at most 32 MiB on every transport
+(`MAX_REQUEST_BYTES`; `API.Limits.maxRequestBytes` in Swift). A larger request fails with INVALID
+and one issue at `$`. `core-client` transports refuse before sending and the core refuses on
+receipt. Bulk byte adds (`data` inputs, each at most about 20 MB, 200 inputs per call) go in several
+calls under the limit.
+
+**Patches.** In update commands a missing key keeps the value, `null` clears it, and a value sets
+it (JSON Merge Patch semantics). In Zod that is `.nullable().optional()`; TypeScript sees
+`T | null | undefined`; Swift gets `API.Patch<T>` (`.keep`, `.clear`, `.set(value)`, plus
+`applied(to:)`). Fields that cannot be cleared (a collection's name) are plain `.optional()`. Empty
+strings are stored as cleared. `expectedRev` makes an update fail with CONFLICT if the record
+moved on. Optional-and-nullable means a patch everywhere, so do not use it for anything else.
+
+**Absent and null elsewhere.** An optional field is left out when it has no value. `null` is only
+for a required field that is always sent, such as `cursor: null` on the last page.
+
+**Unknown keys** are ignored everywhere: Zod strips them, Swift skips them and the JSON Schema
+allows them, so an older core keeps working with a newer client.
+
+**Timestamps** are exactly `yyyy-MM-ddTHH:mm:ss.SSSZ` (UTC, three digits). Swift models use
+`Date` and every transport must code them with `APICoders` (our own coder: Foundation's ISO 8601
+formatter uses the Julian calendar before 1582).
+
+**String lengths** count Unicode code points, as Zod 4 and JSON Schema do; Swift uses
+`unicodeScalars.count`. Patterns never use `\d` or `\w` (JavaScript and ICU disagree on them);
+the generator rejects them.
+
+**Validation.** Swift decoding checks shape, required keys, enum values, discriminators, id
+prefixes and timestamps. Lengths, ranges, counts, patterns and formats are checked by the
+generated `validate()`, which the core runs once, centrally, on every request (and can return its
+`API.ValidationIssue`s in an INVALID error unchanged).
+
+**Windowed queries.** `items.query` returns `{ total, rows, cursor }`. Rows are
+`[id, width, height, color]`, with `color` the dominant colour as a 24-bit integer (`0xRRGGBB`) or
+null until known, so the first painted frame need not be grey. Continue with `{ cursor }` alone
+(the cursor carries the filter and sort); the last page has `cursor: null`. Fetch layout pages
+eagerly and in order (masonry placement depends on every earlier item), then records for what is
+on screen with `items.get` (500 at most).
+
+**Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
+(release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
+31 on a shared machine):
+
+| Rows | JSON | Encode | Decode |
+|---|---|---|---|
+| 1,000 | 51 KB | 0.9 ms | 1.1 ms |
+| 2,000 | 102 KB | 1.9 ms | 3.1 ms |
+| 3,000 | 153 KB | 4.4 ms | 6.0 ms |
+| 5,000 | 255 KB | 7.9 ms | 8.6 ms |
+| 50,000 | 2.5 MB | 129 ms | 207 ms |
+
+2,000 rows encode in about 2 ms, a quarter of a 120 Hz frame, and grow superlinearly above that,
+so 50,000 items arrive as 25 small pages instead of one 130 ms stall.
+
+**Change feed.** `sync.changes` takes a cursor `{ epoch, seq }`. The epoch names one unbroken
+history of the feed; after a snapshot restore or rebuild it changes and old cursors fail with
+CURSOR_EXPIRED (as does a seq past the end): resync from scratch. `excludeOwn` hides the caller's
+own writes. The returned cursor moves past skipped rows too. `library.info` gives the current
+position. Query cursors expire the same way when the core cannot honour them.
+
+**Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
+item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by
+`(system, externalId)` and reports `created`, `updated`, `unchanged` or `conflict` per record:
+`edited_locally` when the item changed in Squurl since the last upsert (`force` overwrites, and needs the organize scope as well as add: without it the whole request
+fails with SCOPE_DENIED before anything is applied), and
+`linked_elsewhere` when its content belongs to another record of the same system.
+
+**Inputs the core reads.** A `url` input, every `sourceUrl` (on items, add details, the item patch and sync records) and a sync record's `externalUrl` are an `HttpUrl`: http or https with a host, so any URL the API returns is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
+portable rule (JSON Schema and Swift `validate()` check it), but it is looser than a URL parser:
+a core must also parse every `HttpUrl` it receives and refuse, with INVALID, one it cannot parse or
+that has no host (such as `https://[::1`), as Zod does. A `file`
+input names an absolute path, and only clients of kind `app` and `cli` may send one; for an agent,
+the extension or a phone it fails with SCOPE_DENIED (per input, in `outcomes`), so a paired client
+can never make the core read a file on its behalf. Those clients send bytes as a `data` input. The
+core resolves symbolic links and accepts only regular files.
+
+**Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
+undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
+records were edited afterwards; `force` never overrides that. It fails with CONFLICT
+`depends_on_later` when another client added rows on top of what the undo removes (an agent's tag
+on an item whose add is undone); `force` removes those too, in the same undoable activity.
+Clients other than the app and the CLI (agents, the extension, a phone) may undo only their own
+activities, and a batch only when every activity in it is theirs; otherwise SCOPE_DENIED with
+`details.reason: "not_own_activity"`, and nothing changes. They cannot use `force` (SCOPE_DENIED,
+`"force_not_allowed"`). `history.list` stays readable with the read scope.
+Mutating results return `activityId` (null when nothing changed) so callers can undo exactly
+what they did.
+
+**Store errors to API codes** (for the core's command handler):
+
+| `StoreError` | API error |
+|---|---|
+| `notFound` | NOT_FOUND |
+| `invalid` | INVALID |
+| `nestingTooDeep` | CONFLICT, `reason: "nesting"` |
+| `alreadyUndone` | CONFLICT, `reason: "already_undone"` |
+| `undoConflict` | CONFLICT, `reason: "changed_since"` or `"depends_on_later"` |
+| `cursorExpired` | CURSOR_EXPIRED |
+| `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
+| `newerFormat`, `notALibrary`, `integrityCheckFailed`, `alreadyExists`, `unknownTable` | INTERNAL (open-time problems the app shows itself) |
+
+`AddItemResult.duplicate` and `.duplicateInTrash` become `{ status: "duplicate", trashed }`; the
+core reads `hidden` from the record. `FeedCursor { epoch, seq }` is `SyncCursor` field for field.
+
+## The Mac bridge
+
+`bridgeTransport` in `packages/core-client` implements `native/Sources/SquurlShell/BRIDGE.md`:
+`request(command, JSON.stringify(params))` resolves with the result as a JSON string, and
+rejections carry a `code`. API codes from the core pass through (a core may put the whole API
+error, with `issues` and `details`, in the message as JSON); shell codes map as `bad_request` to
+INVALID, `unknown_command` to UNKNOWN_COMMAND, `unavailable` to APP_NOT_RUNNING, `busy` to
+LIBRARY_LOCKED (retryable), `forbidden` and `failed` to INTERNAL. The transport keeps at most 256
+requests in flight (the shell's limit) and queues the rest, and retries `busy` with backoff.
+Events are subscribed by name (`changes`, `job.progress`, `agent.activity`). The bridge carries
+no envelope, so a call with `batchId` fails with INVALID until the bridge can carry it.
+
+## Conformance
+
+A scenario is a YAML file: `name`, `description`, `covers` (commands), `clients` (besides `app`,
+which has every scope: `{ kind, scopes }`), and `steps`. A step has `call`, `as` (client), `params`,
+`batch`, `expect: { result | error }`, `save: { var: "result.path.0.to.value" }` and `note`.
+`"${var}"` substitutes a saved value (keeping its type); `{ $repeat: n, each: ... }` repeats with
+`${i}`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
+`$type`, `$len`, `$gte`, `$lte`, `$contains`, `$not`, `$eq`. Each scenario starts from an empty
+library and stops at its first failing step.
+
+Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:
+0 })`; run by Vitest in `packages/core-mock`) and `stdioAdapter` for the real core.
+
+**Stdio framing.** Newline-delimited JSON, UTF-8. The client writes one request envelope per line;
+the core writes one line per response (has `status`) or event (has `event`), in any order,
+matched by id. Logs go to stderr; closing stdin ends the process. Each scenario gets a new library
+in a temporary directory and one process per client, started as
+`squurl rpc --stdio --library <dir> --client-name <name> --client-kind <kind> --scopes <a,b>`
+(the app client first; it creates the library). Pass `args` to `stdioAdapter` if the core lane
+chooses a different command line.

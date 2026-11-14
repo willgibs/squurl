@@ -1,0 +1,87 @@
+{
+  "$defs": {
+    "Activity": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        },
+        "command": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "summary": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "undoes": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "undoneBy": {
+          "$ref": "#/$defs/ActivityID"
+        }
+      },
+      "required": [
+        "id",
+        "batchId",
+        "clientId",
+        "command",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activities": {
+      "items": {
+        "$ref": "#/$defs/Activity"
+      },
+      "type": "array"
+    },
+    "hasMore": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "activities",
+    "hasMore"
+  ],
+  "type": "object"
+}

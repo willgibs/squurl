@@ -1,0 +1,42 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "List recent activity, newest first, optionally for one batch or client.",
+  "properties": {
+    "batchId": {
+      "$ref": "#/$defs/BatchID"
+    },
+    "before": {
+      "$ref": "#/$defs/ActivityID"
+    },
+    "clientId": {
+      "$ref": "#/$defs/ClientID"
+    },
+    "limit": {
+      "maximum": 500,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "title": "history.list",
+  "type": "object"
+}

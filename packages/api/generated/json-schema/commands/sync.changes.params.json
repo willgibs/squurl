@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "ChangeEntity": {
+      "enum": [
+        "item",
+        "item_media",
+        "item_tag",
+        "item_color",
+        "item_text",
+        "collection",
+        "collection_item",
+        "tag",
+        "board",
+        "board_node",
+        "external_ref",
+        "client"
+      ],
+      "type": "string"
+    },
+    "SyncCursor": {
+      "description": "A change-feed position. A cursor from another epoch fails with CURSOR_EXPIRED; resync from scratch.",
+      "properties": {
+        "epoch": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "epoch",
+        "seq"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Return changes after a cursor, optionally leaving out the caller's own.",
+  "properties": {
+    "cursor": {
+      "$ref": "#/$defs/SyncCursor"
+    },
+    "entities": {
+      "items": {
+        "$ref": "#/$defs/ChangeEntity"
+      },
+      "maxItems": 12,
+      "type": "array"
+    },
+    "excludeOwn": {
+      "type": "boolean"
+    },
+    "limit": {
+      "maximum": 10000,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "title": "sync.changes",
+  "type": "object"
+}

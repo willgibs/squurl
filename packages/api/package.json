@@ -4,6 +4,22 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./types": "./generated/types.gen.ts",
+    "./commands": "./generated/commands.gen.ts",
+    "./conformance": "./conformance/index.ts"
+  },
+  "scripts": {
+    "gen": "node codegen/main.ts",
+    "check:drift": "node codegen/main.ts --check",
+    "roundtrip:payloads": "node codegen/payloads.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "yaml": "2.9.1"
   }
 }

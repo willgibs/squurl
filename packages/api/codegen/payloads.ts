@@ -1,0 +1,217 @@
+// Round-trip payloads: random values from the schemas (checked by Zod), plus hand-picked edge cases, written
+// as `<type>\t<json>` lines for the Swift round-trip test (GeneratedRoundTripTests). `just test`
+// runs this first. Usage: node packages/api/codegen/payloads.ts <out.jsonl> [samplesPerType] [seed]
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import type { z } from "zod";
+import { commands, nameOf, requestFor, responseFor, schemasByName } from "../src/index.ts";
+import { bundle } from "./bundle.ts";
+import { buildIR } from "./ir.ts";
+import { roundTripTypes } from "./main.ts";
+import { Sampler } from "./sample.ts";
+
+export function schemaFor(type: string): z.ZodType {
+  const [kind, name] = type.includes(":") ? type.split(":") : ["type", type];
+  if (kind === "type") {
+    const s = schemasByName.get(name ?? "");
+    if (!s) throw new Error(`no schema named ${name}`);
+    return s;
+  }
+  const cmd = commands.find((c) => c.name === name);
+  if (!cmd) throw new Error(`no command ${name}`);
+  return kind === "request" ? requestFor(cmd.params) : responseFor(cmd.result);
+}
+
+const ITM = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
+const T0 = "2026-11-13T09:30:00.000Z";
+
+/** Cases random sampling may miss: the patch states, null colours, emoji, old dates. */
+export const EDGE_CASES: { type: string; value: unknown }[] = [
+  { type: "ItemsUpdateParams", value: { id: ITM } },
+  { type: "ItemsUpdateParams", value: { id: ITM, title: null, note: "😀".repeat(20000) } },
+  {
+    type: "ItemsUpdateParams",
+    value: { id: ITM, title: "t", capturedAt: "0870-05-26T00:00:00.000Z" },
+  },
+  { type: "ItemsUpdateParams", value: { id: ITM, capturedAt: null, expectedRev: 0 } },
+  {
+    type: "CollectionsUpdateParams",
+    value: { id: "col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", parentId: null },
+  },
+  {
+    type: "ItemsQueryResult",
+    value: {
+      total: 2,
+      rows: [
+        [ITM, 1, 2, null],
+        [ITM, 0, 0, 16777215],
+      ],
+      cursor: null,
+    },
+  },
+  { type: "ItemsQueryResult", value: { total: 0, rows: [], cursor: "c" } },
+  {
+    type: "response:items.get",
+    value: { status: "error", id: null, error: { code: "INTERNAL", message: "" } },
+  },
+  {
+    type: "Event",
+    value: {
+      event: "job.progress",
+      at: T0,
+      jobId: 0,
+      kind: "thumbnails",
+      state: "done",
+      done: 1,
+      total: 1,
+    },
+  },
+  {
+    type: "ApiError",
+    value: { code: "NOT_FOUND", message: "x", details: { a: [1, "b", null, { c: true }] } },
+  },
+];
+
+/** The Sampler call for a round-trip type name. */
+function sampleOf(sampler: Sampler, type: string): unknown {
+  const [kind, name] = type.includes(":") ? type.split(":") : ["type", type];
+  if (kind === "type") return sampler.named(name ?? "");
+  const cmd = commands.find((c) => c.name === name);
+  if (!cmd) throw new Error(`no command ${name}`);
+  return kind === "request"
+    ? sampler.named("RequestEnvelope", { Params: nameOf(cmd.params) })
+    : sampler.named("ResponseEnvelope", { Result: nameOf(cmd.result) });
+}
+
+export function payloads(samples: number, seed: number): { type: string; json: string }[] {
+  const sampler = new Sampler(buildIR(bundle().$defs), seed);
+  const out: { type: string; json: string }[] = [];
+  for (const { type } of roundTripTypes()) {
+    const schema = schemaFor(type);
+    for (let i = 0; i < samples; i++) {
+      const value = sampleOf(sampler, type);
+      const parsed = schema.safeParse(value);
+      if (!parsed.success) {
+        throw new Error(`sample.ts made an invalid ${type}: ${parsed.error.message.slice(0, 500)}`);
+      }
+      out.push({ type, json: JSON.stringify(value) });
+    }
+  }
+  for (const e of EDGE_CASES) {
+    const parsed = schemaFor(e.type).safeParse(e.value);
+    if (!parsed.success) throw new Error(`edge case for ${e.type} is invalid: ${parsed.error}`);
+    out.push({ type: e.type, json: JSON.stringify(e.value) });
+  }
+  return out;
+}
+
+/** Payloads Zod rejects that random mutation would rarely produce. */
+export const REJECT_CASES: { type: string; value: unknown }[] = [
+  { type: "AddInput", value: { kind: "url", url: "file:///etc/passwd" } },
+  { type: "AddInput", value: { kind: "file", path: "relative/x.png" } },
+  { type: "AddInput", value: { kind: "folder", path: "/tmp" } },
+  { type: "AddInput", value: { kind: "note", text: "n", sourceUrl: "data:text/html,x" } },
+  { type: "ItemsUpdateParams", value: { id: ITM, sourceUrl: "javascript:alert(1)" } },
+  {
+    type: "Item",
+    value: {
+      id: ITM,
+      kind: "note",
+      sourceUrl: "file:///etc/hosts",
+      width: 1,
+      height: 1,
+      addedAt: T0,
+      updatedAt: T0,
+      viewCount: 0,
+      rev: 1,
+      tags: [],
+      collectionIds: [],
+    },
+  },
+  { type: "LayoutRow", value: [ITM, 1, 2, null, 5] },
+  { type: "LayoutRow", value: [ITM, 1, 2] },
+  { type: "LayoutRow", value: [ITM, -1, 2, null] },
+  { type: "ItemsUpdateParams", value: { id: ITM, capturedAt: "2026-11-13T09:30:00Z" } },
+  { type: "ItemsUpdateParams", value: { id: ITM, title: "x".repeat(501) } },
+  { type: "ItemsUpdateParams", value: { id: ITM, expectedRev: null } },
+  { type: "CollectionsUpdateParams", value: { id: "col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", name: null } },
+  { type: "ItemsQueryParams", value: { limit: 2.5 } },
+  { type: "ItemsQueryResult", value: { total: 0, rows: [] } },
+  {
+    type: "request:items.get",
+    value: { v: 1, id: "r", command: "items.get", params: { ids: [ITM] }, batchId: null },
+  },
+];
+
+/**
+ * Payloads every implementation must refuse (decoding fails or validate() reports an issue): for
+ * each object, and each variant of each union, one sample with an optional key set to null and
+ * one with a required key removed, plus REJECT_CASES. Each is checked to be rejected by Zod.
+ */
+export function rejects(seed: number): { type: string; json: string }[] {
+  const ir = buildIR(bundle().$defs);
+  const sampler = new Sampler(ir, seed);
+  const out: { type: string; json: string }[] = [];
+  const push = (type: string, value: unknown) => {
+    if (schemaFor(type).safeParse(value).success) {
+      throw new Error(`reject case for ${type} is accepted by Zod: ${JSON.stringify(value)}`);
+    }
+    out.push({ type, json: JSON.stringify(value) });
+  };
+  const mutate = (type: string, objectDef: string, skip?: string) => {
+    const d = ir.defs.get(objectDef);
+    if (d?.kind !== "object") return;
+    for (const p of d.props) {
+      if (p.name === skip) continue;
+      const base = sampler.named(objectDef) as Record<string, unknown>;
+      if (p.optional && p.type.k !== "nullable") push(type, { ...base, [p.name]: null });
+      if (!p.optional) {
+        const { [p.name]: _gone, ...rest } = base;
+        push(type, rest);
+      }
+    }
+  };
+  for (const { type } of roundTripTypes()) {
+    if (type.includes(":")) continue;
+    const d = ir.defs.get(type);
+    if (d?.kind === "object") mutate(type, type);
+    if (d?.kind === "union") for (const v of d.variants) mutate(type, v.type, d.discriminator);
+  }
+  for (const e of REJECT_CASES) push(e.type, e.value);
+  return out;
+}
+
+/** One sample of every variant of every union, typed as the union, so no case goes untested. */
+export function everyVariant(seed: number): { type: string; json: string }[] {
+  const ir = buildIR(bundle().$defs);
+  const sampler = new Sampler(ir, seed);
+  const out: { type: string; json: string }[] = [];
+  for (const { type } of roundTripTypes()) {
+    const d = ir.defs.get(type);
+    if (d?.kind !== "union") continue;
+    for (const v of d.variants) {
+      const value = sampler.named(v.type);
+      const parsed = schemaFor(type).safeParse(value);
+      if (!parsed.success) throw new Error(`sample.ts made an invalid ${v.type}`);
+      out.push({ type, json: JSON.stringify(value) });
+    }
+  }
+  return out;
+}
+
+function main(): void {
+  const file = resolve(process.argv[2] ?? "native/.build/api-roundtrip/payloads.jsonl");
+  const samples = Number(process.argv[3] ?? 25);
+  const seed = Number(process.argv[4] ?? 20261113);
+  const lines = [...payloads(samples, seed), ...everyVariant(seed)];
+  // Lines starting with "!" must be refused by Swift (decoding throws or validate() objects).
+  const refused = rejects(seed).map((l) => ({ type: `!${l.type}`, json: l.json }));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, [...lines, ...refused].map((l) => `${l.type}\t${l.json}\n`).join(""));
+  const mb = (lines.reduce((n, l) => n + l.json.length, 0) / 1e6).toFixed(1);
+  console.error(
+    `api: wrote ${lines.length} round-trip and ${refused.length} refused payloads (${mb} MB) to ${file}`,
+  );
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop() ?? "")) main();

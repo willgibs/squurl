@@ -1,0 +1,23 @@
+name: library-info
+description: A fresh library is empty, names its API version and change-feed position, and describes the caller.
+covers: [library.info]
+clients:
+  agent: { kind: agent, scopes: [read] }
+steps:
+  - call: library.info
+    expect:
+      result:
+        id: { $type: string }
+        apiVersion: { $type: string }
+        itemCount: 0
+        hiddenCount: 0
+        trashCount: 0
+        collectionCount: 0
+        tagCount: 0
+        latestCursor: { epoch: { $type: string }, seq: { $type: number } }
+        caller: { kind: app, scopes: { $contains: destroy } }
+  - call: library.info
+    as: agent
+    expect:
+      result:
+        caller: { kind: agent, scopes: [read] }

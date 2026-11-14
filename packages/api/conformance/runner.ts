@@ -1,0 +1,275 @@
+// The conformance runner: plays scenarios (scenarios/*.yaml, format in README.md) against an
+// adapter and reports every step that did not match. Adapters: in-process (the mock core, any
+// CoreHandler) and stdio (the real core over newline-delimited JSON).
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parse } from "yaml";
+import type {
+  ClientKind,
+  RequestEnvelope,
+  ResponseEnvelope,
+  Scope,
+} from "../generated/types.gen.ts";
+import { commandsByName } from "../src/commands.ts";
+import { ApiError } from "../src/envelope.ts";
+
+export interface ClientSpec {
+  name?: string;
+  kind?: ClientKind;
+  scopes?: Scope[];
+}
+
+export interface Step {
+  /** A command name. */
+  call: string;
+  /** Which client sends it (a key of `clients`). Default "app". */
+  as?: string;
+  params?: unknown;
+  /** Groups the call for undo; usually "${someVar}". */
+  batch?: string;
+  expect?: { result?: unknown; error?: unknown };
+  /** Variables to capture: name -> path in the response, such as "result.outcomes.0.id". */
+  save?: Record<string, string>;
+  /** Shown when the step fails. */
+  note?: string;
+}
+
+export interface Scenario {
+  name: string;
+  description?: string;
+  /** Clients besides "app" (the app itself, every scope). */
+  clients?: Record<string, ClientSpec>;
+  steps: Step[];
+  /** Commands the scenario covers, checked against the command table by the coverage test. */
+  covers?: string[];
+}
+
+/** One fresh, empty library with the scenario's clients connected. */
+export interface Session {
+  send(client: string, request: RequestEnvelope): Promise<ResponseEnvelope>;
+  close(): Promise<void>;
+}
+
+export interface Adapter {
+  readonly name: string;
+  open(clients: Record<string, ClientSpec>): Promise<Session>;
+}
+
+export interface ScenarioResult {
+  scenario: string;
+  passed: boolean;
+  failures: string[];
+}
+
+export const SCENARIO_DIR = fileURLToPath(new URL("./scenarios", import.meta.url));
+
+export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".yaml"))
+    .sort()
+    .map((f) => {
+      const s = parse(readFileSync(join(dir, f), "utf8")) as Scenario;
+      if (!s?.name || !Array.isArray(s.steps)) throw new Error(`${f}: needs name and steps`);
+      return s;
+    });
+}
+
+// Values --------------------------------------------------------------------------
+
+type Vars = Record<string, unknown>;
+
+function lookup(root: unknown, path: string): unknown {
+  let v: unknown = root;
+  for (const part of path.split(".")) {
+    if (v === null || v === undefined) return undefined;
+    v = (v as Record<string, unknown>)[part];
+  }
+  return v;
+}
+
+/** Replaces "${name}" (keeping the value's type) and "a${name}b" (as text) with variables. */
+export function interpolate(value: unknown, vars: Vars): unknown {
+  if (typeof value === "string") {
+    const whole = /^\$\{([\w.]+)\}$/.exec(value);
+    if (whole?.[1]) {
+      const v = lookup(vars, whole[1]);
+      if (v === undefined) throw new Error(`unknown variable ${whole[1]}`);
+      return v;
+    }
+    return value.replace(/\$\{([\w.]+)\}/g, (_, name: string) => {
+      const v = lookup(vars, name);
+      if (v === undefined) throw new Error(`unknown variable ${name}`);
+      return String(v);
+    });
+  }
+  if (Array.isArray(value)) return value.map((v) => interpolate(v, vars));
+  if (value && typeof value === "object") {
+    const o = value as Record<string, unknown>;
+    if ("$repeat" in o) {
+      // { $repeat: n, each: value }: n copies, with ${i} counting from 0.
+      const n = Number(o.$repeat);
+      return Array.from({ length: n }, (_, i) => interpolate(o.each, { ...vars, i }));
+    }
+    return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, interpolate(v, vars)]));
+  }
+  return value;
+}
+
+/**
+ * Checks `actual` against a pattern. Objects match when every listed key matches (other keys are
+ * ignored); arrays must match element by element; `$`-operators: $any, $absent, $type, $len,
+ * $gte, $lte, $contains (an array element matches), $not (the pattern does not match), $eq (deep
+ * equality, no subset).
+ */
+export function match(actual: unknown, pattern: unknown, path = "$"): string[] {
+  if (pattern && typeof pattern === "object" && !Array.isArray(pattern)) {
+    const p = pattern as Record<string, unknown>;
+    const ops = Object.keys(p).filter((k) => k.startsWith("$"));
+    if (ops.length > 0) {
+      const out: string[] = [];
+      for (const op of ops) {
+        const arg = p[op];
+        switch (op) {
+          case "$any":
+            if (actual === undefined) out.push(`${path}: missing`);
+            break;
+          case "$absent":
+            if (actual !== undefined) out.push(`${path}: expected no value, got ${show(actual)}`);
+            break;
+          case "$type": {
+            const t = actual === null ? "null" : Array.isArray(actual) ? "array" : typeof actual;
+            if (t !== arg) out.push(`${path}: expected ${String(arg)}, got ${t}`);
+            break;
+          }
+          case "$len": {
+            const n = (actual as { length?: unknown })?.length;
+            if (n !== arg) out.push(`${path}: expected length ${String(arg)}, got ${String(n)}`);
+            break;
+          }
+          case "$gte":
+            if (!(typeof actual === "number" && actual >= Number(arg))) {
+              out.push(`${path}: expected >= ${String(arg)}, got ${show(actual)}`);
+            }
+            break;
+          case "$lte":
+            if (!(typeof actual === "number" && actual <= Number(arg))) {
+              out.push(`${path}: expected <= ${String(arg)}, got ${show(actual)}`);
+            }
+            break;
+          case "$contains":
+            if (!Array.isArray(actual) || !actual.some((a) => match(a, arg).length === 0)) {
+              out.push(`${path}: no element matches ${show(arg)}`);
+            }
+            break;
+          case "$not":
+            if (match(actual, arg, path).length === 0)
+              out.push(`${path}: unexpectedly matches ${show(arg)}`);
+            break;
+          case "$eq":
+            if (JSON.stringify(actual) !== JSON.stringify(arg)) {
+              out.push(`${path}: expected exactly ${show(arg)}, got ${show(actual)}`);
+            }
+            break;
+          default:
+            out.push(`${path}: unknown operator ${op}`);
+        }
+      }
+      return out;
+    }
+    if (!actual || typeof actual !== "object" || Array.isArray(actual)) {
+      return [`${path}: expected an object, got ${show(actual)}`];
+    }
+    return Object.entries(p).flatMap(([k, v]) =>
+      match((actual as Record<string, unknown>)[k], v, `${path}.${k}`),
+    );
+  }
+  if (Array.isArray(pattern)) {
+    if (!Array.isArray(actual)) return [`${path}: expected an array, got ${show(actual)}`];
+    if (actual.length !== pattern.length) {
+      return [`${path}: expected ${pattern.length} elements, got ${actual.length}`];
+    }
+    return pattern.flatMap((p, i) => match(actual[i], p, `${path}[${i}]`));
+  }
+  return actual === pattern ? [] : [`${path}: expected ${show(pattern)}, got ${show(actual)}`];
+}
+
+const show = (v: unknown): string => {
+  const s = JSON.stringify(v);
+  return s === undefined ? "nothing" : s.length > 160 ? `${s.slice(0, 160)}...` : s;
+};
+
+// Running ---------------------------------------------------------------------------
+
+export async function runScenario(scenario: Scenario, adapter: Adapter): Promise<ScenarioResult> {
+  const clients: Record<string, ClientSpec> = { app: { kind: "app" }, ...(scenario.clients ?? {}) };
+  const session = await adapter.open(clients);
+  const vars: Vars = {};
+  const failures: string[] = [];
+  let n = 0;
+  try {
+    for (const [index, step] of scenario.steps.entries()) {
+      const where = `step ${index + 1} (${step.call}${step.note ? `: ${step.note}` : ""})`;
+      const as = step.as ?? "app";
+      if (!clients[as]) {
+        failures.push(`${where}: unknown client ${as}`);
+        break;
+      }
+      const request = {
+        v: 1,
+        id: `s${++n}`,
+        command: step.call,
+        params: interpolate(step.params ?? {}, vars),
+        ...(step.batch ? { batchId: interpolate(step.batch, vars) } : {}),
+      } as RequestEnvelope;
+      const response = await session.send(as, request);
+      if (response.id !== request.id) {
+        failures.push(`${where}: response id ${show(response.id)} != ${request.id}`);
+      }
+      // Whatever the step expects, the reply must have the contract's shape.
+      const shape =
+        response.status === "ok"
+          ? commandsByName.get(step.call)?.result.safeParse(response.result)
+          : ApiError.safeParse(response.error);
+      if (shape && !shape.success) {
+        failures.push(
+          `${where}: the reply breaks the contract: ${shape.error.message.slice(0, 500)}`,
+        );
+      }
+      const expected = interpolate(step.expect ?? {}, vars) as Step["expect"] & object;
+      if (expected.error !== undefined) {
+        if (response.status !== "error") {
+          failures.push(`${where}: expected an error, got ok ${show(response.result)}`);
+        } else
+          failures.push(
+            ...match(response.error, expected.error, "error").map((f) => `${where}: ${f}`),
+          );
+      } else if (response.status === "error") {
+        failures.push(`${where}: ${response.error.code} ${response.error.message}`);
+      } else if (expected.result !== undefined) {
+        failures.push(
+          ...match(response.result, expected.result, "result").map((f) => `${where}: ${f}`),
+        );
+      }
+      for (const [name, path] of Object.entries(step.save ?? {})) {
+        const value = lookup(response, path);
+        if (value === undefined) failures.push(`${where}: nothing at ${path} to save as ${name}`);
+        vars[name] = value;
+      }
+      // Later steps depend on earlier ones; stop at the first failing step.
+      if (failures.length > 0) break;
+    }
+  } finally {
+    await session.close();
+  }
+  return { scenario: scenario.name, passed: failures.length === 0, failures };
+}
+
+export async function runAll(
+  adapter: Adapter,
+  scenarios = loadScenarios(),
+): Promise<ScenarioResult[]> {
+  const out: ScenarioResult[] = [];
+  for (const s of scenarios) out.push(await runScenario(s, adapter));
+  return out;
+}

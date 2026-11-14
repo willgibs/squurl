@@ -1,0 +1,49 @@
+name: errors-and-scopes
+description: The core checks scopes, command names and params centrally, with the documented error codes.
+covers: [items.add, items.trash, sync.upsert]
+clients:
+  reader: { kind: agent, scopes: [read] }
+  adder: { kind: extension, scopes: [read, add] }
+steps:
+  - call: items.add
+    as: reader
+    params: { inputs: [{ kind: note, text: nope }] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: items.add
+    as: adder
+    params: { inputs: [{ kind: note, text: allowed }] }
+    save: { id: result.outcomes.0.id }
+  - call: items.add
+    as: adder
+    note: only the app and the CLI may name a file for the core to read
+    params: { inputs: [{ kind: file, path: /etc/hosts }, { kind: note, text: still added }] }
+    expect:
+      result:
+        outcomes:
+          - { status: failed, index: 0, error: { code: SCOPE_DENIED } }
+          - { status: added, index: 1 }
+  - call: sync.upsert
+    as: adder
+    params:
+      { system: evil, records: [{ externalId: "1", input: { kind: file, path: /etc/hosts } }] }
+    expect: { result: { outcomes: [{ status: failed, error: { code: SCOPE_DENIED } }] } }
+  - call: items.trash
+    as: adder
+    params: { ids: ["${id}"] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: items.add
+    note: the pattern allows it, but it does not parse as a URL, so the core must refuse it
+    params: { inputs: [{ kind: url, url: "https://[::1" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.explode
+    expect: { error: { code: UNKNOWN_COMMAND } }
+  - call: items.get
+    params: { ids: [] }
+    expect: { error: { code: INVALID, issues: { $len: 1 } } }
+  - call: items.query
+    params: { limit: 5001, sort: sideways }
+    expect: { error: { code: INVALID, issues: { $len: 2 } } }
+  - call: items.query
+    note: unknown keys are ignored
+    params: { someFutureOption: true }
+    expect: { result: { total: 2 } }

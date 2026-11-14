@@ -1,0 +1,46 @@
+name: add-and-get
+description: Items added from inline data and notes come back from items.get with their details; unknown ids are reported missing.
+covers: [items.add, items.get]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          fileName: blue.png
+          # A 2 x 3 PNG.
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=
+          title: Blue swatch
+        - kind: note
+          text: Remember the kerning on the poster.
+          title: Kerning
+      tags: [swatch]
+    expect:
+      result:
+        outcomes:
+          - { status: added, index: 0 }
+          - { status: added, index: 1 }
+        activityId: { $type: string }
+    save:
+      image: result.outcomes.0.id
+      note: result.outcomes.1.id
+  - call: items.get
+    params: { ids: ["${image}", "${note}", "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"] }
+    expect:
+      result:
+        items:
+          - id: "${image}"
+            kind: image
+            title: Blue swatch
+            width: 2
+            height: 3
+            fileName: blue.png
+            mime: image/png
+            trashedAt: { $absent: true }
+            tags: [{ name: swatch, origin: user }]
+            collectionIds: []
+            rev: { $type: number }
+          - id: "${note}"
+            kind: note
+            note: Remember the kerning on the poster.
+        missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E]

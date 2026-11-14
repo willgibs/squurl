@@ -1,0 +1,33 @@
+name: update-patch
+description: In items.update a missing key keeps the value, null clears it, a value sets it; expectedRev guards against lost updates.
+covers: [items.update]
+steps:
+  - call: items.add
+    params:
+      inputs: [{ kind: note, text: patch me, title: Old title, author: Ada }]
+    save: { id: result.outcomes.0.id }
+  - call: items.update
+    params: { id: "${id}", title: null, sourceTitle: Field notes }
+    expect:
+      result:
+        item:
+          id: "${id}"
+          title: { $absent: true }
+          author: Ada
+          sourceTitle: Field notes
+        activityId: { $type: string }
+    save: { rev: result.item.rev }
+  - call: items.update
+    note: nothing changes, so nothing is recorded
+    params: { id: "${id}", author: Ada }
+    expect: { result: { activityId: null, item: { rev: "${rev}" } } }
+  - call: items.update
+    params: { id: "${id}", note: "", expectedRev: "${rev}" }
+    expect: { result: { item: { note: { $absent: true } } } }
+  - call: items.update
+    note: the revision moved on
+    params: { id: "${id}", title: Too late, expectedRev: "${rev}" }
+    expect: { error: { code: CONFLICT } }
+  - call: items.update
+    params: { id: itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, title: x }
+    expect: { error: { code: NOT_FOUND } }

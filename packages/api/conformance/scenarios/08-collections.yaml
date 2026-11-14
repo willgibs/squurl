@@ -1,0 +1,66 @@
+name: collections
+description: Create, nest one level, fill, list, edit and delete collections; items survive deletion.
+covers:
+  [
+    collections.list,
+    collections.create,
+    collections.update,
+    collections.delete,
+    collections.addItems,
+    collections.removeItems,
+  ]
+steps:
+  - call: items.add
+    params:
+      inputs: { $repeat: 3, each: { kind: note, text: "collected ${i}" } }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, c: result.outcomes.2.id }
+  - call: collections.create
+    params: { name: "  Posters  ", color: "#3a5f7c" }
+    expect: { result: { collection: { name: Posters, color: "#3a5f7c", itemCount: 0 } } }
+    save: { posters: result.collection.id }
+  - call: collections.create
+    params: { name: Swiss, parentId: "${posters}" }
+    expect: { result: { collection: { parentId: "${posters}" } } }
+    save: { swiss: result.collection.id }
+  - call: collections.create
+    note: collections nest one level only
+    params: { name: Too deep, parentId: "${swiss}" }
+    expect: { error: { code: CONFLICT } }
+  - call: collections.addItems
+    params: { id: "${posters}", itemIds: ["${a}", "${b}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect: { result: { added: 2, alreadyPresent: 0, missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] } }
+  - call: collections.addItems
+    params: { id: "${swiss}", itemIds: ["${c}", "${c}"] }
+    expect: { result: { added: 1 } }
+  - call: collections.addItems
+    params: { id: "${posters}", itemIds: ["${a}"] }
+    expect: { result: { added: 0, alreadyPresent: 1, activityId: null } }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { id: "${posters}", itemCount: 2 }
+          - { id: "${swiss}", itemCount: 1 }
+  - call: items.query
+    params: { filter: { scope: unsorted } }
+    expect: { result: { total: 0 } }
+  - call: collections.removeItems
+    params: { id: "${posters}", itemIds: ["${b}", "${c}"] }
+    expect: { result: { removed: 1, notPresent: 1 } }
+  - call: collections.update
+    params: { id: "${swiss}", name: Swiss style, parentId: null, color: null }
+    expect: { result: { collection: { name: Swiss style, parentId: { $absent: true } } } }
+  - call: collections.update
+    params: { id: itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { error: { code: INVALID } }
+  - call: collections.update
+    note: back under Posters, then delete Posters with it
+    params: { id: "${swiss}", parentId: "${posters}" }
+  - call: collections.delete
+    params: { id: "${posters}" }
+    expect: { result: { deletedIds: { $len: 2 }, activityId: { $type: string } } }
+  - call: collections.list
+    expect: { result: { collections: [] } }
+  - call: items.get
+    params: { ids: ["${a}", "${c}"] }
+    expect: { result: { items: [{ collectionIds: [] }, { collectionIds: [] }], missing: [] } }

@@ -1,0 +1,238 @@
+{
+  "$defs": {
+    "AddDataInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "base64": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "maxLength": 28000000,
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "fileName": {
+          "maxLength": 255,
+          "type": "string"
+        },
+        "kind": {
+          "const": "data",
+          "type": "string"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "mime",
+        "base64"
+      ],
+      "type": "object"
+    },
+    "AddFileInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "kind": {
+          "const": "file",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "AddInput": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddFileInput"
+        },
+        {
+          "$ref": "#/$defs/AddUrlInput"
+        },
+        {
+          "$ref": "#/$defs/AddDataInput"
+        },
+        {
+          "$ref": "#/$defs/AddNoteInput"
+        }
+      ]
+    },
+    "AddNoteInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "kind": {
+          "const": "note",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "text": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "AddUrlInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "kind": {
+          "const": "url",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/HttpUrl"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "type": "object"
+    },
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "HttpUrl": {
+      "description": "An http or https URL with a host.",
+      "maxLength": 4096,
+      "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$",
+      "type": "string"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Add items from files, URLs, inline data or notes. An exact duplicate reports the existing item.",
+  "properties": {
+    "collectionId": {
+      "$ref": "#/$defs/CollectionID"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/AddInput"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+    },
+    "tags": {
+      "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "type": "array"
+    }
+  },
+  "required": [
+    "inputs"
+  ],
+  "title": "items.add",
+  "type": "object"
+}

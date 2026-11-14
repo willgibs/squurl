@@ -1,0 +1,44 @@
+name: trash-and-hide
+description: Trash, restore, hide and unhide move items between query scopes and report unchanged and missing ids.
+covers: [items.trash, items.restore, items.hide, items.unhide, items.query]
+steps:
+  - call: items.add
+    params:
+      inputs: { $repeat: 3, each: { kind: note, text: "state ${i}" } }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, c: result.outcomes.2.id }
+  - call: items.trash
+    params: { ids: ["${a}", "${b}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect:
+      result:
+        {
+          changed: 2,
+          unchanged: [],
+          missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E],
+          activityId: { $type: string },
+        }
+  - call: items.trash
+    params: { ids: ["${a}"] }
+    expect: { result: { changed: 0, unchanged: ["${a}"], activityId: null } }
+  - call: items.query
+    params: { filter: { scope: trash } }
+    expect: { result: { total: 2 } }
+  - call: items.restore
+    params: { ids: ["${a}", "${c}"] }
+    expect: { result: { changed: 1, unchanged: ["${c}"] } }
+  - call: items.hide
+    params: { ids: ["${c}"] }
+    expect: { result: { changed: 1 } }
+  - call: items.query
+    expect:
+      { result: { total: 1, rows: [["${a}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    params: { filter: { scope: hidden } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { scope: all } }
+    expect: { result: { total: 2 } }
+  - call: items.unhide
+    params: { ids: ["${c}"] }
+    expect: { result: { changed: 1 } }
+  - call: library.info
+    expect: { result: { itemCount: 2, hiddenCount: 0, trashCount: 1 } }

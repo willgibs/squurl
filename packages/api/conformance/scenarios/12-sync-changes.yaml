@@ -1,0 +1,39 @@
+name: sync-changes
+description: The change feed lists changes after a cursor, oldest first, and can leave out the caller's own changes.
+covers: [sync.changes]
+clients:
+  agent: { kind: agent }
+steps:
+  - call: library.info
+    save: { start: result.latestCursor }
+  - call: items.add
+    as: agent
+    params: { inputs: [{ kind: note, text: from the agent }] }
+    save: { agentItem: result.outcomes.0.id }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: from the app }] }
+    save: { appItem: result.outcomes.0.id }
+  - call: sync.changes
+    params: { cursor: "${start}", entities: [item] }
+    expect:
+      result:
+        changes:
+          - { entity: item, key: "${agentItem}", op: upsert }
+          - { entity: item, key: "${appItem}", op: upsert }
+        hasMore: false
+    save: { end: result.cursor }
+  - call: sync.changes
+    as: agent
+    params: { cursor: "${start}", excludeOwn: true, entities: [item] }
+    expect:
+      result:
+        changes: [{ key: "${appItem}" }]
+        cursor: "${end}"
+  - call: sync.changes
+    params: { cursor: "${start}", limit: 1, entities: [item] }
+    expect: { result: { changes: { $len: 1 }, hasMore: true } }
+  - call: items.trash
+    params: { ids: ["${appItem}"] }
+  - call: sync.changes
+    params: { cursor: "${end}" }
+    expect: { result: { changes: [{ entity: item, key: "${appItem}" }] } }

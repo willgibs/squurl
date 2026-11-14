@@ -1,0 +1,117 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
+import addFormatsModule from "ajv-formats";
+import { describe, expect, test } from "vitest";
+import { ROOT, render } from "../codegen/main.ts";
+import { EDGE_CASES, everyVariant, payloads, rejects, schemaFor } from "../codegen/payloads.ts";
+import { commandTable } from "../generated/commands.gen.ts";
+import { API_VERSION, commands, ItemsUpdateParams, NAMESPACES, requestFor } from "./index.ts";
+
+// ajv-formats ships CommonJS with a default export.
+const addFormats = addFormatsModule as unknown as (ajv: Ajv2020) => Ajv2020;
+
+test("the committed generated files match the schemas", () => {
+  for (const [file, content] of render()) {
+    expect(readFileSync(join(ROOT, file), "utf8"), file).toBe(content);
+  }
+});
+
+test("every command declares scope, mutation and MCP exposure, in a known namespace", () => {
+  expect(API_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+  for (const c of commands) {
+    const info = commandTable[c.name];
+    expect(info.scope).toBe(c.scope);
+    expect(NAMESPACES).toContain(c.name.split(".")[0]);
+    // Agents never get settings or destroy, so no MCP command may need them.
+    if (info.mcp) expect(["settings", "destroy"]).not.toContain(info.scope);
+    // Reading never mutates and mutating never needs only read.
+    expect(info.mutates).toBe(info.scope !== "read");
+  }
+});
+
+describe("the generated JSON Schema agrees with Zod", () => {
+  const ajv = new Ajv2020({ strict: false });
+  addFormats(ajv);
+  const dir = join(ROOT, "packages/api/generated/json-schema");
+  const read = (p: string) => JSON.parse(readFileSync(join(dir, p), "utf8"));
+  ajv.addSchema(read("api.schema.json"), "api");
+  const byCommand = new Map<string, ValidateFunction>(
+    commands.map((c) => [c.name, ajv.compile(read(`commands/${c.name}.params.json`))]),
+  );
+
+  test("sampled payloads and edge cases are valid JSON Schema instances", () => {
+    for (const { type, json } of [...payloads(5, 7), ...everyVariant(7)]) {
+      const value = JSON.parse(json);
+      const [kind, name] = type.includes(":") ? type.split(":") : ["type", type];
+      const validate =
+        kind === "type"
+          ? ajv.getSchema(`api#/$defs/${name}`)
+          : kind === "request"
+            ? byCommand.get(name ?? "")
+            : ajv.getSchema("api#/$defs/ResponseEnvelope");
+      const data = kind === "request" ? value.params : value;
+      expect(validate?.(data), `${type}: ${ajv.errorsText(validate?.errors)}`).toBe(true);
+    }
+    expect(EDGE_CASES.length).toBeGreaterThan(5);
+  });
+
+  test("payloads Zod refuses are refused by JSON Schema too", () => {
+    for (const { type, json } of rejects(7)) {
+      const value = JSON.parse(json);
+      const [kind, name] = type.includes(":") ? type.split(":") : ["type", type];
+      const validate =
+        kind === "type" ? ajv.getSchema(`api#/$defs/${name}`) : byCommand.get(name ?? "");
+      const data = kind === "request" ? value.params : value;
+      // A request refused only for its envelope (batchId: null) has valid params.
+      if (kind === "request") continue;
+      expect(validate?.(data), `${type} accepted ${json.slice(0, 200)}`).toBe(false);
+    }
+  });
+
+  test("params schemas are MCP-shaped objects with a title", () => {
+    for (const c of commands) {
+      const s = read(`commands/${c.name}.params.json`);
+      expect(s.type).toBe("object");
+      expect(s.title).toBe(c.name);
+    }
+  });
+
+  test("invalid params are rejected by both", () => {
+    const cases: [string, unknown][] = [
+      ["items.get", { ids: [] }],
+      ["items.get", { ids: ["col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"] }],
+      ["items.query", { limit: 5001 }],
+      ["items.query", { sort: "sideways" }],
+      ["tags.add", { name: "😀".repeat(101), itemIds: ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"] }],
+      ["history.undo", { target: { kind: "session", id: "x" } }],
+      // The core fetches URL inputs: only the web, never a local file or a script.
+      ["items.add", { inputs: [{ kind: "url", url: "file:///etc/passwd" }] }],
+      ["items.add", { inputs: [{ kind: "url", url: "javascript:alert(1)" }] }],
+      ["items.add", { inputs: [{ kind: "url", url: "squurl-media://media/x/original" }] }],
+      ["items.add", { inputs: [{ kind: "url", url: "https://" }] }],
+      // A sourceUrl is rendered as a link, so it follows the same rule.
+      ["items.add", { inputs: [{ kind: "note", text: "n", sourceUrl: "javascript:alert(1)" }] }],
+      ["items.update", { id: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", sourceUrl: "file:///etc/hosts" }],
+    ];
+    for (const [name, params] of cases) {
+      const cmd = commands.find((c) => c.name === name);
+      expect(cmd?.params.safeParse(params).success, name).toBe(false);
+      expect(byCommand.get(name)?.(params), name).toBe(false);
+    }
+  });
+});
+
+test("patch fields: absent keeps, null clears, a value sets", () => {
+  const id = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
+  expect(ItemsUpdateParams.parse({ id })).toEqual({ id });
+  expect(ItemsUpdateParams.parse({ id, title: null })).toEqual({ id, title: null });
+  expect(ItemsUpdateParams.safeParse({ id, title: 5 }).success).toBe(false);
+});
+
+test("unknown keys are ignored", () => {
+  const env = requestFor(commands[0].params);
+  const parsed = env.parse({ v: 1, id: "r1", command: "library.info", params: {}, extra: true });
+  expect(parsed).not.toHaveProperty("extra");
+  expect(schemaFor("request:library.info").safeParse({ v: 2 }).success).toBe(false);
+});

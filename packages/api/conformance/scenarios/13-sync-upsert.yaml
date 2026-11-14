@@ -1,0 +1,99 @@
+name: sync-upsert
+description: sync.upsert is idempotent by (system, externalId) and reports created, updated, unchanged or conflict.
+covers: [sync.upsert]
+clients:
+  agent: { kind: agent, scopes: [read, add] }
+  organizer: { kind: agent, scopes: [read, add, organize] }
+steps:
+  - call: sync.upsert
+    as: agent
+    params:
+      system: raindrop
+      records:
+        - externalId: "1"
+          externalUrl: https://raindrop.example/1
+          input: { kind: url, url: "https://example.com/a", title: A }
+          tags: [imported]
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: B }
+    expect:
+      result:
+        outcomes: [{ status: created, index: 0 }, { status: created, index: 1 }]
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id }
+  - call: sync.upsert
+    as: agent
+    note: the same records again change nothing
+    params:
+      system: raindrop
+      records:
+        - externalId: "1"
+          input: { kind: url, url: "https://example.com/a", title: A }
+    expect: { result: { outcomes: [{ status: unchanged, id: "${a}" }], activityId: null } }
+  - call: sync.upsert
+    as: agent
+    params:
+      system: raindrop
+      records:
+        - externalId: "1"
+          input: { kind: url, url: "https://example.com/a", title: A renamed }
+    expect: { result: { outcomes: [{ status: updated, id: "${a}" }] } }
+  - call: items.update
+    note: edited in Squurl since the last upsert
+    params: { id: "${b}", title: Local title }
+  - call: sync.upsert
+    as: agent
+    params:
+      system: raindrop
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: Remote title }
+    expect: { result: { outcomes: [{ status: conflict, id: "${b}", reason: edited_locally }] } }
+  - call: sync.upsert
+    as: agent
+    note: force overwrites the user's edits, so it needs the organize scope too
+    params:
+      system: raindrop
+      force: true
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: Remote title }
+    expect: { error: { code: SCOPE_DENIED, details: { scope: organize } } }
+  - call: items.get
+    params: { ids: ["${b}"] }
+    expect: { result: { items: [{ title: Local title }] } }
+  - call: sync.upsert
+    as: organizer
+    params:
+      system: raindrop
+      force: true
+      records:
+        - externalId: "2"
+          input: { kind: url, url: "https://example.com/b", title: Remote title }
+    expect: { result: { outcomes: [{ status: updated }] } }
+  - call: items.get
+    params: { ids: ["${a}", "${b}"] }
+    expect:
+      result:
+        items:
+          - {
+              title: A renamed,
+              sourceUrl: "https://example.com/a",
+              tags: [{ name: imported, origin: agent }],
+            }
+          - { title: Remote title }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://example.com/mine", title: Mine }] }
+    save: { mine: result.outcomes.0.id }
+  - call: sync.upsert
+    as: agent
+    note: a record whose content is already in the library is not taken over, since its details are the user's
+    params:
+      system: pinboard
+      records:
+        - externalId: p1
+          input: { kind: url, url: "https://example.com/mine", title: Theirs }
+    expect:
+      result: { outcomes: [{ status: conflict, id: "${mine}", reason: edited_locally }] }
+  - call: items.get
+    params: { ids: ["${mine}"] }
+    expect: { result: { items: [{ title: Mine }] } }

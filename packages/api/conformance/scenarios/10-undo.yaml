@@ -1,0 +1,122 @@
+name: undo
+description: Any activity can be undone and an undo can be undone (redo). Undo never overwrites later edits; force only lets it remove what other clients added on top.
+covers: [history.undo, history.list]
+clients:
+  agent: { kind: agent }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: undo me, title: First }] }
+    save: { id: result.outcomes.0.id }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+    save: { trash: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { result: { undone: ["${trash}"], activityIds: { $len: 1 } } }
+    save: { undo: result.activityIds.0 }
+  - call: items.query
+    expect: { result: { total: 1 } }
+  - call: history.undo
+    note: already undone
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { error: { code: CONFLICT, details: { reason: already_undone } } }
+  - call: history.undo
+    note: undoing the undo trashes the item again
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { result: { undone: ["${undo}"] } }
+  - call: items.query
+    expect: { result: { total: 0 } }
+  - call: history.list
+    params: { limit: 3 }
+    expect:
+      result:
+        activities:
+          - { command: history.undo, undoes: "${undo}" }
+          - {
+              id: "${undo}",
+              command: history.undo,
+              undoes: "${trash}",
+              undoneBy: { $type: string },
+            }
+          - { id: "${trash}", command: items.trash, undoneBy: { $absent: true } }
+        hasMore: true
+  - call: history.undo
+    note: after the redo, the original is live again and can be undone again
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { result: { undone: ["${trash}"] } }
+  - call: items.update
+    params: { id: "${id}", title: Second }
+    save: { edit: result.activityId }
+  - call: items.update
+    params: { id: "${id}", title: Third }
+    save: { third: result.activityId }
+  - call: history.undo
+    note: the item changed after the edit
+    params: { target: { kind: activity, id: "${edit}" } }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.get
+    params: { ids: ["${id}"] }
+    expect: { result: { items: [{ title: Third }] } }
+  - call: history.undo
+    note: force does not overwrite later edits either
+    params: { target: { kind: activity, id: "${edit}" }, force: true }
+    expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+  - call: history.undo
+    note: trashing touched other fields than the edit, so the edit still undoes, and the item stays in the trash
+    params: { target: { kind: activity, id: "${third}" } }
+    expect: { result: { undone: ["${third}"] } }
+  - call: items.get
+    params: { ids: ["${id}"] }
+    expect: { result: { items: [{ title: Second, trashedAt: { $type: string } }] } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: built upon }] }
+    save: { base: result.outcomes.0.id, add: result.activityId }
+  - call: tags.add
+    as: agent
+    params: { name: agent-tag, itemIds: ["${base}"] }
+    save: { agentTag: result.activityId }
+  - call: history.undo
+    as: agent
+    note: an agent undoes only its own activities
+    params: { target: { kind: activity, id: "${add}" } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+  - call: history.undo
+    as: agent
+    note: and never with force
+    params: { target: { kind: activity, id: "${agentTag}" }, force: true }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: force_not_allowed } } }
+  - call: history.undo
+    note: the agent tagged the item since it was added
+    params: { target: { kind: activity, id: "${add}" } }
+    expect: { error: { code: CONFLICT, details: { reason: depends_on_later } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${add}" }, force: true }
+    expect: { result: { undone: ["${add}"] } }
+  - call: items.get
+    params: { ids: ["${base}"] }
+    expect: { result: { items: [], missing: ["${base}"] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: act_01JD3R5V8Q2W6Y9Z0A1B2C3D4E } }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+    params: { inputs: [{ kind: note, text: the agent's own }] }
+    save: { own: result.outcomes.0.id, ownAdd: result.activityId }
+  - call: items.add
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+    params: { inputs: [{ kind: note, text: the app's, in the same batch }] }
+  - call: history.undo
+    as: agent
+    note: a batch holding someone else's activity is refused whole
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+  - call: items.get
+    params: { ids: ["${own}"] }
+    expect: { result: { missing: [] } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${ownAdd}" } }
+    expect: { result: { undone: ["${ownAdd}"] } }

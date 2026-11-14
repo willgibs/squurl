@@ -18,9 +18,9 @@ bootstrap:
 dev:
     pnpm --filter @squurl/mac-ui dev
 
-# Generate code from the API schemas.
+# Generate code from the API schemas (TypeScript, JSON Schema, Swift, command tables).
 gen:
-    @echo "gen: nothing to generate yet. The api lane fills this in."
+    node packages/api/codegen/main.ts
 
 # Build the interface bundle, the Swift package and Squurl.app.
 build: build-ui build-native
@@ -42,11 +42,13 @@ build-native: resolve-native
 
 # Swift and TypeScript unit tests.
 test: resolve-native
-    swift test --package-path native
+    node packages/api/codegen/payloads.ts native/.build/api-roundtrip/payloads.jsonl
+    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --package-path native
     pnpm test
 
 # Formatting, lint, types, AppKit boundary and secret scan.
 lint:
+    node packages/api/codegen/main.ts --check
     pnpm exec biome check .
     pnpm run typecheck
     swift format lint --strict --recursive native/Package.swift native/Sources native/Tests native/App/Sources
