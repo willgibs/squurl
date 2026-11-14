@@ -1,4 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
+import { Terminal } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -10,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Button } from "./Button.tsx";
+import { displayPath, middleTruncatePath } from "./path.ts";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 
 /** What a paired app may do. Each level includes the ones before it. */
@@ -29,8 +31,13 @@ export interface PairingPanelProps {
   open: boolean;
   /** The name the requesting program declared. Untrusted: cleaned and capped here. */
   appName: string;
-  /** Who is asking. The board's subtitle names the MCP server, so only agents get it. */
+  /** Who is asking: an agent (through the MCP server) or a command-line tool. */
   kind?: string;
+  /**
+   * The file that is asking (the request's `executablePath`), as the service resolved it.
+   * Untrusted like the name. Missing or unusable: "Unknown file" is shown in its place.
+   */
+  path?: string | null;
   level: PairingLevel;
   onLevelChange: (level: PairingLevel) => void;
   /** An answer is being sent: the buttons and rows take no input. */
@@ -88,6 +95,7 @@ export function PairingPanel({
   open,
   appName,
   kind = "agent",
+  path,
   level,
   onLevelChange,
   busy = false,
@@ -184,26 +192,35 @@ export function PairingPanel({
             data-material="overlay"
             data-keyed={keyed ? "" : undefined}
             aria-labelledby={`${id}-title`}
-            aria-describedby={kind === "agent" ? `${id}-sub ${id}-note` : `${id}-note`}
+            aria-describedby={`${id}-sub ${id}-origin ${id}-note`}
             initialFocus={checkedRef}
             onKeyDown={() => setKeyed(true)}
           >
             <ArmClock at={openedAt} now={now} open={open} requestKey={requestKey} />
-            <div className="sq-pairing-head">
-              <span className="sq-pairing-tile" aria-hidden="true">
-                {tileLetter(name)}
-              </span>
-              <div className="sq-pairing-heading">
-                <h2 id={`${id}-title`} className="sq-pairing-title">
-                  {/* bdi: a right-to-left name cannot reorder the words around it. */}
-                  <bdi>{name}</bdi> wants to connect
-                </h2>
-                {kind === "agent" ? (
+            <div className="sq-pairing-header">
+              <div className="sq-pairing-head">
+                {kind === "cli" ? (
+                  <span className="sq-pairing-tile" data-kind="cli" aria-hidden="true">
+                    <Terminal size={22} strokeWidth={2} absoluteStrokeWidth focusable="false" />
+                  </span>
+                ) : (
+                  <span className="sq-pairing-tile" aria-hidden="true">
+                    {tileLetter(name)}
+                  </span>
+                )}
+                <div className="sq-pairing-heading">
+                  <h2 id={`${id}-title`} className="sq-pairing-title">
+                    {/* bdi: a right-to-left name cannot reorder the words around it. */}
+                    <bdi>{name}</bdi> wants to connect
+                  </h2>
                   <p id={`${id}-sub`} className="sq-pairing-sub">
-                    Through Squurl’s built-in MCP server, on this Mac
+                    {kind === "cli"
+                      ? "A command-line tool on this Mac"
+                      : "Through Squurl’s built-in MCP server, on this Mac"}
                   </p>
-                ) : null}
+                </div>
               </div>
+              <PairingOrigin id={`${id}-origin`} path={path} />
             </div>
             <div role="radiogroup" aria-label="What it can do" className="sq-pairing-levels">
               {LEVELS.map((l, i) => {
@@ -276,6 +293,67 @@ export function PairingPanel({
         </AlertDialog.Viewport>
       </AlertDialog.Portal>
     </AlertDialog.Root>
+  );
+}
+
+/** Shown in the path's place when the request carries no usable path. */
+export const PAIRING_UNKNOWN_FILE = "Unknown file";
+
+/**
+ * The file that is asking (recipes §15a): its path in monospace, cut in the middle to fit, and a
+ * fixed caption. The path is plain, selectable text; the full path is its tooltip and what
+ * assistive technology reads.
+ */
+function PairingOrigin({ id, path }: { id: string; path: string | null | undefined }) {
+  const full = displayPath(path);
+  const ref = useRef<HTMLParagraphElement | null>(null);
+  const [shown, setShown] = useState(full);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !full) {
+      setShown(full);
+      return;
+    }
+    const measure = () => {
+      const width = el.clientWidth;
+      const ctx = document.createElement("canvas").getContext("2d");
+      if (!ctx || width <= 0) {
+        setShown(full);
+        return;
+      }
+      ctx.font = getComputedStyle(el).font;
+      setShown(middleTruncatePath(full, (t) => ctx.measureText(t).width <= width));
+    };
+    measure();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) measure();
+    });
+    return () => {
+      live = false;
+      ro?.disconnect();
+    };
+  }, [full]);
+
+  return (
+    <div id={id} className="sq-pairing-origin">
+      {full ? (
+        <p ref={ref} className="sq-pairing-path" title={full} dir="ltr">
+          <span aria-hidden="true">{shown}</span>
+          <span className="sq-visually-hidden">{full}</span>
+        </p>
+      ) : (
+        <p className="sq-pairing-path" data-unknown="">
+          {PAIRING_UNKNOWN_FILE}
+        </p>
+      )}
+      <p className="sq-pairing-origin-note">
+        Apps choose their own names. This is the file asking.
+      </p>
+    </div>
   );
 }
 

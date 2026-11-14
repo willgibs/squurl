@@ -1,8 +1,10 @@
 /*
  * §15 Pairing panel (option B, board R4-Pairing). Values the recipe introduces stay literal here:
- * width 460, top offset 150, header gap 14, tile 44 / radius 11, radio 18, footer line 18.
+ * width 460, top offset 150, header gap 14, tile 44 / radius 11, radio 18, footer line 18; and
+ * from §15a (B2): 58 px indent, 10 px header-block gap, mono 12/16 path, #3A3A3C command-line
+ * tile, and the dark radio.
  * Not drawn, filled from existing tokens: row hover (--sq-fill-current), keyboard focus
- * (--sq-focus-ring), the dark radio (dark control tokens), and the placement on small windows.
+ * (--sq-focus-ring), and the placement on small windows.
  */
 @layer components {
   /*
@@ -59,7 +61,13 @@
     outline: none;
   }
 
-  /* Header */
+  /* Header: the header row, then the file asking (§15a). */
+  .sq-pairing-header {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
   .sq-pairing-head {
     display: flex;
     align-items: center;
@@ -80,6 +88,10 @@
     font-weight: 600;
     line-height: 24px;
   }
+  /* A command-line tool: the terminal glyph in place of an app icon. */
+  .sq-pairing-tile[data-kind="cli"] {
+    background: #3a3a3c;
+  }
   .sq-pairing-heading {
     display: flex;
     flex-direction: column;
@@ -95,6 +107,34 @@
   .sq-pairing-sub {
     margin: 0;
     font: var(--sq-type-ui);
+    color: var(--sq-text-secondary);
+  }
+
+  /* The file asking (§15a): lined up with the title (tile 44 + gap 14). */
+  .sq-pairing-origin {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-left: 58px;
+    min-width: 0;
+  }
+  .sq-pairing-path {
+    margin: 0;
+    font: 400 12px / 16px var(--sq-font-mono);
+    color: var(--sq-text-primary);
+    white-space: nowrap; /* cut in the middle in code, so the last part always shows whole */
+    overflow: hidden;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  /* The full path, for assistive technology only: never part of a copied selection. */
+  .sq-pairing-path .sq-visually-hidden {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .sq-pairing-origin-note {
+    margin: 0;
+    font: var(--sq-type-caption);
     color: var(--sq-text-secondary);
   }
 
@@ -184,15 +224,15 @@
     padding: 0 18px;
   }
 
-  /* Not drawn in dark: the dark control fill and outline. */
+  /* The unselected radio in dark, as §15a draws it. */
   [data-scheme="dark"] .sq-pairing {
-    --sq-pairing-radio-fill: var(--sq-fill-control);
-    --sq-pairing-radio-edge: var(--sq-line-outline);
+    --sq-pairing-radio-fill: #2c2c2e;
+    --sq-pairing-radio-edge: rgba(255, 255, 255, 0.28);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-scheme]) .sq-pairing {
-      --sq-pairing-radio-fill: var(--sq-fill-control);
-      --sq-pairing-radio-edge: var(--sq-line-outline);
+      --sq-pairing-radio-fill: #2c2c2e;
+      --sq-pairing-radio-edge: rgba(255, 255, 255, 0.28);
     }
   }
 }

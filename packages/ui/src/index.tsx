@@ -42,11 +42,13 @@ export {
 export { type ModeItem, ModeSwitcher } from "./components/ModeSwitcher.tsx";
 export {
   PAIRING_ARM_MS,
+  PAIRING_UNKNOWN_FILE,
   type PairingLevel,
   PairingPanel,
   type PairingPanelProps,
 } from "./components/PairingPanel.tsx";
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
+export { displayPath, middleTruncatePath } from "./components/path.ts";
 export { SearchField, type SearchFieldProps } from "./components/SearchField.tsx";
 export { SegmentedControl, type SegmentOption } from "./components/SegmentedControl.tsx";
 export { Swatch, SwatchButton } from "./components/Swatch.tsx";

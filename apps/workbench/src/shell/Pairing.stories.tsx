@@ -36,6 +36,15 @@ declare global {
 
 const plainHost: HostServices = { mediaUrl: () => undefined };
 
+/** Where the sample requests' programs live, as the service would resolve them. */
+function pathFor(name: string): string {
+  const known: Record<string, string> = {
+    "Claude Desktop": "/Applications/Claude.app/Contents/MacOS/Claude",
+    Cursor: "/Applications/Cursor.app/Contents/MacOS/Cursor",
+  };
+  return known[name] ?? `/usr/local/bin/${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+}
+
 function PairingStory({
   ask = [],
   refuseList = false,
@@ -58,9 +67,22 @@ function PairingStory({
             new CoreError({ code: "UNKNOWN_COMMAND", message: "unknown command clients.list" }),
           );
         }
-        return fail && command === "clients.answerPairing"
-          ? Promise.reject(new Error("The pairing service did not answer"))
-          : (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+        if (fail && command === "clients.answerPairing") {
+          return Promise.reject(new Error("The pairing service did not answer"));
+        }
+        const result = (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+          command,
+          ...args,
+        );
+        if (command !== "clients.list") return result;
+        // The mock service records no executable; the real one resolves the peer's path.
+        return result.then((r) => {
+          const list = r as { pending: PairingRequest[] };
+          return {
+            ...list,
+            pending: list.pending.map((p) => ({ ...p, executablePath: pathFor(p.name) })),
+          };
+        });
       }) as CoreClient["call"],
     };
     const request = (name: string) => {

@@ -9,6 +9,8 @@ import { ArtGrid } from "./art.tsx";
 interface Args {
   name?: string;
   kind?: string;
+  /** The file asking; null for a request without one. */
+  path?: string | null;
   level?: PairingLevel;
   busy?: boolean;
   previewRow?: { level: PairingLevel; state: "hover" | "focus" };
@@ -17,6 +19,7 @@ interface Args {
 function Pairing({
   name = "Claude Desktop",
   kind = "agent",
+  path = "/Applications/Claude.app/Contents/MacOS/Claude",
   level: initial = "read",
   busy = false,
   previewRow,
@@ -36,6 +39,7 @@ function Pairing({
         open
         appName={name}
         kind={kind}
+        path={path}
         level={level}
         onLevelChange={setLevel}
         busy={busy}
@@ -78,4 +82,20 @@ export const HostileName: Story = {
   },
 };
 /** Not drawn: `squurl pair` from a terminal; the MCP subtitle does not apply, so it is left out. */
-export const CommandLine: Story = { args: { name: "squurl", kind: "cli" } };
+export const CommandLine: Story = {
+  args: { name: "squurl", kind: "cli", path: "/usr/local/bin/squurl" },
+};
+/** §15a: a long path is cut in the middle; its last part always shows whole. */
+export const LongPath: Story = {
+  args: {
+    path: "/Users/you/Projects/squurl/native/.build/xcode/Build/Products/Release/Claude.app/Contents/MacOS/Claude",
+  },
+};
+/** No path came with the request: "Unknown file" in its place, the caption kept. */
+export const MissingPath: Story = { args: { path: null } };
+/** A hostile path: controls, overrides and invisibles go, and it never leaves its line. */
+export const HostilePath: Story = {
+  args: {
+    path: `/tmp/\u202Eppa.edualC\u202C/${"\u200B".repeat(8)}${"deep/".repeat(30)}\n${"x".repeat(120)}`,
+  },
+};

@@ -393,3 +393,26 @@ test("a core without the service: no panel, no toast, and no asking every 2 s", 
   expect(await calls(page, "clients.list")).toBe(before + 1);
   await expect(page.locator(".sq-toast")).toHaveCount(0);
 });
+
+test("the file asking: the app bundle as selectable text, the full path for assistive technology", async ({
+  page,
+}) => {
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  const path = panel(page).locator(".sq-pairing-path");
+  await expect(path.locator("[aria-hidden='true']")).toHaveText("/Applications/Claude.app");
+  await expect(path).toHaveAttribute("title", "/Applications/Claude.app");
+  await expect(panel(page)).toHaveAccessibleDescription(
+    /\/Applications\/Claude\.app Apps choose their own names\. This is the file asking\./,
+  );
+  // Selecting the line copies the path once, not twice.
+  const selected = await path.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    return sel?.toString().trim();
+  });
+  expect(selected).toBe("/Applications/Claude.app");
+});
