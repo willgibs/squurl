@@ -16,6 +16,43 @@ import Testing
         return id
     }
 
+    /// v5_bus upgrades a library left at every earlier version, rows and references included.
+    @Test(arguments: ["v1", "v2", "v3", "v4_ingest"])
+    func busMigrationUpgradesEveryEarlierVersion(from version: String) throws {
+        let dir = try TempDir()
+        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        try Schema.migrator().migrate(queue, upTo: version)
+        try queue.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO items (id, kind, sha256, width, height, added_at, updated_at, rev)
+                    VALUES ('itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 'image', 'abc', 1, 1, 0, 0, 1);
+                    INSERT INTO external_refs
+                        (system, external_id, entity, entity_id, synced_at, rev)
+                    VALUES ('x', '1', 'items', 'itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E', 0, 2);
+                    """)
+        }
+        try Schema.migrator().migrate(queue)
+        try queue.write { db in
+            let row = try #require(
+                try Row.fetchOne(
+                    db, sql: "SELECT content_key FROM items WHERE sha256 = 'abc'"))
+            #expect(row["content_key"] as String? == nil)
+            #expect(
+                try Int.fetchOne(db, sql: "SELECT synced_rev IS NULL FROM external_refs") == 1)
+            // content_key is unique where set; nulls do not clash.
+            try db.execute(
+                sql: """
+                    INSERT INTO items (id, kind, width, height, added_at, updated_at, rev)
+                    VALUES ('itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F', 'note', 1, 1, 0, 0, 3)
+                    """)
+            try db.execute(sql: "UPDATE items SET content_key = 'note:k' WHERE rev = 3")
+            #expect(throws: DatabaseError.self) {
+                try db.execute(sql: "UPDATE items SET content_key = 'note:k' WHERE rev = 1")
+            }
+        }
+    }
+
     @Test func feedActivitiesReadOnlyTheTailOfTheFeed() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
