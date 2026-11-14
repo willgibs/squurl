@@ -1,0 +1,212 @@
+#if DEBUG
+    import Foundation
+    import SquurlCore
+    import SquurlModels
+    import SquurlStore
+    import Synchronization
+
+    /// `squurl rpc --stdio --library <dir>`: one process per library, sessions multiplexed over
+    /// standard input and output. A development and test host (see `RPC`'s help). Framing, one
+    /// UTF-8 line per message, a verb and a session tag (`[A-Za-z0-9_-]{1,64}`) first:
+    ///
+    ///     > open <session> {"name","kind","scopes","id"?,"allowedCommands"?,"fileRoots"?}
+    ///     < opened <session> {"clientId": "cli_..."}   or   failed <session> <ApiError>
+    ///     > req <session> <RequestEnvelope>
+    ///     < res <session> <ResponseEnvelope>          (any order; match by envelope id)
+    ///     < evt <session> <Event>
+    ///     > idle <session>
+    ///     < idle <session> {"idle": true}             once ingest has nothing queued or running
+    ///                                                 (jobs from requests already answered)
+    ///     > close <session>
+    ///     < closed <session>
+    ///
+    /// The request and response envelopes pass through byte for byte. Closing stdin waits for
+    /// requests in flight, closes the library and exits.
+    enum RPCHost {
+        static func run(library url: URL) async -> Int32 {
+            let store: LibraryStore
+            do {
+                if FileManager.default.fileExists(atPath: url.path) {
+                    store = try LibraryStore.open(
+                        at: url, options: LibraryStore.OpenOptions(dailySnapshot: false))
+                } else {
+                    let name = url.deletingPathExtension().lastPathComponent
+                    store = try LibraryStore.create(at: url, name: name.isEmpty ? "Library" : name)
+                }
+            } catch {
+                log("cannot open the library: \(error)")
+                return 1
+            }
+            let core = Core(store: store, log: log)
+            do { try await core.start() } catch { log("ingest did not start: \(error)") }
+            let host = Host(core: core)
+            await withTaskGroup(of: Void.self) { group in
+                do {
+                    for try await line in FileHandle.standardInput.bytes.lines {
+                        await host.handle(line, group: &group)
+                    }
+                } catch {
+                    log("reading stdin failed: \(error)")
+                }
+                // In-flight requests finish first; then event streams end.
+                await host.drain()
+                host.closeAll()
+                await core.stop()
+            }
+            do { try store.close() } catch { log("closing the library failed: \(error)") }
+            return 0
+        }
+
+        static func log(_ message: String) {
+            FileHandle.standardError.write(Data(("squurl rpc: " + message + "\n").utf8))
+        }
+    }
+
+    /// The open sessions and the output stream.
+    final class Host: Sendable {
+        let core: Core
+        private let sessions = Mutex<[String: Session]>([:])
+        private let derivedIDs = Mutex<[String: ClientID]>([:])
+        private let output = Mutex(FileHandle.standardOutput)
+        private let inFlight = Mutex(0)
+
+        init(core: Core) { self.core = core }
+
+        struct OpenLine: Decodable {
+            var name: String
+            var kind: API.ClientKind
+            var scopes: [API.Scope]
+            var id: String?
+            var allowedCommands: [String]?
+            var fileRoots: [String]?
+        }
+
+        func handle(_ line: String, group: inout TaskGroup<Void>) async {
+            let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count >= 2, Self.validTag(parts[1]) else {
+                if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                    RPCHost.log("ignored a line without a verb and session tag")
+                }
+                return
+            }
+            let verb = parts[0]
+            let tag = String(parts[1])
+            let body = parts.count > 2 ? Data(parts[2].utf8) : Data()
+            switch verb {
+            case "open":
+                await open(tag, body, group: &group)
+            case "req":
+                guard let session = sessions.withLock({ $0[tag] }) else {
+                    write("res", tag, Self.noSession(body))
+                    return
+                }
+                inFlight.withLock { $0 += 1 }
+                group.addTask {
+                    let response = await session.handle(body)
+                    self.write("res", tag, response)
+                    self.inFlight.withLock { $0 -= 1 }
+                }
+            case "idle":
+                // Lets a test wait for thumbnails and colours instead of racing the worker.
+                group.addTask {
+                    let idle = await self.core.waitUntilIngestIdle()
+                    self.write("idle", tag, Data(#"{"idle":\#(idle)}"#.utf8))
+                }
+            case "close":
+                sessions.withLock { $0.removeValue(forKey: tag) }?.close()
+                write("closed", tag, nil)
+            default:
+                RPCHost.log("unknown verb \(verb)")
+            }
+        }
+
+        private func open(_ tag: String, _ body: Data, group: inout TaskGroup<Void>) async {
+            do {
+                let line = try JSONDecoder().decode(OpenLine.self, from: body)
+                let id: ClientID
+                if let given = line.id {
+                    guard let parsed = ClientID(given) else {
+                        throw HostError("id is not a cli_ id")
+                    }
+                    id = parsed
+                } else if line.kind == .app {
+                    id = core.store.appClientID
+                } else {
+                    // Stable for this process: the same name and kind get the same id.
+                    id = derivedIDs.withLock { ids in
+                        let key = "\(line.kind.rawValue)/\(line.name)"
+                        if let known = ids[key] { return known }
+                        let fresh = ClientID.generate()
+                        ids[key] = fresh
+                        return fresh
+                    }
+                }
+                let options = SessionOptions(
+                    allowedCommands: line.allowedCommands.map(Set.init),
+                    fileRoots: line.fileRoots?.map { URL(fileURLWithPath: $0) })
+                let session = try await core.openSession(
+                    id: id, name: line.name, kind: line.kind, scopes: line.scopes, options: options)
+                sessions.withLock {
+                    $0[tag]?.close()
+                    $0[tag] = session
+                }
+                write("opened", tag, Data(#"{"clientId":"\#(id.rawValue)"}"#.utf8))
+                group.addTask {
+                    for await event in session.events { self.write("evt", tag, event) }
+                }
+            } catch {
+                let message = String(describing: error).replacingOccurrences(of: "\"", with: "'")
+                let failure = API.ApiError(code: .invalid, message: String(message.prefix(2000)))
+                write("failed", tag, try? APICoders.encoder().encode(failure))
+            }
+        }
+
+        /// Waits until no request is in flight.
+        func drain() async {
+            while inFlight.withLock({ $0 }) > 0 { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+
+        func closeAll() {
+            let all = sessions.withLock { sessions in
+                defer { sessions.removeAll() }
+                return Array(sessions.values)
+            }
+            for session in all { session.close() }
+        }
+
+        func write(_ verb: String, _ tag: String, _ payload: Data?) {
+            var line = Data("\(verb) \(tag)".utf8)
+            if let payload {
+                line.append(0x20)
+                line.append(payload)
+            }
+            line.append(0x0A)
+            output.withLock { $0.write(line) }
+        }
+
+        static func validTag(_ tag: Substring) -> Bool {
+            (1...64).contains(tag.utf8.count)
+                && tag.utf8.allSatisfy {
+                    ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x41 && $0 <= 0x5A)
+                        || ($0 >= 0x61 && $0 <= 0x7A) || $0 == 0x2D || $0 == 0x5F
+                }
+        }
+
+        /// A response for a request to a session that is not open.
+        static func noSession(_ body: Data) -> Data {
+            let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+            let id = (object?["id"] as? String).flatMap { (1...64).contains($0.count) ? $0 : nil }
+            let envelope = API.ResponseEnvelope<API.LibraryInfoParams>.error(
+                API.ResponseError(
+                    id: id,
+                    error: API.ApiError(code: .invalid, message: "no session with that tag is open")
+                ))
+            return (try? APICoders.encoder().encode(envelope)) ?? Data()
+        }
+    }
+
+    struct HostError: Error, CustomStringConvertible {
+        let description: String
+        init(_ description: String) { self.description = description }
+    }
+#endif

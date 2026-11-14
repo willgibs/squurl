@@ -6,37 +6,53 @@ extension LibraryStore {
     // MARK: Change feed
 
     /// Changes after `cursor` (nil for the beginning), oldest first. Pass `excluding` to skip a
-    /// client's own writes (echo suppression); the returned cursor still moves past them.
-    /// Throws `cursorExpired` for a cursor from before a restore.
+    /// client's own writes (echo suppression) and `tables` to keep only those tables; the
+    /// returned cursor still moves past what was left out. Throws `cursorExpired` for a cursor
+    /// from before a restore or past the end of the feed.
     public func changes(
-        after cursor: FeedCursor? = nil, limit: Int = 500, excluding client: ClientID? = nil
+        after cursor: FeedCursor? = nil, limit: Int = 500, excluding client: ClientID? = nil,
+        tables: Set<String>? = nil
     )
         async throws -> ChangeBatch
     {
         let limit = max(1, min(limit, 10_000))
         return try await pool.read { db in
             let epoch = try Self.feedEpoch(db)
-            if let cursor, cursor.epoch != epoch { throw StoreError.cursorExpired }
+            let latest = try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0
+            if let cursor, cursor.epoch != epoch || cursor.seq > latest {
+                throw StoreError.cursorExpired
+            }
             let start = cursor?.seq ?? 0
-            // Scan a bounded window of sequence numbers so a long run of excluded rows
-            // cannot make one call unbounded.
-            let window = try Row.fetchAll(
-                db,
-                sql: "SELECT * FROM changes WHERE seq > ? ORDER BY seq LIMIT ?",
-                arguments: [start, limit])
-            let changes = window.compactMap { row -> Change? in
-                let clientID = ClientID(unchecked: row["client_id"])
-                if let client, clientID == client { return nil }
-                return Change(
+            var filter = "seq > ?"
+            var arguments: StatementArguments = [start]
+            if let client {
+                filter += " AND client_id != ?"
+                arguments += [client.rawValue]
+            }
+            if let tables {
+                let names = tables.sorted()
+                let marks = Array(repeating: "?", count: names.count).joined(separator: ", ")
+                filter += " AND entity IN (\(marks))"
+                arguments += StatementArguments(names)
+            }
+            arguments += [limit + 1]
+            let rows = try Row.fetchAll(
+                db, sql: "SELECT * FROM changes WHERE \(filter) ORDER BY seq LIMIT ?",
+                arguments: arguments)
+            let page = rows.prefix(limit)
+            let changes = page.map { row in
+                Change(
                     seq: row["seq"], entity: row["entity"], entityID: row["entity_id"],
-                    op: Change.Op(rawValue: row["op"]) ?? .upsert, clientID: clientID,
+                    op: Change.Op(rawValue: row["op"]) ?? .upsert,
+                    clientID: ClientID(unchecked: row["client_id"]),
                     activityID: ActivityID(unchecked: row["activity_id"]),
                     at: Date(millis: row["at"]))
             }
-            let last: Int64 = window.last?["seq"] ?? start
+            let hasMore = rows.count > limit
+            // A full page stops at its last row; otherwise everything up to the end was seen.
+            let last: Int64 = hasMore ? (page.last?["seq"] ?? start) : latest
             return ChangeBatch(
-                changes: changes, cursor: FeedCursor(epoch: epoch, seq: last),
-                hasMore: window.count == limit)
+                changes: changes, cursor: FeedCursor(epoch: epoch, seq: last), hasMore: hasMore)
         }
     }
 
@@ -110,6 +126,24 @@ extension LibraryStore {
     public func undo(
         _ activity: ActivityID, context: MutationContext? = nil, force: Bool = false
     ) async throws -> ActivityID? {
+        try await undo(.activity(activity), context: context, force: force).first?.activity
+    }
+
+    /// Undoes one activity or a batch and reports each undone activity with the activity that
+    /// records its undo. Throws `undoConflict` when the records were edited since (force or
+    /// not) and `undoDependsOnLater` when another client added rows on top (unless `force`).
+    public func undo(_ target: UndoTarget, context: MutationContext? = nil, force: Bool = false)
+        async throws -> [UndoStep]
+    {
+        switch target {
+        case .activity(let activity): try await undoOne(activity, context: context, force: force)
+        case .batch(let batch): try await undoBatch(batch, context: context, force: force)
+        }
+    }
+
+    private func undoOne(_ activity: ActivityID, context: MutationContext?, force: Bool)
+        async throws -> [UndoStep]
+    {
         try await undo(context: context, force: force) { db in
             guard
                 let row = try Row.fetchOne(
@@ -119,7 +153,7 @@ extension LibraryStore {
                 throw StoreError.alreadyUndone(activity.rawValue)
             }
             return [row]
-        }.first
+        }
     }
 
     /// Undoes every not-yet-undone activity in a batch, newest first by change-feed order (ids
@@ -128,6 +162,12 @@ extension LibraryStore {
     @discardableResult
     public func undo(batch: BatchID, context: MutationContext? = nil, force: Bool = false)
         async throws -> [ActivityID]
+    {
+        try await undoBatch(batch, context: context, force: force).map(\.activity)
+    }
+
+    private func undoBatch(_ batch: BatchID, context: MutationContext?, force: Bool)
+        async throws -> [UndoStep]
     {
         try await undo(context: context, force: force) { db in
             let rows = try Row.fetchAll(
@@ -145,14 +185,17 @@ extension LibraryStore {
     private func undo(
         context: MutationContext?, force: Bool,
         targets: @escaping @Sendable (Database) throws -> [Row]
-    ) async throws -> [ActivityID] {
+    ) async throws -> [UndoStep] {
         let context = context ?? MutationContext(client: appClientID)
         let now = clock()
         do {
             return try await pool.write { db in
-                var created: [ActivityID] = []
+                var created: [UndoStep] = []
                 for row in try targets(db) {
                     let target = ActivityID(unchecked: row["id"])
+                    let forward = try JSONDecoder().decode(
+                        [RowOp].self, from: Data((row["forward"] as String).utf8))
+                    try Self.checkInsertedRowsUnchanged(db, forward: forward)
                     let inverse = try JSONDecoder().decode(
                         [RowOp].self, from: Data((row["inverse"] as String).utf8))
                     var tx = WriteTx(
@@ -170,12 +213,60 @@ extension LibraryStore {
                         set: ["undone_by": .text(tx.activityID.rawValue)])
                     try Self.recordActivity(
                         db, tx: tx, kind: "history.undo", context: context, undoes: target)
-                    created.append(tx.activityID)
+                    created.append(UndoStep(undone: target, activity: tx.activityID))
                 }
                 return created
             }
         } catch let error as DatabaseError {
             throw Self.translate(error)
+        }
+    }
+
+    /// Undoing an insert deletes the row, which must not throw away edits made since: every
+    /// row the activity inserted must still hold what the activity left in it (bookkeeping
+    /// columns aside). Otherwise `undoConflict`, force or not.
+    static func checkInsertedRowsUnchanged(_ db: Database, forward: [RowOp]) throws {
+        var expected: [String: (table: String, key: SQLRow, row: SQLRow)] = [:]
+        func id(_ table: String, _ key: SQLRow) -> String {
+            table + "\u{0}" + key.keys.sorted().map { "\($0)=\(key[$0]!)" }.joined(separator: ",")
+        }
+        for op in forward {
+            switch op {
+            case .insert(let table, let row):
+                var key = SQLRow()
+                for column in try Schema.keyColumns(table) { key[column] = row[column] ?? .null }
+                expected[id(table, key)] = (table, key, row)
+            case .update(let table, let key, let values, _):
+                if var entry = expected[id(table, key)] {
+                    for (column, value) in values { entry.row[column] = value }
+                    expected[id(table, key)] = entry
+                }
+            case .delete(let table, let key):
+                expected[id(table, key)] = nil
+            }
+        }
+        let volatile: Set<String> = [
+            "rev", "rid", "updated_at", "last_seen_at", "last_viewed_at", "view_count",
+            "undone_by",
+        ]
+        for (table, key, row) in expected.values {
+            let columns = key.keys.sorted()
+            let clause = columns.map { "\($0.quotedDatabaseIdentifier) = ?" }
+                .joined(separator: " AND ")
+            guard
+                let current = try Row.fetchOne(
+                    db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(clause)",
+                    arguments: StatementArguments(columns.map { key[$0]!.databaseValue }))
+            else { continue }
+            for (column, value) in row where !volatile.contains(column) {
+                let now = SQLValue(current[column] as DatabaseValue? ?? .null)
+                let same: Bool =
+                    switch (now, value) {
+                    case (.int(let a), .real(let b)), (.real(let b), .int(let a)): Double(a) == b
+                    default: now == value
+                    }
+                if !same { throw StoreError.undoConflict("\(table).\(column) changed since") }
+            }
         }
     }
 }

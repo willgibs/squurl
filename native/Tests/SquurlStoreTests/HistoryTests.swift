@@ -10,8 +10,9 @@ import Testing
         let dir = try TempDir()
         let store = try makeStore(dir)
         #expect(try await store.latestChangeSeq() == 0)
-        let agent = try await store.registerClient(
-            name: "Agent", kind: .agent, scopes: ["read", "organize"])
+        let agent = ClientID.generate()
+        try await store.registerClient(
+            id: agent, name: "Agent", kind: .agent, scopes: ["read", "organize"])
         let agentContext = MutationContext(client: agent)
 
         let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
@@ -21,24 +22,22 @@ import Testing
 
         let all = try await store.changes()
         #expect(
-            all.changes.map(\.entity) == [
-                "clients", "items", "collections", "collection_items", "items",
-            ])
+            all.changes.map(\.entity) == ["items", "collections", "collection_items", "items"])
         #expect(all.changes.map(\.seq) == all.changes.map(\.seq).sorted())
-        #expect(all.changes[3].entityID == "\(collection.rawValue)/\(item.rawValue)")
+        #expect(all.changes[2].entityID == "\(collection.rawValue)/\(item.rawValue)")
         #expect(all.hasMore == false)
         #expect(all.cursor.seq == (try await store.latestChangeSeq()))
 
         // Every row's rev is the sequence of its last write.
         let record = try #require(try await store.items([item]).first)
-        #expect(record.rev == all.changes[4].seq)
+        #expect(record.rev == all.changes[3].seq)
         let collectionRev = try #require(try await store.collections().first?.rev)
-        #expect(collectionRev == all.changes[2].seq)
+        #expect(collectionRev == all.changes[1].seq)
 
         // The agent does not see its own writes; the cursor still moves past them.
         let forAgent = try await store.changes(excluding: agent)
         #expect(forAgent.changes.allSatisfy { $0.clientID != agent })
-        #expect(forAgent.changes.map(\.entity) == ["clients", "items", "items"])
+        #expect(forAgent.changes.map(\.entity) == ["items", "items"])
         #expect(forAgent.cursor == all.cursor)
 
         // Cursors resume where they left off, in small pages.
@@ -54,8 +53,10 @@ import Testing
         let excludedPage = try await store.changes(
             after: FeedCursor(epoch: all.cursor.epoch, seq: all.changes[1].seq), limit: 2,
             excluding: agent)
-        #expect(excludedPage.changes.isEmpty)
-        #expect(excludedPage.cursor.seq == all.changes[3].seq)
+        // Excluded rows are skipped in the query, so a page holds the next rows that remain.
+        let remaining = all.changes.dropFirst(2).filter { $0.clientID != agent }
+        #expect(excludedPage.changes == Array(remaining.prefix(2)))
+        #expect(excludedPage.changes.allSatisfy { $0.clientID != agent })
 
         try await store.updateItem(item, ItemPatch(note: .set("later")))
         let fresh = try await store.changes(after: all.cursor)
@@ -120,8 +121,8 @@ import Testing
         let existing = try await store.createCollection(named: "Existing")
         try await store.addItems([first], to: existing)
 
-        let agent = try await store.registerClient(
-            name: "Agent", kind: .agent, scopes: ["organize"])
+        let agent = ClientID.generate()
+        try await store.registerClient(id: agent, name: "Agent", kind: .agent, scopes: ["organize"])
         let session = MutationContext(client: agent, summary: "Tidy up")
         let tag = try await store.addTag(
             named: "Poster", to: [first, second], origin: .agent, confidence: 0.8, context: session)

@@ -12,8 +12,14 @@ if (!command) {
 }
 const filter = process.argv[at + 2] ?? "";
 const adapter = stdioAdapter({ command });
+const selected = loadScenarios().filter((s) => s.name.includes(filter));
+// A run that plays nothing must not pass (a moved folder or a filter that matches nothing).
+if (selected.length === 0) {
+  console.error(`no scenario matches ${JSON.stringify(filter)}`);
+  process.exit(1);
+}
 let failed = 0;
-for (const scenario of loadScenarios().filter((s) => s.name.includes(filter))) {
+for (const scenario of selected) {
   const result = await runScenario(scenario, adapter).catch((error: unknown) => ({
     scenario: scenario.name,
     passed: false,
@@ -23,4 +29,5 @@ for (const scenario of loadScenarios().filter((s) => s.name.includes(filter))) {
   for (const f of result.failures) console.log(`      ${f}`);
   if (!result.passed) failed++;
 }
+console.log(`${selected.length - failed} of ${selected.length} scenarios passed`);
 process.exit(failed ? 1 : 0);

@@ -88,7 +88,9 @@ public actor IngestWorker {
     public func add(
         file: URL, options: AddItemOptions = AddItemOptions(), context: MutationContext? = nil
     ) async throws -> AddItemResult {
-        let result = try await store.addItem(fromFile: file, options: options, context: context)
+        let result = try await store.addItem(
+            fromFile: file, options: options, measure: { await MediaProbe.imageHeaderSize($0) },
+            context: context)
         if case .added(let id) = result { try await enqueue([id]) }
         return result
     }

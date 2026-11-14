@@ -244,6 +244,12 @@ export class MockLibrary {
       throw error;
     }
     if (tx.ops.length === 0) return { value, activityId: null };
+    try {
+      this.assertBatchOwner(client, batchId);
+    } catch (error) {
+      tx.rollback();
+      throw error;
+    }
     const activity: ActivityRow = {
       id: this.makeId<ActivityID>("act"),
       batchId,
@@ -256,6 +262,18 @@ export class MockLibrary {
     };
     this.record(activity);
     return { value, activityId: activity.id };
+  }
+
+  /**
+   * A batch belongs to the client that wrote in it first: joining another client's batch
+   * would mix work into its undo (and block the owner's). Throws SCOPE_DENIED `not_own_batch`.
+   */
+  assertBatchOwner(client: MockClient, batchId: BatchID): void {
+    if (this.tables.activities.some((a) => a.batchId === batchId && a.clientId !== client.id)) {
+      throw new MockError("SCOPE_DENIED", `batch ${batchId} belongs to another client`, {
+        reason: "not_own_batch",
+      });
+    }
   }
 
   /** Appends an activity and its feed rows, then tells listeners. */

@@ -1,0 +1,469 @@
+import Foundation
+import SquurlModels
+import SquurlStore
+
+/// The route table. Names, scopes and param and result types come from the generated command
+/// table (`API.Commands`); a test checks that every command in `API.Commands.all` has a route.
+enum Routes {
+    typealias C = API.Commands
+
+    static let table: [String: Route] = Dictionary(
+        uniqueKeysWithValues: [
+            Route.make(C.LibraryInfo.self, Handlers.libraryInfo),
+            Route.make(C.ItemsQuery.self, Handlers.itemsQuery),
+            Route.make(C.ItemsGet.self, Handlers.itemsGet),
+            Route.make(C.ItemsAdd.self, Handlers.itemsAdd),
+            Route.make(C.ItemsUpdate.self, Handlers.itemsUpdate),
+            Route.make(C.ItemsTrash.self) { try await Handlers.state($0, $1, .trashed, true) },
+            Route.make(C.ItemsRestore.self) { try await Handlers.state($0, $1, .trashed, false) },
+            Route.make(C.ItemsHide.self) { try await Handlers.state($0, $1, .hidden, true) },
+            Route.make(C.ItemsUnhide.self) { try await Handlers.state($0, $1, .hidden, false) },
+            Route.make(C.CollectionsList.self, Handlers.collectionsList),
+            Route.make(C.CollectionsCreate.self, Handlers.collectionsCreate),
+            Route.make(C.CollectionsUpdate.self, Handlers.collectionsUpdate),
+            Route.make(C.CollectionsDelete.self, Handlers.collectionsDelete),
+            Route.make(C.CollectionsAddItems.self, Handlers.collectionsAddItems),
+            Route.make(C.CollectionsRemoveItems.self, Handlers.collectionsRemoveItems),
+            Route.make(C.TagsList.self, Handlers.tagsList),
+            Route.make(C.TagsAdd.self, Handlers.tagsAdd),
+            Route.make(C.TagsRemove.self, Handlers.tagsRemove),
+            Route.make(C.TagsRename.self, Handlers.tagsRename),
+            Route.make(C.TagsDelete.self, Handlers.tagsDelete),
+            Route.make(C.HistoryList.self, Handlers.historyList),
+            Route.make(C.HistoryUndo.self, Handlers.historyUndo),
+            Route.make(C.SyncChanges.self, Handlers.syncChanges),
+            Route.make(C.SyncUpsert.self, Handlers.syncUpsert),
+        ])
+}
+
+enum Handlers {
+    static let defaultPage = 2000
+
+    // MARK: Library
+
+    static func libraryInfo(_ call: Call, _: API.LibraryInfoParams) async throws
+        -> API.LibraryInfoResult
+    {
+        let counts = try await call.store.counts()
+        let cursor = try await call.store.feedCursor()
+        let manifest = call.store.manifest
+        return API.LibraryInfoResult(
+            id: manifest.id, name: manifest.name, createdAt: manifest.createdAt,
+            apiVersion: API.version, itemCount: counts.library, hiddenCount: counts.hidden,
+            trashCount: counts.trashed, collectionCount: counts.collections, tagCount: counts.tags,
+            latestCursor: API.SyncCursor(epoch: cursor.epoch, seq: Int(cursor.seq)),
+            caller: call.caller)
+    }
+
+    // MARK: Items
+
+    static func itemsQuery(_ call: Call, _ params: API.ItemsQueryParams) async throws
+        -> API.ItemsQueryResult
+    {
+        let cursors = call.core.queries
+        let epoch = try await call.store.feedCursor().epoch
+        let queryID: Int
+        let query: QueryCursors.Query
+        var after: PageCursor?
+        if let cursor = params.cursor {
+            guard let (id, known, position) = cursors.resolve(cursor, epoch: epoch) else {
+                throw CoreError(.cursorExpired, "this cursor can no longer be used; query again")
+            }
+            (queryID, query, after) = (id, known, position)
+        } else {
+            query = QueryCursors.Query(
+                filter: params.filter ?? API.ItemFilter(), sort: params.sort ?? .newest)
+            queryID = cursors.remember(query)
+        }
+        let page = try await call.store.queryLayout(
+            ItemFilter(query.filter), sort: ItemSort(query.sort), after: after,
+            limit: params.limit ?? defaultPage)
+        return API.ItemsQueryResult(
+            total: page.total,
+            rows: page.rows.map {
+                API.LayoutRow(
+                    id: $0.id, width: $0.width, height: $0.height,
+                    color: $0.placeholder.map(Int.init))
+            },
+            cursor: page.next.map { cursors.cursor(epoch: epoch, query: queryID, after: $0) })
+    }
+
+    static func itemsGet(_ call: Call, _ params: API.ItemsGetParams) async throws
+        -> API.ItemsGetResult
+    {
+        let records = try await call.store.items(params.ids)
+        let found = Set(records.map(\.id))
+        return API.ItemsGetResult(
+            items: records.map(API.Item.init), missing: params.ids.filter { !found.contains($0) })
+    }
+
+    /// An API input as a store input, or the reason it fails on its own.
+    static func newItem(_ call: Call, _ input: API.AddInput) -> Result<NewItem, CoreError> {
+        switch input {
+        case .file(let v):
+            guard call.session.mayRead(file: v.path) else {
+                return .failure(
+                    .scopeDenied(
+                        "a \(call.caller.kind.rawValue) client cannot add by file path; send the bytes as a data input"
+                    ))
+            }
+            return .success(
+                NewItem(
+                    .file(URL(fileURLWithPath: v.path)), details: ItemDetails(v),
+                    fileRoots: call.session.fileRoots))
+        case .url(let v): return .success(NewItem(.url(v.url), details: ItemDetails(v)))
+        case .data(let v):
+            guard let bytes = Data(base64Encoded: v.base64) else {
+                return .failure(CoreError(.invalid, "base64 does not decode"))
+            }
+            return .success(
+                NewItem(.data(bytes, mime: v.mime, fileName: v.fileName), details: ItemDetails(v)))
+        case .note(let v): return .success(NewItem(.note(v.text), details: ItemDetails(v)))
+        }
+    }
+
+    static func itemsAdd(_ call: Call, _ params: API.ItemsAddParams) async throws
+        -> API.ItemsAddResult
+    {
+        let checked = params.inputs.map { newItem(call, $0) }
+        let accepted = checked.compactMap { try? $0.get() }
+        let (outcomes, activity) = try await call.store.addItems(
+            accepted, collection: params.collectionId, tags: params.tags ?? [],
+            tagOrigin: call.tagOrigin, measure: Core.measure, context: call.context)
+        call.wrote(activity)
+        await call.core.queueIngest(
+            zip(accepted, outcomes).compactMap { item, outcome in
+                if case .added(let id) = outcome, item.hasFile { id } else { nil }
+            })
+        var stored = outcomes.makeIterator()
+        let results = checked.enumerated().map { index, entry -> API.AddOutcome in
+            switch entry {
+            case .failure(let error):
+                return .failed(API.AddFailed(index: index, error: error.error))
+            case .success:
+                switch stored.next() {
+                case .added(let id)?: return .added(API.AddAdded(index: index, id: id))
+                case .duplicate(let id, let trashed, let hidden)?:
+                    return .duplicate(
+                        API.AddDuplicate(index: index, id: id, trashed: trashed, hidden: hidden))
+                case .failed(let error)?:
+                    return .failed(API.AddFailed(index: index, error: storeError(call, error)))
+                case nil:
+                    return .failed(
+                        API.AddFailed(index: index, error: CoreError(.internal, "no outcome").error)
+                    )
+                }
+            }
+        }
+        return API.ItemsAddResult(outcomes: results, activityId: activity)
+    }
+
+    static func storeError(_ call: Call, _ error: StoreError) -> API.ApiError {
+        call.core.apiError(error, command: call.command)
+    }
+
+    static func itemsUpdate(_ call: Call, _ params: API.ItemsUpdateParams) async throws
+        -> API.ItemsUpdateResult
+    {
+        let patch = ItemDetailsPatch(
+            title: edit(params.title), note: edit(params.note), sourceURL: edit(params.sourceUrl),
+            sourceTitle: edit(params.sourceTitle), author: edit(params.author),
+            capturedAt: edit(params.capturedAt))
+        let activity: ActivityID?
+        do {
+            activity = try await call.store.updateItemDetails(
+                params.id, patch, expectedRev: params.expectedRev.map(Int64.init),
+                context: call.context)
+        } catch StoreError.notFound {
+            throw CoreError.notFound("item", params.id.rawValue)
+        }
+        call.wrote(activity)
+        guard let record = try await call.store.items([params.id]).first else {
+            throw CoreError.notFound("item", params.id.rawValue)
+        }
+        return API.ItemsUpdateResult(item: API.Item(record), activityId: activity)
+    }
+
+    static func state(_ call: Call, _ params: API.ItemIDsParams, _ flag: ItemStateFlag, _ on: Bool)
+        async throws -> API.ItemsStateResult
+    {
+        let change = try await call.store.setItemState(
+            flag, on, ids: params.ids, context: call.context)
+        call.wrote(change.activity)
+        return API.ItemsStateResult(
+            changed: change.changed.count, unchanged: change.unchanged, missing: change.missing,
+            activityId: change.activity)
+    }
+
+    // MARK: Collections
+
+    static func collectionsList(_ call: Call, _: API.CollectionsListParams) async throws
+        -> API.CollectionsListResult
+    {
+        API.CollectionsListResult(
+            collections: try await call.store.collectionInfos().map(API.Collection.init))
+    }
+
+    static func collection(_ call: Call, _ id: CollectionID) async throws -> API.Collection {
+        guard let info = try await call.store.collectionInfos([id]).first else {
+            throw CoreError.notFound("collection", id.rawValue)
+        }
+        return API.Collection(info)
+    }
+
+    static func collectionsCreate(_ call: Call, _ params: API.CollectionsCreateParams)
+        async throws -> API.CollectionResult
+    {
+        let (id, activity) = try await call.store.createCollection(
+            named: params.name, parent: params.parentId, color: params.color,
+            context: call.context)
+        call.wrote(activity)
+        return API.CollectionResult(
+            collection: try await collection(call, id), activityId: activity)
+    }
+
+    static func collectionsUpdate(_ call: Call, _ params: API.CollectionsUpdateParams)
+        async throws -> API.CollectionResult
+    {
+        let patch = CollectionPatch(
+            name: params.name, parent: edit(params.parentId), color: edit(params.color),
+            cover: edit(params.coverItemId), position: params.position)
+        let activity = try await call.store.updateCollection(
+            params.id, patch, expectedRev: params.expectedRev.map(Int64.init),
+            context: call.context)
+        call.wrote(activity)
+        return API.CollectionResult(
+            collection: try await collection(call, params.id), activityId: activity)
+    }
+
+    static func collectionsDelete(_ call: Call, _ params: API.CollectionsDeleteParams)
+        async throws -> API.CollectionsDeleteResult
+    {
+        let (ids, activity) = try await call.store.deleteCollection(
+            params.id, context: call.context)
+        call.wrote(activity)
+        guard let activity else { throw CoreError(.internal, "the delete recorded nothing") }
+        return API.CollectionsDeleteResult(deletedIds: ids, activityId: activity)
+    }
+
+    static func collectionsAddItems(_ call: Call, _ params: API.CollectionsAddItemsParams)
+        async throws -> API.CollectionsAddItemsResult
+    {
+        let result = try await call.store.addToCollection(
+            params.itemIds, params.id, context: call.context)
+        call.wrote(result.activity)
+        return API.CollectionsAddItemsResult(
+            added: result.added, alreadyPresent: result.alreadyPresent, missing: result.missing,
+            activityId: result.activity)
+    }
+
+    static func collectionsRemoveItems(_ call: Call, _ params: API.CollectionsRemoveItemsParams)
+        async throws -> API.CollectionsRemoveItemsResult
+    {
+        let result = try await call.store.removeFromCollection(
+            params.itemIds, params.id, context: call.context)
+        call.wrote(result.activity)
+        return API.CollectionsRemoveItemsResult(
+            removed: result.removed, notPresent: result.absent, activityId: result.activity)
+    }
+
+    // MARK: Tags
+
+    static func tagsList(_ call: Call, _: API.TagsListParams) async throws -> API.TagsListResult {
+        API.TagsListResult(tags: try await call.store.tagInfos().map(API.Tag.init))
+    }
+
+    static func tag(_ call: Call, _ id: TagID) async throws -> API.Tag {
+        guard let info = try await call.store.tagInfos([id]).first else {
+            throw CoreError.notFound("tag", id.rawValue)
+        }
+        return API.Tag(info)
+    }
+
+    static func tagsAdd(_ call: Call, _ params: API.TagsAddParams) async throws -> API.TagsAddResult
+    {
+        let result = try await call.store.tagItems(
+            named: params.name, params.itemIds, origin: call.tagOrigin,
+            confidence: params.confidence, context: call.context)
+        call.wrote(result.activity)
+        return API.TagsAddResult(
+            tag: try await tag(call, result.tag), created: result.created, added: result.added,
+            alreadyTagged: result.alreadyTagged, missing: result.missing,
+            activityId: result.activity)
+    }
+
+    static func tagsRemove(_ call: Call, _ params: API.TagsRemoveParams) async throws
+        -> API.TagsRemoveResult
+    {
+        let result = try await call.store.untagItems(
+            params.id, params.itemIds, context: call.context)
+        call.wrote(result.activity)
+        return API.TagsRemoveResult(
+            removed: result.removed, notTagged: result.absent, activityId: result.activity)
+    }
+
+    static func tagsRename(_ call: Call, _ params: API.TagsRenameParams) async throws
+        -> API.TagsRenameResult
+    {
+        let activity = try await call.store.renameTag(
+            params.id, to: params.name, context: call.context)
+        call.wrote(activity)
+        return API.TagsRenameResult(tag: try await tag(call, params.id), activityId: activity)
+    }
+
+    static func tagsDelete(_ call: Call, _ params: API.TagsDeleteParams) async throws
+        -> API.TagsDeleteResult
+    {
+        let (untagged, activity) = try await call.store.deleteTag(params.id, context: call.context)
+        call.wrote(activity)
+        guard let activity else { throw CoreError(.internal, "the delete recorded nothing") }
+        return API.TagsDeleteResult(untagged: untagged, activityId: activity)
+    }
+
+    // MARK: History
+
+    static func historyList(_ call: Call, _ params: API.HistoryListParams) async throws
+        -> API.HistoryListResult
+    {
+        let page = try await call.store.activities(
+            batch: params.batchId, client: params.clientId, before: params.before,
+            limit: params.limit ?? 50)
+        let names = try await call.store.clientNames(Set(page.activities.map(\.clientID)))
+        return API.HistoryListResult(
+            activities: page.activities.map { a in
+                API.Activity(
+                    id: a.id, batchId: a.batchID, clientId: a.clientID,
+                    clientName: names[a.clientID].map { String($0.unicodeScalars.prefix(120)) },
+                    command: a.kind,
+                    summary: a.summary.map { String($0.unicodeScalars.prefix(500)) },
+                    at: a.at, undoes: a.undoes, undoneBy: a.undoneBy)
+            }, hasMore: page.hasMore)
+    }
+
+    static func historyUndo(_ call: Call, _ params: API.HistoryUndoParams) async throws
+        -> API.HistoryUndoResult
+    {
+        let force = params.force ?? false
+        if force, !call.isPrivileged {
+            throw CoreError.scopeDenied(
+                "a \(call.caller.kind.rawValue) client cannot undo with force",
+                reason: "force_not_allowed")
+        }
+        let target: UndoTarget
+        switch params.target {
+        case .activity(let a):
+            guard let record = try await call.store.activityRecord(a.id) else {
+                throw CoreError.notFound("activity", a.id.rawValue)
+            }
+            if record.undoneBy != nil {
+                throw CoreError(
+                    .conflict, "\(a.id.rawValue) is already undone",
+                    details: ["reason": .string("already_undone")])
+            }
+            if !call.isPrivileged, record.clientID != call.caller.id {
+                throw notOwn(record.id)
+            }
+            target = .activity(a.id)
+        case .batch(let b):
+            if !call.isPrivileged,
+                let foreign = try await call.store.activityRecords(inBatch: b.id)
+                    .first(where: { $0.clientID != call.caller.id })
+            {
+                throw notOwn(foreign.id)
+            }
+            target = .batch(b.id)
+        }
+        let steps: [UndoStep]
+        do {
+            steps = try await call.store.undo(target, context: call.context, force: force)
+        } catch StoreError.notFound(let what) {
+            throw CoreError(.notFound, "nothing to undo: \(what)")
+        }
+        for step in steps { call.wrote(step.activity) }
+        return API.HistoryUndoResult(
+            undone: steps.map(\.undone), activityIds: steps.map(\.activity))
+    }
+
+    static func notOwn(_ id: ActivityID) -> CoreError {
+        CoreError(
+            .scopeDenied, "\(id.rawValue) belongs to another client",
+            details: ["reason": .string("not_own_activity"), "activityId": .string(id.rawValue)])
+    }
+
+    // MARK: Sync
+
+    static func syncChanges(_ call: Call, _ params: API.SyncChangesParams) async throws
+        -> API.SyncChangesResult
+    {
+        let tables = Set(
+            (params.entities ?? Array(Entities.byEntity.keys)).compactMap {
+                Entities.byEntity[$0]
+            })
+        let batch = try await call.store.changes(
+            after: params.cursor.map { FeedCursor(epoch: $0.epoch, seq: Int64($0.seq)) },
+            limit: params.limit ?? 500,
+            excluding: params.excludeOwn == true ? call.caller.id : nil, tables: tables)
+        return API.SyncChangesResult(
+            changes: batch.changes.compactMap { change in
+                guard let entity = Entities.entity(forTable: change.entity) else { return nil }
+                return API.Change(
+                    seq: Int(change.seq), entity: entity, key: change.entityID,
+                    op: change.op == .delete ? .delete : .upsert, clientId: change.clientID,
+                    activityId: change.activityID, at: change.at)
+            },
+            cursor: API.SyncCursor(epoch: batch.cursor.epoch, seq: Int(batch.cursor.seq)),
+            hasMore: batch.hasMore)
+    }
+
+    static func syncUpsert(_ call: Call, _ params: API.SyncUpsertParams) async throws
+        -> API.SyncUpsertResult
+    {
+        if params.force == true, !call.caller.scopes.contains(.organize) {
+            throw CoreError.scopeDenied(
+                "sync.upsert with force needs the organize scope", scope: .organize)
+        }
+        let checked = params.records.map { record in
+            newItem(call, record.input).map {
+                UpsertInput(
+                    externalID: record.externalId, externalURL: record.externalUrl, item: $0,
+                    tags: record.tags ?? [])
+            }
+        }
+        let (outcomes, activity) = try await call.store.upsert(
+            system: params.system, checked.compactMap { try? $0.get() },
+            collection: params.collectionId, force: params.force ?? false,
+            tagOrigin: call.tagOrigin, measure: Core.measure, context: call.context)
+        call.wrote(activity)
+        let accepted = checked.compactMap { try? $0.get() }
+        await call.core.queueIngest(
+            zip(accepted, outcomes).compactMap { record, outcome in
+                if case .created(let id) = outcome, record.item.hasFile { id } else { nil }
+            })
+        var stored = outcomes.makeIterator()
+        let results = checked.enumerated().map { index, entry -> API.UpsertOutcome in
+            switch entry {
+            case .failure(let error):
+                return .failed(API.UpsertFailed(index: index, error: error.error))
+            case .success:
+                switch stored.next() {
+                case .created(let id)?: return .created(API.UpsertCreated(index: index, id: id))
+                case .updated(let id)?: return .updated(API.UpsertUpdated(index: index, id: id))
+                case .unchanged(let id)?:
+                    return .unchanged(API.UpsertUnchanged(index: index, id: id))
+                case .conflict(let id, let reason)?:
+                    return .conflict(
+                        API.UpsertConflict(
+                            index: index, id: id,
+                            reason: reason == .editedLocally ? .editedLocally : .linkedElsewhere))
+                case .failed(let error)?:
+                    return .failed(API.UpsertFailed(index: index, error: storeError(call, error)))
+                case nil:
+                    return .failed(
+                        API.UpsertFailed(
+                            index: index, error: CoreError(.internal, "no outcome").error))
+                }
+            }
+        }
+        return API.SyncUpsertResult(outcomes: results, activityId: activity)
+    }
+}

@@ -2,7 +2,6 @@ import CryptoKit
 import Darwin
 import Foundation
 import GRDB
-import ImageIO
 import SquurlModels
 import Synchronization
 import UniformTypeIdentifiers
@@ -11,13 +10,18 @@ extension LibraryStore {
     // MARK: Add
 
     /// Adds a file as a new item: hashes it (SHA-256), returns the existing item for an exact
-    /// duplicate (`duplicateInTrash` when that item is in the trash), otherwise clones it into `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it.
-    /// The source file is never modified.
+    /// duplicate (`duplicateInTrash` when that item is in the trash), otherwise clones it into
+    /// `originals/YYYY/MM/<slug>--<id>.<ext>` and inserts it. The file is opened once (links
+    /// resolved, regular files only) and hashed and copied from that descriptor. `measure`
+    /// reads the pixel size from the stored copy (ingest passes its header probe); without it
+    /// the size is 0 x 0 until ingest has looked at the file. The source is never modified.
     public func addItem(
-        fromFile source: URL, options: AddItemOptions = AddItemOptions(),
-        context: MutationContext? = nil
+        fromFile url: URL, options: AddItemOptions = AddItemOptions(),
+        measure: MediaMeasure? = nil, context: MutationContext? = nil
     ) async throws -> AddItemResult {
-        let digest = try await Self.fileWork { try Self.sha256(of: source) }
+        let file = try SourceFile.open(url).get()
+        let source = URL(fileURLWithPath: file.path)
+        let digest = try await Self.fileWork { try file.sha256() }
         if let existing = try await duplicate(ofSHA256: digest) { return existing }
 
         let now = clock()
@@ -25,33 +29,29 @@ extension LibraryStore {
         let ext = source.pathExtension.lowercased()
         let type = UTType(filenameExtension: ext)
         let kind = options.kind ?? Self.kind(for: type)
+        let stem = url.deletingPathExtension().lastPathComponent
+        // The on-disk name keeps only a short, plain extension so it stays under 255 bytes.
+        let relativePath = Self.originalPath(
+            for: id, slug: Self.slug(options.title ?? stem), ext: Self.diskExtension(ext),
+            date: now)
+        let destination = package.url(forRelativePath: relativePath)
+        try await Self.fileWork { try file.copy(to: destination) }
         var width = options.width ?? 0
         var height = options.height ?? 0
         if options.width == nil || options.height == nil, kind == .image || kind == .gif,
-            let size = Self.imageSize(of: source)
+            let size = await measure?(destination)
         {
             width = options.width ?? size.width
             height = options.height ?? size.height
         }
-        let byteSize = try source.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        let stem = source.deletingPathExtension().lastPathComponent
-        // The on-disk name keeps only a short, plain extension so it stays under 255 bytes.
-        let diskExt =
-            ext.utf8.count <= 16
-                && ext.unicodeScalars.allSatisfy({
-                    $0.isASCII && CharacterSet.alphanumerics.contains($0)
-                }) ? ext : ""
-        let relativePath = Self.originalPath(
-            for: id, slug: Self.slug(options.title ?? stem), ext: diskExt, date: now)
-        let destination = package.url(forRelativePath: relativePath)
-        try await Self.fileWork { try Self.cloneFile(from: source, to: destination) }
+        let byteSize = file.size
 
         let row: SQLRow = [
             "id": .text(id.rawValue), "kind": .text(kind.rawValue),
             "title": .of(options.title), "note": .of(options.note),
             "source_url": .of(options.sourceURL), "source_title": .of(options.sourceTitle),
             "author": .of(options.author), "original_path": .text(relativePath),
-            "original_name": .text(source.lastPathComponent), "ext": .of(ext.isEmpty ? nil : ext),
+            "original_name": .text(url.lastPathComponent), "ext": .of(ext.isEmpty ? nil : ext),
             "mime": .of(type?.preferredMIMEType), "byte_size": .int(Int64(byteSize)),
             "sha256": .text(digest), "width": .int(Int64(width)), "height": .int(Int64(height)),
             "duration": .of(options.duration), "captured_at": .of(options.capturedAt?.millis),
@@ -128,18 +128,6 @@ extension LibraryStore {
         return .file
     }
 
-    /// Pixel size with EXIF orientation applied.
-    static func imageSize(of url: URL) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
-                as? [CFString: Any],
-            let width = properties[kCGImagePropertyPixelWidth] as? Int,
-            let height = properties[kCGImagePropertyPixelHeight] as? Int
-        else { return nil }
-        let orientation = properties[kCGImagePropertyOrientation] as? Int ?? 1
-        return orientation >= 5 ? (height, width) : (width, height)
-    }
-
     /// A short, readable, file-system-safe name: lowercase ASCII letters, digits and dashes.
     static func slug(_ text: String) -> String {
         let folded = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
@@ -192,6 +180,130 @@ extension LibraryStore {
             try? files.removeItem(at: temporary)
             throw error
         }
+    }
+
+    // MARK: Reading a source file once
+
+    /// A source file opened once: hashing and copying read this descriptor, so the file cannot
+    /// be swapped (for a symbolic link to somewhere else) between the checks and the reads.
+    final class SourceFile: Sendable {
+        let descriptor: Int32
+        /// Where the open file really is (symbolic links resolved, `/private` kept).
+        let path: String
+        let size: Int64
+
+        private init(descriptor: Int32, path: String, size: Int64) {
+            self.descriptor = descriptor
+            self.path = path
+            self.size = size
+        }
+
+        deinit { Darwin.close(descriptor) }
+
+        /// Resolves symbolic links, then opens the result without following a link, and only
+        /// if it is a regular file.
+        static func open(_ url: URL) -> Result<SourceFile, StoreError> {
+            guard let resolved = LibraryStore.realPath(url.path) else {
+                return .failure(.notFound("no file at \(url.path)"))
+            }
+            // Non-blocking, so a FIFO cannot stall the open; it is refused just below.
+            let fd = Darwin.open(resolved, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+            guard fd >= 0 else {
+                return switch errno {
+                case ENOENT: .failure(.notFound("no file at \(url.path)"))
+                case EACCES, EPERM: .failure(.invalid("the file cannot be read"))
+                default: .failure(.invalid("\(url.lastPathComponent) is not a regular file"))
+                }
+            }
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+                Darwin.close(fd)
+                return .failure(.invalid("\(url.lastPathComponent) is not a regular file"))
+            }
+            var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(fd, F_GETPATH, &buffer) == 0 else {
+                Darwin.close(fd)
+                return .failure(.invalid("the file cannot be read"))
+            }
+            let path = String(
+                decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            return .success(SourceFile(descriptor: fd, path: path, size: Int64(info.st_size)))
+        }
+
+        /// Whether the open file lies inside one of `roots` (each resolved the same way).
+        func isInside(_ roots: [URL]) -> Bool {
+            roots.contains { root in
+                guard let base = LibraryStore.realPath(root.path) else { return false }
+                return LibraryStore.path(path, isInside: base)
+            }
+        }
+
+        func sha256() throws -> String {
+            var hasher = SHA256()
+            try read { hasher.update(bufferPointer: $0) }
+            return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        }
+
+        /// Reads the whole file from the start, a chunk at a time.
+        func read(_ body: (UnsafeRawBufferPointer) throws -> Void) throws {
+            let chunk = 1 << 20
+            let buffer = UnsafeMutableRawPointer.allocate(byteCount: chunk, alignment: 16)
+            defer { buffer.deallocate() }
+            var offset: off_t = 0
+            while true {
+                let count = pread(descriptor, buffer, chunk, offset)
+                if count < 0 {
+                    if errno == EINTR { continue }
+                    throw CocoaError(.fileReadUnknown)
+                }
+                if count == 0 { return }
+                try body(UnsafeRawBufferPointer(start: buffer, count: count))
+                offset += off_t(count)
+            }
+        }
+
+        /// Copies the open file to `destination` (an APFS clone when the volume supports it),
+        /// through a temporary name in the destination folder, so the final name never holds a
+        /// partial copy.
+        func copy(to destination: URL) throws {
+            let files = FileManager.default
+            let folder = destination.deletingLastPathComponent()
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            let temporary = folder.appending(path: ".partial-\(UUID().uuidString)")
+            do {
+                let cloned = temporary.withUnsafeFileSystemRepresentation { to in
+                    guard let to else { return false }
+                    return fclonefileat(descriptor, AT_FDCWD, to, 0) == 0
+                }
+                if !cloned {
+                    try? files.removeItem(at: temporary)
+                    guard files.createFile(atPath: temporary.path, contents: nil) else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    let output = try FileHandle(forWritingTo: temporary)
+                    defer { try? output.close() }
+                    try read { try output.write(contentsOf: Data($0)) }
+                }
+                try files.moveItem(at: temporary, to: destination)
+            } catch {
+                try? files.removeItem(at: temporary)
+                throw error
+            }
+        }
+    }
+
+    /// `realpath(3)`: every symbolic link resolved, `/private` kept (unlike Foundation's
+    /// `resolvingSymlinksInPath`, which strips it). Nil when the path does not exist.
+    public static func realPath(_ path: String) -> String? {
+        guard let resolved = Darwin.realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// Whether `path` is `base` or lies below it (both already resolved).
+    public static func path(_ path: String, isInside base: String) -> Bool {
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        return path == base || path.hasPrefix(prefix)
     }
 
     // MARK: Windowed queries
@@ -282,12 +394,19 @@ extension LibraryStore {
                 "kind IN (\(Array(repeating: "?", count: sorted.count).joined(separator: ", ")))")
             arguments += StatementArguments(sorted)
         }
-        if let text = filter.text, let match = Self.ftsQuery(text) {
-            parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
-            arguments += [match]
+        if let text = filter.text {
+            if let match = Self.ftsQuery(text) {
+                parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
+                arguments += [match]
+            } else if !text.allSatisfy(\.isWhitespace) {
+                // Only punctuation: nothing can contain it as a word. Matching everything
+                // instead would turn a search into no filter at all.
+                parts.append("0")
+            }
         }
         if let after = filter.addedAfter {
-            parts.append("added_at >= ?")
+            // Strictly after, as the API's reference core does.
+            parts.append("added_at > ?")
             arguments += [after.millis]
         }
         if let before = filter.addedBefore {
@@ -365,7 +484,8 @@ extension LibraryStore {
             addedAt: Date(millis: row["added_at"]), updatedAt: Date(millis: row["updated_at"]),
             viewCount: row["view_count"], hiddenAt: date("hidden_at"),
             trashedAt: date("trashed_at"),
-            rev: row["rev"], tags: [], collectionIDs: [])
+            rev: row["rev"], tags: [], collectionIDs: [],
+            placeholder: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) })
     }
 
     // MARK: Edits

@@ -120,14 +120,15 @@ import Testing
     @Test func undoRefusesToCascadeAnotherClientsLaterRows() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
-        let agent = try await store.registerClient(name: "Agent", kind: .agent, scopes: ["*"])
+        let agent = ClientID.generate()
+        try await store.registerClient(id: agent, name: "Agent", kind: .agent, scopes: ["*"])
         let item = try await store.addItem(fromFile: try dir.png("a.png")).itemID
         let add = try #require(try await store.activity().first { $0.kind == "items.add" })
         let tag = try await store.addTag(
             named: "blue", to: [item], context: MutationContext(client: agent))
 
         await #expect(
-            throws: StoreError.undoConflict(
+            throws: StoreError.undoDependsOnLater(
                 "item_tags \(item.rawValue)/\(tag.rawValue) was added later by another client")
         ) {
             try await store.undo(add.id)

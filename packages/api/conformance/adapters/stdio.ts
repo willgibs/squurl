@@ -1,14 +1,29 @@
 // Runs scenarios against the real core headless, over standard input and output.
 //
-// Framing: newline-delimited JSON, UTF-8. The client writes one RequestEnvelope per line; the core
-// writes one line per response (a ResponseEnvelope, which has "status") or event (an Event, which
-// has "event"). Responses may come in any order and are matched by id. Nothing else goes to
-// stdout; logs go to stderr. Closing stdin ends the process.
+// One process serves one library (the store holds an exclusive lock per library) and
+// multiplexes sessions, one per scenario client. The command line is
+//   squurl rpc --stdio --library <dir>
+// and it creates the library when <dir> does not exist. It is a development and test host
+// (debug builds only).
 //
-// Each scenario gets a fresh, empty library in a temporary directory, and each scenario client is
-// its own process. The command line is up to the core lane; the default assumed here is
-//   squurl rpc --stdio --library <dir> --client-name <name> --client-kind <kind> --scopes <a,b,...>
-// where the first process creates the library when <dir> does not exist yet.
+// Framing: one UTF-8 line per message. Each line starts with a verb and a session tag
+// ([A-Za-z0-9_-]{1,64}), then a space and a JSON payload where the verb has one:
+//
+//   > open <session> {"name": ..., "kind": ..., "scopes": [...], "id"?: "cli_...",
+//                     "allowedCommands"?: [...], "fileRoots"?: [...]}
+//   < opened <session> {"clientId": "cli_..."}     or   < failed <session> <ApiError>
+//   > req <session> <RequestEnvelope>
+//   < res <session> <ResponseEnvelope>            responses come in any order; match by id
+//   < evt <session> <Event>
+//   > idle <session>
+//   < idle <session> {"idle": true}              once ingest has nothing queued or running
+//   > close <session>
+//   < closed <session>
+//
+// `id`, `allowedCommands` and `fileRoots` are host-only session options (no client can set
+// them over the wire); without an id the host derives one that is stable for the process.
+// Nothing else goes to stdout; logs go to stderr. Closing stdin waits for requests in
+// flight, closes the library and ends the process.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,34 +35,32 @@ import type { Adapter, ClientSpec } from "../runner.ts";
 export interface StdioOptions {
   /** The executable, such as native/.build/debug/squurl. */
   command: string;
-  /** Arguments for one client; the default is the command line documented above. */
-  args?: (library: string, client: string, spec: ClientSpec) => string[];
+  /** Arguments for one library; the default is the command line documented above. */
+  args?: (library: string) => string[];
   /** Per-request timeout. Default 15 s. */
   timeoutMs?: number;
 }
 
 const ALL = ["read", "add", "organize", "canvas", "settings", "destroy"];
 
-export function defaultArgs(library: string, client: string, spec: ClientSpec): string[] {
-  const kind = spec.kind ?? "app";
-  const scopes = spec.scopes ?? (kind === "app" ? ALL : ["read", "add", "organize"]);
-  return [
-    "rpc",
-    "--stdio",
-    "--library",
-    library,
-    "--client-name",
-    spec.name ?? client,
-    "--client-kind",
-    kind,
-    "--scopes",
-    scopes.join(","),
-  ];
+export function defaultArgs(library: string): string[] {
+  return ["rpc", "--stdio", "--library", library];
 }
 
-class Connection {
+/** The open-session payload for a scenario client. */
+export function openPayload(client: string, spec: ClientSpec): Record<string, unknown> {
+  const kind = spec.kind ?? "app";
+  return {
+    name: spec.name ?? client,
+    kind,
+    scopes: spec.scopes ?? (kind === "app" ? ALL : ["read", "add", "organize"]),
+  };
+}
+
+class Host {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly pending = new Map<string, (r: ResponseEnvelope) => void>();
+  private readonly opening = new Map<string, (ok: boolean, detail: string) => void>();
   private stderr = "";
 
   constructor(command: string, args: string[]) {
@@ -55,28 +68,63 @@ class Connection {
     this.child.stderr.on("data", (d: Buffer) => {
       this.stderr = (this.stderr + d.toString()).slice(-4000);
     });
-    createInterface({ input: this.child.stdout }).on("line", (line) => {
-      if (!line.trim()) return;
-      const message = JSON.parse(line) as { id?: string; status?: string; event?: string };
-      if (message.status && typeof message.id === "string") {
-        this.pending.get(message.id)?.(message as ResponseEnvelope);
-        this.pending.delete(message.id);
+    createInterface({ input: this.child.stdout }).on("line", (line) => this.receive(line));
+  }
+
+  private receive(line: string): void {
+    const first = line.indexOf(" ");
+    const second = line.indexOf(" ", first + 1);
+    const verb = line.slice(0, first);
+    const session = second < 0 ? line.slice(first + 1) : line.slice(first + 1, second);
+    const payload = second < 0 ? "" : line.slice(second + 1);
+    switch (verb) {
+      case "res": {
+        const response = JSON.parse(payload) as ResponseEnvelope;
+        const key = `${session} ${response.id}`;
+        this.pending.get(key)?.(response);
+        this.pending.delete(key);
+        break;
       }
-      // Events ("event" key) are not asserted by scenarios yet.
+      case "opened":
+      case "failed":
+        this.opening.get(session)?.(verb === "opened", payload);
+        this.opening.delete(session);
+        break;
+      // "evt" and "closed": events are not asserted by scenarios yet.
+    }
+  }
+
+  private write(line: string): void {
+    this.child.stdin.write(`${line}\n`);
+  }
+
+  open(session: string, payload: Record<string, unknown>, timeoutMs: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.opening.delete(session);
+        reject(new Error(`session ${session} did not open in ${timeoutMs} ms; ${this.stderr}`));
+      }, timeoutMs);
+      this.opening.set(session, (ok, detail) => {
+        clearTimeout(timer);
+        if (ok) resolve();
+        else reject(new Error(`session ${session} refused: ${detail}`));
+      });
+      this.write(`open ${session} ${JSON.stringify(payload)}`);
     });
   }
 
-  send(request: { id: string }, timeoutMs: number): Promise<ResponseEnvelope> {
+  send(session: string, request: { id: string }, timeoutMs: number): Promise<ResponseEnvelope> {
     return new Promise((resolve, reject) => {
+      const key = `${session} ${request.id}`;
       const timer = setTimeout(() => {
-        this.pending.delete(request.id);
+        this.pending.delete(key);
         reject(new Error(`no reply to ${request.id} in ${timeoutMs} ms; stderr: ${this.stderr}`));
       }, timeoutMs);
-      this.pending.set(request.id, (r) => {
+      this.pending.set(key, (r) => {
         clearTimeout(timer);
         resolve(r);
       });
-      this.child.stdin.write(`${JSON.stringify(request)}\n`);
+      this.write(`req ${session} ${JSON.stringify(request)}`);
     });
   }
 
@@ -90,32 +138,41 @@ class Connection {
   }
 }
 
+/** Scenario client keys are used as session tags, so they must fit the tag pattern. */
+function tag(client: string): string {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(client)) throw new Error(`client name ${client} is not a tag`);
+  return client;
+}
+
 export function stdioAdapter(options: StdioOptions): Adapter {
   const args = options.args ?? defaultArgs;
+  const timeout = options.timeoutMs ?? 15_000;
   return {
     name: "stdio",
     async open(clients) {
       const dir = mkdtempSync(join(tmpdir(), "squurl-conformance-"));
       const library = join(dir, "Conformance.squurllibrary");
-      const connections = new Map<string, Connection>();
-      // Start the app client first so it creates the library before the others open it.
-      for (const [name, spec] of Object.entries(clients).sort(([a], [b]) =>
-        a === "app" ? -1 : b === "app" ? 1 : 0,
-      )) {
-        const c = new Connection(options.command, args(library, name, spec));
-        connections.set(name, c);
-        if (name === "app") {
-          await c.send({ v: 1, id: "ready", command: "library.info", params: {} } as never, 30_000);
+      const host = new Host(options.command, args(library));
+      try {
+        // The app first, as in the real app; the first open waits for the library to be created.
+        const ordered = Object.entries(clients).sort(([a], [b]) =>
+          a === "app" ? -1 : b === "app" ? 1 : 0,
+        );
+        for (const [name, spec] of ordered) {
+          await host.open(tag(name), openPayload(name, spec), name === "app" ? 30_000 : timeout);
         }
+      } catch (error) {
+        await host.close();
+        rmSync(dir, { recursive: true, force: true });
+        throw error;
       }
       return {
         send(client, request) {
-          const c = connections.get(client);
-          if (!c) throw new Error(`no client ${client}`);
-          return c.send(request, options.timeoutMs ?? 15_000);
+          if (!(client in clients)) throw new Error(`no client ${client}`);
+          return host.send(tag(client), request, timeout);
         },
         async close() {
-          await Promise.all([...connections.values()].map((c) => c.close()));
+          await host.close();
           rmSync(dir, { recursive: true, force: true });
         },
       };

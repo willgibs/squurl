@@ -471,6 +471,7 @@ export class SwiftEmitter {
     cmds: readonly CommandDef[],
     nameOf: (s: unknown) => string,
     maxRequestBytes: number,
+    apiVersion: string,
   ): string {
     const entries = cmds.map((c) =>
       [
@@ -483,6 +484,9 @@ export class SwiftEmitter {
       ].join("\n"),
     );
     const body = [
+      "/// The contract version these types implement (API_VERSION in packages/api/src/index.ts).",
+      `public static let version = ${str(apiVersion)}`,
+      "",
       "/// Limits every transport and the core share (packages/api/src/envelope.ts).",
       "public enum Limits {",
       "    /// The largest encoded request envelope (UTF-8 JSON) in bytes; larger is INVALID at `$`.",

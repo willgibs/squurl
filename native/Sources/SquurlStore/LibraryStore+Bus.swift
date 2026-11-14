@@ -1,0 +1,497 @@
+import CryptoKit
+import Foundation
+import GRDB
+import SquurlModels
+import UniformTypeIdentifiers
+
+// Store operations the command bus needs: writes that report their activity, batch adds with
+// duplicate detection for every input kind, detail patches and state changes with per-id
+// outcomes.
+
+/// Reads the pixel size of a stored original without decoding it, or nil.
+public typealias MediaMeasure = @Sendable (URL) async -> (width: Int, height: Int)?
+
+extension LibraryStore {
+    // MARK: Write path with the activity id
+
+    /// `write(_:_:_:)` that also returns the new activity's id (nil when nothing changed).
+    /// `summary` turns the result into the activity log's summary when the caller gave none.
+    func recordedWrite<T: Sendable>(
+        _ kind: String, _ context: MutationContext?,
+        summary: (@Sendable (T) -> String?)? = nil,
+        _ body: @escaping @Sendable (inout WriteTx) throws -> T
+    ) async throws -> (T, ActivityID?) {
+        let context = context ?? MutationContext(client: appClientID)
+        let now = clock()
+        do {
+            return try await pool.write { db in
+                var context = context
+                var tx = WriteTx(
+                    db: db, activityID: .generate(at: now), client: context.client,
+                    now: now.millis)
+                let result = try body(&tx)
+                if context.summary == nil, let summary { context.summary = summary(result) }
+                try Self.recordActivity(db, tx: tx, kind: kind, context: context, undoes: nil)
+                return (result, tx.isEmpty ? nil : tx.activityID)
+            }
+        } catch let error as DatabaseError {
+            throw Self.translate(error)
+        }
+    }
+
+    // MARK: Adds
+
+    /// An input made ready to insert: hashed, keyed and (for bytes) copied into `originals/`.
+    struct PreparedItem: Sendable {
+        var id: ItemID
+        var row: SQLRow
+        var sha256: String?
+        var contentKey: String?
+        /// The copy in `originals/`, removed again if the item is not inserted.
+        var copied: URL?
+        /// A duplicate was found before copying, so there is no file.
+        var skippedCopy: Bool
+    }
+
+    /// Adds items in one activity, so one undo removes them all. `measure` reads the pixel
+    /// size of a stored original cheaply (the core passes ingest's header probe). Each input is checked for a
+    /// duplicate (the same bytes, URL or note text), also against earlier inputs of the call.
+    /// New items also go into `collection` and get `tags` (created when missing). An input that
+    /// cannot be read fails on its own; a missing collection fails the call.
+    public func addItems(
+        _ items: [NewItem], collection: CollectionID? = nil, tags: [String] = [],
+        tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
+        context: MutationContext? = nil
+    ) async throws -> (outcomes: [ItemAddOutcome], activity: ActivityID?) {
+        let tagNames = try tags.map { name -> String in
+            guard let clean = Self.clean(name) else {
+                throw StoreError.invalid("tag name is empty")
+            }
+            return clean
+        }
+        var prepared: [Result<PreparedItem, StoreError>] = []
+        for item in items { prepared.append(await prepare(item, measure: measure)) }
+        let ready = prepared
+        do {
+            let summarize: @Sendable ([ItemAddOutcome]) -> String? = { outcomes in
+                let n = outcomes.filter { if case .added = $0 { true } else { false } }.count
+                return "Added \(n) item\(n == 1 ? "" : "s")"
+            }
+            let (outcomes, activity) = try await recordedWrite(
+                "items.add", context,
+                summary: summarize
+            ) { tx -> [ItemAddOutcome] in
+                if let collection {
+                    guard
+                        try tx.fetchRow("collections", key: ["id": .text(collection.rawValue)])
+                            != nil
+                    else { throw StoreError.notFound(collection.rawValue) }
+                }
+                var outcomes: [ItemAddOutcome] = []
+                for entry in ready {
+                    switch entry {
+                    case .failure(let error): outcomes.append(.failed(error))
+                    case .success(let item):
+                        if let existing = try Self.existing(tx.db, item) {
+                            outcomes.append(existing)
+                            continue
+                        }
+                        guard !item.skippedCopy else {
+                            outcomes.append(.failed(.invalid("the library changed; add it again")))
+                            continue
+                        }
+                        try Self.insert(&tx, item, collection: collection)
+                        for name in tagNames {
+                            let (tag, _) = try Self.ensureTag(&tx, name)
+                            _ = try Self.tag(&tx, item.id, tag, origin: tagOrigin, confidence: nil)
+                        }
+                        outcomes.append(.added(item.id))
+                    }
+                }
+                return outcomes
+            }
+            // Copies made for inputs that turned out to be duplicates go again.
+            for (entry, outcome) in zip(ready, outcomes) {
+                if case .success(let item) = entry, let copied = item.copied {
+                    if case .added = outcome { continue }
+                    try? FileManager.default.removeItem(at: copied)
+                }
+            }
+            return (outcomes, activity)
+        } catch {
+            for case .success(let item) in ready {
+                if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
+            }
+            throw error
+        }
+    }
+
+    /// Inserts a prepared item (and its collection membership) through the write path.
+    static func insert(_ tx: inout WriteTx, _ item: PreparedItem, collection: CollectionID?) throws
+    {
+        var row = item.row
+        row["added_at"] = .int(tx.now)
+        row["updated_at"] = .int(tx.now)
+        try tx.insert("items", row)
+        if let collection { _ = try collect(&tx, item.id, into: collection) }
+    }
+
+    /// The existing item holding the same content, as a duplicate outcome.
+    static func existing(_ db: Database, _ item: PreparedItem) throws -> ItemAddOutcome? {
+        let row: Row?
+        if let sha = item.sha256 {
+            row = try Row.fetchOne(
+                db, sql: "SELECT id, trashed_at, hidden_at FROM items WHERE sha256 = ?",
+                arguments: [sha])
+        } else if let key = item.contentKey {
+            row = try Row.fetchOne(
+                db, sql: "SELECT id, trashed_at, hidden_at FROM items WHERE content_key = ?",
+                arguments: [key])
+        } else {
+            row = nil
+        }
+        guard let row else { return nil }
+        return .duplicate(
+            ItemID(unchecked: row["id"]), trashed: (row["trashed_at"] as Int64?) != nil,
+            hidden: (row["hidden_at"] as Int64?) != nil)
+    }
+
+    /// Reads, hashes and copies one input. Never throws: a bad input fails on its own.
+    func prepare(_ item: NewItem, measure: MediaMeasure?) async -> Result<PreparedItem, StoreError>
+    {
+        let now = clock()
+        let id = ItemID.generate(at: now)
+        let details = item.details
+        var row: SQLRow = [
+            "id": .text(id.rawValue), "title": .of(Self.clean(details.title)),
+            "note": .of(Self.clean(details.note)), "source_url": .of(Self.clean(details.sourceURL)),
+            "source_title": .of(Self.clean(details.sourceTitle)),
+            "author": .of(Self.clean(details.author)),
+            "captured_at": .of(details.capturedAt?.millis),
+        ]
+        do {
+            switch item.content {
+            case .note(let text):
+                row["kind"] = .text(ItemKind.note.rawValue)
+                if details.note == nil { row["note"] = .of(Self.clean(text) ?? text) }
+                // Placeholder layout size until notes render to a card size.
+                row["width"] = .int(800)
+                row["height"] = .int(600)
+                let key = "note:" + Self.sha256(Data(text.utf8))
+                row["content_key"] = .text(key)
+                return .success(
+                    PreparedItem(
+                        id: id, row: row, contentKey: key, copied: nil, skippedCopy: false))
+            case .url(let url):
+                row["kind"] = .text(ItemKind.url.rawValue)
+                if details.sourceURL == nil { row["source_url"] = .text(url) }
+                // Placeholder layout size until the page is captured (a later lane).
+                row["width"] = .int(800)
+                row["height"] = .int(600)
+                let key = "url:" + url
+                row["content_key"] = .text(key)
+                return .success(
+                    PreparedItem(
+                        id: id, row: row, contentKey: key, copied: nil, skippedCopy: false))
+            case .data(let data, let mime, let fileName):
+                let digest = Self.sha256(data)
+                let type = UTType(mimeType: mime)
+                let nameExt = fileName.map { ($0 as NSString).pathExtension.lowercased() } ?? ""
+                let ext = type?.preferredFilenameExtension ?? nameExt
+                row["kind"] = .text(Self.kind(for: type ?? UTType(filenameExtension: ext)).rawValue)
+                row["mime"] = .text(mime)
+                row["original_name"] = .of(fileName)
+                row["ext"] = .of(ext.isEmpty ? nil : ext)
+                row["byte_size"] = .int(Int64(data.count))
+                row["sha256"] = .text(digest)
+                if try await duplicate(ofSHA256: digest) != nil {
+                    return .success(
+                        PreparedItem(
+                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true))
+                }
+                let stem = fileName.map { ($0 as NSString).deletingPathExtension } ?? "item"
+                let path = Self.originalPath(
+                    for: id, slug: Self.slug(details.title ?? stem),
+                    ext: Self.diskExtension(ext), date: now)
+                let destination = package.url(forRelativePath: path)
+                try await Self.fileWork {
+                    try FileManager.default.createDirectory(
+                        at: destination.deletingLastPathComponent(),
+                        withIntermediateDirectories: true)
+                    try data.write(to: destination, options: .withoutOverwriting)
+                }
+                row["original_path"] = .text(path)
+                await Self.measure(&row, destination, measure)
+                return .success(
+                    PreparedItem(
+                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false))
+            case .file(let url):
+                // Opened once: the root check, the hash and the copy all use this descriptor.
+                let file: SourceFile
+                switch SourceFile.open(url) {
+                case .success(let opened): file = opened
+                case .failure(let error): return .failure(error)
+                }
+                if let roots = item.fileRoots, !file.isInside(roots) {
+                    return .failure(.outsideFileRoots(url.lastPathComponent))
+                }
+                let source = URL(fileURLWithPath: file.path)
+                let digest = try await Self.fileWork { try file.sha256() }
+                let ext = source.pathExtension.lowercased()
+                let type = UTType(filenameExtension: ext)
+                row["kind"] = .text(Self.kind(for: type).rawValue)
+                row["mime"] = .of(type?.preferredMIMEType)
+                row["original_name"] = .text(url.lastPathComponent)
+                row["ext"] = .of(ext.isEmpty ? nil : ext)
+                row["byte_size"] = .int(file.size)
+                row["sha256"] = .text(digest)
+                if try await duplicate(ofSHA256: digest) != nil {
+                    return .success(
+                        PreparedItem(
+                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true))
+                }
+                let stem = url.deletingPathExtension().lastPathComponent
+                let path = Self.originalPath(
+                    for: id, slug: Self.slug(details.title ?? stem),
+                    ext: Self.diskExtension(ext), date: now)
+                let destination = package.url(forRelativePath: path)
+                try await Self.fileWork { try file.copy(to: destination) }
+                row["original_path"] = .text(path)
+                await Self.measure(&row, destination, measure)
+                return .success(
+                    PreparedItem(
+                        id: id, row: row, sha256: digest, copied: destination, skippedCopy: false))
+            }
+        } catch let error as StoreError {
+            return .failure(error)
+        } catch let error as CocoaError where error.code == .fileReadNoPermission {
+            return .failure(.invalid("the file cannot be read"))
+        } catch {
+            return .failure(.invalid("the input could not be read"))
+        }
+    }
+
+    /// Width and height of a stored original, from the caller's measure (ingest's header
+    /// probe); 0 x 0 until ingest has looked at the file.
+    static func measure(_ row: inout SQLRow, _ file: URL, _ measure: MediaMeasure?) async {
+        let size = await measure?(file)
+        row["width"] = .int(Int64(size?.width ?? 0))
+        row["height"] = .int(Int64(size?.height ?? 0))
+    }
+
+    /// The on-disk extension: short and plain, or none.
+    static func diskExtension(_ ext: String) -> String {
+        ext.utf8.count <= 16
+            && ext.unicodeScalars.allSatisfy({
+                $0.isASCII && CharacterSet.alphanumerics.contains($0)
+            }) ? ext : ""
+    }
+
+    static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: Details
+
+    /// Applies a details patch. Throws `staleRevision` when `expectedRev` no longer matches and
+    /// `notFound` for a missing item. Returns nil when the patch changed nothing.
+    public func updateItemDetails(
+        _ id: ItemID, _ patch: ItemDetailsPatch, expectedRev: Int64? = nil,
+        context: MutationContext? = nil
+    ) async throws -> ActivityID? {
+        var values = SQLRow()
+        func text(_ edit: Edit<String?>, _ column: String) {
+            if case .set(let value) = edit { values[column] = .of(Self.clean(value)) }
+        }
+        text(patch.title, "title")
+        text(patch.note, "note")
+        text(patch.sourceURL, "source_url")
+        text(patch.sourceTitle, "source_title")
+        text(patch.author, "author")
+        if case .set(let date) = patch.capturedAt { values["captured_at"] = .of(date?.millis) }
+        let set = values
+        return try await recordedWrite("items.update", context) { tx in
+            let key: SQLRow = ["id": .text(id.rawValue)]
+            guard let row = try tx.fetchRow("items", key: key) else {
+                throw StoreError.notFound(id.rawValue)
+            }
+            if let expectedRev, case .int(let rev) = row["rev"] ?? .null, rev != expectedRev {
+                throw StoreError.staleRevision(rev)
+            }
+            let changed = set.filter { (row[$0.key] ?? .null) != $0.value }
+            guard !changed.isEmpty else { return }
+            var update = changed
+            update["updated_at"] = .int(tx.now)
+            try tx.update("items", key: key, set: update)
+        }.1
+    }
+
+    // MARK: State
+
+    /// Trashes or hides items (`on`), or restores or unhides them. Each id is reported as
+    /// changed, unchanged (already so) or missing; duplicates count once.
+    public func setItemState(
+        _ flag: ItemStateFlag, _ on: Bool, ids: [ItemID], context: MutationContext? = nil
+    ) async throws -> ItemStateChange {
+        let kind =
+            switch (flag, on) {
+            case (.trashed, true): "items.trash"
+            case (.trashed, false): "items.restore"
+            case (.hidden, true): "items.hide"
+            case (.hidden, false): "items.unhide"
+            }
+        var seen = Set<ItemID>()
+        let unique = ids.filter { seen.insert($0).inserted }
+        let verb =
+            switch kind {
+            case "items.trash": "Trashed"
+            case "items.restore": "Restored"
+            case "items.hide": "Hid"
+            default: "Unhid"
+            }
+        let summarize: @Sendable (ItemStateChange) -> String? = { change in
+            "\(verb) \(change.changed.count) item\(change.changed.count == 1 ? "" : "s")"
+        }
+        let (result, activity) = try await recordedWrite(
+            kind, context,
+            summary: summarize
+        ) { tx -> ItemStateChange in
+            var change = ItemStateChange(changed: [], unchanged: [], missing: [], activity: nil)
+            for id in unique {
+                let key: SQLRow = ["id": .text(id.rawValue)]
+                guard let row = try tx.fetchRow("items", key: key) else {
+                    change.missing.append(id)
+                    continue
+                }
+                let isSet = (row[flag.column] ?? .null) != .null
+                guard isSet != on else {
+                    change.unchanged.append(id)
+                    continue
+                }
+                try tx.update(
+                    "items", key: key,
+                    set: [flag.column: on ? .int(tx.now) : .null, "updated_at": .int(tx.now)])
+                change.changed.append(id)
+            }
+            return change
+        }
+        var change = result
+        change.activity = activity
+        return change
+    }
+
+    // MARK: Reads
+
+    /// Item, collection and tag counts.
+    public func counts() async throws -> LibraryCounts {
+        try await pool.read { db in
+            let row = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT
+                        coalesce(SUM(trashed_at IS NULL AND hidden_at IS NULL), 0) AS library,
+                        coalesce(SUM(trashed_at IS NULL AND hidden_at IS NOT NULL), 0) AS hidden,
+                        coalesce(SUM(trashed_at IS NOT NULL), 0) AS trashed,
+                        (SELECT COUNT(*) FROM collections) AS collections,
+                        (SELECT COUNT(*) FROM tags) AS tags
+                    FROM items
+                    """)
+            return LibraryCounts(
+                library: row?["library"] ?? 0, hidden: row?["hidden"] ?? 0,
+                trashed: row?["trashed"] ?? 0, collections: row?["collections"] ?? 0,
+                tags: row?["tags"] ?? 0)
+        }
+    }
+
+    /// Activities committed after feed position `seq`, oldest first (at most `limit`), each
+    /// with what it changed and the feed position right after it; system writes have no feed
+    /// rows and never appear. For `changes` events in commit order.
+    public func feedActivities(after seq: Int64, limit: Int = 100) async throws -> (
+        epoch: String, activities: [FeedActivity]
+    ) {
+        try await pool.read { db in
+            let epoch = try Self.feedEpoch(db)
+            let rows = try Row.fetchAll(
+                db, sql: Self.feedActivitiesSQL, arguments: [seq, max(1, limit)])
+            let activities = try rows.map { row in
+                let id = ActivityID(unchecked: row["activity_id"])
+                let changes = try Self.changes(db, of: [id])
+                return FeedActivity(
+                    activity: id, client: ClientID(unchecked: row["client_id"]),
+                    tables: changes.tables, itemIDs: changes.itemIDs,
+                    cursor: FeedCursor(epoch: epoch, seq: row["last"]))
+            }
+            return (epoch, activities)
+        }
+    }
+
+    /// `+activity_id` keeps SQLite from grouping through the `changes_activity` index, which
+    /// scans the whole feed; this way it reads only the rows past `seq` by rowid.
+    static let feedActivitiesSQL = """
+        SELECT activity_id, client_id, MAX(seq) AS last FROM changes
+        WHERE seq > ? GROUP BY +activity_id ORDER BY last LIMIT ?
+        """
+
+    /// What the given activities changed: tables, items touched and the feed position right
+    /// after the last of them.
+    public func changes(of activities: [ActivityID]) async throws -> ActivityChanges {
+        try await pool.read { db in try Self.changes(db, of: activities) }
+    }
+
+    /// The item an external reference points at, from its feed key `system/externalId`
+    /// (either part may hold a slash), by primary key rather than a scan of every reference.
+    static func externalRefItem(_ db: Database, _ key: String) throws -> String? {
+        var index = key.startIndex
+        while let slash = key[index...].firstIndex(of: "/") {
+            let system = String(key[..<slash])
+            let external = String(key[key.index(after: slash)...])
+            if let target = try String.fetchOne(
+                db,
+                sql: """
+                    SELECT entity_id FROM external_refs
+                    WHERE system = ? AND external_id = ? AND entity = 'items'
+                    """, arguments: [system, external])
+            {
+                return target
+            }
+            index = key.index(after: slash)
+        }
+        return nil
+    }
+
+    static func changes(_ db: Database, of activities: [ActivityID]) throws -> ActivityChanges {
+        var tables = Set<String>()
+        var items: [ItemID] = []
+        var seen = Set<String>()
+        var last: Int64 = 0
+        for activity in activities {
+            for row in try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT seq, entity, entity_id FROM changes WHERE activity_id = ?
+                    ORDER BY seq
+                    """,
+                arguments: [activity.rawValue])
+            {
+                last = max(last, row["seq"])
+                let table: String = row["entity"]
+                let key: String = row["entity_id"]
+                tables.insert(table)
+                for part in key.split(separator: "/") where part.hasPrefix("itm_") {
+                    if seen.insert(String(part)).inserted {
+                        items.append(ItemID(unchecked: String(part)))
+                    }
+                }
+                if table == "external_refs", let target = try externalRefItem(db, key),
+                    seen.insert(target).inserted
+                {
+                    items.append(ItemID(unchecked: target))
+                }
+            }
+        }
+        // The position right after these activities, not the end of the feed: a client that
+        // resumes from it must not skip what other clients committed later.
+        let cursor = FeedCursor(epoch: try Self.feedEpoch(db), seq: last)
+        return ActivityChanges(tables: tables, itemIDs: items, cursor: cursor)
+    }
+}

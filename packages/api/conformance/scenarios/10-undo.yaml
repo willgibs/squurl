@@ -107,12 +107,9 @@ steps:
     save: { own: result.outcomes.0.id, ownAdd: result.activityId }
   - call: items.add
     batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F
+    note: no other client can join the agent's batch, so its batch undo stays its own
     params: { inputs: [{ kind: note, text: the app's, in the same batch }] }
-  - call: history.undo
-    as: agent
-    note: a batch holding someone else's activity is refused whole
-    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D4F } }
-    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_activity } } }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: not_own_batch } } }
   - call: items.get
     params: { ids: ["${own}"] }
     expect: { result: { missing: [] } }

@@ -197,10 +197,15 @@ library and stops at its first failing step.
 Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:
 0 })`; run by Vitest in `packages/core-mock`) and `stdioAdapter` for the real core.
 
-**Stdio framing.** Newline-delimited JSON, UTF-8. The client writes one request envelope per line;
-the core writes one line per response (has `status`) or event (has `event`), in any order,
-matched by id. Logs go to stderr; closing stdin ends the process. Each scenario gets a new library
-in a temporary directory and one process per client, started as
-`squurl rpc --stdio --library <dir> --client-name <name> --client-kind <kind> --scopes <a,b>`
-(the app client first; it creates the library). Pass `args` to `stdioAdapter` if the core lane
-chooses a different command line.
+**Stdio framing.** `squurl rpc --stdio --library <dir>` (debug builds only) serves one library per
+process, because the store holds an exclusive lock per library, and multiplexes one session per
+client. One UTF-8 line per message: a verb, a session tag and, where the verb has one, a JSON
+payload. In: `open <tag> {name, kind, scopes, id?, allowedCommands?, fileRoots?}`,
+`req <tag> <request envelope>`, `idle <tag>` (wait until ingest has nothing queued or running)
+and `close <tag>`. Out: `opened <tag> {clientId}` or `failed <tag> <ApiError>`,
+`res <tag> <response envelope>` (any order, matched by id), `evt <tag> <event>`,
+`idle <tag> {idle}` and `closed <tag>`. Envelopes pass through unchanged; logs go to stderr;
+closing stdin waits for requests in flight and ends the process. Each scenario gets a new library
+in a temporary directory, one process, and one session per scenario client (the app first; the
+library is created when `<dir>` does not exist). The full description is at the top of
+`conformance/adapters/stdio.ts`.

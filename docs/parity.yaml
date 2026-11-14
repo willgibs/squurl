@@ -36,8 +36,10 @@ rows:
     area: capture
     title: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlStoreTests/BusStoreTests.swift
+      - packages/api/conformance/scenarios/03-duplicate-add.yaml
   - id: capture.media
     area: capture
     title: "Optional image optimization; thumbnails; videos with posters and hover-play"
@@ -60,8 +62,10 @@ rows:
     area: organize
     title: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlStoreTests/BusStoreTests.swift
+      - packages/api/conformance/scenarios/08-collections.yaml
   - id: organize.featured-crate
     area: organize
     title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
@@ -72,8 +76,10 @@ rows:
     area: organize
     title: "Tags: fuzzy autocomplete, merge suggestions for near-duplicates, bulk tagging, a manager"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlStoreTests/BusStoreTests.swift
+      - packages/api/conformance/scenarios/09-tags.yaml
   - id: organize.smart-views
     area: organize
     title: "Smart views (All, Saved, Unsorted, Hidden, Trash, On this day), filters by type and source, sort, card-size slider"
@@ -84,8 +90,9 @@ rows:
     area: organize
     title: "Hide from library; trash with restore, delete forever, empty, and auto-empty after N days"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - packages/api/conformance/scenarios/07-trash-hide.yaml
   - id: organize.multi-select
     area: organize
     title: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"

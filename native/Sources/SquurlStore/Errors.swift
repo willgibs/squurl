@@ -1,7 +1,7 @@
 import Foundation
 
 /// Errors the store reports. Messages are for logs; clients switch on the case.
-public enum StoreError: Error, Equatable, Sendable {
+public enum StoreError: Error, Hashable, Sendable {
     /// The library was written by a newer Squurl. Nothing was changed.
     case newerFormat(found: Int, supported: Int)
     /// The folder is not a Squurl library (no readable `library.json`).
@@ -16,10 +16,22 @@ public enum StoreError: Error, Equatable, Sendable {
     case nestingTooDeep
     /// The rows an undo would restore were changed since; nothing was applied.
     case undoConflict(String)
+    /// Another client added rows on top of what the undo would remove; `force` removes them too.
+    case undoDependsOnLater(String)
+    /// An update named a revision the record has moved past (the current one is attached).
+    case staleRevision(Int64)
+    /// Another record already has this name (its id is attached).
+    case nameTaken(String)
+    /// None of the named items exist, so nothing was changed (their ids are attached).
+    case itemsMissing([String])
     /// The activity has already been undone.
     case alreadyUndone(String)
     /// Invalid input, such as an empty name.
     case invalid(String)
+    /// The batch already holds another client's activities; nothing was written.
+    case batchOfAnotherClient(String)
+    /// A file input lies outside the folders the caller may add from (its name is attached).
+    case outsideFileRoots(String)
     /// Another store (in this or another process) has the library open.
     case libraryLocked
     /// A change-feed cursor from another epoch (the library was restored since). Discard local

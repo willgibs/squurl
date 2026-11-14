@@ -1,5 +1,5 @@
 export { type ConnectableCore, inProcessAdapter } from "./adapters/in-process.ts";
-export { defaultArgs, type StdioOptions, stdioAdapter } from "./adapters/stdio.ts";
+export { defaultArgs, openPayload, type StdioOptions, stdioAdapter } from "./adapters/stdio.ts";
 export {
   type Adapter,
   type ClientSpec,
