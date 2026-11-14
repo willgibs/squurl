@@ -151,7 +151,7 @@ Vector search is a brute-force scan over compact vectors with Apple's Accelerate
 
 ### 5.8 Site, downloads and updates
 
-- **Site:** Next.js static export. The home page mounts the real interface against the mock core with about 300 public-domain museum images, each recorded in `brand/PROVENANCE.md`.
+- **Site:** Vite with build-time prerendering: static HTML pages and the live demo in a same-origin frame (ADR 0010). The home page mounts the real interface against the mock core with about 300 public-domain museum images, each recorded in `brand/PROVENANCE.md`.
 - **Downloads:** release files live in `squurl-releases`; `squurl.com/download` redirects to the latest.
 - **Updates:** Sparkle 2 with an EdDSA-signed feed at `squurl.com/appcast.xml`. The signing key lives in the Keychain and Will's password manager, never in git.
 - **Install on the free route:** a DMG with an illustrated "Open Anyway" step, plus a one-line installer for people comfortable in Terminal. With Developer ID later, the DMG just opens.
