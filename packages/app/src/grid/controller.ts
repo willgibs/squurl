@@ -544,8 +544,8 @@ export class GridController<Id, R> {
     return true;
   }
 
-  /** Drops cached records so they are fetched again (they changed in the core). */
-  invalidateRecords(ids: Iterable<Id>): void {
+  /** Drops cached records (or all of them) so they are fetched again: they changed in the core. */
+  invalidateRecords(ids: Iterable<Id> | "all"): void {
     if (!this.records) return;
     this.records.invalidate(ids);
     this.records.request(this.visible.map((i) => this.rows.idAt(i)));

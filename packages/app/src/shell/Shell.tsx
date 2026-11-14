@@ -180,8 +180,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     if (!store || !query) return;
     return store.onItemsChanged((change) => {
       if (affectsQuery(query.query.filter, change.entities)) void query.refresh().catch(() => {});
-      grid.current?.controller.invalidateRecords(change.itemIds);
-      if (focusId && change.itemIds.includes(focusId)) {
+      // A truncated change lists only some of the items it touched: any record may be stale.
+      grid.current?.controller.invalidateRecords(change.truncated ? "all" : change.itemIds);
+      if (focusId && (change.truncated || change.itemIds.includes(focusId))) {
         void client.call("items.get", { ids: [focusId] }).then(
           (r) => setFocusItem(r.items[0] ?? null),
           () => {},

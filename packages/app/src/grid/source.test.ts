@@ -163,3 +163,40 @@ describe("RecordCache invalidation", () => {
     expect(cache.get(1)).toEqual({ id: 1, v: 2 });
   });
 });
+
+it("invalidating everything refetches what is wanted and drops answers in flight", async () => {
+  let version = 1;
+  const answers: (() => void)[] = [];
+  const source: GridSource<number, { id: number; v: number }> = {
+    page: async () => ({ total: 0, rows: [], nextCursor: null }),
+    records: (ids) => {
+      const v = version;
+      return new Promise((resolve) =>
+        answers.push(() => resolve(new Map(ids.map((id) => [id, { id, v }])))),
+      );
+    },
+  };
+  const frames: (() => void)[] = [];
+  const cache = new RecordCache(
+    source,
+    () => {},
+    (fn) => {
+      frames.push(fn);
+      return () => {};
+    },
+  );
+  cache.request([1]);
+  frames.shift()?.();
+  answers.shift()?.();
+  await Promise.resolve();
+  await Promise.resolve();
+  cache.request([2]);
+  frames.shift()?.();
+  version = 2;
+  cache.invalidate("all");
+  answers.shift()?.();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(cache.get(1)).toBeUndefined();
+  expect(cache.get(2)).toBeUndefined();
+});

@@ -97,8 +97,13 @@ export class RecordCache<Id, R> {
     if (added && !this.cancelFrame) this.cancelFrame = this.schedule(() => this.flush());
   }
 
-  /** Forgets records (they changed); the next request fetches them again. */
-  invalidate(ids: Iterable<Id>): void {
+  /** Forgets records (they changed), or every record; the next request fetches them again. */
+  invalidate(ids: Iterable<Id> | "all"): void {
+    if (ids === "all") {
+      this.cache.clear();
+      for (const id of this.inflight) this.stale.add(id);
+      return;
+    }
     for (const id of ids) {
       this.cache.delete(id);
       if (this.inflight.has(id)) this.stale.add(id);
