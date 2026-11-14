@@ -281,15 +281,15 @@ final class EventLog: Sendable {
     private final class Storage: Sendable {
         let events = Mutex<[IngestEvent]>([])
     }
-    private let storage_: Storage
+    private let store: Storage
     private let task: Task<Void, Never>
 
     init(_ stream: AsyncStream<IngestEvent>) {
         let storage = Storage()
-        self.storage_ = storage
+        self.store = storage
         task = Task { for await event in stream { storage.events.withLock { $0.append(event) } } }
     }
 
-    var events: [IngestEvent] { storage_.events.withLock { $0 } }
+    var events: [IngestEvent] { store.events.withLock { $0 } }
     deinit { task.cancel() }
 }

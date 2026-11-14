@@ -73,6 +73,13 @@ import UniformTypeIdentifiers
         for url in urls { _ = try await h.worker.add(file: url) }
         let addTime = clock.now - addStart
         let log = EventLog(h.worker.events())
+        func cpu() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            return Double(usage.ru_utime.tv_sec) + Double(usage.ru_utime.tv_usec) / 1e6
+                + Double(usage.ru_stime.tv_sec) + Double(usage.ru_stime.tv_usec) / 1e6
+        }
+        let cpuStart = cpu()
         let start = clock.now
         try await h.worker.start()
         var firstThumbs: Duration?
@@ -87,6 +94,7 @@ import UniformTypeIdentifiers
             try await Task.sleep(for: .milliseconds(20))
         }
         let total = clock.now - start
+        let cpuSeconds = cpu() - cpuStart
         func seconds(_ d: Duration) -> Double {
             Double(d.components.seconds) + Double(d.components.attoseconds) / 1e18
         }
@@ -95,6 +103,7 @@ import UniformTypeIdentifiers
             INGEST BENCH items=\(count) concurrency=\(IngestConfiguration().concurrency)
               add (hash, clone, insert): \(String(format: "%.2f", seconds(addTime))) s = \(String(format: "%.1f", Double(count) / seconds(addTime))) items/s
               ingest, all variants:      \(String(format: "%.2f", seconds(total))) s = \(String(format: "%.1f", Double(count) / seconds(total))) items/s
+              CPU time: \(String(format: "%.2f", cpuSeconds)) s = \(String(format: "%.0f", cpuSeconds / Double(count) * 1000)) ms per item (load independent)
               until every grid item had thumb256 + colour: \(String(format: "%.2f", seconds(firstThumbs ?? total))) s
             """)
         #expect(try await h.store.jobCounts(prefix: "ingest.").failed == 0)
