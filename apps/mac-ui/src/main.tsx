@@ -1,3 +1,4 @@
+import "./zod-jitless.ts";
 import { App } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { StrictMode } from "react";
