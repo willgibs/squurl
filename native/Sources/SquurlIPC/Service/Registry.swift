@@ -67,6 +67,10 @@ struct Registry: Codable, Hashable, Sendable {
     /// Decodes and checks a registry. Anything this app would not have written is refused:
     /// the caller fails closed and keeps the file for the person.
     static func decode(_ data: Data) throws(RegistryProblem) -> Registry {
+        // Any process of this user can write the file: counted before anything parses it.
+        if let refusal = JSONGuard.check(data, maxBytes: maxFileBytes) {
+            throw .corrupt("the file \(refusal)")
+        }
         struct Version: Decodable { var version: Int }
         guard let version = try? JSONDecoder().decode(Version.self, from: data) else {
             throw .corrupt("not a registry (no version)")

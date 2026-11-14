@@ -22,6 +22,15 @@ extension ClientService {
                     .invalid, message, details: ["reason": .string("too_large")],
                     issues: [API.ValidationIssue(path: "$", message: message)]))
         }
+        // Counted before the parse below, which recurses once per level on a 512 KiB stack.
+        if let refusal = JSONGuard.check(request) {
+            let message = "the request \(refusal)"
+            return Self.encode(
+                id: JSONGuard.topLevelID(request),
+                ServiceError(
+                    .invalid, message, details: ["reason": .string(refusal.reason)],
+                    issues: [API.ValidationIssue(path: "$", message: message)]))
+        }
         guard
             let object = try? JSONSerialization.jsonObject(with: request, options: [])
                 as? [String: Any]
@@ -228,8 +237,8 @@ extension ClientService {
                         path: "$.params.kind", message: "the app is never a registered client")
                 ])
         }
-        // The label names a file. The generated pattern check uses NSRegularExpression, whose
-        // `$` also matches before a final newline, so "cursor\n" passes it; check it here.
+        // The label names a file, so it is checked here as well as by the generated pattern
+        // (which, before 0.3.1, let "cursor\n" through: ICU's `$` matched before a final newline).
         guard Names.isLabel(p.label) else {
             throw ServiceError(
                 .invalid, "clients.create: invalid request",

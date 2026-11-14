@@ -83,11 +83,19 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
         /// Not a `hello`, or a `hello` this transport cannot read: `bye hello_expected`.
         case notHello
         case refused(SocketRefusal)
+        /// Nested past the contract's depth limit, so refused unread: `bye frame_too_large`.
+        case frameRefused(message: String)
     }
 
     /// Reads a client's first line. The protocol is checked first, since another protocol
     /// version may shape the rest differently.
     static func parse(_ line: Data) -> Parsed {
+        // Before any parse: JSONSerialization recurses once per level, on a 512 KiB stack, so
+        // 3 KB of brackets from any process of this user would end the app. The size is the
+        // framer's (`helloMaxBytes`).
+        if let refusal = JSONGuard.check(line, maxBytes: .max) {
+            return .frameRefused(message: "The hello \(refusal).")
+        }
         guard let object = Control.object(line), object["control"] as? String == "hello" else {
             return .notHello
         }
@@ -126,8 +134,10 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
 
 /// Encoding and decoding of `control` lines and transport-made error responses.
 enum Control {
+    /// Nil for a line nested past the contract's depth limit, which is never parsed.
     static func object(_ line: Data) -> [String: Any]? {
-        (try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed]))
+        guard JSONGuard.check(line, maxBytes: .max) == nil else { return nil }
+        return (try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed]))
             as? [String: Any]
     }
 

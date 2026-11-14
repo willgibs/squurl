@@ -93,6 +93,9 @@ public final class SocketClient: Sendable {
     private let eventSink: AsyncStream<Data>.Continuation
     private let noticeSink: AsyncStream<Data>.Continuation
 
+    /// The longest line read before `welcome`, the same as the app's `hello` limit.
+    static let handshakeMaxBytes = 64 * 1024
+
     private struct State {
         var pending: [String: CheckedContinuation<Data, any Error>] = [:]
         var closed: SocketClientError?
@@ -141,9 +144,11 @@ public final class SocketClient: Sendable {
             Darwin.close(fd)
             throw .untrustedServer
         }
-        // The app's lines are bounded by the commands' own limits; no smaller cap here.
+        // Handshake lines are short, so they get the hello's own cap until `welcome`; after it the
+        // app's lines are bounded by the commands' own limits, with no smaller cap here.
         let channel = LineChannel(
-            fd: fd, framer: LineFramer(maxLine: Int.max, hardCap: Int.max),
+            fd: fd,
+            framer: LineFramer(maxLine: Self.handshakeMaxBytes, hardCap: Self.handshakeMaxBytes),
             limits: .init(highWaterBytes: 8 * 1024 * 1024, lowWaterBytes: 1024 * 1024))
         channel.send(hello.encoded())
         let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + timeout.nanoseconds
@@ -241,6 +246,10 @@ public final class SocketClient: Sendable {
                 return .failure(.closed(reason: nil, message: nil))
             case .frame(.line(let read)): line = read
             }
+            // Counted before any parse: whatever squats the socket path cannot end this process.
+            if let refusal = JSONGuard.check(line, maxBytes: .max) {
+                return .failure(.closed(reason: nil, message: "a handshake line \(refusal)"))
+            }
             guard let object = Control.object(line), let control = object["control"] as? String
             else { return .failure(.closed(reason: nil, message: nil)) }
             switch control {
@@ -259,6 +268,7 @@ public final class SocketClient: Sendable {
                 guard let welcome = parseWelcome(object, raw: line) else {
                     return .failure(.closed(reason: nil, message: "unreadable welcome"))
                 }
+                channel.setReadLimits(maxLine: Int.max, hardCap: Int.max)
                 return .success(SocketClient(path: path, welcome: welcome, channel: channel))
             case "refused":
                 return .failure(
@@ -333,6 +343,11 @@ public final class SocketClient: Sendable {
         reading: while true {
             guard case .frame(let frame) = channel.read() else { break }
             guard case .line(let line) = frame else { continue }
+            // The app never nests this deep; whatever sent it is refused and the connection ends.
+            if let refusal = JSONGuard.check(line, maxBytes: .max) {
+                bye = (nil, "a line from the app \(refusal)")
+                break reading
+            }
             guard let header = try? JSONDecoder().decode(Header.self, from: line) else { continue }
             if header.status != nil {
                 let waiting = header.id.flatMap { id in

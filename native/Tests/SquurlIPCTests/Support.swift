@@ -155,6 +155,11 @@ final class FakeSession: SocketSession {
             } onCancel: {
                 self.cancelled.hit()
             }
+        case "test.deep":
+            // An answer nested `depth` arrays deep, as a broken or impostor app might send.
+            let depth = params["depth"] as? Int ?? 0
+            let deep = String(repeating: "[", count: depth) + String(repeating: "]", count: depth)
+            return Data(#"{"status":"ok","id":"\#(id)","result":{"deep":\#(deep)}}"#.utf8)
         default: break
         }
         var result: [String: Any] = ["client": label, "command": command]
