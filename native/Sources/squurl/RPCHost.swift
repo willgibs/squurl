@@ -49,8 +49,22 @@
             let host = Host(core: core)
             await withTaskGroup(of: Void.self) { group in
                 do {
-                    for try await line in FileHandle.standardInput.bytes.lines {
-                        await host.handle(line, group: &group)
+                    // Split on LF alone, as the framing says: a JSON string may hold a raw NEL,
+                    // LS or PS, which `AsyncBytes.lines` would take for the end of the line.
+                    var line: [UInt8] = []
+                    for try await byte in FileHandle.standardInput.bytes {
+                        guard byte == 0x0A else {
+                            line.append(byte)
+                            continue
+                        }
+                        if line.last == 0x0D { line.removeLast() }
+                        if !line.isEmpty {
+                            await host.handle(String(decoding: line, as: UTF8.self), group: &group)
+                        }
+                        line.removeAll(keepingCapacity: true)
+                    }
+                    if !line.isEmpty {
+                        await host.handle(String(decoding: line, as: UTF8.self), group: &group)
                     }
                 } catch {
                     log("reading stdin failed: \(error)")
@@ -129,6 +143,9 @@
 
         private func open(_ tag: String, _ body: Data, group: inout TaskGroup<Void>) async {
             do {
+                if let refusal = JSONGuard.check(body) {
+                    throw HostError("the open line \(refusal)")
+                }
                 let line = try JSONDecoder().decode(OpenLine.self, from: body)
                 let id: ClientID
                 if let given = line.id {
@@ -201,8 +218,8 @@
 
         /// A response for a request to a session that is not open.
         static func noSession(_ body: Data) -> Data {
-            let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
-            let id = (object?["id"] as? String).flatMap { (1...64).contains($0.count) ? $0 : nil }
+            // Scanned, not parsed: no session has checked this request's size or depth.
+            let id = JSONGuard.topLevelID(body)
             let envelope = API.ResponseEnvelope<API.LibraryInfoParams>.error(
                 API.ResponseError(
                     id: id,
