@@ -185,8 +185,8 @@ struct IngestPipeline: Sendable {
         _ image: CGImage, _ id: ItemID, _ variant: MediaVariant, layout: DerivedLayout,
         quality: Double
     ) throws {
-        let base = layout.folder(for: id).appending(path: variant.rawValue)
-        let ext = try DerivedEncoder.write(image, to: base, quality: quality)
+        let ext = try DerivedEncoder.write(
+            image, layout: layout, id: id, variant: variant, quality: quality)
         layout.removeStale(id, variant, keeping: ext)
     }
 }

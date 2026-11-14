@@ -303,3 +303,82 @@ import UniformTypeIdentifiers
         #expect(leftovers.isEmpty)
     }
 }
+
+@Suite struct DerivedPathTests {
+    @Test func malformedIdsHaveNoDerivedFolder() throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let layout = DerivedLayout(package: h.store.package)
+        for bad in ["../../outside", "itm_../../x", "itm_" + String(repeating: "Z", count: 26)] {
+            let id = ItemID(unchecked: bad)
+            #expect(layout.folder(for: id) == nil, "\(bad)")
+            #expect(throws: IngestError.self) { try layout.prepareFolder(for: id) }
+        }
+        #expect(layout.file(ItemID.generate(), .original, ext: "heic") == nil)
+        #expect(layout.file(ItemID.generate(), .thumb256, ext: "../x") == nil)
+    }
+
+    @Test func aShardLinkedOutsideIsNeverWrittenThrough() throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let layout = DerivedLayout(package: h.store.package)
+        let id = ItemID.generate()
+        let outside = h.scratch.file("outside")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let shard = h.store.package.derivedURL.appending(path: String(id.rawValue.suffix(2)))
+        try FileManager.default.createSymbolicLink(at: shard, withDestinationURL: outside)
+        #expect(throws: IngestError.self) {
+            try DerivedEncoder.write(
+                Fixtures.image(width: 8, height: 8), layout: layout, id: id, variant: .thumb256,
+                quality: 0.7)
+        }
+        let written = try FileManager.default.subpathsOfDirectory(atPath: outside.path)
+        #expect(written.filter { $0.contains(".") }.isEmpty, "\(written)")
+    }
+
+    @Test func locatorServesOriginalsOnlyFromOriginalsAndDerivedOnlyFromDerived() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let url = try Fixtures.write(
+            Fixtures.image(width: 60, height: 40), to: h.scratch.file("r.png"), type: .png)
+        let id = try await h.worker.add(file: url).itemID
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        let locator = MediaLocator(store: h.store)
+        let original = try #require(await locator.locate(id, .original))
+        // A derived file swapped for a link to a file elsewhere in the package.
+        let thumb = try #require(await locator.locate(id, .thumb256))
+        try FileManager.default.removeItem(at: thumb)
+        try FileManager.default.createSymbolicLink(at: thumb, withDestinationURL: original)
+        #expect(await locator.locate(id, .thumb256) == nil)
+        // A tampered row pointing the original at the database.
+        try await h.store.pool.write { db in
+            try db.execute(
+                sql: "UPDATE items SET original_path = 'squurl.db' WHERE id = ?",
+                arguments: [id.rawValue])
+        }
+        #expect(await locator.locate(id, .original) == nil)
+    }
+
+    @Test func temporariesLeftByAKillAreClearedAndDerivedFilesCanBeRemoved() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let layout = DerivedLayout(package: h.store.package)
+        let leftover = try layout.prepareTemporaryFolder().appending(path: "dead.heic")
+        try Data([1, 2, 3]).write(to: leftover)
+        let url = try Fixtures.write(
+            Fixtures.image(width: 60, height: 40), to: h.scratch.file("t.png"), type: .png)
+        let id = try await h.worker.add(file: url).itemID
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        #expect(!FileManager.default.fileExists(atPath: leftover.path))
+        let folder = try #require(layout.folder(for: id))
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(names.allSatisfy { !$0.hasPrefix(".") }, "\(names)")
+        #expect(await MediaLocator(store: h.store).locate(id, .thumb256) != nil)
+        h.worker.removeDerived([id])
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(await MediaLocator(store: h.store).locate(id, .thumb256) == nil)
+        #expect(await MediaLocator(store: h.store).locate(id, .original) != nil)
+    }
+}

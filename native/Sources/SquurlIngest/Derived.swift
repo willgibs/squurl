@@ -3,33 +3,98 @@ import SquurlModels
 import SquurlStore
 
 /// Where derived files live: `derived/<last two id characters>/<item id>/<variant>.<ext>`.
-/// Sharded so no folder grows past a few hundred entries.
+/// Sharded so no folder grows past a few hundred entries. Every path it hands out is checked
+/// to lie under `derived/` (ids are validated, symlinks resolved), whatever the database holds.
+/// Temporaries go to `derived/.tmp/` and are renamed into place; that folder is emptied when
+/// the worker starts, so a kill mid-write leaves nothing behind for long.
 struct DerivedLayout: Sendable {
     let package: LibraryPackage
 
-    func folder(for id: ItemID) -> URL {
+    /// Extensions a derived file may have, preferred first.
+    static let extensions = ["heic", "png", "jpg"]
+
+    var root: URL { package.derivedURL }
+    var temporaryFolder: URL { root.appending(path: ".tmp", directoryHint: .isDirectory) }
+
+    /// The item's folder, or nil for an id that is not a well-formed item id (a tampered row).
+    func folder(for id: ItemID) -> URL? {
+        guard ItemID(id.rawValue) != nil else { return nil }
         let shard = String(id.rawValue.suffix(2))
-        return package.derivedURL.appending(path: shard, directoryHint: .isDirectory)
+        return root.appending(path: shard, directoryHint: .isDirectory)
             .appending(path: id.rawValue, directoryHint: .isDirectory)
     }
 
-    func file(_ id: ItemID, _ variant: MediaVariant, ext: String) -> URL {
-        folder(for: id).appending(path: "\(variant.rawValue).\(ext)")
+    func file(_ id: ItemID, _ variant: MediaVariant, ext: String) -> URL? {
+        guard variant != .original, Self.extensions.contains(ext) else { return nil }
+        return folder(for: id)?.appending(path: "\(variant.rawValue).\(ext)")
     }
 
-    /// The existing file for a variant, trying HEIC then the JPEG fallback.
+    /// The existing file for a variant, if it is a regular file inside `derived/`.
     func existing(_ id: ItemID, _ variant: MediaVariant) -> URL? {
-        for ext in ["heic", "jpg"] {
-            let url = file(id, variant, ext: ext)
-            if FileManager.default.fileExists(atPath: url.path) { return url }
+        for ext in Self.extensions {
+            guard let url = file(id, variant, ext: ext) else { continue }
+            if let inside = Self.resolvedInside(url, root: root) { return inside }
         }
         return nil
     }
 
+    /// Creates the item's folder and returns it, refusing one that resolves outside `derived/`
+    /// (a symlinked shard, say).
+    func prepareFolder(for id: ItemID) throws -> URL {
+        guard let folder = folder(for: id) else {
+            throw IngestError.unreadable("malformed item id")
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard Self.isBelow(folder, root: root) else {
+            throw IngestError.unreadable("derived folder leads outside the library")
+        }
+        return folder
+    }
+
+    func prepareTemporaryFolder() throws -> URL {
+        try FileManager.default.createDirectory(
+            at: temporaryFolder, withIntermediateDirectories: true)
+        guard Self.isBelow(temporaryFolder, root: root) else {
+            throw IngestError.unreadable("derived folder leads outside the library")
+        }
+        return temporaryFolder
+    }
+
     /// Removes other extensions of a variant after a new one was written.
     func removeStale(_ id: ItemID, _ variant: MediaVariant, keeping ext: String) {
-        for other in ["heic", "jpg"] where other != ext {
-            try? FileManager.default.removeItem(at: file(id, variant, ext: other))
+        for other in Self.extensions where other != ext {
+            if let url = file(id, variant, ext: other) {
+                try? FileManager.default.removeItem(at: url)
+            }
         }
+    }
+
+    /// Removes every derived file of an item (the folder itself, never following a link).
+    func remove(_ id: ItemID) {
+        guard let folder = folder(for: id), Self.isBelow(folder, root: root) else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Leftover temporaries of a session that was killed mid-write.
+    func clearTemporaries() {
+        try? FileManager.default.removeItem(at: temporaryFolder)
+    }
+
+    /// `url` with symlinks resolved, if that is a regular file strictly below `root`.
+    static func resolvedInside(_ url: URL, root: URL) -> URL? {
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+        guard isBelow(resolved, root: root) else { return nil }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory),
+            !isDirectory.boolValue
+        else { return nil }
+        return resolved
+    }
+
+    /// Whether `url`, symlinks resolved, lies strictly below `root` (also resolved).
+    static func isBelow(_ url: URL, root: URL) -> Bool {
+        let base = root.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
+        return resolved.hasPrefix(base)
     }
 }

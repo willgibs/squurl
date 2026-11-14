@@ -3,6 +3,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import ImageIO
+import SquurlModels
 import UniformTypeIdentifiers
 
 /// Decoding and scaling. Images go through ImageIO's thumbnail path, which downsamples while
@@ -122,30 +123,36 @@ enum DerivedEncoder {
         return types.contains(UTType.heic.identifier)
     }()
 
-    /// Writes atomically (a temporary file, then rename) and returns the extension used. Any
-    /// other extension of the same variant is the caller's to remove.
+    /// Writes atomically (a temporary file in `derived/.tmp/`, then rename into the item's
+    /// folder) and returns the extension used. Any other extension of the same variant is the
+    /// caller's to remove.
     static func write(
-        _ image: CGImage, to base: URL, quality: Double, forceJPEG: Bool = false
+        _ image: CGImage, layout: DerivedLayout, id: ItemID, variant: MediaVariant,
+        quality: Double, forceJPEG: Bool = false
     ) throws -> String {
-        let folder = base.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try layout.prepareFolder(for: id)
+        let temporaries = try layout.prepareTemporaryFolder()
+        let base = folder.appending(path: variant.rawValue)
         if heicAvailable, !forceJPEG,
-            (try? encode(image, as: .heic, ext: "heic", base: base, quality: quality)) != nil
+            (try? encode(
+                image, as: .heic, ext: "heic", base: base, temporaries: temporaries,
+                quality: quality)) != nil
         {
             return "heic"
         }
         let flat = Rendering.hasAlpha(image) ? (try? flattened(image)) ?? image : image
-        try encode(flat, as: .jpeg, ext: "jpg", base: base, quality: quality)
+        try encode(
+            flat, as: .jpeg, ext: "jpg", base: base, temporaries: temporaries, quality: quality)
         return "jpg"
     }
 
     @discardableResult
     private static func encode(
-        _ image: CGImage, as type: UTType, ext: String, base: URL, quality: Double
+        _ image: CGImage, as type: UTType, ext: String, base: URL, temporaries: URL,
+        quality: Double
     ) throws -> Bool {
         let final = base.appendingPathExtension(ext)
-        let temporary = base.deletingLastPathComponent()
-            .appending(path: ".tmp-\(UUID().uuidString).\(ext)")
+        let temporary = temporaries.appending(path: "\(UUID().uuidString).\(ext)")
         defer { try? FileManager.default.removeItem(at: temporary) }
         guard
             let destination = CGImageDestinationCreateWithURL(

@@ -104,6 +104,13 @@ public actor IngestWorker {
         }
     }
 
+    /// Deletes every derived file of items deleted for good (emptied from the trash). Deletions
+    /// that can still be undone keep them, as they keep the original.
+    public nonisolated func removeDerived(_ ids: [ItemID]) {
+        let layout = DerivedLayout(package: store.package)
+        for id in ids { layout.remove(id) }
+    }
+
     /// Queues failed jobs again.
     public func retryFailed() async throws {
         try await store.retryFailedJobs(prefix: SquurlIngest.jobPrefix)
@@ -141,6 +148,7 @@ public actor IngestWorker {
     /// Starts the workers. Jobs left running by a previous session go back in the queue first.
     public func start() async throws {
         guard tasks.isEmpty else { return }
+        pipeline.layout.clearTemporaries()
         try await store.recoverRunningJobs(
             prefix: SquurlIngest.jobPrefix, maxAttempts: configuration.maxAttempts)
         try await reconcile()

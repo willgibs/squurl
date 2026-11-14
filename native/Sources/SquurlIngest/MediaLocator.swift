@@ -3,8 +3,10 @@ import SquurlModels
 import SquurlStore
 
 /// Turns an item id and a variant name into a file, or nil when there is none (yet). Never
-/// returns a path outside the library package, whatever the database or the disk holds. The
-/// shell lane wraps this in its `MediaResolver`.
+/// returns a path outside the library package, whatever the database or the disk holds: an
+/// original must resolve below `originals/`, a derived file below `derived/`, symlinks
+/// resolved, and the URL returned is the resolved one. The shell lane wraps this in its
+/// `MediaResolver`.
 public struct MediaLocator: Sendable {
     private let store: LibraryStore
     private let layout: DerivedLayout
@@ -23,24 +25,18 @@ public struct MediaLocator: Sendable {
     }
 
     public func locate(_ id: ItemID, _ variant: MediaVariant) async -> URL? {
-        let candidate: URL?
+        guard ItemID(id.rawValue) != nil else { return nil }
         switch variant {
-        case .original: candidate = try? await store.originalFileURL(for: id)
-        default: candidate = layout.existing(id, variant)
+        case .original:
+            guard let candidate = try? await store.originalFileURL(for: id) else { return nil }
+            return DerivedLayout.resolvedInside(candidate, root: store.package.originalsURL)
+        default:
+            return layout.existing(id, variant)
         }
-        guard let candidate, Self.isInside(candidate, root: store.package.root) else {
-            return nil
-        }
-        return candidate
     }
 
     /// Whether `url`, with symlinks resolved, is a regular file below `root`.
     static func isInside(_ url: URL, root: URL) -> Bool {
-        let base = root.resolvingSymlinksInPath().standardizedFileURL.path + "/"
-        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
-        guard resolved.path.hasPrefix(base) else { return false }
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory)
-            && !isDirectory.boolValue
+        DerivedLayout.resolvedInside(url, root: root) != nil
     }
 }
