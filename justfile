@@ -31,6 +31,7 @@ build: build-ui build-native
 build-ui:
     pnpm build
     pnpm --filter @squurl/extension build
+    pnpm --filter @squurl/site build
 
 # Fetch Swift packages into this checkout only, without the shared cache (see xcode_packages).
 # A fresh checkout clones them once (about a minute); after that this does nothing.
@@ -89,6 +90,20 @@ ui-test:
     pnpm exec playwright install webkit chromium
     pnpm --filter @squurl/workbench build
     pnpm --filter @squurl/workbench test:ui
+
+# The site (squurl.com) in the browser; pages render on request.
+site-dev:
+    pnpm --filter @squurl/site dev
+
+# Build the site to apps/site/dist. wrangler.jsonc still deploys the placeholder (apps/site/README.md).
+site-build:
+    pnpm --filter @squurl/site build
+
+# Build the site, run its Playwright tests (Chromium, WebKit), then measure LCP, CLS and script sizes.
+site-test: site-build
+    pnpm exec playwright install chromium webkit
+    pnpm --filter @squurl/site test:e2e
+    pnpm --filter @squurl/site measure
 
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override.
 smoke: build

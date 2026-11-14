@@ -1,0 +1,71 @@
+/*
+ * squurl.com: values the site needs on top of tokens.css (the app tokens).
+ * Load tokens.css first; this file only adds page-level roles.
+ * Copied from the round 7 handoff (docs/design/handoff/site.md). Two changes only: the app's
+ * tokens carry the `--sq-` prefix, and the dark values also apply under the system's dark
+ * appearance when the root has no data-scheme (site.config.ts APPEARANCE = "system").
+ * Taken from the round 7 generator (icongen/site.py, site7.py).
+ */
+:root,
+[data-scheme="light"] {
+  --site-page: #ffffff; /* page ground */
+  --site-band: #f6f6f5; /* the soft band: hero window frame, closing block, privacy panels */
+  --site-window-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 30px 80px -24px rgba(0, 0, 0, 0.3),
+    0 8px 24px -8px rgba(0, 0, 0, 0.12);
+  --site-consent-ground: #f6f6f5; /* the plate behind the pairing panel */
+  --site-live-dot: #34c759; /* PLACEHOLDER: the hint dot; the one colour outside the app system */
+  --site-live-dot-ring: rgba(52, 199, 89, 0.18);
+}
+[data-scheme="dark"] {
+  /* only if the site follows the system appearance (round 7 dark board is an option) */
+  --site-page: #0f0f10;
+  --site-band: #161618;
+  --site-window-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 30px 80px -24px rgba(0, 0, 0, 0.9),
+    0 0 120px -40px rgba(255, 255, 255, 0.06);
+  --site-consent-ground: #0f0f10;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme]) {
+    --site-page: #0f0f10;
+    --site-band: #161618;
+    --site-window-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 30px 80px -24px rgba(0, 0, 0, 0.9),
+      0 0 120px -40px rgba(255, 255, 255, 0.06);
+    --site-consent-ground: #0f0f10;
+  }
+}
+
+:root {
+  /* Type (desktop / phone below 768) */
+  --site-h1: 600 64px / 68px var(--sq-font-ui);
+  --site-h1-track: -1.8px;
+  --site-h1-phone: 600 36px / 40px var(--sq-font-ui);
+  --site-h1-phone-track: -0.9px;
+  --site-h2: 600 40px / 46px var(--sq-font-ui);
+  --site-h2-track: -0.9px;
+  --site-h2-phone: 600 30px / 35px var(--sq-font-ui);
+  --site-h2-phone-track: -0.6px;
+  --site-close-h2: 600 40px / 46px var(--sq-font-ui); /* “Get Squurl”, same as chapter headings */
+  --site-lede: 400 20px / 30px var(--sq-font-ui);
+  --site-lede-phone: 400 17px / 26px var(--sq-font-ui);
+  --site-eyebrow: 600 14px / 20px var(--sq-font-ui);
+  --site-h3: 600 17px / 24px var(--sq-font-ui);
+  --site-panel-title: 600 20px / 26px var(--sq-font-ui); /* privacy panels */
+  --site-body: 400 15px / 24px var(--sq-font-ui);
+  --site-small: 400 13px / 20px var(--sq-font-ui);
+  --site-nav: 500 14px / 20px var(--sq-font-ui);
+  --site-logo: 600 17px / 24px var(--sq-font-ui);
+  --site-button: 600 16px / 20px var(--sq-font-ui);
+  --site-button-secondary: 500 16px / 20px var(--sq-font-ui);
+
+  /* Frame */
+  --site-max: 1440px; /* content never grows past this; the page ground does */
+  --site-margin: 64px;
+  --site-heading-col: 360px;
+  --site-col-gap: 64px;
+  --site-rhythm: 128px; /* between every block, hero to close */
+  --site-pin-top: 96px; /* pinned chapter heading offset */
+}

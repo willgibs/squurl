@@ -1,0 +1,1328 @@
+/*
+ * squurl.com, content pages: round 7 as approved (docs/design/handoff/site.md). The app's tokens
+ * first, then the site's own roles on top. System font only; no web fonts are downloaded.
+ * Breakpoints: >= 1200 full, 1024-1199, 768-1023 stacked, < 768 phone (handoff 1). Keep 767/768
+ * in step with PHONE_QUERY in protocol.ts.
+ */
+@import "@squurl/tokens/tokens.css";
+@import "./site-tokens.css";
+
+:root {
+  --m: var(--site-margin);
+  --head-col: var(--site-heading-col);
+  --col-gap: var(--site-col-gap);
+  --rhythm: var(--site-rhythm);
+  --ring: 0 0 0 2px var(--site-page), 0 0 0 4px var(--sq-accent);
+  background: var(--site-page);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--site-page);
+  color: var(--sq-text-primary);
+  font: var(--site-body);
+  font-variant-numeric: var(--sq-numeric);
+  -webkit-font-smoothing: antialiased;
+}
+
+p,
+h1,
+h2,
+h3,
+ul,
+figure {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: var(--site-page);
+  font: var(--site-nav);
+}
+
+.skip:focus-visible {
+  top: 16px;
+  z-index: 10;
+}
+
+.small {
+  font: var(--site-small);
+  color: var(--sq-text-secondary);
+}
+
+.small-link {
+  color: var(--sq-text-primary);
+  font-weight: 500;
+  border-radius: 4px;
+}
+
+.body-text {
+  font: var(--site-body);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+
+.glyph {
+  display: block;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.acorn {
+  display: block;
+  flex-shrink: 0;
+  shape-rendering: crispEdges;
+}
+
+.acorn-body {
+  fill: var(--sq-text-primary);
+}
+
+.app-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* ---- Controls (handoff 4) ---- */
+
+.button-primary,
+.button-secondary,
+.nav-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 0;
+  transition:
+    background-color var(--sq-dur-hover-out) var(--sq-ease-standard),
+    transform var(--sq-dur-select) var(--sq-ease-standard);
+}
+
+.button-primary {
+  gap: 10px;
+  height: 52px;
+  padding: 0 24px 0 18px;
+  border-radius: 26px;
+  background: var(--sq-button-ink);
+  color: var(--sq-button-ink-text);
+  font: var(--site-button);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.2),
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 8px 20px -8px rgba(0, 0, 0, 0.35);
+}
+
+.button-primary.send {
+  padding: 0 24px;
+}
+
+.button-secondary {
+  height: 52px;
+  padding: 0 22px;
+  border-radius: 26px;
+  background: transparent;
+  color: var(--sq-text-primary);
+  font: var(--site-button-secondary);
+  box-shadow: inset 0 0 0 1px var(--sq-line-in-capsule);
+}
+
+.nav-download {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--sq-button-ink);
+  color: var(--sq-button-ink-text);
+  font: var(--site-nav);
+}
+
+.button-primary:hover,
+.nav-download:hover {
+  background: var(--sq-button-ink-hover);
+  transition-duration: var(--sq-dur-hover-in), var(--sq-dur-select);
+}
+
+.button-secondary:hover {
+  background: var(--sq-fill-control);
+  transition-duration: var(--sq-dur-hover-in), var(--sq-dur-select);
+}
+
+.button-primary:active,
+.nav-download:active {
+  background: var(--sq-button-ink-press);
+  transform: scale(0.98);
+}
+
+.button-secondary:active {
+  transform: scale(0.98);
+}
+
+.button-primary:focus-visible,
+.button-secondary:focus-visible,
+.nav-download:focus-visible {
+  box-shadow: var(--ring);
+}
+
+/* ---- Frame: the header, the page width ---- */
+
+.bar,
+.hero,
+.chapters,
+.close-inner,
+.footer-inner,
+.stub {
+  max-width: var(--site-max);
+  margin-inline: auto;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  padding: 0 var(--m);
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: var(--site-logo);
+  border-radius: 6px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.nav-link,
+.footer-nav a {
+  color: var(--sq-text-secondary);
+  border-radius: 6px;
+  padding: 4px;
+  margin: -4px;
+  transition: color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+
+.nav-link {
+  font: var(--site-nav);
+}
+
+.nav-link:hover,
+.footer-nav a:hover {
+  color: var(--sq-text-primary);
+  transition-duration: var(--sq-dur-hover-in);
+}
+
+.menu {
+  display: none;
+  position: relative;
+}
+
+.menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  color: var(--sq-text-primary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.menu-button::-webkit-details-marker {
+  display: none;
+}
+
+.menu[open] .menu-button {
+  background: var(--sq-fill-control);
+}
+
+/* STAND-IN: the open menu is not drawn. A raised panel on the tokens, under the button. */
+.menu-panel {
+  position: absolute;
+  right: 0;
+  top: 52px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-overlay-shadow);
+}
+
+.menu-link {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font: 500 17px / 24px var(--sq-font-ui);
+}
+
+.menu-link:hover {
+  background: var(--sq-fill-control);
+}
+
+/* ---- Hero (handoff 1, 2, 5) ---- */
+
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 72px var(--m) 0;
+  text-align: center;
+}
+
+.hero-title {
+  max-width: 900px;
+  font: var(--site-h1);
+  letter-spacing: var(--site-h1-track);
+  text-wrap: balance;
+}
+
+.hero-lede {
+  max-width: 640px;
+  font: var(--site-lede);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+
+.hero-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.for-touch,
+.phone-still,
+.phone-send {
+  display: none;
+}
+
+/* A touch screen of any width is not a Mac: offer to send the page to one instead. */
+@media (pointer: coarse) {
+  .for-mac {
+    display: none;
+  }
+
+  .for-touch {
+    display: contents;
+  }
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 56px var(--m) 0;
+}
+
+.frame {
+  width: 100%;
+  padding: 40px;
+  border-radius: 20px;
+  background: var(--site-band);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-hairline);
+}
+
+/* The window's size is the frame's; the live app is laid out at this real size, never scaled. */
+.window {
+  position: relative;
+  aspect-ratio: 1232 / 760;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--sq-ground);
+  box-shadow: var(--site-window-shadow);
+}
+
+.poster,
+.demo-app,
+.demo-use {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* The still: the app's first frame at 1232 x 760, light and dark (scripts/stills.ts). */
+.poster {
+  z-index: 1;
+  background:
+    var(--sq-ground)
+    image-set(url("/still/hero-light.webp") 1x, url("/still/hero-light@2x.webp") 2x) top left /
+    cover no-repeat;
+  transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+
+:root[data-scheme="dark"] .poster {
+  background-image: image-set(url("/still/hero-dark.webp") 1x, url("/still/hero-dark@2x.webp") 2x);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme]) .poster {
+    background-image: image-set(
+      url("/still/hero-dark.webp") 1x,
+      url("/still/hero-dark@2x.webp") 2x
+    );
+  }
+}
+
+.window[data-state="live"] .poster {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The live app is beneath the still and takes no pointer until the visitor clicks into it. */
+.demo-app {
+  display: block;
+  pointer-events: none;
+}
+
+.window[data-active] .demo-app {
+  pointer-events: auto;
+}
+
+/* Covers the live window until a deliberate click (or Return on it) hands the window over, so the
+ * page's wheel, keys and text selection are never taken on the way past. */
+.demo-use {
+  z-index: 2;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 16px;
+}
+
+.demo-use:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--sq-accent);
+}
+
+.window[data-active] .demo-use {
+  display: none;
+}
+
+/* Present in the layout from the first paint (no shift), shown only once the app is live. */
+.live-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 16px 0 12px;
+  border-radius: 18px;
+  background: var(--site-band);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-hairline);
+  font: var(--site-small);
+  color: var(--sq-text-secondary);
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--sq-dur-crossfade) var(--sq-ease-standard),
+    visibility 0s var(--sq-dur-crossfade);
+}
+
+.live-hint strong {
+  color: var(--sq-text-primary);
+  font-weight: 600;
+}
+
+.live-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--site-live-dot);
+  box-shadow: 0 0 0 3px var(--site-live-dot-ring);
+}
+
+.stage[data-live] .live-hint {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity var(--sq-dur-crossfade) var(--sq-ease-standard);
+}
+
+.stage[data-used] .live-hint {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--sq-dur-crossfade) var(--sq-ease-standard),
+    visibility 0s var(--sq-dur-crossfade);
+}
+
+/* ---- Chapters (handoff 1, 6) ---- */
+
+.chapters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rhythm);
+  padding-top: var(--rhythm);
+}
+
+.chapter {
+  display: grid;
+  grid-template-columns: var(--head-col) minmax(0, 1fr);
+  gap: var(--col-gap);
+  align-items: start;
+  padding: 0 var(--m);
+}
+
+.chapter-pin {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+/* Pinned headings: the shell marks a chapter whose content is taller than its heading plus the
+ * pin offset; the heading cell then spans the chapter, so the heading stops at its end. */
+@media (min-width: 1024px) {
+  .chapter[data-pin] .chapter-head {
+    align-self: stretch;
+  }
+
+  .chapter[data-pin] .chapter-pin {
+    position: sticky;
+    top: var(--site-pin-top);
+  }
+}
+
+.eyebrow {
+  font: var(--site-eyebrow);
+  color: var(--sq-text-secondary);
+}
+
+.chapter-title {
+  font: var(--site-h2);
+  letter-spacing: var(--site-h2-track);
+  text-wrap: balance;
+}
+
+.chapter-body {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+.chapter-text {
+  max-width: 720px;
+  font: var(--site-lede);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+
+/* ---- Fragments (handoff 3) ---- */
+
+.fragment-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-panel-shadow);
+}
+
+.panel.collect {
+  height: 176px;
+}
+
+.fragment-title {
+  font: var(--site-h3);
+  color: var(--sq-text-primary);
+}
+
+.drop-target {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px var(--sq-line-in-capsule);
+  color: var(--sq-text-secondary);
+}
+
+.drop-target .glyph {
+  stroke-width: 1.5;
+}
+
+.keys {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--sq-surface-raised);
+  box-shadow:
+    var(--sq-panel-shadow),
+    inset 0 -2px 0 var(--sq-line-divider);
+  font: 500 18px / 1 var(--sq-font-ui);
+}
+
+.context-menu {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--sq-ground);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+  font: 400 13px / 16px var(--sq-font-ui);
+  color: var(--sq-text-secondary);
+}
+
+.context-menu li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+}
+
+.context-menu .context-current {
+  border-radius: 6px;
+  background: var(--sq-fill-control);
+  color: var(--sq-text-primary);
+  font-weight: 500;
+}
+
+.from-phone {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.from-phone .small {
+  padding-top: 4px;
+}
+
+.covers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cover,
+.art-card {
+  display: block;
+}
+
+.cover {
+  border-radius: 10px;
+}
+
+.board {
+  display: block;
+  border-radius: 10px;
+  background-color: var(--sq-ground);
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--sq-line-in-capsule) 1px,
+    transparent 1.25px
+  );
+  background-size: 16px 16px;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 13px;
+  background: var(--sq-fill-control);
+  font: 400 13px / 16px var(--sq-font-ui);
+}
+
+.find {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Ember appears here only as the find field's focus state, as drawn (handoff 8). */
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px 0 14px;
+  border-radius: 22px;
+  background: var(--sq-glass-tint);
+  -webkit-backdrop-filter: var(--sq-blur-glass);
+  backdrop-filter: var(--sq-blur-glass);
+  box-shadow:
+    inset 0 0 0 1.5px var(--sq-accent),
+    0 0 0 3px rgba(229, 83, 26, 0.18);
+}
+
+.search-field .glyph {
+  stroke-width: 1.5;
+}
+
+.colour-token {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 6px;
+  border-radius: 14px;
+  background: var(--sq-fill-control);
+  font: 500 13px / 16px var(--sq-font-ui);
+}
+
+.colour-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  background: #e4422b;
+}
+
+.search-text {
+  font: 400 15px / 20px var(--sq-font-ui);
+}
+
+.results {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.card {
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: var(--sq-card-shadow);
+}
+
+.ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.panel.way {
+  gap: 2px;
+  padding: 14px 16px;
+}
+
+.way-title {
+  font-size: 15px;
+}
+
+/* The agents chapter: points first, the plate second; stacked when the column is narrow. */
+.chapter-body {
+  container-type: inline-size;
+}
+
+.agents {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+/* STAND-IN threshold: side by side only where the 524 px plate leaves the points room (the
+ * handoff draws 1440 only). */
+@container (min-width: 820px) {
+  .agents {
+    grid-template-columns: minmax(0, 1fr) 524px;
+  }
+}
+
+.points {
+  padding-top: 8px;
+}
+
+.point {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 0;
+  box-shadow: inset 0 0.5px 0 var(--sq-line-hairline);
+}
+
+.consent-plate {
+  justify-self: start;
+  padding: 32px;
+  border-radius: 20px;
+  background: var(--site-consent-ground);
+}
+
+/* The pairing panel: recipes 15 and 15a, on the app's tokens. */
+.pairing {
+  width: 460px;
+  max-width: 100%;
+  padding: 24px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--sq-glass-overlay-tint);
+  -webkit-backdrop-filter: var(--sq-blur-overlay);
+  backdrop-filter: var(--sq-blur-overlay);
+  box-shadow: var(--sq-overlay-shadow);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+}
+
+.pairing-head-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pairing-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pairing-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: #2b2b2e;
+  color: #ffffff;
+  font: 600 20px / 1 var(--sq-font-ui);
+}
+
+.pairing-names {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pairing-title {
+  font: var(--sq-type-title);
+  letter-spacing: -0.2px;
+}
+
+.pairing-sub,
+.pairing-level-desc,
+.pairing-origin-note,
+.pairing-note {
+  color: var(--sq-text-secondary);
+}
+
+.pairing-origin {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 58px;
+  min-width: 0;
+}
+
+.pairing-path {
+  font: 400 12px / 16px var(--sq-font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.pairing-origin-note,
+.pairing-level-desc {
+  font: var(--sq-type-caption);
+}
+
+.pairing-levels {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-panel-shadow);
+}
+
+.pairing-level {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 16px;
+}
+
+.pairing-level + .pairing-level {
+  box-shadow: inset 0 0.5px 0 var(--sq-line-divider);
+}
+
+.pairing-level-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pairing-level-name {
+  font-weight: 600;
+}
+
+/* As the app's panel (packages/ui pairing.css): the unselected fill and edge are properties the
+ * dark scheme swaps, so the chosen level keeps its Ember ring and white centre in both. */
+.pairing-radio {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--pairing-radio-fill, #ffffff);
+  box-shadow: inset 0 0 0 1px var(--pairing-radio-edge, rgba(0, 0, 0, 0.28));
+}
+
+.pairing-level[data-on] .pairing-radio {
+  background: var(--sq-switch-thumb);
+  box-shadow: inset 0 0 0 5px var(--sq-accent);
+}
+
+.pairing-note {
+  font: 400 12px / 18px var(--sq-font-ui);
+}
+
+.pairing-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pairing-secondary,
+.pairing-primary {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border-radius: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pairing-secondary {
+  padding: 0 16px;
+  background: var(--sq-fill-control);
+}
+
+.pairing-primary {
+  padding: 0 18px;
+  background: var(--sq-button-ink);
+  color: var(--sq-button-ink-text);
+  box-shadow: var(--sq-button-ink-shadow);
+}
+
+.privacy-panels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.privacy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+  border-radius: 14px;
+  background: var(--site-band);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-hairline);
+}
+
+.privacy-title {
+  font: var(--site-panel-title);
+}
+
+/* ---- Closing block and footer (handoff 3) ---- */
+
+.close {
+  margin-top: var(--rhythm);
+  background: var(--site-band);
+}
+
+.close-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 120px var(--m);
+  text-align: center;
+}
+
+.close-lede {
+  max-width: 560px;
+  font: var(--site-lede);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+
+.close-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.site-footer {
+  box-shadow: inset 0 0.5px 0 var(--sq-line-hairline);
+}
+
+.footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 40px var(--m);
+}
+
+.footer-id {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.footer-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 14px / 20px var(--sq-font-ui);
+  border-radius: 6px;
+}
+
+.footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  font: var(--site-small);
+  color: var(--sq-text-secondary);
+}
+
+/* ---- Stub pages: the same frame and type, the plain text kept ---- */
+
+.stub {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 72px var(--m) var(--rhythm);
+}
+
+.stub-title {
+  font: var(--site-h2);
+  letter-spacing: var(--site-h2-track);
+  text-wrap: balance;
+}
+
+.stub p {
+  max-width: 720px;
+  font: var(--site-lede);
+  color: var(--sq-text-secondary);
+  text-wrap: pretty;
+}
+
+.stub a {
+  color: var(--sq-text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+
+/* ---- 1024 to 1199 (specified) ---- */
+
+@media (max-width: 1199px) {
+  :root {
+    --m: 48px;
+    --head-col: 300px;
+    --col-gap: 48px;
+  }
+
+  .nav-wide {
+    display: none;
+  }
+}
+
+/* ---- 768 to 1023: stacked, pinning off (specified) ---- */
+
+@media (max-width: 1023px) {
+  :root {
+    --m: 40px;
+  }
+
+  .nav-link {
+    display: none;
+  }
+
+  .nav {
+    gap: 8px;
+  }
+
+  .bar {
+    gap: 8px;
+  }
+
+  .nav {
+    margin-left: auto;
+  }
+
+  .menu {
+    display: block;
+  }
+
+  .chapter {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+/* ---- Phone, below 768 (drawn at 390) ---- */
+
+@media (max-width: 767px) {
+  :root {
+    --m: 16px;
+    --rhythm: 72px;
+  }
+
+  .bar {
+    height: 56px;
+  }
+
+  .logo {
+    gap: 8px;
+    font: 600 16px / 24px var(--sq-font-ui);
+  }
+
+  .logo .acorn {
+    width: 18px;
+    height: 18px;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .hero-text {
+    gap: 16px;
+    padding: 24px 20px 28px;
+  }
+
+  .hero-title {
+    font: var(--site-h1-phone);
+    letter-spacing: var(--site-h1-phone-track);
+  }
+
+  .hero-lede,
+  .chapter-text,
+  .close-lede,
+  .stub p {
+    font: var(--site-lede-phone);
+  }
+
+  .not-phone,
+  .hero-actions,
+  .stage {
+    display: none;
+  }
+
+  /* The still on the soft band: two columns of cards, the right raised, cropped at 236. */
+  .phone-still {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    height: 268px;
+    margin: 0 16px;
+    padding: 16px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--site-band);
+    box-shadow: inset 0 0 0 0.5px var(--sq-line-hairline);
+  }
+
+  .phone-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .phone-col.raised {
+    margin-top: -36px;
+  }
+
+  .phone-send {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 24px 16px 0;
+    text-align: center;
+  }
+
+  .chapter {
+    gap: 20px;
+    padding: 0 20px;
+  }
+
+  .chapter-pin {
+    gap: 10px;
+  }
+
+  .chapter-title,
+  .stub-title {
+    font: var(--site-h2-phone);
+    letter-spacing: var(--site-h2-phone-track);
+  }
+
+  .chapter-body {
+    gap: 20px;
+  }
+
+  .fragment-title {
+    font: 600 15px / 20px var(--sq-font-ui);
+  }
+
+  /* Panel grids become one column (handoff 1); the result cards keep their four. */
+  .fragment-grid,
+  .ways,
+  .privacy-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ways {
+    gap: 8px;
+  }
+
+  .privacy-panels {
+    gap: 16px;
+  }
+
+  .results {
+    gap: 8px;
+  }
+
+  .privacy-title {
+    font: 600 17px / 24px var(--sq-font-ui);
+  }
+
+  .consent-plate {
+    justify-self: stretch;
+    padding: 16px;
+  }
+
+  .pairing {
+    width: auto;
+    padding: 20px;
+  }
+
+  .pairing-origin {
+    margin-left: 0;
+  }
+
+  .close-inner {
+    padding: 72px 20px;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 32px 20px;
+  }
+
+  .stub {
+    padding-inline: 20px;
+  }
+}
+
+/* ---- Dark (an option; site.config.ts APPEARANCE) ---- */
+
+:root[data-scheme="dark"] .pairing-tile {
+  background: #4a4a4e;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22);
+}
+
+:root[data-scheme="dark"] .pairing {
+  --pairing-radio-fill: #2c2c2e;
+  --pairing-radio-edge: rgba(255, 255, 255, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-scheme]) .pairing-tile {
+    background: #4a4a4e;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.22);
+  }
+
+  :root:not([data-scheme]) .pairing {
+    --pairing-radio-fill: #2c2c2e;
+    --pairing-radio-edge: rgba(255, 255, 255, 0.28);
+  }
+}
+
+/* ---- Reduced motion: crossfades only (the tokens shorten them); no press scale ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .button-primary:active,
+  .button-secondary:active,
+  .nav-download:active {
+    transform: none;
+  }
+
+  .poster,
+  .live-hint,
+  .stage[data-live] .live-hint {
+    transition-duration: var(--sq-dur-reduced);
+  }
+}

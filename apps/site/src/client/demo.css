@@ -1,0 +1,17 @@
+/* The demo page: the app fills its own viewport and never scrolls it, and scrolling inside the
+ * app never chains out to the page that frames it. */
+html.demo-page,
+html.demo-page body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.demo-page #root {
+  height: 100%;
+}
+
+html.demo-page .sq-grid {
+  overscroll-behavior: contain;
+}
