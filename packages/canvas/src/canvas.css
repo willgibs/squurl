@@ -1,0 +1,235 @@
+/*
+ * Board surface. Values come from @squurl/tokens; the host loads tokens.css first.
+ * Only transform and opacity animate. The overlay (selection, handles, guides, marquee) is drawn
+ * in screen space, so its line widths and handle sizes do not change with zoom.
+ */
+
+.sq-board {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  background: var(--sq-ground);
+  color: var(--sq-text-primary);
+  font: var(--sq-type-ui);
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: strict;
+  cursor: default;
+}
+
+/* Keyboard focus on the board itself (no item focused yet); not after a pointer press. */
+.sq-board:focus-visible:not([aria-activedescendant], [data-pointer]) {
+  box-shadow: var(--sq-focus-ring);
+}
+
+.sq-board[data-panning] {
+  cursor: grabbing;
+}
+
+.sq-board[data-space] {
+  cursor: grab;
+}
+
+/* Dot grid: one cell larger than the view each way, moved by transform only. */
+.sq-board__grid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--sq-board-grid-dot) 1px,
+    transparent 1.25px
+  );
+  background-size: var(--sq-board-cell, 24px) var(--sq-board-cell, 24px);
+  will-change: transform;
+}
+
+.sq-board__world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.sq-board[data-moving] .sq-board__world {
+  will-change: transform;
+}
+
+.sq-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+}
+
+.sq-node[data-lifted] {
+  will-change: transform;
+}
+
+.sq-node--image {
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-node-placeholder, var(--sq-fill-control));
+  box-shadow: var(--sq-board-object-shadow);
+  overflow: hidden;
+}
+
+.sq-node--image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.sq-node--image img[data-loaded] {
+  opacity: 1;
+}
+
+.sq-node--frame {
+  border-radius: var(--sq-radius-cover);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-panel-shadow);
+}
+
+.sq-node__title {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: var(--sq-space-2);
+  max-width: 100%;
+  font: var(--sq-type-caption);
+  font-weight: var(--sq-weight-semibold);
+  color: var(--sq-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sq-node--text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.sq-node--text[data-style="title"] {
+  font: var(--sq-type-title);
+  letter-spacing: var(--sq-type-title-tracking);
+  color: var(--sq-text-primary);
+}
+
+.sq-node--text[data-style="body"] {
+  font: var(--sq-type-body);
+  color: var(--sq-text-secondary);
+}
+
+.sq-node [contenteditable] {
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.sq-node--text[data-editing] {
+  min-height: 1lh;
+}
+
+.sq-node__title[data-editing] {
+  overflow: visible;
+  text-overflow: clip;
+  min-width: 4ch;
+}
+
+.sq-board__overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.sq-board__ring {
+  fill: none;
+  stroke: var(--sq-accent);
+  stroke-width: 1.5;
+}
+
+.sq-board__focus-halo {
+  fill: none;
+  stroke: var(--sq-accent);
+  stroke-opacity: 0.2;
+  stroke-width: 3;
+}
+
+.sq-board__handle {
+  fill: var(--sq-surface-raised);
+  stroke: var(--sq-accent);
+  stroke-width: 1.5;
+}
+
+.sq-board__handle-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.sq-board__handle-hit[data-handle="nw"],
+.sq-board__handle-hit[data-handle="se"] {
+  cursor: nwse-resize;
+}
+
+.sq-board__handle-hit[data-handle="ne"],
+.sq-board__handle-hit[data-handle="sw"] {
+  cursor: nesw-resize;
+}
+
+.sq-board__guide {
+  stroke: var(--sq-text-tertiary);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.sq-board__marquee {
+  fill: var(--sq-fill-control);
+  stroke: var(--sq-line-outline);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.sq-board__size {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 20px;
+  padding: 0 var(--sq-space-2);
+  border-radius: 10px;
+  background: var(--sq-button-ink);
+  color: var(--sq-button-ink-text);
+  font: var(--sq-type-label);
+  font-weight: var(--sq-weight-regular);
+  line-height: 20px;
+  font-variant-numeric: var(--sq-numeric);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.sq-board__size[hidden] {
+  display: none;
+}
+
+.sq-board__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
