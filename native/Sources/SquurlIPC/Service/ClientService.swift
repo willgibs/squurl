@@ -198,8 +198,12 @@ public final class ClientService: Sendable {
     /// scopes and command list. The app is always allowed.
     public func checkAccess(_ identity: ClientIdentity) -> Result<ClientIdentity, ServiceError> {
         if identity.kind == .app { return .success(identity) }
+        let origins = identity.kind == .extension ? self.origins() : []
         let checked = try? locked { s, _ -> Result<ClientIdentity, ServiceError> in
-            guard let registry = s.registry, let i = registry.index(of: identity.id),
+            guard let registry = s.registry else {
+                return .failure(.accessDenied(.notPaired, Messages.registryUnavailable))
+            }
+            guard let i = registry.index(of: identity.id),
                 registry.clients[i].kind == identity.kind,
                 registry.clients[i].label == identity.label
             else {
@@ -215,16 +219,25 @@ public final class ClientService: Sendable {
             if Grants.pausable(record.kind), registry.agentsPaused {
                 return .failure(.accessDenied(.paused, Messages.paused))
             }
-            return .success(Self.identity(record, state: .active))
+            // The browser list can change while a session is open (a browser unticked).
+            if record.kind == .extension {
+                guard let origin = identity.origin, origins.contains(origin) else {
+                    return .failure(.accessDenied(.notPaired, Messages.originNotAllowed))
+                }
+            }
+            return .success(Self.identity(record, state: .active, origin: identity.origin))
         }
         return checked ?? .failure(.accessDenied(.notPaired, Messages.notPaired(identity.name)))
     }
 
-    static func identity(_ record: StoredClient, state: ClientIdentity.State) -> ClientIdentity {
+    static func identity(_ record: StoredClient, state: ClientIdentity.State, origin: String?)
+        -> ClientIdentity
+    {
         ClientIdentity(
             id: record.id, label: record.label, name: record.name, kind: record.kind,
             scopes: Grants.limit(record.scopes, to: record.kind), state: state,
-            allowedCommands: Grants.allowedCommands(for: record.kind))
+            allowedCommands: Grants.allowedCommands(for: record.kind),
+            origin: record.kind == .extension ? origin : nil)
     }
 
     /// The checks after a token matched a record (or after pairing created one).
@@ -243,7 +256,7 @@ public final class ClientService: Sendable {
             return .refused(Refusal(.agentsOff, Messages.agentsOff))
         }
         let paused = Grants.pausable(record.kind) && registry.agentsPaused
-        return .welcome(identity(record, state: paused ? .paused : .active))
+        return .welcome(identity(record, state: paused ? .paused : .active, origin: origin))
     }
 
     static func mayRequest(_ kind: API.ClientKind, _ label: String, in registry: Registry) -> Bool {
@@ -337,16 +350,20 @@ public final class ClientService: Sendable {
         }
     }
 
-    /// Updates `lastSeenAt` (saved best effort) and announces presence.
+    /// Updates `lastSeenAt` and announces presence. The time is saved at most once a minute
+    /// per client (best effort): a paired client that reconnects in a loop must not turn every
+    /// connection into a synced registry write held under the lock every request waits on.
     private func touch(_ id: ClientID, in s: inout State, effects e: inout Effects) {
         guard var registry = s.registry, let i = registry.index(of: id) else { return }
         let at = now()
-        registry.clients[i].lastSeenAt = at
-        do {
-            try files.save(registry)
-            s.registry = registry
-        } catch {
-            log("client registry: saving last seen failed: \(error)")
+        if registry.clients[i].lastSeenAt.map({ at.timeIntervalSince($0) >= 60 }) ?? true {
+            registry.clients[i].lastSeenAt = at
+            do {
+                try files.save(registry)
+                s.registry = registry
+            } catch {
+                log("client registry: saving last seen failed: \(error)")
+            }
         }
         let record = registry.clients[i]
         let count = sessionCount(record, in: s)

@@ -218,7 +218,24 @@ extension ClientService {
     }
 
     func create(_ p: API.ClientsCreateParams) throws -> API.ClientResult {
-        try locked { s, e in
+        // The app is never a registered client: nothing may mint an app-level identity.
+        guard p.kind != .app else {
+            throw ServiceError(
+                .invalid, "clients.create cannot create the app",
+                details: ["reason": .string("kind_not_allowed")],
+                issues: [
+                    API.ValidationIssue(
+                        path: "$.params.kind", message: "the app is never a registered client")
+                ])
+        }
+        // The label names a file. The generated pattern check uses NSRegularExpression, whose
+        // `$` also matches before a final newline, so "cursor\n" passes it; check it here.
+        guard Names.isLabel(p.label) else {
+            throw ServiceError(
+                .invalid, "clients.create: invalid request",
+                issues: [API.ValidationIssue(path: "$.params.label", message: "invalid label")])
+        }
+        return try locked { s, e in
             guard var registry = s.registry else { throw Self.unavailable }
             let record = try add(
                 kind: p.kind, label: p.label, name: p.name, scopes: p.scopes, setup: p.setup,
@@ -297,11 +314,20 @@ extension ClientService {
             guard let i = registry.index(of: p.id) else {
                 throw ServiceError.notFound("client \(p.id) does not exist", id: p.id.rawValue)
             }
+            var unsaved = false
             if registry.clients[i].state == .active {
                 // The record first: once it says revoked, the token is refused even if the
                 // file outlives a crash (the next launch removes it).
                 registry.clients[i].state = .revoked
-                try files.save(registry)
+                do { try files.save(registry) } catch is SimulatedCrash {
+                    throw SimulatedCrash()
+                } catch {
+                    // A revoke holds now even when it cannot be saved (a full disk): the record
+                    // is revoked in memory and the credential file goes, so the client stays
+                    // locked out after a restart unless it kept a copy of its token.
+                    log("revoke: saving the registry failed: \(error)")
+                    unsaved = true
+                }
                 s.registry = registry
                 let record = registry.clients[i]
                 if record.tokenSha256 != nil {
@@ -314,6 +340,7 @@ extension ClientService {
                 e.directives.append(.closeClient(record.id, message: Messages.revoked(record.name)))
                 e.changed(.clients)
             }
+            if unsaved { throw ServiceError.notSaved }
             return API.ClientResult(client: view(registry.clients[i], in: s))
         }
     }
@@ -365,8 +392,21 @@ extension ClientService {
                 let clear = Set(labels)
                 after.declined.removeAll { clear.contains($0) }
             }
+            var unsaved = false
             if after != before {
-                try files.save(after)
+                do { try files.save(after) } catch is SimulatedCrash {
+                    throw SimulatedCrash()
+                } catch {
+                    // Turning access off or pausing must hold now even when it cannot be saved
+                    // (a full disk); turning anything on must not happen unsaved.
+                    var narrowed = before
+                    narrowed.agentAccess = before.agentAccess && after.agentAccess
+                    narrowed.agentsPaused = before.agentsPaused || after.agentsPaused
+                    guard narrowed != before else { throw error }
+                    log("clients.setAccess: saving the registry failed: \(error)")
+                    after = narrowed
+                    unsaved = true
+                }
                 s.registry = after
                 e.changed(.access)
             }
@@ -386,6 +426,7 @@ extension ClientService {
             if before.agentsPaused != after.agentsPaused {
                 e.directives.append(.setPaused(after.agentsPaused))
             }
+            if unsaved { throw ServiceError.notSaved }
             return API.ClientsSetAccessResult(
                 agentAccess: after.agentAccess, agentsPaused: after.agentsPaused)
         }

@@ -92,6 +92,8 @@ struct Registry: Codable, Hashable, Sendable {
         for c in clients {
             guard ids.insert(c.id).inserted else { throw .corrupt("duplicate id \(c.id)") }
             guard Names.isLabel(c.label) else { throw .corrupt("bad label in \(c.id)") }
+            // The app is never a registered client; this app cannot have written one.
+            guard c.kind != .app else { throw .corrupt("an app record in \(c.id)") }
             guard (1...120).contains(c.name.unicodeScalars.count) else {
                 throw .corrupt("bad name in \(c.id)")
             }
@@ -147,13 +149,26 @@ struct RegistryFiles {
         }
     }
 
+    /// Saves the registry. Refuses a file larger than `load` accepts, which would fail closed at
+    /// the next launch.
     func save(_ registry: Registry) throws {
-        try folder().write(try registry.encoded(), to: Self.registryName)
+        let data = try registry.encoded()
+        guard data.count <= Registry.maxFileBytes else {
+            throw ServiceError(
+                .conflict, "Squurl's list of connected apps is full.",
+                details: ["reason": .string("registry_full")])
+        }
+        try folder().write(data, to: Self.registryName)
     }
 
+    /// Writes a credential file. Any entry the file system treats as the same name (another
+    /// case, a Unicode case fold such as `ſ` for `s`) is removed first: renaming over it would
+    /// keep the old spelling, which the launch cleanup would not recognise.
     func writeToken(_ token: ClientToken, label: String) throws {
         precondition(Names.isLabel(label))
-        try credentials().write(token.fileContents, to: "\(label).token")
+        let creds = try credentials()
+        try creds.remove("\(label).token")
+        try creds.write(token.fileContents, to: "\(label).token")
     }
 
     func removeToken(label: String) throws {
@@ -171,19 +186,22 @@ struct RegistryFiles {
             try? base.remove(name)
         }
         let creds = try base.child(Self.credentialsName)
+        // Kept files are recognised by what the file system resolves each active client's own
+        // path to, never by spelling: on a case-insensitive volume `Cursor.token` and
+        // `curſor.token` are `cursor.token`, and removing them by name would remove its token.
+        var keep = Set<Folder.FileID>()
+        for c in registry.clients
+        where c.state == .active && Grants.usesSocket(c.kind) && c.tokenSha256 != nil {
+            if let id = creds.fileID("\(c.label).token") { keep.insert(id) }
+        }
         for name in creds.names() {
             if name.hasPrefix("."), name.hasSuffix(".tmp") {
                 try? creds.remove(name)
                 continue
             }
             guard name.hasSuffix(".token") else { continue }
-            let label = String(name.dropLast(".token".count))
-            let keep =
-                registry.active(label: label).map {
-                    Grants.usesSocket($0.kind) && $0.tokenSha256 != nil
-                }
-                ?? false
-            if !keep { try? creds.remove(name) }
+            if let id = creds.fileID(name), keep.contains(id) { continue }
+            try? creds.remove(name)
         }
     }
 

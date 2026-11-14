@@ -147,7 +147,7 @@ import Testing
 
         // Capture sources never use the socket, so they get no credential file.
         try await f.create("iphone", kind: "phone", scopes: ["add", "read"], setup: "iphone")
-        try await f.create("watch", kind: "app", scopes: ["add"], setup: "watch_folder")
+        try await f.create("watch", kind: "phone", scopes: ["add"], setup: "watch_folder")
         #expect(!exists(f.tokenPath("iphone")))
         #expect(!exists(f.tokenPath("watch")))
         #expect(

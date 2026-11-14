@@ -204,6 +204,19 @@ final class Folder {
         _ = fsync(fd)
     }
 
+    struct FileID: Hashable {
+        let device: Int32
+        let inode: UInt64
+    }
+
+    /// The device and inode of the entry `name` resolves to here (a link itself, not its
+    /// target), or nil if there is none.
+    func fileID(_ name: String) -> FileID? {
+        var st = stat()
+        guard fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
+        return FileID(device: st.st_dev, inode: st.st_ino)
+    }
+
     /// The names in this folder (no `.` or `..`).
     func names() -> [String] {
         let copy = dup(fd)

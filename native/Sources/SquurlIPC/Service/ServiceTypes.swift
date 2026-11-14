@@ -47,10 +47,13 @@ public struct ClientIdentity: Sendable, Hashable {
     public var state: State
     /// The host-only `allowedCommands` session option; nil means no list.
     public var allowedCommands: Set<String>?
+    /// The extension origin the session was admitted with; checked against the app's list on
+    /// every request, so unticking a browser locks out its open sessions too.
+    public var origin: String?
 
     public init(
         id: ClientID, label: String, name: String, kind: API.ClientKind, scopes: [API.Scope],
-        state: State = .active, allowedCommands: Set<String>? = nil
+        state: State = .active, allowedCommands: Set<String>? = nil, origin: String? = nil
     ) {
         self.id = id
         self.label = label
@@ -59,6 +62,7 @@ public struct ClientIdentity: Sendable, Hashable {
         self.scopes = scopes
         self.state = state
         self.allowedCommands = allowedCommands
+        self.origin = origin
     }
 
     /// The interface over the bridge: every scope, never refused by the service.
@@ -230,6 +234,12 @@ public struct ServiceError: Error, Sendable, Hashable {
     public static func notFound(_ message: String, id: String) -> ServiceError {
         ServiceError(.notFound, message, details: ["id": .string(id)])
     }
+
+    /// A restriction (off, pause, revoke) that holds now but could not be saved.
+    static let notSaved = ServiceError(
+        .internal,
+        "This took effect now, but Squurl couldn't save it, so it may be undone when Squurl restarts.",
+        details: ["reason": .string("not_saved")])
 }
 
 /// `details.reason` of ACCESS_DENIED.
