@@ -284,7 +284,7 @@ extension Spool {
             let modified = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))
             let record = (try? failed.child(id))
                 .flatMap { try? $0.read(SpoolNames.failureFile, limit: Self.failureRecordBytes) }
-                .flatMap { SpoolEntry.isNested($0, deeperThan: SpoolLimits.jsonDepth) ? nil : $0 }
+                .flatMap { JSONGuard.nests($0, deeperThan: SpoolLimits.jsonDepth) ? nil : $0 }
                 .flatMap { try? APICoders.decoder().decode(FailureRecord.self, from: $0) }
             return Self.listed(id, record, modified: modified, fallbackSource: kind.source)
         }

@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import Quartz
+import SquurlModels
 import WebKit
 
 /// Payload shapes for the `shell.*` commands. BRIDGE.md documents them for the page.
@@ -31,6 +32,9 @@ enum ShellPayload {
     }
 
     static func decode<T: Decodable>(_ type: T.Type, _ payload: String) throws -> T {
+        if let refusal = JSONGuard.check(payload) {
+            throw BridgeError.badRequest("the payload \(refusal)")
+        }
         do {
             return try JSONDecoder().decode(type, from: Data(payload.utf8))
         } catch {

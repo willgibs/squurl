@@ -36,6 +36,15 @@ public enum LibraryWarning: Hashable, Sendable {
 /// ```
 public struct LibraryPackage: Hashable, Sendable {
     public static let pathExtension = "squurllibrary"
+    /// The largest manifest read; the app writes a few hundred bytes.
+    static let manifestMaxBytes = 1 << 20
+
+    /// At most `maxBytes + 1` bytes of a file: enough to refuse an oversized one unread.
+    static func read(_ url: URL, maxBytes: Int) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        return try handle.read(upToCount: maxBytes + 1) ?? Data()
+    }
 
     public let root: URL
 
@@ -71,7 +80,11 @@ public struct LibraryPackage: Hashable, Sendable {
     }
 
     func readManifest() throws -> LibraryManifest {
-        guard let data = try? Data(contentsOf: manifestURL) else {
+        // A package someone else made may be opened, so the manifest is bounded and counted
+        // before it is decoded (it is a few hundred bytes when the app writes it).
+        guard let data = try? Self.read(manifestURL, maxBytes: Self.manifestMaxBytes),
+            JSONGuard.check(data, maxBytes: Self.manifestMaxBytes) == nil
+        else {
             throw StoreError.notALibrary(root.lastPathComponent)
         }
         let decoder = JSONDecoder()

@@ -4,6 +4,9 @@ import SquurlModels
 /// The libraries this Mac knows about, kept as a small JSON file (by default in Application
 /// Support). The registry is a convenience list: the package on disk stays the source of truth.
 public struct LibraryRegistry: Sendable {
+    /// The largest `libraries.json` read.
+    static let maxFileBytes = 4 << 20
+
     public struct Entry: Codable, Hashable, Sendable {
         public var id: LibraryID
         public var name: String
@@ -69,7 +72,12 @@ public struct LibraryRegistry: Sendable {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return File() }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(File.self, from: Data(contentsOf: fileURL))
+        // Bounded and counted before decoding: any process of this user can write the file.
+        let data = try LibraryPackage.read(fileURL, maxBytes: Self.maxFileBytes)
+        guard JSONGuard.check(data, maxBytes: Self.maxFileBytes) == nil else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSFilePathErrorKey: fileURL.path])
+        }
+        return try decoder.decode(File.self, from: data)
     }
 
     private func save(_ file: File) throws {

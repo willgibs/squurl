@@ -66,9 +66,8 @@ public final class CoreConnection: Sendable {
 
     /// A response envelope for a request that reached no session.
     static func openFailure(_ error: any Error, request: String) -> Data {
-        let id =
-            (try? JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any])?[
-                "id"] as? String
+        // Scanned, not parsed: this runs before any session checks the request's size or depth.
+        let id = JSONGuard.topLevelID(Data(request.utf8))
         let apiError: API.ApiError
         switch error as? StoreError {
         case .libraryLocked?:
