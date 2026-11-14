@@ -1,0 +1,150 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// The app shell end to end on the mock core, with real pointer and keyboard events, in WebKit and
+// Chromium. Counts are read from the grid's aria-setsize (the query total) and the toasts.
+
+const STORY = "app-shell--playground";
+
+async function total(page: Page): Promise<number> {
+  return page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
+}
+
+/** A 2 x 2 PNG; `seed` changes one pixel so every file is new content. */
+async function dropPng(page: Page, name: string, seed: number): Promise<void> {
+  await page.evaluate(
+    ([n, s]) => {
+      const b64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      bytes[bytes.length - 20] = s as number;
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], n as string, { type: "image/png" }));
+      const target = document.querySelector(".sq-grid") ?? document.body;
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        target.dispatchEvent(
+          new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }),
+        );
+      }
+    },
+    [name, seed] as const,
+  );
+}
+
+test.beforeEach(async ({ page }) => {
+  await openStory(page, STORY);
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+});
+
+test("dropping a file adds an item that appears without a reload", async ({ page }) => {
+  const before = await total(page);
+  await dropPng(page, "dropped.png", 7);
+  await expect(page.getByText("Added 1 item")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before + 1);
+  // The same file again is a duplicate, and says so.
+  await dropPng(page, "again.png", 7);
+  await expect(page.getByText("again.png is already in your library")).toBeVisible();
+  expect(await total(page)).toBe(before + 1);
+});
+
+test("select, move to Trash, undo", async ({ page }) => {
+  const before = await total(page);
+  const first = page.getByRole("option").first();
+  await first.click();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  const bar = page.getByRole("toolbar", { name: "Selection" });
+  await expect(bar.getByText("1 selected")).toBeVisible();
+  await page.keyboard.press("Delete");
+  await expect(page.getByText("Moved 1 item to Trash")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before - 1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => total(page)).toBe(before);
+});
+
+test("the selection bar hides items and Escape clears the selection", async ({ page }) => {
+  const before = await total(page);
+  await page.getByRole("option").nth(1).click();
+  await page
+    .getByRole("option")
+    .nth(2)
+    .click({ modifiers: ["ControlOrMeta"] });
+  const bar = page.getByRole("toolbar", { name: "Selection" });
+  await expect(bar.getByText("2 selected")).toBeVisible();
+  await bar.getByRole("button", { name: "Hide" }).click();
+  await expect(page.getByText("Hid 2 items")).toBeVisible();
+  await expect.poll(() => total(page)).toBe(before - 2);
+  await page.getByRole("option").first().click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-shell-selection")).not.toHaveAttribute("data-open");
+});
+
+test("search filters the view in place and clears", async ({ page }) => {
+  const before = await total(page);
+  const search = page.getByRole("searchbox", { name: "Search this view" });
+  await search.fill("ember");
+  await expect.poll(() => total(page)).toBeLessThan(before);
+  await search.fill("zzzz-no-match");
+  await expect(page.getByText("No results for “zzzz-no-match”")).toBeVisible();
+  await page.getByRole("status").getByRole("button", { name: "Clear search" }).click();
+  await expect.poll(() => total(page)).toBe(before);
+});
+
+test("keyboard: modes, search, select all, Escape", async ({ page }) => {
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("ControlOrMeta+2");
+  await expect(page.getByRole("heading", { name: "Collections" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+3");
+  await expect(page.getByRole("heading", { name: "Boards" })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+1");
+  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(page.getByRole("searchbox", { name: "Search this view" })).toBeFocused();
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const n = await total(page);
+  await expect(page.getByText(`${n} selected`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-shell-selection")).not.toHaveAttribute("data-open");
+  // Arrows move focus between cards.
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("option", { selected: true })).toHaveCount(1);
+});
+
+test("an item added by another client appears", async ({ page }) => {
+  const before = await total(page);
+  await page.evaluate(() =>
+    window.__shellMock?.agent.call("items.add", {
+      inputs: [{ kind: "note", text: "from an agent" }],
+    }),
+  );
+  await expect.poll(() => total(page)).toBe(before + 1);
+});
+
+test("the rail filters the grid; Enter opens the focused view and Escape closes it", async ({
+  page,
+}) => {
+  const all = await total(page);
+  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await expect.poll(() => total(page)).toBeLessThan(all);
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect.poll(() => total(page)).toBe(all);
+  await page.getByRole("option").first().focus();
+  await page.keyboard.press("Enter");
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("Escape");
+  await expect(inspector).toBeHidden();
+});
+
+test("the toolbar actions are one Tab stop", async ({ page }) => {
+  const bar = page.getByRole("toolbar", { name: "Library actions" });
+  const stops = () =>
+    bar.evaluate((el) => [...el.querySelectorAll("button")].map((b) => b.tabIndex));
+  expect(await stops()).toEqual([0, -1, -1]);
+  await bar.getByRole("button", { name: "Card size" }).focus();
+  await page.keyboard.press("End");
+  await expect(bar.getByRole("button", { name: "Add" })).toBeFocused();
+  expect(await stops()).toEqual([-1, -1, 0]);
+});

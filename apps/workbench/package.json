@@ -11,6 +11,10 @@
     "test:ui": "playwright test --project=interaction-webkit --project=interaction-chromium"
   },
   "dependencies": {
+    "@squurl/api": "workspace:*",
+    "@squurl/app": "workspace:*",
+    "@squurl/core-client": "workspace:*",
+    "@squurl/core-mock": "workspace:*",
     "@squurl/dither": "workspace:*",
     "@squurl/tokens": "workspace:*",
     "@squurl/ui": "workspace:*",

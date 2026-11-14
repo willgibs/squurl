@@ -29,5 +29,10 @@ export async function openStory(page: Page, id: string, scheme: Scheme = "light"
       (document.querySelector("#storybook-root")?.childElementCount ?? 0) > 0,
     scheme,
   );
+  // The app shell marks itself while its first loads are in flight. A story that never settles
+  // (the loading state) is captured after a short wait.
+  await page
+    .waitForFunction(() => !document.querySelector("[data-settling]"), null, { timeout: 3000 })
+    .catch(() => {});
   await page.evaluate(() => document.fonts.ready);
 }

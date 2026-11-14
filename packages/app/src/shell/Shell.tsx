@@ -588,7 +588,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const error = libraryError ?? gridError;
   const collection = collectionOf(view);
   const emptyKind: FixedView | "collection" = collection ? "collection" : (view as FixedView);
-  const settled = status.state !== "loading" && snap?.status !== "loading";
+  // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
+  const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;
+  const settled =
+    !!error ||
+    mode !== "library" ||
+    (status.state !== "loading" && snap?.status === "ready" && !counting);
 
   let overlay: ReactElement | null = null;
   if (mode !== "library") overlay = <PlaceholderScreen mode={mode} />;

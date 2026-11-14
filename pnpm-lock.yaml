@@ -63,6 +63,18 @@ importers:
 
   apps/workbench:
     dependencies:
+      '@squurl/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@squurl/app':
+        specifier: workspace:*
+        version: link:../../packages/app
+      '@squurl/core-client':
+        specifier: workspace:*
+        version: link:../../packages/core-client
+      '@squurl/core-mock':
+        specifier: workspace:*
+        version: link:../../packages/core-mock
       '@squurl/dither':
         specifier: workspace:*
         version: link:../../packages/dither
