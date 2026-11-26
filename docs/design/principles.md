@@ -41,6 +41,18 @@ What came with that choice, shown on the boards and not overruled:
 
 Still being polished before values are frozen: the light-mode glass (too faint over pale images), the command palette layering, and the agent settings page. Search by colour moves from C2 into C1. Tokens are frozen in `packages/tokens` from the designer's handoff after that polish.
 
+## Pairing request (2026-11-13)
+
+Will chose **B, the Squurl panel**, and then **B2**: the panel also shows the path of the file that is asking, with the caption "Apps choose their own names. This is the file asking."
+
+## The site, round 6 (2026-11-13)
+
+Will: "I think I like A's hero and end CTA with B's main body layout of headings left, content right, for a very smooth and pleasant presentation. Nice landing one-pager."
+
+## The site, round 7: the combined one-pager (2026-11-13)
+
+Approved by Will with "Yes, build it." Still open with him: light only or following the system appearance (both are built; the choice is one constant), and the footer credit.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.

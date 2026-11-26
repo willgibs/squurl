@@ -1,0 +1,65 @@
+#!/bin/sh
+# slot: run one heavy command when one of N machine-wide slots is free.
+#
+#   slot <command> [args...]
+#
+# Every lane on this machine shares the same slots, so at most N heavy jobs
+# (a full verify, a Swift build or test run, a Playwright suite, an Xcode
+# build) run at once. N comes from SQUURL_SLOTS (default 4). The slots are lock
+# folders in one per-user folder, SQUURL_SLOT_DIR (default
+# ~/Library/Caches/squurl/slots), shared by every worktree's copy of this script.
+# A slot whose holder has died is reclaimed. The command's exit code is passed through.
+# Wrap only the OUTERMOST command; never call slot from inside a wrapped one.
+
+N=${SQUURL_SLOTS:-4}
+D="${SQUURL_SLOT_DIR:-$HOME/Library/Caches/squurl/slots}"
+mkdir -p "$D"
+
+if [ $# -eq 0 ]; then
+  echo "usage: slot <command> [args...]" >&2
+  exit 64
+fi
+
+held=""
+release() {
+  if [ -n "$held" ]; then
+    rm -rf "$held"
+    held=""
+  fi
+}
+trap 'release; exit 143' INT TERM HUP
+
+waited=0
+while :; do
+  i=1
+  while [ "$i" -le "$N" ]; do
+    L="$D/slot-$i"
+    if mkdir "$L" 2>/dev/null; then
+      echo $$ > "$L/pid"
+      held="$L"
+      [ "$waited" -gt 0 ] && echo "slot: waited ${waited}s for slot $i" >&2
+      "$@"
+      code=$?
+      release
+      exit "$code"
+    fi
+    p=$(cat "$L/pid" 2>/dev/null)
+    if [ -n "$p" ]; then
+      # The holder is gone: free the slot and try it again at once.
+      if ! kill -0 "$p" 2>/dev/null; then
+        rm -rf "$L"
+        continue
+      fi
+    else
+      # No pid recorded: stale only if the folder is more than a minute old.
+      age=$(( $(date +%s) - $(stat -f %m "$L" 2>/dev/null || date +%s) ))
+      if [ "$age" -gt 60 ]; then
+        rm -rf "$L"
+        continue
+      fi
+    fi
+    i=$((i + 1))
+  done
+  sleep 3
+  waited=$((waited + 3))
+done

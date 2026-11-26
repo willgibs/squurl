@@ -48,6 +48,7 @@ Planned, not yet present: `bench`, `release`. A spike documents its own commands
 
 - **Lanes.** Work happens in a lane with owned paths (see `docs/lanes/`). Stay inside your paths. If you need a change elsewhere, say so in your report instead of making it.
 - **Contract first.** An API schema change is its own change and merges before anything that depends on it.
+- **Heavy commands.** When several lanes run at once, wrap `just verify`, Swift builds and tests, Xcode and Playwright runs in `scripts/slot` (for example `scripts/slot just verify`). It limits heavy jobs machine-wide; wrap only the outermost command.
 - **Branches and commits.** `lane/<lane>/<topic>`, Conventional Commits, small changes (under about 400 changed lines, not counting generated code). Commit your work on your branch; do not push and do not merge. The orchestrator pushes, reviews and merges.
 - **Verify before you report.** Run the gate that applies (`just verify`, or the spike's own checks) and say exactly what passed, what failed and what you could not run. Never report something as working that you did not run.
 - **Learnings.** Read `docs/learnings.md` and every file in `docs/learnings/` before you start. When you finish, add one new file, `docs/learnings/<yyyy-mm-dd>-<lane>-<topic>.md`, with at most five lines: things the next agent would otherwise rediscover. Do not edit `docs/learnings.md` or another lane's file; a file of your own cannot conflict with anyone's.
