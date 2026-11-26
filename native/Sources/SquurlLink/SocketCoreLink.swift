@@ -168,6 +168,9 @@ public final class SocketCoreLink: CoreLink {
             return Self.errorEnvelope(
                 id: id, code: error.code, message: error.description,
                 retryable: error.retryable ? true : nil, reason: error.reason)
+        case nil where Task.isCancelled:
+            // The caller went away; the sleeping child ended first, not the time limit.
+            return Self.errorEnvelope(id: id, code: .internal, message: "cancelled")
         case nil:
             options.log("squurl: a request got no answer within \(timeout); cancelled it")
             return Self.errorEnvelope(
@@ -321,10 +324,11 @@ public final class SocketCoreLink: CoreLink {
 
     /// The token in `<folder>/<label>.token`, read as `socket.md` says: a valid label, no
     /// symbolic link, a regular file owned by this user, at most 256 bytes. Anything else is
-    /// no token.
+    /// no token. `O_NONBLOCK` keeps a FIFO planted in its place from blocking the open.
     static func readToken(label: String, folder: String) -> String? {
         guard SocketProtocol.isValidLabel(label) else { return nil }
-        let fd = Darwin.open(folder + "/" + label + ".token", O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        let fd = Darwin.open(
+            folder + "/" + label + ".token", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return nil }
         defer { Darwin.close(fd) }
         var info = stat()

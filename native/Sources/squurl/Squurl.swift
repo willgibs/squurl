@@ -1,5 +1,6 @@
 import ArgumentParser
 import Foundation
+import SquurlMCP
 
 @main
 struct Squurl: AsyncParsableCommand {
@@ -8,6 +9,27 @@ struct Squurl: AsyncParsableCommand {
         abstract: "Squurl's command-line tool.",
         version: "0.0.0",
         subcommands: [MCP.self, RPC.self])
+
+    /// ArgumentParser prints help to standard output. An agent app reads `squurl mcp`'s
+    /// standard output as protocol, so for `mcp` help and usage errors go to standard error.
+    static func main() async {
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        do {
+            var command = try parseAsRoot(arguments)
+            if var command = command as? any AsyncParsableCommand {
+                try await command.run()
+            } else {
+                try command.run()
+            }
+        } catch {
+            guard arguments.first == SquurlMCP.name else { exit(withError: error) }
+            let message = fullMessage(for: error)
+            if !message.isEmpty {
+                FileHandle.standardError.write(Data((message + "\n").utf8))
+            }
+            Foundation.exit(exitCode(for: error).rawValue)
+        }
+    }
 }
 
 struct RPC: AsyncParsableCommand {

@@ -70,4 +70,27 @@ import Testing
         #expect(error?["code"] as? String == "APP_NOT_RUNNING")
         #expect(process.terminationStatus == 0)
     }
+
+    /// Help, a bad argument and a bad label: nothing on stdout, the reason on stderr.
+    @Test(arguments: [["mcp", "--help"], ["mcp", "--nope"], ["mcp", "--client", "Bad Label"]])
+    func standardOutputStaysEmptyWhenTheCommandDoesNotStart(_ arguments: [String]) throws {
+        let executable = try #require(Self.executable, "the squurl executable beside the tests")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = arguments
+        var environment = ProcessInfo.processInfo.environment
+        environment["SQUURL_SOCKET"] = FakeApp.absent().override
+        process.environment = environment
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
+        let explained = errors.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        #expect(printed.isEmpty, "stdout: \(String(decoding: printed, as: UTF8.self))")
+        #expect(!explained.isEmpty)
+    }
 }

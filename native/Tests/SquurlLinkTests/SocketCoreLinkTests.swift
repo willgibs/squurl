@@ -234,4 +234,51 @@ import Testing
         #expect(SocketCoreLink.readToken(label: "plain", folder: folder) == "sqt_y")
         #expect(SocketCoreLink.readToken(label: "../plain", folder: folder) == nil)
     }
+
+    @Test func aFIFOInPlaceOfTheTokenIsNoTokenAndDoesNotBlock() throws {
+        let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
+        let folder = "/private/tmp/sql-fifo-" + name
+        mkdir(folder, 0o700)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        #expect(mkfifo(folder + "/piped.token", 0o600) == 0)
+        let done = DispatchSemaphore(value: 0)
+        let token = Mutex<String?>("unset")
+        Thread.detachNewThread {
+            token.withLock { $0 = SocketCoreLink.readToken(label: "piped", folder: folder) }
+            done.signal()
+        }
+        let finished = done.wait(timeout: .now() + 3) == .success
+        if !finished {
+            // Free the blocked reader so the test process can end.
+            let fd = Darwin.open(folder + "/piped.token", O_WRONLY | O_NONBLOCK)
+            if fd >= 0 { Darwin.close(fd) }
+        }
+        #expect(finished)
+        #expect(token.withLock { $0 } == nil)
+    }
+
+    @Test func aCallerCancelledMidRequestIsCancelledNotTimedOut() async throws {
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            while peer.read() != nil {}
+        }
+        defer { app.stop() }
+        let logged = Mutex<[String]>([])
+        let link = SocketCoreLink(
+            identity: identity,
+            options: .init(
+                location: app.location, requestTimeout: .seconds(30),
+                log: { line in logged.withLock { $0.append(line) } }))
+        _ = await link.connect()
+        for round in 0..<20 {
+            let task = Task { await link.send(request("c\(round)")) }
+            try await Task.sleep(for: .milliseconds(20))
+            task.cancel()
+            let answer = await task.value
+            #expect(object(answer)["id"] as? String == "c\(round)")
+            #expect(errorOf(answer).reason != "timeout")
+        }
+        #expect(logged.withLock { $0 }.isEmpty)
+        await link.close()
+    }
 }

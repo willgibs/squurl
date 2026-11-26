@@ -1,0 +1,3 @@
+- ArgumentParser prints `--help` to stdout; `Squurl.main` sends help and usage errors for `mcp` to stderr instead, since an agent app parses that stream. Keep it when adding subcommands.
+- Open any file a client reads by name with `O_NONBLOCK`: a FIFO planted in its place blocks a plain `O_RDONLY` open forever, before `fstat` can refuse it.
+- In a task group that races a request against `Task.sleep`, an outer cancellation can finish the sleep first: check `Task.isCancelled` before calling the result a time-out.
