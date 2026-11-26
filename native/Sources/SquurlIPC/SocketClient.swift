@@ -92,6 +92,7 @@ public final class SocketClient: Sendable {
     private let state: Mutex<State>
     private let eventSink: AsyncStream<Data>.Continuation
     private let noticeSink: AsyncStream<Data>.Continuation
+    private let onControl: (@Sendable (Data) -> Void)?
 
     /// The longest line read before `welcome`, the same as the app's `hello` limit.
     static let handshakeMaxBytes = 64 * 1024
@@ -101,10 +102,14 @@ public final class SocketClient: Sendable {
         var closed: SocketClientError?
     }
 
-    private init(path: String, welcome: SocketWelcome, channel: LineChannel) {
+    private init(
+        path: String, welcome: SocketWelcome, channel: LineChannel,
+        onControl: (@Sendable (Data) -> Void)?
+    ) {
         self.path = path
         self.welcome = welcome
         self.channel = channel
+        self.onControl = onControl
         state = Mutex(State())
         (events, eventSink) = AsyncStream.makeStream(of: Data.self)
         (notices, noticeSink) = AsyncStream.makeStream(of: Data.self)
@@ -112,22 +117,26 @@ public final class SocketClient: Sendable {
 
     /// Connects to the running app: the override, or the primary path and then the fallback.
     /// `pair` is the `pair` line to send if the app answers `unpaired` with `canRequest`; the
-    /// wait for the person's answer then gets `pairingTimeout` more.
+    /// wait for the person's answer then gets `pairingTimeout` more. `onControl` sees each
+    /// `control` line after `welcome` on the reading thread, before any later line is handled,
+    /// so a `batch` line is applied before the response that follows it is returned.
     public static func connect(
         location: SocketLocation = .standard(), hello: SocketHello,
         timeout: Duration = .seconds(30), pair: Data? = nil,
-        pairingTimeout: Duration = .seconds(150)
+        pairingTimeout: Duration = .seconds(150),
+        onControl: (@Sendable (Data) -> Void)? = nil
     ) async throws(SocketClientError) -> SocketClient {
         try await connect(
             paths: location.candidates, hello: hello, timeout: timeout, pair: pair,
-            pairingTimeout: pairingTimeout)
+            pairingTimeout: pairingTimeout, onControl: onControl)
     }
 
     /// Connects to the first of `paths` that accepts. A path that fails (missing, refused,
     /// too long, not a socket) moves on to the next; when none accepts the app is not running.
     public static func connect(
         paths: [String], hello: SocketHello, timeout: Duration = .seconds(30), pair: Data? = nil,
-        pairingTimeout: Duration = .seconds(150)
+        pairingTimeout: Duration = .seconds(150),
+        onControl: (@Sendable (Data) -> Void)? = nil
     ) async throws(SocketClientError) -> SocketClient {
         var connected: (Int32, String)?
         for path in paths {
@@ -159,7 +168,7 @@ public final class SocketClient: Sendable {
             let thread = Thread {
                 let result = Self.handshake(
                     channel: channel, path: path, deadline: deadline, pair: pair,
-                    pairingWait: pairingTimeout.nanoseconds)
+                    pairingWait: pairingTimeout.nanoseconds, onControl: onControl)
                 handover.withLock { $0 = result }
                 continuation.resume()
                 if case .success(let client) = result {
@@ -223,6 +232,13 @@ public final class SocketClient: Sendable {
     /// Closes the connection. Waiting requests fail with `.closed(reason: nil)`.
     public func close() { channel.abort() }
 
+    /// True once the connection has ended; every later request fails at once.
+    public var isClosed: Bool { state.withLock { $0.closed != nil } }
+
+    /// Stops waiting for request `id`: sends `cancel` and fails the waiting call with
+    /// `.cancelled`. Nothing happens when no request with that id is waiting.
+    public func cancel(id: String) { cancel(id) }
+
     // MARK: Internals
 
     private func cancel(_ id: String) {
@@ -234,7 +250,7 @@ public final class SocketClient: Sendable {
 
     private static func handshake(
         channel: LineChannel, path: String, deadline start: UInt64, pair: Data?,
-        pairingWait: UInt64
+        pairingWait: UInt64, onControl: (@Sendable (Data) -> Void)?
     ) -> Result<SocketClient, SocketClientError> {
         var deadline = start
         var paired = false
@@ -269,7 +285,9 @@ public final class SocketClient: Sendable {
                     return .failure(.closed(reason: nil, message: "unreadable welcome"))
                 }
                 channel.setReadLimits(maxLine: Int.max, hardCap: Int.max)
-                return .success(SocketClient(path: path, welcome: welcome, channel: channel))
+                return .success(
+                    SocketClient(
+                        path: path, welcome: welcome, channel: channel, onControl: onControl))
             case "refused":
                 return .failure(
                     .refused(
@@ -357,6 +375,7 @@ public final class SocketClient: Sendable {
             } else if header.event != nil {
                 eventSink.yield(line)
             } else if let control = header.control {
+                onControl?(line)
                 noticeSink.yield(line)
                 if control == "bye" {
                     bye = (header.reason, header.message)

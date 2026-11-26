@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "SquurlCore", targets: ["SquurlCore"]),
         .library(name: "SquurlIPC", targets: ["SquurlIPC"]),
         .library(name: "SquurlMCP", targets: ["SquurlMCP"]),
+        .library(name: "SquurlLink", targets: ["SquurlLink"]),
         .library(name: "SquurlShell", targets: ["SquurlShell"]),
         .executable(name: "squurl", targets: ["squurl"]),
         .executable(name: "SquurlNativeHost", targets: ["SquurlNativeHost"]),
@@ -68,13 +69,19 @@ let package = Package(
             dependencies: [
                 "SquurlMCP", "SquurlCore", "SquurlStore", "SquurlIngest", "SquurlModels",
             ]),
+        // The client end of the app's socket as a `CoreLink`, for `squurl mcp` and the CLI.
+        .target(name: "SquurlLink", dependencies: ["SquurlIPC", "SquurlMCP", "SquurlModels"]),
+        .testTarget(
+            name: "SquurlLinkTests",
+            dependencies: ["SquurlLink", "SquurlIPC", "SquurlMCP", "SquurlModels"]),
         .target(
             name: "SquurlShell", dependencies: ["SquurlCore", "SquurlIPC"], exclude: ["BRIDGE.md"]),
         .testTarget(name: "SquurlShellTests", dependencies: ["SquurlShell"]),
         .executableTarget(
             name: "squurl",
             dependencies: [
-                "SquurlCore", "SquurlIPC", "SquurlMCP", "SquurlModels", "SquurlStore",
+                "SquurlCore", "SquurlIPC", "SquurlLink", "SquurlMCP", "SquurlModels",
+                "SquurlStore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]),
         .executableTarget(

@@ -1,0 +1,345 @@
+import Darwin
+import Foundation
+import SquurlIPC
+import SquurlMCP
+import SquurlModels
+import Synchronization
+
+/// The real `CoreLink`: one connection to the running app's socket (`docs/protocols/socket.md`),
+/// opened lazily and again after a drop. Used by `squurl mcp` (kind `agent`) and, with kind
+/// `cli`, by the command-line commands. It never launches the app and never re-sends a request.
+public final class SocketCoreLink: CoreLink {
+    public struct Options: Sendable {
+        public var location: SocketLocation
+        /// `agent` for the MCP shim, `cli` for the command-line commands.
+        public var kind: API.ClientKind
+        /// Where the app writes `<label>.token` (`socket.md`, Credentials). With a socket
+        /// override (debug builds, `SQUURL_SOCKET`) the default is `credentials/` beside the
+        /// socket, so a development app or a test never reads the real folder.
+        public var credentialsFolder: String
+        /// How long the app may take to answer `hello` (pairing waits longer, see
+        /// `requestPairing`).
+        public var handshakeTimeout: Duration
+        /// How long one request may go unanswered before it is cancelled and answered with
+        /// INTERNAL `timeout`.
+        public var requestTimeout: Duration
+        /// Event names asked for in `hello`.
+        public var events: Set<String>
+        /// Diagnostics (stderr in `squurl mcp`); never library text or tokens.
+        public var log: @Sendable (String) -> Void
+
+        public init(
+            location: SocketLocation = .standard(), kind: API.ClientKind = .agent,
+            credentialsFolder: String? = nil, handshakeTimeout: Duration = .seconds(10),
+            requestTimeout: Duration = .seconds(120),
+            events: Set<String> = ["changes", "job.progress"],
+            log: @escaping @Sendable (String) -> Void = { _ in }
+        ) {
+            self.location = location
+            self.kind = kind
+            self.credentialsFolder =
+                credentialsFolder
+                ?? (location.override.map { ($0 as NSString).deletingLastPathComponent }
+                    ?? location.supportFolder) + "/credentials"
+            self.handshakeTimeout = handshakeTimeout
+            self.requestTimeout = requestTimeout
+            self.events = events.intersection(SocketProtocol.clientEvents)
+            self.log = log
+        }
+    }
+
+    public let identity: LinkIdentity
+    public let options: Options
+    private let state = Mutex(State())
+
+    private struct State {
+        var connection: Connection?
+        var connecting: Task<LinkState, Never>?
+        var subscribers: [Int: AsyncStream<Data>.Continuation] = [:]
+        var nextSubscriber = 0
+    }
+
+    /// One open connection and the session facts its control lines keep current.
+    fileprivate final class Connection: Sendable {
+        let client: SocketClient
+        let session: Mutex<LinkSession>
+
+        init(client: SocketClient, session: LinkSession) {
+            self.client = client
+            self.session = Mutex(session)
+        }
+    }
+
+    /// Control lines read before `connect` returned, held until the session exists.
+    private final class Early: Sendable {
+        let lines = Mutex<(connection: Connection?, held: [Data])>((nil, []))
+
+        // Lines are applied under this lock, so they keep the order they were read in.
+        func receive(_ line: Data) {
+            lines.withLock { box in
+                if let connection = box.connection {
+                    SocketCoreLink.apply(line, to: connection)
+                } else {
+                    box.held.append(line)
+                }
+            }
+        }
+
+        func attach(_ connection: Connection) {
+            lines.withLock { box in
+                box.connection = connection
+                for line in box.held { SocketCoreLink.apply(line, to: connection) }
+                box.held = []
+            }
+        }
+    }
+
+    public init(identity: LinkIdentity, options: Options = Options()) {
+        self.identity = identity
+        self.options = options
+    }
+
+    // MARK: CoreLink
+
+    public func connect() async -> LinkState {
+        enum Next {
+            case now(LinkState)
+            case wait(Task<LinkState, Never>)
+        }
+        let next = state.withLock { state -> Next in
+            if let connection = state.connection, !connection.client.isClosed {
+                return .now(.connected(connection.session.withLock { $0 }))
+            }
+            state.connection = nil
+            if let connecting = state.connecting { return .wait(connecting) }
+            let task = Task { await self.open(pair: nil) }
+            state.connecting = task
+            return .wait(task)
+        }
+        switch next {
+        case .now(let linkState): return linkState
+        case .wait(let task): return await task.value
+        }
+    }
+
+    public func requestPairing(scopes: [API.Scope], timeout: Duration) async -> LinkState {
+        let line: [String: Any] = [
+            "control": "pair", "kind": options.kind.rawValue, "label": identity.label,
+            "name": identity.name, "scopes": scopes.map(\.rawValue),
+        ]
+        let pair = (try? JSONSerialization.data(withJSONObject: line)) ?? Data()
+        return await open(pair: (pair, timeout))
+    }
+
+    public func send(_ envelope: Data) async -> Data {
+        let id = Self.requestID(envelope)
+        guard let connection = state.withLock({ $0.connection }), !connection.client.isClosed
+        else {
+            return Self.errorEnvelope(
+                id: id, code: .appNotRunning, message: "Squurl isn't open.", retryable: true)
+        }
+        let client = connection.client
+        let timeout = options.requestTimeout
+        // The request answers its own cancellation, so the group never waits on a stuck child.
+        let outcome = await withTaskGroup(of: Result<Data, SocketClientError>?.self) { group in
+            group.addTask {
+                do throws(SocketClientError) {
+                    return .success(try await client.request(envelope))
+                } catch {
+                    return .failure(error)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        switch outcome {
+        case .success(let response):
+            return response
+        case .failure(let error):
+            if error == .cancelled && Task.isCancelled {
+                return Self.errorEnvelope(id: id, code: .internal, message: "cancelled")
+            }
+            if client.isClosed { forget(connection) }
+            return Self.errorEnvelope(
+                id: id, code: error.code, message: error.description,
+                retryable: error.retryable ? true : nil, reason: error.reason)
+        case nil where Task.isCancelled:
+            // The caller went away; the sleeping child ended first, not the time limit.
+            return Self.errorEnvelope(id: id, code: .internal, message: "cancelled")
+        case nil:
+            options.log("squurl: a request got no answer within \(timeout); cancelled it")
+            return Self.errorEnvelope(
+                id: id, code: .internal, message: "Squurl did not answer in time.",
+                reason: "timeout")
+        }
+    }
+
+    public func cancel(id: String) async {
+        state.withLock { $0.connection }?.client.cancel(id: id)
+    }
+
+    public func events() -> AsyncStream<Data> {
+        let (stream, continuation) = AsyncStream.makeStream(of: Data.self)
+        let key = state.withLock { state in
+            defer { state.nextSubscriber += 1 }
+            state.subscribers[state.nextSubscriber] = continuation
+            return state.nextSubscriber
+        }
+        continuation.onTermination = { [weak self] _ in
+            _ = self?.state.withLock { $0.subscribers.removeValue(forKey: key) }
+        }
+        return stream
+    }
+
+    public func close() async {
+        let connection = state.withLock { state in
+            defer { state.connection = nil }
+            return state.connection
+        }
+        connection?.client.close()
+    }
+
+    // MARK: Connecting
+
+    /// Opens a connection (closing any open one when pairing) and records it when it is welcomed.
+    private func open(pair: (line: Data, timeout: Duration)?) async -> LinkState {
+        defer { if pair == nil { state.withLock { $0.connecting = nil } } }
+        if pair != nil { await close() }
+        let hello = SocketHello(
+            kind: options.kind, label: identity.label, name: identity.name,
+            token: Self.readToken(label: identity.label, folder: options.credentialsFolder),
+            events: options.events)
+        let early = Early()
+        let client: SocketClient
+        do throws(SocketClientError) {
+            client = try await SocketClient.connect(
+                location: options.location, hello: hello,
+                timeout: min(options.handshakeTimeout, pair?.timeout ?? options.handshakeTimeout),
+                pair: pair?.line, pairingTimeout: pair?.timeout ?? .zero,
+                onControl: { early.receive($0) })
+        } catch {
+            return failure(error, pairing: pair != nil)
+        }
+        let welcome = client.welcome
+        let connection = Connection(
+            client: client,
+            session: LinkSession(
+                clientID: ClientID(unchecked: welcome.client.id), clientName: welcome.client.name,
+                scopes: welcome.client.scopes, libraryID: LibraryID(unchecked: welcome.library.id),
+                libraryName: welcome.library.name, libraryRoot: welcome.library.root,
+                batchID: welcome.client.batchID.map(BatchID.init(unchecked:)),
+                paused: welcome.client.state == .paused))
+        early.attach(connection)
+        state.withLock { $0.connection = connection }
+        forwardEvents(of: client)
+        return .connected(connection.session.withLock { $0 })
+    }
+
+    private func failure(_ error: SocketClientError, pairing: Bool) -> LinkState {
+        switch error {
+        case .unpaired(let canRequest):
+            return .unpaired(canRequest: canRequest)
+        case .refused(let refusal):
+            return .refused(reason: refusal.reason, message: refusal.message)
+        case .closed(let reason?, let message) where reason == "agents_off" || reason == "revoked":
+            return .refused(reason: reason, message: message ?? error.description)
+        case .handshakeTimeout where pairing:
+            // The prompt may still be showing in Squurl; the next call works once it is allowed.
+            return .unpaired(canRequest: true)
+        case .untrustedServer:
+            options.log("squurl: the socket belongs to another user; not connecting")
+            return .appNotRunning
+        default:
+            if error != .appNotRunning { options.log("squurl: could not connect: \(error)") }
+            return .appNotRunning
+        }
+    }
+
+    private func forget(_ connection: Connection) {
+        state.withLock { state in
+            if state.connection === connection { state.connection = nil }
+        }
+    }
+
+    private func forwardEvents(of client: SocketClient) {
+        Task { [weak self] in
+            for await event in client.events {
+                guard let self else { return }
+                for subscriber in state.withLock({ Array($0.subscribers.values) }) {
+                    subscriber.yield(event)
+                }
+            }
+        }
+    }
+
+    /// Applies `batch`, `state` and `scopes` lines (`socket.md`); `bye` ends the connection in
+    /// the client itself.
+    fileprivate static func apply(_ line: Data, to connection: Connection) {
+        guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else {
+            return
+        }
+        connection.session.withLock { session in
+            switch object["control"] as? String {
+            case "batch":
+                if let id = object["batchId"] as? String {
+                    session.batchID = BatchID(unchecked: id)
+                }
+            case "state":
+                if let value = object["state"] as? String { session.paused = value == "paused" }
+            case "scopes":
+                if let scopes = object["scopes"] as? [String] {
+                    session.scopes = scopes.compactMap(API.Scope.init(rawValue:))
+                }
+            default: break
+            }
+        }
+    }
+
+    // MARK: Envelopes and credentials
+
+    private struct Header: Decodable { var id: String? }
+
+    static func requestID(_ envelope: Data) -> String? {
+        guard JSONGuard.check(envelope, maxBytes: .max) == nil else { return nil }
+        return (try? JSONDecoder().decode(Header.self, from: envelope))?.id
+    }
+
+    /// A response envelope the link writes itself, for a request the app never answered.
+    static func errorEnvelope(
+        id: String?, code: API.ErrorCode, message: String, retryable: Bool? = nil,
+        reason: String? = nil
+    ) -> Data {
+        var error: [String: Any] = ["code": code.rawValue, "message": message]
+        if let retryable { error["retryable"] = retryable }
+        if let reason { error["details"] = ["reason": reason] }
+        let envelope: [String: Any] = ["status": "error", "id": id ?? NSNull(), "error": error]
+        return (try? JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys]))
+            ?? Data(#"{"status":"error","id":null,"error":{"code":"INTERNAL","message":"?"}}"#.utf8)
+    }
+
+    /// The token in `<folder>/<label>.token`, read as `socket.md` says: a valid label, no
+    /// symbolic link, a regular file owned by this user, at most 256 bytes. Anything else is
+    /// no token. `O_NONBLOCK` keeps a FIFO planted in its place from blocking the open.
+    static func readToken(label: String, folder: String) -> String? {
+        guard SocketProtocol.isValidLabel(label) else { return nil }
+        let fd = Darwin.open(
+            folder + "/" + label + ".token", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { Darwin.close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == geteuid(),
+            info.st_size <= 256
+        else { return nil }
+        var bytes = [UInt8](repeating: 0, count: 257)
+        let count = Darwin.read(fd, &bytes, bytes.count)
+        guard count > 0, count <= 256 else { return nil }
+        let token = String(decoding: bytes[0..<count], as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return token.isEmpty ? nil : token
+    }
+}
