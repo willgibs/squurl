@@ -90,12 +90,23 @@ function grow<T extends Int32Array | Uint8Array>(a: T, min: number): T {
  */
 export const MAX_CARD_ASPECT = 100;
 
-/** Card height for a column width and a natural size; degenerate sizes fall back to square. */
+/**
+ * The size shown for an item the core has not measured yet (0 by 0 until ingest reads its
+ * header and `media.ready` brings the real size), or any size the grid cannot use. The same
+ * 800 by 600 the core gives notes and URL items.
+ */
+export const PLACEHOLDER_SIZE: Readonly<{ w: number; h: number }> = { w: 800, h: 600 };
+
+/** A natural size the grid can lay out: the size itself, or the placeholder size. */
+export function naturalSize(width: number, height: number): { w: number; h: number } {
+  const usable = (n: number) => n > 0 && Number.isFinite(n);
+  return usable(width) && usable(height) ? { w: width, h: height } : { ...PLACEHOLDER_SIZE };
+}
+
+/** Card height for a column width and a natural size (`naturalSize`). */
 export function cardHeight(colWidth: number, width: number, height: number): number {
-  if (!(width > 0) || !(height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) {
-    return colWidth;
-  }
-  return Math.max(1, Math.min(colWidth * MAX_CARD_ASPECT, Math.round((colWidth * height) / width)));
+  const n = naturalSize(width, height);
+  return Math.max(1, Math.min(colWidth * MAX_CARD_ASPECT, Math.round((colWidth * n.h) / n.w)));
 }
 
 /**

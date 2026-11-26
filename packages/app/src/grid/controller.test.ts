@@ -278,6 +278,27 @@ describe("replaceRows", () => {
     expect(ctl.focusIdx).toBeGreaterThanOrEqual(0);
   });
 
+  it("lays an unsized item out at the placeholder size, then again at its own", async () => {
+    const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
+    ctl.setViewport(200, 300);
+    const a = manualSource(4);
+    ctl.setSource(a.source);
+    // Item 1 was added before its header probe answered: 0 by 0 until `media.ready`.
+    const rows: LayoutRow<number>[] = [
+      [0, 100, 100, 0],
+      [1, 0, 0, 0],
+      [2, 100, 100, 0],
+      [3, 100, 100, 0],
+    ];
+    await a.deliver(rows, null);
+    const h = () => ctl.layout.rects[1 * 4 + 3] as number;
+    expect(h()).toBe(75);
+    expect(Number.isFinite(contentHeight(ctl.layout))).toBe(true);
+    // Ingest measures it (a tall poster) and the core's rows change in place.
+    expect(ctl.replaceRows(rows.map((r) => (r[0] === 1 ? [1, 100, 300, 0] : r)))).toBe(true);
+    expect(h()).toBe(300);
+  });
+
   it("does nothing while pages are still loading", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 300);

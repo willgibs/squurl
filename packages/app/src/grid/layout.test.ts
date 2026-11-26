@@ -8,6 +8,7 @@ import {
   hitTest,
   type Layout,
   type LayoutRow,
+  naturalSize,
   neighbor,
   pageNeighbor,
   queryRect,
@@ -85,15 +86,20 @@ describe("layout", () => {
     );
   });
 
-  it("falls back to square cards for degenerate sizes", () => {
-    expect(cardHeight(200, 0, 100)).toBe(200);
-    expect(cardHeight(200, 100, 0)).toBe(200);
+  it("shows an unsized item at the placeholder size until ingest measures it", () => {
+    // 800 by 600, as notes and URL items: a 200 px column gives a 150 px card.
+    expect(cardHeight(200, 0, 0)).toBe(150);
+    expect(cardHeight(200, 0, 100)).toBe(150);
+    expect(cardHeight(200, 100, 0)).toBe(150);
+    expect(cardHeight(200, Number.NaN, Number.NaN)).toBe(150);
     expect(cardHeight(200, 1000, 1)).toBe(1);
+    expect(naturalSize(0, 0)).toEqual({ w: 800, h: 600 });
+    expect(naturalSize(640, 480)).toEqual({ w: 640, h: 480 });
   });
 
   it("keeps absurd and non-finite sizes from corrupting the layout", () => {
-    expect(cardHeight(200, Number.POSITIVE_INFINITY, 100)).toBe(200);
-    expect(cardHeight(200, 100, Number.POSITIVE_INFINITY)).toBe(200);
+    expect(cardHeight(200, Number.POSITIVE_INFINITY, 100)).toBe(150);
+    expect(cardHeight(200, 100, Number.POSITIVE_INFINITY)).toBe(150);
     const l = computeLayout<number>(
       [
         [1, 1, 1e12, 0],

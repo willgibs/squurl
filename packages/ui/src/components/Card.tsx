@@ -61,8 +61,17 @@ export function Card({
   );
 }
 
+/**
+ * The ratio for an item not measured yet (0 by 0 until ingest reads it), or any ratio that is not
+ * a positive number: the 800 by 600 the core gives notes and URL items.
+ */
+const PLACEHOLDER_ASPECT = 800 / 600;
+
 export interface CardMediaProps {
-  /** Width over height, stored at save time, so the card never reflows while loading. */
+  /**
+   * Width over height, stored at save time, so the card never reflows while loading. One that is
+   * not a positive number (an unsized item) shows at the placeholder ratio.
+   */
   aspect: number;
   /** The item's dominant colour: the first frame. */
   colour?: string;
@@ -85,7 +94,7 @@ export function CardMedia({
 }: CardMediaProps): ReactElement {
   const [loaded, setLoaded] = useState(false);
   const style = {
-    aspectRatio: String(aspect),
+    aspectRatio: String(aspect > 0 && Number.isFinite(aspect) ? aspect : PLACEHOLDER_ASPECT),
     ...(colour ? { "--sq-dominant-colour": colour } : {}),
   } as CSSProperties;
   return (

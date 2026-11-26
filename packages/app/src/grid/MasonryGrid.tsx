@@ -17,6 +17,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { GridController, type GridOptions } from "./controller.ts";
+import { naturalSize } from "./layout.ts";
 import type { MorphHost } from "./morph.ts";
 import { cssColour } from "./rows.ts";
 import type { Selection } from "./selection.ts";
@@ -278,7 +279,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
           const i = ctl.rows.indexOf(id);
           if (i < 0) return null;
           const row = ctl.rows.rows[i];
-          return row ? { w: row[1], h: row[2] } : null;
+          return row ? naturalSize(row[1], row[2]) : null;
         },
         reveal: (id) => ctl.scrollToIndex(ctl.rows.indexOf(id)),
         pin: (id) => ctl.pin(id),
