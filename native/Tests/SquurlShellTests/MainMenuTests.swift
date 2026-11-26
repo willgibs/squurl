@@ -41,6 +41,7 @@ import Testing
         #expect(
             entries(menu.items[0].submenu) == [
                 Entry("About Squurl", "orderFrontStandardAboutPanel:"),
+                Entry("Settings…", "showSettings:", ",", .command),
                 Entry("Hide Squurl", "hide:", "h", .command),
                 Entry("Hide Others", "hideOtherApplications:", "h", [.command, .option]),
                 Entry("Show All", "unhideAllApplications:"),
@@ -66,9 +67,46 @@ import Testing
                 Entry("Zoom", "performZoom:"),
                 Entry("Bring All to Front", "arrangeInFront:"),
             ])
-        // No targets: every item goes to the first responder (the web view, a text field).
-        for item in menu.items.flatMap({ $0.submenu?.items ?? [] }) {
+        // No targets except Settings…: every item goes to the first responder.
+        for item in menu.items.flatMap({ $0.submenu?.items ?? [] })
+        where item.title != "Settings…" {
             #expect(item.target == nil)
         }
+    }
+
+    @Test func settingsSitsAfterAboutBetweenSeparators() throws {
+        let app = try #require(MainMenu.make().items[0].submenu)
+        #expect(
+            app.items.map { $0.isSeparatorItem ? "-" : $0.title } == [
+                "About Squurl", "-", "Settings\u{2026}", "-", "Hide Squurl", "Hide Others",
+                "Show All", "-", "Quit Squurl",
+            ])
+    }
+
+    @Test func settingsItemRunsTheHandler() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        var opened = 0
+        let item = try #require(
+            MainMenu.make().items[0].submenu?.items.first { $0.title == "Settings\u{2026}" })
+        let target = try #require(item.target as? MainMenu.Actions)
+        #expect(!target.validateMenuItem(item), "disabled until the app sets a handler")
+        MainMenu.onSettings { opened += 1 }
+        #expect(target.validateMenuItem(item))
+        target.showSettings(item)
+        #expect(opened == 1)
+    }
+
+    /// The page gets no keys while a sheet (a file chooser, an alert) is up, so its Cmd+, does
+    /// nothing there; the menu item matches it instead of opening Settings behind the sheet.
+    @Test func settingsIsDisabledWhileASheetIsUp() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        var opened = 0
+        MainMenu.onSettings { opened += 1 }
+        let target = MainMenu.Actions.shared
+        target.sheetUp = { true }
+        let item = NSMenuItem(title: "Settings\u{2026}", action: nil, keyEquivalent: ",")
+        #expect(!target.validateMenuItem(item))
+        target.showSettings(item)
+        #expect(opened == 0)
     }
 }

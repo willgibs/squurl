@@ -69,6 +69,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let host = ShellHost(configuration: configuration)
         self.host = host
+        // Settings… with the window closed brings it back first: the page is still there, and the
+        // event is delivered on the window's next display frame.
+        MainMenu.onSettings { [weak host] in
+            host?.showWindow()
+            host?.bridge.emit("shell.settings")
+        }
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
         host.start(activate: !smoke)
@@ -110,9 +116,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func runSmoke(_ host: ShellHost) {
         // A watchdog off the main thread, so a wedged main thread still fails the run. Ingest on a
-        // loaded machine can take a while, so this is generous; nothing measures speed.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 240) {
-            print("smoke: FAIL timed out after 240 s")
+        // loaded machine can take a while, so this is larger than every inner wait added together
+        // (`worstCaseSeconds`) and the run names the check that timed out; nothing measures speed.
+        let limit = ShellSmoke.watchdogSeconds
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
+            print("smoke: FAIL timed out after \(limit) s while \(ShellSmoke.currentStep)")
             exit(2)
         }
         Task {

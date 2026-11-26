@@ -3,7 +3,7 @@
 // window.squurlBridge.
 
 import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
-import type { HostFiles, HostIntake, HostServices } from "@squurl/app";
+import type { HostFiles, HostIntake, HostServices, SettingsControls } from "@squurl/app";
 import { sampleHost } from "@squurl/app/sample";
 import {
   bridgeTransport,
@@ -53,7 +53,17 @@ export function macIntake(bridge: SquurlBridge): HostIntake {
   };
 }
 
-/** Media, Quick Look and file intake through the shell (BRIDGE.md). */
+/**
+ * The app menu's Settings… (Cmd+,) through the shell's `shell.settings` event (BRIDGE.md). The
+ * page's own Cmd+, takes the key first, so this runs only for the menu item itself (chosen with
+ * the mouse, or with the key while the page did not have it). It opens Settings and never
+ * closes it, as Settings… does in any Mac app; the controls ignore it while consent is asked.
+ */
+export function macSettings(bridge: SquurlBridge): (controls: SettingsControls) => () => void {
+  return (controls) => bridge.subscribe("shell.settings", () => controls.open());
+}
+
+/** Media, Quick Look, file intake and the Settings menu item through the shell (BRIDGE.md). */
 export function macHost(bridge: SquurlBridge): HostServices {
   const call = (command: string, payload: unknown) =>
     bridge.request(command, JSON.stringify(payload)).catch(() => {});
@@ -67,6 +77,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
       }),
     closeQuickLook: () => void call("shell.quickLook", { items: [] }),
     intake: macIntake(bridge),
+    connectSettings: macSettings(bridge),
   };
 }
 
@@ -97,7 +108,8 @@ function workerTransport(worker: Worker): Transport {
   };
 }
 
-function sampleBoot(windowControls: boolean): Boot {
+/** The sample library; in the Mac app (`bridge` given) the menu's Settings… still reaches it. */
+function sampleBoot(bridge?: SquurlBridge): Boot {
   const params = new URLSearchParams(location.search);
   const items = Number(params.get("items") ?? "") || 200;
   const latency = Number(params.get("latency") ?? "") || 0;
@@ -106,7 +118,9 @@ function sampleBoot(windowControls: boolean): Boot {
   const { client, host } = sampleHost(createCoreClient(workerTransport(worker)));
   return {
     client,
-    host: { ...host, windowControls },
+    host: bridge
+      ? { ...host, windowControls: true, connectSettings: macSettings(bridge) }
+      : { ...host, windowControls: false },
     items,
     agentAdd: (text) => worker.postMessage({ type: "agent-add", text } satisfies ToWorker),
   };
@@ -131,8 +145,8 @@ export async function sampleRequested(bridge: SquurlBridge): Promise<boolean> {
  */
 export async function boot(): Promise<Boot> {
   const bridge = window.squurlBridge;
-  if (!bridge) return sampleBoot(false);
-  if (await sampleRequested(bridge)) return sampleBoot(true);
+  if (!bridge) return sampleBoot();
+  if (await sampleRequested(bridge)) return sampleBoot(bridge);
   const client = createCoreClient(bridgeTransport(bridge));
   return { client, host: macHost(bridge) };
 }

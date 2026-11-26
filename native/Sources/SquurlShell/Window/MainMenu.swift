@@ -8,12 +8,42 @@ import AppKit
 /// shortcuts win. More of File, and View and Help, come later with designed commands.
 @MainActor
 public enum MainMenu {
+    /// The target of "Settings…": the one item that is not for the first responder. Its handler
+    /// is set by the app; the item is disabled until then, and while a sheet is up (the page gets
+    /// no keys under a sheet, so its own Cmd+, does nothing there either).
+    @MainActor
+    final class Actions: NSObject, NSMenuItemValidation {
+        static let shared = Actions()
+        var openSettings: (@MainActor () -> Void)?
+        var sheetUp: @MainActor () -> Bool = Actions.anySheetUp
+
+        static func anySheetUp() -> Bool {
+            NSApplication.shared.windows.contains { $0.attachedSheet != nil }
+        }
+
+        func reset() {
+            openSettings = nil
+            sheetUp = Actions.anySheetUp
+        }
+
+        @objc func showSettings(_ sender: Any?) {
+            guard !sheetUp() else { return }
+            openSettings?()
+        }
+
+        func validateMenuItem(_ item: NSMenuItem) -> Bool { openSettings != nil && !sheetUp() }
+    }
+
     public static func make(appName: String = "Squurl") -> NSMenu {
         let main = NSMenu()
 
         let app = NSMenu(title: appName)
         app.addItem(
             item("About \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        app.addItem(.separator())
+        let settings = item("Settings…", #selector(Actions.showSettings(_:)), ",")
+        settings.target = Actions.shared
+        app.addItem(settings)
         app.addItem(.separator())
         app.addItem(item("Hide \(appName)", #selector(NSApplication.hide(_:)), "h"))
         app.addItem(
@@ -55,6 +85,14 @@ public enum MainMenu {
         let menu = make(appName: appName)
         NSApplication.shared.mainMenu = menu
         NSApplication.shared.windowsMenu = menu.item(withTitle: "Window")?.submenu
+    }
+
+    /// What "Settings…" (Cmd+,) does: the app asks the page to open Settings, through the same
+    /// controls as the page's own Cmd+, (so never over a consent prompt). WebKit offers the key to
+    /// the page first and the page takes it, so the item runs only when chosen with the mouse or
+    /// when the page did not have the key (the window closed, say): never twice.
+    public static func onSettings(_ handler: @escaping @MainActor () -> Void) {
+        Actions.shared.openSettings = handler
     }
 
     /// Items have no target, so they go to the first responder (the web view, a text field).
