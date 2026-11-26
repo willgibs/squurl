@@ -77,6 +77,28 @@ export const CollectionsDeleteResult = named(
   }),
 );
 
+export const CollectionsReorderParams = named(
+  "CollectionsReorderParams",
+  z.object({
+    /** Whose children to reorder; absent for the top level. */
+    parentId: CollectionID.optional(),
+    /** Every one of those collections, once each, in the new order. */
+    ids: z.array(CollectionID).min(1).max(1000),
+  }),
+  {
+    description:
+      "Renumbers one level's positions 1, 2, 3... in the given order, as one activity (one undo). Fails with NOT_FOUND for an unknown parentId, and with CONFLICT (details.reason siblings_changed) when ids is not exactly that level's collections, such as after another client added or moved one; nothing changes then.",
+  },
+);
+
+export const CollectionsReorderResult = named(
+  "CollectionsReorderResult",
+  z.object({
+    /** Null when the order was already this one. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
 export const CollectionsAddItemsParams = named(
   "CollectionsAddItemsParams",
   z.object({ id: CollectionID, itemIds: z.array(ItemID).min(1).max(MAX_IDS) }),

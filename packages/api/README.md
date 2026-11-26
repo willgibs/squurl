@@ -7,7 +7,9 @@ and the `media.ready` and `client.presence` events from 0.2, in 0.3 `expect` on 
 the FETCH_FAILED code and the `URL_FETCH_*` limits (see "Fetching a url input"), and in 0.3.1
 `MAX_JSON_DEPTH`, patterns that mean the same in Swift as in ECMAScript, an `HttpUrl` that is
 never trimmed, and `clients.create` refusing kind `app`; see "Request depth" and
-"Validation").
+"Validation"; in 0.4.0 the `client.pairingRequested` and `client.pairingResolved` events,
+`CoreClient.onReconnect`, `clients.setPaused`, `clients.remove`, `clients.resetRegistry`,
+`clients.setupText`, ACCESS_DENIED `registry_unavailable` and `collections.reorder`).
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -94,7 +96,8 @@ Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, whe
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
 "too_large"` for a request over the size limit on the socket), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
-`changed_since`, `depends_on_later`, and from the service `label_taken`, `revoked`, `not_revoked`
+`changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
+not exactly that level's collections), and from the service `label_taken`, `revoked`, `not_revoked`
 and `registry_unavailable`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
@@ -190,7 +193,9 @@ JSON Schema and Swift, which must all refuse it, and scenario 28 does the same o
 null until known, so the first painted frame need not be grey. Continue with `{ cursor }` alone
 (the cursor carries the filter and sort); the last page has `cursor: null`. Fetch layout pages
 eagerly and in order (masonry placement depends on every earlier item), then records for what is
-on screen with `items.get` (500 at most). Filters: `addedAfter` and `addedBefore` are strict
+on screen with `items.get` (500 at most). An item may be unsized, `0` by `0` in its row and its
+record, until ingest measures it (a `media.ready` event follows); lay it out at a placeholder
+aspect and refetch its row then. Filters: `addedAfter` and `addedBefore` are strict
 bounds (an item added at exactly that time is left out); `text` searches words only, never
 interprets query syntax, and text with no words (punctuation, spaces) matches nothing.
 
@@ -277,7 +282,11 @@ is `blocked_address`, and so is a redirect to http.
 Refused addresses, for every client kind except `app` (the app can fetch what its own user
 points it at; `cli`, `agent`, `extension` and `phone` are all refused them): loopback,
 link-local, private, unique-local, carrier-grade NAT, benchmarking, multicast, broadcast, 240/4,
-reserved and unspecified addresses in IPv4 and IPv6 (IPv4-mapped, IPv4-translated, well-known
+reserved and unspecified addresses in IPv4 and IPv6, and any address on one of this machine's
+own networks (its interfaces' addresses and their subnets as they are when the request is checked, so a LAN
+host with a global IPv6 address is refused too; a subnet wider than /16 in IPv4 or /48 in IPv6,
+such as a VPN's catch-all route, counts as its own address only). In IPv6 only global unicast `2000::/3` is
+allowed at all, and within it Teredo `2001::/32` is refused (IPv4-mapped, IPv4-translated, well-known
 NAT64 and 6to4 IPv6 forms are judged by the IPv4 inside; the deprecated IPv4-compatible form,
 local-use NAT64 `64:ff9b:1::/48` and discard-only `100::/64` are refused outright), the names
 `localhost` (and anything under it) and anything under `.local`, with or without trailing dots,
@@ -351,6 +360,7 @@ what they did.
 | `notFound` | NOT_FOUND |
 | `invalid` | INVALID |
 | `nestingTooDeep` | CONFLICT, `reason: "nesting"` |
+| `siblingsChanged` | CONFLICT, `reason: "siblings_changed"` |
 | `alreadyUndone` | CONFLICT, `reason: "already_undone"` |
 | `undoConflict` | CONFLICT, `reason: "changed_since"` or `"depends_on_later"` |
 | `cursorExpired` | CURSOR_EXPIRED |

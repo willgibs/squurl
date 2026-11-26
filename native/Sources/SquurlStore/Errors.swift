@@ -24,6 +24,8 @@ public enum StoreError: Error, Hashable, Sendable {
     case nameTaken(String)
     /// None of the named items exist, so nothing was changed (their ids are attached).
     case itemsMissing([String])
+    /// A reorder did not name exactly one level's collections; nothing was changed.
+    case siblingsChanged
     /// The activity has already been undone.
     case alreadyUndone(String)
     /// Invalid input, such as an empty name.

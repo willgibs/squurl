@@ -991,6 +991,33 @@ export const handlers: Handlers = {
     };
   },
 
+  "collections.reorder": (ctx, p) => {
+    const lib = ctx.lib;
+    if (p.parentId !== undefined) {
+      mustGet(lib.tables.collection.get(p.parentId), "collection", p.parentId);
+    }
+    const level = [...lib.tables.collection.values()].filter((c) => c.parentId === p.parentId);
+    const named = new Set(p.ids);
+    if (
+      named.size !== p.ids.length ||
+      level.length !== p.ids.length ||
+      level.some((c) => !named.has(c.id))
+    ) {
+      throw new MockError("CONFLICT", "ids are not exactly that level's collections", {
+        reason: "siblings_changed",
+      });
+    }
+    const { activityId } = ctx.write(`Reordered ${p.ids.length} collections`, (tx) => {
+      p.ids.forEach((id, i) => {
+        const row = lib.tables.collection.get(id) as CollectionRow;
+        if (row.position !== i + 1) {
+          tx.put("collection", id, { ...row, position: i + 1, updatedAt: tx.now });
+        }
+      });
+    });
+    return { activityId };
+  },
+
   "collections.delete": (ctx, p) => {
     const lib = ctx.lib;
     const row = mustGet(lib.tables.collection.get(p.id), "collection", p.id);

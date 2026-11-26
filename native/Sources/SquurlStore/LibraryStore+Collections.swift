@@ -128,6 +128,37 @@ extension LibraryStore {
         }.1
     }
 
+    /// Renumbers one level's positions 1, 2, 3... in the order of `ids`, which must name every
+    /// collection under `parent` (nil: the top level) once. One activity; nil when nothing moved.
+    public func reorderCollections(
+        under parent: CollectionID?, _ ids: [CollectionID], context: MutationContext? = nil
+    ) async throws -> ActivityID? {
+        try await recordedWrite("collections.reorder", context) { tx in
+            if let parent,
+                try tx.fetchRow("collections", key: ["id": .text(parent.rawValue)]) == nil
+            {
+                throw StoreError.notFound(parent.rawValue)
+            }
+            let level = try String.fetchAll(
+                tx.db, sql: "SELECT id FROM collections WHERE parent_id IS ?",
+                arguments: [parent?.rawValue])
+            let named = Set(ids.map(\.rawValue))
+            guard named.count == ids.count, Set(level) == named else {
+                throw StoreError.siblingsChanged
+            }
+            for (index, id) in ids.enumerated() {
+                let key: SQLRow = ["id": .text(id.rawValue)]
+                let position = SQLValue.real(Double(index + 1))
+                guard let row = try tx.fetchRow("collections", key: key),
+                    (row["position"] ?? .null) != position
+                else { continue }
+                try tx.update(
+                    "collections", key: key,
+                    set: ["position": position, "updated_at": .int(tx.now)])
+            }
+        }.1
+    }
+
     /// Deletes a collection and the collections inside it; items stay. Returns the deleted ids.
     public func deleteCollection(_ id: CollectionID, context: MutationContext? = nil) async throws
         -> ([CollectionID], ActivityID?)

@@ -1,0 +1,4 @@
+- 2026-11-26 (api contract 0.4.0 review): a command's `mcp` flag is metadata only; SquurlMCP's hand-written Catalog builds the tools. `contract.test.ts` pins the `mcp: true` list, so flip the flag in the same change as the tool.
+- 2026-11-26 (api contract 0.4.0 review): the conformance runner cannot assert that an event did NOT arrive; prove "app only" events in core-mock's mock.test.ts with subscribed non-app connections.
+- 2026-11-26 (api contract 0.4.0 review): the mock checks access after its latency wait, so `latency: (command) => ...` makes a request "already under way" for tests of pause and revoke.
+- 2026-11-26 (api contract 0.4.0 review): in Swift, a service command that is not routed yet still fails closed for non-app callers (UNKNOWN_COMMAND, or command_not_allowed for the extension) before any handler runs.
