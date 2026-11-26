@@ -51,6 +51,11 @@ export const ClientRecord = named(
     lastSeenAt: Timestamp.optional(),
     /** Socket sessions open for this client now. */
     sessions: z.int().nonnegative(),
+    /**
+     * The person paused this client alone (clients.setPaused): it is refused as "pause all"
+     * refuses. Absent means not paused.
+     */
+    paused: z.boolean().optional(),
   }),
   { description: "A client in the app's registry. Never carries a token or its hash." },
 );
@@ -108,6 +113,14 @@ export const ClientsListResult = named(
     agentAccess: z.boolean(),
     /** Every agent and cli session is paused. */
     agentsPaused: z.boolean(),
+    /**
+     * True when the registry file cannot be read. The service then fails closed: every client
+     * but the app gets ACCESS_DENIED registry_unavailable, the lists are empty, agentAccess is
+     * false, no pairing request is taken, and of the clients commands only clients.list,
+     * clients.setupText and clients.resetRegistry run (the rest fail with CONFLICT
+     * registry_unavailable). Absent means false.
+     */
+    registryUnavailable: z.boolean().optional(),
   }),
 );
 
@@ -191,4 +204,49 @@ export const ClientsSetAccessParams = named(
 export const ClientsSetAccessResult = named(
   "ClientsSetAccessResult",
   z.object({ agentAccess: z.boolean(), agentsPaused: z.boolean() }),
+);
+
+export const ClientsSetPausedParams = named(
+  "ClientsSetPausedParams",
+  z.object({ id: ClientID, paused: z.boolean() }),
+  {
+    description:
+      "Pauses or resumes one client without closing its sessions; a paused client gets ACCESS_DENIED (details.reason paused, retryable), as under agentsPaused. Fails with CONFLICT (details.reason revoked) for a revoked client.",
+  },
+);
+
+export const ClientsRemoveParams = named("ClientsRemoveParams", z.object({ id: ClientID }), {
+  description:
+    "Deletes a revoked client's record from the registry; its label may then be used again. Activity keeps naming it, since each library keeps its own copy of the names of clients that acted in it. Fails with CONFLICT (details.reason not_revoked) for an active client: revoke it first.",
+});
+
+export const ClientsRemoveResult = named("ClientsRemoveResult", z.object({}));
+
+export const ClientsResetRegistryParams = named("ClientsResetRegistryParams", z.object({}), {
+  description:
+    "Starts a new, empty registry, for when it cannot be read (or the person wants every client gone): every client and pending request is dropped and must pair again, declined labels are cleared, and agent access turns off and unpaused. The unreadable file is kept aside, not deleted.",
+});
+
+export const ClientsResetRegistryResult = named("ClientsResetRegistryResult", z.object({}));
+
+export const AgentAppSetup = named(
+  "AgentAppSetup",
+  z.enum(["claude_desktop", "claude_code", "cursor", "vscode"]),
+  { description: "The agent apps Settings can set up (docs/protocols/mcp.md)." },
+);
+
+export const ClientsSetupTextParams = named(
+  "ClientsSetupTextParams",
+  z.object({ setup: AgentAppSetup }),
+);
+
+export const ClientsSetupTextResult = named(
+  "ClientsSetupTextResult",
+  z.object({
+    setup: AgentAppSetup,
+    /** What "Copy setup" copies: the config entry, or for claude_code the command. */
+    text: z.string().min(1).max(4096),
+    /** The absolute path of the bundled helper that text names. */
+    helperPath: z.string().min(2).max(4096).regex(/^\//),
+  }),
 );

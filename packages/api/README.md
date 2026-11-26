@@ -94,7 +94,8 @@ Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, whe
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
 "too_large"` for a request over the size limit on the socket), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
-`changed_since`, `depends_on_later`, and from the service `label_taken` and `revoked`),
+`changed_since`, `depends_on_later`, and from the service `label_taken`, `revoked`, `not_revoked`
+and `registry_unavailable`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
@@ -102,8 +103,12 @@ when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by tr
 retryable), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
 any command runs, when the client itself may not act: `details.reason` `not_paired` (no or unknown
 token), `paused` (agents and the CLI are paused; retryable), `revoked`, `denied` (the user
-declined its pairing) or `agents_off` (agent access was turned off). SCOPE_DENIED is about one
-command; ACCESS_DENIED is about the client.
+declined its pairing), `agents_off` (agent access was turned off) or `registry_unavailable` (the
+app's client registry cannot be read, so the service fails closed until the person runs
+`clients.resetRegistry`). A client the person paused alone (`clients.setPaused`) gets `paused`,
+as under `agentsPaused`. `clients.remove` deletes a revoked client's record; its activity keeps
+its name, because each library keeps its own copy of the name of every client that acted in it.
+SCOPE_DENIED is about one command; ACCESS_DENIED is about the client.
 
 **Events** are `{ event, at, ... }`: `changes`, `job.progress`, `agent.activity`, `media.ready`,
 `client.presence`, `client.pairingRequested` and `client.pairingResolved`. They carry positions
@@ -313,10 +318,19 @@ answers `missing` for ids that do not exist or have no media of that kind, and `
 variant still being made (a `media.ready` event follows).
 
 **Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
-A record is `active` or `revoked` (revoked records stay so old activity keeps its name); pause is
-one switch for every `agent` and `cli` session (`clients.setAccess { agentsPaused }`), not a
-per-client state; pending pairing requests and declined labels are listed by `clients.list`.
-Tokens and their hashes never appear in any result.
+A record is `active` or `revoked`; the person may delete a revoked one (`clients.remove`, CONFLICT
+`not_revoked` for an active one), and its activity still names it from the library's own copy.
+Pause is one switch for every `agent` and `cli` session (`clients.setAccess { agentsPaused }`) or
+one client's own state (`clients.setPaused`, shown as `paused`); either refuses with ACCESS_DENIED
+`paused`, retryable, from the next request on, including one already sent. Pending pairing requests
+and declined labels are listed by `clients.list`. When the registry cannot be read, the service
+fails closed: `clients.list` answers empty with `registryUnavailable: true`, every other client
+gets ACCESS_DENIED `registry_unavailable`, no pairing request is taken, and of the `clients.*`
+commands only `clients.list`, `clients.setupText` and `clients.resetRegistry` run (the rest are
+CONFLICT `registry_unavailable`); the app's library and Inbox commands are unaffected.
+`clients.resetRegistry` starts an empty registry with agent access off. `clients.setupText` returns
+the text "Copy setup" copies for an agent app (`docs/protocols/mcp.md`) with the bundled helper's
+path. Tokens and their hashes never appear in any result.
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the

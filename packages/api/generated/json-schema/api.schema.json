@@ -366,6 +366,16 @@
       ],
       "type": "object"
     },
+    "AgentAppSetup": {
+      "description": "The agent apps Settings can set up (docs/protocols/mcp.md).",
+      "enum": [
+        "claude_desktop",
+        "claude_code",
+        "cursor",
+        "vscode"
+      ],
+      "type": "string"
+    },
     "ApiError": {
       "properties": {
         "code": {
@@ -678,6 +688,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "paused": {
+          "type": "boolean"
+        },
         "scopes": {
           "items": {
             "$ref": "#/$defs/Scope"
@@ -846,6 +859,9 @@
           },
           "maxItems": 100,
           "type": "array"
+        },
+        "registryUnavailable": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -855,6 +871,31 @@
         "agentAccess",
         "agentsPaused"
       ],
+      "type": "object"
+    },
+    "ClientsRemoveParams": {
+      "description": "Deletes a revoked client's record from the registry; its label may then be used again. Activity keeps naming it, since each library keeps its own copy of the names of clients that acted in it. Fails with CONFLICT (details.reason not_revoked) for an active client: revoke it first.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ClientsRemoveResult": {
+      "properties": {},
+      "type": "object"
+    },
+    "ClientsResetRegistryParams": {
+      "description": "Starts a new, empty registry, for when it cannot be read (or the person wants every client gone): every client and pending request is dropped and must pair again, declined labels are cleared, and agent access turns off and unpaused. The unreadable file is kept aside, not deleted.",
+      "properties": {},
+      "type": "object"
+    },
+    "ClientsResetRegistryResult": {
+      "properties": {},
       "type": "object"
     },
     "ClientsRevokeParams": {
@@ -900,6 +941,57 @@
       "required": [
         "agentAccess",
         "agentsPaused"
+      ],
+      "type": "object"
+    },
+    "ClientsSetPausedParams": {
+      "description": "Pauses or resumes one client without closing its sessions; a paused client gets ACCESS_DENIED (details.reason paused, retryable), as under agentsPaused. Fails with CONFLICT (details.reason revoked) for a revoked client.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "paused"
+      ],
+      "type": "object"
+    },
+    "ClientsSetupTextParams": {
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AgentAppSetup"
+        }
+      },
+      "required": [
+        "setup"
+      ],
+      "type": "object"
+    },
+    "ClientsSetupTextResult": {
+      "properties": {
+        "helperPath": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "setup": {
+          "$ref": "#/$defs/AgentAppSetup"
+        },
+        "text": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "setup",
+        "text",
+        "helperPath"
       ],
       "type": "object"
     },

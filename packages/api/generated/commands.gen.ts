@@ -272,6 +272,38 @@ export const commandTable = {
     mcp: false,
     layer: "service",
   },
+  "clients.setPaused": {
+    name: "clients.setPaused",
+    summary: "Pause or resume one client.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.remove": {
+    name: "clients.remove",
+    summary: "Delete a revoked client's record.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.resetRegistry": {
+    name: "clients.resetRegistry",
+    summary: "Start a new, empty client registry; every client must pair again.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "clients.setupText": {
+    name: "clients.setupText",
+    summary: "The text Copy setup copies for an agent app, with the helper's path filled in.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
   "inbox.failed": {
     name: "inbox.failed",
     summary: "List Inbox entries that could not be imported.",
@@ -334,6 +366,10 @@ export interface CommandMap {
   "clients.revoke": { params: T.ClientsRevokeParams; result: T.ClientResult };
   "clients.answerPairing": { params: T.ClientsAnswerPairingParams; result: T.ClientsAnswerPairingResult };
   "clients.setAccess": { params: T.ClientsSetAccessParams; result: T.ClientsSetAccessResult };
+  "clients.setPaused": { params: T.ClientsSetPausedParams; result: T.ClientResult };
+  "clients.remove": { params: T.ClientsRemoveParams; result: T.ClientsRemoveResult };
+  "clients.resetRegistry": { params: T.ClientsResetRegistryParams; result: T.ClientsResetRegistryResult };
+  "clients.setupText": { params: T.ClientsSetupTextParams; result: T.ClientsSetupTextResult };
   "inbox.failed": { params: T.InboxFailedParams; result: T.InboxFailedResult };
   "inbox.retry": { params: T.InboxEntryParams; result: T.InboxRetryResult };
   "inbox.discard": { params: T.InboxEntryParams; result: T.InboxDiscardResult };

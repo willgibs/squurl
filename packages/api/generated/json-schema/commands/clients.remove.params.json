@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Delete a revoked client's record. Deletes a revoked client's record from the registry; its label may then be used again. Activity keeps naming it, since each library keeps its own copy of the names of clients that acted in it. Fails with CONFLICT (details.reason not_revoked) for an active client: revoke it first.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/ClientID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "clients.remove",
+  "type": "object"
+}

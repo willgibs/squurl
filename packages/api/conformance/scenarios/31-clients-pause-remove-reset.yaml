@@ -1,0 +1,96 @@
+name: clients pause remove reset
+description: The person pauses one client alone, removes a revoked client's record (its activity keeps its name), copies an agent app's setup text and resets the registry. Only the app may do any of it.
+layer: service
+mockOnly: true
+covers: [clients.setPaused, clients.remove, clients.setupText, clients.resetRegistry]
+clients:
+  agent: { kind: agent }
+  other: { kind: agent }
+  ext: { kind: extension }
+steps:
+  - call: clients.list
+    expect: { result: { clients: [{ label: agent }, { label: other }, { label: ext }] } }
+    save: { agentId: result.clients.0.id }
+  - call: collections.create
+    as: agent
+    params: { name: Mood }
+  - call: clients.setPaused
+    params: { id: "${agentId}", paused: true }
+    expect: { result: { client: { id: "${agentId}", paused: true, state: active } } }
+  - call: library.info
+    as: agent
+    expect: { error: { code: ACCESS_DENIED, retryable: true, details: { reason: paused } } }
+  - call: library.info
+    as: other
+    note: pausing one client leaves the others alone
+    expect: { result: { caller: { kind: agent } } }
+  - call: clients.setPaused
+    as: other
+    params: { id: "${agentId}", paused: false }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: clients.setPaused
+    params: { id: "${agentId}", paused: false }
+    expect: { result: { client: { paused: false } } }
+  - call: clients.setPaused
+    as: ext
+    params: { id: "${agentId}", paused: true }
+    expect: { error: { code: SCOPE_DENIED, details: { reason: command_not_allowed } } }
+  - call: library.info
+    as: agent
+    expect: { result: { caller: { kind: agent } } }
+  - call: clients.remove
+    params: { id: "${agentId}" }
+    expect: { error: { code: CONFLICT, details: { reason: not_revoked } } }
+  - call: clients.revoke
+    params: { id: "${agentId}" }
+  - call: library.info
+    as: agent
+    expect: { error: { code: ACCESS_DENIED, details: { reason: revoked } } }
+  - call: clients.remove
+    as: other
+    params: { id: "${agentId}" }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: clients.setPaused
+    params: { id: "${agentId}", paused: true }
+    expect: { error: { code: CONFLICT, details: { reason: revoked } } }
+  - call: clients.remove
+    params: { id: "${agentId}" }
+    expect: { result: {} }
+  - call: clients.list
+    expect: { result: { clients: [{ label: other }, { label: ext }] } }
+  - call: clients.remove
+    params: { id: "${agentId}" }
+    expect: { error: { code: NOT_FOUND } }
+  - call: history.list
+    note: activity still names a removed client
+    expect: { result: { activities: { $contains: { clientId: "${agentId}", clientName: agent } } } }
+  - call: library.info
+    as: agent
+    note: a removed client is not paired at all
+    expect: { error: { code: ACCESS_DENIED, details: { reason: not_paired } } }
+  - call: clients.setupText
+    as: other
+    params: { setup: cursor }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: clients.setupText
+    params: { setup: cursor }
+    expect: { result: { setup: cursor, text: { $type: string }, helperPath: { $type: string } } }
+  - call: clients.setupText
+    params: { setup: manual }
+    expect: { error: { code: INVALID } }
+  - call: clients.resetRegistry
+    as: other
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: clients.resetRegistry
+    as: ext
+    expect: { error: { code: SCOPE_DENIED, details: { reason: command_not_allowed } } }
+  - call: clients.resetRegistry
+    expect: { result: {} }
+  - call: clients.list
+    expect:
+      {
+        result: { clients: [], pending: [], declined: [], agentAccess: false, agentsPaused: false },
+      }
+  - call: library.info
+    as: other
+    expect: { error: { code: ACCESS_DENIED, details: { reason: not_paired } } }

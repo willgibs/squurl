@@ -246,6 +246,34 @@ extension API {
             public static let info = CommandInfo(name: "clients.setAccess", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
+        /// Pause or resume one client.
+        public enum ClientsSetPaused: APICommand {
+            public typealias Params = API.ClientsSetPausedParams
+            public typealias Result = API.ClientResult
+            public static let info = CommandInfo(name: "clients.setPaused", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Delete a revoked client's record.
+        public enum ClientsRemove: APICommand {
+            public typealias Params = API.ClientsRemoveParams
+            public typealias Result = API.ClientsRemoveResult
+            public static let info = CommandInfo(name: "clients.remove", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Start a new, empty client registry; every client must pair again.
+        public enum ClientsResetRegistry: APICommand {
+            public typealias Params = API.ClientsResetRegistryParams
+            public typealias Result = API.ClientsResetRegistryResult
+            public static let info = CommandInfo(name: "clients.resetRegistry", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// The text Copy setup copies for an agent app, with the helper's path filled in.
+        public enum ClientsSetupText: APICommand {
+            public typealias Params = API.ClientsSetupTextParams
+            public typealias Result = API.ClientsSetupTextResult
+            public static let info = CommandInfo(name: "clients.setupText", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
         /// List Inbox entries that could not be imported.
         public enum InboxFailed: APICommand {
             public typealias Params = API.InboxFailedParams
@@ -301,6 +329,10 @@ extension API {
             ClientsRevoke.info,
             ClientsAnswerPairing.info,
             ClientsSetAccess.info,
+            ClientsSetPaused.info,
+            ClientsRemove.info,
+            ClientsResetRegistry.info,
+            ClientsSetupText.info,
             InboxFailed.info,
             InboxRetry.info,
             InboxDiscard.info,

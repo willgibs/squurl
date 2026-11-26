@@ -1,6 +1,6 @@
 import { MAX_REQUEST_BYTES } from "@squurl/api";
 import type { Event } from "@squurl/api/types";
-import { createApi } from "@squurl/core-client";
+import { createApi, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { expect, test } from "vitest";
 import { createMockCore, MockLibrary } from "./index.ts";
 
@@ -384,4 +384,99 @@ test("reconnect() runs every connection's onReconnect handler", async () => {
   lib.reconnect();
   await new Promise((r) => setTimeout(r, 0));
   expect(n).toBe(1);
+});
+
+test("an unreadable registry fails closed until the app resets it", async () => {
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
+  const app = createApi(createCoreClient(inProcessTransport(lib.connect())));
+  const agent = createApi(createCoreClient(inProcessTransport(lib.connect({ kind: "agent" }))));
+  lib.service.registryUnavailable = true;
+  await expect(agent.library.info()).rejects.toMatchObject({
+    code: "ACCESS_DENIED",
+    error: { details: { reason: "registry_unavailable" } },
+  });
+  expect(await app.clients.list()).toMatchObject({
+    clients: [],
+    agentAccess: false,
+    registryUnavailable: true,
+  });
+  await expect(app.clients.setAccess({ agentAccess: true })).rejects.toMatchObject({
+    code: "CONFLICT",
+    error: { details: { reason: "registry_unavailable" } },
+  });
+  expect((await app.clients.setupText({ setup: "claude_code" })).text).toContain(
+    "claude mcp add-json --scope user squurl '",
+  );
+  await app.clients.resetRegistry();
+  expect(await app.clients.list()).not.toHaveProperty("registryUnavailable");
+  await expect(agent.library.info()).rejects.toMatchObject({
+    error: { details: { reason: "not_paired" } },
+  });
+});
+
+test("an unreadable registry refuses every other client and every clients write", async () => {
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
+  const seen: Event[] = [];
+  const raw = lib.connect();
+  raw.subscribe((e) => seen.push(e));
+  const app = createApi(createCoreClient(inProcessTransport(raw)));
+  const kinds = ["agent", "cli", "extension"] as const;
+  const others = kinds.map((kind) =>
+    createApi(createCoreClient(inProcessTransport(lib.connect({ kind })))),
+  );
+  const id = (await app.clients.list()).clients[0]?.id as Parameters<
+    typeof app.clients.revoke
+  >[0]["id"];
+  lib.service.registryUnavailable = true;
+  for (const other of others) {
+    await expect(other.library.info()).rejects.toMatchObject({
+      code: "ACCESS_DENIED",
+      error: { details: { reason: "registry_unavailable" } },
+    });
+  }
+  const writes = [
+    () =>
+      app.clients.create({ kind: "cli", label: "x", name: "X", scopes: ["read"], setup: "manual" }),
+    () => app.clients.update({ id, name: "Y" }),
+    () => app.clients.revoke({ id }),
+    () => app.clients.setPaused({ id, paused: true }),
+    () => app.clients.remove({ id }),
+    () => app.clients.answerPairing({ requestId: "pair_1", allow: true }),
+    () => app.clients.setAccess({ agentsPaused: true }),
+  ];
+  for (const write of writes) {
+    await expect(write()).rejects.toMatchObject({
+      code: "CONFLICT",
+      error: { details: { reason: "registry_unavailable" } },
+    });
+  }
+  // A program that asks to pair meanwhile is not listed and not announced.
+  lib.connect({ kind: "agent", name: "Late", state: "pending" });
+  await new Promise((r) => setTimeout(r, 0));
+  expect(seen.some((e) => e.event === "client.pairingRequested")).toBe(false);
+  await app.clients.resetRegistry();
+  expect(await app.clients.list()).toMatchObject({ clients: [], pending: [], agentAccess: false });
+});
+
+test("pausing or revoking a client refuses its requests already under way", async () => {
+  const lib = new MockLibrary({
+    items: 0,
+    agentAccess: true,
+    latency: (command) => (command === "library.info" ? 20 : 0),
+  });
+  const app = createApi(createCoreClient(inProcessTransport(lib.connect())));
+  const one = createApi(createCoreClient(inProcessTransport(lib.connect({ kind: "agent" }))));
+  const two = createApi(
+    createCoreClient(inProcessTransport(lib.connect({ kind: "cli", name: "Two" }))),
+  );
+  const [a, b] = (await app.clients.list()).clients;
+  const paused = one.library.info();
+  const revoked = two.library.info();
+  await app.clients.setPaused({ id: a?.id as NonNullable<typeof a>["id"], paused: true });
+  await app.clients.revoke({ id: b?.id as NonNullable<typeof b>["id"] });
+  await expect(paused).rejects.toMatchObject({
+    code: "ACCESS_DENIED",
+    error: { retryable: true, details: { reason: "paused" } },
+  });
+  await expect(revoked).rejects.toMatchObject({ error: { details: { reason: "revoked" } } });
 });

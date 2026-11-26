@@ -44,6 +44,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "paused": {
+          "type": "boolean"
+        },
         "scopes": {
           "items": {
             "$ref": "#/$defs/Scope"

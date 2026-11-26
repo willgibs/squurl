@@ -27,6 +27,36 @@ interface RecordRow {
   setup: ClientSetup;
   createdAt: number;
   lastSeenAt?: number;
+  paused: boolean;
+}
+
+/** The helper path the mock fills into setup text; the app fills in the bundled helper's. */
+export const MOCK_HELPER_PATH = "/Applications/Squurl.app/Contents/Helpers/squurl";
+
+const SETUP_CLIENT = {
+  claude_desktop: "claude-desktop",
+  claude_code: "claude-code",
+  cursor: "cursor",
+  vscode: "vscode",
+} as const;
+
+/** The setup text for an agent app (docs/protocols/mcp.md, "Writing the agent app's config"). */
+export function setupText(setup: keyof typeof SETUP_CLIENT, helper: string): string {
+  const args = ["mcp", "--client", SETUP_CLIENT[setup]];
+  switch (setup) {
+    case "claude_desktop":
+      return JSON.stringify({ mcpServers: { squurl: { command: helper, args } } });
+    case "claude_code": {
+      const entry = JSON.stringify({ type: "stdio", command: helper, args });
+      return `claude mcp add-json --scope user squurl '${entry.replaceAll("'", "'\\''")}'`;
+    }
+    case "cursor":
+      return JSON.stringify({ mcpServers: { squurl: { type: "stdio", command: helper, args } } });
+    case "vscode":
+      return JSON.stringify({
+        mcpServers: { squurl: { type: "stdio", command: helper, args, tools: ["*"] } },
+      });
+  }
 }
 
 /** Drops scopes the kind can never hold, keeping the order of `GRANTABLE_SCOPES`. */
@@ -54,6 +84,8 @@ export class MockService {
   readonly sessions = new Set<MockClient>();
   agentAccess: boolean;
   agentsPaused = false;
+  /** Test and development hook: the registry file cannot be read, so the service fails closed. */
+  registryUnavailable = false;
   private requests = 0;
 
   constructor(
@@ -88,6 +120,7 @@ export class MockService {
       state: "active",
       setup,
       createdAt: this.lib.now(),
+      paused: false,
     };
     this.records.set(row.id, row);
     // Agent access is never turned on as a side effect (not by a connection, a pairing or a
@@ -98,6 +131,8 @@ export class MockService {
   /** Adds a pairing request for an unpaired session, as its `pair` control line would. */
   request(client: MockClient): void {
     if (client.kind !== "agent" && client.kind !== "cli") return;
+    // Failing closed: with no readable registry nothing can be paired, so nothing is asked.
+    if (this.registryUnavailable) return;
     if (client.kind === "agent" && !this.agentAccess) return;
     if (this.declined.has(client.label)) return;
     const requestId = `pair_${++this.requests}`;
@@ -185,6 +220,12 @@ export class MockService {
    */
   access(client: MockClient): { reason: string; message: string; retryable?: boolean } | null {
     if (client.kind === "app") return null;
+    if (this.registryUnavailable) {
+      return {
+        reason: "registry_unavailable",
+        message: "Squurl cannot read its list of paired apps; open Settings to reset it.",
+      };
+    }
     if (client.state === "declined") {
       return { reason: "denied", message: `Squurl didn't allow ${client.name}.` };
     }
@@ -198,7 +239,7 @@ export class MockService {
     if (row.kind === "agent" && !this.agentAccess) {
       return { reason: "agents_off", message: "Agent access is turned off in Squurl." };
     }
-    if ((row.kind === "agent" || row.kind === "cli") && this.agentsPaused) {
+    if (row.paused || ((row.kind === "agent" || row.kind === "cli") && this.agentsPaused)) {
       return {
         reason: "paused",
         message: "The user has paused agent access in Squurl.",
@@ -216,7 +257,29 @@ export class MockService {
     this.inbox.set(entry.id, entry);
   }
 
+  /** Refuses a registry change while the registry cannot be read. */
+  private readable(): void {
+    if (this.registryUnavailable) {
+      throw new MockError("CONFLICT", "the client registry cannot be read; reset it first", {
+        reason: "registry_unavailable",
+      });
+    }
+  }
+
+  private list(): ResultOf<"clients.list"> {
+    return {
+      clients: [...this.records.values()]
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((r) => this.view(r)),
+      pending: this.pending.map((p) => ({ ...p, scopes: [...p.scopes] })),
+      declined: [...this.declined].sort(),
+      agentAccess: this.agentAccess,
+      agentsPaused: this.agentsPaused,
+    };
+  }
+
   private mustGet(id: ClientID): RecordRow {
+    this.readable();
     const row = this.records.get(id);
     if (!row) throw new MockError("NOT_FOUND", `client ${id} does not exist`, { id });
     return row;
@@ -225,17 +288,68 @@ export class MockService {
   // Handlers ----------------------------------------------------------------------
 
   readonly handlers = {
-    "clients.list": (): ResultOf<"clients.list"> => ({
-      clients: [...this.records.values()]
-        .sort((a, b) => a.createdAt - b.createdAt)
-        .map((r) => this.view(r)),
-      pending: this.pending.map((p) => ({ ...p, scopes: [...p.scopes] })),
-      declined: [...this.declined].sort(),
-      agentAccess: this.agentAccess,
-      agentsPaused: this.agentsPaused,
+    "clients.list": (): ResultOf<"clients.list"> =>
+      this.registryUnavailable
+        ? {
+            clients: [],
+            pending: [],
+            declined: [],
+            agentAccess: false,
+            agentsPaused: this.agentsPaused,
+            registryUnavailable: true,
+          }
+        : this.list(),
+
+    "clients.setPaused": (
+      _: Context,
+      p: ParamsOf<"clients.setPaused">,
+    ): ResultOf<"clients.setPaused"> => {
+      const row = this.mustGet(p.id);
+      if (row.state === "revoked") {
+        throw new MockError("CONFLICT", `${row.name} is revoked`, { reason: "revoked" });
+      }
+      row.paused = p.paused;
+      return { client: this.view(row) };
+    },
+
+    "clients.remove": (_: Context, p: ParamsOf<"clients.remove">): ResultOf<"clients.remove"> => {
+      const row = this.mustGet(p.id);
+      if (row.state !== "revoked") {
+        throw new MockError("CONFLICT", `${row.name} is active; revoke it first`, {
+          reason: "not_revoked",
+        });
+      }
+      this.records.delete(row.id);
+      return {};
+    },
+
+    "clients.resetRegistry": (): ResultOf<"clients.resetRegistry"> => {
+      const dropped = this.pending.splice(0);
+      this.records.clear();
+      this.declined.clear();
+      this.agentAccess = false;
+      this.agentsPaused = false;
+      this.registryUnavailable = false;
+      for (const s of this.sessions) {
+        if (s.kind === "app") continue;
+        s.state = "unpaired";
+        delete s.pairingRequest;
+      }
+      for (const r of dropped) this.resolved(r.requestId, "cancelled");
+      return {};
+    },
+
+    "clients.setupText": (
+      _: Context,
+      p: ParamsOf<"clients.setupText">,
+    ): ResultOf<"clients.setupText"> => ({
+      setup: p.setup,
+      text: setupText(p.setup, MOCK_HELPER_PATH),
+      helperPath: MOCK_HELPER_PATH,
     }),
 
     "clients.create": (_: Context, p: ParamsOf<"clients.create">): ResultOf<"clients.create"> => {
+      this.readable();
       // The app is never a registered client: nothing may mint an app-level identity.
       if (p.kind === "app") {
         throw new MockError(
@@ -271,6 +385,7 @@ export class MockService {
       _: Context,
       p: ParamsOf<"clients.answerPairing">,
     ): ResultOf<"clients.answerPairing"> => {
+      this.readable();
       const at = this.pending.findIndex((r) => r.requestId === p.requestId);
       const request = this.pending[at];
       if (!request) {
@@ -311,6 +426,7 @@ export class MockService {
       _: Context,
       p: ParamsOf<"clients.setAccess">,
     ): ResultOf<"clients.setAccess"> => {
+      this.readable();
       if (p.agentAccess !== undefined) this.agentAccess = p.agentAccess;
       if (p.agentsPaused !== undefined) this.agentsPaused = p.agentsPaused;
       for (const label of p.clearDeclined ?? []) this.declined.delete(label);
