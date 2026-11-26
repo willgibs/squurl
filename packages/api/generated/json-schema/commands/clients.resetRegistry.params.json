@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Start a new, empty client registry; every client must pair again. Starts a new, empty registry, for when it cannot be read (or the person wants every client gone): every client and pending request is dropped and must pair again, declined labels are cleared, and agent access turns off and unpaused. The unreadable file is kept aside, not deleted.",
+  "properties": {},
+  "title": "clients.resetRegistry",
+  "type": "object"
+}

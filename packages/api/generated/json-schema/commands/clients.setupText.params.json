@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "AgentAppSetup": {
+      "description": "The agent apps Settings can set up (docs/protocols/mcp.md).",
+      "enum": [
+        "claude_desktop",
+        "claude_code",
+        "cursor",
+        "vscode"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The text Copy setup copies for an agent app, with the helper's path filled in.",
+  "properties": {
+    "setup": {
+      "$ref": "#/$defs/AgentAppSetup"
+    }
+  },
+  "required": [
+    "setup"
+  ],
+  "title": "clients.setupText",
+  "type": "object"
+}

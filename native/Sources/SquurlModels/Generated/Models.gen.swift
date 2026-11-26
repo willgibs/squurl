@@ -599,6 +599,14 @@ extension API {
         }
     }
 
+    /// The agent apps Settings can set up (docs/protocols/mcp.md).
+    public enum AgentAppSetup: String, Codable, Hashable, Sendable, CaseIterable {
+        case claudeDesktop = "claude_desktop"
+        case claudeCode = "claude_code"
+        case cursor = "cursor"
+        case vscode = "vscode"
+    }
+
     public struct ApiError: APIPayload {
         public var code: ErrorCode
         public var message: String
@@ -846,8 +854,9 @@ extension API {
         public var createdAt: Date
         public var lastSeenAt: Date?
         public var sessions: Int
+        public var paused: Bool?
 
-        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int) {
+        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int, paused: Bool? = nil) {
             self.id = id
             self.label = label
             self.name = name
@@ -858,6 +867,7 @@ extension API {
             self.createdAt = createdAt
             self.lastSeenAt = lastSeenAt
             self.sessions = sessions
+            self.paused = paused
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -871,6 +881,7 @@ extension API {
             case createdAt
             case lastSeenAt
             case sessions
+            case paused
         }
 
         public init(from decoder: any Decoder) throws {
@@ -885,6 +896,7 @@ extension API {
             self.createdAt = try c.decode(Date.self, forKey: .createdAt)
             self.lastSeenAt = try c.decodeAbsentOrValue(Date.self, forKey: .lastSeenAt)
             self.sessions = try c.decode(Int.self, forKey: .sessions)
+            self.paused = try c.decodeAbsentOrValue(Bool.self, forKey: .paused)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -899,6 +911,7 @@ extension API {
             try c.encode(createdAt, forKey: .createdAt)
             try c.encodeIfPresent(lastSeenAt, forKey: .lastSeenAt)
             try c.encode(sessions, forKey: .sessions)
+            try c.encodeIfPresent(paused, forKey: .paused)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1054,13 +1067,44 @@ extension API {
         public var declined: [ClientLabel]
         public var agentAccess: Bool
         public var agentsPaused: Bool
+        public var registryUnavailable: Bool?
 
-        public init(clients: [ClientRecord], pending: [PairingRequest], declined: [ClientLabel], agentAccess: Bool, agentsPaused: Bool) {
+        public init(clients: [ClientRecord], pending: [PairingRequest], declined: [ClientLabel], agentAccess: Bool, agentsPaused: Bool, registryUnavailable: Bool? = nil) {
             self.clients = clients
             self.pending = pending
             self.declined = declined
             self.agentAccess = agentAccess
             self.agentsPaused = agentsPaused
+            self.registryUnavailable = registryUnavailable
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case clients
+            case pending
+            case declined
+            case agentAccess
+            case agentsPaused
+            case registryUnavailable
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.clients = try c.decode([ClientRecord].self, forKey: .clients)
+            self.pending = try c.decode([PairingRequest].self, forKey: .pending)
+            self.declined = try c.decode([ClientLabel].self, forKey: .declined)
+            self.agentAccess = try c.decode(Bool.self, forKey: .agentAccess)
+            self.agentsPaused = try c.decode(Bool.self, forKey: .agentsPaused)
+            self.registryUnavailable = try c.decodeAbsentOrValue(Bool.self, forKey: .registryUnavailable)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(clients, forKey: .clients)
+            try c.encode(pending, forKey: .pending)
+            try c.encode(declined, forKey: .declined)
+            try c.encode(agentAccess, forKey: .agentAccess)
+            try c.encode(agentsPaused, forKey: .agentsPaused)
+            try c.encodeIfPresent(registryUnavailable, forKey: .registryUnavailable)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1076,6 +1120,46 @@ extension API {
             for (i0, e0) in self.declined.enumerated() {
                 APICheck.string(e0, at: path + ".declined" + "[\(i0)]", pattern: APIPatterns.p3, into: &issues)
             }
+        }
+    }
+
+    /// Deletes a revoked client's record from the registry; its label may then be used again. Activity keeps naming it, since each library keeps its own copy of the names of clients that acted in it. Fails with CONFLICT (details.reason not_revoked) for an active client: revoke it first.
+    public struct ClientsRemoveParams: APIPayload {
+        public var id: ClientID
+
+        public init(id: ClientID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ClientsRemoveResult: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// Starts a new, empty registry, for when it cannot be read (or the person wants every client gone): every client and pending request is dropped and must pair again, declined labels are cleared, and agent access turns off and unpaused. The unreadable file is kept aside, not deleted.
+    public struct ClientsResetRegistryParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ClientsResetRegistryResult: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
         }
     }
 
@@ -1143,6 +1227,48 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    /// Pauses or resumes one client without closing its sessions; a paused client gets ACCESS_DENIED (details.reason paused, retryable), as under agentsPaused. Fails with CONFLICT (details.reason revoked) for a revoked client.
+    public struct ClientsSetPausedParams: APIPayload {
+        public var id: ClientID
+        public var paused: Bool
+
+        public init(id: ClientID, paused: Bool) {
+            self.id = id
+            self.paused = paused
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ClientsSetupTextParams: APIPayload {
+        public var setup: AgentAppSetup
+
+        public init(setup: AgentAppSetup) {
+            self.setup = setup
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ClientsSetupTextResult: APIPayload {
+        public var setup: AgentAppSetup
+        public var text: String
+        public var helperPath: String
+
+        public init(setup: AgentAppSetup, text: String, helperPath: String) {
+            self.setup = setup
+            self.text = text
+            self.helperPath = helperPath
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.text, at: path + ".text", min: 1, max: 4096, into: &issues)
+            APICheck.string(self.helperPath, at: path + ".helperPath", min: 2, max: 4096, pattern: APIPatterns.p1, into: &issues)
         }
     }
 

@@ -99,6 +99,10 @@ export interface AgentActivityEvent {
   batchId?: BatchID | undefined;
 }
 
+/** The agent apps Settings can set up (docs/protocols/mcp.md). */
+export type AgentAppSetup = "claude_desktop" | "claude_code" | "cursor" | "vscode";
+export const AgentAppSetupValues = ["claude_desktop", "claude_code", "cursor", "vscode"] as const;
+
 export interface ApiError {
   code: ErrorCode;
   message: string;
@@ -191,6 +195,7 @@ export interface ClientRecord {
   createdAt: Timestamp;
   lastSeenAt?: Timestamp | undefined;
   sessions: number;
+  paused?: boolean | undefined;
 }
 
 /** active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name. */
@@ -234,7 +239,20 @@ export interface ClientsListResult {
   declined: ClientLabel[];
   agentAccess: boolean;
   agentsPaused: boolean;
+  registryUnavailable?: boolean | undefined;
 }
+
+/** Deletes a revoked client's record from the registry; its label may then be used again. Activity keeps naming it, since each library keeps its own copy of the names of clients that acted in it. Fails with CONFLICT (details.reason not_revoked) for an active client: revoke it first. */
+export interface ClientsRemoveParams {
+  id: ClientID;
+}
+
+export type ClientsRemoveResult = Record<string, never>;
+
+/** Starts a new, empty registry, for when it cannot be read (or the person wants every client gone): every client and pending request is dropped and must pair again, declined labels are cleared, and agent access turns off and unpaused. The unreadable file is kept aside, not deleted. */
+export type ClientsResetRegistryParams = Record<string, never>;
+
+export type ClientsResetRegistryResult = Record<string, never>;
 
 /** Revokes a client: deletes its credential file and closes its sessions. Revoking a revoked client changes nothing. */
 export interface ClientsRevokeParams {
@@ -251,6 +269,22 @@ export interface ClientsSetAccessParams {
 export interface ClientsSetAccessResult {
   agentAccess: boolean;
   agentsPaused: boolean;
+}
+
+/** Pauses or resumes one client without closing its sessions; a paused client gets ACCESS_DENIED (details.reason paused, retryable), as under agentsPaused. Fails with CONFLICT (details.reason revoked) for a revoked client. */
+export interface ClientsSetPausedParams {
+  id: ClientID;
+  paused: boolean;
+}
+
+export interface ClientsSetupTextParams {
+  setup: AgentAppSetup;
+}
+
+export interface ClientsSetupTextResult {
+  setup: AgentAppSetup;
+  text: string;
+  helperPath: string;
 }
 
 /** Renames a client or changes its scopes; new scopes apply to its next request. Fails with CONFLICT (details.reason revoked) for a revoked client. */
