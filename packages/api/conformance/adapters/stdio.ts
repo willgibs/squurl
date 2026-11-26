@@ -59,7 +59,7 @@ export function openPayload(client: string, spec: ClientSpec): Record<string, un
   };
 }
 
-class Host {
+export class Host {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly pending = new Map<string, (r: ResponseEnvelope) => void>();
   private readonly opening = new Map<string, (ok: boolean, detail: string) => void>();
@@ -69,6 +69,10 @@ class Host {
 
   constructor(command: string, args: string[]) {
     this.child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
+    // A host that died (or was killed after a time-out) fails the step instead of the run.
+    this.child.stdin.on("error", (error) => {
+      this.stderr = `${this.stderr}\nstdin: ${error.message}`.slice(-4000);
+    });
     this.child.stderr.on("data", (d: Buffer) => {
       this.stderr = (this.stderr + d.toString()).slice(-4000);
     });

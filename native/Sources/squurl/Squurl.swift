@@ -44,6 +44,16 @@ struct RPC: AsyncParsableCommand {
     )
     var fakeFetch = false
 
+    @Option(
+        name: .long,
+        help:
+            "Also serve the app-level service on a socket in this folder (clients.json, credentials/, run/core.sock)."
+    )
+    var service: String?
+
+    @Option(name: .long, help: "With --service: the one extension origin the service accepts.")
+    var extensionOrigin: String?
+
     func validate() throws {
         guard stdio else { throw ValidationError("only --stdio is supported") }
     }
@@ -51,7 +61,8 @@ struct RPC: AsyncParsableCommand {
     func run() async throws {
         #if DEBUG
             let code = await RPCHost.run(
-                library: URL(fileURLWithPath: library), fakeFetch: fakeFetch)
+                library: URL(fileURLWithPath: library), fakeFetch: fakeFetch,
+                service: service.map { URL(fileURLWithPath: $0) }, extensionOrigin: extensionOrigin)
             throw ExitCode(code)
         #else
             FileHandle.standardError.write(

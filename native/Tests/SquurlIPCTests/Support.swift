@@ -163,6 +163,7 @@ final class FakeSession: SocketSession {
         default: break
         }
         var result: [String: Any] = ["client": label, "command": command]
+        if let batch = object["batchId"] { result["batchId"] = batch }
         if let size = params["size"] as? Int {
             result["blob"] = String(repeating: "x", count: size)
         }

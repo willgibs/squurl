@@ -1,0 +1,325 @@
+import Foundation
+import SquurlModels
+import Synchronization
+import Testing
+
+@testable import SquurlIPC
+
+/// Opens a `FakeSession` per core session; `hold` keeps `openSession` waiting until opened.
+final class FakeOpener: CoreSessionOpener {
+    let hold: Gate?
+    let entered = Probe()
+    let opened = Mutex<[ClientIdentity]>([])
+
+    init(hold: Gate? = nil) { self.hold = hold }
+
+    func library() async -> SocketLibrary? {
+        SocketLibrary(id: "lib_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", name: "Main", root: "/tmp/Main")
+    }
+
+    func openSession(for client: ClientIdentity) async throws -> any SocketSession {
+        opened.withLock { $0.append(client) }
+        entered.hit()
+        await hold?.wait()
+        return FakeSession(label: client.label, gate: Gate())
+    }
+}
+
+/// The real service behind a real socket server, through `ServiceJoin`.
+struct JoinRig {
+    let f: Fixture
+    let place = Place()
+    let lock: InstanceLock
+    let server: SocketServer
+    let join: ServiceJoin
+    let opener: FakeOpener
+
+    init(_ f: Fixture, opener: FakeOpener = FakeOpener(), timing: ServiceJoin.Timing = .init())
+        throws
+    {
+        self.f = f
+        self.opener = opener
+        var timing = timing
+        timing.poll = .milliseconds(20)
+        let join = ServiceJoin(service: f.service, opener: opener, timing: timing)
+        self.join = join
+        lock = try InstanceLock.acquire(place.location)
+        server = try SocketServer.start(
+            location: place.location, lock: lock, authenticator: join, sessions: join,
+            onChange: { join.connectionChanged($0) })
+        join.attach(server)
+        f.service.setHooks(ServiceHooks(directive: { join.apply($0) }))
+    }
+
+    /// A raw connection that has sent `hello` and read the first answer.
+    func connect(
+        _ label: String, kind: API.ClientKind = .agent, token: String? = nil, origin: String? = nil
+    ) async throws -> (RawSocket, [String: Any]) {
+        let socket = try RawSocket(path: server.path)
+        let hello = SocketHello(
+            kind: kind, label: label, name: label, token: token, origin: origin)
+        return (socket, try await socket.handshake(hello))
+    }
+
+    func paired(_ label: String, kind: API.ClientKind = .agent, origin: String? = nil)
+        async throws -> RawSocket
+    {
+        try await f.create(
+            label, kind: kind.rawValue, setup: kind == .extension ? "extension" : "manual")
+        let (socket, welcome) = try await connect(
+            label, kind: kind, token: f.token(label), origin: origin)
+        #expect(welcome["control"] as? String == "welcome", "\(welcome)")
+        return socket
+    }
+
+    func finish() {
+        server.stop()
+        place.remove()
+    }
+}
+
+func line(_ socket: RawSocket) async throws -> [String: Any] {
+    json(try #require(try await socket.readLine()))
+}
+
+@Suite struct JoinTests {
+    @Test func requestsRunAsTheClientWithItsCurrentScopes() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let socket = try await rig.paired("cursor")
+        try await socket.writeLine(request("r-1"))
+        #expect((try await line(socket))["status"] as? String == "ok")
+        let id = try #require(rig.opener.opened.withLock { $0.first?.id.rawValue })
+        let r = await f.call("clients.update", ["id": id, "scopes": ["read"]])
+        #expect(r.ok, "\(r.json)")
+        #expect((try await line(socket))["scopes"] as? [String] == ["read"])
+        try await socket.writeLine(request("r-2"))
+        #expect((try await line(socket))["status"] as? String == "ok")
+        // A second core session, opened with the new scopes; the identity is the same client.
+        let opened = rig.opener.opened.withLock { $0 }
+        #expect(opened.map(\.scopes) == [[.read, .add, .organize], [.read]])
+        #expect(Set(opened.map(\.id.rawValue)) == [id])
+        // A settings command is the service's, and refused for an agent.
+        try await socket.writeLine(request("r-3", "clients.list"))
+        #expect(Response(try #require(try await socket.readLine())).code == "SCOPE_DENIED")
+    }
+
+    @Test func aPauseDuringTheHandshakeIsSentAfterWelcome() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let hold = Gate()
+        let rig = try JoinRig(f, opener: FakeOpener(hold: hold))
+        defer { rig.finish() }
+        try await f.create("cursor")
+        let socket = try RawSocket(path: rig.server.path)
+        try await socket.writeLine(
+            SocketHello(kind: .agent, label: "cursor", name: "c", token: f.token("cursor"))
+                .encoded())
+        try await rig.opener.entered.wait()
+        await f.setAccess(["agentsPaused": true])
+        hold.open()
+        let welcome = try await line(socket)
+        #expect(welcome["state"] as? String == "active")
+        #expect((try await line(socket))["state"] as? String == "paused")
+        try await socket.writeLine(request("r-1"))
+        #expect(Response(try #require(try await socket.readLine())).reason == "paused")
+        await f.setAccess(["agentsPaused": false])
+        #expect((try await line(socket))["state"] as? String == "active")
+    }
+
+    @Test func revokeAndAgentAccessOffCloseLiveConnections() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let a = try await rig.paired("first")
+        let b = try await rig.paired("second")
+        let cli = try await rig.paired("tool", kind: .cli)
+        let id = try #require(rig.opener.opened.withLock { $0.first?.id.rawValue })
+        #expect((await f.call("clients.revoke", ["id": id])).ok)
+        let bye = try await line(a)
+        #expect(bye["reason"] as? String == "revoked")
+        await f.setAccess(["agentAccess": false])
+        #expect((try await line(b))["reason"] as? String == "agents_off")
+        // The CLI is not an agent: it stays.
+        try await cli.writeLine(request("r-1"))
+        #expect((try await line(cli))["status"] as? String == "ok")
+    }
+
+    @Test func pairingInsideTheHandshake() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let (socket, unpaired) = try await rig.connect("cursor")
+        #expect(unpaired["canRequest"] as? Bool == true)
+        try await socket.writeLine(request("r-0", "library.info"))
+        #expect(Response(try #require(try await socket.readLine())).reason == "not_paired")
+        try await socket.writeLine(
+            Control.serialize([
+                "control": "pair", "kind": "agent", "label": "cursor", "name": "Cursor",
+                "scopes": ["read"],
+            ]))
+        #expect((try await line(socket))["state"] as? String == "pending")
+        let pending = (await f.call("clients.list")).result?["pending"] as? [[String: Any]]
+        let requestId = try #require(pending?.first?["requestId"] as? String)
+        let r = await f.call("clients.answerPairing", ["requestId": requestId, "allow": true])
+        // The waiting connection counts as the client's session at once.
+        #expect((r.result?["client"] as? [String: Any])?["sessions"] as? Int == 1)
+        #expect((try await line(socket))["control"] as? String == "paired")
+        let welcome = try await line(socket)
+        #expect((welcome["client"] as? [String: Any])?["name"] as? String == "Cursor")
+    }
+
+    @Test func aDroppedOrTimedOutPairingLeavesTheRequestPending() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        var timing = ServiceJoin.Timing()
+        timing.pairingWait = .milliseconds(300)
+        let rig = try JoinRig(f, timing: timing)
+        defer { rig.finish() }
+        let pair: (String) -> Data = { label in
+            Control.serialize(["control": "pair", "kind": "agent", "label": label, "name": label])
+        }
+        // Timed out: refused, the request stays for the person to answer later.
+        let (slow, _) = try await rig.connect("slow")
+        try await slow.writeLine(pair("slow"))
+        _ = try await line(slow)
+        #expect((try await line(slow))["reason"] as? String == "pairing_timeout")
+        // Dropped: the ticket is cancelled, the request stays.
+        let (gone, _) = try await rig.connect("gone")
+        try await gone.writeLine(pair("gone"))
+        _ = try await line(gone)
+        gone.shutdownWrite()
+        let deadline = ContinuousClock.now + .seconds(20)
+        while f.service.state.withLock({ s in s.pending.contains { $0.ticket.isAwaited } }) {
+            try #require(ContinuousClock.now < deadline, "the ticket was never cancelled")
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let pending = (await f.call("clients.list")).result?["pending"] as? [[String: Any]]
+        #expect(pending?.compactMap { $0["label"] as? String } == ["slow", "gone"])
+        let requestId = try #require(pending?.last?["requestId"] as? String)
+        let r = await f.call("clients.answerPairing", ["requestId": requestId, "allow": true])
+        #expect((r.result?["client"] as? [String: Any])?["sessions"] as? Int == 0)
+        #expect(f.token("gone") != nil)
+    }
+
+    @Test func aFailedClosedRegistryRefusesEveryToken() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        try await f.create("cursor")
+        let token = f.token("cursor")
+        try Data("{not json".utf8).write(to: URL(fileURLWithPath: f.registryPath))
+        f.relaunch()
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let (socket, answer) = try await rig.connect("cursor", token: token)
+        #expect(answer["control"] as? String == "unpaired")
+        #expect(answer["canRequest"] as? Bool == false)
+        #expect(try await socket.readLine() == nil)
+    }
+
+    @Test func aRestrictionThatCannotBeSavedStillReachesConnections() async throws {
+        let f = Fixture()
+        final class Flag: Sendable { let on = Mutex(false) }
+        let failing = Flag()
+        f.relaunch(fault: { file, step in
+            struct DiskFull: Error {}
+            if failing.on.withLock({ $0 }), file == "clients.json", step == .written {
+                throw DiskFull()
+            }
+        })
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let socket = try await rig.paired("cursor")
+        failing.on.withLock { $0 = true }
+        let r = await f.call("clients.setAccess", ["agentsPaused": true])
+        #expect(r.code == "INTERNAL")
+        #expect(r.reason == "not_saved")
+        #expect((try await line(socket))["state"] as? String == "paused")
+    }
+
+    @Test func rewrittenManifestsCloseExtensionSessions() async throws {
+        let f = Fixture()
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let origin = try #require(f.origins.first)
+        let socket = try await rig.paired("extension", kind: .extension, origin: origin)
+        rig.join.browserManifestsRewritten()
+        #expect((try await line(socket))["reason"] as? String == "origins_changed")
+    }
+}
+
+/// A request naming `batchId` (or not), for the batch tests.
+func write(_ id: String, batch: String? = nil, _ command: String = "items.update") -> Data {
+    var envelope: [String: Any] = ["v": 1, "id": id, "command": command, "params": [:]]
+    if let batch { envelope["batchId"] = batch }
+    return try! JSONSerialization.data(withJSONObject: envelope)
+}
+
+/// The `batchId` the core session was given, from `FakeSession`'s echo.
+func filedBatch(_ response: [String: Any]) -> String? {
+    (response["result"] as? [String: Any])?["batchId"] as? String
+}
+
+@Suite struct JoinBatchTests {
+    @Test func anAgentsWritesShareABatchThatSurvivesReconnects() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        var timing = ServiceJoin.Timing()
+        timing.batchIdle = .milliseconds(600)
+        let rig = try JoinRig(f, timing: timing)
+        defer { rig.finish() }
+        let a = try await rig.paired("cursor")
+        try await a.writeLine(write("r-1"))
+        let minted = try await line(a)
+        #expect(minted["control"] as? String == "batch", "\(minted)")
+        let batch = try #require(minted["batchId"] as? String)
+        #expect(batch.hasPrefix("bat_"))
+        #expect(filedBatch(try await line(a)) == batch)
+        // A read is filed in no batch and mints nothing.
+        try await a.writeLine(write("r-2", "items.get"))
+        let read = try await line(a)
+        #expect(read["status"] as? String == "ok" && filedBatch(read) == nil, "\(read)")
+        try await a.writeLine(write("r-3"))
+        #expect(filedBatch(try await line(a)) == batch)
+        // Another connection of the same client is told the batch in `welcome` and writes in it.
+        let (b, welcome) = try await rig.connect("cursor", token: f.token("cursor"))
+        #expect(welcome["batchId"] as? String == batch, "\(welcome)")
+        try await b.writeLine(write("r-4"))
+        #expect(filedBatch(try await line(b)) == batch)
+        // After the idle time a write starts a new batch.
+        try await Task.sleep(for: .milliseconds(700))
+        try await b.writeLine(write("r-5"))
+        let next = try await line(b)
+        #expect(next["control"] as? String == "batch")
+        #expect((next["batchId"] as? String).map { $0 != batch } == true)
+    }
+
+    @Test func aNamedBatchGoesToTheCoreAndACLIHasOnePerConnection() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        // A batch the client names is the core's to check (`not_own_batch`): passed unchanged,
+        // and nothing is minted.
+        let b = try await rig.paired("second")
+        let named = "bat_01JD3T0000000000000000000"
+        try await b.writeLine(write("r-1", batch: named))
+        #expect(filedBatch(try await line(b)) == named)
+        // A CLI invocation gets one batch for its connection, a new one for the next.
+        let cli = try await rig.paired("tool", kind: .cli)
+        try await cli.writeLine(write("r-6"))
+        let first = try #require((try await line(cli))["batchId"] as? String)
+        #expect(filedBatch(try await line(cli)) == first)
+        try await cli.writeLine(write("r-7"))
+        #expect(filedBatch(try await line(cli)) == first)
+        let (again, _) = try await rig.connect("tool", kind: .cli, token: f.token("tool"))
+        try await again.writeLine(write("r-8"))
+        let second = try #require((try await line(again))["batchId"] as? String)
+        #expect(second != first)
+    }
+}
