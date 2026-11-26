@@ -37,3 +37,16 @@ steps:
     note: 500 deep in objects
     params: { deep: { $nest: 498, objects: true } }
     expect: { error: { code: INVALID, issues: [{ path: "$" }], details: { reason: too_deep } } }
+  - call: library.info
+    note: >-
+      over both MAX_REQUEST_BYTES (about 35 MB here) and the depth limit: refused for its size,
+      which every core checks first, so no details.reason
+    params:
+      big:
+        {
+          $repeat: 520000,
+          each: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        }
+      deep: { $nest: 70 }
+    expect:
+      error: { code: INVALID, issues: [{ path: "$" }], details: { $absent: true } }

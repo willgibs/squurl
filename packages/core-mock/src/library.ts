@@ -7,6 +7,7 @@ import {
   requestFor,
   requestTooDeep,
   requestTooLarge,
+  requestValueTooLarge,
 } from "@squurl/api";
 import type { CommandName } from "@squurl/api/commands";
 import type {
@@ -238,10 +239,12 @@ export class MockLibrary {
         : this.latency;
     if (latency && latency > 0) await new Promise((r) => setTimeout(r, latency));
     else await Promise.resolve();
-    // On receipt, as a real core reads it off the wire. Nesting first: the count is iterative,
-    // while serializing a value nested thousands deep throws. (A request over both limits is
-    // refused here for its depth and by the Swift core for its size: INVALID at `$` either way.)
-    const refused = requestTooDeep(raw) ?? requestTooLarge(JSON.stringify(raw) ?? "");
+    // On receipt, as a real core reads it off the wire: the size first, then the nesting, as the
+    // Swift core does. A value nested too deep is measured without encoding it, since
+    // serializing one nested thousands deep throws.
+    const deep = requestTooDeep(raw);
+    const refused =
+      (deep ? requestValueTooLarge(raw) : requestTooLarge(JSON.stringify(raw) ?? "")) ?? deep;
     if (refused) {
       const rawId = (raw as { id?: unknown } | null)?.id;
       const id = typeof rawId === "string" && rawId.length > 0 && rawId.length <= 64 ? rawId : null;

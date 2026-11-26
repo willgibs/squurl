@@ -135,8 +135,9 @@ does so for every JSON it reads from outside the process: socket lines and the `
 requests, page payloads, Inbox entries (at the spool's own 32), `clients.json`, a library's
 manifest and `libraries.json`. Decoding `API.JSONValue` also stops past 64 levels by itself, so a
 reader that forgets the guard cannot overflow its stack. The mock counts on the parsed request
-(`requestTooDeep`). A request over both limits is refused for its size by the Swift core and for
-its depth by the mock.
+(`requestTooDeep`). Every core checks the size first, so a request over both limits is refused for
+its size, without `details.reason` (the mock measures a value too deep to encode with
+`requestValueTooLarge`); scenario 29 pins this.
 
 **Patches.** In update commands a missing key keeps the value, `null` clears it, and a value sets
 it (JSON Merge Patch semantics). In Zod that is `.nullable().optional()`; TypeScript sees

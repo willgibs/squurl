@@ -101,7 +101,48 @@ export function utf8Length(s: string): number {
 export function requestTooLarge(json: string): ApiError | null {
   // Each UTF-16 unit is at most 3 bytes, so short strings need no counting.
   if (json.length * 3 <= MAX_REQUEST_BYTES) return null;
-  const bytes = utf8Length(json);
+  return requestOfBytesTooLarge(utf8Length(json));
+}
+
+/**
+ * The same for a request that has not been encoded, counted without recursion, so a value
+ * nested thousands deep (which `JSON.stringify` cannot encode) is still measured: the size is
+ * checked before the depth on every core, so a request over both is refused for its size.
+ */
+export function requestValueTooLarge(request: unknown): ApiError | null {
+  return requestOfBytesTooLarge(encodedLength(request));
+}
+
+/** The UTF-8 length of `JSON.stringify(value)`, without recursion and without building it. */
+export function encodedLength(value: unknown): number {
+  const skipped = (v: unknown) =>
+    v === undefined || typeof v === "function" || typeof v === "symbol";
+  let n = 0;
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (
+      v === null ||
+      typeof v !== "object" ||
+      typeof (v as { toJSON?: unknown }).toJSON === "function"
+    ) {
+      n += utf8Length(JSON.stringify(v) ?? "");
+    } else if (Array.isArray(v)) {
+      n += 2 + Math.max(0, v.length - 1);
+      for (const child of v) stack.push(skipped(child) ? null : child);
+    } else {
+      const members = Object.entries(v).filter(([, child]) => !skipped(child));
+      n += 2 + Math.max(0, members.length - 1);
+      for (const [key, child] of members) {
+        n += utf8Length(JSON.stringify(key)) + 1;
+        stack.push(child);
+      }
+    }
+  }
+  return n;
+}
+
+function requestOfBytesTooLarge(bytes: number): ApiError | null {
   if (bytes <= MAX_REQUEST_BYTES) return null;
   const message = `the request is ${bytes} bytes; the limit is ${MAX_REQUEST_BYTES} (send bulk adds in several calls)`;
   return { code: "INVALID", message, issues: [{ path: "$", message }] };

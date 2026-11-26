@@ -18,14 +18,18 @@ import { commandTable } from "../generated/commands.gen.ts";
 import {
   API_VERSION,
   commands,
+  encodedLength,
   GRANTABLE_SCOPES,
   HttpUrl,
   ItemsUpdateParams,
   MAX_JSON_DEPTH,
+  MAX_REQUEST_BYTES,
   NAMESPACES,
   nestedDeeperThan,
   requestFor,
   requestTooDeep,
+  requestTooLarge,
+  requestValueTooLarge,
 } from "./index.ts";
 
 // ajv-formats ships CommonJS with a default export.
@@ -227,6 +231,32 @@ describe("the depth limit", () => {
         details: { reason: "too_deep" },
       });
     }
+  });
+
+  test("measures a request without encoding it, as JSON.stringify would encode it", () => {
+    const values: unknown[] = [
+      {
+        a: [1, 'é😀\n"', null, true, undefined, () => 0],
+        b: undefined,
+        c: { d: [] },
+        "k\u2028": 1.5,
+      },
+      [],
+      {},
+      "\ud800",
+      nested(500),
+      nested(500, true),
+    ];
+    for (const v of values)
+      expect(encodedLength(v)).toBe(new TextEncoder().encode(JSON.stringify(v)).length);
+    const big = {
+      v: 1,
+      id: "r",
+      command: "library.info",
+      params: { s: "x".repeat(MAX_REQUEST_BYTES) },
+    };
+    expect(requestValueTooLarge(big)).toEqual(requestTooLarge(JSON.stringify(big)));
+    expect(requestValueTooLarge({ ...big, params: { deep: nested(100_000) } })).toBeNull();
   });
 
   test("takes the deepest request any command accepts with a wide margin", () => {
