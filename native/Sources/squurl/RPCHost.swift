@@ -66,7 +66,10 @@
                 // Split on LF alone, as the framing says: a JSON string may hold a raw NEL, LS
                 // or PS. Read in chunks, never byte by byte, and never more than the request
                 // limit (plus the verb and tag) of one line, so a huge line costs one pass.
-                for await (piece, done) in Self.lines(STDIN_FILENO) {
+                let pieces = LineReader.pieces(
+                    of: STDIN_FILENO, maxLineBytes: Self.maxLineBytes,
+                    failed: { log("reading stdin failed: errno \($0)") })
+                for await (piece, done) in pieces {
                     switch piece {
                     case .line(let bytes): await host.handle(bytes, group: &group)
                     case .tooLong(let head, let bytes):
@@ -86,39 +89,6 @@
 
         /// The longest line read whole: a request envelope at the limit with its verb and tag.
         static let maxLineBytes = API.Limits.maxRequestBytes + 256
-
-        /// The lines of `fd`, read on a thread of their own. Each comes with a callback to call
-        /// once it is handled; the reader waits for it, so at most a few lines are held at once.
-        static func lines(_ fd: Int32) -> AsyncStream<(LineReader.Piece, @Sendable () -> Void)> {
-            AsyncStream { continuation in
-                Thread.detachNewThread {
-                    let handled = DispatchSemaphore(value: 0)
-                    let done: @Sendable () -> Void = { handled.signal() }
-                    var reader = LineReader(maxLineBytes: maxLineBytes)
-                    var buffer = [UInt8](repeating: 0, count: 1 << 20)
-                    func hand(_ pieces: [LineReader.Piece]) {
-                        for piece in pieces {
-                            continuation.yield((piece, done))
-                            handled.wait()
-                        }
-                    }
-                    while true {
-                        let n = buffer.withUnsafeMutableBytes {
-                            Darwin.read(fd, $0.baseAddress, $0.count)
-                        }
-                        if n < 0, errno == EINTR { continue }
-                        if n < 0 { log("reading stdin failed: errno \(errno)") }
-                        guard n > 0 else { break }
-                        hand(
-                            buffer.withUnsafeBytes {
-                                reader.feed(UnsafeRawBufferPointer(rebasing: $0[0..<n]))
-                            })
-                    }
-                    hand(reader.finish().map { [$0] } ?? [])
-                    continuation.finish()
-                }
-            }
-        }
 
         static func log(_ message: String) {
             FileHandle.standardError.write(Data(("squurl rpc: " + message + "\n").utf8))
