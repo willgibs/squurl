@@ -87,6 +87,28 @@ extension ClientService {
             return await run(API.Commands.ClientsSetAccess.self, request, id, caller) {
                 try self.setAccess($0)
             }
+        case API.Commands.ClientsSetPaused.info.name:
+            return await run(API.Commands.ClientsSetPaused.self, request, id, caller) {
+                try self.setPaused($0)
+            }
+        case API.Commands.ClientsRemove.info.name:
+            return await run(API.Commands.ClientsRemove.self, request, id, caller) {
+                try self.remove($0)
+            }
+        case API.Commands.ClientsResetRegistry.info.name:
+            return await run(API.Commands.ClientsResetRegistry.self, request, id, caller) { _ in
+                do { try self.resetRegistry() } catch let problem as RegistryProblem {
+                    self.log("clients.resetRegistry: \(problem)")
+                    throw ServiceError(
+                        .internal, Messages.resetFailed,
+                        details: ["reason": .string("unsafe_folder")])
+                }
+                return API.ClientsResetRegistryResult()
+            }
+        case API.Commands.ClientsSetupText.info.name:
+            return await run(API.Commands.ClientsSetupText.self, request, id, caller) {
+                try self.setupText($0)
+            }
         case API.Commands.InboxFailed.info.name:
             return await run(API.Commands.InboxFailed.self, request, id, caller) { _ in
                 try await self.inbox().failed()
@@ -195,21 +217,25 @@ extension ClientService {
 
     // MARK: clients.*
 
-    private static let unavailable = ServiceError(
-        .internal, Messages.registryUnavailable,
-        details: ["reason": .string("registry_unavailable")])
+    /// Every `clients.*` write while the registry cannot be read.
+    private static let unavailable = ServiceError.registryUnavailable
 
     func view(_ record: StoredClient, in s: State) -> API.ClientRecord {
         API.ClientRecord(
             id: record.id, label: record.label, name: record.name, kind: record.kind,
             scopes: record.scopes, state: record.state, setup: record.setup,
             createdAt: record.createdAt, lastSeenAt: record.lastSeenAt,
-            sessions: sessionCount(record, in: s))
+            sessions: sessionCount(record, in: s), paused: record.paused == true)
     }
 
     func list(for caller: ClientIdentity) throws -> API.ClientsListResult {
         try locked { s, _ in
-            guard let registry = s.registry else { throw Self.unavailable }
+            // Failed closed: nothing is listed, and the app offers the reset.
+            guard let registry = s.registry else {
+                return API.ClientsListResult(
+                    clients: [], pending: [], declined: [], agentAccess: false,
+                    agentsPaused: false, registryUnavailable: true)
+            }
             let clients = registry.clients
                 .sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
                 .suffix(1000)
@@ -374,6 +400,7 @@ extension ClientService {
                 s.pending.remove(at: i)
                 e.resolutions.append(
                     (pending.ticket, .refused(Refusal(.denied, Messages.denied(request.name)))))
+                e.pairing.append(Self.resolved(request.requestId, .denied, at: now()))
                 e.changed(.pending)
                 e.changed(.access)
                 return API.ClientsAnswerPairingResult()
@@ -385,6 +412,8 @@ extension ClientService {
             s.pending.remove(at: i)
             let handshake = Self.admit(record, origin: nil, origins: origins, in: registry)
             e.resolutions.append((pending.ticket, .paired(label: record.label, handshake)))
+            e.pairing.append(
+                Self.resolved(request.requestId, .approved, at: now(), clientId: record.id))
             e.changed(.pending)
             e.changed(.clients)
             // The connection that asked gets `welcome` on the spot, so it counts already.
@@ -428,9 +457,12 @@ extension ClientService {
                 let withdrawn = s.pending.filter { $0.request.kind == .agent }
                 if !withdrawn.isEmpty {
                     s.pending.removeAll { $0.request.kind == .agent }
+                    let at = now()
                     for w in withdrawn {
                         e.resolutions.append(
                             (w.ticket, .refused(Refusal(.agentsOff, Messages.agentsOff))))
+                        // Not the person's answer to it: withdrawn, as by a reset.
+                        e.pairing.append(Self.resolved(w.request.requestId, .cancelled, at: at))
                     }
                     e.changed(.pending)
                 }
@@ -442,5 +474,106 @@ extension ClientService {
             return API.ClientsSetAccessResult(
                 agentAccess: after.agentAccess, agentsPaused: after.agentsPaused)
         }
+    }
+
+    func setPaused(_ p: API.ClientsSetPausedParams) throws -> API.ClientResult {
+        try locked { s, e in
+            guard let before = s.registry else { throw Self.unavailable }
+            guard let i = before.index(of: p.id) else {
+                throw ServiceError.notFound("client \(p.id) does not exist", id: p.id.rawValue)
+            }
+            guard before.clients[i].state == .active else {
+                throw ServiceError(
+                    .conflict, "\(before.clients[i].name) is revoked",
+                    details: ["reason": .string("revoked")])
+            }
+            var after = before
+            after.clients[i].paused = p.paused ? true : nil
+            var unsaved = false
+            if after != before {
+                do { try files.save(after) } catch is SimulatedCrash {
+                    throw SimulatedCrash()
+                } catch {
+                    // A pause holds now even unsaved; a resume never applies unsaved.
+                    guard p.paused else { throw error }
+                    log("clients.setPaused: saving the registry failed: \(error)")
+                    unsaved = true
+                }
+                s.registry = after
+                e.directives.append(.clientPaused(p.id, paused: p.paused))
+                e.changed(.clients)
+            }
+            if unsaved { throw ServiceError.notSaved }
+            return API.ClientResult(client: view(after.clients[i], in: s))
+        }
+    }
+
+    /// Deletes a revoked client's record. Its activity keeps the name each library stored; the
+    /// label may be set up again.
+    func remove(_ p: API.ClientsRemoveParams) throws -> API.ClientsRemoveResult {
+        try locked { s, e in
+            guard var registry = s.registry else { throw Self.unavailable }
+            guard let i = registry.index(of: p.id) else {
+                throw ServiceError.notFound("client \(p.id) does not exist", id: p.id.rawValue)
+            }
+            let record = registry.clients[i]
+            guard record.state == .revoked else {
+                throw ServiceError(
+                    .conflict, "\(record.name) is still connected; revoke it first",
+                    details: ["reason": .string("not_revoked")])
+            }
+            registry.clients.remove(at: i)
+            try files.save(registry)
+            s.registry = registry
+            e.changed(.clients)
+            return API.ClientsRemoveResult()
+        }
+    }
+
+    func setupText(_ p: API.ClientsSetupTextParams) throws -> API.ClientsSetupTextResult {
+        guard let helper = helperPath, helper.hasPrefix("/"), (2...4096).contains(helper.count)
+        else {
+            throw ServiceError(
+                .internal, Messages.helperMissing, details: ["reason": .string("helper_missing")])
+        }
+        return API.ClientsSetupTextResult(
+            setup: p.setup, text: SetupText.text(for: p.setup, helper: helper), helperPath: helper)
+    }
+}
+
+/// The text "Copy setup" copies for an agent app (`docs/protocols/mcp.md`, "Writing the agent
+/// app's config"), keys in the order that table writes them.
+enum SetupText {
+    static func text(for setup: API.AgentAppSetup, helper: String) -> String {
+        let client: String
+        switch setup {
+        case .claudeDesktop: client = "claude-desktop"
+        case .claudeCode: client = "claude-code"
+        case .cursor: client = "cursor"
+        case .vscode: client = "vscode"
+        }
+        let command = #""command":\#(quoted(helper))"#
+        let args = #""args":["mcp","--client",\#(quoted(client))]"#
+        switch setup {
+        case .claudeDesktop:
+            return #"{"mcpServers":{"squurl":{\#(command),\#(args)}}}"#
+        case .claudeCode:
+            let entry = #"{"type":"stdio",\#(command),\#(args)}"#
+            let shell = entry.replacingOccurrences(of: "'", with: #"'\''"#)
+            return "claude mcp add-json --scope user squurl '\(shell)'"
+        case .cursor:
+            return #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),\#(args)}}}"#
+        case .vscode:
+            return
+                #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),\#(args),"tools":["*"]}}}"#
+        }
+    }
+
+    /// A JSON string literal, slashes left as they are (as `JSON.stringify` writes them).
+    static func quoted(_ s: String) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        guard let data = try? encoder.encode(s) else { return "\"\"" }
+        return String(decoding: data, as: UTF8.self)
     }
 }

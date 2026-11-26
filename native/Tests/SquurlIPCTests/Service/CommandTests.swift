@@ -42,16 +42,12 @@ import Testing
             ("inbox.failed", [:]),
             ("inbox.retry", ["id": "entry-0001"]),
             ("inbox.discard", ["id": "entry-0001"]),
+            ("clients.setPaused", ["id": id, "paused": true]),
+            ("clients.remove", ["id": id]),
+            ("clients.resetRegistry", [:]),
+            ("clients.setupText", ["setup": "cursor"]),
         ]
-        // Contract 0.4.0 commands the service lane has not routed yet; they answer UNKNOWN_COMMAND
-        // until it does, and then move into `calls`.
-        let unrouted: Set<String> = [
-            "clients.setPaused", "clients.remove", "clients.resetRegistry", "clients.setupText",
-        ]
-        #expect(Set(calls.map(\.0)).union(unrouted) == ClientService.commands)
-        for command in unrouted {
-            #expect((await f.call(command, [:])).code == "UNKNOWN_COMMAND", "\(command)")
-        }
+        #expect(Set(calls.map(\.0)) == ClientService.commands)
         for (command, params) in calls {
             for caller in [agent, cli] {
                 let r = await f.call(command, params, as: caller)

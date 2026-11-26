@@ -14,6 +14,8 @@ struct StoredClient: Codable, Hashable, Sendable {
     var tokenSha256: String?
     var createdAt: Date
     var lastSeenAt: Date?
+    /// Paused alone (`clients.setPaused`); nil when not, so older files read unchanged.
+    var paused: Bool?
 }
 
 /// The whole registry: the app-wide clients, the agent switches and the declined labels.

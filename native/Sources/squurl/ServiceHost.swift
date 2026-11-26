@@ -23,7 +23,8 @@
             let origins: Set<String> = extensionOrigin.map { [$0] } ?? []
             service = ClientService(
                 ClientService.Configuration(
-                    folder: folder, extensionOrigins: { origins }, log: RPCHost.log))
+                    folder: folder, extensionOrigins: { origins }, log: RPCHost.log,
+                    helperPath: Bundle.main.executablePath))
             var settings = InboxImporter.Configuration()
             settings.watch = false
             importer = InboxImporter(
@@ -37,8 +38,19 @@
                 location: location, lock: lock, authenticator: join, sessions: join,
                 onChange: { [join] in join.connectionChanged($0) })
             join.attach(server)
-            service.setHooks(ServiceHooks(directive: { [join] in join.apply($0) }))
             service.setInbox(ImporterInbox(importer: importer))
+        }
+
+        /// Directives go to the socket's connections; pairing events to `host`'s app sessions
+        /// only, as the bridge sends them to the interface.
+        func deliver(to host: Host) {
+            service.setHooks(
+                ServiceHooks(
+                    directive: { [join] in join.apply($0) },
+                    pairing: { event in
+                        guard let data = try? APICoders.encoder().encode(event) else { return }
+                        host.writeToApp(data)
+                    }))
         }
 
         func stop() { server.stop() }
