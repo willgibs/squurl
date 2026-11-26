@@ -145,6 +145,30 @@ import Testing
             ["kind": "agent", "label": "x", "name": "x", "scopes": [], "setup": "claude-code"])
         #expect(badSetup.code == "INVALID")
 
+        // As in `22-clients.yaml`: the app is never a registered client, and a label with a line
+        // break after, before or inside it is refused; none of them is set up.
+        let app = await f.call(
+            "clients.create",
+            [
+                "kind": "app", "label": "impostor", "name": "App", "scopes": ["read"],
+                "setup": "manual",
+            ])
+        #expect(app.code == "INVALID")
+        #expect(app.reason == "kind_not_allowed")
+        #expect(
+            (app.error?["issues"] as? [[String: Any]])?.first?["path"] as? String
+                == "$.params.kind")
+        for label in ["cursor\n", "cursor\u{2028}", "\ncursor", "cur\nsor"] {
+            let broken = await f.call(
+                "clients.create",
+                ["kind": "agent", "label": label, "name": "x", "scopes": [], "setup": "manual"])
+            #expect(broken.code == "INVALID", "\(label.debugDescription)")
+        }
+        let labels = ((await f.call("clients.list")).result?["clients"] as? [[String: Any]])?
+            .compactMap { $0["label"] as? String }
+        #expect(labels == ["extension"])
+        #expect(f.token("impostor") == nil)
+
         // Capture sources never use the socket, so they get no credential file.
         try await f.create("iphone", kind: "phone", scopes: ["add", "read"], setup: "iphone")
         try await f.create("watch", kind: "phone", scopes: ["add"], setup: "watch_folder")
