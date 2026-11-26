@@ -1,0 +1,256 @@
+import Foundation
+import SquurlMCP
+import SquurlModels
+
+/// `status`, `pair`, `add` and `search` (`docs/protocols/cli.md`, Subcommands).
+extension CLI {
+    // MARK: status
+
+    /// Says whether Squurl is open, the library and whether the command line is allowed.
+    /// Human output exits 0 in every state it can describe; `--json` prints `library.info`.
+    func status() async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            let session: LinkSession
+            do throws(Failure) {
+                session = try await connect()
+            } catch {
+                if output.json { throw error }
+                say(error.code == 3 ? "Squurl: not open" : "Squurl: open")
+                if error.message != Self.notOpen {
+                    say("Command line: not allowed. \(Terminal.clean(error.message))")
+                }
+                return 0
+            }
+            let info = try await call("library.info")
+            if output.json {
+                printJSON(info)
+                return 0
+            }
+            say("Squurl: open\(session.paused ? ", agents paused" : "")")
+            say("Library: \(Terminal.clean(info["name"] as? String ?? session.libraryName))")
+            let scopes = (info["caller"] as? [String: Any])?["scopes"] as? [String]
+            say(
+                "Command line: allowed (\((scopes ?? session.scopes.map(\.rawValue)).joined(separator: ", ")))"
+            )
+            return 0
+        }
+    }
+
+    // MARK: pair
+
+    /// Flow B: asks Squurl to allow the command line, and waits up to 120 seconds.
+    func pair(timeout: Duration = .seconds(120)) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            var state = await link.connect()
+            if case .unpaired(let canRequest) = state {
+                guard canRequest else {
+                    throw Failure(
+                        code: 4,
+                        message:
+                            "Squurl declined the command line earlier. Change this in Settings → Agents.",
+                        error: Self.apiError("ACCESS_DENIED", "declined", reason: "denied"))
+                }
+                say("Waiting for you to allow the command line in Squurl…")
+                state = await link.requestPairing(scopes: Self.defaultScopes, timeout: timeout)
+            }
+            switch state {
+            case .connected(let session):
+                if output.json {
+                    printJSON(try await call("library.info"))
+                } else {
+                    say("Allowed: \(session.scopes.map(\.rawValue).joined(separator: ", ")).")
+                }
+                return 0
+            case .unpaired:
+                throw Failure(
+                    code: 4, message: Self.pairingTimeout,
+                    error: Self.apiError(
+                        "ACCESS_DENIED", Self.pairingTimeout, reason: "pairing_timeout"))
+            case .refused("pairing_timeout", _):
+                throw Failure(
+                    code: 4, message: Self.pairingTimeout,
+                    error: Self.apiError(
+                        "ACCESS_DENIED", Self.pairingTimeout, reason: "pairing_timeout"))
+            case .refused(let reason, let message):
+                throw Self.refusal(reason, message)
+            case .appNotRunning:
+                throw Failure(
+                    code: 3, message: Self.notOpen,
+                    error: Self.apiError("APP_NOT_RUNNING", Self.notOpen))
+            }
+        }
+    }
+
+    // MARK: add
+
+    struct AddRequest: Sendable {
+        var inputs: [String] = []
+        var texts: [String] = []
+        var title: String?
+        var collection: String?
+        var tags: [String] = []
+        /// Relative paths are made absolute against this folder.
+        var workingDirectory = FileManager.default.currentDirectoryPath
+    }
+
+    /// Adds files by path, addresses and notes, in calls of 200 on one connection (one batch).
+    func add(_ request: AddRequest) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            var inputs: [(label: String, input: [String: Any])] = request.inputs.map { argument in
+                let lower = argument.lowercased()
+                if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+                    return (argument, ["kind": "url", "url": argument])
+                }
+                let base = URL(fileURLWithPath: request.workingDirectory, isDirectory: true)
+                let path = URL(fileURLWithPath: argument, relativeTo: base).standardizedFileURL.path
+                return (argument, ["kind": "file", "path": path])
+            }
+            inputs += request.texts.map { text in
+                let short = text.count > 40 ? String(text.prefix(40)) + "…" : text
+                return ("note \"\(short)\"", ["kind": "note", "text": text])
+            }
+            if let title = request.title, inputs.count == 1 { inputs[0].input["title"] = title }
+            var params: [String: Any] = [:]
+            if let collection = request.collection {
+                params["collectionId"] = try await collectionID(collection)
+            }
+            if !request.tags.isEmpty { params["tags"] = try await tagNames(request.tags) }
+
+            var outcomes: [[String: Any]] = []
+            var activityID: Any = NSNull()
+            for start in stride(from: 0, to: inputs.count, by: 200) {
+                let chunk = inputs[start..<min(start + 200, inputs.count)]
+                params["inputs"] = chunk.map(\.input)
+                let result: [String: Any]
+                do throws(Failure) {
+                    result = try await call("items.add", params)
+                } catch {
+                    if !outcomes.isEmpty && !output.json {
+                        output.err("The first \(outcomes.count) inputs were sent before this.")
+                    }
+                    throw error
+                }
+                if let id = result["activityId"] as? String { activityID = id }
+                for var outcome in result["outcomes"] as? [[String: Any]] ?? [] {
+                    let index = (outcome["index"] as? Int ?? 0) + start
+                    outcome["index"] = index
+                    outcomes.append(outcome)
+                    describe(outcome, input: index < inputs.count ? inputs[index].label : "?")
+                }
+            }
+            if output.json { printJSON(["outcomes": outcomes, "activityId": activityID]) }
+            let failed = outcomes.filter { $0["status"] as? String == "failed" }
+            if failed.isEmpty { return 0 }
+            if failed.count < outcomes.count { return 11 }
+            let first = failed[0]["error"] as? [String: Any] ?? [:]
+            return Self.failure(from: first, command: "items.add").code
+        }
+    }
+
+    private func describe(_ outcome: [String: Any], input: String) {
+        let id = Terminal.clean(outcome["id"] as? String ?? "")
+        switch outcome["status"] as? String {
+        case "added":
+            say("added \(id)")
+        case "duplicate":
+            let notes = [
+                outcome["trashed"] as? Bool == true ? "in trash" : nil,
+                outcome["hidden"] as? Bool == true ? "hidden" : nil,
+            ].compactMap { $0 }
+            say("duplicate \(id)" + (notes.isEmpty ? "" : " (\(notes.joined(separator: ", ")))"))
+        default:
+            let message = (outcome["error"] as? [String: Any])?["message"] as? String ?? "failed"
+            // A failure is a problem, so it goes to stderr even though it is one line per input.
+            if !output.json {
+                output.err("failed \(Terminal.clean(input)): \(Terminal.clean(message))")
+            }
+        }
+    }
+
+    // MARK: search
+
+    struct SearchRequest: Sendable {
+        var text: String?
+        var collection: String?
+        var tag: String?
+        var kinds: [String] = []
+        var scope: String?
+        var limit = 50
+    }
+
+    /// `items.query`, then `items.get` for the records: one tab-separated line per item.
+    func search(_ request: SearchRequest) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            var filter: [String: Any] = [:]
+            if let text = request.text, !text.isEmpty { filter["text"] = text }
+            if let collection = request.collection {
+                filter["collectionId"] = try await collectionID(collection)
+            }
+            if let tag = request.tag { filter["tagId"] = try await tagID(tag) }
+            if !request.kinds.isEmpty { filter["kinds"] = request.kinds }
+            if let scope = request.scope { filter["scope"] = scope }
+            let page = try await call("items.query", ["filter": filter, "limit": request.limit])
+            let ids = (page["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
+            var records: [String: [String: Any]] = [:]
+            for start in stride(from: 0, to: ids.count, by: 500) {
+                let chunk = Array(ids[start..<min(start + 500, ids.count)])
+                let got = try await call("items.get", ["ids": chunk])
+                for item in got["items"] as? [[String: Any]] ?? [] {
+                    if let id = item["id"] as? String { records[id] = item }
+                }
+            }
+            let items = ids.compactMap { records[$0] }
+            if output.json {
+                printJSON([
+                    "total": page["total"] ?? items.count, "items": items,
+                    "cursor": page["cursor"] ?? NSNull(),
+                ])
+                return 0
+            }
+            for item in items {
+                let fields = [item["id"], item["kind"], item["title"] ?? item["fileName"]].map {
+                    Terminal.clean($0 as? String ?? "")
+                }
+                say(fields.joined(separator: "\t"))
+            }
+            return 0
+        }
+    }
+
+    // MARK: Names, not ids
+
+    /// A collection id from an id or a name (case-insensitive); unknown is NOT_FOUND (exit 6).
+    func collectionID(_ nameOrID: String) async throws(Failure) -> String {
+        let list = try await call("collections.list")
+        let collections = list["collections"] as? [[String: Any]] ?? []
+        if let match = Self.match(nameOrID, in: collections) { return match }
+        let message = "No collection named \(nameOrID)."
+        throw Failure(code: 6, message: message, error: Self.apiError("NOT_FOUND", message))
+    }
+
+    func tagID(_ nameOrID: String) async throws(Failure) -> String {
+        let tags = try await call("tags.list")["tags"] as? [[String: Any]] ?? []
+        if let match = Self.match(nameOrID, in: tags) { return match }
+        let message = "No tag named \(nameOrID)."
+        throw Failure(code: 6, message: message, error: Self.apiError("NOT_FOUND", message))
+    }
+
+    /// Tag names for `items.add`, which creates unknown names; a tag id is turned into its name.
+    func tagNames(_ values: [String]) async throws(Failure) -> [String] {
+        guard values.contains(where: { $0.hasPrefix("tag_") }) else { return values }
+        let tags = try await call("tags.list")["tags"] as? [[String: Any]] ?? []
+        return values.map { value in
+            tags.first { $0["id"] as? String == value }?["name"] as? String ?? value
+        }
+    }
+
+    static func match(_ nameOrID: String, in records: [[String: Any]]) -> String? {
+        let byID = records.first { $0["id"] as? String == nameOrID }
+        let byName = records.first {
+            ($0["name"] as? String)?.caseInsensitiveCompare(nameOrID) == .orderedSame
+        }
+        return (byID ?? byName)?["id"] as? String
+    }
+}
