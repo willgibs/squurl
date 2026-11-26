@@ -105,6 +105,8 @@ public final class LibraryStore: Sendable {
             throw StoreError.integrityCheckFailed(["squurl.db is missing"])
         }
         try package.ensureFolders()
+        // Held by the lock, so no other process is adding; this one skips its live copies.
+        PartialFiles.sweep(originals: package.originalsURL)
 
         var configuration = Configuration()
         configuration.busyMode = .timeout(5)

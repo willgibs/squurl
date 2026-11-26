@@ -58,16 +58,22 @@ public struct JobCounts: Sendable, Hashable {
 /// and are not undoable. Each worker owns a kind prefix (`ingest.`), so lanes never claim each
 /// other's jobs. Finished jobs are deleted; failed ones stay for inspection.
 extension LibraryStore {
-    /// Queues jobs in one transaction.
-    public func enqueue(_ specs: [JobSpec]) async throws {
+    /// Queues jobs in one transaction. A job already queued under the same key keeps its
+    /// payload unless `replacingQueued` (a regenerate's forced job must not be swallowed by an
+    /// unforced one that is still waiting).
+    public func enqueue(_ specs: [JobSpec], replacingQueued: Bool = false) async throws {
         guard !specs.isEmpty else { return }
         let now = clock().millis
-        try await pool.write { db in try Self.enqueue(specs, now: now, in: db) }
+        try await pool.write { db in
+            try Self.enqueue(specs, now: now, in: db, replacingQueued: replacingQueued)
+        }
     }
 
     /// A job for an item that is gone (an add undone while its ingest ran) is dropped, not
     /// refused by the foreign key: the step that queued it has nothing left to hand on to.
-    static func enqueue(_ specs: [JobSpec], now: Int64, in db: Database) throws {
+    static func enqueue(
+        _ specs: [JobSpec], now: Int64, in db: Database, replacingQueued: Bool = false
+    ) throws {
         let statement = try db.cachedStatement(
             sql: """
                 INSERT INTO jobs (kind, dedupe_key, item_id, payload, state, priority, attempts,
@@ -78,13 +84,13 @@ extension LibraryStore {
                     state = 'queued', payload = excluded.payload, priority = excluded.priority,
                     attempts = 0, run_after = excluded.run_after, last_error = NULL,
                     updated_at = excluded.updated_at
-                WHERE jobs.state IN ('done', 'failed')
+                WHERE jobs.state IN ('done', 'failed') OR (? AND jobs.state = 'queued')
                 """)
         for spec in specs {
             try statement.execute(arguments: [
                 spec.kind, spec.dedupeKey, spec.itemID?.rawValue, spec.payload, spec.priority,
                 now + Int64(spec.delay * 1000), now, now, spec.itemID?.rawValue,
-                spec.itemID?.rawValue,
+                spec.itemID?.rawValue, replacingQueued,
             ])
         }
     }

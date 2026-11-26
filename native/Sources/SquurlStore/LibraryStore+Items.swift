@@ -163,7 +163,9 @@ extension LibraryStore {
         let files = FileManager.default
         let folder = destination.deletingLastPathComponent()
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        let temporary = folder.appending(path: ".partial-\(UUID().uuidString)")
+        let partial = PartialFiles.begin()
+        defer { PartialFiles.finished(partial) }
+        let temporary = folder.appending(path: partial)
         do {
             let cloned = source.withUnsafeFileSystemRepresentation { from in
                 temporary.withUnsafeFileSystemRepresentation { to in
@@ -269,7 +271,9 @@ extension LibraryStore {
             let files = FileManager.default
             let folder = destination.deletingLastPathComponent()
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            let temporary = folder.appending(path: ".partial-\(UUID().uuidString)")
+            let partial = PartialFiles.begin()
+            defer { PartialFiles.finished(partial) }
+            let temporary = folder.appending(path: partial)
             do {
                 let cloned = temporary.withUnsafeFileSystemRepresentation { to in
                     guard let to else { return false }

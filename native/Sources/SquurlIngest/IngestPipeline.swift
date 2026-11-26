@@ -117,6 +117,15 @@ struct IngestPipeline: Sendable {
         var events: [IngestEvent] = []
         let layout = self.layout
         let media = payload.media ?? "image"
+        // Brought back by an undo with its first thumbnail and colours intact: on to the large
+        // sizes, which the undo's removal may have dropped.
+        if !payload.force, layout.existing(id, .thumb256) != nil,
+            media != "video" || layout.existing(id, .poster) != nil,
+            try await !store.palette(of: id).isEmpty
+        {
+            try await store.setIngestState(id, .ready)
+            return Outcome(next: [Self.spec(.large, id, payload: payload)])
+        }
         let thumb: CGImage
         if media == "video" {
             let duration = payload.duration
