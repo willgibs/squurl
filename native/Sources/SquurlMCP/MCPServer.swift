@@ -16,7 +16,7 @@ public final class MCPServer: Sendable {
     let configuration: MCPConfiguration
     private let makeLink: LinkFactory
     private let output: @Sendable (Data) -> Void
-    private let state = Mutex(State())
+    private let state: Mutex<State>
     private let writeLock = Mutex(())
     private let ids = RequestIDs()
 
@@ -31,6 +31,7 @@ public final class MCPServer: Sendable {
         /// Cancelled or shut down: their responses are never written.
         var silenced: Set<JSON> = []
         var shuttingDown = false
+        var budget: ToolCallBudget
     }
 
     /// `output` receives each outgoing message as one line, newline included; calls never
@@ -42,6 +43,11 @@ public final class MCPServer: Sendable {
         self.configuration = configuration
         self.makeLink = link
         self.output = output
+        state = Mutex(
+            State(
+                budget: ToolCallBudget(
+                    burst: configuration.toolCallBurst,
+                    perSecond: configuration.toolCallsPerSecond)))
     }
 
     // MARK: Lines in, lines out
@@ -343,6 +349,10 @@ public final class MCPServer: Sendable {
     // MARK: Tools
 
     func call(_ tool: Tool, _ arguments: JSON) async -> JSON {
+        let now = configuration.now()
+        if let wait = state.withLock({ $0.budget.take(at: now) }) {
+            return Self.render(error: .rateLimited(retryAfter: wait))
+        }
         let issues = SchemaValidator.issues(arguments, against: tool.inputSchema)
         guard issues.isEmpty else { return Self.render(error: .invalid(issues: issues)) }
         do {

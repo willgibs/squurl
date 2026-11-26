@@ -17,6 +17,12 @@ public struct MCPConfiguration: Sendable {
     public var maxLineBytes: Int
     /// Diagnostics for stderr; never library text.
     public var log: @Sendable (String) -> Void
+    /// The tool-call rate limit: `toolCallBurst` calls at once, refilled at
+    /// `toolCallsPerSecond`. Over it a call is the LIBRARY_LOCKED tool error, reason
+    /// `rate_limited`.
+    public var toolCallBurst: Int
+    public var toolCallsPerSecond: Double
+    public var now: @Sendable () -> ContinuousClock.Instant
 
     public init(
         label: String? = nil, serverVersion: String = "0.0.0",
@@ -24,7 +30,9 @@ public struct MCPConfiguration: Sendable {
         lockedRetryDelays: [Duration] = [.milliseconds(500), .seconds(2)],
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         maxLineBytes: Int = API.Limits.maxRequestBytes + 1_048_576,
-        log: @escaping @Sendable (String) -> Void = { _ in }
+        log: @escaping @Sendable (String) -> Void = { _ in },
+        toolCallBurst: Int = 120, toolCallsPerSecond: Double = 10,
+        now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
     ) {
         self.label = label
         self.serverVersion = serverVersion
@@ -33,6 +41,9 @@ public struct MCPConfiguration: Sendable {
         self.sleep = sleep
         self.maxLineBytes = maxLineBytes
         self.log = log
+        self.toolCallBurst = toolCallBurst
+        self.toolCallsPerSecond = toolCallsPerSecond
+        self.now = now
     }
 }
 
