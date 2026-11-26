@@ -10,13 +10,6 @@ import { type ReactElement, useEffect, useState, useSyncExternalStore } from "re
 const noop = () => () => {};
 
 /**
- * Nothing in the contract announces a new pairing request (`client.presence` is about paired
- * clients), so the list is also read on a timer while the window is visible, but only while the
- * service answers it. A later lane replaces the timer with an event.
- */
-export const PAIRING_POLL_MS = 2000;
-
-/**
  * The pairing store for a client, created in an effect so StrictMode gets a live one; null makes
  * no store. The shell owns one, so Settings can ask the panel to show a waiting request, and
  * does not subscribe to it: only the prompt and an open Settings re-render when it changes.
@@ -60,8 +53,6 @@ export interface PairingPromptProps {
   store?: PairingStore | null;
   /** Shows a failure the app's usual way (a toast). */
   onError: (message: string) => void;
-  /** Reads the pending list this often while the window is visible; 0 never. */
-  pollMs?: number;
   /** Clock for the 500 ms arming; tests control it. */
   now?: () => number;
 }
@@ -75,7 +66,6 @@ export function PairingPrompt({
   client,
   store: shared,
   onError,
-  pollMs = PAIRING_POLL_MS,
   now,
 }: PairingPromptProps): ReactElement | null {
   const own = usePairingStore(shared === undefined ? client : null);
@@ -108,15 +98,6 @@ export function PairingPrompt({
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [store]);
-
-  useEffect(() => {
-    if (!store || pollMs <= 0) return;
-    const timer = setInterval(() => {
-      // Skipped while the service refuses the list (a core without it): see PairingStore.poll.
-      if (document.visibilityState === "visible") void store.poll();
-    }, pollMs);
-    return () => clearInterval(timer);
-  }, [store, pollMs]);
 
   if (!store || !shown) return null;
   const open = current?.requestId === shown.requestId;

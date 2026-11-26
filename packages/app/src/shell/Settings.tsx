@@ -170,17 +170,8 @@ export function Settings({
 
   const { store, snap } = useClients(client, mounted, workingMs);
 
-  // Subscribed only while Settings is mounted, so a closed Settings never re-renders on a poll.
+  // Subscribed only while Settings is mounted, so a closed Settings never re-renders on a read.
   const pairingSnap = usePairingSnapshot(mounted ? pairing : null);
-  // A request answered in the pairing panel (allowed: a new app) changes the lists here; nothing
-  // in the contract announces that, so read again whenever a request leaves the pairing list.
-  const pendingKey = (pairingSnap?.pending ?? []).map((r) => r.requestId).join(" ");
-  const lastKey = useRef(pendingKey);
-  useEffect(() => {
-    if (lastKey.current === pendingKey) return;
-    lastKey.current = pendingKey;
-    if (store) void store.refresh();
-  }, [store, pendingKey]);
 
   // A control that disappears (Turn on agents, once agents are on; a row once revoked) drops
   // focus to the page body. Bring it back to the heading, never to a control that grants access.
