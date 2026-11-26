@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 
 /// A JSON value. The shim passes Core API params and results through as JSON rather than as the
 /// generated types, so a newer core's extra fields reach the agent and nothing is re-encoded
@@ -63,40 +64,12 @@ public enum JSON: Sendable, Hashable {
     public static let maxDepth = 64
 
     /// Parses UTF-8 JSON text. Nil for anything that is not exactly one JSON value, or that
-    /// nests deeper than `maxDepth`.
+    /// nests deeper than `maxDepth`. The shared `JSONGuard` counts first: it also refuses text
+    /// with a zero byte, since Foundation decodes UTF-16 and UTF-32, where a byte counter can
+    /// take half a character for a quote and miss every bracket after it.
     public static func parse(_ data: Data) -> JSON? {
-        guard nestingDepth(data) <= maxDepth else { return nil }
+        guard JSONGuard.check(data, maxBytes: .max, maxDepth: maxDepth) == nil else { return nil }
         return try? JSONDecoder().decode(JSON.self, from: data)
-    }
-
-    /// The deepest array or object nesting, ignoring brackets inside strings.
-    static func nestingDepth(_ data: Data) -> Int {
-        var depth = 0
-        var deepest = 0
-        var inString = false
-        var escaped = false
-        for byte in data {
-            if inString {
-                if escaped {
-                    escaped = false
-                } else if byte == UInt8(ascii: "\\") {
-                    escaped = true
-                } else if byte == UInt8(ascii: "\"") {
-                    inString = false
-                }
-                continue
-            }
-            switch byte {
-            case UInt8(ascii: "\""): inString = true
-            case UInt8(ascii: "["), UInt8(ascii: "{"):
-                depth += 1
-                deepest = max(deepest, depth)
-                if deepest > maxDepth { return deepest }
-            case UInt8(ascii: "]"), UInt8(ascii: "}"): depth -= 1
-            default: break
-            }
-        }
-        return deepest
     }
 
     public static func parse(_ text: String) -> JSON? { parse(Data(text.utf8)) }

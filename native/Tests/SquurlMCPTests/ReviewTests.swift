@@ -104,6 +104,23 @@ import Testing
         #expect(await h.request("tools/list")["result"]?["tools"] != nil)
     }
 
+    /// Foundation also decodes UTF-16 without a byte-order mark. U+2200 is `00 22` in UTF-16LE,
+    /// so a byte counter takes it for a quote and every bracket after it hides "inside a string".
+    @Test(arguments: [65, 100]) func deepNestingInUTF16IsAParseError(depth: Int) async {
+        let h = harness()
+        let nest = String(repeating: "[", count: depth) + String(repeating: "]", count: depth)
+        let text =
+            #"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"a":"∀","x":"#
+            + nest + "}}"
+        var line = Data()
+        for unit in text.utf16 { line.append(contentsOf: [UInt8(unit & 0xFF), UInt8(unit >> 8)]) }
+        h.server.receive(line)
+        #expect(await h.idle(within: .seconds(20)))
+        let out = h.take().map { JSON.parse($0) ?? ["unparsable": .string($0)] }
+        #expect(out.count == 1 && out.first?["error"]?["code"] == -32700)
+        #expect(out.first?["id"] == .null)
+    }
+
     @Test func nestingUpToTheLimitIsServed() async {
         let link = FakeLink()
         let h = harness(link)
