@@ -107,4 +107,26 @@ import Testing
         #expect(status["paired"] as? Bool == false)
         #expect(app.app.hellos.withLock { $0 }.isEmpty)
     }
+
+    @Test func anAppThatDiesMidRequestIsNotRetriedOrQueued() async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        let app = try Running(place)
+        app.app.session.stall.withLock { $0 = true }
+        let host = place.host()
+        let started = ContinuousClock.now
+        async let reply = host.handle(add("x-1", [["kind": "url", "url": "https://e.com/"]]))
+        try await Task.sleep(for: .milliseconds(300))
+        app.stop()
+        let answer = json(await reply)
+        app.app.session.stall.withLock { $0 = false }
+        let error = answer["error"] as? [String: Any]
+        #expect(answer["id"] as? String == "x-1")
+        #expect(error?["code"] as? String == "APP_NOT_RUNNING")
+        #expect(error?["retryable"] as? Bool == true)
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(place.entries().isEmpty, "a request that may have run is never queued")
+        #expect(app.app.session.seen.withLock { $0 } == ["items.add"], "and never re-sent")
+    }
 }

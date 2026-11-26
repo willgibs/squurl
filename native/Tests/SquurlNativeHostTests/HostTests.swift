@@ -60,10 +60,96 @@ import Testing
         #expect(Reply.capped(Data("{}".utf8), id: nil) == Data("{}".utf8))
     }
 
-    @Test func onlyADevelopmentBuildAcceptsTheDevelopmentExtension() {
-        let dev = "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"
-        #expect(ExtensionOrigins.allowed(development: true).contains(dev))
-        #expect(!ExtensionOrigins.allowed(development: false).contains(dev))
+    @Test func aStatusTooLargeForTheBrowserIsReplaced() {
+        let big = Reply.status(
+            running: true, paired: true,
+            library: ("lib", String(repeating: "x", count: 1_100_000)), spooled: 0)
+        #expect(json(Reply.capped(big, id: nil))["status"] as? String == "error")
+    }
+}
+
+/// Which callers the host serves: the release ids, or the app's own list beside the token.
+@Suite struct OriginTests {
+    static let listed =
+        #"{"v":1,"origins":["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"]}"#
+
+    @Test func withNoListOnlyReleaseIdsAreServed() {
+        let place = Place()
+        defer { place.remove() }
+        #expect(ExtensionOrigins.allowed(supportFolder: place.support) == [])
+    }
+
+    @Test func theAppsListAddsItsOrigins() {
+        let place = Place()
+        defer { place.remove() }
+        place.writeOrigins(Self.listed)
+        #expect(ExtensionOrigins.allowed(supportFolder: place.support) == [Place.origin])
+    }
+
+    @Test(arguments: [
+        "", "{}", "[]", "null", #"{"v":2,"origins":[]}"#, #"{"v":true,"origins":[]}"#,
+        #"{"v":1,"origins":"chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"}"#,
+        #"{"v":1,"origins":["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/",1]}"#,
+        #"{"v":1,"origins":["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"],"x":1}"#,
+        #"{"v":1,"origins":[["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"]]}"#,
+        #"{"v":1,"origins":["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/""#,
+        "{\"v\":1,\"origins\":[" + String(repeating: "\"a\",", count: 1200) + "]}",
+        "\u{FEFF}" + listed,
+    ])
+    func aBadListMeansOnlyReleaseIds(text: String) {
+        let place = Place()
+        defer { place.remove() }
+        place.writeOrigins(text)
+        #expect(ExtensionOrigins.allowed(supportFolder: place.support) == [])
+    }
+
+    @Test func aListInUTF16IsRefusedUnread() {
+        let place = Place()
+        defer { place.remove() }
+        mkdir(place.support + "/credentials", 0o700)
+        FileManager.default.createFile(
+            atPath: place.support + "/credentials/extension-origins.json",
+            contents: Self.listed.data(using: .utf16LittleEndian))
+        #expect(ExtensionOrigins.allowed(supportFolder: place.support) == [])
+    }
+
+    @Test func aListThatIsALinkOrInALinkedFolderIsIgnored() {
+        let place = Place()
+        defer { place.remove() }
+        place.writeOrigins(Self.listed)
+        let file = place.support + "/credentials/extension-origins.json"
+        rename(file, place.base + "/elsewhere.json")
+        symlink(place.base + "/elsewhere.json", file)
+        #expect(ExtensionOrigins.allowed(supportFolder: place.support) == [])
+        unlink(file)
+        rename(place.support + "/credentials", place.base + "/creds")
+        rename(place.base + "/elsewhere.json", place.base + "/creds/extension-origins.json")
+        symlink(place.base + "/creds", place.support + "/credentials")
+        #expect(ExtensionOrigins.allowed(supportFolder: place.support) == [])
+    }
+
+    @Test(arguments: [
+        "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"
+    ])
+    func anExactOriginIsOne(origin: String) { #expect(ExtensionOrigins.isOrigin(origin)) }
+
+    @Test(arguments: [
+        "", "chrome-extension://KGEIAKILGOJLHOHFECJOFDODMHPGBMAF/",
+        "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf",
+        "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf//",
+        "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/x",
+        "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaz/",
+        "moz-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/",
+        "Chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/",
+        " chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/",
+        "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/\u{0}",
+    ])
+    func lookAlikesAreNot(origin: String) {
+        #expect(!ExtensionOrigins.isOrigin(origin))
+        let place = Place()
+        defer { place.remove() }
+        place.writeOrigins(Self.listed)
+        #expect(!ExtensionOrigins.allowed(supportFolder: place.support).contains(origin))
     }
 }
 
@@ -100,8 +186,32 @@ import Testing
         let path = place.support + "/credentials/extension.token"
         rename(path, path + ".real")
         symlink(path + ".real", path)
-        #expect(TokenFile.read(path) == nil)
-        #expect(TokenFile.read(path + ".real") == "sqt_extension")
+        #expect(TokenFile.read(supportFolder: place.support) == nil)
+        unlink(path)
+        rename(path + ".real", path)
+        #expect(TokenFile.read(supportFolder: place.support) == "sqt_extension")
+    }
+
+    @Test func aTokenInALinkedCredentialsFolderCountsAsNone() async {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        rename(place.support + "/credentials", place.base + "/elsewhere")
+        symlink(place.base + "/elsewhere", place.support + "/credentials")
+        #expect(TokenFile.read(supportFolder: place.support) == nil)
+        let reply = failure(
+            await place.host().handle(add("x-1", [["kind": "url", "url": "https://e.com/"]])))
+        #expect(reply.reason == "not_paired")
+    }
+
+    @Test(arguments: ["", "  \n", "sqt_\u{1}x", "sqt_é", String(repeating: "a", count: 257)])
+    func aTokenThatIsNotOneCountsAsNone(text: String) {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        FileManager.default.createFile(
+            atPath: place.support + "/credentials/extension.token", contents: Data(text.utf8))
+        #expect(TokenFile.read(supportFolder: place.support) == nil)
     }
 
     @Test func capturesAreQueuedAndCounted() async {

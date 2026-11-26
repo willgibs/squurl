@@ -29,7 +29,7 @@ final class NativeHost: Sendable {
             guard host as? String == "status" else {
                 return Reply.error(nil, .invalid, "Unknown host message.")
             }
-            return await status()
+            return Reply.capped(await status(), id: nil)
         }
         guard let id = object["id"] as? String, (1...64).contains(id.unicodeScalars.count) else {
             return Reply.error(nil, .invalid, "A request needs a string id of 1 to 64 characters.")
@@ -41,7 +41,7 @@ final class NativeHost: Sendable {
     }
 
     private func request(_ envelope: Data, id: String, command: String) async -> Data {
-        guard let token = TokenFile.read(config.tokenPath) else {
+        guard let token = config.token() else {
             return Reply.error(id, .accessDenied, Reply.notPairedMessage, reason: "not_paired")
         }
         switch await relay.link(token: token) {
@@ -113,7 +113,7 @@ final class NativeHost: Sendable {
 
     func status() async -> Data {
         let spooled = (try? config.spool.waitingCount()) ?? 0
-        guard let token = TokenFile.read(config.tokenPath) else {
+        guard let token = config.token() else {
             return Reply.status(
                 running: relay.socketAnswers(), paired: false, library: nil, spooled: spooled)
         }

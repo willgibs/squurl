@@ -8,12 +8,24 @@ import Foundation
 enum Main {
     static func main() {
         signal(SIGPIPE, SIG_IGN)
+        guard let output = takeProtocolOutput() else { exit(1) }
+        // Chrome's first argument; later ones (a window handle on Windows) are not ours to read.
         let origin = CommandLine.arguments.dropFirst().first ?? ""
-        guard ExtensionOrigins.allowed().contains(origin) else {
-            log("refusing caller \(origin.isEmpty ? "(none)" : origin): not a Squurl extension")
+        let config = HostConfig.standard(origin: origin)
+        guard ExtensionOrigins.allowed(supportFolder: config.supportFolder).contains(origin) else {
+            log("refusing the caller: not a Squurl extension this app allows")
             exit(1)
         }
-        exit(serve(host: NativeHost(config: .standard(origin: origin)), input: 0, output: 1))
+        exit(serve(host: NativeHost(config: config), input: 0, output: output))
+    }
+
+    /// Moves the protocol stream off descriptor 1 and points descriptor 1 at stderr, so nothing
+    /// but frames can ever reach Chrome: not a stray `print`, a library's log or a crash report.
+    /// The private descriptor is not inherited by anything the host might start.
+    static func takeProtocolOutput(_ stdout: Int32 = 1, logs: Int32 = 2) -> Int32? {
+        let output = fcntl(stdout, F_DUPFD_CLOEXEC, 3)
+        guard output >= 0, dup2(logs, stdout) == stdout else { return nil }
+        return output
     }
 
     /// Reads frames until the port closes, answering each on its own task, so requests are

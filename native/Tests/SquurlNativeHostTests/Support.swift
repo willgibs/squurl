@@ -13,7 +13,7 @@ struct Place {
     var support: String { base + "/S" }
     var inbox: String { support + "/Inbox" }
     var location: SocketLocation { SocketLocation(supportFolder: support, fallbackFolder: nil) }
-    static let origin = "chrome-extension://\(ExtensionOrigins.developmentID)/"
+    static let origin = "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"
 
     init() {
         base = "/private/tmp/sqh-" + String(UInt32.random(in: 0...UInt32.max), radix: 36)
@@ -25,7 +25,6 @@ struct Place {
         NativeHost(
             config: HostConfig(
                 origin: Self.origin, socket: location,
-                tokenPath: support + "/credentials/extension.token",
                 spool: Spool(root: URL(fileURLWithPath: inbox, isDirectory: true), limits: limits),
                 handshakeTimeout: .seconds(20)))
     }
@@ -46,6 +45,14 @@ struct Place {
             out[id] = ((try? fm.contentsOfDirectory(atPath: new + "/" + id)) ?? []).sorted()
         }
         return out
+    }
+
+    /// Writes `credentials/extension-origins.json` as the app would.
+    func writeOrigins(_ text: String) {
+        mkdir(support + "/credentials", 0o700)
+        FileManager.default.createFile(
+            atPath: support + "/credentials/extension-origins.json", contents: Data(text.utf8),
+            attributes: [.posixPermissions: 0o600])
     }
 
     func remove() { try? FileManager.default.removeItem(atPath: base) }
@@ -78,6 +85,8 @@ final class EchoSession: SocketSession {
     let events: AsyncStream<Data>
     private let sink: AsyncStream<Data>.Continuation
     let seen = Mutex<[String]>([])
+    /// Set to hold every answer, as an app that hangs or dies mid-request would.
+    let stall = Mutex(false)
 
     init() { (events, sink) = AsyncStream.makeStream(of: Data.self) }
 
@@ -85,6 +94,7 @@ final class EchoSession: SocketSession {
         let object = json(request)
         let id = object["id"] as? String ?? ""
         seen.withLock { $0.append(object["command"] as? String ?? "") }
+        while stall.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(50)) }
         return bytes([
             "status": "ok", "id": id,
             "result": ["outcomes": [["status": "added", "index": 0, "id": "itm_1"]]],
