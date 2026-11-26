@@ -58,6 +58,8 @@ public final class SocketConnection: Sendable {
     public var client: SocketClientIdentity? { state.withLock { $0.client } }
     /// The `session` value sent in `welcome`.
     public var sessionID: String? { state.withLock { $0.sessionID } }
+    /// The session the provider opened, once there is one.
+    var session: (any SocketSession)? { state.withLock { $0.session } }
     /// What the client said in `hello`.
     public var hello: SocketHello? { state.withLock { $0.hello } }
 

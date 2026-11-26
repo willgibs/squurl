@@ -252,3 +252,83 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         #expect((try await line(socket))["reason"] as? String == "origins_changed")
     }
 }
+
+/// A request naming `batchId` (or not), for the batch tests.
+func write(_ id: String, batch: String? = nil, _ command: String = "items.update") -> Data {
+    var envelope: [String: Any] = ["v": 1, "id": id, "command": command, "params": [:]]
+    if let batch { envelope["batchId"] = batch }
+    return try! JSONSerialization.data(withJSONObject: envelope)
+}
+
+/// The `batchId` the core session was given, from `FakeSession`'s echo.
+func filedBatch(_ response: [String: Any]) -> String? {
+    (response["result"] as? [String: Any])?["batchId"] as? String
+}
+
+@Suite struct JoinBatchTests {
+    @Test func anAgentsWritesShareABatchThatSurvivesReconnects() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        var timing = ServiceJoin.Timing()
+        timing.batchIdle = .milliseconds(600)
+        let rig = try JoinRig(f, timing: timing)
+        defer { rig.finish() }
+        let a = try await rig.paired("cursor")
+        try await a.writeLine(write("r-1"))
+        let minted = try await line(a)
+        #expect(minted["control"] as? String == "batch", "\(minted)")
+        let batch = try #require(minted["batchId"] as? String)
+        #expect(batch.hasPrefix("bat_"))
+        #expect(filedBatch(try await line(a)) == batch)
+        // A read is filed in no batch and mints nothing.
+        try await a.writeLine(write("r-2", "items.get"))
+        let read = try await line(a)
+        #expect(read["status"] as? String == "ok" && filedBatch(read) == nil, "\(read)")
+        try await a.writeLine(write("r-3"))
+        #expect(filedBatch(try await line(a)) == batch)
+        // Another connection of the same client is told the batch in `welcome` and writes in it.
+        let (b, welcome) = try await rig.connect("cursor", token: f.token("cursor"))
+        #expect(welcome["batchId"] as? String == batch, "\(welcome)")
+        try await b.writeLine(write("r-4"))
+        #expect(filedBatch(try await line(b)) == batch)
+        // After the idle time a write starts a new batch.
+        try await Task.sleep(for: .milliseconds(700))
+        try await b.writeLine(write("r-5"))
+        let next = try await line(b)
+        #expect(next["control"] as? String == "batch")
+        #expect((next["batchId"] as? String).map { $0 != batch } == true)
+    }
+
+    @Test func aClientNamesOnlyItsOwnBatchAndACLIHasOnePerConnection() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let a = try await rig.paired("first")
+        try await a.writeLine(write("r-1"))
+        let theirs = try #require((try await line(a))["batchId"] as? String)
+        _ = try await line(a)
+        let b = try await rig.paired("second")
+        try await b.writeLine(write("r-2", batch: theirs))
+        #expect(Response(try #require(try await b.readLine())).code == "INVALID")
+        try await b.writeLine(write("r-3", batch: "bat_01JD3T0000000000000000000"))
+        #expect(Response(try #require(try await b.readLine())).code == "INVALID")
+        // Its own batch, named, is fine.
+        try await b.writeLine(write("r-4"))
+        let own = try #require((try await line(b))["batchId"] as? String)
+        _ = try await line(b)
+        try await b.writeLine(write("r-5", batch: own))
+        #expect(filedBatch(try await line(b)) == own)
+        // A CLI invocation gets one batch for its connection, a new one for the next.
+        let cli = try await rig.paired("tool", kind: .cli)
+        try await cli.writeLine(write("r-6"))
+        let first = try #require((try await line(cli))["batchId"] as? String)
+        #expect(filedBatch(try await line(cli)) == first)
+        try await cli.writeLine(write("r-7"))
+        #expect(filedBatch(try await line(cli)) == first)
+        let (again, _) = try await rig.connect("tool", kind: .cli, token: f.token("tool"))
+        try await again.writeLine(write("r-8"))
+        let second = try #require((try await line(again))["batchId"] as? String)
+        #expect(second != first)
+    }
+}

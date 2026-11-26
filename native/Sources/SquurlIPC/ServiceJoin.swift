@@ -27,6 +27,8 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         public var pairingWait: Duration = .seconds(120)
         /// How often a waiting connection looks at its ticket between reads.
         public var poll: Duration = .milliseconds(100)
+        /// How long an agent's batch stays current without a write.
+        public var batchIdle: Duration = .seconds(600)
 
         public init() {}
     }
@@ -34,6 +36,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
     public let service: ClientService
     let opener: any CoreSessionOpener
     let timing: Timing
+    let batches: Batches
     private let state = Mutex(State())
 
     private struct Live {
@@ -52,6 +55,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         self.service = service
         self.opener = opener
         self.timing = timing
+        batches = Batches(idle: timing.batchIdle)
     }
 
     /// The server whose connections directives reach. Set once, after `SocketServer.start`.
@@ -66,7 +70,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
             kind: hello.kind.rawValue, label: hello.label, name: hello.name, token: hello.token,
             origin: hello.origin)
         switch service.authenticate(claim) {
-        case .welcome(let identity): return .client(Self.socketIdentity(identity))
+        case .welcome(let identity): return .client(socketIdentity(identity))
         case .refused(let refusal): return .refused(Self.socketRefusal(refusal))
         case .unpaired(let canRequest):
             handshake.send(
@@ -122,7 +126,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
                     handshake.send(
                         control: Control.serialize(["control": "paired", "label": label]))
                     switch answer {
-                    case .welcome(let identity): return .client(Self.socketIdentity(identity))
+                    case .welcome(let identity): return .client(socketIdentity(identity))
                     case .refused(let refusal): return .refused(Self.socketRefusal(refusal))
                     case .unpaired: return .closed
                     }
@@ -222,7 +226,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         }
         let session = JoinedSession(
             service: service, opener: opener, identity: identity, first: core,
-            ticket: service.sessionOpened(identity))
+            ticket: service.sessionOpened(identity), batches: batches)
         return .opened(session, library: library)
     }
 
@@ -273,6 +277,8 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
             _ = state.withLock { $0.open.removeValue(forKey: ObjectIdentifier(connection)) }
         case .opened(let connection):
             guard let client = connection.client, let hello = connection.hello else { return }
+            // Before any request is read: a minted batch is announced on this connection.
+            (connection.session as? JoinedSession)?.attach(connection)
             let identity = Self.identity(client, hello: hello)
             state.withLock {
                 $0.open[ObjectIdentifier(connection)] = Live(
@@ -308,10 +314,12 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
 
     // MARK: Mapping
 
-    static func socketIdentity(_ i: ClientIdentity) -> SocketClientIdentity {
+    /// The `welcome` identity; an agent is told its batch if one is still current.
+    func socketIdentity(_ i: ClientIdentity) -> SocketClientIdentity {
         SocketClientIdentity(
             id: i.id.rawValue, label: i.label, name: i.name, kind: i.kind, scopes: i.scopes,
-            state: i.state == .paused ? .paused : .active)
+            state: i.state == .paused ? .paused : .active,
+            batchID: i.kind == .agent ? batches.current(of: i.id) : nil)
     }
 
     /// The service identity behind a `welcome`, rebuilt from what the service returned: the
@@ -360,6 +368,13 @@ final class JoinedSession: SocketSession {
     private let identity: ClientIdentity
     private let ticket: SessionTicket
     private let cores: Mutex<Cores>
+    private let batches: Batches
+    /// The connection, for `batch` lines, and a `cli` connection's one batch.
+    private let link = Mutex<(connection: SocketConnection?, batch: String?)>((nil, nil))
+
+    /// The core commands that write, and so are filed in a batch.
+    static let writes = Set(
+        API.Commands.all.filter { $0.mutates && $0.layer == .core }.map(\.name))
 
     private struct Key: Hashable {
         var name: String
@@ -374,8 +389,9 @@ final class JoinedSession: SocketSession {
 
     init(
         service: ClientService, opener: any CoreSessionOpener, identity: ClientIdentity,
-        first: any SocketSession, ticket: SessionTicket
+        first: any SocketSession, ticket: SessionTicket, batches: Batches
     ) {
+        self.batches = batches
         self.service = service
         self.opener = opener
         self.identity = identity
@@ -395,18 +411,77 @@ final class JoinedSession: SocketSession {
         if let command = header.command, ClientService.commands.contains(command) {
             return await service.handle(request, caller: identity)
         }
-        guard let core = await core(for: current) else {
+        guard let (core, waited) = await core(for: current) else {
             return ClientService.encode(
                 id: header.id,
                 ServiceError(.internal, "Squurl couldn't open a session for this client."))
         }
-        return await core.handle(request)
+        // Opening a core session takes time: a revoke or pause that landed meanwhile holds.
+        if waited, case .failure(let error) = service.checkAccess(identity) {
+            return ClientService.encode(id: header.id, error)
+        }
+        var line = request
+        if let command = header.command, Self.writes.contains(command) {
+            switch filed(request, header) {
+            case .failure(let error): return ClientService.encode(id: header.id, error)
+            case .success(let filed): line = filed
+            }
+        }
+        return await core.handle(line)
+    }
+
+    func attach(_ connection: SocketConnection) {
+        link.withLock { $0.connection = connection }
+    }
+
+    /// Files an `agent` or `cli` write in its batch (`docs/protocols/socket.md`, Batches): one
+    /// it names must be its own client's; without one it gets the agent's current batch or the
+    /// connection's, announced with a `batch` line before the response when just minted.
+    private func filed(_ request: Data, _ header: RequestHeader) -> Result<Data, ServiceError> {
+        guard identity.kind == .agent || identity.kind == .cli else { return .success(request) }
+        if header.namesBatch {
+            // A `null` or a non-string is the core's to refuse or ignore.
+            guard let named = header.batchId else { return .success(request) }
+            guard batches.owns(named, by: identity.id) else {
+                let message = "batchId \(named) is not a batch this client created"
+                return .failure(
+                    ServiceError(
+                        .invalid, message,
+                        issues: [API.ValidationIssue(path: "$.batchId", message: message)]))
+            }
+            return .success(request)
+        }
+        let (batch, minted, connection) = link.withLock { l -> (String, Bool, SocketConnection?) in
+            if identity.kind == .agent {
+                let (id, minted) = batches.forWrite(by: identity.id)
+                return (id, minted, l.connection)
+            }
+            if let batch = l.batch { return (batch, false, l.connection) }
+            let id = batches.mint(for: identity.id)
+            l.batch = id
+            return (id, true, l.connection)
+        }
+        if minted {
+            connection?.send(control: Control.serialize(["control": "batch", "batchId": batch]))
+        }
+        return .success(Self.insert(batch, into: request))
+    }
+
+    /// The line with `"batchId":"<batch>",` after its opening brace. Only for an object that
+    /// names a command and no `batchId`, so the result is one valid object.
+    static func insert(_ batch: String, into line: Data) -> Data {
+        guard let brace = line.firstIndex(of: UInt8(ascii: "{")) else { return line }
+        var out = line
+        out.insert(contentsOf: Data(#""batchId":"\#(batch)","#.utf8), at: line.index(after: brace))
+        return out
     }
 
     /// The core session for the client's name and scopes as the registry has them now.
-    private func core(for current: ClientIdentity) async -> (any SocketSession)? {
+    private func core(for current: ClientIdentity) async -> (any SocketSession, waited: Bool)? {
         let key = Key(name: current.name, scopes: current.scopes)
         let opener = self.opener
+        let found = cores.withLock { c -> (any SocketSession)? in c.open[key] }
+        if let found { return (found, false) }
         let task = cores.withLock { c -> Task<(any SocketSession)?, Never>? in
             if let open = c.open[key] { return Task { open } }
             if let opening = c.opening[key] { return opening }
@@ -425,7 +500,7 @@ final class JoinedSession: SocketSession {
             return c.closed
         }
         if late { session.close() }
-        return session
+        return (session, true)
     }
 
     func close() {
@@ -433,6 +508,7 @@ final class JoinedSession: SocketSession {
             c.closed = true
             return Array(c.open.values)
         }
+        link.withLock { $0.connection = nil }
         for session in all { session.close() }
         service.sessionClosed(ticket)
     }
@@ -442,6 +518,9 @@ final class JoinedSession: SocketSession {
 private struct RequestHeader: Decodable {
     var id: String?
     var command: String?
+    /// The line has a `batchId` member; `batchId` is its value when that is a string.
+    var namesBatch = false
+    var batchId: String?
 
     static func read(_ line: Data) -> RequestHeader {
         (try? JSONDecoder().decode(RequestHeader.self, from: line)) ?? RequestHeader()
@@ -454,7 +533,76 @@ private struct RequestHeader: Decodable {
         let id = try? c.decodeIfPresent(String.self, forKey: .id)
         self.id = id.flatMap { (1...64).contains($0.unicodeScalars.count) ? $0 : nil }
         command = try? c.decodeIfPresent(String.self, forKey: .command)
+        namesBatch = c.contains(.batchId)
+        batchId = try? c.decodeIfPresent(String.self, forKey: .batchId)
     }
 
-    private enum CodingKeys: String, CodingKey { case id, command }
+    private enum CodingKeys: String, CodingKey { case id, command, batchId }
+}
+
+/// The batches socket clients write in: each agent's current batch, kept per client for the
+/// server's life so it survives reconnects, and the batches each client created (the newest
+/// `kept`), since a client may name only its own.
+final class Batches: Sendable {
+    private struct Current {
+        var id: String
+        var lastWrite: ContinuousClock.Instant
+    }
+
+    private struct State {
+        var current: [ClientID: Current] = [:]
+        var made: [ClientID: [String]] = [:]
+    }
+
+    static let kept = 256
+    let idle: Duration
+    private let state = Mutex(State())
+
+    init(idle: Duration) { self.idle = idle }
+
+    /// The agent's batch while it is current, for `welcome`.
+    func current(of client: ClientID) -> String? {
+        state.withLock { s in
+            guard let c = s.current[client], ContinuousClock.now - c.lastWrite < idle else {
+                return nil
+            }
+            return c.id
+        }
+    }
+
+    /// The agent's batch for a write now, and whether it was minted for this one.
+    func forWrite(by client: ClientID) -> (String, minted: Bool) {
+        state.withLock { s in
+            let now = ContinuousClock.now
+            if let c = s.current[client], now - c.lastWrite < idle {
+                s.current[client]?.lastWrite = now
+                return (c.id, false)
+            }
+            let id = Self.made(by: client, in: &s)
+            s.current[client] = Current(id: id, lastWrite: now)
+            return (id, true)
+        }
+    }
+
+    /// A new batch for one connection (a `cli` invocation).
+    func mint(for client: ClientID) -> String { state.withLock { Self.made(by: client, in: &$0) } }
+
+    /// Whether `client` created `batch`; a write named into the agent's current batch keeps it
+    /// current.
+    func owns(_ batch: String, by client: ClientID) -> Bool {
+        state.withLock { s in
+            guard s.made[client]?.contains(batch) == true else { return false }
+            if s.current[client]?.id == batch { s.current[client]?.lastWrite = .now }
+            return true
+        }
+    }
+
+    private static func made(by client: ClientID, in s: inout State) -> String {
+        let id = BatchID.generate().rawValue
+        var made = s.made[client] ?? []
+        made.append(id)
+        if made.count > kept { made.removeFirst(made.count - kept) }
+        s.made[client] = made
+        return id
+    }
 }
