@@ -1,0 +1,5 @@
+- The fallback for an unsized or unusable size is square everywhere (`PLACEHOLDER_SIZE` is 1 by 1); its look is Will's call, so do not change the ratio in a fix.
+- Clean a name for display only: a tag picked from a list goes to the core by its exact stored name, never trimmed or cut.
+- Cut a string for the schema in UTF-16 units (Zod's `max`) but between code points, or a surrogate half reaches the core.
+- `fitRect` keeps each side at least 1 px: the morph scales by the ratio of two rects, so a 0 px side gives Infinity or NaN in a transform.
+- File names, source titles, tag and collection names are all untrusted: render them through `cleanName`, `tagName` or `displayName`.

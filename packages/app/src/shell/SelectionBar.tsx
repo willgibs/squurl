@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { displayName } from "../collections/names.ts";
+import { tagName } from "./labels.ts";
 
 export type BarAction =
   | { kind: "trash" }
@@ -55,6 +56,19 @@ export interface SelectionBarProps {
   blocked?: boolean;
 }
 
+/**
+ * A tag name typed in the tag picker, as sent to the core: trimmed and at most 100 UTF-16 units
+ * (the schema's limit), cut between code points so no half of a surrogate pair is sent.
+ */
+export function typedTagName(text: string): string {
+  let out = "";
+  for (const ch of text.trim()) {
+    if (out.length + ch.length > 100) break;
+    out += ch;
+  }
+  return out.trimEnd();
+}
+
 function TagPopover({
   tags,
   onTag,
@@ -67,12 +81,16 @@ function TagPopover({
   const input = useRef<HTMLInputElement>(null);
   const t = text.trim().toLowerCase();
   const matches = tags.filter((tag) => !t || tag.name.toLowerCase().includes(t)).slice(0, 6);
-  const apply = (name: string) => {
-    const clean = name.trim().slice(0, 100);
-    if (!clean) return;
-    onTag(clean);
+  const choose = (name: string) => {
+    onTag(name);
     setText("");
     setOpen(false);
+  };
+  // What the person typed is trimmed; a tag picked from the list goes by its exact stored name,
+  // so a name with odd spacing an agent chose never becomes a second tag.
+  const apply = (typed: string) => {
+    const name = typedTagName(typed);
+    if (name) choose(name);
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -110,9 +128,9 @@ function TagPopover({
                 key={tag.id}
                 type="button"
                 className="sq-unbutton sq-shell-tag-option"
-                onClick={() => apply(tag.name)}
+                onClick={() => choose(tag.name)}
               >
-                {tag.name}
+                {tagName(tag)}
               </button>
             ))}
           </div>

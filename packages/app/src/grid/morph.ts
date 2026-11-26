@@ -53,11 +53,13 @@ export function fitRect(
 ): Rect {
   const W = Math.max(1, viewport.w - margin * 2);
   const H = Math.max(1, viewport.h - margin * 2);
-  const nw = natural.w > 0 ? natural.w : 1;
-  const nh = natural.h > 0 ? natural.h : 1;
+  const usable = natural.w > 0 && natural.h > 0 && Number.isFinite(natural.w * natural.h);
+  const nw = usable ? natural.w : 1;
+  const nh = usable ? natural.h : 1;
   const s = Math.min(W / nw, H / nh);
-  const w = Math.round(nw * s);
-  const h = Math.round(nh * s);
+  // At least a pixel each way: the flight scales by the ratio of two rects.
+  const w = Math.max(1, Math.round(nw * s));
+  const h = Math.max(1, Math.round(nh * s));
   return { x: Math.round((viewport.w - w) / 2), y: Math.round((viewport.h - h) / 2), w, h };
 }
 

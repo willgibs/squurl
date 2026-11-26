@@ -3,6 +3,8 @@ import type { Collection, Item } from "@squurl/api/types";
 import { Icon, IconButton, Tag } from "@squurl/ui";
 import { X } from "lucide-react";
 import { type ReactElement, useEffect, useState } from "react";
+import { displayName } from "../collections/names.ts";
+import { cleanName, tagName } from "./labels.ts";
 
 export interface InspectorProps {
   item: Item | null;
@@ -35,9 +37,7 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
     const next = title.trim();
     if (next !== (item.title ?? "")) onRename(next);
   };
-  const names = item
-    ? collections.filter((c) => item.collectionIds.includes(c.id)).map((c) => c.name)
-    : [];
+  const inCollections = item ? collections.filter((c) => item.collectionIds.includes(c.id)) : [];
   return (
     <aside className="sq-glass sq-shell-inspector" data-shape="float" aria-label="Inspector">
       <div className="sq-sheet-header">
@@ -70,10 +70,12 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
         <h3>Source</h3>
         {item?.sourceUrl ? (
           <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
-            {item.sourceTitle ?? host(item.sourceUrl)}
+            {cleanName(item.sourceTitle) || host(item.sourceUrl)}
           </a>
         ) : (
-          <p className="sq-shell-inspector-text">{item?.fileName ?? "Added in Squurl"}</p>
+          <p className="sq-shell-inspector-text">
+            {cleanName(item?.fileName) || "Added in Squurl"}
+          </p>
         )}
         {item ? (
           <p className="sq-shell-inspector-text sq-numeric">
@@ -86,7 +88,7 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
         {item && item.tags.length > 0 ? (
           <div className="sq-shell-chips">
             {item.tags.map((t) => (
-              <Tag key={t.id}>{t.name}</Tag>
+              <Tag key={t.id}>{tagName(t)}</Tag>
             ))}
           </div>
         ) : (
@@ -95,10 +97,10 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
       </section>
       <section className="sq-sheet-section">
         <h3>Collections</h3>
-        {names.length > 0 ? (
+        {inCollections.length > 0 ? (
           <div className="sq-shell-chips">
-            {names.map((n) => (
-              <Tag key={n}>{n}</Tag>
+            {inCollections.map((c) => (
+              <Tag key={c.id}>{displayName(c)}</Tag>
             ))}
           </div>
         ) : (
