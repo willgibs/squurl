@@ -158,6 +158,9 @@ public final class SocketConnection: Sendable {
         case .refused(let refusal):
             end(with: Control.refused(refusal))
             return false
+        case .closed:
+            end(with: nil)
+            return false
         case .client(let identity):
             client = identity
         }

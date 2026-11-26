@@ -36,6 +36,14 @@ public final class PairingTicket: Sendable {
         }
     }
 
+    /// A connection is still waiting on it: allowing the request opens that session.
+    var isAwaited: Bool {
+        state.withLock { state in
+            if case .waiting(let waiters) = state { return !waiters.isEmpty }
+            return false
+        }
+    }
+
     /// The outcome if there is one yet.
     public var current: PairingOutcome? {
         state.withLock { state in

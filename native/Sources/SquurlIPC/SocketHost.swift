@@ -38,6 +38,9 @@ public protocol SocketSessionProvider: Sendable {
 public enum SocketAuthentication: Sendable {
     case client(SocketClientIdentity)
     case refused(SocketRefusal)
+    /// The authenticator has sent its last line (`unpaired` with `canRequest: false`) or the
+    /// peer has gone: the connection closes without another line.
+    case closed
 }
 
 public enum SocketSessionOpening: Sendable {

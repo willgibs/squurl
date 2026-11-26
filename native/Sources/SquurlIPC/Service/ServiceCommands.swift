@@ -387,7 +387,10 @@ extension ClientService {
             e.resolutions.append((pending.ticket, .paired(label: record.label, handshake)))
             e.changed(.pending)
             e.changed(.clients)
-            return API.ClientsAnswerPairingResult(client: view(record, in: s))
+            // The connection that asked gets `welcome` on the spot, so it counts already.
+            var client = view(record, in: s)
+            if pending.ticket.isAwaited { client.sessions += 1 }
+            return API.ClientsAnswerPairingResult(client: client)
         }
     }
 
