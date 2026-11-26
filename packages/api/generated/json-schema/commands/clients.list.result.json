@@ -118,6 +118,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "nameInUse": {
+          "type": "boolean"
+        },
         "requestId": {
           "$ref": "#/$defs/PairingRequestID"
         },

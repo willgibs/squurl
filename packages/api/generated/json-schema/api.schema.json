@@ -568,6 +568,53 @@
       "pattern": "^[a-z][a-z0-9-]{0,31}$",
       "type": "string"
     },
+    "ClientPairingRequestedEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "const": "client.pairingRequested",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/PairingRequest"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "request"
+      ],
+      "type": "object"
+    },
+    "ClientPairingResolvedEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "event": {
+          "const": "client.pairingResolved",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/PairingOutcome"
+        },
+        "requestId": {
+          "$ref": "#/$defs/PairingRequestID"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "requestId",
+        "outcome"
+      ],
+      "type": "object"
+    },
     "ClientPresenceEvent": {
       "properties": {
         "at": {
@@ -1218,7 +1265,7 @@
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -1234,6 +1281,12 @@
         },
         {
           "$ref": "#/$defs/ClientPresenceEvent"
+        },
+        {
+          "$ref": "#/$defs/ClientPairingRequestedEvent"
+        },
+        {
+          "$ref": "#/$defs/ClientPairingResolvedEvent"
         }
       ]
     },
@@ -2284,6 +2337,16 @@
       ],
       "type": "string"
     },
+    "PairingOutcome": {
+      "description": "How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first.",
+      "enum": [
+        "approved",
+        "denied",
+        "expired",
+        "cancelled"
+      ],
+      "type": "string"
+    },
     "PairingRequest": {
       "properties": {
         "executablePath": {
@@ -2302,6 +2365,9 @@
           "maxLength": 120,
           "minLength": 1,
           "type": "string"
+        },
+        "nameInUse": {
+          "type": "boolean"
         },
         "requestId": {
           "$ref": "#/$defs/PairingRequestID"

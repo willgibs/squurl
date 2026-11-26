@@ -9,6 +9,7 @@ import type { Transport } from "./client.ts";
 export interface CoreHandler {
   handle(request: unknown): Promise<ResponseEnvelope>;
   subscribe(handler: (event: Event) => void): () => void;
+  onReconnect?(handler: () => void): () => void;
 }
 
 export interface InProcessOptions {
@@ -29,6 +30,7 @@ export function inProcessTransport(core: CoreHandler, options: InProcessOptions 
       return copy(await core.handle(copy(request)));
     },
     subscribe: (handler) => core.subscribe((event) => handler(copy(event))),
+    ...(core.onReconnect ? { onReconnect: core.onReconnect.bind(core) } : {}),
   };
 }
 
@@ -57,6 +59,8 @@ const EVENTS = {
   "agent.activity": true,
   "media.ready": true,
   "client.presence": true,
+  "client.pairingRequested": true,
+  "client.pairingResolved": true,
 } as const satisfies Record<Event["event"], true>;
 export const EVENT_NAMES = Object.keys(EVENTS) as readonly Event["event"][];
 
@@ -129,6 +133,12 @@ export function bridgeError(error: unknown): ApiError {
 export const CORE_REQUEST = "core.request";
 /** The bridge event that carries each event envelope from the app's core session, in order. */
 export const CORE_EVENT = "core.event";
+/**
+ * The bridge event the shell sends, with any payload, when the app's core session is back after
+ * it was lost (a library reopened, the core restarted). The transport also counts a reply after
+ * APP_NOT_RUNNING as coming back, so a shell that never sends this still reconnects stores.
+ */
+export const CORE_RECONNECTED = "core.reconnected";
 
 /**
  * The Mac app's transport (BRIDGE.md, "Core requests"): a request envelope goes out whole as the
@@ -142,6 +152,14 @@ export function bridgeTransport(
 ): Transport {
   const handlers = new Set<(event: Event) => void>();
   let stop: (() => void) | null = null;
+  const reconnectHandlers = new Set<() => void>();
+  let stopReconnect: (() => void) | null = null;
+  // Set when a send could not reach the core; the next reply that did reach it is a reconnect.
+  let down = false;
+  const reconnected = () => {
+    down = false;
+    for (const h of [...reconnectHandlers]) h();
+  };
   let inFlight = 0;
   const waiting: (() => void)[] = [];
 
@@ -196,9 +214,13 @@ export function bridgeTransport(
         if (!response || typeof response !== "object" || !("status" in response)) {
           throw new Error("the core's reply is not a response envelope");
         }
+        if (response.status === "error" && response.error.code === "APP_NOT_RUNNING") down = true;
+        else if (down) reconnected();
         return response;
       } catch (error) {
-        return fail(bridgeError(error));
+        const refusal = bridgeError(error);
+        if (refusal.code === "APP_NOT_RUNNING") down = true;
+        return fail(refusal);
       } finally {
         release();
       }
@@ -211,6 +233,17 @@ export function bridgeTransport(
         if (handlers.size === 0 && stop) {
           stop();
           stop = null;
+        }
+      };
+    },
+    onReconnect(handler) {
+      reconnectHandlers.add(handler);
+      if (bridge) stopReconnect ??= bridge.subscribe(CORE_RECONNECTED, reconnected);
+      return () => {
+        reconnectHandlers.delete(handler);
+        if (reconnectHandlers.size === 0 && stopReconnect) {
+          stopReconnect();
+          stopReconnect = null;
         }
       };
     },

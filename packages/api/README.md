@@ -105,15 +105,23 @@ token), `paused` (agents and the CLI are paused; retryable), `revoked`, `denied`
 declined its pairing) or `agents_off` (agent access was turned off). SCOPE_DENIED is about one
 command; ACCESS_DENIED is about the client.
 
-**Events** are `{ event, at, ... }`: `changes`, `job.progress`, `agent.activity`, `media.ready`
-and `client.presence`. They carry positions and ids, never records. `media.ready` lists items
+**Events** are `{ event, at, ... }`: `changes`, `job.progress`, `agent.activity`, `media.ready`,
+`client.presence`, `client.pairingRequested` and `client.pairingResolved`. They carry positions
+and ids, never records (the pairing request is the one exception). `media.ready` lists items
 whose derived media (thumbnails, placeholder colour, pixel size) became available, coalesced;
 derived media is made after an add and is not in the change feed, so this is how an interface
 learns to refetch rows, records and images. `client.presence` (from the service, to the interface
 only) says a client other than the app connected or disconnected; `agent.activity` says it acted.
+`client.pairingRequested` carries a new pending request as `clients.list` shows it (with the
+asking executable's path and `nameInUse` when an active client already has that name, ignoring
+case and surrounding spaces); `client.pairingResolved` says it left pending: `approved` (with the
+new `clientId`), `denied`, `expired` or `cancelled` (the asking program disconnected). Both go to
+the app's sessions only, never to an agent, the CLI or the extension.
 **Events are hints:** delivery is not guaranteed (a reconnect, a full queue, a late subscriber),
 so a client must be correct if it misses one, by refetching what it shows when it reconnects or
-becomes visible.
+becomes visible. `CoreClient.onReconnect` says when to: it fires each time the transport reaches
+the core again after it could not (the bridge counts a reply after APP_NOT_RUNNING, or the
+shell's `core.reconnected` bridge event; the mock has `MockLibrary.reconnect()` for tests).
 
 **Request size.** An encoded request envelope (UTF-8 JSON) is at most 32 MiB on every transport
 (`MAX_REQUEST_BYTES`; `API.Limits.maxRequestBytes` in Swift). A larger request fails with INVALID

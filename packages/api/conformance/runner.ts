@@ -64,6 +64,11 @@ export interface Scenario {
    * host-side state or session option (pairing states, pause, allowedCommands).
    */
   layer?: ScenarioLayer;
+  /**
+   * Plays against the mock only: the real service does not answer it yet, so run.ts skips it
+   * over the socket. Remove it once the Swift service does.
+   */
+  mockOnly?: boolean;
   /** Clients besides "app" (the app itself, every scope). */
   clients?: Record<string, ClientSpec>;
   steps: Step[];

@@ -10,6 +10,7 @@ import type {
   ClientRecordState,
   ClientSetup,
   InboxFailedEntry,
+  PairingOutcome,
   PairingRequest,
   Scope,
 } from "@squurl/api/types";
@@ -100,16 +101,48 @@ export class MockService {
     if (client.kind === "agent" && !this.agentAccess) return;
     if (this.declined.has(client.label)) return;
     const requestId = `pair_${++this.requests}`;
-    this.pending.push({
+    const name = client.name.trim().toLowerCase();
+    const nameInUse = [...this.records.values()].some(
+      (r) => r.state === "active" && r.name.trim().toLowerCase() === name,
+    );
+    const request: PairingRequest = {
       requestId,
       kind: client.kind,
       label: client.label,
       name: client.name,
       scopes: grantable(client.kind, client.scopes),
+      executablePath: client.executablePath ?? `/usr/local/bin/${client.label}`,
+      ...(nameInUse ? { nameInUse } : {}),
       requestedAt: this.lib.iso(this.lib.now()),
-    });
+    };
+    this.pending.push(request);
     client.pairingRequest = requestId;
     client.state = "pending";
+    this.lib.emit({
+      event: "client.pairingRequested",
+      at: request.requestedAt,
+      request: { ...request, scopes: [...request.scopes] },
+    });
+  }
+
+  /** The asking session went away before an answer: its request is cancelled. */
+  cancel(client: MockClient): void {
+    const requestId = client.pairingRequest;
+    const at = this.pending.findIndex((r) => r.requestId === requestId);
+    if (requestId === undefined || at < 0) return;
+    if ([...this.sessions].some((s) => s.pairingRequest === requestId)) return;
+    this.pending.splice(at, 1);
+    this.resolved(requestId, "cancelled");
+  }
+
+  private resolved(requestId: string, outcome: PairingOutcome, clientId?: ClientID): void {
+    this.lib.emit({
+      event: "client.pairingResolved",
+      at: this.lib.iso(this.lib.now()),
+      requestId,
+      outcome,
+      ...(clientId ? { clientId } : {}),
+    });
   }
 
   view(row: RecordRow): ClientRecord {
@@ -250,6 +283,7 @@ export class MockService {
         this.pending.splice(at, 1);
         this.declined.add(request.label);
         for (const s of waiting) s.state = "declined";
+        this.resolved(request.requestId, "denied");
         return {};
       }
       const row = this.create(
@@ -269,6 +303,7 @@ export class MockService {
         delete s.pairingRequest;
       }
       if (waiting.length) this.presence(row.id);
+      this.resolved(request.requestId, "approved", row.id);
       return { client: this.view(row) };
     },
 

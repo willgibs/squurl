@@ -1,6 +1,7 @@
 // Push events from the core to connected clients. They carry positions and ids, not records:
 // clients refetch what they show.
 import { z } from "zod";
+import { PairingOutcome, PairingRequest, PairingRequestID } from "./clients.ts";
 import { MediaVariant } from "./items.ts";
 import { ActivityID, BatchID, ClientID, ClientKind, ItemID, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
@@ -84,9 +85,29 @@ export const Event = named(
         sessions: z.int().nonnegative(),
       }),
     ),
+    named(
+      "ClientPairingRequestedEvent",
+      z.object({
+        event: z.literal("client.pairingRequested"),
+        at: Timestamp,
+        /** The request as clients.list shows it in pending. */
+        request: PairingRequest,
+      }),
+    ),
+    named(
+      "ClientPairingResolvedEvent",
+      z.object({
+        event: z.literal("client.pairingResolved"),
+        at: Timestamp,
+        requestId: PairingRequestID,
+        outcome: PairingOutcome,
+        /** The new client, when approved. */
+        clientId: ClientID.optional(),
+      }),
+    ),
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
   },
 );

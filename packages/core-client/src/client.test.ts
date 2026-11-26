@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest";
 import {
   bridgeTransport,
   CORE_EVENT,
+  CORE_RECONNECTED,
   CORE_REQUEST,
   CoreError,
   type CoreHandler,
@@ -252,4 +253,45 @@ test("transports refuse a request envelope over MAX_REQUEST_BYTES before sending
   expect(await viaBridge.call("tags.list", { junk: "x".repeat(1000) } as never)).toMatchObject({
     seen: { command: "tags.list" },
   });
+});
+
+test("the bridge reports a reconnect after APP_NOT_RUNNING and on core.reconnected", async () => {
+  let up = false;
+  const { bridge, emit, listeners } = fakeBridge(async (c, p) => {
+    if (!up) throw Object.assign(new Error("unavailable"), { code: "unavailable" });
+    return envelopeCore(c, p);
+  });
+  const client = createCoreClient(bridgeTransport(bridge));
+  const seen = vi.fn();
+  const stop = client.onReconnect?.(seen);
+  await client.call("tags.list").catch(() => {});
+  await client.call("tags.list").catch(() => {});
+  expect(seen).not.toHaveBeenCalled();
+  up = true;
+  await client.call("tags.list");
+  await client.call("tags.list");
+  expect(seen).toHaveBeenCalledTimes(1);
+  emit(CORE_RECONNECTED, "{}");
+  expect(seen).toHaveBeenCalledTimes(2);
+  stop?.();
+  expect(listeners.get(CORE_RECONNECTED)?.size).toBe(0);
+});
+
+test("an in-process core's reconnects pass through; without one onReconnect is inert", () => {
+  const core = echoCore();
+  expect(createCoreClient(inProcessTransport(core)).onReconnect?.(() => {})).toBeTypeOf("function");
+  const handlers = new Set<() => void>();
+  const client = createCoreClient(
+    inProcessTransport({
+      ...core,
+      onReconnect: (h) => {
+        handlers.add(h);
+        return () => handlers.delete(h);
+      },
+    }),
+  );
+  const seen = vi.fn();
+  client.onReconnect?.(seen);
+  for (const h of handlers) h();
+  expect(seen).toHaveBeenCalledTimes(1);
 });

@@ -155,6 +155,20 @@ export const ClientKindValues = ["app", "agent", "extension", "cli", "phone"] as
 /** Lowercase label naming a client and its credential file, such as claude-code. */
 export type ClientLabel = string;
 
+export interface ClientPairingRequestedEvent {
+  event: "client.pairingRequested";
+  at: Timestamp;
+  request: PairingRequest;
+}
+
+export interface ClientPairingResolvedEvent {
+  event: "client.pairingResolved";
+  at: Timestamp;
+  requestId: PairingRequestID;
+  outcome: PairingOutcome;
+  clientId?: ClientID | undefined;
+}
+
 export interface ClientPresenceEvent {
   event: "client.presence";
   at: Timestamp;
@@ -333,8 +347,8 @@ export type Cursor = string;
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one. */
-export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | ClientPresenceEvent;
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one. */
+export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent;
 
 /** Lowercase #rrggbb. */
 export type HexColor = string;
@@ -600,6 +614,10 @@ export interface MediaReadyEvent {
 export type MediaVariant = "thumbnail" | "large" | "original";
 export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
 
+/** How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first. */
+export type PairingOutcome = "approved" | "denied" | "expired" | "cancelled";
+export const PairingOutcomeValues = ["approved", "denied", "expired", "cancelled"] as const;
+
 export interface PairingRequest {
   requestId: PairingRequestID;
   kind: ClientKind;
@@ -607,6 +625,7 @@ export interface PairingRequest {
   name: string;
   scopes: Scope[];
   executablePath?: string | undefined;
+  nameInUse?: boolean | undefined;
   requestedAt: Timestamp;
 }
 

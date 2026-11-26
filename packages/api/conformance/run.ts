@@ -51,7 +51,15 @@ for (const scenario of skipped) {
 console.log(
   `stdio: ${selected.length - stdioFailed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios skipped`,
 );
-const socketFailed = await play(matching, socketAdapter({ command }));
-console.log(`socket: ${matching.length - socketFailed} of ${matching.length} scenarios passed`);
+const onSocket = matching.filter((s) => !s.mockOnly);
+const socketFailed = await play(onSocket, socketAdapter({ command }));
+for (const scenario of matching.filter((s) => s.mockOnly)) {
+  console.log(
+    `skip  socket  ${scenario.name} (mockOnly: the Swift service does not answer it yet)`,
+  );
+}
+console.log(
+  `socket: ${onSocket.length - socketFailed} of ${onSocket.length} scenarios passed; ${matching.length - onSocket.length} mock-only skipped`,
+);
 const failed = stdioFailed + socketFailed;
 process.exit(failed ? 1 : 0);

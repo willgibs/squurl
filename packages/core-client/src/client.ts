@@ -13,6 +13,8 @@ export interface Transport {
   send(request: RequestEnvelope): Promise<ResponseEnvelope>;
   /** Returns a function that stops delivery. */
   subscribe(handler: (event: Event) => void): () => void;
+  /** See `CoreClient.onReconnect`. A transport that never drops may leave it out. */
+  onReconnect?(handler: () => void): () => void;
 }
 
 export interface CallOptions {
@@ -31,6 +33,12 @@ export interface CoreClient {
   call<K extends CommandName>(command: K, ...args: CallArgs<K>): Promise<ResultOf<K>>;
   /** Every event from the core. Returns a function that unsubscribes. */
   subscribe(handler: (event: Event) => void): () => void;
+  /**
+   * Called each time the transport comes back after it could not reach the core. Events sent
+   * meanwhile are lost, so a store refetches what it shows. Returns a function that unsubscribes.
+   * Optional so a wrapper that never reconnects need not say so; `createCoreClient` always has it.
+   */
+  onReconnect?(handler: () => void): () => void;
 }
 
 /** A failed call. `code` is the API error code; switch on it, not on the message. */
@@ -106,6 +114,7 @@ export function createCoreClient(transport: Transport, options: ClientOptions = 
       return response.result as never;
     },
     subscribe: (handler) => transport.subscribe(handler),
+    onReconnect: (handler) => transport.onReconnect?.(handler) ?? (() => {}),
   };
 }
 

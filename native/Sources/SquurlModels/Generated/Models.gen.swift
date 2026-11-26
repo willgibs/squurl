@@ -753,6 +753,63 @@ extension API {
     /// Lowercase label naming a client and its credential file, such as claude-code.
     public typealias ClientLabel = String
 
+    /// A case of `Event` (event = "client.pairingRequested").
+    public struct ClientPairingRequestedEvent: APIPayload {
+        public var at: Date
+        public var request: PairingRequest
+
+        public init(at: Date, request: PairingRequest) {
+            self.at = at
+            self.request = request
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.request.validate(at: path + ".request", into: &issues)
+        }
+    }
+
+    /// A case of `Event` (event = "client.pairingResolved").
+    public struct ClientPairingResolvedEvent: APIPayload {
+        public var at: Date
+        public var requestId: PairingRequestID
+        public var outcome: PairingOutcome
+        public var clientId: ClientID?
+
+        public init(at: Date, requestId: PairingRequestID, outcome: PairingOutcome, clientId: ClientID? = nil) {
+            self.at = at
+            self.requestId = requestId
+            self.outcome = outcome
+            self.clientId = clientId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case requestId
+            case outcome
+            case clientId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.requestId = try c.decode(PairingRequestID.self, forKey: .requestId)
+            self.outcome = try c.decode(PairingOutcome.self, forKey: .outcome)
+            self.clientId = try c.decodeAbsentOrValue(ClientID.self, forKey: .clientId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(at, forKey: .at)
+            try c.encode(requestId, forKey: .requestId)
+            try c.encode(outcome, forKey: .outcome)
+            try c.encodeIfPresent(clientId, forKey: .clientId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p2, into: &issues)
+        }
+    }
+
     /// A case of `Event` (event = "client.presence").
     public struct ClientPresenceEvent: APIPayload {
         public var at: Date
@@ -845,7 +902,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p3, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
             APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
             APICheck.number(Double(self.sessions), at: path + ".sessions", min: 0, max: 9007199254740991, into: &issues)
@@ -921,7 +978,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p3, into: &issues)
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p2, into: &issues)
             if let v = self.scopes {
                 APICheck.count(v.count, at: path + ".scopes", max: 6, into: &issues)
             }
@@ -976,7 +1033,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p3, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
             APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
         }
@@ -1017,7 +1074,7 @@ extension API {
             }
             APICheck.count(self.declined.count, at: path + ".declined", max: 1000, into: &issues)
             for (i0, e0) in self.declined.enumerated() {
-                APICheck.string(e0, at: path + ".declined" + "[\(i0)]", pattern: APIPatterns.p2, into: &issues)
+                APICheck.string(e0, at: path + ".declined" + "[\(i0)]", pattern: APIPatterns.p3, into: &issues)
             }
         }
     }
@@ -1070,7 +1127,7 @@ extension API {
             if let v = self.clearDeclined {
                 APICheck.count(v.count, at: path + ".clearDeclined", max: 1000, into: &issues)
                 for (i0, e0) in v.enumerated() {
-                    APICheck.string(e0, at: path + ".clearDeclined" + "[\(i0)]", pattern: APIPatterns.p2, into: &issues)
+                    APICheck.string(e0, at: path + ".clearDeclined" + "[\(i0)]", pattern: APIPatterns.p3, into: &issues)
                 }
             }
         }
@@ -1520,7 +1577,7 @@ extension API {
         case fetchFailed = "FETCH_FAILED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
@@ -1528,6 +1585,8 @@ extension API {
         case agentActivity(AgentActivityEvent)
         case mediaReady(MediaReadyEvent)
         case clientPresence(ClientPresenceEvent)
+        case clientPairingRequested(ClientPairingRequestedEvent)
+        case clientPairingResolved(ClientPairingResolvedEvent)
 
         private enum DiscriminatorKey: String, CodingKey { case event }
 
@@ -1539,6 +1598,8 @@ extension API {
             case .agentActivity: "agent.activity"
             case .mediaReady: "media.ready"
             case .clientPresence: "client.presence"
+            case .clientPairingRequested: "client.pairingRequested"
+            case .clientPairingResolved: "client.pairingResolved"
             }
         }
 
@@ -1551,10 +1612,12 @@ extension API {
             case "agent.activity": self = .agentActivity(try AgentActivityEvent(from: decoder))
             case "media.ready": self = .mediaReady(try MediaReadyEvent(from: decoder))
             case "client.presence": self = .clientPresence(try ClientPresenceEvent(from: decoder))
+            case "client.pairingRequested": self = .clientPairingRequested(try ClientPairingRequestedEvent(from: decoder))
+            case "client.pairingResolved": self = .clientPairingResolved(try ClientPairingResolvedEvent(from: decoder))
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .event, in: c,
-                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, client.presence")
+                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, client.presence, client.pairingRequested, client.pairingResolved")
             }
         }
 
@@ -1567,6 +1630,8 @@ extension API {
             case .agentActivity(let v): try v.encode(to: encoder)
             case .mediaReady(let v): try v.encode(to: encoder)
             case .clientPresence(let v): try v.encode(to: encoder)
+            case .clientPairingRequested(let v): try v.encode(to: encoder)
+            case .clientPairingResolved(let v): try v.encode(to: encoder)
             }
         }
 
@@ -1577,6 +1642,8 @@ extension API {
             case .agentActivity(let v): v.validate(at: path, into: &issues)
             case .mediaReady(let v): v.validate(at: path, into: &issues)
             case .clientPresence(let v): v.validate(at: path, into: &issues)
+            case .clientPairingRequested(let v): v.validate(at: path, into: &issues)
+            case .clientPairingResolved(let v): v.validate(at: path, into: &issues)
             }
         }
     }
@@ -2794,6 +2861,14 @@ extension API {
         case original = "original"
     }
 
+    /// How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first.
+    public enum PairingOutcome: String, Codable, Hashable, Sendable, CaseIterable {
+        case approved = "approved"
+        case denied = "denied"
+        case expired = "expired"
+        case cancelled = "cancelled"
+    }
+
     public struct PairingRequest: APIPayload {
         public var requestId: PairingRequestID
         public var kind: ClientKind
@@ -2801,15 +2876,17 @@ extension API {
         public var name: String
         public var scopes: [Scope]
         public var executablePath: String?
+        public var nameInUse: Bool?
         public var requestedAt: Date
 
-        public init(requestId: PairingRequestID, kind: ClientKind, label: ClientLabel, name: String, scopes: [Scope], executablePath: String? = nil, requestedAt: Date) {
+        public init(requestId: PairingRequestID, kind: ClientKind, label: ClientLabel, name: String, scopes: [Scope], executablePath: String? = nil, nameInUse: Bool? = nil, requestedAt: Date) {
             self.requestId = requestId
             self.kind = kind
             self.label = label
             self.name = name
             self.scopes = scopes
             self.executablePath = executablePath
+            self.nameInUse = nameInUse
             self.requestedAt = requestedAt
         }
 
@@ -2820,6 +2897,7 @@ extension API {
             case name
             case scopes
             case executablePath
+            case nameInUse
             case requestedAt
         }
 
@@ -2831,6 +2909,7 @@ extension API {
             self.name = try c.decode(String.self, forKey: .name)
             self.scopes = try c.decode([Scope].self, forKey: .scopes)
             self.executablePath = try c.decodeAbsentOrValue(String.self, forKey: .executablePath)
+            self.nameInUse = try c.decodeAbsentOrValue(Bool.self, forKey: .nameInUse)
             self.requestedAt = try c.decode(Date.self, forKey: .requestedAt)
         }
 
@@ -2842,12 +2921,13 @@ extension API {
             try c.encode(name, forKey: .name)
             try c.encode(scopes, forKey: .scopes)
             try c.encodeIfPresent(executablePath, forKey: .executablePath)
+            try c.encodeIfPresent(nameInUse, forKey: .nameInUse)
             try c.encode(requestedAt, forKey: .requestedAt)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p3, into: &issues)
-            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.requestId, at: path + ".requestId", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.label, at: path + ".label", pattern: APIPatterns.p3, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 120, into: &issues)
             APICheck.count(self.scopes.count, at: path + ".scopes", max: 6, into: &issues)
             if let v = self.executablePath {
@@ -3141,7 +3221,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p2, into: &issues)
+            APICheck.string(self.system, at: path + ".system", pattern: APIPatterns.p3, into: &issues)
             APICheck.count(self.records.count, at: path + ".records", min: 1, max: 200, into: &issues)
             for (i0, e0) in self.records.enumerated() {
                 e0.validate(at: path + ".records" + "[\(i0)]", into: &issues)
@@ -3853,8 +3933,8 @@ extension API {
     enum APIPatterns {
         static let p0 = APIPattern("^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$", icu: "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?\\z")
         static let p1 = APIPattern("^\\/", icu: "^\\/")
-        static let p2 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
-        static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
+        static let p2 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
+        static let p3 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
         static let p4 = APIPattern("^#[0-9a-f]{6}$", icu: "^#[0-9a-f]{6}\\z")
         static let p5 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
         static let p6 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
