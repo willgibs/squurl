@@ -22,9 +22,9 @@ const item = {
 } as unknown as Item;
 const collections = [{ id: "col_01", name: HOSTILE }] as unknown as Collection[];
 
-const render = () =>
+const render = (it: Item = item) =>
   renderToStaticMarkup(
-    createElement(Inspector, { item, collections, onRename: () => {}, onClose: () => {} }),
+    createElement(Inspector, { item: it, collections, onRename: () => {}, onClose: () => {} }),
   );
 
 describe("tag names", () => {
@@ -36,10 +36,42 @@ describe("tag names", () => {
     expect(tagName({ name: "​ " })).toBe("Tag");
   });
 
+  it("never cut through an emoji or a combining mark, and fall back when nothing is left", () => {
+    const family = "👨‍👩‍👧";
+    for (const tail of [family, "é", "🇫🇷"]) {
+      const name = tagName({ name: `${"x".repeat(58)}${tail.repeat(5)}` });
+      expect(name.endsWith("…")).toBe(true);
+      expect(name.slice(0, -1)).toBe(`${"x".repeat(58)}${tail}`);
+    }
+    for (const empty of ["", "   ", "\n\t", "\u202E\u2066", "\u200B\uFEFF"]) {
+      expect(tagName({ name: empty })).toBe("Tag");
+    }
+    expect(tagName({ name: "line\nbreak" })).toBe("line break");
+  });
+
   it("reach the Inspector only cleaned", () => {
     const html = render();
     expect(html).not.toMatch(/[‮​]/u);
     expect(html).not.toContain("x".repeat(250));
     expect(html).toContain(tagName({ name: HOSTILE }));
+  });
+});
+
+describe("the source", () => {
+  it("shows a file name only cleaned, and a blank one as added in Squurl", () => {
+    const html = render({ ...item, fileName: HOSTILE } as Item);
+    expect(html).not.toMatch(/[\u202E\u200B]/u);
+    expect(html).not.toContain("x".repeat(250));
+    expect(render({ ...item, fileName: "\u200B " } as Item)).toContain("Added in Squurl");
+  });
+
+  it("shows a source title only cleaned, and the host when nothing is left", () => {
+    const url = "https://example.com/a";
+    expect(render({ ...item, sourceUrl: url, sourceTitle: HOSTILE } as Item)).not.toMatch(
+      /[\u202E\u200B]/u,
+    );
+    expect(render({ ...item, sourceUrl: url, sourceTitle: "\u200B" } as Item)).toContain(
+      ">example.com</a>",
+    );
   });
 });

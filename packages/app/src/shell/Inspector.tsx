@@ -73,7 +73,9 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
             {cleanName(item.sourceTitle) || host(item.sourceUrl)}
           </a>
         ) : (
-          <p className="sq-shell-inspector-text">{item?.fileName ?? "Added in Squurl"}</p>
+          <p className="sq-shell-inspector-text">
+            {cleanName(item?.fileName) || "Added in Squurl"}
+          </p>
         )}
         {item ? (
           <p className="sq-shell-inspector-text sq-numeric">
