@@ -2,6 +2,7 @@
     import Foundation
     import SquurlCore
     import SquurlIngest
+    import SquurlIPC
     import SquurlModels
     import SquurlStore
     import Synchronization
@@ -24,7 +25,10 @@
     /// The request and response envelopes pass through byte for byte. Closing stdin waits for
     /// requests in flight, closes the library and exits.
     enum RPCHost {
-        static func run(library url: URL, fakeFetch: Bool = false) async -> Int32 {
+        static func run(
+            library url: URL, fakeFetch: Bool = false, service folder: URL? = nil,
+            extensionOrigin: String? = nil
+        ) async -> Int32 {
             let store: LibraryStore
             do {
                 if FileManager.default.fileExists(atPath: url.path) {
@@ -46,7 +50,18 @@
                 store: store, ingest: IngestConfiguration(headerProbeLimit: .seconds(120)),
                 fetcher: fetcher, log: log)
             do { try await core.start() } catch { log("ingest did not start: \(error)") }
-            let host = Host(core: core)
+            // --service: the app-level service on a real socket beside the stdio sessions.
+            var serviceHost: ServiceHost?
+            if let folder {
+                do {
+                    serviceHost = try ServiceHost(
+                        folder: folder, core: core, extensionOrigin: extensionOrigin)
+                } catch {
+                    log("the service did not start: \(error)")
+                    return 1
+                }
+            }
+            let host = Host(core: core, service: serviceHost?.service)
             await withTaskGroup(of: Void.self) { group in
                 do {
                     // Split on LF alone, as the framing says: a JSON string may hold a raw NEL,
@@ -71,6 +86,7 @@
                 }
                 // In-flight requests finish first; then event streams end.
                 await host.drain()
+                serviceHost?.stop()
                 host.closeAll()
                 await core.stop()
             }
@@ -91,7 +107,13 @@
         private let output = Mutex(FileHandle.standardOutput)
         private let inFlight = Mutex(0)
 
-        init(core: Core) { self.core = core }
+        /// With `--service`: answers the app session's `clients.*` and `inbox.*`.
+        let service: ClientService?
+
+        init(core: Core, service: ClientService?) {
+            self.core = core
+            self.service = service
+        }
 
         struct OpenLine: Decodable {
             var name: String
@@ -122,8 +144,17 @@
                     return
                 }
                 inFlight.withLock { $0 += 1 }
+                let service = self.service
                 group.addTask {
-                    let response = await session.handle(body)
+                    let response: Data
+                    if let service, session.caller.kind == .app,
+                        Self.isServiceCommand(body)
+                    {
+                        response = await service.handle(
+                            body, caller: .app(id: session.caller.id, name: session.caller.name))
+                    } else {
+                        response = await session.handle(body)
+                    }
                     self.write("res", tag, response)
                     self.inFlight.withLock { $0 -= 1 }
                 }
@@ -206,6 +237,16 @@
             }
             line.append(0x0A)
             output.withLock { $0.write(line) }
+        }
+
+        /// Whether a request names a `layer: service` command (scanned only when its size and
+        /// depth pass; the service checks both again).
+        static func isServiceCommand(_ body: Data) -> Bool {
+            struct Header: Decodable { var command: String? }
+            guard JSONGuard.check(body) == nil,
+                let command = try? JSONDecoder().decode(Header.self, from: body).command
+            else { return false }
+            return ClientService.commands.contains(command)
         }
 
         static func validTag(_ tag: Substring) -> Bool {

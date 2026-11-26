@@ -1,10 +1,18 @@
-// Runs the core-layer scenarios against the real core over stdio:
+// Runs the conformance suite against the real core, twice:
 //   node packages/api/conformance/run.ts --stdio native/.build/debug/squurl [scenario-name-filter]
-// `squurl rpc --stdio` has only the per-library core, so service-layer scenarios (clients, Inbox,
-// pairing states, host session options) are skipped and listed; they run against the mock in
-// Vitest (packages/core-mock/src/conformance.test.ts) and against the socket once it exists.
+// first the core-layer scenarios over stdio (`squurl rpc --stdio` alone has only the per-library
+// core), then every scenario, service layer included, with the real app-level service over the
+// real socket (adapters/socket.ts). The mock plays them too, in Vitest
+// (packages/core-mock/src/conformance.test.ts).
+import { socketAdapter } from "./adapters/socket.ts";
 import { stdioAdapter } from "./adapters/stdio.ts";
-import { loadScenarios, runScenario, scenarioLayer } from "./runner.ts";
+import {
+  type Adapter,
+  loadScenarios,
+  runScenario,
+  type Scenario,
+  scenarioLayer,
+} from "./runner.ts";
 
 const at = process.argv.indexOf("--stdio");
 const command = at >= 0 ? process.argv[at + 1] : undefined;
@@ -13,30 +21,37 @@ if (!command) {
   process.exit(2);
 }
 const filter = process.argv[at + 2] ?? "";
-const adapter = stdioAdapter({ command });
 const matching = loadScenarios().filter((s) => s.name.includes(filter));
 const selected = matching.filter((s) => scenarioLayer(s) === "core");
 const skipped = matching.filter((s) => scenarioLayer(s) !== "core");
 // A run that plays nothing must not pass (a moved folder or a filter that matches nothing).
-if (selected.length === 0) {
-  console.error(`no core-layer scenario matches ${JSON.stringify(filter)}`);
+if (matching.length === 0) {
+  console.error(`no scenario matches ${JSON.stringify(filter)}`);
   process.exit(1);
 }
-let failed = 0;
-for (const scenario of selected) {
-  const result = await runScenario(scenario, adapter).catch((error: unknown) => ({
-    scenario: scenario.name,
-    passed: false,
-    failures: [String(error)],
-  }));
-  console.log(`${result.passed ? "pass" : "FAIL"}  ${result.scenario}`);
-  for (const f of result.failures) console.log(`      ${f}`);
-  if (!result.passed) failed++;
+async function play(scenarios: Scenario[], adapter: Adapter): Promise<number> {
+  let failed = 0;
+  for (const scenario of scenarios) {
+    const result = await runScenario(scenario, adapter).catch((error: unknown) => ({
+      scenario: scenario.name,
+      passed: false,
+      failures: [String(error)],
+    }));
+    console.log(`${result.passed ? "pass" : "FAIL"}  ${adapter.name}  ${result.scenario}`);
+    for (const f of result.failures) console.log(`      ${f}`);
+    if (!result.passed) failed++;
+  }
+  return failed;
 }
+
+const stdioFailed = await play(selected, stdioAdapter({ command }));
 for (const scenario of skipped) {
-  console.log(`skip  ${scenario.name} (needs the ${scenarioLayer(scenario)} layer)`);
+  console.log(`skip  stdio  ${scenario.name} (needs the ${scenarioLayer(scenario)} layer)`);
 }
 console.log(
-  `${selected.length - failed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios skipped`,
+  `stdio: ${selected.length - stdioFailed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios skipped`,
 );
+const socketFailed = await play(matching, socketAdapter({ command }));
+console.log(`socket: ${matching.length - socketFailed} of ${matching.length} scenarios passed`);
+const failed = stdioFailed + socketFailed;
 process.exit(failed ? 1 : 0);
