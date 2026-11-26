@@ -66,6 +66,7 @@ The core may throw its own codes; they arrive the same way. On the wire, native 
 - Event names follow the command naming rule. Listeners receive the payload as a JSON string. Events with no listener are dropped; there is no replay, so subscribe before asking for something that emits.
 - A listener that throws does not stop the others; the error is rethrown asynchronously.
 - If the page stalls, at most 10,000 events wait; older ones are dropped beyond that. Pending events are dropped when the page navigates.
+- `shell.settings` (payload `null`): the app menu's Settings… was chosen. The shell first brings the window back if it was closed. The Mac host (`apps/mac-ui`, `connectSettings`) opens Settings through the controls the interface hands it, the same ones the page's own Cmd+, uses, so nothing opens over a consent prompt. The page takes Cmd+, itself, so the menu item runs only when chosen with the mouse or when the page did not have the key; the item is disabled while a sheet is up.
 
 ## Shell commands
 
@@ -105,7 +106,7 @@ Notes per command:
 
 ## Main menu
 
-The app menu (About, Hide, Hide Others, Show All, Quit), File (Close Window), Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom, the window list). Edit items go to the first responder, so text fields edit and the page gets its `paste` event. WebKit offers a key equivalent to the page first: a page shortcut that calls `preventDefault()` wins over the menu. The page handles Cmd+Z itself outside text fields (library undo through `history.undo`), so the menu's Undo only reaches text editing. Closing the window keeps the app and library running; the Dock icon brings the same window and page back.
+The app menu (About, Settings… with Cmd+, as the `shell.settings` event above, Hide, Hide Others, Show All, Quit), File (Close Window), Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom, the window list). Edit items go to the first responder, so text fields edit and the page gets its `paste` event. WebKit offers a key equivalent to the page first: a page shortcut that calls `preventDefault()` wins over the menu. The page handles Cmd+Z itself outside text fields (library undo through `history.undo`), so the menu's Undo only reaches text editing. Closing the window keeps the app and library running; the Dock icon brings the same window and page back.
 
 ## Links
 

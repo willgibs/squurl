@@ -1,6 +1,6 @@
 import type { SquurlBridge } from "@squurl/core-client";
 import { expect, test, vi } from "vitest";
-import { macIntake, sampleRequested } from "./hosts.ts";
+import { macIntake, macSettings, sampleRequested } from "./hosts.ts";
 
 function fakeBridge(reply: (command: string, payload: string) => Promise<string>) {
   const listeners = new Map<string, Set<(p: string) => void>>();
@@ -54,4 +54,18 @@ test("intake asks the shell for paths and releases a pasted temporary file", asy
     expect(seen).toContainEqual(["shell.releasePasted", JSON.stringify({ release: "tok-1" })]),
   );
   expect(seen.filter(([c]) => c === "shell.releasePasted")).toHaveLength(1);
+});
+
+test("the app menu's Settings… opens Settings through the controls the interface hands over", () => {
+  const { bridge, emit, listeners } = fakeBridge(async () => "{}");
+  const controls = { open: vi.fn(), close: vi.fn(), toggle: vi.fn(), isOpen: () => true };
+  const disconnect = macSettings(bridge)(controls);
+  emit("shell.settings", "null");
+  // Opens, never toggles: choosing Settings… while Settings is open leaves it open.
+  expect(controls.open).toHaveBeenCalledTimes(1);
+  expect(controls.toggle).not.toHaveBeenCalled();
+  disconnect();
+  expect(listeners.get("shell.settings")?.size ?? 0).toBe(0);
+  emit("shell.settings", "null");
+  expect(controls.open).toHaveBeenCalledTimes(1);
 });

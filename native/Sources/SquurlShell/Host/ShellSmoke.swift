@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 import WebKit
 
 /// The headless smoke check behind `Squurl --smoke`, run on a temporary library: load the
@@ -63,7 +64,26 @@ public enum ShellSmoke {
     /// The longest any page-side wait may take before it counts as a failure. Each wait is for a
     /// condition or an event and ends as soon as it holds, so this is a bound on a hang, not a
     /// budget: a loaded machine (load average 150 on 14 cores) must never reach it.
-    static let ceilingMilliseconds = 120_000
+    nonisolated static let ceilingMilliseconds = 120_000
+    /// How long the ingest wait may take, in seconds.
+    nonisolated static let ingestSeconds = 180
+
+    /// The most the run can take if every wait reaches its limit: three page waits (the interface
+    /// rendering, the CSP report, the changes event), ingest, the media card and the native event.
+    /// The app's watchdog and the script's outer limit are both larger, so a slow run ends on the
+    /// check that timed out, never on a bare "killed after N s".
+    nonisolated public static let worstCaseSeconds =
+        3 * ceilingMilliseconds / 1000 + ingestSeconds
+        + 2 * ceilingMilliseconds / 1000
+    /// The app's watchdog: every wait at its limit plus room for the work between them. smoke.sh's
+    /// outer kill is longer still (a test holds the two apart).
+    nonisolated public static let watchdogSeconds = worstCaseSeconds + 120
+
+    /// What the run is doing, for the watchdog: a step that never ends (a load or a script that
+    /// hangs, which no inner wait bounds) is named instead of a bare time-out.
+    nonisolated public static var currentStep: String { step.withLock { $0 } }
+    nonisolated private static let step = Mutex("opening the library")
+    nonisolated private static func begin(_ name: String) { step.withLock { $0 = name } }
 
     public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
         let started = ContinuousClock.now
@@ -84,7 +104,15 @@ public enum ShellSmoke {
             menus.dropFirst() == ["File", "Edit", "Window"]
                 && paste?.action == #selector(NSText.paste(_:)),
             menus.joined(separator: ", "))
+        let settings = NSApplication.shared.mainMenu?.items.first?.submenu?.item(
+            withTitle: "Settings…")
+        check(
+            "Settings… in the app menu, enabled",
+            settings.map { $0.keyEquivalent == "," && MainMenu.Actions.shared.validateMenuItem($0) }
+                == true,
+            settings == nil ? "missing" : "present")
 
+        begin("loading the interface")
         let loaded = await host.waitForLoad()
         check(
             "interface loaded", loaded,
@@ -107,10 +135,17 @@ public enum ShellSmoke {
                 "svg": fixtures.svg.path(percentEncoded: false),
                 "ceiling": ceilingMilliseconds,
             ]
+            begin("running the page checks")
             let page = try await evaluate(webView, pageChecks, arguments)
             check(
                 "origin is squurl-app",
                 page["href"] as? String == ShellScheme.indexURL.absoluteString, text(page["href"]))
+            if let names = page["timedOut"] as? [String], !names.isEmpty {
+                check(
+                    "page waits finished in time", false,
+                    "timed out after \(ceilingMilliseconds / 1000) s: \(names.joined(separator: ", "))"
+                )
+            }
             check("bridge injected", page["bridge"] as? String == "object", text(page["bridge"]))
             check(
                 "interface rendered under CSP", page["rendered"] as? Bool == true,
@@ -150,9 +185,11 @@ public enum ShellSmoke {
                 "media traversal refused", page["traversalStatus"] as? Int == 404,
                 text(page["traversalStatus"]))
 
-            let idle = await library.waitUntilIngestIdle(timeout: .seconds(180))
-            check("ingest idle", idle, idle ? "idle" : "timed out")
+            begin("waiting for ingest")
+            let idle = await library.waitUntilIngestIdle(timeout: .seconds(ingestSeconds))
+            check("ingest idle", idle, idle ? "idle" : "timed out after \(ingestSeconds) s")
 
+            begin("running the media checks")
             let media = try await evaluate(
                 webView, mediaChecks, ["ceiling": ceilingMilliseconds])
             check(
@@ -179,7 +216,9 @@ public enum ShellSmoke {
             check(
                 "new card gets its thumbnail after media.ready, no reload",
                 media["cardThumb"] as? String == "loaded" && host.navigationCount == 1,
-                "\(text(media["cardThumb"])), navigations \(host.navigationCount)")
+                "\(text(media["cardThumb"]))"
+                    + " (waited up to \(ceilingMilliseconds / 1000) s), navigations \(host.navigationCount)"
+            )
             check(
                 "SVG with script shown as an inert image", media["svg"] as? String == "inert image",
                 text(media["svg"]))
@@ -188,11 +227,13 @@ public enum ShellSmoke {
 
             let nonce = UUID().uuidString
             host.bridge.emit("shell.smoke", payload: #"{"nonce":"\#(nonce)"}"#)
+            begin("waiting for the native-to-page event")
             let event = try await evaluate(
                 webView, awaitSmokeEvent, ["ceiling": ceilingMilliseconds])
             check(
                 "native-to-page event", event["nonce"] as? String == nonce,
-                text(event["nonce"]))
+                event["nonce"] == nil
+                    ? "timed out after \(ceilingMilliseconds / 1000) s" : text(event["nonce"]))
         } catch {
             check("page checks ran", false, "\(error)")
         }
@@ -222,16 +263,17 @@ public enum ShellSmoke {
     private static let pageChecks = #"""
         // Every wait below is for a condition or an event, never for a time; `ceiling` only turns
         // something that never happens into a failure instead of a hang.
-        const until = async (done) => {
+        const until = async (done, name) => {
           for (const end = Date.now() + ceiling; !done() && Date.now() < end;) {
             await new Promise((r) => setTimeout(r, 50));
           }
+          if (!done()) out.timedOut.push(name);
           return done();
         };
-        const out = { href: location.href, bridge: typeof window.squurlBridge };
+        const out = { href: location.href, bridge: typeof window.squurlBridge, timedOut: [] };
         const bridge = window.squurlBridge;
         const root = document.getElementById("root");
-        await until(() => root && root.childElementCount > 0 && window.__squurlBoot);
+        await until(() => root && root.childElementCount > 0 && window.__squurlBoot, "interface rendered");
         out.rootChildren = root ? root.childElementCount : -1;
         out.rendered = out.rootChildren > 0;
         out.booted = !!window.__squurlBoot;
@@ -242,7 +284,7 @@ public enum ShellSmoke {
         const violations = () => (window.__squurlCSPViolations || []).length;
         const before = violations();
         try { new Function("return 1")(); out.evalBlocked = false; } catch { out.evalBlocked = true; }
-        if (out.evalBlocked) await until(() => violations() > before);
+        if (out.evalBlocked) await until(() => violations() > before, "CSP violation report");
         window.__squurlSmokeEvalReport = [before, violations()];
         if (!bridge) return JSON.stringify(out);
 
@@ -287,6 +329,7 @@ public enum ShellSmoke {
         out.invalid = invalid.status === "error" ? invalid.error.code : "ok";
         out.changesEvent = await Promise.race(
           [changes, new Promise((r) => setTimeout(() => r(false), ceiling))]);
+        if (!out.changesEvent) out.timedOut.push("changes event");
         off();
 
         try {

@@ -18,8 +18,11 @@ fi
 
 "$bin" --smoke &
 pid=$!
-# The app has its own 240 s watchdog; this one covers a launch that never gets that far.
-(sleep 300 && kill -9 "$pid" && echo "smoke: FAIL killed after 300 s") 2>/dev/null &
+# The app's own watchdog (ShellSmoke.watchdogSeconds, 900 s) is longer than every inner wait at
+# its limit (worstCaseSeconds, 780 s) and names the step it stopped in. This one covers a launch
+# that never starts that watchdog, so it is longer still; SmokeLimitsTests holds them apart.
+limit=1000
+(sleep "$limit" && kill -9 "$pid" && echo "smoke: FAIL killed after $limit s: the app never started its own watchdog") 2>/dev/null &
 watchdog=$!
 
 status=0
