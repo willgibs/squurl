@@ -18,7 +18,7 @@ import {
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
-import { cleanUntrustedText, createToastManager, modalOpen, ToastProvider } from "@squurl/ui";
+import { createToastManager, modalOpen, ToastProvider } from "@squurl/ui";
 import {
   type ReactElement,
   useCallback,
@@ -49,7 +49,7 @@ import { ShellPalette } from "../palette/index.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
-import { itemLabel } from "./labels.ts";
+import { tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { failureMessage, plural } from "./messages.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
@@ -332,7 +332,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           case "cover":
             return `Set the cover of ${action.name}`;
           case "tag":
-            return `Tagged ${n} “${action.name}”`;
+            return `Tagged ${n} “${cleanTagName(action)}”`;
         }
       };
       try {
@@ -828,7 +828,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const tagName = useMemo(() => {
     if (!tagId) return null;
     const tag = snap?.tags.find((t) => t.id === tagId);
-    return (tag && cleanUntrustedText(tag.name, 60)) || "Tag";
+    return tag ? cleanTagName(tag) : "Tag";
   }, [tagId, snap?.tags]);
   // Settled: first loads done (tests and screenshots wait for it; nothing visible reads it).
   const counting = (library?.countInbox ?? true) && snap?.inboxCount === null;

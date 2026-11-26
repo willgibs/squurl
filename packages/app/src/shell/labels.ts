@@ -27,6 +27,17 @@ export function cleanName(text: string | undefined, max = LABEL_MAX): string {
   return text ? cleanUntrustedText(text, max) : "";
 }
 
+/** The longest tag name shown, in characters as the person sees them. */
+export const TAG_MAX = 60;
+
+/**
+ * A tag's name for a chip, a picker row, a toast or an accessible label. Tag names are untrusted
+ * (an agent or an import names a tag), so they are only ever shown through here.
+ */
+export function tagName(tag: { readonly name: string }): string {
+  return cleanUntrustedText(tag.name, TAG_MAX) || "Tag";
+}
+
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "short",

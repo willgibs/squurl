@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { displayName } from "../collections/names.ts";
+import { tagName } from "./labels.ts";
 
 export type BarAction =
   | { kind: "trash" }
@@ -112,7 +113,7 @@ function TagPopover({
                 className="sq-unbutton sq-shell-tag-option"
                 onClick={() => apply(tag.name)}
               >
-                {tag.name}
+                {tagName(tag)}
               </button>
             ))}
           </div>
