@@ -1,0 +1,137 @@
+import Foundation
+import SquurlIPC
+import SquurlModels
+import SquurlSpool
+
+/// Answers each message from the extension with exactly one reply (native-host.md): relays Core
+/// API envelopes to the app's socket, or queues captures in the Inbox spool when it is closed.
+final class NativeHost: Sendable {
+    let config: HostConfig
+    let relay: Relay
+
+    init(config: HostConfig) {
+        self.config = config
+        relay = Relay(config: config)
+    }
+
+    /// The reply to one message, already within what Chrome accepts.
+    func handle(_ message: Data) async -> Data {
+        // Size and nesting are counted on the bytes before any parser sees them.
+        if let refusal = JSONGuard.check(message) {
+            let id = JSONGuard.topLevelID(message)
+            return Reply.capped(
+                Reply.error(id, .invalid, "The message \(refusal).", reason: refusal.reason), id: id
+            )
+        }
+        guard let object = (try? JSONSerialization.jsonObject(with: message)) as? [String: Any]
+        else { return Reply.error(nil, .invalid, "The message is not a JSON object.") }
+        if let host = object["host"] {
+            guard host as? String == "status" else {
+                return Reply.error(nil, .invalid, "Unknown host message.")
+            }
+            return Reply.capped(await status(), id: nil)
+        }
+        guard let id = object["id"] as? String, (1...64).contains(id.unicodeScalars.count) else {
+            return Reply.error(nil, .invalid, "A request needs a string id of 1 to 64 characters.")
+        }
+        guard let command = object["command"] as? String else {
+            return Reply.error(id, .invalid, "A request needs a command.")
+        }
+        return Reply.capped(await request(message, id: id, command: command), id: id)
+    }
+
+    private func request(_ envelope: Data, id: String, command: String) async -> Data {
+        guard let token = config.token() else {
+            return Reply.error(id, .accessDenied, Reply.notPairedMessage, reason: "not_paired")
+        }
+        switch await relay.link(token: token) {
+        case .connected(let client):
+            do throws(SocketClientError) {
+                return try await client.request(envelope)
+            } catch {
+                await relay.forget(client)
+                return Self.reply(id, error)
+            }
+        case .closed:
+            guard SpoolCommand(rawValue: command) != nil else {
+                return Reply.error(id, .appNotRunning, Reply.closedMessage, retryable: true)
+            }
+            return spool(envelope, id: id, command: command)
+        case .failed(let error):
+            return Self.reply(id, error)
+        }
+    }
+
+    /// Writes the capture to the spool; `queued` means it is on disk.
+    private func spool(_ envelope: Data, id: String, command: String) -> Data {
+        struct Envelope: Decodable { var params: API.JSONValue? }
+        // Nesting is already bounded at the contract's 64, so this decode cannot run deep.
+        guard let decoded = try? JSONDecoder().decode(Envelope.self, from: envelope) else {
+            return Reply.error(id, .invalid, "The request is not a valid envelope.")
+        }
+        do throws(SpoolWriteError) {
+            let draft = try SpoolDraft(request: command, params: decoded.params ?? .object([:]))
+            return Reply.queued(id, entry: try config.spool.write(draft))
+        } catch {
+            switch error {
+            case .full, .unwritable:
+                return Reply.error(
+                    id, .appNotRunning, Reply.spoolMessage, reason: error.reason, retryable: true)
+            case .invalid(let why):
+                return Reply.error(id, .invalid, "The request cannot be queued: \(why).")
+            case .fileInput(let index):
+                return Reply.error(
+                    id, .scopeDenied,
+                    "inputs[\(index)]: the browser extension cannot add by file path; send the bytes as a data input",
+                    reason: "file_input")
+            }
+        }
+    }
+
+    /// A socket failure as the response to one request (native-host.md, "Errors in transit").
+    static func reply(_ id: String, _ error: SocketClientError) -> Data {
+        switch error {
+        case .refused(let refusal) where refusal.reason == "revoked":
+            return Reply.error(id, .accessDenied, Reply.notPairedMessage, reason: "revoked")
+        case .closed(reason: "revoked"?, _):
+            return Reply.error(id, .accessDenied, Reply.notPairedMessage, reason: "revoked")
+        case .refused(let refusal)
+        where ["client_mismatch", "origin_not_allowed", "unpaired", "not_paired"].contains(
+            refusal.reason):
+            return Reply.error(id, .accessDenied, Reply.notPairedMessage, reason: "not_paired")
+        case .unpaired:
+            return Reply.error(id, .accessDenied, Reply.notPairedMessage, reason: "not_paired")
+        case .invalidRequest(let why):
+            return Reply.error(id, .invalid, why)
+        default:
+            // A drop mid-request (`bye`, or none) is not re-sent: the request may have run.
+            return Reply.error(
+                id, error.code, error.code == .appNotRunning ? Reply.closedMessage : "\(error)",
+                reason: error.reason, retryable: error.retryable)
+        }
+    }
+
+    func status() async -> Data {
+        let spooled = (try? config.spool.waitingCount()) ?? 0
+        guard let token = config.token() else {
+            return Reply.status(
+                running: relay.socketAnswers(), paired: false, library: nil, spooled: spooled)
+        }
+        switch await relay.link(token: token) {
+        case .connected(let client):
+            let library = client.welcome.library
+            return Reply.status(
+                running: true, paired: true, library: (library.id, library.name), spooled: spooled)
+        case .closed:
+            return Reply.status(running: false, paired: true, library: nil, spooled: spooled)
+        case .failed(let error):
+            // The app answered but refused this client: running, and not usable as paired.
+            let paired = !(error.code == .accessDenied)
+            return Reply.status(
+                running: error != .appNotRunning && error != .handshakeTimeout, paired: paired,
+                library: nil, spooled: spooled)
+        }
+    }
+
+    func close() async { await relay.close() }
+}

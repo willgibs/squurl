@@ -77,7 +77,11 @@ let package = Package(
                 "SquurlCore", "SquurlIPC", "SquurlMCP", "SquurlModels", "SquurlStore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]),
-        .executableTarget(name: "SquurlNativeHost", dependencies: ["SquurlIPC"]),
+        .executableTarget(
+            name: "SquurlNativeHost", dependencies: ["SquurlIPC", "SquurlSpool", "SquurlModels"]),
+        .testTarget(
+            name: "SquurlNativeHostTests",
+            dependencies: ["SquurlNativeHost", "SquurlIPC", "SquurlSpool", "SquurlModels"]),
     ],
     swiftLanguageModes: [.v6]
 )
