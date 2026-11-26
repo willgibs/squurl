@@ -131,8 +131,9 @@ recursive parser runs out of a 512 KiB thread stack (Swift's decoder into free J
 levels in a debug build, JSONSerialization at about 460 nested objects), which is how 3 KB of
 brackets used to end the Swift core. The Swift side counts on the bytes before any parse
 (`JSONGuard` in SquurlModels: linear, nothing allocated, brackets inside strings not counted), and
-does so for every JSON it reads from outside the process: socket lines and the `hello`, service
-requests, page payloads, Inbox entries (at the spool's own 32), `clients.json`, a library's
+refuses bytes holding a zero byte, since Foundation also parses UTF-16 and UTF-32, where a byte
+can look like a quote that is not one. It does so for every JSON it reads from outside the
+process: socket lines and the `hello`, service requests, page payloads, Inbox entries (at the spool's own 32), `clients.json`, a library's
 manifest and `libraries.json`. Decoding `API.JSONValue` also stops past 64 levels by itself, so a
 reader that forgets the guard cannot overflow its stack. The mock counts on the parsed request
 (`requestTooDeep`). Every core checks the size first, so a request over both limits is refused for
@@ -213,8 +214,10 @@ fails with SCOPE_DENIED before anything is applied), and
 **Inputs the core reads.** A `url` input, every `sourceUrl` (on items, add details, the item patch and sync records) and a sync record's `externalUrl` are an `HttpUrl`: http or https with a host, so any URL the API returns is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
 portable rule (JSON Schema and Swift `validate()` check it), but it is looser than a URL parser:
 a core must also parse every `HttpUrl` it receives and refuse, with INVALID, one it cannot parse or
-that has no host (such as `https://[::1`), as Zod does. An `HttpUrl` has no space, control
-character (C0, DEL, C1 with NEL) or line separator anywhere, and it is never trimmed: Zod's own
+that has no host (such as `https://[::1`), a port past 65535 or a host whose percent escapes
+decode to a forbidden host code point, as Zod does. An `HttpUrl` has no space, control
+character (C0, DEL, C1 with NEL) or line separator anywhere and no backslash in its host, and it
+is never trimmed: Zod's own
 `z.url()` trims its input before checking it, so the schema parses the URL itself instead. A `file`
 input names an absolute path, and only clients of kind `app` and `cli` may send one; for an agent,
 the extension or a phone it fails with SCOPE_DENIED (per input, in `outcomes`), so a paired client
