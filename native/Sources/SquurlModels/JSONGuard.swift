@@ -58,6 +58,11 @@ public enum JSONGuard {
 
     /// Whether JSON text nests arrays and objects more than `limit` deep (`{}` is 1 deep). A
     /// closing bracket with nothing open is ignored, so malformed input never counts as shallower.
+    ///
+    /// Text holding a zero byte counts as too deep. Foundation's parsers also read UTF-16 and
+    /// UTF-32, with or without a byte-order mark, and there a byte can look like a quote that is
+    /// not one (U+2200 is 00 22 in UTF-16LE), so these bytes cannot be counted. Such text always
+    /// holds a zero byte (every ASCII character does), and JSON in UTF-8 never does.
     public static func nests(_ bytes: some ContiguousBytes, deeperThan limit: Int) -> Bool {
         bytes.withUnsafeBytes { nests($0, deeperThan: limit) }
     }
@@ -65,6 +70,7 @@ public enum JSONGuard {
     static func nests(_ raw: UnsafeRawBufferPointer, deeperThan limit: Int) -> Bool {
         guard let base = raw.baseAddress else { return false }
         let n = raw.count
+        if memchr(base, 0, n) != nil { return true }
         var depth = 0
         var i = 0
         while i < n {

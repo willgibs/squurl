@@ -65,6 +65,25 @@ private final class Box<T>: @unchecked Sendable {
         #expect(JSONGuard.check(#"{"s":"\#(deep)"#) == nil)
     }
 
+    /// Foundation's parsers read UTF-16 and UTF-32 as well as UTF-8, with or without a byte-order
+    /// mark. There a byte can look like a quote that is not one (U+2200 is 00 22 in UTF-16LE), so
+    /// counting bytes could think the text was inside a string while the parser read brackets.
+    @Test(arguments: [
+        String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf16, .utf32LittleEndian,
+    ])
+    func refusesTextThatIsNotUTF8(encoding: String.Encoding) throws {
+        let text = #"{"a":"\#u{2200}\#u{225B}","b":"# + nested(5_000) + "}"
+        let bytes = try #require(text.data(using: encoding))
+        #expect(JSONGuard.check(bytes) == .tooDeep(limit: 64))
+        let shallow = try #require(#"{"a":1}"#.data(using: encoding))
+        #expect(JSONGuard.check(shallow) != nil)
+        // UTF-8 JSON never holds a zero byte: one is a control character outside any escape.
+        #expect(JSONGuard.check(Data("{\"a\":\"x\0\"}".utf8)) != nil)
+        // A UTF-8 byte-order mark is not structure; the count is unchanged.
+        #expect(JSONGuard.check(Data([0xEF, 0xBB, 0xBF]) + Data(nested(64).utf8)) == nil)
+        #expect(JSONGuard.check(Data([0xEF, 0xBB, 0xBF]) + Data(nested(65).utf8)) != nil)
+    }
+
     @Test func closersWithNothingOpenNeverMakeTextShallower() {
         let text = String(repeating: "]}", count: 100) + nested(65)
         #expect(JSONGuard.check(text) == .tooDeep(limit: 64))
@@ -73,7 +92,7 @@ private final class Box<T>: @unchecked Sendable {
     @Test func refusesBytesOverTheSizeFirst() {
         #expect(JSONGuard.check(Data(count: 11), maxBytes: 10) == .tooLarge(bytes: 11, limit: 10))
         #expect(JSONGuard.check(nested(100), maxBytes: 10)?.reason == "too_large")
-        #expect(JSONGuard.check(Data(count: 10), maxBytes: 10) == nil)
+        #expect(JSONGuard.check(Data(repeating: 0x20, count: 10), maxBytes: 10) == nil)
         #expect(JSONGuard.check(Data()) == nil)
     }
 
