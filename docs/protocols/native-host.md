@@ -1,6 +1,6 @@
 # The Chrome native-messaging host
 
-Status: accepted (2026-11-13). Contract: Core API 0.1.0, plus the 0.2 additions in `socket.md`. Depends on `socket.md` and `inbox-spool.md`.
+Status: accepted (2026-11-13); implemented in `native/Sources/SquurlNativeHost` (2026-11-26). Contract: Core API 0.1.0, plus the 0.2 additions in `socket.md`. Depends on `socket.md` and `inbox-spool.md`.
 
 `SquurlNativeHost` lives at `Squurl.app/Contents/Helpers/SquurlNativeHost`. Chrome starts it when the Squurl extension calls `chrome.runtime.connectNative` or `sendNativeMessage`. It relays Core API envelopes between the extension and the app's socket as a client of kind `extension`, and when the app is closed it writes captures to the Inbox spool. It never opens the database and never launches the app.
 
@@ -11,7 +11,7 @@ Source: developer.chrome.com/docs/extensions/develop/concepts/native-messaging, 
 - Each message is UTF-8 JSON preceded by a 32-bit length in native byte order (little-endian on every Mac Squurl supports).
 - At most 1 MB from the host to Chrome; at most 64 MiB from Chrome to the host.
 - Chrome talks over stdin and stdout only; anything else on stdout corrupts the stream, so logs go to stderr.
-- The first argument is the caller's origin, `chrome-extension://<id>/` (Windows also gets a window handle; macOS gets nothing more). The working directory is the host binary's folder.
+- The first argument is the caller's origin (the host exits at once, writing nothing, unless it is one this build accepts: the Web Store ids, plus the development extension `kgeiakilgojlhohfecjofdodmhpgbmaf` in a debug build only), `chrome-extension://<id>/` (Windows also gets a window handle; macOS gets nothing more). The working directory is the host binary's folder.
 - `connectNative` starts one host process that lives as long as the port; `sendNativeMessage` starts a new process per message, and only the host's first reply counts.
 - Manifest: `name` (lowercase letters, digits, underscores and dots; no leading, trailing or doubled dot), `description`, `path` (absolute on macOS), `type: "stdio"`, `allowed_origins` (exact extension origins, no wildcards).
 
@@ -67,15 +67,22 @@ Host to extension: Core API response envelopes, unchanged, and host messages:
 {"host":"queued","id":"x-41","entry":"01JD3T6W2K8M4N6P8Q0R2S4T6V"}
 ```
 
-- `status` answers `{"host":"status"}` and is also sent once, unasked, when the host starts and whenever the app opens or closes while the port is open. `paired` is whether the token file exists; `spooled` counts this source's entries in `new/` that the app has not imported yet.
-- `queued` replaces a response when a capture went to the spool. Its `id` is the request's id.
+- `status` answers `{"host":"status"}`. `app` is `running` when a socket answers (whether or not it accepts this client) and `closed` when none does or the app has no library open; `library` is sent only when the host is connected. `paired` is whether a readable token file exists and the app, if running, accepts it; `spooled` counts this source's entries in `new/` that the app has not imported yet. With no token the host checks the socket with a bare connect and sends no `hello`.
+- The host sends nothing unasked: under `sendNativeMessage` only its first message counts, and an unasked `status` would be taken as the answer to a save. Every message gets exactly one reply.
+- `queued` replaces a response when a capture went to the spool. Its `id` is the request's id, and it always carries `entry`, the spool entry's id (settled 2026-11-26; the extension refuses a `queued` without one).
 - The host forwards no core events; the extension polls `status` when its panel opens.
+
+## Settled points (2026-11-26)
+
+- **APP_NOT_RUNNING in reply to `items.add` or `sync.upsert`** means the capture was not saved anywhere. It is one of: the spool is full or not writable (`details.reason` `spool_full` or `spool_unwritable`); the app accepted the connection but did not answer `hello` within 10 seconds; or the connection dropped while the request was in flight (no reason, `retryable: true`; the host does not re-send or spool it, since it may have run). A closed app with room in the spool never gives APP_NOT_RUNNING for a capture: it gives `queued`.
+- **`queued` always carries `entry`.**
+- **`id: null`** is used only when the message's id cannot be read: bytes that are not a JSON object, a request without a string `id` of 1 to 64 characters, an unknown `host` message, or a message refused for size or nesting whose `id` is not found by the byte scan (`JSONGuard.topLevelID`; a message in UTF-16 or UTF-32 never has one). Every other reply carries the request's id.
 
 ## Relaying
 
 - On the first message the host connects to the socket (`socket.md`) and sends `hello` with kind `extension`, label `extension`, the token, `client.origin`, and no events. It keeps the connection for the life of the process and reconnects on the next request after a drop.
 - Requests are pipelined: the host forwards each envelope as one socket line as soon as it is read, and writes each response as one Chrome message as soon as it arrives, in whatever order.
-- **Size, inbound.** A message over 33,554,432 bytes (the contract's 32 MiB envelope limit) is read and discarded, and answered with INVALID `details.reason: "too_large"` if its `id` could be read, or `id: null` otherwise. A length prefix above Chrome's 64 MiB maximum means a broken stream: the host exits.
+- **Size and nesting, inbound.** Every message passes `JSONGuard` before any parser sees it. One over 33,554,432 bytes (the contract's 32 MiB envelope limit) is read and discarded, and answered with INVALID `details.reason: "too_large"`; one nested more than 64 deep, or holding a zero byte (UTF-16 and UTF-32 text), gets INVALID `too_deep`. Both carry the `id` if the byte scan finds it, or `id: null` otherwise. A length prefix above Chrome's 64 MiB maximum means a broken stream: the host exits.
 - **Size, outbound.** A response that would exceed 1,000,000 bytes is replaced with `{"status":"error","id":…,"error":{"code":"INTERNAL","message":"The answer is too large for the browser.","details":{"reason":"too_large_for_browser"}}}`. The allowed commands stay far under this in practice; this is a guard, not a feature.
 - **Exit.** When stdin reaches end of file (Chrome closed the port), the host closes the socket and exits within a second. It has no idle timer of its own.
 - **Errors in transit.** Malformed JSON from the extension gets INVALID with `id: null`. A socket refusal becomes a response error for every pending request: `revoked` maps to ACCESS_DENIED (proposed 0.2) `revoked`; `client_mismatch`, `origin_not_allowed` and `unpaired` map to ACCESS_DENIED `not_paired` with "Turn on the browser extension in Squurl Settings."; `library_closed` is handled as "app closed" below. A `bye` mid-request fails that request with APP_NOT_RUNNING, retryable; the host does not re-send it.
