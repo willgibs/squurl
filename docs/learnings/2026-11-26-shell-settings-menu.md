@@ -1,0 +1,4 @@
+- The app menu's "Settings…" emits the bridge event `shell.settings`; the Mac host (`apps/mac-ui/src/hosts.ts`, `macSettings`) answers it through `HostServices.connectSettings`, so `packages/app` never touches `window.squurlBridge`. It calls `controls.open()`, not `toggle()`.
+- WebKit offers Cmd+, to the page first and the page's capture listener calls `preventDefault()`, so the menu item only runs from the mouse or with the window closed; it is disabled while any sheet is up.
+- `ShellSmoke` is `@MainActor`; anything the off-main watchdog reads (limits, `currentStep`) must be `nonisolated`.
+- Smoke limits: `worstCaseSeconds` (780) < `watchdogSeconds` (900) < smoke.sh `limit=` (1000); `SmokeLimitsTests` reads the script, so raise them together.
