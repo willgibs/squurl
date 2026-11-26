@@ -1,5 +1,5 @@
 - `for try await byte in FileHandle.standardInput.bytes` costs about 60 ns a byte in a debug build: 2.2 s of CPU for one 35 MB line, which a loaded machine stretches past a 15 s reply limit. Read with read(2) in chunks and split with memchr (`LineReader` in SquurlCore).
 - `Array.append(contentsOf:)` from a `Slice<UnsafeRawBufferPointer>` copies element by element in debug; bind to `UnsafeBufferPointer<UInt8>` first to get one memcpy.
-- `squurl rpc --stdio` keeps at most `maxRequestBytes + 256` of a line and answers the rest with `Session.tooLarge(bytes:id:)`, the core's own refusal; the id comes from the kept head.
+- `squurl rpc --stdio` keeps at most `maxRequestBytes + 256` of a line and answers the rest with `Session.tooLarge(bytes:id:)`, the core's own refusal; the id comes from the kept head. The CR of a CR LF may fall past the kept head, so track the last byte seen, not `current.last`; and a thread handing pieces to an `AsyncStream` must check `yield` and wake on `onTermination`, or it waits forever on a dropped piece.
 - SquurlMCP's `LineSplitter` is already chunked and bounded but drops an oversized line entirely (no id); SquurlIPC's socket reader was not changed here.
 - Time a heavy step's host CPU with `/usr/bin/time -p squurl rpc --stdio ... < file` before blaming load: wall time under load is CPU time times contention.
