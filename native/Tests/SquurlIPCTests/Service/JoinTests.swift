@@ -299,26 +299,17 @@ func filedBatch(_ response: [String: Any]) -> String? {
         #expect((next["batchId"] as? String).map { $0 != batch } == true)
     }
 
-    @Test func aClientNamesOnlyItsOwnBatchAndACLIHasOnePerConnection() async throws {
+    @Test func aNamedBatchGoesToTheCoreAndACLIHasOnePerConnection() async throws {
         let f = Fixture()
         await f.setAccess(["agentAccess": true])
         let rig = try JoinRig(f)
         defer { rig.finish() }
-        let a = try await rig.paired("first")
-        try await a.writeLine(write("r-1"))
-        let theirs = try #require((try await line(a))["batchId"] as? String)
-        _ = try await line(a)
+        // A batch the client names is the core's to check (`not_own_batch`): passed unchanged,
+        // and nothing is minted.
         let b = try await rig.paired("second")
-        try await b.writeLine(write("r-2", batch: theirs))
-        #expect(Response(try #require(try await b.readLine())).code == "INVALID")
-        try await b.writeLine(write("r-3", batch: "bat_01JD3T0000000000000000000"))
-        #expect(Response(try #require(try await b.readLine())).code == "INVALID")
-        // Its own batch, named, is fine.
-        try await b.writeLine(write("r-4"))
-        let own = try #require((try await line(b))["batchId"] as? String)
-        _ = try await line(b)
-        try await b.writeLine(write("r-5", batch: own))
-        #expect(filedBatch(try await line(b)) == own)
+        let named = "bat_01JD3T0000000000000000000"
+        try await b.writeLine(write("r-1", batch: named))
+        #expect(filedBatch(try await line(b)) == named)
         // A CLI invocation gets one batch for its connection, a new one for the next.
         let cli = try await rig.paired("tool", kind: .cli)
         try await cli.writeLine(write("r-6"))

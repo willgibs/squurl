@@ -422,10 +422,7 @@ final class JoinedSession: SocketSession {
         }
         var line = request
         if let command = header.command, Self.writes.contains(command) {
-            switch filed(request, header) {
-            case .failure(let error): return ClientService.encode(id: header.id, error)
-            case .success(let filed): line = filed
-            }
+            line = filed(request, header)
         }
         return await core.handle(line)
     }
@@ -434,22 +431,13 @@ final class JoinedSession: SocketSession {
         link.withLock { $0.connection = connection }
     }
 
-    /// Files an `agent` or `cli` write in its batch (`docs/protocols/socket.md`, Batches): one
-    /// it names must be its own client's; without one it gets the agent's current batch or the
-    /// connection's, announced with a `batch` line before the response when just minted.
-    private func filed(_ request: Data, _ header: RequestHeader) -> Result<Data, ServiceError> {
-        guard identity.kind == .agent || identity.kind == .cli else { return .success(request) }
-        if header.namesBatch {
-            // A `null` or a non-string is the core's to refuse or ignore.
-            guard let named = header.batchId else { return .success(request) }
-            guard batches.owns(named, by: identity.id) else {
-                let message = "batchId \(named) is not a batch this client created"
-                return .failure(
-                    ServiceError(
-                        .invalid, message,
-                        issues: [API.ValidationIssue(path: "$.batchId", message: message)]))
-            }
-            return .success(request)
+    /// Files an `agent` or `cli` write that names no batch in one (`docs/protocols/socket.md`,
+    /// Batches): the agent's current batch or the connection's, announced with a `batch` line
+    /// before the response when just minted. A named batch goes to the core unchanged, which
+    /// refuses one another client wrote in first (SCOPE_DENIED `not_own_batch`).
+    private func filed(_ request: Data, _ header: RequestHeader) -> Data {
+        guard identity.kind == .agent || identity.kind == .cli, !header.namesBatch else {
+            return request
         }
         let (batch, minted, connection) = link.withLock { l -> (String, Bool, SocketConnection?) in
             if identity.kind == .agent {
@@ -457,14 +445,14 @@ final class JoinedSession: SocketSession {
                 return (id, minted, l.connection)
             }
             if let batch = l.batch { return (batch, false, l.connection) }
-            let id = batches.mint(for: identity.id)
+            let id = batches.mint()
             l.batch = id
             return (id, true, l.connection)
         }
         if minted {
             connection?.send(control: Control.serialize(["control": "batch", "batchId": batch]))
         }
-        return .success(Self.insert(batch, into: request))
+        return Self.insert(batch, into: request)
     }
 
     /// The line with `"batchId":"<batch>",` after its opening brace. Only for an object that
@@ -518,9 +506,8 @@ final class JoinedSession: SocketSession {
 private struct RequestHeader: Decodable {
     var id: String?
     var command: String?
-    /// The line has a `batchId` member; `batchId` is its value when that is a string.
+    /// The line has a `batchId` member (any value).
     var namesBatch = false
-    var batchId: String?
 
     static func read(_ line: Data) -> RequestHeader {
         (try? JSONDecoder().decode(RequestHeader.self, from: line)) ?? RequestHeader()
@@ -534,15 +521,13 @@ private struct RequestHeader: Decodable {
         self.id = id.flatMap { (1...64).contains($0.unicodeScalars.count) ? $0 : nil }
         command = try? c.decodeIfPresent(String.self, forKey: .command)
         namesBatch = c.contains(.batchId)
-        batchId = try? c.decodeIfPresent(String.self, forKey: .batchId)
     }
 
     private enum CodingKeys: String, CodingKey { case id, command, batchId }
 }
 
 /// The batches socket clients write in: each agent's current batch, kept per client for the
-/// server's life so it survives reconnects, and the batches each client created (the newest
-/// `kept`), since a client may name only its own.
+/// server's life so it survives reconnects. Who owns a batch is the core's to check.
 final class Batches: Sendable {
     private struct Current {
         var id: String
@@ -551,10 +536,8 @@ final class Batches: Sendable {
 
     private struct State {
         var current: [ClientID: Current] = [:]
-        var made: [ClientID: [String]] = [:]
     }
 
-    static let kept = 256
     let idle: Duration
     private let state = Mutex(State())
 
@@ -578,31 +561,12 @@ final class Batches: Sendable {
                 s.current[client]?.lastWrite = now
                 return (c.id, false)
             }
-            let id = Self.made(by: client, in: &s)
+            let id = BatchID.generate().rawValue
             s.current[client] = Current(id: id, lastWrite: now)
             return (id, true)
         }
     }
 
     /// A new batch for one connection (a `cli` invocation).
-    func mint(for client: ClientID) -> String { state.withLock { Self.made(by: client, in: &$0) } }
-
-    /// Whether `client` created `batch`; a write named into the agent's current batch keeps it
-    /// current.
-    func owns(_ batch: String, by client: ClientID) -> Bool {
-        state.withLock { s in
-            guard s.made[client]?.contains(batch) == true else { return false }
-            if s.current[client]?.id == batch { s.current[client]?.lastWrite = .now }
-            return true
-        }
-    }
-
-    private static func made(by client: ClientID, in s: inout State) -> String {
-        let id = BatchID.generate().rawValue
-        var made = s.made[client] ?? []
-        made.append(id)
-        if made.count > kept { made.removeFirst(made.count - kept) }
-        s.made[client] = made
-        return id
-    }
+    func mint() -> String { BatchID.generate().rawValue }
 }
