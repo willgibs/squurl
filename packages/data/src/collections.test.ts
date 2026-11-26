@@ -9,17 +9,19 @@ import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it, vi } from "vitest";
 import {
   addToCollection,
+  applyReorder,
   coreOrder,
   createCollection,
   deleteCollection,
+  isSiblingsChanged,
   LIMITS,
   LibraryStore,
   loadCovers,
   moveCollection,
   PartialChangeError,
   removeFromCollection,
+  reorderCollections,
   reorderPlan,
-  reorderPosition,
   siblingIndex,
   siblingPlace,
   undo,
@@ -166,21 +168,28 @@ describe("collection commands", () => {
 describe("reordering", () => {
   const list = [col("a", 1), col("b", 2), col("c", 3), col("d", 4)];
 
-  it("lands between the new neighbours", () => {
-    expect(reorderPosition(list, "d" as CollectionID, 1)).toBe(1.5);
-    expect(reorderPosition(list, "a" as CollectionID, 3)).toBe(5);
-    expect(reorderPosition(list, "c" as CollectionID, 0)).toBe(0);
+  const order = (id: string, to: number, from = list) =>
+    reorderPlan(from, id as CollectionID, to)?.ids ?? null;
+
+  it("sends the whole level in its new order", () => {
+    expect(order("d", 1)).toEqual(["a", "d", "b", "c"]);
+    expect(order("a", 3)).toEqual(["b", "c", "d", "a"]);
+    expect(order("c", 0)).toEqual(["c", "a", "b", "d"]);
   });
 
   it("is null when nothing moves", () => {
-    expect(reorderPosition(list, "b" as CollectionID, 1)).toBeNull();
-    expect(reorderPosition(list, "x" as CollectionID, 0)).toBeNull();
+    expect(order("b", 1)).toBeNull();
+    expect(order("x", 0)).toBeNull();
   });
 
-  it("counts only neighbours with the same parent", () => {
-    const nested = [col("a", 1), col("a1", 1, "a"), col("b", 2), col("c", 3)];
+  it("counts only siblings, and names the parent of a nested level", () => {
+    const nested = [col("a", 1), col("a1", 1, "a"), col("b", 2), col("c", 3), col("a2", 2, "a")];
     // Dropping c right after a's child puts it between a and b.
-    expect(reorderPosition(nested, "c" as CollectionID, 2)).toBe(1.5);
+    expect(reorderPlan(nested, "c" as CollectionID, 2)).toEqual({ ids: ["a", "c", "b"] });
+    expect(reorderPlan(nested, "a2" as CollectionID, 1)).toEqual({
+      parentId: "a",
+      ids: ["a2", "a1"],
+    });
   });
 
   it("moves an item in the shown list", () => {
@@ -265,29 +274,40 @@ describe("review: nothing lost, nothing drifts", () => {
     expect(list.find((x) => x.id === c.id)?.coverItemId).toBe(ids[0]);
   });
 
-  it("a hundred moves into the same gap keep the order (positions are respaced)", async () => {
+  it("a move is one change: the core shows the new order and one undo puts it back", async () => {
     const lib = new MockLibrary({ items: 0 });
     const client = connect(lib);
     for (const name of ["A", "B", "C", "D"]) await createCollection(client, { name });
-    const names = async () =>
-      (await client.call("collections.list")).collections
-        .filter((c) => ["A", "B", "C", "D"].includes(c.name))
-        .map((c) => c.name);
-    let respaced = 0;
-    for (let i = 0; i < 100; i++) {
-      const list = (await client.call("collections.list")).collections.filter((c) =>
+    const mine = async () =>
+      (await client.call("collections.list")).collections.filter((c) =>
         ["A", "B", "C", "D"].includes(c.name),
       );
-      // Always drop the last one right after the first: the gap halves every time.
-      const last = list[list.length - 1] as Collection;
-      const want = moveCollection(list, last.id, 1).map((c) => c.name);
-      const plan = reorderPlan(list, last.id, 1);
-      expect(plan).not.toBeNull();
-      if ((plan?.length ?? 0) > 1) respaced++;
-      for (const x of plan ?? []) await updateCollection(client, x.id, { position: x.position });
-      expect(await names()).toEqual(want);
-    }
-    expect(respaced).toBeGreaterThan(0);
+    const shown = coreOrder((await client.call("collections.list")).collections);
+    const find = (name: string) => shown.find((c) => c.name === name) as Collection;
+    // D right after A.
+    const plan = reorderPlan(shown, find("D").id, shown.indexOf(find("A")) + 1);
+    expect(plan).not.toBeNull();
+    const r = await reorderCollections(client, plan as NonNullable<typeof plan>);
+    expect(r.activityIds).toHaveLength(1);
+    expect((await mine()).map((c) => c.name)).toEqual(["A", "D", "B", "C"]);
+    await undo(client, r.activityIds);
+    expect((await mine()).map((c) => c.name)).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("a level that changed meanwhile is refused as siblings_changed, and nothing moves", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    for (const name of ["A", "B"]) await createCollection(client, { name });
+    const shown = coreOrder((await client.call("collections.list")).collections);
+    const plan = reorderPlan(shown, (shown[shown.length - 1] as Collection).id, 0);
+    await createCollection(client, { name: "C" });
+    const err = await reorderCollections(client, plan as NonNullable<typeof plan>).catch(
+      (e: unknown) => e,
+    );
+    expect(isSiblingsChanged(err)).toBe(true);
+    expect(isSiblingsChanged(new Error("no"))).toBe(false);
+    const after = coreOrder((await client.call("collections.list")).collections);
+    expect(after.slice(0, shown.length).map((c) => c.id)).toEqual(shown.map((c) => c.id));
   });
 
   it("keyboard moves step over a parent's children; the core's order keeps families together", () => {
@@ -297,8 +317,8 @@ describe("review: nothing lost, nothing drifts", () => {
     // a one place later lands after b, past its own child.
     const to = siblingIndex(nested, "a" as CollectionID, 1) as number;
     const plan = reorderPlan(nested, "a" as CollectionID, to);
-    expect(plan).toEqual([{ id: "a", position: 2.5 }]);
-    const moved = coreOrder(nested.map((c) => (c.id === "a" ? { ...c, position: 2.5 } : c)));
+    expect(plan).toEqual({ ids: ["b", "a", "c"] });
+    const moved = applyReorder(nested, plan as NonNullable<typeof plan>);
     expect(moved.map((c) => c.id)).toEqual(["b", "a", "a1", "c"]);
     // A child moves among its own siblings only.
     expect(siblingIndex(nested, "a1" as CollectionID, 1)).toBeNull();

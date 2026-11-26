@@ -345,6 +345,55 @@ describe("LibraryStore", () => {
     expect(store.getSnapshot().status).toBe("ready");
     store.dispose();
   });
+
+  it("a reconnect reads everything again and tells item listeners every item may have changed", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    const real = connect(lib);
+    let muted = false;
+    // Muted, events are lost on the way, as they are while the core is out of reach.
+    const client: CoreClient = {
+      call: real.call,
+      subscribe: (h) => real.subscribe((e) => muted || h(e)),
+      onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
+    };
+    const store = new LibraryStore(client, { debounceMs: 0 });
+    await store.start();
+    const id = (await real.call("items.query", {})).rows[0]?.[0] as ItemID;
+    const was = store.mediaVersion(id);
+    const changes: ItemChange[] = [];
+    store.onItemsChanged((c) => changes.push(c));
+    const before = store.getSnapshot().collections.length;
+    muted = true;
+    await connect(lib).call("collections.create", { name: "Made meanwhile" });
+    await tick();
+    expect(store.getSnapshot().collections.length).toBe(before);
+    muted = false;
+    lib.reconnect();
+    await tick();
+    await tick();
+    expect(store.getSnapshot().collections.length).toBe(before + 1);
+    expect(changes).toEqual([
+      expect.objectContaining({ truncated: true, itemIds: [], media: true, own: false }),
+    ]);
+    expect(store.mediaVersion(id)).toBeGreaterThan(was);
+    store.dispose();
+    lib.reconnect();
+    expect(changes).toHaveLength(1);
+  });
+
+  it("a reconnect after a failed start loads again", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    lib.locked = true;
+    const store = new LibraryStore(connect(lib));
+    await store.start();
+    expect(store.getSnapshot().status).toBe("error");
+    lib.locked = false;
+    lib.reconnect();
+    await tick();
+    await tick();
+    expect(store.getSnapshot().status).toBe("ready");
+    store.dispose();
+  });
 });
 
 describe("actions", () => {

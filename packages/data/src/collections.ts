@@ -10,7 +10,7 @@ import type {
   Item,
   ItemID,
 } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import { type CoreClient, CoreError } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
 
 export interface CollectionResult {
@@ -54,75 +54,69 @@ function siblingsOf(list: readonly Collection[], c: Collection): Collection[] {
   return list.filter((x) => (x.parentId ?? null) === (c.parentId ?? null));
 }
 
-/**
- * Where to move collection `id` so it lands at `toIndex` in `list` (the order shown), as a
- * `position` between its new neighbours. Positions are per parent, so only neighbours with the
- * same parent count. Null when nothing would move.
- */
-export function reorderPosition(
-  list: readonly Collection[],
-  id: CollectionID,
-  toIndex: number,
-): number | null {
-  const from = list.findIndex((c) => c.id === id);
-  const moving = list[from];
-  if (!moving) return null;
-  const rest = list.filter((c) => c.id !== id);
-  const at = Math.max(0, Math.min(rest.length, toIndex));
-  // The nearest siblings before and after the drop point.
-  const before = [...rest.slice(0, at)].reverse().find((c) => sameParent(c, moving));
-  const after = rest.slice(at).find((c) => sameParent(c, moving));
-  const sibs = siblingsOf(list, moving);
-  const now = sibs.indexOf(moving);
-  const prev = sibs[now - 1];
-  const next = sibs[now + 1];
-  if ((before?.id ?? null) === (prev?.id ?? null) && (after?.id ?? null) === (next?.id ?? null)) {
-    return null;
-  }
-  if (before && after) return (before.position + after.position) / 2;
-  if (before) return before.position + 1;
-  if (after) return after.position - 1;
-  return null;
-}
-
 const sameParent = (a: Collection, b: Collection) => (a.parentId ?? null) === (b.parentId ?? null);
 
-/** A position to send for one collection. */
-export interface PositionChange {
-  id: CollectionID;
-  position: number;
+/** One level of collections in a new order: what `collections.reorder` takes. */
+export interface ReorderPlan {
+  /** The level's parent; absent for the top level. */
+  parentId?: CollectionID;
+  /** Every collection of that level, in the new order. */
+  ids: CollectionID[];
 }
 
 /**
- * What to send so `id` lands at `toIndex` in `list`: one new position between the neighbours,
- * or, once repeated moves have halved that gap down to nothing (about 50 moves into the same
- * place), fresh whole positions for every sibling in the new order. Null when nothing moves.
+ * What to send so `id` lands at `toIndex` in `list` (the order shown): every collection that
+ * shares its parent, in the new order. Positions are per parent, so only siblings count. Null
+ * when nothing would move.
  */
 export function reorderPlan(
   list: readonly Collection[],
   id: CollectionID,
   toIndex: number,
-): PositionChange[] | null {
-  const position = reorderPosition(list, id, toIndex);
-  if (position === null) return null;
-  const moving = list.find((c) => c.id === id) as Collection;
+): ReorderPlan | null {
+  const moving = list.find((c) => c.id === id);
+  if (!moving) return null;
   const rest = list.filter((c) => c.id !== id);
   const at = Math.max(0, Math.min(rest.length, toIndex));
+  // The nearest sibling before the drop point; the moving one goes right after it.
   const before = [...rest.slice(0, at)].reverse().find((c) => sameParent(c, moving));
-  const sibs = siblingsOf(rest, moving);
-  const below = before ? sibs.indexOf(before) + 1 : 0;
-  const prev = sibs[below - 1];
-  const next = sibs[below];
-  const squeezed =
-    (prev !== undefined && !(position > prev.position)) ||
-    (next !== undefined && !(position < next.position));
-  if (!squeezed) return [{ id, position }];
-  // Respace: the siblings in their new order, at 1, 2, 3…; only those that change are sent.
-  const order = moveCollection(siblingsOf(list, moving), id, below);
-  return order
-    .map((c, i) => ({ id: c.id, position: i + 1, was: c.position }))
-    .filter((c) => c.position !== c.was)
-    .map(({ id: x, position: p }) => ({ id: x, position: p }));
+  const sibs = siblingsOf(list, moving);
+  const below = before ? siblingsOf(rest, moving).indexOf(before) + 1 : 0;
+  const order = moveCollection(sibs, id, below).map((c) => c.id);
+  if (order.every((x, i) => x === sibs[i]?.id)) return null;
+  return { ...(moving.parentId ? { parentId: moving.parentId } : {}), ids: order };
+}
+
+/** `list` with the plan's level at positions 1, 2, 3..., in the core's order. */
+export function applyReorder(list: readonly Collection[], plan: ReorderPlan): Collection[] {
+  const at = new Map(plan.ids.map((x, i) => [x, i + 1]));
+  return coreOrder(
+    list.map((c) => {
+      const p = at.get(c.id);
+      return p === undefined ? c : { ...c, position: p };
+    }),
+  );
+}
+
+/** Reorders one level as one change, so one undo puts the whole move back. */
+export async function reorderCollections(
+  client: CoreClient,
+  plan: ReorderPlan,
+): Promise<{ activityIds: ActivityID[] }> {
+  const r = await client.call("collections.reorder", plan);
+  return { activityIds: ids(r.activityId) };
+}
+
+/**
+ * The core refused a reorder because the level is not what the plan was made from (another
+ * client added, removed or moved one): nothing changed, and the list should be read again.
+ */
+export function isSiblingsChanged(error: unknown): boolean {
+  return (
+    error instanceof CoreError &&
+    error.code === "CONFLICT" &&
+    error.error.details?.reason === "siblings_changed"
+  );
 }
 
 /**

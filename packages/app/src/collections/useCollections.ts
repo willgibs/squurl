@@ -13,15 +13,16 @@ import type {
 import type { CoreClient } from "@squurl/core-client";
 import {
   addToCollection,
+  applyReorder,
   type Covers,
-  coreOrder,
   createCollection,
   deleteCollection,
+  isSiblingsChanged,
   type LibraryStore,
   loadCovers,
   PartialChangeError,
+  reorderCollections,
   reorderPlan,
-  undo,
   updateCollection,
   withChildren,
   withOptimisticCollections,
@@ -198,40 +199,29 @@ export function useCollections({
   );
 
   const move = useCallback(
-    (c: Collection, shown: readonly Collection[], toIndex: number) => {
+    async (c: Collection, shown: readonly Collection[], toIndex: number) => {
       const plan = reorderPlan(shown, c.id, toIndex);
-      if (plan === null) return Promise.resolve();
-      const at = new Map(plan.map((x) => [x.id, x.position]));
-      return change(
-        "Could not move the collection",
-        // The new positions in the core's order: a parent takes its children with it, as the
-        // core will show it, instead of leaving them behind until the list reloads.
-        (list) =>
-          coreOrder(
-            list.map((x) => {
-              const p = at.get(x.id);
-              return p === undefined ? x : { ...x, position: p };
-            }),
-          ),
-        async () => {
-          // Usually one change; a respace (the gap halved to nothing) sends one per sibling,
-          // and all of them undo together.
-          const activityIds: ActivityID[] = [];
-          try {
-            for (const x of plan) {
-              const r = await updateCollection(client, x.id, { position: x.position });
-              activityIds.push(...r.activityIds);
-            }
-          } catch (e) {
-            if (activityIds.length > 0) await undo(client, activityIds).catch(() => {});
-            throw e;
-          }
-          return { activityIds };
-        },
-        `Moved ${displayName(c)}`,
-      );
+      if (plan === null) return;
+      // The whole level in its new order, as one change and one undo. The core's order is shown
+      // at once: a parent takes its children with it, as the core will show it.
+      try {
+        const r = await withOptimisticCollections(
+          store,
+          (list) => applyReorder(list, plan),
+          () => reorderCollections(client, plan),
+        );
+        if (r.activityIds.length > 0) toast(`Moved ${displayName(c)}`, r.activityIds);
+      } catch (e) {
+        if (isSiblingsChanged(e)) {
+          // Another change reached the list first; nothing moved. Show the real order.
+          void store?.reloadCollections();
+          toast(`Could not move ${displayName(c)}: the collections changed meanwhile`);
+          return;
+        }
+        toast(`Could not move the collection: ${message(e)}`);
+      }
     },
-    [change, client],
+    [client, store, toast],
   );
 
   const remove = useCallback(
