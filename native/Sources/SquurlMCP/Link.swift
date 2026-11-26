@@ -93,5 +93,9 @@ public struct ClientIdentity: Sendable, Hashable {
     }
 }
 
+/// `ClientIdentity` under a name no other module uses (SquurlIPC's service has its own, and the
+/// module name `SquurlMCP` is shadowed by the enum of that name, so it cannot qualify it).
+public typealias LinkIdentity = ClientIdentity
+
 /// Makes the link once the shim knows who it is (from `--client` or the agent's `clientInfo`).
 public typealias LinkFactory = @Sendable (ClientIdentity) -> any CoreLink
