@@ -116,7 +116,8 @@ public actor IngestWorker {
     /// Rebuilds derived files and colours for the given items from their originals.
     public func regenerate(_ ids: [ItemID]) async throws {
         try await store.enqueue(
-            ids.map { IngestPipeline.spec(.probe, $0, payload: .init(force: true)) })
+            ids.map { IngestPipeline.spec(.probe, $0, payload: .init(force: true)) },
+            replacingQueued: true)
         await gate.wake()
     }
 

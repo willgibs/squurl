@@ -102,6 +102,30 @@ import Testing
         #expect(counts == JobCounts())
     }
 
+    /// A regenerate asked for while the reconciler's own (unforced) chain for a redone item is
+    /// still queued must still rebuild: the unforced job would take the shortcuts and keep the
+    /// derived files that are there.
+    @Test func aRegenerateWhileARedoneItemIsQueuedStillRebuilds() async throws {
+        let h = try Harness()
+        defer { Task { await h.finish() } }
+        let id = try await addHeld(h, "d.jpg")
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        await h.worker.stop()
+
+        try await undoThenRedo(h)
+        let layout = DerivedLayout(package: h.store.package)
+        let thumb = try #require(layout.existing(id, .thumb256))
+        let marker = Data("stale".utf8)
+        try marker.write(to: thumb)
+        try await h.worker.enqueue([id])
+        try await h.worker.regenerate([id])
+        try await h.worker.start()
+        #expect(await h.worker.waitUntilIdle())
+        let rebuilt = try #require(layout.existing(id, .thumb256))
+        #expect(try Data(contentsOf: rebuilt) != marker, "the 256 thumbnail was not rebuilt")
+    }
+
     /// An item that had no preview stays that way: a redo does not queue it again.
     @Test func redoKeepsAnItemWithNoPreviewAsItWas() async throws {
         let h = try Harness()
