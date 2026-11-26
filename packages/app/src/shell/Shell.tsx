@@ -949,6 +949,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           host={() => grid.current?.morphHost() ?? null}
           options={morphOptions}
           label={focusItem ? itemLabel(focusItem) : "Item"}
+          open={focusId !== null}
           onDismiss={closeFocus}
         >
           {focusId ? (

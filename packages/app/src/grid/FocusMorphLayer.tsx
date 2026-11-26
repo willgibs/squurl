@@ -30,6 +30,11 @@ export interface FocusMorphLayerProps<Id> {
    * the rest of the page inert while it is open and moves focus in with the handle's `focus()`.
    */
   label?: string;
+  /**
+   * Whether the host has the layer open. Only an open, labelled layer is a dialog: closed, it
+   * stays in the page (hidden, for the next flight) and must not count as a modal surface.
+   */
+  open?: boolean;
   /** Called when the backdrop is clicked. */
   onDismiss?(): void;
   children?: ReactNode;
@@ -91,7 +96,7 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
       ref={root}
       className="sq-morph"
       style={{ visibility: "hidden", pointerEvents: "none" }}
-      {...(props.label === undefined
+      {...(props.label === undefined || !props.open
         ? {}
         : { role: "dialog", "aria-modal": true, "aria-label": props.label, tabIndex: -1 })}
     >
