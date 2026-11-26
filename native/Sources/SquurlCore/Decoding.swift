@@ -172,11 +172,19 @@ protocol HTTPURLChecked {
 }
 
 enum HTTPURL {
+    /// What the WHATWG parser (and so the mock) refuses in a host once its percent escapes are
+    /// decoded, where Foundation's parser takes it: C0 controls, space, DEL and the forbidden
+    /// host code points other than those IPv6 brackets hold.
+    static let forbiddenInHost: Set<Unicode.Scalar> = Set(
+        (0...0x20).compactMap(Unicode.Scalar.init) + ["\u{7F}"] + "#%/<>?@\\^|".unicodeScalars)
+
     static func check(_ text: String?, at path: String, into issues: inout [API.ValidationIssue]) {
         guard let text else { return }
         if let url = URL(string: text), let scheme = url.scheme?.lowercased(),
             scheme == "http" || scheme == "https",
-            let host = url.host(percentEncoded: false), !host.isEmpty
+            let host = url.host(percentEncoded: false), !host.isEmpty,
+            (0...65_535).contains(url.port ?? 0),
+            !host.unicodeScalars.contains(where: forbiddenInHost.contains)
         {
             return
         }
