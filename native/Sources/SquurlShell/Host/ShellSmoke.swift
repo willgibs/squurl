@@ -69,12 +69,13 @@ public enum ShellSmoke {
     nonisolated static let ingestSeconds = 180
 
     /// The most the run can take if every wait reaches its limit: three page waits (the interface
-    /// rendering, the CSP report, the changes event), ingest, the media card and the native event.
+    /// rendering, the CSP report, the changes event), ingest, the media card, the native event and
+    /// the service checks (pairing and the Inbox import).
     /// The app's watchdog and the script's outer limit are both larger, so a slow run ends on the
     /// check that timed out, never on a bare "killed after N s".
     nonisolated public static let worstCaseSeconds =
         3 * ceilingMilliseconds / 1000 + ingestSeconds
-        + 2 * ceilingMilliseconds / 1000
+        + 2 * ceilingMilliseconds / 1000 + ServiceSmoke.worstCaseSeconds
     /// The app's watchdog: every wait at its limit plus room for the work between them. smoke.sh's
     /// outer kill is longer still (a test holds the two apart).
     nonisolated public static let watchdogSeconds = worstCaseSeconds + 120
@@ -83,7 +84,7 @@ public enum ShellSmoke {
     /// hangs, which no inner wait bounds) is named instead of a bare time-out.
     nonisolated public static var currentStep: String { step.withLock { $0 } }
     nonisolated private static let step = Mutex("opening the library")
-    nonisolated private static func begin(_ name: String) { step.withLock { $0 = name } }
+    nonisolated public static func begin(_ name: String) { step.withLock { $0 = name } }
 
     public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
         let started = ContinuousClock.now
