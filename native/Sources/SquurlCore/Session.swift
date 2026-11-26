@@ -36,16 +36,27 @@ public final class Session: Sendable {
 
     /// Runs one request envelope (UTF-8 JSON) and returns the response envelope.
     public func handle(_ request: Data) async -> Data {
-        // The limit applies before parsing: an oversized request is only scanned for its id.
-        if request.count > API.Limits.maxRequestBytes {
+        // The limits apply before parsing (the header parse below recurses once per level): a
+        // request over either is only scanned for its id.
+        switch JSONGuard.check(request) {
+        case nil: break
+        case .tooLarge?:
             let message =
                 "the request is \(request.count) bytes; the limit is \(API.Limits.maxRequestBytes) (send bulk adds in several calls)"
             return Self.encode(
-                id: RequestDecoding.scanID(request),
+                id: JSONGuard.topLevelID(request),
                 CoreError.invalid(
                     message, issues: [API.ValidationIssue(path: "$", message: message)]
                 )
                 .error)
+        case let refusal?:
+            let message = "the request \(refusal)"
+            return Self.encode(
+                id: JSONGuard.topLevelID(request),
+                CoreError(
+                    .invalid, message, details: ["reason": .string(refusal.reason)],
+                    issues: [API.ValidationIssue(path: "$", message: message)]
+                ).error)
         }
         let header = RequestDecoding.header(request)
         guard header.isObject else {

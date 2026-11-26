@@ -122,11 +122,17 @@ extension KeyedEncodingContainer {
 
 /// A compiled pattern from the schema. NSRegularExpression is immutable and documented thread-safe.
 struct APIPattern: @unchecked Sendable {
+    /// The pattern as the schema spells it (ECMAScript), for messages.
+    let source: String
     let regex: NSRegularExpression
-    init(_ pattern: String) {
+    /// `icu` is `source` in ICU's spelling (the generator's `icuPattern`): every `$` is `\z`,
+    /// because ICU's `$` also matches before a final line terminator and ECMAScript's does not.
+    init(_ source: String, icu: String) {
+        self.source = source
         // Patterns are generated from the Zod schema, so a failure here is a generator bug.
-        regex = try! NSRegularExpression(pattern: pattern)
+        regex = try! NSRegularExpression(pattern: icu)
     }
+    /// A search, as JSON Schema's `pattern` is: the anchors in the pattern decide what must match.
     func matches(_ s: String) -> Bool {
         regex.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
     }
@@ -147,7 +153,7 @@ enum APICheck {
         if let min, n < min { issues.append(.init(path: path(), message: "shorter than \(min)")) }
         if let max, n > max { issues.append(.init(path: path(), message: "longer than \(max)")) }
         if let pattern, !pattern.matches(s) {
-            issues.append(.init(path: path(), message: "does not match \(pattern.regex.pattern)"))
+            issues.append(.init(path: path(), message: "does not match \(pattern.source)"))
         }
         switch format {
         case .uri?:
@@ -204,6 +210,12 @@ extension API {
         case array([JSONValue])
         case object([String: JSONValue])
 
+        /// How many arrays and objects enclose the value being decoded, counted from the outermost
+        /// free-JSON value. Decoding recurses once per level, and a recursive decode runs out of a
+        /// 512 KiB thread stack at a few hundred levels, so past `API.Limits.maxJSONDepth` it fails
+        /// instead: safe even where the bytes did not go through `JSONGuard` first.
+        @TaskLocal static var decodingDepth = 0
+
         public init(from decoder: any Decoder) throws {
             let c = try decoder.singleValueContainer()
             if c.decodeNil() {
@@ -214,10 +226,26 @@ extension API {
                 self = .number(n)
             } else if let s = try? c.decode(String.self) {
                 self = .string(s)
-            } else if let a = try? c.decode([JSONValue].self) {
-                self = .array(a)
             } else {
-                self = .object(try c.decode([String: JSONValue].self))
+                let depth = Self.decodingDepth + 1
+                guard depth <= API.Limits.maxJSONDepth else {
+                    throw DecodingError.dataCorrupted(
+                        .init(
+                            codingPath: decoder.codingPath,
+                            debugDescription:
+                                "arrays and objects nested more than \(API.Limits.maxJSONDepth) deep"
+                        ))
+                }
+                self = try Self.$decodingDepth.withValue(depth) {
+                    // Only the container's own type is tried, so an error inside an array (too
+                    // deep, say) is reported as it is instead of as "not an object".
+                    if var array = try? decoder.unkeyedContainer() {
+                        var values: [JSONValue] = []
+                        while !array.isAtEnd { values.append(try array.decode(JSONValue.self)) }
+                        return .array(values)
+                    }
+                    return .object(try c.decode([String: JSONValue].self))
+                }
             }
         }
 

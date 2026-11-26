@@ -2,9 +2,12 @@
 
 The Core API contract. The Zod schemas in `src/` are the single source of truth; everything else is
 generated from them or tested against them. Contract version: `API_VERSION` in `src/index.ts`
-(0.3.0: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
-and the `media.ready` and `client.presence` events from 0.2, and in 0.3 `expect` on a `url` input,
-the FETCH_FAILED code and the `URL_FETCH_*` limits; see "Fetching a url input").
+(0.3.1: version 0 of the commands, plus the client registry, the Inbox, `items.media`, `tags.update`
+and the `media.ready` and `client.presence` events from 0.2, in 0.3 `expect` on a `url` input,
+the FETCH_FAILED code and the `URL_FETCH_*` limits (see "Fetching a url input"), and in 0.3.1
+`MAX_JSON_DEPTH`, patterns that mean the same in Swift as in ECMAScript, an `HttpUrl` that is
+never trimmed, and `clients.create` refusing kind `app`; see "Request depth" and
+"Validation").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -118,6 +121,25 @@ and one issue at `$`. `core-client` transports refuse before sending and the cor
 receipt. Bulk byte adds (`data` inputs, each at most about 20 MB, 200 inputs per call) go in several
 calls under the limit.
 
+**Request depth.** A request envelope nests arrays and objects at most 64 deep, its own object
+counting as 1 (`MAX_JSON_DEPTH`; `API.Limits.maxJSONDepth` in Swift). A deeper request fails with
+INVALID, its id when one can be found, one issue at `$` and `details.reason: "too_deep"`, before
+anything parses it further; unknown members count too, since they are read before they are
+ignored. The deepest request any command accepts is 5 levels (`sync.upsert`) and the Inbox refuses
+an entry nested more than 32 deep, so 64 is a wide margin; it also stays well below where a
+recursive parser runs out of a 512 KiB thread stack (Swift's decoder into free JSON at about 150
+levels in a debug build, JSONSerialization at about 460 nested objects), which is how 3 KB of
+brackets used to end the Swift core. The Swift side counts on the bytes before any parse
+(`JSONGuard` in SquurlModels: linear, nothing allocated, brackets inside strings not counted), and
+refuses bytes holding a zero byte, since Foundation also parses UTF-16 and UTF-32, where a byte
+can look like a quote that is not one. It does so for every JSON it reads from outside the
+process: socket lines and the `hello`, service requests, page payloads, Inbox entries (at the spool's own 32), `clients.json`, a library's
+manifest and `libraries.json`. Decoding `API.JSONValue` also stops past 64 levels by itself, so a
+reader that forgets the guard cannot overflow its stack. The mock counts on the parsed request
+(`requestTooDeep`). Every core checks the size first, so a request over both limits is refused for
+its size, without `details.reason` (the mock measures a value too deep to encode with
+`requestValueTooLarge`); scenario 29 pins this.
+
 **Patches.** In update commands a missing key keeps the value, `null` clears it, and a value sets
 it (JSON Merge Patch semantics). In Zod that is `.nullable().optional()`; TypeScript sees
 `T | null | undefined`; Swift gets `API.Patch<T>` (`.keep`, `.clear`, `.set(value)`, plus
@@ -142,7 +164,13 @@ the generator rejects them.
 **Validation.** Swift decoding checks shape, required keys, enum values, discriminators, id
 prefixes and timestamps. Lengths, ranges, counts, patterns and formats are checked by the
 generated `validate()`, which the core runs once, centrally, on every request (and can return its
-`API.ValidationIssue`s in an INVALID error unchanged).
+`API.ValidationIssue`s in an INVALID error unchanged). A pattern is ECMAScript without flags,
+searched as JSON Schema does, so `$` is the end of the input: `"cursor\n"` is not a `ClientLabel`.
+ICU's `$` also matches before a final line terminator (LF, CR, CRLF, VT, FF, NEL, LS, PS), so the
+generator spells every `$` as `\z` in Swift (`icuPattern` in `codegen/swift.ts`); the match stays
+a search, so a prefix test such as `^\/` keeps its meaning. `codegen/payloads.ts` sends every
+pattern-checked request field with a line break after, before and inside a valid value to Zod,
+JSON Schema and Swift, which must all refuse it, and scenario 28 does the same on both cores.
 
 **Windowed queries.** `items.query` returns `{ total, rows, cursor }`. Rows are
 `[id, width, height, color]`, with `color` the dominant colour as a 24-bit integer (`0xRRGGBB`) or
@@ -186,7 +214,11 @@ fails with SCOPE_DENIED before anything is applied), and
 **Inputs the core reads.** A `url` input, every `sourceUrl` (on items, add details, the item patch and sync records) and a sync record's `externalUrl` are an `HttpUrl`: http or https with a host, so any URL the API returns is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
 portable rule (JSON Schema and Swift `validate()` check it), but it is looser than a URL parser:
 a core must also parse every `HttpUrl` it receives and refuse, with INVALID, one it cannot parse or
-that has no host (such as `https://[::1`), as Zod does. A `file`
+that has no host (such as `https://[::1`), a port past 65535 or a host whose percent escapes
+decode to a forbidden host code point, as Zod does. An `HttpUrl` has no space, control
+character (C0, DEL, C1 with NEL) or line separator anywhere and no backslash in its host, and it
+is never trimmed: Zod's own
+`z.url()` trims its input before checking it, so the schema parses the URL itself instead. A `file`
 input names an absolute path, and only clients of kind `app` and `cli` may send one; for an agent,
 the extension or a phone it fails with SCOPE_DENIED (per input, in `outcomes`), so a paired client
 can never make the core read a file on its behalf. Those clients send bytes as a `data` input. The
@@ -335,7 +367,8 @@ A client's `state` is `paired` (default), `unpaired` (connected without a valid 
 kind's grantable scopes are dropped. A step has `call`, `as` (client), `params`,
 `batch`, `expect: { result | error }`, `save: { var: "result.path.0.to.value" }` and `note`.
 `"${var}"` substitutes a saved value (keeping its type); `{ $repeat: n, each: ... }` repeats with
-`${i}`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
+`${i}`; `{ $nest: n, objects?: true, value?: v }` puts `v` (default 0) inside n arrays, or n objects
+keyed `a`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
 `$type`, `$len`, `$gte`, `$lte`, `$contains`, `$not`, `$eq`. Each scenario starts from an empty
 library and stops at its first failing step.
 

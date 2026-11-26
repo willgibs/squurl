@@ -132,6 +132,9 @@ public final class SocketConnection: Sendable {
             case .refused(let refusal):
                 end(with: Control.refused(refusal))
                 return false
+            case .frameRefused(let message):
+                end(with: Control.bye("frame_too_large", message: message))
+                return false
             case .hello(let parsed):
                 hello = parsed
             }
@@ -242,6 +245,18 @@ public final class SocketConnection: Sendable {
     }
 
     private func handle(_ line: Data) {
+        // Counted before any parse (the session parses again, recursively): a line nested past
+        // the contract's limit is answered unread, with its id when one can be scanned. The size
+        // is the framer's.
+        if let refusal = JSONGuard.check(line, maxBytes: .max) {
+            let message = "the line \(refusal)"
+            channel.send(
+                Control.errorResponse(
+                    id: JSONGuard.topLevelID(line), code: .invalid, message: message,
+                    issues: [API.ValidationIssue(path: "$", message: message)],
+                    reason: refusal.reason))
+            return
+        }
         let header = LineHeader.read(line)
         guard header.isObject else {
             channel.send(

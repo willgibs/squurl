@@ -9,6 +9,49 @@ import type { ApiError } from "../generated/types.gen.ts";
 export const MAX_REQUEST_BYTES = 32 * 1024 * 1024;
 
 /**
+ * The deepest a request envelope may nest arrays and objects, its own object counting as 1: 64.
+ * A deeper request fails with INVALID, one issue at `$` and `details.reason: "too_deep"`, before
+ * anything parses it further. Why 64:
+ *
+ * - The deepest request any command accepts is 5 levels (`sync.upsert`: envelope, params, records,
+ *   a record, its input), and so is the deepest request in the conformance scenarios.
+ * - The Inbox refuses an entry nested more than 32 deep, so every entry it accepts still imports.
+ * - It stays well below where a recursive parser runs out of a 512 KiB thread stack (Swift's
+ *   decoder into free JSON at about 150 levels in a debug build, JSONSerialization at about 460),
+ *   so no core needs a bigger stack and no free-JSON field can be nested deep enough to hurt.
+ */
+export const MAX_JSON_DEPTH = 64;
+
+/**
+ * Whether a parsed JSON value nests arrays and objects more than `limit` deep. Iterative, so it
+ * answers for any depth, and it stops at the first level past the limit.
+ */
+export function nestedDeeperThan(value: unknown, limit: number = MAX_JSON_DEPTH): boolean {
+  const stack: Array<[unknown, number]> = [[value, 0]];
+  while (stack.length > 0) {
+    const [v, depth] = stack.pop() as [unknown, number];
+    if (v === null || typeof v !== "object") continue;
+    if (depth >= limit) return true;
+    for (const child of Object.values(v)) {
+      if (child !== null && typeof child === "object") stack.push([child, depth + 1]);
+    }
+  }
+  return false;
+}
+
+/** The INVALID error for a request envelope nested deeper than MAX_JSON_DEPTH, or null. */
+export function requestTooDeep(request: unknown): ApiError | null {
+  if (!nestedDeeperThan(request, MAX_JSON_DEPTH)) return null;
+  const message = `the request nests arrays and objects more than ${MAX_JSON_DEPTH} deep`;
+  return {
+    code: "INVALID",
+    message,
+    issues: [{ path: "$", message }],
+    details: { reason: "too_deep" },
+  };
+}
+
+/**
  * A `url` input with `expect: "media"` is downloaded during `items.add`. These bound one
  * download (packages/api/README.md, "Fetching a url input"):
  *
@@ -58,7 +101,48 @@ export function utf8Length(s: string): number {
 export function requestTooLarge(json: string): ApiError | null {
   // Each UTF-16 unit is at most 3 bytes, so short strings need no counting.
   if (json.length * 3 <= MAX_REQUEST_BYTES) return null;
-  const bytes = utf8Length(json);
+  return requestOfBytesTooLarge(utf8Length(json));
+}
+
+/**
+ * The same for a request that has not been encoded, counted without recursion, so a value
+ * nested thousands deep (which `JSON.stringify` cannot encode) is still measured: the size is
+ * checked before the depth on every core, so a request over both is refused for its size.
+ */
+export function requestValueTooLarge(request: unknown): ApiError | null {
+  return requestOfBytesTooLarge(encodedLength(request));
+}
+
+/** The UTF-8 length of `JSON.stringify(value)`, without recursion and without building it. */
+export function encodedLength(value: unknown): number {
+  const skipped = (v: unknown) =>
+    v === undefined || typeof v === "function" || typeof v === "symbol";
+  let n = 0;
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (
+      v === null ||
+      typeof v !== "object" ||
+      typeof (v as { toJSON?: unknown }).toJSON === "function"
+    ) {
+      n += utf8Length(JSON.stringify(v) ?? "");
+    } else if (Array.isArray(v)) {
+      n += 2 + Math.max(0, v.length - 1);
+      for (const child of v) stack.push(skipped(child) ? null : child);
+    } else {
+      const members = Object.entries(v).filter(([, child]) => !skipped(child));
+      n += 2 + Math.max(0, members.length - 1);
+      for (const [key, child] of members) {
+        n += utf8Length(JSON.stringify(key)) + 1;
+        stack.push(child);
+      }
+    }
+  }
+  return n;
+}
+
+function requestOfBytesTooLarge(bytes: number): ApiError | null {
   if (bytes <= MAX_REQUEST_BYTES) return null;
   const message = `the request is ${bytes} bytes; the limit is ${MAX_REQUEST_BYTES} (send bulk adds in several calls)`;
   return { code: "INVALID", message, issues: [{ path: "$", message }] };

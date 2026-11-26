@@ -959,7 +959,7 @@ extension API {
         }
     }
 
-    /// Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access.
+    /// Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label, and with INVALID (details.reason kind_not_allowed, an issue at $.params.kind) for kind app: the app is never a registered client. It never changes agent access.
     public struct ClientsCreateParams: APIPayload {
         public var kind: ClientKind
         public var label: ClientLabel
@@ -3849,15 +3849,15 @@ extension API {
         }
     }
 
-    /// Compiled once; patterns come from the Zod schemas.
+    /// Compiled once; patterns come from the Zod schemas (as written, and in ICU's spelling).
     enum APIPatterns {
-        static let p0 = APIPattern("^https?:\\/\\/[^/?#\\x00-\\x20]+([/?#][^\\x00-\\x20]*)?$")
-        static let p1 = APIPattern("^\\/")
-        static let p2 = APIPattern("^[a-z][a-z0-9-]{0,31}$")
-        static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$")
-        static let p4 = APIPattern("^#[0-9a-f]{6}$")
-        static let p5 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
-        static let p6 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$")
-        static let p7 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$")
+        static let p0 = APIPattern("^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$", icu: "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?\\z")
+        static let p1 = APIPattern("^\\/", icu: "^\\/")
+        static let p2 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
+        static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
+        static let p4 = APIPattern("^#[0-9a-f]{6}$", icu: "^#[0-9a-f]{6}\\z")
+        static let p5 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
+        static let p6 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
+        static let p7 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")
     }
 }

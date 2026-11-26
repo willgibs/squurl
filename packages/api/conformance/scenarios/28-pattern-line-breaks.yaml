@@ -1,0 +1,155 @@
+name: pattern-line-breaks
+description: >-
+  A pattern-checked field is refused with a line break after, before or inside an otherwise
+  valid value, on every core (ICU's $ matched before a final line terminator until 0.3.1, and
+  Zod's url check trimmed). Covers HexColor, SystemSlug and HttpUrl.
+covers: [collections.create, sync.upsert, items.add, items.update]
+steps:
+  - call: collections.create
+    params: { name: Fine, color: "#a1b2c3" }
+    expect: { result: { collection: { color: "#a1b2c3" } } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: target }] }
+    save: { item: result.outcomes.0.id }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\n" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\r" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\r\n" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\v" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\f" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\N" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\L" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1b2c3\P" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "\n#a1b2c3" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1\nb2c3" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: collections.create
+    params: { name: Broken, color: "#a1\Lb2c3" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.color" } } } }
+  - call: sync.upsert
+    params: { system: "raindrop\n", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "raindrop\r", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params:
+      { system: "raindrop\r\n", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "raindrop\v", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "raindrop\f", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "raindrop\N", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "raindrop\L", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "raindrop\P", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "\nraindrop", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "rain\ndrop", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: sync.upsert
+    params: { system: "rain\Ldrop", records: [{ externalId: "1", input: { kind: note, text: n } }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.system" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\n" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\r" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\r\n" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\v" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\f" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\N" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\L" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://media.squurl.test/a.png\P" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "\nhttps://media.squurl.test/a.png" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://medi\na.squurl.test/a.png" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "https://medi\La.squurl.test/a.png" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: "\thttps://media.squurl.test/a.png" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.add
+    params: { inputs: [{ kind: url, url: " https://media.squurl.test/a.png" }] }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.inputs[0].url" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\n" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\r" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\r\n" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\v" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\f" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\N" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\L" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://example.com/page\P" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "\nhttps://example.com/page" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://exam\nple.com/page" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: items.update
+    params: { id: "${item}", sourceUrl: "https://exam\Lple.com/page" }
+    expect: { error: { code: INVALID, issues: { $contains: { path: "$.params.sourceUrl" } } } }
+  - call: collections.list
+    note: nothing refused was stored
+    expect: { result: { collections: { $len: 1 } } }

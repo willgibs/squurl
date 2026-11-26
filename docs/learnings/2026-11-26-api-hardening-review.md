@@ -1,0 +1,5 @@
+- 2026-11-26 (api hardening review): Foundation's JSONSerialization and JSONDecoder parse UTF-16 and UTF-32 without a BOM; a byte counter must refuse any zero byte (UTF-8 JSON never has one), or U+2200 (00 22 in UTF-16LE) reads as a quote and hides every bracket after it.
+- 2026-11-26 (api hardening review): JSONDecoder into a fixed struct has its own 512 cap and survives a 512 KiB stack (probed to 100,000 levels); the stack risk is JSONSerialization and recursive `init(from:)` such as free JSON values.
+- 2026-11-26 (api hardening review): `swift test` piped into a log through the slot wrapper exits nonzero on a crash with no "✘" line; grep for "error: Process" too.
+- 2026-11-26 (api hardening review): WHATWG `new URL` and Foundation `URL(string:)` still differ on IPv4 hosts (1.2.3.256) and punycode (xn--); port range, decoded forbidden host code points and a backslash in the host now agree.
+- 2026-11-26 (api hardening review): text typed into a Bash heredoc has its \u escapes turned into the characters (U+2028 broke a JS regex literal); build such strings with chr(92) in Python.

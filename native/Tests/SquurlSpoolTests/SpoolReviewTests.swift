@@ -15,7 +15,7 @@ import Testing
 
     /// A hostile entry.json nested hundreds of levels deep is refused before it is decoded
     /// (the decoder, the core and the re-encoding all recurse once per level).
-    @Test(arguments: [70, 500, 5000])
+    @Test(arguments: [70, 100, 500, 5_000, 100_000])
     func deeplyNestedEntriesAreBadEntries(depth: Int) throws {
         let dir = try TempDir()
         let spool = makeSpool(dir)
@@ -28,13 +28,14 @@ import Testing
 
     /// A planted failure.json nested deep (in an input's error details) is listed as a record
     /// that cannot be read, never decoded: listing the Inbox must not crash the app.
-    @Test func aDeeplyNestedFailureRecordIsNotDecoded() throws {
+    @Test(arguments: [100, 500, 5_000, 100_000])
+    func aDeeplyNestedFailureRecordIsNotDecoded(depth: Int) throws {
         let dir = try TempDir()
         let spool = makeSpool(dir)
         try spool.prepare()
         let folder = spool.folder("failed").appending(path: id)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        let nested = String(repeating: "[", count: 5000) + String(repeating: "]", count: 5000)
+        let nested = String(repeating: "[", count: depth) + String(repeating: "]", count: depth)
         let record =
             #"{"reason":"inputs_failed","message":"m","at":"2026-11-13T09:30:00.000Z","inputs":[{"index":0,"error":{"code":"INVALID","message":"m","details":{"x":\#(nested)}}}]}"#
         try Data(record.utf8).write(to: folder.appending(path: "failure.json"))

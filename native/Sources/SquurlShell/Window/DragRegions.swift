@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SquurlModels
 
 /// Window drag regions reported by the page. WKWebView has no `-webkit-app-region`, so the page
 /// reports the rectangles of `[data-drag-region]` and `[data-no-drag]` elements and the web view
@@ -26,6 +27,7 @@ public struct DragRegions: Equatable, Sendable {
     /// Parses the `shell.setDragRegions` payload:
     /// `{"drag": [[x, y, w, h], …], "noDrag": [[x, y, w, h], …]}`.
     public static func decode(_ payload: String) throws(BridgeError) -> DragRegions {
+        if let refusal = JSONGuard.check(payload) { throw .badRequest("the payload \(refusal)") }
         guard let object = try? JSONSerialization.jsonObject(with: Data(payload.utf8)),
             let dict = object as? [String: Any]
         else { throw .badRequest("expected {drag, noDrag}") }

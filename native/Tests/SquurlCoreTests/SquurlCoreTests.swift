@@ -44,7 +44,7 @@ import Testing
     }
 
     @Test func anOversizedRequestIsOnlyScannedForItsID() {
-        func id(_ text: String) -> String? { RequestDecoding.scanID(Data(text.utf8)) }
+        func id(_ text: String) -> String? { JSONGuard.topLevelID(Data(text.utf8)) }
         #expect(id(#"{"v":1,"id":"a"}"#) == "a")
         // Only the top-level id counts, wherever it is and whatever comes before it.
         #expect(

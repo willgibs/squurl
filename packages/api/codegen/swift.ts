@@ -51,6 +51,35 @@ const KEYWORDS = new Set(
 );
 const ident = (name: string): string => (KEYWORDS.has(name) ? `\`${name}\`` : name);
 const str = (s: string): string => JSON.stringify(s); // JSON string syntax is valid Swift for these
+
+/**
+ * The ICU (NSRegularExpression) spelling of a schema pattern, which is ECMAScript searched without
+ * flags, as JSON Schema's `pattern` is. The dialects agree on everything the schemas use except
+ * `$`: ECMAScript's matches only at the end of the input, while ICU's also matches before a final
+ * line terminator, so "cursor\n" would pass `^[a-z]+$`. Every `$` outside a character class and
+ * not escaped becomes `\z` (the end of the input), in every alternative; the match stays a
+ * search, so a prefix test such as `^\/` keeps its meaning.
+ */
+export function icuPattern(pattern: string): string {
+  let out = "";
+  let inClass = false;
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern.charAt(i);
+    if (c === "\\") {
+      out += c + pattern.charAt(i + 1);
+      i++;
+    } else if (inClass) {
+      if (c === "]") inClass = false;
+      out += c;
+    } else if (c === "[") {
+      inClass = true;
+      out += c;
+    } else {
+      out += c === "$" ? "\\z" : c;
+    }
+  }
+  return out;
+}
 const doc = (text: string | undefined, indent = ""): string =>
   text ? `${indent}/// ${text.replace(/\n/g, `\n${indent}/// `)}\n` : "";
 const indent = (text: string, by = "    "): string =>
@@ -462,8 +491,10 @@ export class SwiftEmitter {
     const parts = [...this.ir.defs.values()]
       .map((d) => this.emitDef(d))
       .filter((p): p is string => Boolean(p));
-    const pats = [...this.patterns].map(([p, n]) => `    static let ${n} = APIPattern(${str(p)})`);
-    const body = `${parts.join("\n\n")}\n\n/// Compiled once; patterns come from the Zod schemas.\nenum APIPatterns {\n${pats.join("\n")}\n}`;
+    const pats = [...this.patterns].map(
+      ([p, n]) => `    static let ${n} = APIPattern(${str(p)}, icu: ${str(icuPattern(p))})`,
+    );
+    const body = `${parts.join("\n\n")}\n\n/// Compiled once; patterns come from the Zod schemas (as written, and in ICU's spelling).\nenum APIPatterns {\n${pats.join("\n")}\n}`;
     return `${SWIFT_HEADER}import Foundation\n\nextension API {\n${indent(body)}\n}\n`;
   }
 
@@ -472,6 +503,7 @@ export class SwiftEmitter {
     nameOf: (s: unknown) => string,
     limits: {
       maxRequestBytes: number;
+      maxJSONDepth: number;
       urlFetchMaxBytes: number;
       urlFetchTimeoutMs: number;
       urlFetchMaxRedirects: number;
@@ -496,6 +528,9 @@ export class SwiftEmitter {
       "public enum Limits {",
       "    /// The largest encoded request envelope (UTF-8 JSON) in bytes; larger is INVALID at `$`.",
       `    public static let maxRequestBytes = ${limits.maxRequestBytes}`,
+      "    /// The deepest a request envelope may nest arrays and objects (its own object is 1);",
+      "    /// deeper is INVALID at `$` with details.reason too_deep. Check with `JSONGuard` first.",
+      `    public static let maxJSONDepth = ${limits.maxJSONDepth}`,
       "    /// The most body bytes one url download (expect media) may read.",
       `    public static let urlFetchMaxBytes = ${limits.urlFetchMaxBytes}`,
       "    /// Milliseconds one url download may take, redirects included.",

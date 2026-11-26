@@ -1,0 +1,52 @@
+name: request-depth
+description: >-
+  A request envelope nested more than MAX_JSON_DEPTH (64) deep is INVALID at $ with
+  details.reason too_deep and its id, before anything parses it; 64 itself is answered. The
+  nesting sits in an unknown member of params, which every core ignores but still reads.
+covers: [library.info]
+steps:
+  - call: library.info
+    note: 64 deep in arrays, counting the envelope and params
+    params: { deep: { $nest: 62 } }
+    expect: { result: { apiVersion: { $type: string } } }
+  - call: library.info
+    note: 65 deep in arrays
+    params: { deep: { $nest: 63 } }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }], details: { reason: too_deep } } }
+  - call: library.info
+    note: 100 deep in arrays
+    params: { deep: { $nest: 98 } }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }], details: { reason: too_deep } } }
+  - call: library.info
+    note: 500 deep in arrays
+    params: { deep: { $nest: 498 } }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }], details: { reason: too_deep } } }
+  - call: library.info
+    note: 64 deep in objects, counting the envelope and params
+    params: { deep: { $nest: 62, objects: true } }
+    expect: { result: { apiVersion: { $type: string } } }
+  - call: library.info
+    note: 65 deep in objects
+    params: { deep: { $nest: 63, objects: true } }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }], details: { reason: too_deep } } }
+  - call: library.info
+    note: 100 deep in objects
+    params: { deep: { $nest: 98, objects: true } }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }], details: { reason: too_deep } } }
+  - call: library.info
+    note: 500 deep in objects
+    params: { deep: { $nest: 498, objects: true } }
+    expect: { error: { code: INVALID, issues: [{ path: "$" }], details: { reason: too_deep } } }
+  - call: library.info
+    note: >-
+      over both MAX_REQUEST_BYTES (about 35 MB here) and the depth limit: refused for its size,
+      which every core checks first, so no details.reason
+    params:
+      big:
+        {
+          $repeat: 520000,
+          each: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        }
+      deep: { $nest: 70 }
+    expect:
+      error: { code: INVALID, issues: [{ path: "$" }], details: { $absent: true } }

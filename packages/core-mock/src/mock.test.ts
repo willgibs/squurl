@@ -273,6 +273,58 @@ test("a restarted feed expires old sync cursors", async () => {
   });
 });
 
+/** `depth` arrays (or objects) around a 0, built without recursion. */
+function nested(depth: number, objects: boolean): unknown {
+  let v: unknown = 0;
+  for (let i = 0; i < depth; i++) v = objects ? { a: v } : [v];
+  return v;
+}
+
+test.each([100, 500, 5_000, 100_000])(
+  "the mock refuses a request nested %i deep on receipt, with its id",
+  async (depth) => {
+    const app = new MockLibrary({ items: 0 }).connect();
+    for (const objects of [false, true]) {
+      for (const request of [
+        { v: 1, id: "probe-1", command: "library.info", params: { deep: nested(depth, objects) } },
+        { v: 1, id: "probe-1", command: "library.info", params: {}, extra: nested(depth, objects) },
+      ]) {
+        const reply = await app.handle(request);
+        expect(reply).toMatchObject({
+          status: "error",
+          id: "probe-1",
+          error: { code: "INVALID", issues: [{ path: "$" }], details: { reason: "too_deep" } },
+        });
+      }
+    }
+  },
+);
+
+test("the mock answers a request nested exactly MAX_JSON_DEPTH deep", async () => {
+  const app = new MockLibrary({ items: 0 }).connect();
+  const at = { v: 1, id: "r", command: "library.info", params: { deep: nested(62, true) } };
+  expect(await app.handle(at)).toMatchObject({ status: "ok", id: "r" });
+  const over = { v: 1, id: "r", command: "library.info", params: { deep: nested(63, true) } };
+  expect(await app.handle(over)).toMatchObject({ error: { details: { reason: "too_deep" } } });
+});
+
+test("clients.create refuses kind app, as the Swift service does", async () => {
+  const app = new MockLibrary({ items: 0 }).connect();
+  const params = { kind: "app", label: "impostor", name: "App", scopes: ["read"], setup: "manual" };
+  const reply = await app.handle({ v: 1, id: "c", command: "clients.create", params });
+  expect(reply).toMatchObject({
+    status: "error",
+    id: "c",
+    error: {
+      code: "INVALID",
+      details: { reason: "kind_not_allowed" },
+      issues: [{ path: "$.params.kind" }],
+    },
+  });
+  const list = await app.handle({ v: 1, id: "l", command: "clients.list", params: {} });
+  expect(JSON.stringify(list)).not.toContain("impostor");
+});
+
 test("the mock refuses a request envelope over MAX_REQUEST_BYTES on receipt", async () => {
   const app = new MockLibrary({ items: 0 }).connect();
   const reply = await app.handle({

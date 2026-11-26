@@ -44,7 +44,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Set up a client from Settings and write its credential file. Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label. It never changes agent access.",
+  "description": "Set up a client from Settings and write its credential file. Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label, and with INVALID (details.reason kind_not_allowed, an issue at $.params.kind) for kind app: the app is never a registered client. It never changes agent access.",
   "properties": {
     "kind": {
       "$ref": "#/$defs/ClientKind"
