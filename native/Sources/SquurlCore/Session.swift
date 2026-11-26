@@ -41,14 +41,7 @@ public final class Session: Sendable {
         switch JSONGuard.check(request) {
         case nil: break
         case .tooLarge?:
-            let message =
-                "the request is \(request.count) bytes; the limit is \(API.Limits.maxRequestBytes) (send bulk adds in several calls)"
-            return Self.encode(
-                id: JSONGuard.topLevelID(request),
-                CoreError.invalid(
-                    message, issues: [API.ValidationIssue(path: "$", message: message)]
-                )
-                .error)
+            return Self.tooLarge(bytes: request.count, id: JSONGuard.topLevelID(request))
         case let refusal?:
             let message = "the request \(refusal)"
             return Self.encode(
@@ -97,6 +90,18 @@ public final class Session: Sendable {
             guard let base = LibraryStore.realPath(root.path) else { return false }
             return LibraryStore.path(resolved, isInside: base)
         }
+    }
+
+    /// The answer to a request envelope of `bytes` bytes, over `API.Limits.maxRequestBytes`: INVALID
+    /// with one issue at `$` and no details. For a host that stops reading such a request at the
+    /// limit, so it never holds it whole; `id` is what `JSONGuard.topLevelID` found in what it read.
+    public static func tooLarge(bytes: Int, id: String?) -> Data {
+        let message =
+            "the request is \(bytes) bytes; the limit is \(API.Limits.maxRequestBytes) (send bulk adds in several calls)"
+        return encode(
+            id: id,
+            CoreError.invalid(message, issues: [API.ValidationIssue(path: "$", message: message)])
+                .error)
     }
 
     static func encode(id: String?, _ error: API.ApiError) -> Data {

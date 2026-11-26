@@ -131,6 +131,9 @@ export class Host {
   }
 
   send(session: string, request: { id: string }, timeoutMs: number): Promise<ResponseEnvelope> {
+    // Encoded before the clock starts: the limit is for the core's reply, and encoding a request
+    // of tens of megabytes on a busy machine is the runner's time, not the core's.
+    const line = `req ${session} ${JSON.stringify(request)}`;
     return new Promise((resolve, reject) => {
       const key = `${session} ${request.id}`;
       const timer = setTimeout(() => {
@@ -141,7 +144,7 @@ export class Host {
         clearTimeout(timer);
         resolve(r);
       });
-      this.write(`req ${session} ${JSON.stringify(request)}`);
+      this.write(line);
     });
   }
 

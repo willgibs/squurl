@@ -63,26 +63,19 @@
             }
             let host = Host(core: core, service: serviceHost?.service)
             await withTaskGroup(of: Void.self) { group in
-                do {
-                    // Split on LF alone, as the framing says: a JSON string may hold a raw NEL,
-                    // LS or PS, which `AsyncBytes.lines` would take for the end of the line.
-                    var line: [UInt8] = []
-                    for try await byte in FileHandle.standardInput.bytes {
-                        guard byte == 0x0A else {
-                            line.append(byte)
-                            continue
-                        }
-                        if line.last == 0x0D { line.removeLast() }
-                        if !line.isEmpty {
-                            await host.handle(String(decoding: line, as: UTF8.self), group: &group)
-                        }
-                        line.removeAll(keepingCapacity: true)
+                // Split on LF alone, as the framing says: a JSON string may hold a raw NEL, LS
+                // or PS. Read in chunks, never byte by byte, and never more than the request
+                // limit (plus the verb and tag) of one line, so a huge line costs one pass.
+                let pieces = LineReader.pieces(
+                    of: STDIN_FILENO, maxLineBytes: Self.maxLineBytes,
+                    failed: { log("reading stdin failed: errno \($0)") })
+                for await (piece, done) in pieces {
+                    switch piece {
+                    case .line(let bytes): await host.handle(bytes, group: &group)
+                    case .tooLong(let head, let bytes):
+                        host.handleTooLong(head, bytes: bytes)
                     }
-                    if !line.isEmpty {
-                        await host.handle(String(decoding: line, as: UTF8.self), group: &group)
-                    }
-                } catch {
-                    log("reading stdin failed: \(error)")
+                    done()
                 }
                 // In-flight requests finish first; then event streams end.
                 await host.drain()
@@ -93,6 +86,9 @@
             do { try store.close() } catch { log("closing the library failed: \(error)") }
             return 0
         }
+
+        /// The longest line read whole: a request envelope at the limit with its verb and tag.
+        static let maxLineBytes = API.Limits.maxRequestBytes + 256
 
         static func log(_ message: String) {
             FileHandle.standardError.write(Data(("squurl rpc: " + message + "\n").utf8))
@@ -124,17 +120,23 @@
             var fileRoots: [String]?
         }
 
-        func handle(_ line: String, group: inout TaskGroup<Void>) async {
-            let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: false)
-            guard parts.count >= 2, Self.validTag(parts[1]) else {
-                if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+        /// A line's verb, session tag and the rest (the payload); nil without a valid tag.
+        static func split(_ line: [UInt8]) -> (verb: String, tag: String, body: Data)? {
+            guard let first = line.firstIndex(of: 0x20) else { return nil }
+            let afterTag = line[(first + 1)...].firstIndex(of: 0x20) ?? line.endIndex
+            let tag = String(decoding: line[(first + 1)..<afterTag], as: UTF8.self)
+            guard validTag(tag[...]) else { return nil }
+            let body = afterTag < line.endIndex ? Data(line[(afterTag + 1)...]) : Data()
+            return (String(decoding: line[..<first], as: UTF8.self), tag, body)
+        }
+
+        func handle(_ line: [UInt8], group: inout TaskGroup<Void>) async {
+            guard let (verb, tag, body) = Self.split(line) else {
+                if line.contains(where: { $0 != 0x20 && $0 != 0x09 }) {
                     RPCHost.log("ignored a line without a verb and session tag")
                 }
                 return
             }
-            let verb = parts[0]
-            let tag = String(parts[1])
-            let body = parts.count > 2 ? Data(parts[2].utf8) : Data()
             switch verb {
             case "open":
                 await open(tag, body, group: &group)
@@ -169,6 +171,35 @@
                 write("closed", tag, nil)
             default:
                 RPCHost.log("unknown verb \(verb)")
+            }
+        }
+
+        /// A line over `RPCHost.maxLineBytes`, of which only `head` was kept: a request in it is
+        /// over the limit, so it is answered as the core answers one (with the id, when it is in
+        /// `head`) without being read whole.
+        func handleTooLong(_ head: [UInt8], bytes: Int) {
+            guard let (verb, tag, body) = Self.split(head) else {
+                RPCHost.log("ignored a line of \(bytes) bytes without a verb and session tag")
+                return
+            }
+            let envelopeBytes = bytes - verb.utf8.count - tag.utf8.count - 2
+            switch verb {
+            case "req":
+                guard sessions.withLock({ $0[tag] }) != nil else {
+                    write("res", tag, Self.noSession(body))
+                    return
+                }
+                write(
+                    "res", tag,
+                    Session.tooLarge(bytes: envelopeBytes, id: JSONGuard.topLevelID(body)))
+            case "open":
+                let message =
+                    "the open line is \(envelopeBytes) bytes; the limit is \(API.Limits.maxRequestBytes)"
+                write(
+                    "failed", tag,
+                    try? APICoders.encoder().encode(API.ApiError(code: .invalid, message: message)))
+            default:
+                RPCHost.log("ignored a \(verb) line of \(bytes) bytes")
             }
         }
 
