@@ -151,6 +151,8 @@ export const REJECT_CASES: { type: string; value: unknown }[] = [
   { type: "AddInput", value: { kind: "folder", path: "/tmp" } },
   { type: "AddInput", value: { kind: "note", text: "n", sourceUrl: "data:text/html,x" } },
   { type: "ItemsUpdateParams", value: { id: ITM, sourceUrl: "javascript:alert(1)" } },
+  // URL parsers read a backslash in the host as "/" (WHATWG) or as part of the host (Swift).
+  { type: "AddInput", value: { kind: "url", url: "https://a.test\\evil.test/x" } },
   {
     type: "Item",
     value: {

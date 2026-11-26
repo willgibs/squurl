@@ -3851,7 +3851,7 @@ extension API {
 
     /// Compiled once; patterns come from the Zod schemas (as written, and in ICU's spelling).
     enum APIPatterns {
-        static let p0 = APIPattern("^https?:\\/\\/[^/?#\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$", icu: "^https?:\\/\\/[^/?#\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?\\z")
+        static let p0 = APIPattern("^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$", icu: "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?\\z")
         static let p1 = APIPattern("^\\/", icu: "^\\/")
         static let p2 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
         static let p3 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")

@@ -47,7 +47,8 @@ export const Cursor = named("Cursor", z.string().min(1).max(1024), {
  * An http or https URL with a host, at most 4096 characters. Used for every URL the core fetches
  * (url inputs) and every URL a client renders as a link (sourceUrl), so neither can be file:,
  * javascript:, data: or squurl-media:. The pattern is the portable rule (JSON Schema and Swift
- * check it): no space, control character (C0, DEL, C1 with NEL) or line separator anywhere, so
+ * check it): no space, control character (C0, DEL, C1 with NEL) or line separator anywhere, and no
+ * backslash in the host, which URL parsers read differently (WHATWG as "/"), so
  * "https://a.test/x\n" is refused, not trimmed. The URL must also parse, and a core must parse it
  * too (see README, "Inputs the core reads"). Not `z.url()`: it trims the input before checking,
  * so a leading or trailing line break would pass here and fail in Swift.
@@ -58,7 +59,7 @@ export const HttpUrl = named(
     .string()
     .regex(
       // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters, space and line breaks end a URL.
-      /^https?:\/\/[^/?#\x00-\x20\x7f-\x9f\u2028\u2029]+([/?#][^\x00-\x20\x7f-\x9f\u2028\u2029]*)?$/,
+      /^https?:\/\/[^/?#\\\x00-\x20\x7f-\x9f\u2028\u2029]+([/?#][^\x00-\x20\x7f-\x9f\u2028\u2029]*)?$/,
     )
     .max(4096)
     .refine(parsesAsHttpUrl, { message: "Invalid URL" }),

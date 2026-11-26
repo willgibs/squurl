@@ -9,7 +9,7 @@
     "HttpUrl": {
       "description": "An http or https URL with a host.",
       "maxLength": 4096,
-      "pattern": "^https?:\\/\\/[^/?#\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+      "pattern": "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
       "type": "string"
     },
     "Item": {
