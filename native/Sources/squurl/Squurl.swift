@@ -7,7 +7,7 @@ struct Squurl: AsyncParsableCommand {
         commandName: "squurl",
         abstract: "Squurl's command-line tool.",
         version: "0.0.0",
-        subcommands: [RPC.self])
+        subcommands: [MCP.self, RPC.self])
 }
 
 struct RPC: AsyncParsableCommand {
