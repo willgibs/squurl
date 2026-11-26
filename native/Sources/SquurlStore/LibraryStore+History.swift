@@ -205,6 +205,7 @@ extension LibraryStore {
                     if !force { tx.undoGuard = (row["client_id"], row["batch_id"]) }
                     for op in inverse.reversed() { try tx.apply(op) }
                     guard !tx.isEmpty else { continue }
+                    try Self.requeueRestoredItems(db, inverse: inverse)
                     // Marked through the write path, so the flip is in the feed and in this
                     // undo's inverse: undoing the undo (a redo) clears it again, and the
                     // original's state follows along any undo, redo, undo chain.

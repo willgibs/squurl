@@ -117,6 +117,23 @@ extension LibraryStore {
         "width", "height", "mime", "byte_size", "duration", "kind", "ingest_state", "placeholder",
     ]
 
+    /// An undo that brings items back (undoing their delete, or redoing their add) restores
+    /// each row as it was, `ready` included, but not the ingest jobs the removal dropped (the
+    /// large thumbnails, say) nor derived files removed since. A `ready` item goes back to
+    /// `pending`, so the worker's reconciler runs its chain again, which skips what exists.
+    /// A system write in the undo's transaction: `ingest_state` is ingest's own column.
+    static func requeueRestoredItems(_ db: Database, inverse: [RowOp]) throws {
+        for case .insert("items", let row) in inverse {
+            guard case .text(let id) = row["id"] else { continue }
+            try db.execute(
+                sql: """
+                    UPDATE items SET ingest_state = ?
+                    WHERE id = ? AND ingest_state = ? AND original_path IS NOT NULL
+                    """,
+                arguments: [IngestState.pending.rawValue, id, IngestState.ready.rawValue])
+        }
+    }
+
     /// Tables only ingest writes (`recordAppearance`). Their rows enter history only as part
     /// of an item's delete or restore, and ingest may rewrite them afterwards (a regenerate),
     /// so undoing a restore never compares them either.
