@@ -30,6 +30,8 @@ import {
   CollectionsListResult,
   CollectionsRemoveItemsParams,
   CollectionsRemoveItemsResult,
+  CollectionsReorderParams,
+  CollectionsReorderResult,
   CollectionsUpdateParams,
 } from "./collections.ts";
 import {
@@ -274,6 +276,16 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "collections.reorder",
+    summary: "Put one level of collections in a new order, as one undo.",
+    params: CollectionsReorderParams,
+    result: CollectionsReorderResult,
+    scope: "organize",
+    mutates: true,
+    mcp: false,
     layer: "core",
   }),
   command({

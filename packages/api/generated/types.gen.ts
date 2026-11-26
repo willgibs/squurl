@@ -359,6 +359,16 @@ export interface CollectionsRemoveItemsResult {
   activityId: ActivityID | null;
 }
 
+/** Renumbers one level's positions 1, 2, 3... in the given order, as one activity (one undo). Fails with NOT_FOUND for an unknown parentId, and with CONFLICT (details.reason siblings_changed) when ids is not exactly that level's collections, such as after another client added or moved one; nothing changes then. */
+export interface CollectionsReorderParams {
+  parentId?: CollectionID | undefined;
+  ids: CollectionID[];
+}
+
+export interface CollectionsReorderResult {
+  activityId: ActivityID | null;
+}
+
 /** A patch: a missing key keeps the value, null clears it, a value sets it. */
 export interface CollectionsUpdateParams {
   id: CollectionID;

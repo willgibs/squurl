@@ -74,7 +74,7 @@ test("every command declares scope, mutation and MCP exposure, in a known namesp
 test("the layer of the 0.1 commands is the core, and the service holds clients and inbox", () => {
   const service = commands.filter((c) => c.layer === "service").map((c) => c.name);
   expect(service.every((n) => n.startsWith("clients.") || n.startsWith("inbox."))).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(26);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(27);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {
@@ -270,4 +270,41 @@ describe("the depth limit", () => {
     expect(nestedDeeperThan(deepest, 4)).toBe(true);
     expect(requestTooDeep(deepest)).toBeNull();
   });
+});
+
+test("the commands open to MCP are exactly the ones its tools use", () => {
+  // The flag only declares it; native/Sources/SquurlMCP/Catalog.swift builds the tools. A
+  // command joins this list with the tool that uses it, never by itself.
+  expect(
+    commands
+      .filter((c) => c.mcp)
+      .map((c) => c.name)
+      .sort(),
+  ).toEqual(
+    [
+      "library.info",
+      "items.query",
+      "items.get",
+      "items.media",
+      "items.add",
+      "items.update",
+      "items.trash",
+      "items.restore",
+      "collections.list",
+      "collections.create",
+      "collections.update",
+      "collections.delete",
+      "collections.addItems",
+      "collections.removeItems",
+      "tags.list",
+      "tags.add",
+      "tags.remove",
+      "tags.rename",
+      "tags.delete",
+      "history.list",
+      "history.undo",
+      "sync.changes",
+      "sync.upsert",
+    ].sort(),
+  );
 });

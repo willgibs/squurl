@@ -88,6 +88,8 @@ extension Core {
                 "\(name) is outside the folders this client may add from"
             ).error
         case .nestingTooDeep: return conflict("nesting", "collections nest one level only")
+        case .siblingsChanged:
+            return conflict("siblings_changed", "ids are not exactly that level's collections")
         case .alreadyUndone(let id): return conflict("already_undone", "\(id) is already undone")
         case .undoConflict(let what):
             return conflict("changed_since", "the records were edited since: \(what)")

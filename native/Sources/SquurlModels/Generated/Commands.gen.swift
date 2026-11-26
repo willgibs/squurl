@@ -127,6 +127,13 @@ extension API {
             public static let info = CommandInfo(name: "collections.addItems", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
+        /// Put one level of collections in a new order, as one undo.
+        public enum CollectionsReorder: APICommand {
+            public typealias Params = API.CollectionsReorderParams
+            public typealias Result = API.CollectionsReorderResult
+            public static let info = CommandInfo(name: "collections.reorder", scope: .organize, mutates: true, mcp: false, layer: .core)
+        }
+
         /// Take items out of a collection. The items stay in the library.
         public enum CollectionsRemoveItems: APICommand {
             public typealias Params = API.CollectionsRemoveItemsParams
@@ -312,6 +319,7 @@ extension API {
             CollectionsUpdate.info,
             CollectionsDelete.info,
             CollectionsAddItems.info,
+            CollectionsReorder.info,
             CollectionsRemoveItems.info,
             TagsList.info,
             TagsAdd.info,

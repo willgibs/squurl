@@ -1614,6 +1614,63 @@ extension API {
         }
     }
 
+    /// Renumbers one level's positions 1, 2, 3... in the given order, as one activity (one undo). Fails with NOT_FOUND for an unknown parentId, and with CONFLICT (details.reason siblings_changed) when ids is not exactly that level's collections, such as after another client added or moved one; nothing changes then.
+    public struct CollectionsReorderParams: APIPayload {
+        public var parentId: CollectionID?
+        public var ids: [CollectionID]
+
+        public init(parentId: CollectionID? = nil, ids: [CollectionID]) {
+            self.parentId = parentId
+            self.ids = ids
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case parentId
+            case ids
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.parentId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .parentId)
+            self.ids = try c.decode([CollectionID].self, forKey: .ids)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(parentId, forKey: .parentId)
+            try c.encode(ids, forKey: .ids)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 1000, into: &issues)
+        }
+    }
+
+    public struct CollectionsReorderResult: APIPayload {
+        public var activityId: ActivityID?
+
+        public init(activityId: ActivityID?) {
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
     /// A patch: a missing key keeps the value, null clears it, a value sets it.
     public struct CollectionsUpdateParams: APIPayload {
         public var id: CollectionID

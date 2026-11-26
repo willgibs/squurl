@@ -1,0 +1,69 @@
+name: collections reorder
+description: One level of collections takes a new order as one activity, which one undo puts back. A list that is not exactly that level changes nothing.
+covers: [collections.reorder]
+steps:
+  - call: collections.create
+    params: { name: A }
+    save: { a: result.collection.id }
+  - call: collections.create
+    params: { name: B }
+    save: { b: result.collection.id }
+  - call: collections.create
+    params: { name: C }
+    save: { c: result.collection.id }
+  - call: collections.create
+    params: { name: Inside, parentId: "${a}" }
+    save: { inside: result.collection.id }
+  - call: collections.update
+    note: a position that is not a whole number, which undo must give back exactly
+    params: { id: "${b}", position: 2.5 }
+  - call: collections.reorder
+    params: { ids: ["${c}", "${a}", "${b}"] }
+    expect: { result: { activityId: { $type: string } } }
+    save: { reordered: result.activityId }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { name: C, position: 1 }
+          - { name: A, position: 2 }
+          - { name: Inside }
+          - { name: B, position: 3 }
+  - call: collections.reorder
+    note: already in this order
+    params: { ids: ["${c}", "${a}", "${b}"] }
+    expect: { result: { activityId: null } }
+  - call: collections.reorder
+    params: { parentId: "${a}", ids: ["${inside}"] }
+    expect: { result: { activityId: null } }
+  - call: collections.reorder
+    note: one missing
+    params: { ids: ["${c}", "${a}"] }
+    expect: { error: { code: CONFLICT, details: { reason: siblings_changed } } }
+  - call: collections.reorder
+    note: a child is not on the top level
+    params: { ids: ["${c}", "${a}", "${b}", "${inside}"] }
+    expect: { error: { code: CONFLICT, details: { reason: siblings_changed } } }
+  - call: collections.reorder
+    params: { ids: ["${c}", "${a}", "${a}", "${b}"] }
+    expect: { error: { code: CONFLICT, details: { reason: siblings_changed } } }
+  - call: collections.reorder
+    params: { parentId: col_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, ids: ["${inside}"] }
+    expect: { error: { code: NOT_FOUND } }
+  - call: history.list
+    note: four creates, the update and one reorder; the refused and unchanged ones wrote nothing
+    expect:
+      result:
+        activities:
+          $len: 6
+          $contains: { id: "${reordered}", command: collections.reorder }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${reordered}" } }
+  - call: collections.list
+    expect:
+      result:
+        collections:
+          - { name: A, position: 1 }
+          - { name: Inside }
+          - { name: B, position: 2.5 }
+          - { name: C, position: 3 }

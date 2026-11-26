@@ -24,6 +24,7 @@ enum Routes {
             Route.make(C.CollectionsDelete.self, Handlers.collectionsDelete),
             Route.make(C.CollectionsAddItems.self, Handlers.collectionsAddItems),
             Route.make(C.CollectionsRemoveItems.self, Handlers.collectionsRemoveItems),
+            Route.make(C.CollectionsReorder.self, Handlers.collectionsReorder),
             Route.make(C.TagsList.self, Handlers.tagsList),
             Route.make(C.TagsAdd.self, Handlers.tagsAdd),
             Route.make(C.TagsRemove.self, Handlers.tagsRemove),
@@ -283,6 +284,15 @@ enum Handlers {
         call.wrote(activity)
         return API.CollectionResult(
             collection: try await collection(call, params.id), activityId: activity)
+    }
+
+    static func collectionsReorder(_ call: Call, _ params: API.CollectionsReorderParams)
+        async throws -> API.CollectionsReorderResult
+    {
+        let activity = try await call.store.reorderCollections(
+            under: params.parentId, params.ids, context: call.context)
+        call.wrote(activity)
+        return API.CollectionsReorderResult(activityId: activity)
     }
 
     static func collectionsDelete(_ call: Call, _ params: API.CollectionsDeleteParams)

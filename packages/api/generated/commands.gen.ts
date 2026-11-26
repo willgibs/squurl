@@ -136,6 +136,14 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "collections.reorder": {
+    name: "collections.reorder",
+    summary: "Put one level of collections in a new order, as one undo.",
+    scope: "organize",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
   "collections.removeItems": {
     name: "collections.removeItems",
     summary: "Take items out of a collection. The items stay in the library.",
@@ -349,6 +357,7 @@ export interface CommandMap {
   "collections.update": { params: T.CollectionsUpdateParams; result: T.CollectionResult };
   "collections.delete": { params: T.CollectionsDeleteParams; result: T.CollectionsDeleteResult };
   "collections.addItems": { params: T.CollectionsAddItemsParams; result: T.CollectionsAddItemsResult };
+  "collections.reorder": { params: T.CollectionsReorderParams; result: T.CollectionsReorderResult };
   "collections.removeItems": { params: T.CollectionsRemoveItemsParams; result: T.CollectionsRemoveItemsResult };
   "tags.list": { params: T.TagsListParams; result: T.TagsListResult };
   "tags.add": { params: T.TagsAddParams; result: T.TagsAddResult };
