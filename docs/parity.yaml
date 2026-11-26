@@ -326,7 +326,7 @@ rows:
     area: extension
     title: "Right-click Save on any image, keeping the source URL and page title"
     lane: extension
-    status: done
+    status: in-progress
     tests:
       - apps/extension/src/extension.test.ts
       - apps/extension/e2e/native-host.e2e.ts
@@ -354,7 +354,7 @@ rows:
     area: extension
     title: "Bridge: Chrome native messaging to the native host, spooling to the Inbox when the app is closed"
     lane: core
-    status: done
+    status: in-progress
     tests:
       - apps/extension/e2e/native-host.e2e.ts
       - native/Tests/SquurlSpoolTests/SpoolTests.swift
