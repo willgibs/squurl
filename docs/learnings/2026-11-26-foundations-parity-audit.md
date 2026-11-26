@@ -1,0 +1,5 @@
+- 2026-11-26 (foundations parity audit): Intelligence (OCR, tagging, feature-print similarity) is a tested library only; Core does not call it yet, so ai, find-similar and on-image search rows stay in-progress until it is wired.
+- 2026-11-26 (foundations parity audit): the Boards mode in the app is a placeholder; the canvas lives only in Storybook (packages/canvas stories), so boards rows are in-progress at most.
+- 2026-11-26 (foundations parity audit): the shell already exposes shell.beginFileDrag, shell.contextMenu, shell.sampleColor and shell.share (BRIDGE.md), but the page does not call them yet; drag-out, the native context menu and the eyedropper are page work now.
+- 2026-11-26 (foundations parity audit): `git ls-files | grep -iE 'test|spec'` misses the extension's Playwright file, apps/extension/e2e/native-host.e2e.ts; grep for `e2e` too.
+- 2026-11-26 (foundations parity audit): in zsh an unquoted `$VAR` holding a file list does not word-split; feed lists to grep through `xargs`.
