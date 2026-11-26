@@ -278,7 +278,7 @@ describe("replaceRows", () => {
     expect(ctl.focusIdx).toBeGreaterThanOrEqual(0);
   });
 
-  it("lays an unsized item out at the placeholder size, then again at its own", async () => {
+  it("lays an unsized item out square, then again at its own", async () => {
     const ctl = new GridController<number, { id: number }>({ columns: 2, padding: 0, gap: 0 });
     ctl.setViewport(200, 300);
     const a = manualSource(4);
@@ -292,7 +292,7 @@ describe("replaceRows", () => {
     ];
     await a.deliver(rows, null);
     const h = () => ctl.layout.rects[1 * 4 + 3] as number;
-    expect(h()).toBe(75);
+    expect(h()).toBe(100);
     expect(Number.isFinite(contentHeight(ctl.layout))).toBe(true);
     // Ingest measures it (a tall poster) and the core's rows change in place.
     expect(ctl.replaceRows(rows.map((r) => (r[0] === 1 ? [1, 100, 300, 0] : r)))).toBe(true);

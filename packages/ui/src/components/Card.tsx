@@ -63,14 +63,14 @@ export function Card({
 
 /**
  * The ratio for an item not measured yet (0 by 0 until ingest reads it), or any ratio that is not
- * a positive number: the 800 by 600 the core gives notes and URL items.
+ * a positive number: square, as the grid lays it out.
  */
-const PLACEHOLDER_ASPECT = 800 / 600;
+const PLACEHOLDER_ASPECT = 1;
 
 export interface CardMediaProps {
   /**
    * Width over height, stored at save time, so the card never reflows while loading. One that is
-   * not a positive number (an unsized item) shows at the placeholder ratio.
+   * not a positive number (an unsized item) shows square.
    */
   aspect: number;
   /** The item's dominant colour: the first frame. */

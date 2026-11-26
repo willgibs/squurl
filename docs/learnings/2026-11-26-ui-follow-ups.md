@@ -1,4 +1,4 @@
 - A component that stays mounted while closed must drop `role`/`aria-modal` when closed: `modalOpen` filters only `[inert]` and `[hidden]`, not `visibility: hidden`. `FocusMorphLayer` now takes `open`.
 - Tag names go through `tagName` in `packages/app/src/shell/labels.ts`; collection names through `collections/names.ts`. Render neither raw, in text or in labels.
-- An unsized item (0 by 0) uses `naturalSize`/`PLACEHOLDER_SIZE` (800 by 600) in `grid/layout.ts`; the morph host and `CardMedia` follow the same rule.
+- An unsized item (0 by 0) is square: `naturalSize`/`PLACEHOLDER_SIZE` in `grid/layout.ts`; the morph host and `CardMedia` follow the same rule.
 - Vitest has no DOM here, but `renderToStaticMarkup` with `createElement` in a `.test.ts` checks a component's markup (the include pattern takes `.ts` only).

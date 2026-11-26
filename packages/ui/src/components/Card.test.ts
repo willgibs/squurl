@@ -13,9 +13,9 @@ describe("CardMedia", () => {
     expect(ratio(0.5)).toBe("0.5");
   });
 
-  it("shows an unsized item (0 by 0, before ingest measures it) at the placeholder ratio", () => {
+  it("shows an unsized item (0 by 0, before ingest measures it) square", () => {
     for (const aspect of [0 / 0, 0, -1, Number.POSITIVE_INFINITY]) {
-      expect(ratio(aspect)).toBe(String(800 / 600));
+      expect(ratio(aspect)).toBe("1");
     }
   });
 });
