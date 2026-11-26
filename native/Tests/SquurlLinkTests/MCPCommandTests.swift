@@ -62,7 +62,9 @@ import Testing
         }
         #expect(answers.count == 2)
         #expect(answers.allSatisfy { $0?["jsonrpc"] as? String == "2.0" })
-        let result = answers.last??["result"] as? [String: Any]
+        // Answers may come in either order.
+        let call = answers.first { ($0?["id"] as? Int) == 2 }
+        let result = call??["result"] as? [String: Any]
         let error = (result?["structuredContent"] as? [String: Any])?["error"] as? [String: Any]
         #expect(result?["isError"] as? Bool == true)
         #expect(error?["code"] as? String == "APP_NOT_RUNNING")
