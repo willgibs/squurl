@@ -75,8 +75,22 @@ export const PairingRequest = named(
     scopes: ClientScopes,
     /** The peer's executable, for the prompt only. Absolute; the app is the only reader. */
     executablePath: z.string().min(2).max(4096).regex(/^\//).optional(),
+    /**
+     * True when an active client already has this name (compared ignoring case and surrounding
+     * spaces), so the prompt can warn of a look-alike. Absent means false.
+     */
+    nameInUse: z.boolean().optional(),
     requestedAt: Timestamp,
   }),
+);
+
+export const PairingOutcome = named(
+  "PairingOutcome",
+  z.enum(["approved", "denied", "expired", "cancelled"]),
+  {
+    description:
+      "How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first.",
+  },
 );
 
 export const ClientsListParams = named("ClientsListParams", z.object({}));

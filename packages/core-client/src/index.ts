@@ -14,6 +14,7 @@ export {
   bridgeError,
   bridgeTransport,
   CORE_EVENT,
+  CORE_RECONNECTED,
   CORE_REQUEST,
   type CoreHandler,
   EVENT_NAMES,

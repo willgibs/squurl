@@ -1,0 +1,31 @@
+name: pairing events
+description: The app hears of each pairing request as it arrives and as it leaves pending, with the asking executable's path. Events are hints, so the request is also in clients.list.
+layer: service
+mockOnly: true
+clients:
+  cursor: { kind: agent, name: Cursor, state: pending }
+  sketchy: { kind: agent, state: pending }
+steps:
+  - await: client.pairingRequested
+    expect:
+      { event: { request: { label: cursor, name: Cursor, executablePath: { $type: string } } } }
+    save: { cursorRequest: event.request.requestId }
+  - await: client.pairingRequested
+    expect: { event: { request: { label: sketchy } } }
+    save: { sketchyRequest: event.request.requestId }
+  - call: clients.list
+    expect:
+      result:
+        pending:
+          - { requestId: "${cursorRequest}", executablePath: { $type: string } }
+          - { requestId: "${sketchyRequest}" }
+  - call: clients.answerPairing
+    params: { requestId: "${cursorRequest}", allow: true }
+    save: { cursorId: result.client.id }
+  - await: client.pairingResolved
+    expect: { event: { requestId: "${cursorRequest}", outcome: approved, clientId: "${cursorId}" } }
+  - call: clients.answerPairing
+    params: { requestId: "${sketchyRequest}", allow: false }
+  - await: client.pairingResolved
+    expect:
+      { event: { requestId: "${sketchyRequest}", outcome: denied, clientId: { $absent: true } } }

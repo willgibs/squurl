@@ -92,6 +92,7 @@ export type LibraryInfoParamsOk = Assert<Same<T.LibraryInfoParams, z.infer<typeo
 export type LibraryInfoResultOk = Assert<Same<T.LibraryInfoResult, z.infer<typeof S.LibraryInfoResult>>>;
 export type MediaFileOk = Assert<Same<T.MediaFile, z.infer<typeof S.MediaFile>>>;
 export type MediaVariantOk = Assert<Same<T.MediaVariant, z.infer<typeof S.MediaVariant>>>;
+export type PairingOutcomeOk = Assert<Same<T.PairingOutcome, z.infer<typeof S.PairingOutcome>>>;
 export type PairingRequestOk = Assert<Same<T.PairingRequest, z.infer<typeof S.PairingRequest>>>;
 export type PairingRequestIDOk = Assert<Same<T.PairingRequestID, z.infer<typeof S.PairingRequestID>>>;
 export type RGB24Ok = Assert<Same<T.RGB24, z.infer<typeof S.RGB24>>>;

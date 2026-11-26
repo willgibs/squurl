@@ -340,3 +340,48 @@ test("the mock refuses a request envelope over MAX_REQUEST_BYTES on receipt", as
   });
   expect(reply.status === "error" && reply.error.issues).toHaveLength(1);
 });
+
+test("pairing events reach the app only; a look-alike name and a disconnect show", async () => {
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
+  const app = lib.connect();
+  const agent = lib.connect({ kind: "agent", name: "Claude" });
+  const seen: Event[] = [];
+  const agentSeen: Event[] = [];
+  app.subscribe((e) => seen.push(e));
+  agent.subscribe((e) => agentSeen.push(e));
+  lib.connect({ kind: "cli", name: "Shell" }).subscribe((e) => agentSeen.push(e));
+  lib.connect({ kind: "extension", name: "Chrome" }).subscribe((e) => agentSeen.push(e));
+  const twin = lib.connect({ kind: "agent", name: " claude ", label: "twin", state: "pending" });
+  const other = lib.connect({
+    kind: "cli",
+    name: "Tool",
+    state: "pending",
+    executablePath: "/opt/tool/bin/tool",
+  });
+  twin.close();
+  await new Promise((r) => setTimeout(r, 0));
+  const requested = seen.flatMap((e) => (e.event === "client.pairingRequested" ? [e.request] : []));
+  expect(requested).toMatchObject([
+    { label: "twin", nameInUse: true, executablePath: "/usr/local/bin/twin" },
+    { label: "tool", executablePath: "/opt/tool/bin/tool" },
+  ]);
+  expect(requested[1]).not.toHaveProperty("nameInUse");
+  const resolved = seen.filter((e) => e.event === "client.pairingResolved");
+  expect(resolved).toMatchObject([{ requestId: requested[0]?.requestId, outcome: "cancelled" }]);
+  // Not to an agent, the CLI or the extension, though each is subscribed.
+  expect(agentSeen.some((e) => e.event.startsWith("client.pairing"))).toBe(false);
+  expect(agentSeen.length).toBeGreaterThan(0);
+  other.close();
+});
+
+test("reconnect() runs every connection's onReconnect handler", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  let n = 0;
+  const stop = lib.connect().onReconnect(() => n++);
+  lib.reconnect();
+  await new Promise((r) => setTimeout(r, 0));
+  stop();
+  lib.reconnect();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(n).toBe(1);
+});

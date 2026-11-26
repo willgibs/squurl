@@ -63,6 +63,8 @@ export interface MockClientSpec {
    * connected without a valid token. pending: unpaired, and has asked to pair (agent or cli).
    */
   state?: "paired" | "unpaired" | "pending";
+  /** The executable a pending client's request shows. Default `/usr/local/bin/<label>`. */
+  executablePath?: string;
   /**
    * Host-only session option: the only commands this session may call. Extension sessions get
    * `EXTENSION_COMMANDS` unless this says otherwise.
@@ -79,6 +81,7 @@ export interface MockClient {
   label: string;
   state: "paired" | "unpaired" | "pending" | "declined";
   pairingRequest?: string;
+  executablePath?: string;
   allowedCommands?: readonly string[];
 }
 
@@ -87,7 +90,15 @@ export interface MockConnection extends CoreHandler {
   readonly client: MockClient;
   /** Closes the session (client.presence follows for a paired client). */
   close(): void;
+  /** Calls the handler each time `MockLibrary.reconnect()` simulates the transport coming back. */
+  onReconnect(handler: () => void): () => void;
 }
+
+/** Events only the app's sessions receive. */
+const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
+  "client.pairingRequested",
+  "client.pairingResolved",
+]);
 
 /** The commands the app-level service lets the extension's sessions call (native-host.md). */
 export const EXTENSION_COMMANDS: readonly string[] = [
@@ -131,6 +142,7 @@ export class MockLibrary {
   private readonly ids: UlidFactory;
   private latency: MockOptions["latency"];
   private readonly listeners = new Set<(event: Event) => void>();
+  private readonly reconnectHandlers = new Set<() => void>();
   private readonly queries = new Map<string, unknown>();
   private queryCount = 0;
 
@@ -188,6 +200,7 @@ export class MockLibrary {
       kind,
       scopes: grantable(kind, spec.scopes ?? DEFAULT_SCOPES[kind]),
       label: spec.label ?? labelFrom(name),
+      ...(spec.executablePath ? { executablePath: spec.executablePath } : {}),
       state: kind === "app" ? "paired" : (spec.state ?? "paired"),
       ...(spec.allowedCommands
         ? { allowedCommands: spec.allowedCommands }
@@ -215,14 +228,33 @@ export class MockLibrary {
       client,
       handle: (request) => this.handle(client, request),
       subscribe: (handler) => {
-        this.listeners.add(handler);
-        return () => this.listeners.delete(handler);
+        const listener = (event: Event) => {
+          if (kind === "app" || !APP_ONLY_EVENTS.has(event.event)) handler(event);
+        };
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
       },
       close: () => {
         if (!this.service.sessions.delete(client)) return;
         if (kind !== "app" && client.state === "paired") this.service.presence(client.id);
+        if (client.state === "pending") this.service.cancel(client);
+      },
+      onReconnect: (handler) => {
+        this.reconnectHandlers.add(handler);
+        return () => this.reconnectHandlers.delete(handler);
       },
     };
+  }
+
+  /**
+   * Development and test hook: acts as if every connection's transport dropped and came back,
+   * so each `onReconnect` handler runs (events sent meanwhile are lost, as they may be).
+   */
+  reconnect(): void {
+    const handlers = [...this.reconnectHandlers];
+    queueMicrotask(() => {
+      for (const h of handlers) h();
+    });
   }
 
   emit(event: Event): void {
