@@ -6,20 +6,28 @@ rows:
     area: capture
     title: "Drag-drop of files, zips, browser images and URLs onto the window, collection cards, a drop dock and canvases"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlShellTests/FileIntakeTests.swift
+      - apps/mac-ui/src/hosts.test.ts
+      - apps/workbench/tests/interaction/shell.spec.ts
   - id: capture.paste
     area: capture
     title: "Paste image; clipboard-link prompt on window focus with an Open Graph preview"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlShellTests/FileIntakeTests.swift
+      - apps/mac-ui/src/hosts.test.ts
+      - apps/workbench/tests/interaction/shell.spec.ts
   - id: capture.save-url
     area: capture
     title: "Save URL: load the page hidden, screenshot it, store kind=url; opening later shows a live web view"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlStoreTests/BusStoreTests.swift
+      - packages/api/conformance/scenarios/13-sync-upsert.yaml
   - id: capture.screen-capture
     area: capture
     title: "Screen capture of an area, window or full screen via a global hotkey and menu-bar item; optional drop folder"
@@ -36,16 +44,23 @@ rows:
     area: capture
     title: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
-    status: in-progress
+    status: done
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/03-duplicate-add.yaml
+      - apps/workbench/tests/interaction/shell.spec.ts
   - id: capture.media
     area: capture
     title: "Optional image optimization; thumbnails; videos with posters and hover-play"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlIngestTests/PipelineTests.swift
+      - native/Tests/SquurlIngestTests/ProbeTests.swift
+      - native/Tests/SquurlIngestTests/WorkerTests.swift
+      - packages/api/conformance/scenarios/21-items-media.yaml
+      - packages/api/conformance/scenarios/25-media-ready.yaml
+      - apps/mac-ui/src/media.test.ts
   - id: capture.text-tweets
     area: capture
     title: "Text-only tweets stored with metadata and rendered as live cards"
@@ -66,6 +81,9 @@ rows:
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/08-collections.yaml
+      - packages/data/src/collections.test.ts
+      - apps/workbench/tests/interaction/collections.spec.ts
+      - apps/workbench/tests/interaction/collections-review.spec.ts
   - id: organize.featured-crate
     area: organize
     title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
@@ -80,12 +98,16 @@ rows:
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/09-tags.yaml
+      - packages/api/conformance/scenarios/20-tags-update.yaml
   - id: organize.smart-views
     area: organize
     title: "Smart views (All, Saved, Unsorted, Hidden, Trash, On this day), filters by type and source, sort, card-size slider"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - packages/api/conformance/scenarios/16-query-filters.yaml
+      - packages/api/conformance/scenarios/07-trash-hide.yaml
+      - apps/workbench/tests/interaction/shell.spec.ts
   - id: organize.hide-trash
     area: organize
     title: "Hide from library; trash with restore, delete forever, empty, and auto-empty after N days"
@@ -93,12 +115,19 @@ rows:
     status: in-progress
     tests:
       - packages/api/conformance/scenarios/07-trash-hide.yaml
+      - apps/workbench/tests/interaction/shell.spec.ts
   - id: organize.multi-select
     area: organize
     title: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"
     lane: ui
-    status: planned
-    tests: []
+    status: done
+    tests:
+      - packages/app/demo/e2e/grid.spec.ts
+      - packages/app/src/grid/selection.test.ts
+      - apps/workbench/tests/interaction/shell.spec.ts
+      - native/Tests/SquurlStoreTests/HistoryTests.swift
+      - packages/api/conformance/scenarios/10-undo.yaml
+      - packages/api/conformance/scenarios/11-undo-batch.yaml
   - id: organize.triage
     area: organize
     title: "Keyboard triage mode for unsorted items (press 1, 2, 3 to file)"
@@ -121,50 +150,64 @@ rows:
     area: view
     title: "Masonry grid: skeletons after a grace period, hover video, source badges, carousel peek, toolbar that rolls away on scroll"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - packages/app/demo/e2e/grid.spec.ts
+      - packages/app/src/grid/layout.test.ts
+      - packages/app/src/grid/window.test.ts
+      - packages/app/src/grid/controller.test.ts
+      - packages/app/src/grid/source.test.ts
   - id: view.focused
     area: view
     title: "Focused view: card-to-fullscreen morph, zoom, J/K navigation, video seek, eyedropper with a loupe, image strip"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - packages/app/demo/e2e/grid.spec.ts
+      - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/mac-ui/src/media.test.ts
   - id: view.quick-look
     area: view
     title: "Quick Look on spacebar"
     lane: shell
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlShellTests/NativeCommandTests.swift
   - id: view.detail-panel
     area: view
     title: "Detail panel: title, dates, source link, palette swatches, tags, collections, boards, notes, file info, similar saves, 3D-tilt thumbnail"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/shell.spec.ts
   - id: view.find-similar
     area: view
     title: "Find similar by embedding, falling back to palette distance"
     lane: intelligence
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
   - id: view.context-menu
     area: view
     title: "Context menu: copy, download, rename, collections, cover, hide, delete, restore, share sheet, open in Preview, reveal in Finder"
     lane: shell
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/collections.spec.ts
   - id: view.drag-out
     area: view
     title: "Drag out of the app as a native file"
     lane: shell
-    status: planned
+    status: in-progress
     tests: []
   - id: search.view-chips
     area: search
     title: "Search with filter chips (tag, collection, color, author, date presets, untagged only) and recent searches, filtering in place"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/palette.spec.ts
   - id: search.syntax
     area: search
     title: "Query syntax: tag:, from:@handle, collection:, color:, is:untagged, is:hidden, before:, after:"
@@ -175,14 +218,17 @@ rows:
     area: search
     title: "Full-text search over title, on-image text and tweet text"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - packages/api/conformance/scenarios/16-query-filters.yaml
+      - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
   - id: search.color
     area: search
     title: "Color search by Delta-E in LAB against stored palettes"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlIngestTests/ColourTests.swift
   - id: search.semantic
     area: search
     title: "Semantic search by embeddings"
@@ -193,8 +239,11 @@ rows:
     area: search
     title: "Command palette (Cmd+K) over saves, collections, tags, boards and commands"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/palette.spec.ts
+      - packages/app/src/palette/registry.test.ts
+      - packages/data/src/palette.test.ts
   - id: boards.list
     area: boards
     title: "Boards list with canvas previews and sorting"
@@ -205,14 +254,19 @@ rows:
     area: boards
     title: "Tools: select, text (sans, serif, mono), sticky notes, frames, shapes, lines, arrows, elbow arrows, image library drawer"
     lane: canvas
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/canvas.spec.ts
+      - packages/canvas/src/edit.test.ts
+      - packages/canvas/src/ops.test.ts
+      - packages/canvas/src/history.test.ts
   - id: boards.arrange
     area: boards
     title: "Align, distribute, group, z-order, lock, snap lines"
     lane: canvas
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - packages/canvas/src/edit.test.ts
   - id: boards.export
     area: boards
     title: "PNG export; animated GIF moodboard export"
@@ -223,8 +277,12 @@ rows:
     area: ai
     title: "Per-save title, description and on-image text; embeddings; auto-tag; image prompt; reindex with progress (on-device)"
     lane: intelligence
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlIntelligenceTests/ItemAnalyzerTests.swift
+      - native/Tests/SquurlIntelligenceTests/TaggingTests.swift
+      - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
+      - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
   - id: ai.variations
     area: ai
     title: "Generate variations (advertised but not shipped by the reference; agents supply it through MCP)"
@@ -235,32 +293,45 @@ rows:
     area: system
     title: "Settings: appearance, libraries, tags, capture shortcut and drop folder, sync toggles, update channel, storage, data, about"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/settings.spec.ts
   - id: system.snapshots
     area: system
     title: "Daily snapshots; zip export; integrity check on launch"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlStoreTests/SnapshotTests.swift
+      - native/Tests/SquurlStoreTests/HardeningTests.swift
   - id: system.chrome
     area: system
     title: "Native toast window with undo; sounds; What's New; onboarding; window-state restore; logs; single instance; auto-update"
     lane: shell
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/shell.spec.ts
   - id: keyboard.shortcuts
     area: keyboard
     title: "Keyboard map: Cmd+K, Cmd+F, Cmd+1/2/3, Cmd+N, Cmd+Shift+N, Cmd+Shift+S, Cmd+Shift+R, Cmd+, Cmd+V, Cmd+A, Delete, J/K, Esc, Space, canvas tool keys"
     lane: ui
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/palette.spec.ts
+      - apps/workbench/tests/interaction/settings.spec.ts
+      - packages/app/src/grid/keyboard.test.ts
+      - native/Tests/SquurlShellTests/MainMenuTests.swift
   - id: extension.save
     area: extension
     title: "Right-click Save on any image, keeping the source URL and page title"
     lane: extension
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/extension/src/extension.test.ts
+      - apps/extension/e2e/native-host.e2e.ts
+      - packages/api/conformance/scenarios/27-url-fetch.yaml
+      - native/Tests/SquurlCoreTests/FetchTests.swift
   - id: extension.panel
     area: extension
     title: "Injected shadow-DOM panel: capture visible page, capture area, save URL, open the app, connection status"
@@ -283,5 +354,9 @@ rows:
     area: extension
     title: "Bridge: Chrome native messaging to the native host, spooling to the Inbox when the app is closed"
     lane: core
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - apps/extension/e2e/native-host.e2e.ts
+      - native/Tests/SquurlSpoolTests/SpoolTests.swift
+      - native/Tests/SquurlCoreTests/InboxImporterTests.swift
+      - packages/api/conformance/scenarios/23-inbox.yaml
