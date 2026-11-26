@@ -51,4 +51,21 @@ private func request(_ depth: Int, objects: Bool, inParams: Bool) -> Data {
         // The core is still there: the library outlives every refusal.
         withExtendedLifetime(h) {}
     }
+
+    /// Foundation parses UTF-16 and UTF-32 too. There U+2200 is the bytes 00 22, which a byte
+    /// count took for a quote, hiding every bracket after it: 600 objects ended the process.
+    @Test(arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian, .utf32LittleEndian])
+    func aRequestInAnotherEncodingIsRefusedUnread(encoding: String.Encoding) async throws {
+        let h = try Harness()
+        let app = try await h.session(.cli, scopes: [.read])
+        let text =
+            #"{"v":1,"id":"probe-1","command":"library.info","params":{"a":"\#u{2200}","deep":"#
+            + nested(5_000, objects: true) + "}}"
+        let reply = try await app.raw(try #require(text.data(using: encoding)))
+        #expect(reply.code == "INVALID")
+        #expect(reply.reason == "too_deep")
+        let shallow = #"{"v":1,"id":"probe-2","command":"library.info","params":{}}"#
+        #expect(try await !app.raw(try #require(shallow.data(using: encoding))).ok)
+        withExtendedLifetime(h) {}
+    }
 }
