@@ -16,7 +16,7 @@ describe("typedTagName", () => {
 });
 
 describe("tagMatches", () => {
-  const tag = (name: string) => ({ id: name, name }) as never;
+  const tag = (name: string) => ({ id: name, name });
   it("finds a tag by what the person sees, not by its raw characters", () => {
     const tags = [tag("mo​od"), tag("other")];
     expect(tagMatches(tags, "mood").map((t) => t.id)).toEqual(["mo​od"]);
