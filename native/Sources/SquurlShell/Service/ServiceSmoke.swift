@@ -32,6 +32,16 @@ import SquurlSpool
                 atPath: support.appending(path: relative).path(percentEncoded: false))
         }
 
+        // The helpers are where the setup text and the manifests point. Not run here: a Release
+        // `squurl` or host reads only the real support folder.
+        let helpers = [app.paths.helper, app.paths.nativeHost].map {
+            $0.path(percentEncoded: false)
+        }
+        check(
+            "bundled helpers present",
+            helpers.allSatisfy { FileManager.default.isExecutableFile(atPath: $0) },
+            "squurl, SquurlNativeHost")
+
         // The development extension is on in the smoke run: its client, token, list, manifest.
         check("extension token written", exists("credentials/extension.token"), "credentials/")
         let listed = BrowserExtension.readList(app.paths.originsFile)
