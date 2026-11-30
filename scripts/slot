@@ -5,15 +5,27 @@
 #
 # Every lane on this machine shares the same slots, so at most N heavy jobs
 # (a full verify, a Swift build or test run, a Playwright suite, an Xcode
-# build) run at once. N comes from SQUURL_SLOTS (default 4). The slots are lock
-# folders in one per-user folder, SQUURL_SLOT_DIR (default
+# build) run at once. N comes from SQUURL_SLOTS when that is set; else from a file
+# named `limit` in the slot folder, which sets it for the whole machine (a whole
+# number from 1 to 8; anything else is ignored with one line on stderr); else it is
+# 4. The slots are lock folders in one per-user folder, SQUURL_SLOT_DIR (default
 # ~/Library/Caches/squurl/slots), shared by every worktree's copy of this script.
 # A slot whose holder has died is reclaimed. The command's exit code is passed through.
 # Wrap only the OUTERMOST command; never call slot from inside a wrapped one.
 
-N=${SQUURL_SLOTS:-4}
 D="${SQUURL_SLOT_DIR:-$HOME/Library/Caches/squurl/slots}"
 mkdir -p "$D"
+N=${SQUURL_SLOTS:-}
+if [ -z "$N" ] && [ -f "$D/limit" ]; then
+  # One line, trimmed; read can fail on a file with no newline, the text is still set.
+  read -r raw < "$D/limit" || true
+  raw=$(printf '%s' "$raw" | tr -d ' \t\r')
+  case "$raw" in
+    [1-8]) N=$raw ;;
+    *) echo "slot: ignoring $D/limit (want a whole number from 1 to 8)" >&2 ;;
+  esac
+fi
+N=${N:-4}
 
 if [ $# -eq 0 ]; then
   echo "usage: slot <command> [args...]" >&2

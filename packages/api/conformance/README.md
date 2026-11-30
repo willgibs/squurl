@@ -1,0 +1,95 @@
+# Conformance scenarios
+
+Scenarios are YAML files in `scenarios/` that every core must answer the same way: the mock core (`packages/core-mock`), the real core headless, and the real core behind its socket. The code is `runner.ts` (the steps), `adapters/` (how a core is reached) and `run.ts` (the real core). If this page and the code differ, the code is right.
+
+## A scenario file
+
+```yaml
+name: text           # required; run.ts filters on a substring of it
+description: text    # optional
+layer: core          # core (default) or service
+mockOnly: true       # optional: skipped over the socket (the Swift service does not answer it yet)
+clients: { ... }     # optional: clients besides "app"
+covers: [items.add]  # optional: commands covered; the mock's coverage test needs each command
+                     # to be both listed here and called in some step
+steps: [ ... ]       # required, played in order
+```
+
+Every scenario opens one fresh, empty library. The client `app` always exists (kind `app`, every scope) and is the default sender.
+
+## Layers
+
+- `core`: runs against any core, including `squurl rpc --stdio`, which has only the per-library core.
+- `service`: needs the app-level service: a service command, a client that is not `paired`, or a `later` client. A scenario that needs it but says `core` is wrong; `requiredLayer` in `runner.ts` computes it. `run.ts` skips service scenarios over stdio and plays them over the socket.
+
+## Clients
+
+`clients` maps a key (used by `as`, `disconnect`, `connect`) to:
+
+| Field | Meaning |
+|---|---|
+| `name`, `kind`, `scopes` | the client's identity and what it may do |
+| `label` | its label; default is the key (socket) or derived from the name (mock). Text only. |
+| `state` | `paired` (default: set up, active), `unpaired` (connected without a valid token), `pending` (unpaired, and has asked to pair with its kind, name and scopes). Anything but `paired` needs the service layer. |
+| `later` | `true`: not connected when the scenario opens; a `connect` step connects it. Needs `state` unpaired or pending, and exactly one `connect` step for it. |
+
+## Steps
+
+A step has exactly one of `call`, `await`, `disconnect`, `connect` (the loader refuses a step with none or two).
+
+| Field | Meaning |
+|---|---|
+| `call` | a command name; sends it |
+| `params` | the command's params (variables are replaced; see below) |
+| `as` | which client sends it (default `app`) |
+| `batch` | the request's `batchId`, for undo; usually `"${var}"` |
+| `await` | an event name: wait until the client `as` has received one, not used by an earlier `await`, that matches `expect.event`. Events are hints, so only scenarios about events wait. |
+| `within` | for `await`: milliseconds to wait (default 20000) |
+| `disconnect` | a client key (not `app`): its connection closes, as when its program quits. Nothing reconnects it unless a later step sends as it. |
+| `connect` | a `later` client: it connects now. The answer is an envelope: ok with `result: { handshake }` (`welcome`, `unpaired`, or `pairing` once a pending client's request is up), or the ACCESS_DENIED error its refusal becomes. |
+| `expect` | `result` (the ok result must match), `error` (the reply must be an error that matches), or `event` (for `await`). With neither `result` nor `error` the step must simply succeed. |
+| `save` | `name: path`: keep a value for later steps, read from the response (`result.outcomes.0.id`), or from `{ event }` for `await` (`event.data.x`). A missing path fails the step. |
+| `note` | shown when the step fails |
+
+Every reply is also checked against the command's result schema (or the error schema), whatever the step expects. The first failing step ends the scenario.
+
+## Variables and patterns
+
+`${name}` in `params`, `batch` and `expect` is replaced by a saved value (a whole-string `"${x}"` keeps its type; inside text it becomes text; an unknown name fails). Generators in `params`: `{ $repeat: n, each: v }` makes n copies with `${i}` counting from 0; `{ $nest: n, objects?: true, value?: v }` builds v inside n arrays (or objects keyed `a`).
+
+An `expect` pattern matches when every key it lists matches (other keys are ignored); arrays must match element by element. Operators: `$any` (present), `$absent`, `$type`, `$len`, `$gte`, `$lte`, `$contains` (some array element matches), `$not`, `$eq` (deep equality, no subset).
+
+## Running
+
+- The mock: `pnpm test` (Vitest, `packages/core-mock/src/conformance.test.ts`); one scenario with `pnpm exec vitest run packages/core-mock -t "part of the name"`.
+- The real core: `swift build --package-path native --product squurl`, then `node packages/api/conformance/run.ts --stdio native/.build/debug/squurl [part of the name]`. It plays the core scenarios over stdio, then all scenarios over the socket, and fails if the filter matches nothing. `just test` runs all of it. Heavy commands go through `scripts/slot`.
+
+## A new scenario
+
+Add `scenarios/NN-short-name.yaml` with the next number after the highest in the folder (files load in name order; 17 to 19 were never used, do not fill them). One concern per file. Set `layer` if it needs the service, list `covers`, and add `mockOnly` only while the Swift service lags (remove it when it catches up). Run it against the mock and the real core before committing.
+
+## Worked example
+
+`scenarios/35-revoked-then-set-up.yaml` (shortened): a `later` client is connected after its label has been re-created.
+
+```yaml
+name: revoked label set up again
+layer: service
+clients:
+  first: { kind: agent, name: Twin, label: twin }
+  lost: { kind: agent, name: Twin, label: twin, state: unpaired, later: true }
+steps:
+  - call: clients.list
+    expect: { result: { clients: [{ label: twin, state: active }] } }
+    save: { twin: result.clients.0.id }
+  - call: clients.revoke
+    params: { id: "${twin}" }
+  - call: clients.create
+    params: { kind: agent, label: twin, name: Twin, scopes: [read], setup: manual }
+    expect: { result: { client: { label: twin, state: active } } }
+    note: setting the agent up again in Settings
+  - connect: lost
+    expect: { result: { handshake: unpaired } }
+  - call: clients.list
+    expect: { result: { pending: [] } }
+```
