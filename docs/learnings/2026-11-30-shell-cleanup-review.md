@@ -1,0 +1,3 @@
+- 2026-11-30 (shell cleanup review): `RunLoop.main.perform` runs in the default mode only, so a quit by signal waits while a menu is tracked or a modal runs; the 30 s forced exit is the backstop.
+- `signal(_, SIG_IGN)` is inherited across `exec`: if the app ever spawns a child process, reset SIGTERM and SIGINT for it, or the child cannot be stopped by them.
+- `clients.create` refuses only an active record with the same label, so a revoked `extension` record left by a quit mid-cleanup never blocks turning the extension on again.
