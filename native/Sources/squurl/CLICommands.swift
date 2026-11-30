@@ -260,9 +260,11 @@ extension CLI {
                 return 0
             }
             for item in items {
-                let fields = [item["id"], item["kind"], item["title"] ?? item["fileName"]].map {
-                    Terminal.clean($0 as? String ?? "")
-                }
+                // Four fields on every row; the last, a link's own address, is empty for the rest.
+                let fields = [
+                    item["id"], item["kind"], item["title"] ?? item["fileName"], item["url"],
+                ]
+                .map { Terminal.clean($0 as? String ?? "") }
                 say(fields.joined(separator: "\t"))
             }
             return 0

@@ -114,6 +114,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var kind: ItemKind
     public var title: String?
     public var note: String?
+    /// The address a link item (kinds url and post) is; nil for the other kinds.
+    public var url: String?
     public var sourceURL: String?
     public var sourceTitle: String?
     public var author: String?

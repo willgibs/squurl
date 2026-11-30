@@ -35,11 +35,18 @@ struct CLIBinaryTests {
 
         let found = try await rig.run(["search", "kunsthalle"])
         #expect(found.code == 0)
-        #expect(found.out == "\(itemID)\timage\tKunsthalle poster\n")
+        #expect(found.out == "\(itemID)\timage\tKunsthalle poster\t\n")
         let token = try String(
             contentsOfFile: rig.base + "/support/credentials/cli.token", encoding: .utf8
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         #expect(!token.isEmpty && !found.out.contains(token))
+
+        // A link's own address is the fourth field; empty above, where the item has none.
+        let link = try await rig.run(["add", "https://example.com/halle", "--title", "Halle"])
+        #expect(link.code == 0, "\(link.err)")
+        let linkID = link.out.dropFirst("added ".count).prefix { $0 != "\n" }
+        let links = try await rig.run(["search", "halle", "--kind", "url"])
+        #expect(links.out == "\(linkID)\turl\tHalle\thttps://example.com/halle\n")
 
         // Revoked: every command, `pair` included, is refused as revoked (exit 4, the app's
         // message on stderr) and no new prompt reaches the app until the record is removed.

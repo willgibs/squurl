@@ -9,7 +9,8 @@ the FETCH_FAILED code and the `URL_FETCH_*` limits (see "Fetching a url input"),
 never trimmed, and `clients.create` refusing kind `app`; see "Request depth" and
 "Validation"; in 0.4.0 the `client.pairingRequested` and `client.pairingResolved` events,
 `CoreClient.onReconnect`, `clients.setPaused`, `clients.remove`, `clients.resetRegistry`,
-`clients.setupText`, ACCESS_DENIED `registry_unavailable` and `collections.reorder`).
+`clients.setupText`, ACCESS_DENIED `registry_unavailable` and `collections.reorder`; in 0.5.0 `url`
+on `Item`, a link's own address; see "Links").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -222,6 +223,13 @@ own writes. `entities` keeps only changes to those entities; left out, every ent
 The returned cursor moves past skipped rows too. `library.info` gives the current
 position. Query cursors expire the same way when the core cannot honour them.
 
+**Links.** An item of kind `url` or `post` carries `url`, the address it is; no other kind does.
+A `url` input that becomes a link sets it to the input's `url`, whatever `sourceUrl` says, and
+`items.update` never changes it. `sourceUrl` and `sourceTitle` say where the item was found; a
+link added without a `sourceUrl` keeps its own address there too, as before 0.5.0. A link is a
+duplicate of the link with the same `url`, wherever each was found. A text search (`filter.text`)
+finds a link by the words of its own `url`.
+
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
 item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by
 `(system, externalId)` and reports `created`, `updated`, `unchanged` or `conflict` per record:
@@ -229,7 +237,7 @@ item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is id
 fails with SCOPE_DENIED before anything is applied), and
 `linked_elsewhere` when its content belongs to another record of the same system.
 
-**Inputs the core reads.** A `url` input, every `sourceUrl` (on items, add details, the item patch and sync records) and a sync record's `externalUrl` are an `HttpUrl`: http or https with a host, so any URL the API returns is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
+**Inputs the core reads.** A `url` input (and an item's `url`), every `sourceUrl` (on items, add details, the item patch and sync records) and a sync record's `externalUrl` are an `HttpUrl`: http or https with a host, so any URL the API returns is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
 portable rule (JSON Schema and Swift `validate()` check it), but it is looser than a URL parser:
 a core must also parse every `HttpUrl` it receives and refuse, with INVALID, one it cannot parse or
 that has no host (such as `https://[::1`), a port past 65535 or a host whose percent escapes

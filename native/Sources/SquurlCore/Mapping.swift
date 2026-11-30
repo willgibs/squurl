@@ -24,7 +24,7 @@ extension API.Item {
     init(_ record: ItemRecord) {
         self.init(
             id: record.id, kind: API.ItemKind(rawValue: record.kind.rawValue) ?? .file,
-            title: record.title, note: record.note, sourceUrl: record.sourceURL,
+            title: record.title, note: record.note, url: record.url, sourceUrl: record.sourceURL,
             sourceTitle: record.sourceTitle, author: record.author, fileName: record.originalName,
             mime: record.mimeType, byteSize: record.byteSize.map(Int.init),
             width: record.width, height: record.height, duration: record.duration,

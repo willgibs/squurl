@@ -17,6 +17,8 @@ export interface ItemRow {
   kind: ItemKind;
   title?: string;
   note?: string;
+  /** The address a link item is (kinds url and post); never edited. */
+  url?: string;
   sourceUrl?: string;
   sourceTitle?: string;
   author?: string;

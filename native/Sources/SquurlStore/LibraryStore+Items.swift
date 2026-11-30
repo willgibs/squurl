@@ -477,9 +477,14 @@ extension LibraryStore {
 
     static func itemRecord(_ row: Row) -> ItemRecord {
         func date(_ column: String) -> Date? { (row[column] as Int64?).map(Date.init(millis:)) }
+        // A link put back by undo or redo from a journal written before v6_link_url has no url;
+        // its duplicate key still holds the address.
+        let key: String? = row["content_key"]
+        let url: String? =
+            row["url"] ?? key.flatMap { $0.hasPrefix("url:") ? String($0.dropFirst(4)) : nil }
         return ItemRecord(
             id: ItemID(unchecked: row["id"]), kind: ItemKind(rawValue: row["kind"]) ?? .file,
-            title: row["title"], note: row["note"], sourceURL: row["source_url"],
+            title: row["title"], note: row["note"], url: url, sourceURL: row["source_url"],
             sourceTitle: row["source_title"], author: row["author"],
             originalPath: row["original_path"], originalName: row["original_name"],
             fileExtension: row["ext"], mimeType: row["mime"], byteSize: row["byte_size"],

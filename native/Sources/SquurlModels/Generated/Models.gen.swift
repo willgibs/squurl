@@ -2098,6 +2098,7 @@ extension API {
         public var kind: ItemKind
         public var title: String?
         public var note: String?
+        public var url: HttpUrl?
         public var sourceUrl: HttpUrl?
         public var sourceTitle: String?
         public var author: String?
@@ -2118,11 +2119,12 @@ extension API {
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
             self.id = id
             self.kind = kind
             self.title = title
             self.note = note
+            self.url = url
             self.sourceUrl = sourceUrl
             self.sourceTitle = sourceTitle
             self.author = author
@@ -2149,6 +2151,7 @@ extension API {
             case kind
             case title
             case note
+            case url
             case sourceUrl
             case sourceTitle
             case author
@@ -2176,6 +2179,7 @@ extension API {
             self.kind = try c.decode(ItemKind.self, forKey: .kind)
             self.title = try c.decodeAbsentOrValue(String.self, forKey: .title)
             self.note = try c.decodeAbsentOrValue(String.self, forKey: .note)
+            self.url = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .url)
             self.sourceUrl = try c.decodeAbsentOrValue(HttpUrl.self, forKey: .sourceUrl)
             self.sourceTitle = try c.decodeAbsentOrValue(String.self, forKey: .sourceTitle)
             self.author = try c.decodeAbsentOrValue(String.self, forKey: .author)
@@ -2203,6 +2207,7 @@ extension API {
             try c.encode(kind, forKey: .kind)
             try c.encodeIfPresent(title, forKey: .title)
             try c.encodeIfPresent(note, forKey: .note)
+            try c.encodeIfPresent(url, forKey: .url)
             try c.encodeIfPresent(sourceUrl, forKey: .sourceUrl)
             try c.encodeIfPresent(sourceTitle, forKey: .sourceTitle)
             try c.encodeIfPresent(author, forKey: .author)
@@ -2230,6 +2235,9 @@ extension API {
             }
             if let v = self.note {
                 APICheck.string(v, at: path + ".note", max: 20000, into: &issues)
+            }
+            if let v = self.url {
+                APICheck.string(v, at: path + ".url", max: 4096, pattern: APIPatterns.p0, into: &issues)
             }
             if let v = self.sourceUrl {
                 APICheck.string(v, at: path + ".sourceUrl", max: 4096, pattern: APIPatterns.p0, into: &issues)

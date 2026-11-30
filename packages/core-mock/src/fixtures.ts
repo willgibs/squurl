@@ -84,7 +84,11 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
       kind,
       title: `${pick(WORDS)} ${pick(WORDS)}`,
       ...(kind === "url" || kind === "post"
-        ? { sourceUrl: `https://example.com/${i}`, sourceTitle: `Example ${i}` }
+        ? {
+            url: `https://example.com/${i}`,
+            sourceUrl: `https://example.com/${i}`,
+            sourceTitle: `Example ${i}`,
+          }
         : {}),
       ...(kind === "note" ? { note: `${pick(WORDS)} ${pick(WORDS)} ${pick(WORDS)}.` } : {}),
       width: kind === "note" ? 800 : Math.round(w * scale),

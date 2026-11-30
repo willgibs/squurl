@@ -1,0 +1,4 @@
+- The Swift text search (FTS `item_search`) never indexed `source_url`; the mock's substring search does. Scenario steps that search by an address only pass on both cores for a link's own `url`, which both now index.
+- Undo and redo replay row snapshots taken when they were journaled, so a column added by a migration is missing from rows put back from an older journal; derive it at read time (as `itemRecord` does for `url` from `content_key`).
+- `items.query` rows are tuples `[id, width, height, color]`; expect them as arrays in a scenario, not objects.
+- Changing an FTS trigger means dropping and recreating it in a migration and re-indexing the affected rows with one set-based `UPDATE item_search`.

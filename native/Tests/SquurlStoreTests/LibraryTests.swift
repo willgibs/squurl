@@ -36,7 +36,7 @@ import Testing
             )
         }
         #expect(mode == "wal")
-        #expect(migrations == ["v1", "v2", "v3", "v4_ingest", "v5_bus"])
+        #expect(migrations == ["v1", "v2", "v3", "v4_ingest", "v5_bus", "v6_link_url"])
         #expect(appKind == "app")
         let expected: Set<String> = [
             "items", "item_media", "collections", "collection_items", "tags", "item_tags",

@@ -44,6 +44,13 @@ export const Item = named(
     kind: ItemKind,
     title: z.string().max(500).optional(),
     note: z.string().max(20000).optional(),
+    /**
+     * The address the item itself is: present on every item of kind url or post, absent on the
+     * other kinds. Set from the url input's `url` whatever its sourceUrl says; items.update never
+     * changes it. Duplicates of a link go by this address.
+     */
+    url: HttpUrl.optional(),
+    /** Where the item was found. A link added without one keeps its own address here too. */
     sourceUrl: HttpUrl.optional(),
     sourceTitle: z.string().max(500).optional(),
     author: z.string().max(200).optional(),
@@ -92,8 +99,8 @@ export const ItemFilter = named(
     tagId: TagID.optional(),
     kinds: z.array(ItemKind).max(7).optional(),
     /**
-     * Full-text search over title, note, item text and source. Words only: query syntax is never
-     * interpreted, and text with no words (punctuation, spaces) matches nothing.
+     * Full-text search over title, note, item text, source and a link's own url. Words only: query
+     * syntax is never interpreted, and text with no words (punctuation, spaces) matches nothing.
      */
     text: z.string().max(500).optional(),
     /** Only items with no tags. */
@@ -201,7 +208,8 @@ export const AddInput = named(
         /** An http or https address (HttpUrl). What the core does with it is `expect`. */
         url: HttpUrl,
         /**
-         * link (the default): store a link item and fetch nothing at add time; bookmark imports
+         * link (the default): store a link item (its `url` is this address; sourceUrl, when not
+         * given, defaults to it) and fetch nothing at add time; bookmark imports
          * and sync.upsert use this, so a bulk import makes no network request. media: download
          * the address during this command. The bytes must be an image or a video the core can
          * ingest, decided from the bytes alone (never Content-Type or the name). They are then

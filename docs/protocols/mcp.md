@@ -1,6 +1,6 @@
 # The `squurl mcp` shim
 
-Status: accepted (2026-11-13). Contract: Core API 0.4.0, plus `items.similar`, which is still proposed (below). Depends on `socket.md`. Decision record: `docs/adr/0008`.
+Status: accepted (2026-11-13). Contract: Core API 0.5.0, plus `items.similar`, which is still proposed (below). Depends on `socket.md`. Decision record: `docs/adr/0008`.
 
 `squurl mcp` is an MCP server over stdio, bundled at `Squurl.app/Contents/Helpers/squurl`. The agent app launches it; it connects to the running app's socket as a client of kind `agent` and turns MCP requests into Core API commands. It never opens the database, never listens on a port, and holds no state worth keeping: it can be killed at any time. It is hand-rolled over the generated JSON Schemas (no SDK).
 
@@ -70,7 +70,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `undo` | `history.undo` (no `force`) | organize | · ✓ · · | `{ undone, activityIds }`; `target`: an activity id, a batch id, or `"last_batch"` |
 | `list_boards`, `get_board`, `edit_board` | `boards.*` (not in the API) | read / canvas | | Not listed until the commands exist. |
 
-- `ItemSummary` is `{ id, kind, title?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`; `get_items` returns the full `Item`.
+- `ItemSummary` is `{ id, kind, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`; `get_items` returns the full `Item`.
 - `search_items` accepts a tag by name and resolves it with `tags.list`. `organize_items` takes `{ itemIds, addToCollection?, removeFromCollection?, addTags?, removeTags? }`, resolves tag names to ids with `tags.list` for removal, and runs its commands in that order in the client's batch.
 - `batchId` comes from the socket's `batch` control line or `welcome` (`socket.md`); no extra call. `"last_batch"` is that batch; when the shim has none it reads `history.list { clientId: <own id from welcome>, limit: 1 }`.
 - `add_items` takes base64 only for images, never a path, and the shim never reads a file named by the agent. An agent with a shell uses the CLI instead (`cli.md`).
