@@ -94,6 +94,37 @@ import Testing
         await library.close()
     }
 
+    /// A quit between the revoke and the remove leaves a revoked record: the next launch with the
+    /// switch off removes it, and one with the switch on still makes a working client.
+    @Test func aRevokeLeftHalfDoneIsFinished() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
+        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        let tokenFile = paths.supportFolder.appending(path: "credentials/extension.token")
+        let service = try await AppService(
+            library: library, paths: paths, developmentExtension: true)
+        func revokeOnly() async throws {
+            let active = try await Self.extensionRecords(service).filter {
+                $0["state"] as? String == "active"
+            }
+            let id = try #require(active.first?["id"] as? String)
+            #expect(await service.appCall("clients.revoke", ["id": id]) != nil)
+            #expect(!FileManager.default.fileExists(atPath: tokenFile.path))
+        }
+        try await revokeOnly()
+        await service.browser.launch(developmentExtension: false, service: service)
+        #expect(try await Self.extensionRecords(service).isEmpty)
+
+        await service.browser.launch(developmentExtension: true, service: service)
+        try await revokeOnly()
+        await service.browser.launch(developmentExtension: true, service: service)
+        #expect(await service.browser.isOn(service))
+        #expect(FileManager.default.fileExists(atPath: tokenFile.path))
+        await service.stop()
+        await library.close()
+    }
+
     /// An app under a temporary folder writes no manifest and leaves one that points elsewhere.
     @Test func aTransientAppWritesNoManifest() async throws {
         let root = try AppServiceTests.folder()

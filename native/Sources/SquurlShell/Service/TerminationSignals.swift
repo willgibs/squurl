@@ -9,13 +9,13 @@ import Dispatch
     public static let watched: [Int32] = [SIGTERM, SIGINT]
 
     private var sources: [any DispatchSourceSignal] = []
-    private let numbers: [Int32]
+    /// Each signal's action before this took it over, given back by `cancel`.
+    private var previous: [(Int32, sig_t?)] = []
 
     /// `onSignal` runs on the main queue once for each signal delivered.
     public init(_ numbers: [Int32] = watched, onSignal: @escaping @MainActor (Int32) -> Void) {
-        self.numbers = numbers
         for number in numbers {
-            signal(number, SIG_IGN)
+            previous.append((number, signal(number, SIG_IGN)))
             let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
             source.setEventHandler {
                 MainActor.assumeIsolated { onSignal(number) }
@@ -25,10 +25,11 @@ import Dispatch
         }
     }
 
-    /// Stops watching and gives each signal its default action back.
+    /// Stops watching and gives each signal the action it had before.
     public func cancel() {
         for source in sources { source.cancel() }
         sources = []
-        for number in numbers { signal(number, SIG_DFL) }
+        for (number, action) in previous { signal(number, action) }
+        previous = []
     }
 }
