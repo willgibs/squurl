@@ -14,7 +14,6 @@ steps:
   - disconnect: quitter
     note: the asking program quits while the panel is up
   - await: client.pairingResolved
-    within: 3000
     expect:
       { event: { requestId: "${quitterRequest}", outcome: cancelled, clientId: { $absent: true } } }
   - call: clients.list
@@ -26,7 +25,6 @@ steps:
   - call: clients.setAccess
     params: { agentAccess: false }
   - await: client.pairingResolved
-    within: 3000
     expect:
       { event: { requestId: "${waiterRequest}", outcome: cancelled, clientId: { $absent: true } } }
   - call: clients.list

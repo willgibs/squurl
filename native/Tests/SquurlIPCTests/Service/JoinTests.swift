@@ -246,6 +246,23 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         #expect(resolutions(f) == ["\(requestId) cancelled"])
     }
 
+    @Test func stoppingTheServerWithdrawsEachPendingRequestOnce() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        let (socket, _) = try await rig.connect("asker")
+        try await socket.writeLine(pairLine("asker"))
+        _ = try await line(socket)
+        let requestId = try #require(
+            f.service.state.withLock { s in s.pending.last?.request.requestId })
+        // Quitting closes every connection at once, the asking one mid-handshake.
+        rig.finish()
+        while try await socket.readLine("the end of the connection") != nil {}
+        try await until { !resolutions(f).isEmpty }
+        #expect(resolutions(f) == ["\(requestId) cancelled"])
+        #expect(f.service.state.withLock { s in s.pending.isEmpty })
+    }
+
     @Test func aCloseRacingAnAnswerEndsWithOneOutcome() async throws {
         let f = Fixture()
         f.limits.maxNewPerWindow = 100
@@ -264,7 +281,10 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
                 "clients.answerPairing", ["requestId": requestId, "allow": allow])
             socket.shutdownWrite()
             let r = await answer
-            try await until { f.service.state.withLock { s in s.pending.isEmpty } }
+            // The server closes its side only after the join has returned, so by end of file
+            // any withdrawal has run, hooks and all, whichever side won.
+            while try await socket.readLine("the end of the connection") != nil {}
+            #expect(f.service.state.withLock { s in s.pending.isEmpty })
             let ended = resolutions(f).filter { $0.hasPrefix("\(requestId) ") }
             #expect(ended.count == 1, "\(ended)")
             if ended == ["\(requestId) cancelled"] {

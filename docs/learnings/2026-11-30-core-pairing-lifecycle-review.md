@@ -1,0 +1,3 @@
+- A service effect (hook, event) runs after the service lock is released, so "the pending list is empty" does not mean the event has been recorded yet. In socket tests, read the raw socket to end of file: the server closes its side only after the join has returned, hooks included.
+- `loadScenarios` now refuses a step with zero or several of call, await and disconnect; before, the extra action was skipped silently.
+- Stopping the socket server cancels a handshake still waiting for the person, and the join withdraws that request as `cancelled` (JoinTests covers it).

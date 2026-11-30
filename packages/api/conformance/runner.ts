@@ -114,6 +114,13 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
       if (s.layer !== undefined && s.layer !== "core" && s.layer !== "service") {
         throw new Error(`${f}: layer must be core or service`);
       }
+      for (const [i, step] of s.steps.entries()) {
+        // A step does one thing: a second action would be skipped silently.
+        const actions = [step.call, step.await, step.disconnect].filter((a) => a !== undefined);
+        if (actions.length !== 1) {
+          throw new Error(`${f}: step ${i + 1} needs exactly one of call, await or disconnect`);
+        }
+      }
       return s;
     });
 }
