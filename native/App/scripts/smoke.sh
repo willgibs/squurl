@@ -4,8 +4,11 @@
 # calls both ways, adds an image and an HTML file renamed .png by path through core.request, finds
 # the image with items.query, waits for ingest, loads its thumbnail and a byte range of its
 # original through squurl-media://, checks the impostor is refused or inert, checks the 120 Hz
-# override applied, prints a report and exits non-zero on any failure. Leaves nothing running and
-# removes the temporary library.
+# override applied. Then, on a temporary support folder (never the real socket, credentials, Inbox
+# or browser folders), the app's own service: a socket client pairs and is approved through the
+# service, adds a file over the socket, and an Inbox entry is imported; the development extension's
+# token, origin list and Chrome manifest are checked. Prints a report and exits non-zero on any
+# failure. Leaves nothing running and removes the temporary folders.
 # Usage: native/App/scripts/smoke.sh [path/to/Squurl.app]
 set -euo pipefail
 
@@ -16,12 +19,31 @@ if [ ! -x "$bin" ]; then
   exit 1
 fi
 
+# The real folders the app serves from: the run must leave each exactly as it found it.
+support="$HOME/Library/Application Support"
+real=("$support/Squurl" "$(getconf DARWIN_USER_TEMP_DIR)com.squurl.app")
+for browser in "Google/Chrome" "Google/Chrome Beta" "Google/Chrome Canary" "Chromium" \
+  "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
+  real+=("$support/$browser/NativeMessagingHosts")
+done
+snapshot() {
+  local folder
+  for folder in "${real[@]}"; do
+    if [ -e "$folder" ]; then
+      find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
+    else
+      echo "absent: $folder"
+    fi
+  done
+}
+before="$(snapshot)"
+
 "$bin" --smoke &
 pid=$!
-# The app's own watchdog (ShellSmoke.watchdogSeconds, 900 s) is longer than every inner wait at
-# its limit (worstCaseSeconds, 780 s) and names the step it stopped in. This one covers a launch
+# The app's own watchdog (ShellSmoke.watchdogSeconds, 1060 s) is longer than every inner wait at
+# its limit (worstCaseSeconds, 940 s) and names the step it stopped in. This one covers a launch
 # that never starts that watchdog, so it is longer still; SmokeLimitsTests holds them apart.
-limit=1000
+limit=1100
 (sleep "$limit" && kill -9 "$pid" && echo "smoke: FAIL killed after $limit s: the app never started its own watchdog") 2>/dev/null &
 watchdog=$!
 
@@ -30,4 +52,12 @@ wait "$pid" || status=$?
 pkill -P "$watchdog" 2>/dev/null || true
 kill "$watchdog" 2>/dev/null || true
 wait "$watchdog" 2>/dev/null || true
+
+if [ "$(snapshot)" = "$before" ]; then
+  echo "smoke: real support and browser manifest folders unchanged (${#real[@]} checked)"
+else
+  echo "smoke: FAIL a real support or browser manifest folder changed during the run"
+  diff <(echo "$before") <(snapshot) | head -20 || true
+  status=1
+fi
 exit "$status"

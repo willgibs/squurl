@@ -1,0 +1,279 @@
+import Foundation
+import SquurlIPC
+import SquurlModels
+import SquurlSpool
+
+/// The smoke check's service half, run by the app itself on its temporary support folder and
+/// library: a socket client pairs (approved through the service as the page would), adds a file,
+/// and an Inbox entry written as the native host writes one is imported. The `squurl` helper has
+/// no `status` or `add` yet, so the socket is driven here with `SocketClient`, the link's own
+/// transport.
+@MainActor public enum ServiceSmoke {
+    /// The pairing waits, the two host-style handshakes and the import wait, each at its limit.
+    nonisolated public static let worstCaseSeconds = 2 * pairSeconds + importSeconds + 40
+    nonisolated static let pairSeconds = 30
+    nonisolated static let importSeconds = 60
+
+    public typealias Check = (name: String, ok: Bool, detail: String)
+
+    /// Runs a script in the page and returns its JSON result.
+    public typealias Page = @MainActor (String, [String: Any]) async throws -> [String: Any]
+
+    public static func run(_ app: AppService, page: Page, setStep: (String) -> Void) async
+        -> [Check]
+    {
+        var checks: [Check] = []
+        func check(_ name: String, _ ok: Bool, _ detail: String) {
+            checks.append((name, ok, detail))
+        }
+        let support = app.paths.supportFolder
+        func exists(_ relative: String) -> Bool {
+            FileManager.default.fileExists(
+                atPath: support.appending(path: relative).path(percentEncoded: false))
+        }
+
+        // The helpers are where the setup text and the manifests point. Not run here: a Release
+        // `squurl` or host reads only the real support folder.
+        let helpers = [app.paths.helper, app.paths.nativeHost].map {
+            $0.path(percentEncoded: false)
+        }
+        check(
+            "bundled helpers present",
+            helpers.allSatisfy { FileManager.default.isExecutableFile(atPath: $0) },
+            "squurl, SquurlNativeHost")
+
+        // The development extension is on in the smoke run: its client, token, list, manifest.
+        check("extension token written", exists("credentials/extension.token"), "credentials/")
+        let listed = BrowserExtension.readList(app.paths.originsFile)
+        check(
+            "development origin listed",
+            listed == [BrowserExtension.origin(BrowserExtension.developmentID)]
+                && app.browser.origins() == listed, listed.sorted().joined(separator: ", "))
+        let manifestURL = app.paths.browserRoot.appending(
+            path: "Google/Chrome/NativeMessagingHosts/\(BrowserExtension.manifestName)")
+        let manifest =
+            (try? Data(contentsOf: manifestURL)).flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            } ?? [:]
+        check(
+            "Chrome manifest written",
+            manifest["path"] as? String == app.paths.nativeHost.path(percentEncoded: false)
+                && manifest["allowed_origins"] as? [String] == listed.sorted(),
+            manifest.isEmpty ? "missing" : "path and origins match")
+
+        // Pairing: the client waits inside the handshake while the page, told by the
+        // `client.pairingRequested` event, approves through the bridge as the panel does.
+        setStep("pairing a socket client")
+        do { _ = try await page(armPairing, [:]) } catch {
+            check("pairing armed in the page", false, "\(error)")
+        }
+        let hello = SocketHello(kind: .cli, label: "smoke-cli", name: "Smoke")
+        let pair = Data(
+            #"{"control":"pair","kind":"cli","label":"smoke-cli","name":"Smoke","scopes":["read","add"]}"#
+                .utf8)
+        let location = app.paths.socket
+        let connecting = Task { () async -> Result<SocketClient, SocketClientError> in
+            do throws(SocketClientError) {
+                return .success(
+                    try await SocketClient.connect(
+                        location: location, hello: hello, timeout: .seconds(10), pair: pair,
+                        pairingTimeout: .seconds(pairSeconds)))
+            } catch { return .failure(error) }
+        }
+        let answered: [String: Any]
+        do {
+            answered = try await page(answerPairing, ["ceiling": pairSeconds * 1000])
+        } catch {
+            answered = ["error": "\(error)"]
+        }
+        let requestId = answered["requestId"] as? String
+        check("pairing request reaches the page", requestId != nil, requestId ?? "\(answered)")
+        check(
+            "pairing approved through the bridge", answered["answer"] as? String == "ok",
+            answered["answer"] as? String ?? "not answered")
+        let seen = answered["seen"] as? [String] ?? []
+        check(
+            "pairing events in order",
+            seen == ["client.pairingRequested", "client.pairingResolved:approved"],
+            seen.joined(separator: ", "))
+        let client: SocketClient
+        switch await connecting.value {
+        case .success(let connected):
+            client = connected
+            check(
+                "socket answers hello", connected.welcome.client.label == "smoke-cli",
+                "welcome as \(connected.welcome.client.kind.rawValue)")
+        case .failure(let error):
+            check("socket answers hello", false, "\(error)")
+            return checks
+        }
+        defer { client.close() }
+        check("credential written", exists("credentials/smoke-cli.token"), "credentials/")
+
+        // An add through the socket shows up in the library. Drawings of their own, since the
+        // page's checks already added the shared fixtures (a second add is a duplicate).
+        setStep("adding through the socket")
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "sqf\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let drawing = folder.appending(path: "Socket drawing.svg")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try drawingData("socket").write(to: drawing)
+        } catch {
+            check("fixtures written", false, "\(error)")
+            return checks
+        }
+        let added = await call(
+            client, "items.add",
+            ["inputs": [["kind": "file", "path": drawing.path(percentEncoded: false)]]])
+        let outcome = (added?["outcomes"] as? [[String: Any]])?.first
+        let got = await call(client, "items.get", ["ids": [outcome?["id"] as? String ?? ""]])
+        check(
+            "add through the socket", outcome?["status"] as? String == "added" && got != nil,
+            "\(outcome?["status"] ?? "no outcome"), items.get \(got == nil ? "failed" : "ok")")
+
+        // The extension's link, made as SquurlNativeHost makes it (kind, label, token, origin):
+        // the Release host reads only the real support folder, so the smoke run cannot start it.
+        setStep("relaying as the native host")
+        checks += await relayAsHost(app, drawing: drawingData("host"))
+
+        // An entry spooled the way the native host spools one is imported.
+        setStep("waiting for the Inbox import")
+        let before = await call(client, "items.query", [:])?["total"] as? Int ?? -1
+        do {
+            let draft = try SpoolDraft(
+                request: "items.add",
+                params: .object([
+                    "inputs": .array([
+                        .object([
+                            "kind": .string("data"), "mime": .string("image/svg+xml"),
+                            "base64": .string(drawingData("inbox").base64EncodedString()),
+                        ])
+                    ])
+                ]), sourceApp: "Squurl smoke")
+            _ = try app.importer.spool.write(draft)
+        } catch {
+            check("Inbox entry spooled", false, "\(error)")
+            return checks
+        }
+        var after = before
+        let importDeadline = ContinuousClock.now + .seconds(importSeconds)
+        while after <= before, ContinuousClock.now < importDeadline {
+            try? await Task.sleep(for: .milliseconds(200))
+            after = await call(client, "items.query", [:])?["total"] as? Int ?? after
+        }
+        let failed = await app.appCall("inbox.failed", [:])?["entries"] as? [Any]
+        check(
+            "Inbox entry imported", after == before + 1 && failed?.isEmpty == true,
+            "items \(before) -> \(after), failed \(failed.map { "\($0.count)" } ?? "?")")
+        return checks
+    }
+
+    /// A small drawing whose bytes differ by `tag`, so each add is new to the library.
+    static func drawingData(_ tag: String) -> Data {
+        Data(
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><!-- \(tag) \(UUID()) -->\
+            <rect width="40" height="30" fill="#36a"/></svg>
+            """.utf8)
+    }
+
+    /// Connects as the native host does with the extension's token and the development origin,
+    /// adds `drawing`, and checks an origin not on the list is refused.
+    static func relayAsHost(_ app: AppService, drawing: Data) async -> [Check] {
+        let tokenFile = app.paths.supportFolder.appending(path: "credentials/extension.token")
+        let token = (try? String(contentsOf: tokenFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        func hello(_ origin: String) -> SocketHello {
+            SocketHello(
+                kind: .extension, label: BrowserExtension.label, name: "Browser extension",
+                token: token, origin: origin)
+        }
+        func connect(_ origin: String) async -> Result<SocketClient, SocketClientError> {
+            do throws(SocketClientError) {
+                return .success(
+                    try await SocketClient.connect(
+                        location: app.paths.socket, hello: hello(origin), timeout: .seconds(10)))
+            } catch { return .failure(error) }
+        }
+        var checks: [Check] = []
+        switch await connect(BrowserExtension.origin(BrowserExtension.developmentID)) {
+        case .success(let client):
+            defer { client.close() }
+            let added = await call(
+                client, "items.add",
+                [
+                    "inputs": [
+                        [
+                            "kind": "data", "mime": "image/svg+xml",
+                            "base64": drawing.base64EncodedString(),
+                        ]
+                    ]
+                ])
+            let status = (added?["outcomes"] as? [[String: Any]])?.first?["status"] as? String
+            checks.append(("extension relays an add", status == "added", status ?? "no outcome"))
+        case .failure(let error):
+            checks.append(("extension relays an add", false, "\(error)"))
+        }
+        let stranger = BrowserExtension.origin(String(repeating: "a", count: 32))
+        switch await connect(stranger) {
+        case .success(let client):
+            client.close()
+            checks.append(("unlisted origin refused", false, "accepted"))
+        case .failure(let error):
+            checks.append(("unlisted origin refused", true, "\(error)"))
+        }
+        return checks
+    }
+
+    /// Subscribes before the request exists (events are not replayed).
+    static let armPairing = #"""
+        const seen = [];
+        window.__squurlPairingSeen = seen;
+        window.__squurlPairing = new Promise((resolve) => {
+          window.squurlBridge.subscribe("core.event", (p) => {
+            const e = JSON.parse(p);
+            if (e.event === "client.pairingRequested" && e.request?.label === "smoke-cli") {
+              seen.push(e.event);
+              resolve(e.request.requestId);
+            } else if (e.event === "client.pairingResolved") {
+              seen.push(`${e.event}:${e.outcome}`);
+            }
+          });
+        });
+        return "{}";
+        """#
+
+    /// Waits for the request event, approves it as the pairing panel does, then waits for the
+    /// resolution event. `ceiling` only turns a missing event into a failure.
+    static let answerPairing = #"""
+        const bridge = window.squurlBridge;
+        const seen = window.__squurlPairingSeen ?? [];
+        const end = Date.now() + ceiling;
+        const timeout = new Promise((r) => setTimeout(() => r(null), ceiling));
+        const requestId = await Promise.race([window.__squurlPairing, timeout]);
+        if (!requestId) return JSON.stringify({ seen });
+        const reply = JSON.parse(await bridge.request("core.request", JSON.stringify({
+          v: 1, id: "smoke-pair", command: "clients.answerPairing",
+          params: { requestId, allow: true } })));
+        while (seen.length < 2 && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+        return JSON.stringify({ requestId, answer: reply.status, seen });
+        """#
+
+    /// One request over the socket; the result object, or nil on any error.
+    static func call(_ client: SocketClient, _ command: String, _ params: [String: Any]) async
+        -> [String: Any]?
+    {
+        let body: [String: Any] = [
+            "v": 1, "id": "smoke-\(UUID().uuidString.prefix(8))", "command": command,
+            "params": params,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: body),
+            let reply = try? await client.request(data),
+            let object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any],
+            object["status"] as? String == "ok"
+        else { return nil }
+        return object["result"] as? [String: Any]
+    }
+}

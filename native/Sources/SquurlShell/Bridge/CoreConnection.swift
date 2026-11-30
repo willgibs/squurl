@@ -15,22 +15,30 @@ public final class CoreConnection: Sendable {
     public static let eventName = "core.event"
 
     private let session: Task<Session, any Error>
+    /// The app-level service, which answers the page's `clients.*` and `inbox.*` (the same one
+    /// the socket uses). Nil, or a task that ends in nil, leaves them to the session.
+    private let service: Task<AppService?, Never>?
 
     /// `session` is still opening when the window loads; requests wait for it.
-    public init(session: Task<Session, any Error>) {
+    public init(session: Task<Session, any Error>, service: Task<AppService?, Never>? = nil) {
         self.session = session
+        self.service = service
     }
 
     /// Answers one request envelope with one response envelope. Never throws: when the library
     /// could not be opened, the response is an API error the interface shows as such.
     public func handle(_ envelope: String) async -> String {
+        let body = Data(envelope.utf8)
+        if let service, AppService.isServiceCommand(body), let running = await service.value {
+            return String(decoding: await running.handleAppRequest(body), as: UTF8.self)
+        }
         let session: Session
         do {
             session = try await self.session.value
         } catch {
             return String(decoding: Self.openFailure(error, request: envelope), as: UTF8.self)
         }
-        let response = await session.handle(Data(envelope.utf8))
+        let response = await session.handle(body)
         return String(decoding: response, as: UTF8.self)
     }
 
@@ -55,11 +63,27 @@ public final class CoreConnection: Sendable {
     @MainActor
     func forwardEvents(_ emit: @escaping @MainActor (String, String) -> Void) -> Task<Void, Never> {
         let session = self.session
+        let service = self.service
+        // The core session's events and the service's own (presence and pairing), each stream in
+        // the order it was raised. Cancelling the task ends both.
         return Task { @MainActor in
-            guard let events = try? await session.value.events else { return }
-            for await event in events {
-                if Task.isCancelled { return }
-                emit(Self.eventName, String(decoding: event, as: UTF8.self))
+            let fromService = Task { @MainActor in
+                guard let events = await service?.value?.events else { return }
+                for await event in events {
+                    if Task.isCancelled { return }
+                    emit(Self.eventName, String(decoding: event, as: UTF8.self))
+                }
+            }
+            await withTaskCancellationHandler {
+                if let events = try? await session.value.events {
+                    for await event in events {
+                        if Task.isCancelled { break }
+                        emit(Self.eventName, String(decoding: event, as: UTF8.self))
+                    }
+                }
+                await fromService.value
+            } onCancel: {
+                fromService.cancel()
             }
         }
     }

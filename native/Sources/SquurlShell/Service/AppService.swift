@@ -1,0 +1,261 @@
+import Foundation
+import OSLog
+import SquurlCore
+import SquurlIPC
+import SquurlModels
+import SquurlSpool
+
+/// Every place the app serves from. `standard` is the real one; the smoke check and tests build
+/// their own over temporary folders, so they never touch the person's socket, credentials, Inbox
+/// or browser folders.
+public struct ServicePaths: Sendable {
+    /// Holds `clients.json`, `credentials/`, `Inbox/` and `run/core.sock`.
+    public var socket: SocketLocation
+    /// The folder the browsers keep their data in (`~/Library/Application Support`), under which
+    /// each browser's `NativeMessagingHosts/` lives.
+    public var browserRoot: URL
+    /// The bundled helpers: `squurl` and `SquurlNativeHost`.
+    public var helpers: URL
+
+    public init(socket: SocketLocation, browserRoot: URL, helpers: URL) {
+        self.socket = socket
+        self.browserRoot = browserRoot
+        self.helpers = helpers
+    }
+
+    public var supportFolder: URL {
+        URL(filePath: socket.supportFolder, directoryHint: .isDirectory)
+    }
+    public var inbox: URL { supportFolder.appending(path: "Inbox", directoryHint: .isDirectory) }
+    /// `squurl`, the path the setup text names.
+    public var helper: URL { helpers.appending(path: "squurl") }
+    public var nativeHost: URL { helpers.appending(path: "SquurlNativeHost") }
+
+    /// Everything under `folder` (the smoke check): never the real ones. Chrome's data folder is
+    /// made there so its manifest is written. Keep `folder` short: the socket path must fit in
+    /// `sun_path` (104 bytes).
+    public static func temporary(in folder: URL, bundle: URL = Bundle.main.bundleURL)
+        -> ServicePaths
+    {
+        let browsers = folder.appending(path: "b", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(
+            at: browsers.appending(path: "Google/Chrome"), withIntermediateDirectories: true)
+        return ServicePaths(
+            socket: SocketLocation(
+                supportFolder: folder.appending(path: "s").path(percentEncoded: false),
+                fallbackFolder: nil),
+            browserRoot: browsers,
+            helpers: bundle.appending(path: "Contents/Helpers", directoryHint: .isDirectory))
+    }
+
+    /// The real locations for the app at `bundle`.
+    public static func standard(bundle: URL = Bundle.main.bundleURL) -> ServicePaths {
+        ServicePaths(
+            socket: .standard(),
+            browserRoot: FileManager.default.homeDirectoryForCurrentUser.appending(
+                path: "Library/Application Support", directoryHint: .isDirectory),
+            helpers: bundle.appending(path: "Contents/Helpers", directoryHint: .isDirectory))
+    }
+}
+
+/// The app-level service for the running app (`docs/protocols/socket.md`): one `ClientService`
+/// that both the socket and the page's `clients.*` and `inbox.*` reach, the socket server joined
+/// to it, and the Inbox importer. Only the running app serves; it stops at quit.
+public final class AppService: Sendable {
+    public let paths: ServicePaths
+    public let service: ClientService
+    public let join: ServiceJoin
+    public let importer: InboxImporter
+    public let browser: BrowserExtension
+    let server: SocketServer
+    let lock: InstanceLock
+    let appIdentity: ClientIdentity
+    /// The interface-only events (`client.presence`, and the pairing events) for the page, in
+    /// the order the service raised them. One consumer: the bridge's app session.
+    public let events: AsyncStream<Data>
+    let eventSink: AsyncStream<Data>.Continuation
+
+    static let log = Logger(subsystem: "com.squurl.app", category: "service")
+
+    /// Starts serving `library`. Throws when another copy of the app holds the socket
+    /// (`SocketSetupError`), so a second copy never takes it. Interface-only events go to `events`.
+    public init(library: LibraryHost, paths: ServicePaths, developmentExtension: Bool)
+        async throws
+    {
+        self.paths = paths
+        // Bounded like the bridge's own queue: the page re-reads `clients.list` (with the pending
+        // requests) when it loads, so an event dropped while nothing drains is not lost state.
+        let (events, sink) = AsyncStream<Data>.makeStream(
+            bufferingPolicy: .bufferingNewest(BridgeEventQueue.maxPending))
+        self.events = events
+        eventSink = sink
+        let lock = try InstanceLock.acquire(paths.socket)
+        self.lock = lock
+        let browser = BrowserExtension(paths: paths)
+        self.browser = browser
+        let service = ClientService(
+            ClientService.Configuration(
+                folder: paths.supportFolder, extensionOrigins: { browser.origins() },
+                log: { Self.log.error("\($0, privacy: .public)") },
+                helperPath: paths.helper.path(percentEncoded: false)))
+        self.service = service
+        let app = ClientIdentity.app(id: library.store.appClientID)
+        appIdentity = app
+        importer = InboxImporter(
+            core: library.core, spool: Spool(root: paths.inbox),
+            clients: { source in await Self.inboxClient(source, service: service, app: app) },
+            log: { Self.log.error("inbox: \($0, privacy: .public)") })
+        let join = ServiceJoin(service: service, opener: LibraryOpener(library: library))
+        self.join = join
+        // Hooks and the Inbox before the first connection is accepted, so a pairing request
+        // that arrives at once still reaches the page.
+        service.setHooks(
+            ServiceHooks(
+                directive: { join.apply($0) },
+                presence: { Self.post(.clientPresence($0), to: sink) },
+                // To the page (the bridge's app session) only, never to a socket client.
+                pairing: { Self.post($0, to: sink) }))
+        service.setInbox(ImporterInbox(importer: importer))
+        server = try SocketServer.start(
+            location: paths.socket, lock: lock, authenticator: join, sessions: join,
+            onChange: { join.connectionChanged($0) })
+        join.attach(server)
+        do { try await importer.start() } catch {
+            Self.log.error("the Inbox importer did not start: \(error, privacy: .public)")
+        }
+        await browser.launch(developmentExtension: developmentExtension, service: self)
+        Self.log.notice("serving the socket")
+    }
+
+    /// Hands an event to the page's stream and returns: never back into the service or the join
+    /// from a hook. `yield` keeps the order the hooks were called in.
+    static func post(_ event: API.Event, to sink: AsyncStream<Data>.Continuation) {
+        guard let data = try? APICoders.encoder().encode(event) else { return }
+        sink.yield(data)
+    }
+
+    /// Starts serving once `library` has opened. Ends in nil when it did not open, or when the
+    /// service cannot start (another copy of the app holds the socket): the app then runs without
+    /// serving, and the page's `clients.*` go to its session, which refuses them.
+    public static func start(
+        library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool
+    ) -> Task<AppService?, Never> {
+        Task {
+            guard let open = try? await library.value else { return nil }
+            do {
+                return try await AppService(
+                    library: open, paths: paths, developmentExtension: developmentExtension)
+            } catch {
+                log.error("not serving the socket: \(error, privacy: .public)")
+                return nil
+            }
+        }
+    }
+
+    /// Whether the page's request names a `layer: service` command (scanned only when its size
+    /// and depth pass; the service checks both again).
+    public static func isServiceCommand(_ envelope: Data) -> Bool {
+        struct Header: Decodable { var command: String? }
+        guard JSONGuard.check(envelope) == nil,
+            let command = try? JSONDecoder().decode(Header.self, from: envelope).command
+        else { return false }
+        return ClientService.commands.contains(command)
+    }
+
+    /// Runs one of the app's own service requests, as the page does through the bridge.
+    public func handleAppRequest(_ envelope: Data) async -> Data {
+        await service.handle(envelope, caller: appIdentity)
+    }
+
+    /// Runs `command` as the app and returns the result object, or nil on an error response.
+    func appCall(_ command: String, _ params: [String: Any]) async -> [String: Any]? {
+        let body: [String: Any] = ["v": 1, "id": "app-1", "command": command, "params": params]
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        let reply = await handleAppRequest(data)
+        guard let object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any],
+            object["status"] as? String == "ok"
+        else { return nil }
+        return object["result"] as? [String: Any]
+    }
+
+    /// Stops serving: closes every connection and removes the socket. The core's stop also stops
+    /// the importer; this does it first so nothing new is claimed while the library closes.
+    public func stop() async {
+        server.stop()
+        await importer.stop()
+        eventSink.finish()
+    }
+
+    /// The client an Inbox entry runs as: the active `extension` record for the extension; the
+    /// phone is not served yet. Nil fails the entry `not_paired`.
+    static func inboxClient(_ source: API.InboxSource, service: ClientService, app: ClientIdentity)
+        async -> InboxClient?
+    {
+        guard source == .extension else { return nil }
+        let body = Data(#"{"v":1,"id":"inbox-1","command":"clients.list","params":{}}"#.utf8)
+        let reply = await service.handle(body, caller: app)
+        guard let object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any],
+            let result = object["result"] as? [String: Any],
+            let clients = result["clients"] as? [[String: Any]],
+            let record = clients.first(where: {
+                $0["label"] as? String == BrowserExtension.label
+                    && $0["kind"] as? String == "extension" && $0["state"] as? String == "active"
+            }),
+            let id = (record["id"] as? String).flatMap(ClientID.init),
+            let name = record["name"] as? String
+        else { return nil }
+        let scopes = (record["scopes"] as? [String] ?? []).compactMap(API.Scope.init(rawValue:))
+        return InboxClient(id: id, name: name, kind: .extension, scopes: scopes)
+    }
+}
+
+/// A core session as the socket's session.
+final class CoreSocketSession: SocketSession {
+    let session: Session
+    init(_ session: Session) { self.session = session }
+    var events: AsyncStream<Data> { session.events }
+    func handle(_ request: Data) async -> Data { await session.handle(request) }
+    func close() { session.close() }
+}
+
+/// Opens core sessions for the join, on the app's one `Core`.
+struct LibraryOpener: CoreSessionOpener {
+    let library: LibraryHost
+
+    func library() async -> SocketLibrary? {
+        let store = library.store
+        return SocketLibrary(
+            id: store.manifest.id.rawValue, name: store.manifest.name,
+            root: store.package.root.resolvingSymlinksInPath().path)
+    }
+
+    func openSession(for client: ClientIdentity) async throws -> any SocketSession {
+        CoreSocketSession(
+            try await library.core.openSession(
+                id: client.id, name: client.name, kind: client.kind, scopes: client.scopes,
+                options: SessionOptions(allowedCommands: client.allowedCommands)))
+    }
+}
+
+/// The Inbox commands, answered by the importer.
+struct ImporterInbox: InboxCommands {
+    let importer: InboxImporter
+
+    func failed() async throws -> API.InboxFailedResult {
+        do { return try importer.failed() } catch { throw Self.service(error.error) }
+    }
+
+    func retry(_ params: API.InboxEntryParams) async throws -> API.InboxRetryResult {
+        do { return try importer.retry(params) } catch { throw Self.service(error.error) }
+    }
+
+    func discard(_ params: API.InboxEntryParams) async throws -> API.InboxDiscardResult {
+        do { return try importer.discard(params) } catch { throw Self.service(error.error) }
+    }
+
+    static func service(_ error: API.ApiError) -> ServiceError {
+        ServiceError(
+            error.code, error.message, details: error.details, retryable: error.retryable,
+            issues: error.issues)
+    }
+}

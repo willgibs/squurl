@@ -6,9 +6,10 @@ import SquurlShell
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let smoke: Bool
     private var host: ShellHost?
-    /// The one library and its core, opening in the background while the window loads. A later
-    /// lane hands the same `LibraryHost` to the local socket server.
+    /// The one library and its core, opening in the background while the window loads.
     private var library: Task<LibraryHost, any Error>?
+    /// The app-level service on the same core: the socket, pairing and the Inbox importer.
+    private var service: Task<AppService?, Never>?
     private var events: Task<Void, Never>?
     private var smokeFolder: URL?
 
@@ -44,13 +45,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             smokeFolder = folder
             choice = .library(folder.appending(path: "Smoke.squurllibrary"))
         }
+        // A folder left by a crashed run under the same process id would carry its clients over.
+        if smoke { try? FileManager.default.removeItem(at: smokeServiceFolder) }
+        let paths =
+            smoke ? ServicePaths.temporary(in: smokeServiceFolder) : ServicePaths.standard()
 
         var connection: CoreConnection?
         var resolver: any MediaResolver = NoMediaResolver()
         if case .library(let url) = choice {
             let library = Task { try await LibraryHost.open(at: url) }
             self.library = library
-            connection = CoreConnection(session: Task { try await library.value.openAppSession() })
+            // The development extension is always on in the smoke run, on its own folders.
+            let service = AppService.start(
+                library: library, paths: paths,
+                developmentExtension: smoke
+                    || environment[BrowserExtension.developmentEnvironment] == "1")
+            self.service = service
+            connection = CoreConnection(
+                session: Task { try await library.value.openAppSession() }, service: service)
             resolver = OpeningLibraryMediaResolver(library: library)
         }
 
@@ -105,14 +117,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.
     private func closeLibrary() async {
         events?.cancel()
-        guard let library, let open = try? await library.value else { return }
+        let service = self.service
+        guard let library else { return }
+        // Inside the bound too: the service may still be starting, or the library still opening.
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await open.close() }
+            group.addTask {
+                // The socket and the importer stop before the library closes.
+                await service?.value?.stop()
+                guard let open = try? await library.value else { return }
+                await open.close()
+            }
             group.addTask { try? await Task.sleep(for: .seconds(15)) }
             await group.next()
             group.cancelAll()
         }
     }
+
+    /// Short, so the socket path fits in `sun_path`; per process, as every copy shares `$TMPDIR`.
+    private let smokeServiceFolder = FileManager.default.temporaryDirectory.appending(
+        path: "sq\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
 
     private func runSmoke(_ host: ShellHost) {
         // A watchdog off the main thread, so a wedged main thread still fails the run. Ingest on a
@@ -128,11 +151,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do { library = try await self.library?.value } catch {
                 print("smoke: FAIL the library did not open: \(error)")
             }
-            let result = await ShellSmoke.run(host: host, library: library)
+            var result = await ShellSmoke.run(host: host, library: library)
+            if let service = await self.service?.value {
+                result.checks += await ServiceSmoke.run(
+                    service, page: { try await ShellSmoke.evaluate(in: host, $0, $1) },
+                    setStep: { ShellSmoke.begin($0) })
+            } else {
+                result.checks.append(("service started", false, "not serving the socket"))
+            }
+            result.passed = result.checks.allSatisfy(\.ok)
             print(result.report)
             await closeLibrary()
             host.tearDown()
             if let folder = smokeFolder { try? FileManager.default.removeItem(at: folder) }
+            try? FileManager.default.removeItem(at: self.smokeServiceFolder)
             exit(result.passed ? 0 : 1)
         }
     }
