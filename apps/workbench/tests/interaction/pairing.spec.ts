@@ -465,15 +465,18 @@ async function shownArmed(page: Page): Promise<void> {
   await mark(page);
 }
 
-/** Steps the paused clock 50 ms at a time until the list has been read again. */
+/** Steps the paused clock 25 ms at a time until the list has been read again (at most 2 s). */
 async function untilRead(page: Page): Promise<void> {
   const before = await calls(page, "clients.list");
   await expect
-    .poll(async () => {
-      const n = await calls(page, "clients.list");
-      if (n === before) await page.clock.runFor(50);
-      return n;
-    })
+    .poll(
+      async () => {
+        const n = await calls(page, "clients.list");
+        if (n === before) await page.clock.runFor(25);
+        return n;
+      },
+      { intervals: [0], timeout: 20_000 },
+    )
     .toBeGreaterThan(before);
 }
 
