@@ -65,7 +65,7 @@ enum HTTPHost {
             let length = Int(
                 uidnaNameToASCII(
                     converter, name, Int32(name.count), &out, Int32(capacity), &info, &status))
-            if status == 15 /* U_BUFFER_OVERFLOW_ERROR */ {
+            if status == 15 {  // U_BUFFER_OVERFLOW_ERROR
                 capacity = length + 1
                 continue
             }
