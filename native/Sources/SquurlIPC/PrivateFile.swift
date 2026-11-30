@@ -3,9 +3,10 @@ import Foundation
 
 /// A small file below the app's support folder that only this user could have put there: the
 /// rule for token files and the extension's origin list (`socket.md`, "Token files (clients
-/// read)"). The support folder itself may be a symbolic link (a person who moved their Library);
-/// below it every folder and the file are opened without following one, each decision is made on
-/// the open descriptor (never on the path again), and every folder below the support folder and
+/// read)"). The support folder itself, every folder below it and the file are opened without
+/// following a symbolic link, as the app refuses to run from a linked support folder
+/// (`SocketLocation.preparePrivateFolder`); folders above it are outside the rule (`/tmp` is a
+/// link). Each decision is made on the open descriptor (never on the path again), and every folder below the support folder and
 /// the file must belong to this user and be writable by no group or other user. The file must be
 /// a regular file of at most `maxBytes`. `O_NONBLOCK` keeps a FIFO in its place from blocking.
 public enum PrivateFile {
@@ -24,8 +25,14 @@ public enum PrivateFile {
         guard let name = components.last, !supportFolder.isEmpty,
             components.allSatisfy({ !$0.isEmpty && !$0.contains("/") && $0 != "." && $0 != ".." })
         else { return .refused("the path is not a plain name") }
-        var dir = Darwin.open(supportFolder, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-        guard dir >= 0 else { return errno == ENOENT ? .missing : .refused("no support folder") }
+        // A trailing slash would make the open follow a link, so it is dropped first.
+        var support = Substring(supportFolder)
+        while support.count > 1, support.hasSuffix("/") { support = support.dropLast() }
+        var dir = Darwin.open(String(support), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard dir >= 0 else {
+            return errno == ENOENT
+                ? .missing : .refused("the support folder is a symbolic link or cannot be opened")
+        }
         defer { Darwin.close(dir) }
         for folder in components.dropLast() {
             let next = openat(dir, folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)

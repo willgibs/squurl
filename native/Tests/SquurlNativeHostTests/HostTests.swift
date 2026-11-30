@@ -234,14 +234,30 @@ import Testing
         }
     }
 
-    /// Only what is below the support folder counts: a support folder that is itself a link (a
-    /// Library moved to another disk) still serves its token.
-    @Test func aLinkedSupportFolderStillServesItsToken() {
+    /// The support folder follows the app's rule (socket.md, Folders): one that is itself a
+    /// symbolic link gives no token and no origin list, with a trailing slash too. A real support
+    /// folder under a linked parent (`/tmp` is one) still serves both.
+    @Test func aLinkedSupportFolderServesNothingButALinkedParentIsFine() {
         let place = Place()
         defer { place.remove() }
         place.writeToken()
+        place.writeOrigins(Self.listedOrigins)
         symlink(place.support, place.base + "/L")
-        #expect(TokenFile.read(supportFolder: place.base + "/L") == "sqt_extension")
+        for support in [place.base + "/L", place.base + "/L/"] {
+            var lines: [String] = []
+            #expect(TokenFile.read(supportFolder: support) == nil)
+            #expect(
+                SupportFile.read(supportFolder: support, ExtensionOrigins.listFile, maxBytes: 4096)
+                {
+                    lines.append($0)
+                } == nil)
+            #expect(lines.count == 1 && lines.first?.contains(place.base) == false)
+            #expect(ExtensionOrigins.allowed(supportFolder: support) == [])
+        }
+        symlink(place.base, place.base + "/up")
+        let support = place.base + "/up/S"
+        #expect(TokenFile.read(supportFolder: support) == "sqt_extension")
+        #expect(ExtensionOrigins.allowed(supportFolder: support) == [Place.origin])
     }
 
     static let listedOrigins =

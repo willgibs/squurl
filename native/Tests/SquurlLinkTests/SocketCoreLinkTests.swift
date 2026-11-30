@@ -306,9 +306,10 @@ import Testing
             } == nil)
     }
 
-    /// Only what is below the support folder counts: a support folder reached through a link (a
-    /// Library moved to another disk) still serves its tokens.
-    @Test func aLinkedSupportFolderStillServesItsTokens() throws {
+    /// The support folder follows the app's rule (socket.md, Folders): one that is itself a
+    /// symbolic link is no token, logged without a path, with or without a trailing slash. A real
+    /// support folder under a linked parent (`/tmp` is one) still serves its tokens.
+    @Test func aLinkedSupportFolderIsNoTokenButALinkedParentIsFine() throws {
         let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
         let base = "/private/tmp/sql-sup-" + name
         mkdir(base, 0o700)
@@ -319,7 +320,16 @@ import Testing
             atPath: base + "/real/credentials/agent.token", contents: Data("sqt_s\n".utf8))
         chmod(base + "/real/credentials/agent.token", 0o600)
         symlink(base + "/real", base + "/moved")
-        let token = SocketCoreLink.readToken(label: "agent", folder: base + "/moved/credentials") {
+        for folder in [base + "/moved/credentials", base + "/moved//credentials/"] {
+            var lines: [String] = []
+            #expect(
+                SocketCoreLink.readToken(label: "agent", folder: folder) { lines.append($0) } == nil
+            )
+            #expect(lines.count == 1 && lines.first?.contains(base) == false)
+        }
+        symlink(base, base + "/up")
+        let token = SocketCoreLink.readToken(label: "agent", folder: base + "/up/real/credentials")
+        {
             Issue.record("logged \($0)")
         }
         #expect(token == "sqt_s")
