@@ -1,0 +1,4 @@
+- `credentials/` is shared: the app keeps `extension-origins.json` there. Service cleanup may remove only `*.token` and `.<label>.token.<hex>.tmp`, never any dot-prefixed `.tmp`.
+- To check setup text against the mock exactly, run its TypeScript directly: `node --experimental-transform-types` on a script that imports `packages/core-mock/src/service.ts` (plain type stripping fails on its parameter properties).
+- Zod counts string lengths in UTF-16 units: compare Swift strings against a schema cap with `.utf16.count`, not `.count`.
+- Service hooks run outside the service's lock but can run inside the join's (`tellStates` calls `checkAccess`, which expires requests): a hook must never call the join synchronously.
