@@ -427,6 +427,37 @@ describe("PairingStore", () => {
     expect(calls("clients.answerPairing")).toBe(0);
   });
 
+  it("the shown request never leaves `current` while pending, so its panel never re-arms", async () => {
+    // The panel re-arms when `current` stops being its request, even for one snapshot. Every
+    // hint and read is run while it is shown, and every snapshot in between is checked.
+    const { lib, ask } = setup();
+    const { client, refuse } = counting(lib);
+    const store = new PairingStore(client);
+    await store.start();
+    ask("Claude Desktop");
+    await tick();
+    await tick();
+    const shown = store.getSnapshot().current?.requestId;
+    expect(shown).toBeDefined();
+    const seen: (string | undefined)[] = [];
+    store.subscribe(() => seen.push(store.getSnapshot().current?.requestId));
+    await store.poll();
+    await store.reactivate();
+    lib.reconnect();
+    await tick();
+    ask("Cursor"); // another app asking: its event reads the list again
+    await tick();
+    await tick();
+    refuse("retryable");
+    await store.refresh();
+    refuse(false);
+    // Reads that overlap, the later one finishing first.
+    await Promise.all([store.refresh(), store.poll(), store.refresh()]);
+    expect(seen.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(seen)).toEqual(new Set([shown]));
+    expect(store.getSnapshot().pending.map((r) => r.name)).toEqual(["Claude Desktop", "Cursor"]);
+  });
+
   it("stops listening when disposed", async () => {
     const { store, ask, lib } = setup();
     await store.start();
