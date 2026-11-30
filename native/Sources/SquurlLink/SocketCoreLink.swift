@@ -14,8 +14,10 @@ public final class SocketCoreLink: CoreLink {
         /// `agent` for the MCP shim, `cli` for the command-line commands.
         public var kind: API.ClientKind
         /// Where the app writes `<label>.token` (`socket.md`, Credentials). With a socket
-        /// override (debug builds, `SQUURL_SOCKET`) the default is `credentials/` beside the
-        /// socket, so a development app or a test never reads the real folder.
+        /// override (debug builds only, `SQUURL_SOCKET`) the default follows the standard layout:
+        /// `<support>/credentials` for a socket at `<support>/run/core.sock`, otherwise
+        /// `credentials/` beside the socket, so a development app or a test never reads the real
+        /// folder. Release builds have no override.
         public var credentialsFolder: String
         /// How long the app may take to answer `hello` (pairing waits longer, see
         /// `requestPairing`).
@@ -39,12 +41,21 @@ public final class SocketCoreLink: CoreLink {
             self.kind = kind
             self.credentialsFolder =
                 credentialsFolder
-                ?? (location.override.map { ($0 as NSString).deletingLastPathComponent }
+                ?? (location.override.map(Self.supportFolder(forSocket:))
                     ?? location.supportFolder) + "/credentials"
             self.handshakeTimeout = handshakeTimeout
             self.requestTimeout = requestTimeout
             self.events = events.intersection(SocketProtocol.clientEvents)
             self.log = log
+        }
+
+        /// The folder that holds `credentials/` for an overriding socket: `<support>` for the
+        /// standard layout `<support>/run/core.sock` (what `squurl rpc --service <support>` and a
+        /// development app serve), otherwise the socket's own folder.
+        static func supportFolder(forSocket socket: String) -> String {
+            let folder = (socket as NSString).deletingLastPathComponent
+            guard (folder as NSString).lastPathComponent == "run" else { return folder }
+            return (folder as NSString).deletingLastPathComponent
         }
     }
 
