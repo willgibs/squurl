@@ -98,8 +98,8 @@ struct DebugSessionBinaryTests {
         #expect(FileManager.default.fileExists(atPath: socket))
 
         // The tool found the session's socket: refused as unpaired (4), not "not open" (3).
-        let unpaired = try await CLIBinaryTests.run(squurl, ["search", "x"], base, environment)
-        #expect(unpaired.code == 4)
+        let unpaired = try await Self.exitCode(squurl, ["search", "x"], base, environment)
+        #expect(unpaired == 4)
 
         // What turning on the development extension does in the app: its client and token, and
         // the list of origins the host serves.
@@ -145,8 +145,19 @@ struct DebugSessionBinaryTests {
         #expect(queued["host"] as? String == "queued", "\(queued)")
         let waiting = try FileManager.default.contentsOfDirectory(atPath: support + "/Inbox/new")
         #expect(waiting.count == 1)
-        let closed = try await CLIBinaryTests.run(squurl, ["search", "x"], base, environment)
-        #expect(closed.code == 3)
+        let closed = try await Self.exitCode(squurl, ["search", "x"], base, environment)
+        #expect(closed == 3)
+    }
+
+    /// Runs the built tool to its end in `folder` with stdin closed; its exit code.
+    static func exitCode(
+        _ executable: String, _ arguments: [String], _ folder: String,
+        _ environment: [String: String]
+    ) async throws -> Int32 {
+        let process = try LineProcess(
+            executable, arguments, environment: environment, folder: folder)
+        defer { process.stop() }
+        return await process.finish()
     }
 
     /// Runs the host as Chrome does (origin as its argument), sends one frame and returns the
