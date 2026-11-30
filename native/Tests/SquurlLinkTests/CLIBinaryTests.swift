@@ -35,13 +35,13 @@ struct CLIBinaryTests {
 
         let found = try await rig.run(["search", "kunsthalle"])
         #expect(found.code == 0)
-        #expect(found.out == "\(itemID)\timage\tKunsthalle poster\n")
+        #expect(found.out == "\(itemID)\timage\tKunsthalle poster\t\n")
         let token = try String(
             contentsOfFile: rig.base + "/support/credentials/cli.token", encoding: .utf8
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         #expect(!token.isEmpty && !found.out.contains(token))
 
-        // A link prints its own address after its title.
+        // A link's own address is the fourth field; empty above, where the item has none.
         let link = try await rig.run(["add", "https://example.com/halle", "--title", "Halle"])
         #expect(link.code == 0, "\(link.err)")
         let linkID = link.out.dropFirst("added ".count).prefix { $0 != "\n" }
