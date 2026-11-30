@@ -55,8 +55,9 @@ private func isLink(_ url: URL) -> Bool {
             Issue.record("no inputs")
             return
         }
-        #expect(file["kind"] == .string("file") && file["file"] == nil && file["mime"] == nil)
-        #expect(file["path"] == .string(claimed.folder.path + "/0.png"))
+        // spoolFile becomes the data input it was before queueing.
+        #expect(file["kind"] == .string("data") && file["file"] == nil)
+        #expect(file["mime"] == .string("image/png") && file["base64"] != nil)
         #expect(file["sourceUrl"] == .string("https://example.com/work"))
         #expect(file["capturedAt"] == note["capturedAt"] && note["capturedAt"] != nil)
     }

@@ -241,8 +241,9 @@ public struct SpoolEntry: Sendable, Hashable {
         }
     }
 
-    /// The params to send to the core: each `spoolFile` input becomes a contract `file` input
-    /// naming the payload inside `folder` (an absolute, resolved path), inputs without
+    /// The params to send to the core: each `spoolFile` input becomes the `data` input it was
+    /// before queueing (bytes read from `folder`, an absolute, resolved path; a `file` input
+    /// naming the payload if it cannot be read), inputs without
     /// `capturedAt` get the entry's `createdAt`, and `force` is dropped.
     public func commandParams(folder: String) -> [String: API.JSONValue] {
         let base = folder.hasSuffix("/") ? folder : folder + "/"
@@ -251,11 +252,20 @@ public struct SpoolEntry: Sendable, Hashable {
             guard case .object(var fields) = input else { return input }
             if case .string("spoolFile")? = fields["kind"], case .string(let name)? = fields["file"]
             {
-                fields["kind"] = .string("file")
-                fields["path"] = .string(base + name)
                 fields["file"] = nil
-                fields["mime"] = nil
-                fields["fileName"] = nil
+                if case .string? = fields["mime"],
+                    let bytes = try? Data(contentsOf: URL(fileURLWithPath: base + name))
+                {
+                    // The same input a relayed save sends, so the core names and types the item
+                    // from the browser's file name and MIME type, not the payload's place here.
+                    fields["kind"] = .string("data")
+                    fields["base64"] = .string(bytes.base64EncodedString())
+                } else {
+                    fields["kind"] = .string("file")
+                    fields["path"] = .string(base + name)
+                    fields["mime"] = nil
+                    fields["fileName"] = nil
+                }
             }
             if fields["capturedAt"] == nil { fields["capturedAt"] = captured }
             return .object(fields)

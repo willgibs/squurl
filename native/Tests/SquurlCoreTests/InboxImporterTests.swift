@@ -390,6 +390,89 @@ private final class Signal: Sendable {
 }
 
 extension InboxImporterTests {
+    /// The rule: a save that waited in the queue ends as the item a relayed save would be.
+    @Test func aQueuedSaveIsTheItemARelayedSaveWould() async throws {
+        let h = try Harness()
+        let inbox = importer(h)
+        func inputs(_ last: UInt8) -> [[String: Any]] {
+            let bytes = (png.dropLast() + [last]).base64EncodedString()
+            return [
+                [
+                    "kind": "data", "mime": "image/png", "base64": bytes, "fileName": "moss.png",
+                    "title": "Moss", "note": "close up", "sourceUrl": "https://example.com/m",
+                    "sourceTitle": "Moss page", "author": "Ada",
+                ],
+                [
+                    "kind": "data", "mime": "image/png", "fileName": "x.png",
+                    "base64": (png.dropLast(2) + [9, last]).base64EncodedString(),
+                ],
+                [
+                    "kind": "url", "url": "https://example.com/l\(last)", "title": "Link",
+                    "note": "n",
+                ],
+                ["kind": "note", "text": "a thought \(last)", "title": "T"],
+            ]
+        }
+        let params: (UInt8) -> [String: Any] = { ["inputs": inputs($0), "tags": ["a", "b"]] }
+        // Relayed: as the extension client, at once.
+        let relay = try await h.core.openSession(
+            id: extensionClient.id, name: extensionClient.name, kind: .extension,
+            scopes: extensionClient.scopes)
+        let relayed = try await relay.send("items.add", params(1))
+        // Queued: through the writer's own conversion, then imported.
+        let data = try JSONSerialization.data(withJSONObject: params(2))
+        let json = try JSONDecoder().decode(API.JSONValue.self, from: data)
+        _ = try inbox.spool.write(
+            try SpoolDraft(request: "items.add", params: json, sourceApp: "Google Chrome"))
+        try await inbox.start()
+        await inbox.scan()
+        #expect(names(inbox.spool, "failed").isEmpty)
+
+        let app = try await h.session()
+        func items(_ reply: Reply?) async throws -> [[String: Any]] {
+            let rows = try await app.send("items.query", [:]).result["rows"] as? [[Any]] ?? []
+            let got = try await app.send(
+                "items.get", ["ids": rows.compactMap { $0.first as? String }])
+            return got.result["items"] as? [[String: Any]] ?? []
+        }
+        let all = try await items(nil)
+        let relayedIds = (relayed.result["outcomes"] as? [[String: Any]] ?? [])
+            .compactMap { $0["id"] as? String }
+        #expect(
+            relayedIds.count == 4 && all.count == 8,
+            "\(all.map { "\($0["kind"] ?? "") \($0["title"] ?? "") \($0["fileName"] ?? "")" })")
+        let drop: Set = [
+            "id", "createdAt", "updatedAt", "capturedAt", "addedAt", "hash", "contentHash",
+            "file", "path", "rev", "tags",
+        ]
+        func view(_ item: [String: Any]) -> [String: String] {
+            item.filter { !drop.contains($0.key) }.mapValues {
+                // Links and notes de-duplicate, so the two sides differ by one digit.
+                "\($0)".replacingOccurrences(of: "l2", with: "l1")
+                    .replacingOccurrences(of: "thought 2", with: "thought 1")
+            }
+        }
+        func key(_ item: [String: Any]) -> String {
+            "\(item["kind"] ?? "") \(item["title"] ?? "") \(item["fileName"] ?? "")"
+        }
+        let mine = all.filter { relayedIds.contains($0["id"] as? String ?? "") }
+        let queued = all.filter { !relayedIds.contains($0["id"] as? String ?? "") }
+        for (a, b) in zip(
+            mine.sorted {
+                key($0) < key($1)
+            },
+            queued.sorted {
+                key($0) < key($1)
+            })
+        {
+            #expect(view(a) == view(b))
+        }
+        #expect(queued.contains { $0["fileName"] as? String == "moss.png" })
+        await h.core.stop()
+    }
+}
+
+extension InboxImporterTests {
     /// The watch follows `new/` when it is removed and made again: arrivals are still noticed
     /// at once, not at the next rescan (an hour here).
     @Test func theWatchSurvivesNewBeingRemovedAndRecreated() async throws {

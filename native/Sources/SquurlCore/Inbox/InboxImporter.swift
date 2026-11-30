@@ -304,6 +304,7 @@ public final class InboxImporter: Sendable {
                 ),
                 entry: claimed.entry)
         }
+        await configuration.beforeCommand?(id)
         var params = claimed.commandParams
         if case .string(let raw)? = params["collectionId"], let collection = CollectionID(raw),
             (try? await core.store.collectionInfos([collection]))?.isEmpty == true
@@ -311,7 +312,6 @@ public final class InboxImporter: Sendable {
             params["collectionId"] = nil
             log("inbox: \(id): collection \(raw) is not in this library; added without it")
         }
-        await configuration.beforeCommand?(id)
         // Not sent: it stays in processing/ and runs at the next start.
         guard !isStopped else { return }
         let outcome = await send(

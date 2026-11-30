@@ -1,0 +1,3 @@
+- A queued save lost its name because the importer turned `spoolFile` into a `file` input (the core names it from the path: `0.png`); `SpoolEntry.commandParams` now sends the `data` input again.
+- The entry already carried every detail (fileName, title, tags...); only the conversion dropped them, so old entries import correctly too.
+- The `file` input in the contract has no `fileName`; never route queued bytes through it if the name matters.
