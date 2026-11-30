@@ -9,6 +9,8 @@ export interface ConnectableCore {
     handle(request: unknown): Promise<ResponseEnvelope>;
     /** Events for this connection; returns a function that stops delivery. */
     subscribe?(handler: (event: Event) => void): () => void;
+    /** Ends the connection, as the client's program quitting would. */
+    close?(): void;
   };
 }
 
@@ -39,6 +41,11 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
         },
         events(client) {
           return received.get(client) ?? [];
+        },
+        async disconnect(client) {
+          const connection = connections.get(client);
+          if (!connection?.close) throw new Error(`${client} cannot disconnect`);
+          connection.close();
         },
         async close() {
           for (const stop of stops) stop();

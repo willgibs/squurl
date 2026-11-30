@@ -1,0 +1,33 @@
+name: pairing withdrawn
+description: A pending request ends cancelled, once, when the asking program disconnects before an answer, and when agent access is turned off while an agent is asking. A withdrawn request leaves the pending list and can no longer be answered.
+layer: service
+clients:
+  quitter: { kind: agent, name: Quitter, state: pending }
+  waiter: { kind: agent, name: Waiter, state: pending }
+steps:
+  - await: client.pairingRequested
+    expect: { event: { request: { label: quitter } } }
+    save: { quitterRequest: event.request.requestId }
+  - await: client.pairingRequested
+    expect: { event: { request: { label: waiter } } }
+    save: { waiterRequest: event.request.requestId }
+  - disconnect: quitter
+    note: the asking program quits while the panel is up
+  - await: client.pairingResolved
+    within: 3000
+    expect:
+      { event: { requestId: "${quitterRequest}", outcome: cancelled, clientId: { $absent: true } } }
+  - call: clients.list
+    expect: { result: { pending: [{ requestId: "${waiterRequest}" }] } }
+  - call: clients.answerPairing
+    params: { requestId: "${quitterRequest}", allow: true }
+    expect: { error: { code: NOT_FOUND } }
+    note: a program that has gone cannot be approved
+  - call: clients.setAccess
+    params: { agentAccess: false }
+  - await: client.pairingResolved
+    within: 3000
+    expect:
+      { event: { requestId: "${waiterRequest}", outcome: cancelled, clientId: { $absent: true } } }
+  - call: clients.list
+    expect: { result: { pending: [], clients: [] } }
