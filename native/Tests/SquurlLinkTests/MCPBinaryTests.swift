@@ -166,32 +166,51 @@ struct MCPBinaryTests {
         let resumed = try await reader.call("search_items")
         #expect(!resumed.isError, "\(resumed.structured)")
 
-        // Revoked: refused as socket.md's "Revoked token" row says, with no new prompt. A prompt
-        // that does appear is declined, so the call ends without the 60 s pairing wait.
+        // Revoked: refused as revoked (socket.md, "Revoked token"), with no new prompt, not
+        // retryable. A prompt that does appear is declined, so a regression fails here at once
+        // instead of waiting out the 60 s pairing wait.
         _ = try await rig.app("clients.revoke", ["id": readerID])
         let (revoked, prompted) = try await rig.declining(label: "reader") {
             try await reader.call("search_items")
         }
-        #expect(revoked.isError)
-        #expect(
-            revoked.sentence
-                == "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
-        )
-        #expect(revoked.error?["code"] as? String == "ACCESS_DENIED")
-        // KNOWN FAILURE (socket.md, "Revoked token"): revoke deletes the token file, so the link
-        // reconnects without one, looks unpaired and asks to pair again. Each half is its own
-        // known issue: when a fix makes one pass, withKnownIssue records "known issue was not
-        // recorded" and this test fails loudly until the wrapper is removed.
-        withKnownIssue("a revoked agent's next call raises a new pairing prompt") {
-            #expect(!prompted)
+        Self.expectRevoked(revoked)
+        #expect(!prompted)
+
+        // Another program with the same label is the same app asking again: refused too.
+        let again = try rig.agent("reader")
+        defer { again.stop() }
+        _ = try await again.initialize()
+        let (second, promptedAgain) = try await rig.declining(label: "reader") {
+            try await again.call("library_info")
         }
-        withKnownIssue("a revoked agent is refused as unpaired, not as revoked") {
-            #expect(
-                (revoked.error?["details"] as? [String: Any])?["reason"] as? String == "revoked")
+        Self.expectRevoked(second)
+        #expect(!promptedAgain)
+        // Only the first pairing ever reached the app.
+        #expect(rig.host.lines.count { ServiceRig.pairingRequest($0, label: "reader") != nil } == 1)
+
+        // Once the person removes the record, the label may ask again.
+        _ = try await rig.app("clients.remove", ["id": readerID])
+        let (asked, prompt) = try await rig.declining(label: "reader") {
+            try await again.call("library_info")
         }
+        #expect(prompt)
+        #expect(asked.isError)
+        #expect(await again.finish() == 0)
+        again.expectPureProtocol()
 
         #expect(await reader.finish() == 0)
         reader.expectPureProtocol()
+    }
+
+    static func expectRevoked(_ result: ToolResult) {
+        #expect(result.isError)
+        #expect(
+            result.sentence
+                == "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
+        )
+        #expect(result.error?["code"] as? String == "ACCESS_DENIED")
+        #expect((result.error?["details"] as? [String: Any])?["reason"] as? String == "revoked")
+        #expect(result.error?["retryable"] as? Bool != true)
     }
 
     static func ids(_ result: ToolResult) -> [String]? {

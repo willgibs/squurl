@@ -37,6 +37,12 @@ struct Registry: Codable, Hashable, Sendable {
         clients.first { $0.label == label && $0.state == .active }
     }
 
+    /// The latest revoked record with this label, if any. While one exists the label stays
+    /// refused as revoked, token or not, until `clients.remove` deletes the record.
+    func revoked(label: String) -> StoredClient? {
+        clients.last { $0.label == label && $0.state == .revoked }
+    }
+
     func index(of id: ClientID) -> Int? { clients.firstIndex { $0.id == id } }
 
     /// The record whose stored hash equals `hash`, comparing against every record in constant

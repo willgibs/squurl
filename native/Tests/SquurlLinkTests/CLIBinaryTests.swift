@@ -15,7 +15,7 @@ struct CLIBinaryTests {
         #expect(notPaired.out.isEmpty)
 
         // The host's `app` session sees the request and allows it, as the app would.
-        let (paired, _) = try await rig.pair(label: "cli", kind: "cli", scopes: nil) {
+        let (paired, client) = try await rig.pair(label: "cli", kind: "cli", scopes: nil) {
             try await rig.run(["pair"])
         }
         #expect(paired.code == 0, "\(paired.err)")
@@ -40,5 +40,27 @@ struct CLIBinaryTests {
             contentsOfFile: rig.base + "/support/credentials/cli.token", encoding: .utf8
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         #expect(!token.isEmpty && !found.out.contains(token))
+
+        // Revoked: every command, `pair` included, is refused as revoked (exit 4, the app's
+        // message on stderr) and no new prompt reaches the app until the record is removed.
+        let clientID = try #require(client["id"] as? String)
+        _ = try await rig.app("clients.revoke", ["id": clientID])
+        for arguments in [["search", "kunsthalle"], ["pair"]] {
+            let refused = try await rig.run(arguments)
+            #expect(refused.code == 4, "\(arguments): \(refused.err)")
+            #expect(refused.out.isEmpty)
+            #expect(refused.err.contains("was turned off"), "\(arguments): \(refused.err)")
+        }
+        let status = try await rig.run(["status"])
+        #expect(status.code == 0)
+        #expect(
+            status.out.contains("not allowed. Squurl access for Command line was turned off"),
+            "\(status)")
+        #expect(rig.host.lines.count { ServiceRig.pairingRequest($0, label: "cli") != nil } == 1)
+        _ = try await rig.app("clients.remove", ["id": clientID])
+        let (repaired, _) = try await rig.pair(label: "cli", kind: "cli", scopes: nil) {
+            try await rig.run(["pair"])
+        }
+        #expect(repaired.code == 0, "\(repaired.err)")
     }
 }
