@@ -99,8 +99,8 @@ export const ItemFilter = named(
     tagId: TagID.optional(),
     kinds: z.array(ItemKind).max(7).optional(),
     /**
-     * Full-text search over title, note, item text and source. Words only: query syntax is never
-     * interpreted, and text with no words (punctuation, spaces) matches nothing.
+     * Full-text search over title, note, item text, source and a link's own url. Words only: query
+     * syntax is never interpreted, and text with no words (punctuation, spaces) matches nothing.
      */
     text: z.string().max(500).optional(),
     /** Only items with no tags. */

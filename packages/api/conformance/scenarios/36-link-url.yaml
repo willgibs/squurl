@@ -1,6 +1,16 @@
 name: link-url
-description: A link keeps its own address in url, whatever sourceUrl says; sourceUrl keeps where it was found and defaults to the link. Duplicates of a link go by its own address, and items.update leaves url alone.
-covers: [items.add, items.get, items.update, sync.upsert]
+description: A link keeps its own address in url, whatever sourceUrl says; sourceUrl keeps where it was found and defaults to the link. Duplicates of a link go by its own address, items.update leaves url alone, trash, restore, undo and redo keep it, and a text search finds a link by its own address.
+covers:
+  [
+    items.add,
+    items.get,
+    items.update,
+    items.query,
+    items.trash,
+    items.restore,
+    history.undo,
+    sync.upsert,
+  ]
 steps:
   - call: items.add
     note: a link added together with the page it was found on
@@ -20,7 +30,7 @@ steps:
       inputs:
         - { kind: url, url: "https://example.com/alone" }
         - { kind: note, text: not a link }
-    save: { alone: result.outcomes.0.id, note: result.outcomes.1.id }
+    save: { alone: result.outcomes.0.id, note: result.outcomes.1.id, second: result.activityId }
   - call: items.get
     params: { ids: ["${found}", "${alone}", "${note}"] }
     expect:
@@ -101,3 +111,27 @@ steps:
               sourceUrl: https://example.com/board,
             },
           ]
+  - call: items.query
+    note: a word of the link's own address finds it, though its source is another page
+    params: { filter: { text: shot } }
+    expect:
+      { result: { total: 1, rows: [["${found}", { $type: number }, { $type: number }, null]] } }
+  - call: items.trash
+    params: { ids: ["${found}"] }
+  - call: items.restore
+    params: { ids: ["${found}"] }
+  - call: history.undo
+    note: undo the add of the lone link, then redo it by undoing the undo
+    params: { target: { kind: activity, id: "${second}" } }
+    expect: { result: { undone: ["${second}"] } }
+    save: { undo: result.activityIds.0 }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { result: { undone: ["${undo}"] } }
+  - call: items.get
+    params: { ids: ["${found}", "${alone}"] }
+    expect:
+      result:
+        items:
+          - { id: "${found}", url: https://example.com/shot, trashedAt: { $absent: true } }
+          - { id: "${alone}", url: https://example.com/alone, sourceUrl: https://example.com/alone }

@@ -150,7 +150,15 @@ function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
   if (f.text) {
     const needle = f.text.toLowerCase();
-    const hay = [row.title, row.note, row.sourceTitle, row.sourceUrl, row.author, row.fileName]
+    const hay = [
+      row.title,
+      row.note,
+      row.sourceTitle,
+      row.sourceUrl,
+      row.url,
+      row.author,
+      row.fileName,
+    ]
       .filter(Boolean)
       .join("\n")
       .toLowerCase();

@@ -227,7 +227,8 @@ position. Query cursors expire the same way when the core cannot honour them.
 A `url` input that becomes a link sets it to the input's `url`, whatever `sourceUrl` says, and
 `items.update` never changes it. `sourceUrl` and `sourceTitle` say where the item was found; a
 link added without a `sourceUrl` keeps its own address there too, as before 0.5.0. A link is a
-duplicate of the link with the same `url`, wherever each was found.
+duplicate of the link with the same `url`, wherever each was found. A text search (`filter.text`)
+finds a link by the words of its own `url`.
 
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
 item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by
