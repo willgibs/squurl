@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             smokeFolder = folder
             choice = .library(folder.appending(path: "Smoke.squurllibrary"))
         }
+        // A folder left by a crashed run under the same process id would carry its clients over.
+        if smoke { try? FileManager.default.removeItem(at: smokeServiceFolder) }
         let paths =
             smoke ? ServicePaths.temporary(in: smokeServiceFolder) : ServicePaths.standard()
 
@@ -115,10 +117,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.
     private func closeLibrary() async {
         events?.cancel()
-        await service?.value?.stop()
-        guard let library, let open = try? await library.value else { return }
+        let service = self.service
+        guard let library else { return }
+        // Inside the bound too: the service may still be starting, or the library still opening.
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await open.close() }
+            group.addTask {
+                // The socket and the importer stop before the library closes.
+                await service?.value?.stop()
+                guard let open = try? await library.value else { return }
+                await open.close()
+            }
             group.addTask { try? await Task.sleep(for: .seconds(15)) }
             await group.next()
             group.cancelAll()

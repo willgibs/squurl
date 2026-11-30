@@ -125,6 +125,144 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: paths.originsFile.path))
     }
 
+    /// One line out and one line back over the raw socket, as a client that has no token would.
+    static func exchange(_ socket: String, _ lines: [String]) throws -> [String] {
+        let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        var timeout = timeval(tv_sec: 10, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &address.sun_path) { raw in
+            for (index, byte) in socket.utf8.enumerated() { raw[index] = byte }
+        }
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        try #require(connected == 0)
+        var replies: [String] = []
+        var buffer: [UInt8] = []
+        for line in lines {
+            let bytes = Array((line + "\n").utf8)
+            try #require(write(fd, bytes, bytes.count) == bytes.count)
+            while !buffer.contains(0x0A) {
+                var chunk = [UInt8](repeating: 0, count: 4096)
+                let count = read(fd, &chunk, chunk.count)
+                guard count > 0 else { return replies }
+                buffer += chunk[0..<count]
+            }
+            let end = buffer.firstIndex(of: 0x0A)!
+            replies.append(String(decoding: buffer[..<end], as: UTF8.self))
+            buffer.removeSubrange(...end)
+        }
+        return replies
+    }
+
+    /// On a fresh support folder agent access is off, nothing is paired, nothing is written for
+    /// the browsers, and a client with no token gets only the unpaired path (socket.md).
+    @Test func offByDefault() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
+        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        let service = try await AppService(
+            library: library, paths: paths, developmentExtension: false)
+
+        let list = try Self.object(
+            await service.handleAppRequest(
+                Data(#"{"v":1,"id":"t-1","command":"clients.list","params":{}}"#.utf8)))
+        let result = try #require(list["result"] as? [String: Any])
+        #expect(result["agentAccess"] as? Bool == false)
+        #expect((result["clients"] as? [Any])?.isEmpty == true)
+        #expect((result["pending"] as? [Any])?.isEmpty == true)
+        let support = paths.supportFolder
+        for file in ["credentials/extension.token", "credentials/extension-origins.json"] {
+            #expect(!FileManager.default.fileExists(atPath: support.appending(path: file).path))
+        }
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: paths.browserRoot.appending(path: "Google/Chrome/NativeMessagingHosts")
+                    .path))
+        let mode = { (path: String) in
+            (try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions]) as? Int
+        }
+        #expect(mode(paths.socket.runFolder) == 0o700)
+        #expect(mode(paths.socket.primarySocket) == 0o600)
+
+        // An agent may not even ask while agent access is off.
+        await #expect(throws: SocketClientError.unpaired(canRequest: false)) {
+            _ = try await SocketClient.connect(
+                location: paths.socket,
+                hello: SocketHello(kind: .agent, label: "t-agent", name: "T"),
+                timeout: .seconds(10))
+        }
+        // A cli with no token may ask, and nothing else: its request is refused `not_paired`.
+        let replies = try Self.exchange(
+            paths.socket.primarySocket,
+            [
+                #"{"control":"hello","protocol":1,"apiVersion":"0.4.0","client":{"kind":"cli","label":"t-cli","name":"T"},"events":[]}"#,
+                #"{"v":1,"id":"r-1","command":"items.query","params":{}}"#,
+            ])
+        #expect(replies.first?.contains(#""canRequest":true"#) == true)
+        let refused = try Self.object(Data((replies.last ?? "").utf8))
+        let error = refused["error"] as? [String: Any]
+        #expect(error?["code"] as? String == "ACCESS_DENIED")
+        #expect((error?["details"] as? [String: Any])?["reason"] as? String == "not_paired")
+        #expect(replies.count == 2)
+
+        await service.stop()
+        await library.close()
+    }
+
+    /// Cancelling the page's forwarder (at quit) ends it even while both streams stay open, and
+    /// a later service event reaches nothing.
+    @MainActor @Test func theForwarderEndsWhenCancelled() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
+        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        let service = try await AppService(
+            library: library, paths: paths, developmentExtension: false)
+        let connection = CoreConnection(
+            session: Task { try await library.openAppSession() }, service: Task { service })
+        var received: [String] = []
+        let forwarder = connection.forwardEvents { _, payload in received.append(payload) }
+        service.eventSink.yield(Data("{}".utf8))
+        while received.isEmpty { await Task.yield() }
+        forwarder.cancel()
+        await forwarder.value
+        service.eventSink.yield(Data("{}".utf8))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(received.count == 1)
+        await service.stop()
+        await library.close()
+    }
+
+    /// A path with a space and a quote survives into the manifest; a link planted at the target
+    /// is replaced, never written through.
+    @Test func theManifestIsExactAndNeverFollowsALink() throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let host = root.appending(path: #"My "Apps"/Squurl.app/Contents/Helpers/SquurlNativeHost"#)
+        let data = try BrowserExtension.manifest(host: host, origins: ["chrome-extension://a/"])
+        let object = try Self.object(data)
+        #expect(object["path"] as? String == host.path(percentEncoded: false))
+        #expect(Set(object.keys) == ["name", "description", "path", "type", "allowed_origins"])
+        let elsewhere = root.appending(path: "elsewhere.json")
+        try Data("keep".utf8).write(to: elsewhere)
+        let target = root.appending(path: BrowserExtension.manifestName)
+        try FileManager.default.createSymbolicLink(at: target, withDestinationURL: elsewhere)
+        try BrowserExtension.writeAtomically(data, to: target, mode: 0o644)
+        #expect(try String(contentsOf: elsewhere, encoding: .utf8) == "keep")
+        #expect(try Data(contentsOf: target) == data)
+        #expect(
+            (try FileManager.default.attributesOfItem(atPath: target.path)[.type]
+                as? FileAttributeType) == .typeRegular)
+    }
+
     @Test func aMalformedListCountsAsEmpty() throws {
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }

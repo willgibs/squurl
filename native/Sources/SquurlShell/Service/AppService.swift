@@ -83,7 +83,10 @@ public final class AppService: Sendable {
         async throws
     {
         self.paths = paths
-        let (events, sink) = AsyncStream<Data>.makeStream(bufferingPolicy: .unbounded)
+        // Bounded like the bridge's own queue: the page re-reads `clients.list` (with the pending
+        // requests) when it loads, so an event dropped while nothing drains is not lost state.
+        let (events, sink) = AsyncStream<Data>.makeStream(
+            bufferingPolicy: .bufferingNewest(BridgeEventQueue.maxPending))
         self.events = events
         eventSink = sink
         let lock = try InstanceLock.acquire(paths.socket)
@@ -104,10 +107,8 @@ public final class AppService: Sendable {
             log: { Self.log.error("inbox: \($0, privacy: .public)") })
         let join = ServiceJoin(service: service, opener: LibraryOpener(library: library))
         self.join = join
-        server = try SocketServer.start(
-            location: paths.socket, lock: lock, authenticator: join, sessions: join,
-            onChange: { join.connectionChanged($0) })
-        join.attach(server)
+        // Hooks and the Inbox before the first connection is accepted, so a pairing request
+        // that arrives at once still reaches the page.
         service.setHooks(
             ServiceHooks(
                 directive: { join.apply($0) },
@@ -115,6 +116,10 @@ public final class AppService: Sendable {
                 // To the page (the bridge's app session) only, never to a socket client.
                 pairing: { Self.post($0, to: sink) }))
         service.setInbox(ImporterInbox(importer: importer))
+        server = try SocketServer.start(
+            location: paths.socket, lock: lock, authenticator: join, sessions: join,
+            onChange: { join.connectionChanged($0) })
+        join.attach(server)
         do { try await importer.start() } catch {
             Self.log.error("the Inbox importer did not start: \(error, privacy: .public)")
         }
