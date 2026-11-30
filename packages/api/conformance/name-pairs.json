@@ -1,0 +1,28 @@
+{
+  "about": "Pairs of client names and whether nameInUse treats them as the same name (socket.md, Pairing). Both cores' unit tests read this table: Swift Names.comparable, mock comparableName.",
+  "pairs": [
+    ["Twin", "T​win", true],
+    ["Twin", "Tw­in", true],
+    ["Twin", "‮Twin‬", true],
+    ["Twin", "⁦Twin⁩", true],
+    ["Twin", "Twin️", true],
+    ["Twin", "﻿Twin", true],
+    ["Twin", "Twin⁠", true],
+    ["Twin", "Twinㅤ", true],
+    ["Twin", "Ｔｗｉｎ", true],
+    ["Twin", "  TWIN \t", true],
+    ["Cursor Agent", "cursor　 \n agent", true],
+    ["Café", "Café", true],
+    ["Café", "Cafe​́", true],
+    ["file", "ﬁle", true],
+    ["IV", "Ⅳ", true],
+    ["σ", "Σ", true],
+    ["​", "⁠­", true],
+    ["Twin", "Тwin", false],
+    ["Twin", "Tw in", false],
+    ["Twin", "Twins", false],
+    ["Twin", "Tvvin", false],
+    ["Straße", "STRASSE", false],
+    ["Twin", "", false]
+  ]
+}

@@ -81,8 +81,11 @@ export const PairingRequest = named(
     /** The peer's executable, for the prompt only. Absolute; the app is the only reader. */
     executablePath: z.string().min(2).max(4096).regex(/^\//).optional(),
     /**
-     * True when an active client already has this name (compared ignoring case and surrounding
-     * spaces), so the prompt can warn of a look-alike. Absent means false.
+     * True when an active client already has a name that reads the same, so the prompt can warn
+     * of a look-alike. Names are compared after NFKC, removing default-ignorable code points
+     * (zero-width characters, bidi controls, variation selectors, soft hyphen), trimming and
+     * collapsing white space, lower-casing each code point, and NFKC again (socket.md,
+     * "Pairing"). Look-alike letters from other scripts are not caught. Absent means false.
      */
     nameInUse: z.boolean().optional(),
     requestedAt: Timestamp,
@@ -158,7 +161,7 @@ export const ClientsUpdateParams = named(
 
 export const ClientsRevokeParams = named("ClientsRevokeParams", z.object({ id: ClientID }), {
   description:
-    "Revokes a client: deletes its credential file and closes its sessions. Revoking a revoked client changes nothing.",
+    "Revokes a client: deletes its credential file and closes its sessions. It replaces an older revoked record with the same label, so a label has at most one. Revoking a revoked client changes nothing.",
 });
 
 export const ClientsAnswerPairingParams = named(

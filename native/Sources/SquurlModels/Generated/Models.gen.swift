@@ -1163,7 +1163,7 @@ extension API {
         }
     }
 
-    /// Revokes a client: deletes its credential file and closes its sessions. Revoking a revoked client changes nothing.
+    /// Revokes a client: deletes its credential file and closes its sessions. It replaces an older revoked record with the same label, so a label has at most one. Revoking a revoked client changes nothing.
     public struct ClientsRevokeParams: APIPayload {
         public var id: ClientID
 

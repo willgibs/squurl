@@ -254,7 +254,7 @@ export type ClientsResetRegistryParams = Record<string, never>;
 
 export type ClientsResetRegistryResult = Record<string, never>;
 
-/** Revokes a client: deletes its credential file and closes its sessions. Revoking a revoked client changes nothing. */
+/** Revokes a client: deletes its credential file and closes its sessions. It replaces an older revoked record with the same label, so a label has at most one. Revoking a revoked client changes nothing. */
 export interface ClientsRevokeParams {
   id: ClientID;
 }
