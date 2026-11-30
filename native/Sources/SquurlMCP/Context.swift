@@ -25,7 +25,7 @@ public struct MCPConfiguration: Sendable {
     public var now: @Sendable () -> ContinuousClock.Instant
 
     public init(
-        label: String? = nil, serverVersion: String = "0.0.0",
+        label: String? = nil, serverVersion: String = AppVersion.current,
         pairingTimeout: Duration = .seconds(60),
         lockedRetryDelays: [Duration] = [.milliseconds(500), .seconds(2)],
         sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },

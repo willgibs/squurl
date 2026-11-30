@@ -1,13 +1,14 @@
 import ArgumentParser
 import Foundation
 import SquurlMCP
+import SquurlModels
 
 @main
 struct Squurl: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "squurl",
         abstract: "Squurl's command-line tool.",
-        version: "0.0.0",
+        version: "squurl \(AppVersion.current) (api \(API.version))",
         subcommands: [Status.self, Pair.self, Add.self, Search.self, MCP.self, RPC.self])
 
     /// ArgumentParser prints help to standard output. An agent app reads `squurl mcp`'s

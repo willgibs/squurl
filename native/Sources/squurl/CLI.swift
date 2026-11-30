@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlMCP
 import SquurlModels
 import Synchronization
@@ -38,14 +39,33 @@ struct CLI: Sendable {
         "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it."
     static let defaultScopes: [API.Scope] = [.read, .add, .organize]
 
+    /// The sentence for a socket path no connection can use. A person's own Squurl falls back
+    /// to the per-user temporary folder when the support folder's path is too long, so a person
+    /// meets this only when that fallback is missing too, and has nothing to shorten: the line
+    /// says what is wrong and asks nothing impossible. A debug build, whose paths come from
+    /// `SQUURL_SUPPORT` or `SQUURL_SOCKET` and have no fallback, also says what to set.
+    static let pathTooLong: String = {
+        let line =
+            "The command line can't reach Squurl: the path to its socket is longer than macOS allows (103 bytes)."
+        #if DEBUG
+            return line
+                + " Set \(DebugOverride.socket) to a shorter path, for the app and the command line alike."
+        #else
+            return line
+        #endif
+    }()
+
     let link: any CoreLink
+    /// Set when no candidate socket path fits in `sun_path`; `connect` then says so.
+    var socketProblem: String?
     var output = Output()
     /// Waits before the two retries of LIBRARY_LOCKED (cli.md, exit 9).
     var lockedRetries: [Duration] = [.milliseconds(500), .seconds(2)]
     private let counter = Counter()
 
-    init(link: any CoreLink, output: Output = Output()) {
+    init(link: any CoreLink, output: Output = Output(), socketProblem: String? = nil) {
         self.link = link
+        self.socketProblem = socketProblem
         self.output = output
     }
 
@@ -86,6 +106,11 @@ struct CLI: Sendable {
 
     /// Connects as the paired command line, or fails as cli.md says.
     func connect() async throws(Failure) -> LinkSession {
+        if let socketProblem {
+            throw Failure(
+                code: 3, message: socketProblem,
+                error: Self.apiError("APP_NOT_RUNNING", socketProblem, reason: "path_too_long"))
+        }
         switch await link.connect() {
         case .connected(let session): return session
         case .appNotRunning:
@@ -98,6 +123,11 @@ struct CLI: Sendable {
                 error: Self.apiError("ACCESS_DENIED", Self.notPaired, reason: "not_paired"))
         case .refused(let reason, let message): throw Self.refusal(reason, message)
         }
+    }
+
+    /// `pathTooLong` when none of the paths a connection would try fits in `sun_path`.
+    static func socketProblem(for location: SocketLocation) -> String? {
+        location.candidates.contains { $0.utf8.count <= 103 } ? nil : pathTooLong
     }
 
     static func refusal(_ reason: String, _ message: String) -> Failure {

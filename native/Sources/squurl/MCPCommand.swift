@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import SquurlLink
 import SquurlMCP
+import SquurlModels
 
 struct MCP: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -26,12 +27,18 @@ struct MCP: AsyncParsableCommand {
             let text = Data((line + "\n").utf8)
             text.withUnsafeBytes { _ = Darwin.write(STDERR_FILENO, $0.baseAddress, $0.count) }
         }
-        let label = client ?? ProcessInfo.processInfo.environment["SQUURL_CLIENT"]
-        let configuration = MCPConfiguration(
-            label: label, serverVersion: Squurl.configuration.version, log: log)
+        let configuration = Self.configuration(
+            label: client ?? ProcessInfo.processInfo.environment["SQUURL_CLIENT"], log: log)
         let code = await SquurlMCP.run(configuration: configuration) { identity in
             SocketCoreLink(identity: identity, options: .init(kind: .agent, log: log))
         }
         throw ExitCode(code)
+    }
+
+    /// The server's configuration: `serverInfo.version` is the app's version (`AppVersion`).
+    static func configuration(label: String?, log: @escaping @Sendable (String) -> Void)
+        -> MCPConfiguration
+    {
+        MCPConfiguration(label: label, serverVersion: AppVersion.current, log: log)
     }
 }
