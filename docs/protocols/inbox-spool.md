@@ -1,6 +1,6 @@
 # The Inbox spool
 
-Status: accepted (2026-11-13). Contract: Core API 0.1.0, plus the 0.2 additions below. Depends on `socket.md`. Decision record: `docs/adr/0009`.
+Status: accepted (2026-11-13). Contract: Core API 0.4.0. Depends on `socket.md`. Decision record: `docs/adr/0009`.
 
 Anything that arrives while Squurl is closed, or from outside the app, goes through one intake: the spool. It has one entry format, one importer inside the app, and one working folder the app owns. Three kinds of writer feed it:
 
@@ -139,7 +139,7 @@ Both outcomes count as success: the folder is deleted and the id appended to `im
 | The core rejects the whole command (INVALID, NOT_FOUND) | the API code | Moved to `failed/`. |
 | `spool` newer than 1 | `newer_format` | Left in `new/`; reported once. |
 
-`failure.json` is `{ "reason", "message", "at", "inputs"?: [{ "index", "error" }], "source"?, "sourceApp"?, "createdAt"? }`; the last three are copied from the entry when it was checked, so listing the Inbox never reads a hostile `entry.json` again. Out-of-bounds values in a record (a same-user process may edit it) are clipped or replaced when listed. Entries in `failed/` are kept for 30 days, shown in the Inbox so the user can retry or drag the payload in by hand, then deleted. Agents and the extension cannot see or touch them; only the interface can (proposed commands below).
+`failure.json` is `{ "reason", "message", "at", "inputs"?: [{ "index", "error" }], "source"?, "sourceApp"?, "createdAt"? }`; the last three are copied from the entry when it was checked, so listing the Inbox never reads a hostile `entry.json` again. Out-of-bounds values in a record (a same-user process may edit it) are clipped or replaced when listed. Entries in `failed/` are kept for 30 days, shown in the Inbox so the user can retry or drag the payload in by hand, then deleted. Agents and the extension cannot see or touch them; only the interface can (commands below).
 
 ## Watch folders
 
@@ -151,15 +151,17 @@ A watch folder has no entries. Each regular file directly in it (not in subfolde
 
 The importer sends `items.add` with one `file` input for it, `fileName` from its name and `capturedAt` from its creation date, as that folder's client. Files are left where they are; removing one from the folder never removes the item. A file that fails is recorded in `watch-state.json` with the error and not retried until it changes.
 
-## Proposed API additions (0.2)
+## Contract commands
 
-| Addition | Shape | Answered by |
-|---|---|---|
-| `inbox.failed` (settings) | `{} → { entries: [{ id, source, createdAt, reason, message, inputs }] }` | app-level service |
-| `inbox.retry` (settings) | `{ id } → { status: "queued" }`; moves the entry back to `new/` | app-level service |
-| `inbox.discard` (settings) | `{ id } → {}`; deletes it from `failed/` | app-level service |
+These are in the contract (API 0.4.0, `packages/api/src/inbox.ts`), settings scope, answered by the app-level service:
 
-`inbox` must be added to `NAMESPACES`. Progress reuses `job.progress` with `kind: "inbox"`; no new event. `fileRoots` is a host-only core session option, not schema. Only the interface has the settings scope, so agents and the extension cannot see or touch failed entries.
+| Command | Shape |
+|---|---|
+| `inbox.failed` | `{} → { entries: InboxFailedEntry[] }`, newest first, at most 1000 |
+| `inbox.retry` | `{ id } → { status: "queued" }`; moves the entry back to `new/` |
+| `inbox.discard` | `{ id } → {}`; deletes it from `failed/` |
+
+Progress reuses `job.progress` with `kind: "inbox"`; no new event. `fileRoots` is a host-only core session option, not schema. Only the interface has the settings scope, so agents and the extension cannot see or touch failed entries.
 
 ## Rejected alternatives
 

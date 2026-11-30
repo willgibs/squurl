@@ -1,6 +1,6 @@
 # The `squurl` command line, version 0
 
-Status: accepted (2026-11-13). Contract: Core API 0.1.0, plus the 0.2 additions in `socket.md`. Depends on `socket.md`.
+Status: accepted (2026-11-13). Contract: Core API 0.4.0. Depends on `socket.md`.
 
 `squurl` is the helper at `Squurl.app/Contents/Helpers/squurl`, built with swift-argument-parser. Every subcommand except `mcp` and the test-only `rpc --library` is a thin client of the running app's socket, as kind `cli`. It never opens the database and never launches the app. Settings can offer to link it as `~/.local/bin/squurl` (owner's call whether and where; the CLI works from its bundle path either way).
 
@@ -14,35 +14,39 @@ The `cli` kind may add files by path (the contract allows `app` and `cli`). Scop
 
 ## Subcommands
 
+Built today: `pair`, `status`, `add`, `search` and `mcp`, plus `rpc --stdio --library` for tests (below). `show`, `tag`, `trash`, `restore`, `history`, `undo` and `rpc <command>` are planned and not built; until they are, use the app, or an agent's MCP tools, for those.
+
 | Subcommand | Core commands | Prints (human) |
 |---|---|---|
-| `squurl status` | none, or `library.info` when connected | App open or closed, library name, paired or not, granted scopes. |
+| `squurl status` | none, or `library.info` when connected | App open or closed, library name, paired or not, granted scopes. Exits 0 in every state it can describe. |
 | `squurl pair` | (socket `pair`) | "Waiting for you to allow the command line in Squurl…", then the result. |
-| `squurl add <path-or-url>... [--text TEXT] [--title T] [--collection NAME] [--tag NAME]...` | `collections.list` (to resolve a name), `items.add` | One line per input: `added itm_…`, `duplicate itm_… (in trash)`, or `failed <input>: <message>`. |
-| `squurl search [TEXT] [--collection NAME] [--tag NAME] [--kind K]... [--in library\|unsorted\|trash\|hidden] [--limit N]` | `items.query`, `items.get` | One line per item: id, kind, title (tab-separated). Default limit 50. |
-| `squurl show <id>...` | `items.get` | The record as `key: value` lines. |
-| `squurl tag <name> <id>... [--remove]` | `tags.add` or `tags.list` + `tags.remove` | `tagged 3, already 1, missing 0`. |
-| `squurl trash <id>...`, `squurl restore <id>...` | `items.trash`, `items.restore` | `trashed 3, unchanged 0, missing 0`. |
-| `squurl history [--limit N] [--mine]` | `history.list` | One line per activity: time, client, command, summary, id. |
-| `squurl undo [<act_…> \| --batch <bat_…> \| --last] [--force]` | `history.undo` | `undone 4 activities`. `--last` is the CLI's newest batch. |
-| `squurl rpc <command> [<params-json> \| -]` | any one command | The result as JSON. `-` reads params from stdin. |
-| `squurl rpc --stdio` | any | Newline-delimited envelopes, as in `packages/api/README.md`, over the socket. |
+| `squurl add <path-or-url>... [--text TEXT] [--title T] [--collection NAME] [--tag NAME]...` | `collections.list` (to resolve a name), `tags.list` (only when a tag is given by id), `items.add` | One line per input: `added itm_…`, `duplicate itm_… (in trash)`, or `failed <input>: <message>`. |
+| `squurl search [TEXT] [--collection NAME] [--tag NAME] [--kind K]... [--in library\|unsorted\|trash\|hidden] [--limit N]` | `items.query` (rows of id, size and colour), `items.get` for those ids in chunks of 500, and `tags.list` when `--tag` is used | One line per item: id, kind, title (tab-separated). Default limit 50. |
+| `squurl show <id>...` (planned) | `items.get` | The record as `key: value` lines. |
+| `squurl tag <name> <id>... [--remove]` (planned) | `tags.add` or `tags.list` + `tags.remove` | `tagged 3, already 1, missing 0`. |
+| `squurl trash <id>...`, `squurl restore <id>...` (planned) | `items.trash`, `items.restore` | `trashed 3, unchanged 0, missing 0`. |
+| `squurl history [--limit N] [--mine]` (planned) | `history.list` | One line per activity: time, client, command, summary, id. |
+| `squurl undo [<act_…> \| --batch <bat_…> \| --last] [--force]` (planned) | `history.undo` | `undone 4 activities`. `--last` is the CLI's newest batch. |
+| `squurl rpc <command> [<params-json> \| -]` (planned) | any one command | The result as JSON. `-` reads params from stdin. |
+| `squurl rpc --stdio` (planned) | any | Newline-delimited envelopes, as in `packages/api/README.md`, over the socket. |
 | `squurl mcp [--client <label>]` | see `mcp.md` | MCP on stdio. |
 
-- **Inputs to `add`.** An argument starting with `http://` or `https://` is a URL input; anything else is a path, made absolute against the working directory and sent as a `file` input (the core resolves links and accepts only regular files). `--text` adds a note item and may be repeated. `--title` applies only when there is exactly one input. At most 200 inputs per call; more are sent in calls of 200 in one batch.
-- **Names, not ids, where people type.** `--collection` and `--tag` take names (case-insensitive) or ids. An unknown collection name is an error (exit 6); an unknown tag name on `add` or `tag` creates the tag, as the core does.
+- **Inputs to `add`.** An argument starting with `http://` or `https://` is a URL input; anything else is a path and sent as a `file` input (the core resolves links and accepts only regular files). A relative path is joined to the working folder and never tidied as text, so `link/..` means what the file system says. `-` and a `~` that the shell did not expand are taken as literal paths: there is no stdin input and no home expansion. `--text` adds a note item and may be repeated. `--title` applies only when there is exactly one input. At most 200 inputs per call; more are sent in calls of 200 in one batch. With `--json`, a multi-call `add` adds `activityIds` (every call's activity) and `batchId` (the one batch; undoing it undoes all of it). If a later call fails after earlier ones added items, the exit code is 11 and `--json` prints the partial result plus `error`.
+- **Names, not ids, where people type.** `--collection` and `--tag` take names (case-insensitive) or ids. An unknown collection name is an error (exit 6); an unknown tag name on `add` or `tag` creates the tag, as the core does; an unknown `--tag` on `search` is an error (exit 6). When every input of an `add` fails, the exit code is the first failure's. Each `failed <input>: …` line goes to stderr.
 - **No interactive prompts.** Nothing asks a question on the terminal, so scripts and agents never hang.
 
 ## Global options
 
 | Option | Effect |
 |---|---|
-| `--json` | Print the core result object exactly as the API returns it, one JSON document on stdout. On error, print `{"error": ApiError}` on stdout and the human sentence on stderr. For `search`, the result is `{ total, items, cursor }` with full `Item` records. |
+| `--json` | Print the core result object exactly as the API returns it, one JSON document on stdout. On error, print `{"error": ApiError}` on stdout and the human sentence on stderr. For `status` and `pair` it is `library.info`. For `search`, the result is `{ total, items, cursor }` with full `Item` records. |
 | `--quiet` | Print nothing on success; errors still go to stderr. |
 | `--client <label>` | Use another `cli` credential label (for tests and scripts with their own pairing; `squurl pair --client <label>` creates it). Default `cli`. A label paired as another kind is refused (`client_mismatch`, exit 4). |
-| `--version` | `squurl 0.1.0 (api 0.1.0)`. |
+| `--version` | `squurl 0.1.0 (api 0.4.0)`. Today it prints only `0.0.0`; the full text is not built. |
 
 Human output goes to stdout; diagnostics and errors to stderr. Colour and `→` arrows appear only when stdout is a terminal and `NO_COLOR` is unset.
+
+A write that gets no answer in time is worded "may or may not have run", like a dropped connection; the CLI never re-sends it.
 
 ## Exit codes
 
@@ -51,7 +55,7 @@ Human output goes to stdout; diagnostics and errors to stderr. Colour and `→` 
 | 0 | Success. |
 | 1 | INTERNAL, or anything unexpected. |
 | 3 | APP_NOT_RUNNING, or the socket refused with `library_closed`: "Squurl isn't open. Open Squurl to continue." |
-| 4 | ACCESS_DENIED (proposed 0.2) or a socket refusal: not paired, declined, revoked, paused, `client_mismatch`, `pairing_busy`, `pairing_timeout`, `label_taken`; the app's `message` goes to stderr. |
+| 4 | ACCESS_DENIED or a socket refusal: not paired, declined, revoked, paused, `registry_unavailable`, `client_mismatch`, `pairing_busy`, `pairing_timeout`, `label_taken`; the app's `message` goes to stderr. |
 | 5 | SCOPE_DENIED. |
 | 6 | NOT_FOUND, including an unknown collection name. |
 | 7 | CONFLICT; the message carries `details.reason`. |
@@ -86,6 +90,8 @@ $ echo $?
 
 `squurl pair` waits up to 120 seconds; a decline exits 4 with the app's message, a timeout exits 4 with "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it."
 
+The next two examples use planned subcommands and show the intended output.
+
 ```
 $ squurl trash itm_01JD3V8M2K4N6P8Q0R2S4T6V8W
 Squurl isn't open. Open Squurl to continue.
@@ -95,16 +101,16 @@ $ echo $?
 
 ```
 $ squurl rpc library.info
-{"id":"lib_01JD3R...","name":"Main","apiVersion":"0.1.0","itemCount":3120,"...":"...","caller":{"id":"cli_01JD3S...","name":"Command line","kind":"cli","scopes":["read","add","organize"]}}
+{"id":"lib_01JD3R...","name":"Main","apiVersion":"0.4.0","itemCount":3120,"...":"...","caller":{"id":"cli_01JD3S...","name":"Command line","kind":"cli","scopes":["read","add","organize"]}}
 ```
 
 ## `rpc --stdio --library` (tests only)
 
-The conformance suite starts `squurl rpc --stdio --library <dir> --client-name <name> --client-kind <kind> --scopes <a,b>` (`packages/api/README.md`): a headless core over a library in a temporary folder, with the client identity taken from flags. That mode opens the database itself and lets the caller claim any kind and scope, so it is compiled only into debug builds (the conformance suite runs against a debug build); a release `squurl` answers it with exit 64 and "Not available in this build." `squurl rpc --stdio` without `--library` is in every build and goes through the socket like any other subcommand.
+The conformance suite starts `squurl rpc --stdio --library <dir>` (`packages/api/README.md`): a headless core over a library in a temporary folder. The client identity of each session (name, kind, scopes) is sent on an `open` line, not taken from flags. That mode opens the database itself and lets the caller claim any kind and scope, so it is compiled only into debug builds (the conformance suite runs against a debug build); a release `squurl` refuses it with exit 2 and a line on stderr. `rpc --stdio` through the socket, without `--library`, is planned and not built.
 
 ## Not in version 0
 
-Collections editing, boards, sync, watch-folder and agent management. `squurl rpc` reaches every command the CLI's scopes allow, so nothing is out of reach meanwhile; settings stay in the app.
+Collections editing, boards, sync, watch-folder and agent management. Settings stay in the app. `squurl rpc <command>`, which would reach every command the CLI's scopes allow, is planned (see Subcommands).
 
 ## Rejected alternatives
 

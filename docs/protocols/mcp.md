@@ -1,6 +1,6 @@
 # The `squurl mcp` shim
 
-Status: accepted (2026-11-13). Contract: Core API 0.1.0, plus the 0.2 additions proposed below and in `socket.md`. Depends on `socket.md`. Decision record: `docs/adr/0008`.
+Status: accepted (2026-11-13). Contract: Core API 0.4.0, plus `items.similar`, which is still proposed (below). Depends on `socket.md`. Decision record: `docs/adr/0008`.
 
 `squurl mcp` is an MCP server over stdio, bundled at `Squurl.app/Contents/Helpers/squurl`. The agent app launches it; it connects to the running app's socket as a client of kind `agent` and turns MCP requests into Core API commands. It never opens the database, never listens on a port, and holds no state worth keeping: it can be killed at any time. It is hand-rolled over the generated JSON Schemas (no SDK).
 
@@ -25,7 +25,7 @@ All facts in this section verified at modelcontextprotocol.io, read 2026-11-13 (
 
 `squurl mcp [--client <label>]`. `SQUURL_CLIENT` is the same as `--client`. The label must match `^[a-z][a-z0-9-]{0,31}$` (else exit 64 with a stderr line) and names the credential file (`socket.md`). Without one, the shim takes a slug of the first `clientInfo.name` it sees (from `initialize`, or the first modern request carrying `clientInfo`; `"Claude Code"` → `claude-code`) and keeps it for the life of the process. A modern client that sends no `clientInfo` and no label gets, on any call that needs the app, the tool error "Set up this agent in Squurl Settings → Agents." The derived label is self-declared like everything else in `hello`.
 
-The shim connects lazily, on the first request that needs the core, and reconnects on the next request after any disconnect. It never re-sends a mutating call that was already written to the socket.
+The shim connects lazily, on the first request that needs the core, and reconnects on the next request after any disconnect. `SQUURL_SOCKET` (debug builds only) also moves where it reads the credential file: from `credentials/` of the support folder that holds the socket (`socket.md`). The shim gives the app 10 seconds to answer `hello`. A request that gets no answer in 120 seconds is cancelled and fails as INTERNAL with `details.reason: "timeout"`; if it was a write, it may or may not have run. It never re-sends a mutating call that was already written to the socket.
 
 ## Writing the agent app's config (one-click setup)
 
@@ -53,8 +53,8 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `library_info` | `library.info` | read | ✓ · · · | `{ library: {id,name,itemCount,...}, you: {name, scopes}, latestCursor }` |
 | `search_items` | `items.query`, then `items.get` for the page | read | ✓ · · · | `{ total, items: ItemSummary[], cursor }`; `limit` ≤ 100 (default 30) |
 | `get_items` | `items.get` | read | ✓ · · · | `{ items: Item[], missing }`; ≤ 100 ids |
-| `view_image` | `items.media` (proposed 0.2), then a local file read | read | ✓ · · · | `{ images: [{id, variant, width, height, mime}], missing, pending, unavailable: [{id, reason}] }`, plus `image` content blocks |
-| `find_similar` | `items.similar` (proposed 0.2), then `items.get` | read | ✓ · · · | `{ items: ItemSummary[] }`; not listed until the command exists |
+| `view_image` | `items.media`, then a local file read | read | ✓ · · · | `{ images: [{id, variant, width, height, mime}], missing, pending, unavailable: [{id, reason}] }`, plus `image` content blocks |
+| `find_similar` | `items.similar` (proposed), then `items.get` | read | ✓ · · · | `{ items: ItemSummary[] }`; not listed until the command exists |
 | `list_collections` | `collections.list` | read | ✓ · · · | `{ collections }` |
 | `list_tags` | `tags.list` | read | ✓ · · · | `{ tags }` |
 | `add_items` | `items.add` | add | · · · ✓ | `{ outcomes, activityId, batchId }`; inputs `url`, `note` or `image` (`base64`, `mime`); ≤ 50 |
@@ -73,7 +73,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 - `ItemSummary` is `{ id, kind, title?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`; `get_items` returns the full `Item`.
 - `search_items` accepts a tag by name and resolves it with `tags.list`. `organize_items` takes `{ itemIds, addToCollection?, removeFromCollection?, addTags?, removeTags? }`, resolves tag names to ids with `tags.list` for removal, and runs its commands in that order in the client's batch.
 - `batchId` comes from the socket's `batch` control line or `welcome` (`socket.md`); no extra call. `"last_batch"` is that batch; when the shim has none it reads `history.list { clientId: <own id from welcome>, limit: 1 }`.
-- `add_items` never accepts a file path, and the shim never reads a file named by the agent. An agent with a shell uses the CLI instead (`cli.md`).
+- `add_items` takes base64 only for images, never a path, and the shim never reads a file named by the agent. An agent with a shell uses the CLI instead (`cli.md`).
 - The core enforces the contract on `undo` and `trash_items`: an agent undoes only its own activities and never uses `force`.
 
 ## Images without megabytes on the socket
@@ -128,17 +128,19 @@ Protocol errors are JSON-RPC errors: unknown tool or prompt, or arguments that a
 
 | Source | Sentence for the agent | Shim behaviour |
 |---|---|---|
-| Connect fails, or `bye quitting` / `library_changed` (APP_NOT_RUNNING) | "Squurl isn't open. Ask the user to open Squurl, then try again." | If the user turned on "Let agents open Squurl" (preference key `AgentsMayOpenSquurl` in the app's own defaults domain), open it visibly with Launch Services, wait up to 15 s for the socket, then run the call once. |
+| Connect fails, or `bye quitting` / `library_changed` (APP_NOT_RUNNING) | "Squurl isn't open. Ask the user to open Squurl, then try again." | None: the shim never opens Squurl. The "Let agents open Squurl" setting (preference key `AgentsMayOpenSquurl`) is planned and not built. |
 | `unpaired` with `canRequest: true` | "Squurl needs the user to allow this agent. A prompt is showing in Squurl." | Sends `pair` (Flow B) and waits up to 60 s. On `paired`, runs the call. After 60 s it closes the connection and answers this sentence; the prompt stays in Squurl, and the next call works once the user allows it. |
-| `unpaired` with `canRequest: false`, or `refused` (`denied`, `revoked`, `agents_off`, `client_mismatch`, `pairing_busy`, `label_taken`) | The refusal's `message` in the data block; sentence "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents." | No retry. |
-| ACCESS_DENIED (proposed 0.2) `paused` | "The user has paused agent access in Squurl." | No retry. |
+| `unpaired` with `canRequest: false`, or `refused` (`denied`, `revoked`, `agents_off`, `client_mismatch`, `pairing_busy`, `label_taken`) | The refusal's `message` in the data block; sentence "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents." With agent access off, a client that has no token gets `unpaired` with `canRequest: false`, so its error carries `details.reason: "not_paired"`; one that has a token is refused `agents_off`. | No retry. |
+| ACCESS_DENIED `paused` | "The user has paused agent access in Squurl." | No retry. |
 | SCOPE_DENIED | "Squurl hasn't given this agent permission for that. The user can change this in Squurl Settings → Agents." | |
 | INVALID | "Squurl refused the arguments; see the issues." | |
 | NOT_FOUND, CONFLICT | "Squurl couldn't apply that; see the reason." (`changed_since`: refetch and retry; `depends_on_later`: tell the user, who can undo in Squurl.) | |
 | CURSOR_EXPIRED | "The search moved on; run it again without a cursor." | |
 | LIBRARY_LOCKED | "Squurl is busy; try again shortly." | Read tools retry twice (0.5 s, 2 s) first. |
+
+**Rate limit.** The shim allows 120 tool calls at once, refilling at 10 a second. A call over the limit is not sent; it fails as LIBRARY_LOCKED (retryable) with `details.reason: "rate_limited"` and `details.retryAfterMs`, and the sentence above.
 | UNKNOWN_COMMAND | "This version of Squurl doesn't support that yet; the user may need to update Squurl." | |
-| INTERNAL | "Something went wrong in Squurl." | Logs to stderr. |
+| INTERNAL | "Something went wrong in Squurl." (`details.reason: "timeout"`: the app did not answer in time.) | Logs to stderr. |
 
 ## Worked example (modern era)
 
@@ -160,11 +162,14 @@ The same call with Squurl closed:
    "structuredContent":{"error":{"code":"APP_NOT_RUNNING","message":"Squurl isn't open.","retryable":true}}}}
 ```
 
-## Proposed API additions (0.2)
+## Contract additions
+
+`items.media` (read) is in the contract (API 0.4.0): `{ ids ≤ 50, variant } → { media: [{ id, variant, path?, mime, width, height, byteSize }], missing, pending }`; `path` only for `agent` and `cli` sessions.
+
+Still proposed:
 
 | Addition | Shape | Answered by |
 |---|---|---|
-| `items.media` (read) | `{ ids ≤ 50, variant: "thumbnail" \| "large" \| "original" } → { media: [{ id, variant, path, mime, width, height, byteSize }], missing, pending }`; `path` only for `agent` and `cli` sessions | per-library core |
 | `items.similar` (read) | `{ id, limit ≤ 100, filter? } → { items: [{ id, score }] }` | per-library core |
 
 ## Rejected alternatives
