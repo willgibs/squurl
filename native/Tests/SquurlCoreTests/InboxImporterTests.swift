@@ -554,56 +554,107 @@ extension InboxImporterTests {
 
     // MARK: Exactly once across a quit
 
-    /// Where the app can stop while an entry is imported. Each case rebuilds the spool as that
-    /// stop leaves it (from a copy of the entry), then starts a fresh importer on the same folders.
+    /// Where the app can stop while an entry is imported. Each stop is reached by the real
+    /// importer (a claim, or a file-system call that fails at that point), so the spool is
+    /// left exactly as the code leaves it; then a fresh importer starts on the same folders.
     private enum Stop: CaseIterable {
         /// Claimed into `processing/`, command not sent.
         case afterClaim
-        /// Command done, `imported.log` not yet written.
+        /// Command done, `imported.log` cannot be written: the entry stays in `processing/`.
         case afterCommand
-        /// `imported.log` written, `processing/<id>` not yet deleted.
+        /// `imported.log` written, `processing/<id>` cannot be moved aside to be deleted.
         case afterLog
-        /// `imported.log` written, `processing/<id>` half deleted.
+        /// `imported.log` written, `processing/<id>` moved aside as `.trash-…`, one file in it
+        /// refusing to go: the delete stops half way.
         case duringDelete
+    }
+
+    /// Clears the immutable flag on everything under `url` (so a test's folder can go).
+    private func thaw(_ url: URL) {
+        _ = chflags(url.path, 0)
+        let all = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil)
+        while let inner = all?.nextObject() as? URL { _ = chflags(inner.path, 0) }
     }
 
     private func importsOnceAcrossAQuit(at stop: Stop) async throws {
         let h = try Harness()
-        let first = importer(h)
+        let files = FileManager.default
+        let processing = h.dir.url.appending(path: "Inbox/processing")
+        let log = h.dir.url.appending(path: "Inbox/imported.log")
+        defer { thaw(processing) }
+        let hook: (@Sendable (String) async -> Void)? =
+            switch stop {
+            case .afterClaim, .afterCommand: nil
+            // The entry's folder cannot be moved (nor its mode changed); the log can be written.
+            case .afterLog:
+                { id in
+                    _ = chflags(processing.appending(path: id).path, UInt32(UF_IMMUTABLE))
+                }
+            // The folder still moves aside; its entry.json then cannot be unlinked.
+            case .duringDelete:
+                { id in
+                    _ = chflags(
+                        processing.appending(path: "\(id)/entry.json").path, UInt32(UF_IMMUTABLE))
+                }
+            }
+        let first = importer(h, beforeCommand: hook)
         let id = try first.spool.write(imageDraft(png, note: "once \(stop)"))
-        let entry = first.spool.root.appending(path: "new/\(id)")
-        let copy = h.dir.url.appending(path: "copy-\(id)")
-        try FileManager.default.copyItem(at: entry, to: copy)
-        let processing = first.spool.root.appending(path: "processing/\(id)")
-        let log = first.spool.root.appending(path: "imported.log")
         let app = try await h.session()
+        let logged = {
+            (try? String(contentsOf: log, encoding: .utf8))?.split(separator: "\n") ?? []
+        }
 
-        switch stop {
-        case .afterClaim:
+        if stop == .afterClaim {
             #expect(try first.spool.claim(id) == .claimed)
-        case .afterCommand, .afterLog, .duringDelete:
+        } else {
+            // A folder where the log should be: the importer cannot open it to append.
+            if stop == .afterCommand {
+                try files.createDirectory(at: log, withIntermediateDirectories: false)
+            }
             try await first.start()
             await first.scan()
             await first.stop()
-            #expect(try await itemCount(app) == 2)
-            try FileManager.default.copyItem(at: copy, to: processing)
-            if stop == .afterCommand { try FileManager.default.removeItem(at: log) }
-            if stop == .duringDelete {
-                try FileManager.default.removeItem(at: processing.appending(path: "entry.json"))
-            }
+            if stop == .afterCommand { try files.removeItem(at: log) }
         }
-        #expect(names(first.spool, "processing") == [id])
+        // What the first run left: checked, not assumed.
+        let left = (try? files.contentsOfDirectory(atPath: processing.path)) ?? []
+        switch stop {
+        case .afterClaim:
+            #expect(left == [id])
+            #expect(logged().isEmpty)
+            #expect(try await itemCount(app) == 0)
+        case .afterCommand:
+            #expect(left == [id])
+            #expect(logged().isEmpty)
+            #expect(try await itemCount(app) == 2)
+        case .afterLog:
+            #expect(left == [id])
+            #expect(logged() == [Substring(id)])
+            #expect(try await itemCount(app) == 2)
+        case .duringDelete:
+            #expect(left.count == 1 && left[0].hasPrefix(".trash-"))
+            #expect(logged() == [Substring(id)])
+            #expect(try await itemCount(app) == 2)
+        }
+        // The crash: whatever stopped the first importer is gone at the next launch.
+        thaw(processing)
 
         // The next launch, on the same folders.
-        let next = importer(h)
+        let sent = Mutex(0)
+        let next = importer(h, beforeCommand: { _ in sent.withLock { $0 += 1 } })
         try await next.start()
         await next.scan()
         await next.scan()
+        // Sent again only if the log does not show it imported (the core then finds the
+        // items it already has); never sent again once logged.
+        let resend = stop == .afterClaim || stop == .afterCommand ? 1 : 0
+        #expect(sent.withLock { $0 } == resend, "the command is sent again only when unlogged")
         #expect(try await itemCount(app) == 2, "the entry's items exist once")
-        #expect(names(next.spool, "processing").isEmpty, "nothing stays claimed")
+        #expect(
+            ((try? files.contentsOfDirectory(atPath: processing.path)) ?? ["?"]).isEmpty,
+            "nothing stays claimed or half deleted")
         #expect(names(next.spool, "new").isEmpty && names(next.spool, "failed").isEmpty)
-        let ids = try String(contentsOf: log, encoding: .utf8).split(separator: "\n")
-        #expect(ids == [Substring(id)], "the id is logged once")
+        #expect(logged() == [Substring(id)], "the id is logged once")
         await next.stop()
         await h.core.stop()
     }
