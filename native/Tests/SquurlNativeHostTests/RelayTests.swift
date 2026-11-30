@@ -130,35 +130,33 @@ import Testing
         #expect(app.app.session.seen.withLock { $0 } == ["items.add"], "and never re-sent")
     }
 
-    /// An app that takes the request and never answers: the browser gets INTERNAL `timeout`
-    /// after the time limit, the app is told to cancel, and the next request is relayed.
+    /// An app that takes the request and does not answer: after the time limit the browser gets
+    /// INTERNAL `timeout` with the request's id, the app is told to cancel, its late answer is
+    /// dropped, and the next request on the same connection gets its own answer.
     @Test func aRequestTheAppNeverAnswersTimesOutAndFreesTheHost() async throws {
         let place = Place()
         defer { place.remove() }
         place.writeToken()
         let app = try Running(place)
         defer { app.stop() }
-        let config = place.host().config
-        let relay = Relay(config: config, requestTimeout: .milliseconds(300))
-        guard case .connected(let client) = await relay.link(token: "sqt_extension") else {
-            Issue.record("no connection")
-            return
-        }
+        let host = NativeHost(config: place.host().config, requestTimeout: .milliseconds(300))
+        #expect(json(await host.handle(add("x-0", [])))["status"] as? String == "ok")
         app.app.session.stall.withLock { $0 = true }
-        guard case .timedOut = await relay.send(add("x-1", []), on: client) else {
-            Issue.record("a request with no answer did not time out")
-            return
-        }
-        let reply = failure(Relay.timedOut("x-1"))
+        let started = ContinuousClock.now
+        let reply = failure(await host.handle(add("x-1", [])))
+        #expect(ContinuousClock.now - started < .seconds(5))
         #expect(
             reply.code == "INTERNAL" && reply.reason == "timeout" && reply.id as? String == "x-1")
-        app.app.session.stall.withLock { $0 = false }
-        #expect(!client.isClosed)
-        guard case .response(let answer) = await relay.send(add("x-2", []), on: client) else {
-            Issue.record("the host was not free after a time out")
-            return
+        let deadline = ContinuousClock.now + .seconds(5)
+        while app.app.session.cancelled.withLock({ $0 }) != ["x-1"], ContinuousClock.now < deadline
+        {
+            try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(json(answer)["id"] as? String == "x-2")
-        await relay.close()
+        #expect(app.app.session.cancelled.withLock { $0 } == ["x-1"])
+        // The app now answers x-1, late; the next request must get its own answer, not that one.
+        app.app.session.stall.withLock { $0 = false }
+        let next = json(await host.handle(add("x-2", [])))
+        #expect(next["id"] as? String == "x-2" && next["status"] as? String == "ok")
+        await host.relay.close()
     }
 }

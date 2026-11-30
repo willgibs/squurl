@@ -87,6 +87,8 @@ final class EchoSession: SocketSession {
     let seen = Mutex<[String]>([])
     /// Set to hold every answer, as an app that hangs or dies mid-request would.
     let stall = Mutex(false)
+    /// Ids of requests the app was told to cancel (`cancel` cancels the request's task).
+    let cancelled = Mutex<[String]>([])
 
     init() { (events, sink) = AsyncStream.makeStream(of: Data.self) }
 
@@ -94,7 +96,16 @@ final class EchoSession: SocketSession {
         let object = json(request)
         let id = object["id"] as? String ?? ""
         seen.withLock { $0.append(object["command"] as? String ?? "") }
-        while stall.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(50)) }
+        var noted = false
+        while stall.withLock({ $0 }) {
+            if Task.isCancelled, !noted {
+                noted = true
+                cancelled.withLock { $0.append(id) }
+            }
+            // Cancelled, the sleep returns at once; wait anyway so the answer comes late.
+            usleep(20_000)
+            await Task.yield()
+        }
         return bytes([
             "status": "ok", "id": id,
             "result": ["outcomes": [["status": "added", "index": 0, "id": "itm_1"]]],

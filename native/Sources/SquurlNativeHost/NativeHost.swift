@@ -9,9 +9,9 @@ final class NativeHost: Sendable {
     let config: HostConfig
     let relay: Relay
 
-    init(config: HostConfig) {
+    init(config: HostConfig, requestTimeout: Duration = .seconds(120)) {
         self.config = config
-        relay = Relay(config: config)
+        relay = Relay(config: config, requestTimeout: requestTimeout)
     }
 
     /// The reply to one message, already within what Chrome accepts.
