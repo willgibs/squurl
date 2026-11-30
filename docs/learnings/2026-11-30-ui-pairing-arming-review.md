@@ -1,0 +1,2 @@
+- 2026-11-30 (ui pairing arming, review): WebKit still clicks a button on Space release when focus left it and came back mid-press, so a press guard must never reset to "no press seen" on blur; mark the press refused instead (a click with no press seen is accepted as assistive technology's).
+- A press on one button released on another clicks neither in WebKit and Chromium (the click goes to their common ancestor), so a stale press flag on the other button is never read by that release.

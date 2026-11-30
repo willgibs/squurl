@@ -132,31 +132,47 @@ export function PairingPanel({
     if (prev?.isConnected) return prev;
     return document.querySelector<HTMLElement>("[data-sq-modal] [data-sq-focus-home]") ?? true;
   };
+  // A press under way when the panel opens or its request changes began before this request
+  // was shown: it never answers.
+  const pointerArmed = useRef<boolean | null>(null);
+  const keyArmed = useRef<boolean | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: resets per panel.
   useLayoutEffect(() => {
     setKeyed(false);
+    if (pointerArmed.current !== null) pointerArmed.current = false;
+    if (keyArmed.current !== null) keyArmed.current = false;
   }, [open, requestKey]);
   const armed = () => now() - openedAt.current >= armMs;
   // Whether the press that will end in a click began while armed: a pointer or key press that
   // started during the first 500 ms (or before the panel appeared) never answers, even when it
-  // is released later. null when no press was seen (assistive technology clicks directly).
-  const pressArmed = useRef<boolean | null>(null);
-  const startPress = () => {
-    pressArmed.current = armed();
+  // is released later. Pointer and keys are kept apart, and a click is judged by its own kind
+  // (`detail` is above 0 for a pointer click, 0 for one from the keyboard or assistive
+  // technology), so a press abandoned off the button never decides a later click of the other
+  // kind. null when no press of that kind was seen: a pointer click without one never answers;
+  // assistive technology clicks directly.
+  const onPressPointer = () => {
+    pointerArmed.current = armed();
   };
   const onPressKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if ((e.key === "Enter" || e.key === " ") && !e.repeat) startPress();
+    if ((e.key === "Enter" || e.key === " ") && !e.repeat) keyArmed.current = armed();
     // A held key repeats: never let a repeat answer.
     if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
   };
+  // A key press that left the button (focus moved on, or the window went inactive) never
+  // answers, even when focus comes back before the key is let go (WebKit still clicks then).
+  // Marked false, not cleared: null would let that click pass as assistive technology's.
+  const onPressBlur = () => {
+    if (keyArmed.current !== null) keyArmed.current = false;
+  };
   // A press is accepted only while the panel is open, armed, not busy, and begun while armed.
   const accept = (e: MouseEvent<HTMLButtonElement>): boolean => {
-    const began = pressArmed.current;
-    pressArmed.current = null;
+    const pointer = e.detail > 0;
+    const began = pointer ? pointerArmed.current : keyArmed.current;
+    pointerArmed.current = null;
+    keyArmed.current = null;
     if (!open || busy || !armed()) return false;
-    // detail is 0 for a click made from the keyboard or by assistive technology.
     if (began === false) return false;
-    if (began === null && e.detail > 0) return false;
+    if (began === null && pointer) return false;
     return true;
   };
 
@@ -283,8 +299,9 @@ export function PairingPanel({
                 variant="neutral"
                 className="sq-pairing-decline"
                 aria-disabled={busy || undefined}
-                onPointerDown={startPress}
+                onPointerDown={onPressPointer}
                 onKeyDown={onPressKey}
+                onBlur={onPressBlur}
                 onClick={(e) => {
                   if (accept(e)) onDecline();
                 }}
@@ -295,8 +312,9 @@ export function PairingPanel({
                 variant="ink"
                 className="sq-pairing-allow"
                 aria-disabled={busy || undefined}
-                onPointerDown={startPress}
+                onPointerDown={onPressPointer}
                 onKeyDown={onPressKey}
+                onBlur={onPressBlur}
                 onClick={(e) => {
                   if (accept(e)) onAllow(level);
                 }}

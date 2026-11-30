@@ -34,6 +34,23 @@ async function open(
   await openStory(page, `app-pairing--${story}`);
 }
 
+/**
+ * Stops the page's clock about 1 s ahead of its time. On a loaded machine more than a second can
+ * pass between reading the page's time and pausing, and Playwright refuses to pause in the past
+ * ("Cannot fast-forward to the past"): the time is then read again.
+ */
+async function pauseAhead(page: Page): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const t0 = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(t0 + 1000);
+      return;
+    } catch (error) {
+      if (attempt >= 5 || !String(error).includes("fast-forward to the past")) throw error;
+    }
+  }
+}
+
 /** Waits for the panel, then lets the arming time pass on the page's clock. */
 async function armed(page: Page, title: string): Promise<void> {
   await expect(panel(page).getByRole("heading")).toHaveText(`${title} wants to connect`);
@@ -73,8 +90,7 @@ test("Return and Space never allow from a radio", async ({ page }) => {
 
 test("neither button takes input for the first 500 ms", async ({ page }) => {
   await open(page, "idle");
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await ask(page, "Claude Desktop");
   await expect(panel(page)).toBeAttached();
   await page.clock.runFor(100);
@@ -283,6 +299,10 @@ test("the dialog is named by its title and described by its text", async ({ page
 });
 
 test("a panel that replaces another is armed afresh", async ({ page }) => {
+  // Every wait below is on a condition, and the presses count from the page's paused clock, so
+  // only the budget depends on the machine: at a 60x CPU slowdown the steps alone took over 30 s
+  // (the default) and the test timed out. These are hang bounds, not expectations.
+  test.setTimeout(120_000);
   await open(page, "two-requests");
   await armed(page, "Claude Desktop");
   // Pausing after the answer raced the exit motion: on a loaded machine Cursor's panel was
@@ -300,17 +320,21 @@ test("a panel that replaces another is armed afresh", async ({ page }) => {
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await allow(page).click();
   await expect
-    .poll(async () => {
-      const shown = await page.evaluate(() => (window as Noted).__cursorShownAt !== undefined);
-      if (!shown) await page.clock.runFor(16);
-      return shown;
-    })
+    .poll(
+      async () => {
+        const shown = await page.evaluate(() => (window as Noted).__cursorShownAt !== undefined);
+        if (!shown) await page.clock.runFor(16);
+        return shown;
+      },
+      { intervals: [0], timeout: 60_000 },
+    )
     .toBe(true);
-  await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect");
+  await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect", {
+    timeout: 30_000,
+  });
   const since = await page.evaluate(
     () => performance.now() - ((window as Noted).__cursorShownAt ?? Number.NaN),
   );
@@ -330,8 +354,7 @@ test("a panel that replaces another is armed afresh", async ({ page }) => {
 
 test("a press that began while unarmed does not answer when released later", async ({ page }) => {
   await open(page, "idle");
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await ask(page, "Claude Desktop");
   await expect(panel(page)).toBeAttached();
   await page.clock.runFor(100);
@@ -441,4 +464,222 @@ test("the file asking: the app bundle as selectable text, the full path for assi
     return sel?.toString().trim();
   });
   expect(selected).toBe("/Applications/Claude.app");
+});
+
+// Once a panel has been shown for 500 ms, nothing but a new request may refuse an honest press:
+// not the 2 s re-read of the list, a level chosen, another app asking, or the window becoming
+// active. Each of those runs on a paused clock and the press follows at once, so a re-arm would
+// refuse it. The popup is marked first: a remount would replace the element.
+type Marked = HTMLElement & { __sqMarked?: boolean };
+const mark = (page: Page) =>
+  panel(page).evaluate((el) => {
+    (el as Marked).__sqMarked = true;
+  });
+const marked = (page: Page) => panel(page).evaluate((el) => (el as Marked).__sqMarked === true);
+
+/** Claude Desktop's panel on a paused clock, armed and marked. */
+async function shownArmed(page: Page): Promise<void> {
+  await open(page, "idle");
+  await pauseAhead(page);
+  await ask(page, "Claude Desktop");
+  await expect(panel(page).getByRole("heading")).toHaveText("Claude Desktop wants to connect");
+  await page.clock.runFor(600);
+  await mark(page);
+}
+
+/** Steps the paused clock 25 ms at a time until the list has been read again (at most 2 s). */
+async function untilRead(page: Page): Promise<void> {
+  const before = await calls(page, "clients.list");
+  await expect
+    .poll(
+      async () => {
+        const n = await calls(page, "clients.list");
+        if (n === before) await page.clock.runFor(25);
+        return n;
+      },
+      { intervals: [0], timeout: 20_000 },
+    )
+    .toBeGreaterThan(before);
+}
+
+for (const [button, outcome] of [
+  ["Allow", "allowed"],
+  ["Don’t Allow", "declined"],
+] as const) {
+  test(`${button} answers the first press made just after the 2 s re-read`, async ({ page }) => {
+    await shownArmed(page);
+    await untilRead(page);
+    expect(await marked(page)).toBe(true);
+    await (button === "Allow" ? allow(page) : decline(page)).click();
+    await expect.poll(() => pending(page)).toEqual([]);
+    const allowed = (await registry(page)).clients.some((c) => c.name === "Claude Desktop");
+    expect(allowed).toBe(outcome === "allowed");
+  });
+}
+
+test("a level chosen across a re-read, then Allow at once, allows at that level", async ({
+  page,
+}) => {
+  await shownArmed(page);
+  await radio(page, "Organise").click();
+  await untilRead(page);
+  await radio(page, "Add").click();
+  await allow(page).click();
+  await expect.poll(() => pending(page)).toEqual([]);
+  expect((await registry(page)).clients).toContainEqual({
+    name: "Claude Desktop",
+    scopes: ["read", "add"],
+  });
+  expect(await calls(page, "clients.answerPairing")).toBe(1);
+});
+
+test("a press held while the list is read and the window becomes active answers on release", async ({
+  page,
+}) => {
+  await shownArmed(page);
+  const box = await allow(page).boundingBox();
+  if (!box) throw new Error("no Allow button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await untilRead(page);
+  const before = await calls(page, "clients.list");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => calls(page, "clients.list")).toBeGreaterThan(before);
+  expect(await marked(page)).toBe(true);
+  await page.mouse.up();
+  await expect.poll(() => pending(page)).toEqual([]);
+});
+
+test("the window becoming active, or another app asking, leaves the shown panel armed", async ({
+  page,
+}) => {
+  await shownArmed(page);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await ask(page, "Cursor");
+  await expect.poll(() => pending(page)).toEqual(["Claude Desktop", "Cursor"]);
+  await expect(panel(page).getByRole("heading")).toHaveText("Claude Desktop wants to connect");
+  expect(await marked(page)).toBe(true);
+  await allow(page).click();
+  await expect.poll(() => pending(page)).toEqual(["Cursor"]);
+  expect((await registry(page)).clients.map((c) => c.name)).toContain("Claude Desktop");
+});
+
+test("a panel that replaces a dropped request starts unarmed", async ({ page }) => {
+  await shownArmed(page);
+  await ask(page, "Cursor");
+  await expect.poll(() => pending(page)).toEqual(["Claude Desktop", "Cursor"]);
+  await page.evaluate(() => window.__pairingMock?.drop("Claude Desktop"));
+  // The 2 s re-read closes Claude's panel; Cursor's opens after the exit motion. The clock moves
+  // in 16 ms steps until it shows, then both buttons are pressed at once.
+  await untilRead(page);
+  await expect
+    .poll(async () => {
+      const title = await page
+        .locator("[role='alertdialog'] .sq-pairing-title")
+        .first()
+        .textContent()
+        .catch(() => null);
+      const shown = title === "Cursor wants to connect";
+      if (!shown) await page.clock.runFor(16);
+      return shown;
+    })
+    .toBe(true);
+  await allow(page).click({ force: true });
+  await decline(page).click({ force: true });
+  await allow(page).focus();
+  await page.keyboard.press("Enter");
+  expect(await pending(page)).toEqual(["Cursor"]);
+  await page.clock.runFor(600);
+  await allow(page).click();
+  await expect.poll(() => pending(page)).toEqual([]);
+  expect(await calls(page, "clients.answerPairing")).toBe(1);
+});
+
+test("a press abandoned while unarmed does not stop a later press from answering", async ({
+  page,
+}) => {
+  await open(page, "idle");
+  await pauseAhead(page);
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(100);
+  // Pressed too early, then dragged off and let go: no click.
+  const box = await allow(page).boundingBox();
+  if (!box) throw new Error("no Allow button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await page.clock.runFor(900);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // Assistive technology presses with a click and no pointer or key press (detail 0).
+  await allow(page).evaluate((el) => (el as HTMLElement).click());
+  await expect.poll(() => pending(page)).toEqual([]);
+});
+
+/** Claude Desktop's panel on a paused clock, 100 ms after it was shown: not yet armed. */
+async function shownUnarmed(page: Page): Promise<void> {
+  await open(page, "idle");
+  await pauseAhead(page);
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(100);
+}
+
+async function pointAt(page: Page, button: ReturnType<typeof allow>): Promise<void> {
+  const box = await button.boundingBox();
+  if (!box) throw new Error("no button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+test("a Space press begun unarmed never answers, though focus leaves and comes back", async ({
+  page,
+}) => {
+  await shownUnarmed(page);
+  await allow(page).focus();
+  await page.keyboard.down(" ");
+  // Focus moves off and back while the key is held: WebKit still clicks on release.
+  await radio(page, "Read").focus();
+  await allow(page).focus();
+  await page.clock.runFor(900);
+  await page.keyboard.up(" ");
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // Armed now. The window going inactive and back blurs the button without moving focus: a
+  // press that was under way then never answers either.
+  await page.keyboard.down(" ");
+  await allow(page).evaluate((el) => {
+    el.dispatchEvent(new FocusEvent("blur"));
+    el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  await page.keyboard.up(" ");
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // A fresh press now answers.
+  await page.keyboard.press(" ");
+  await expect.poll(() => pending(page)).toEqual([]);
+});
+
+test("a pointer press begun unarmed never answers, dragged off and back or onto the other button", async ({
+  page,
+}) => {
+  await shownUnarmed(page);
+  await pointAt(page, allow(page));
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.clock.runFor(900);
+  await pointAt(page, allow(page));
+  await page.mouse.up();
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // Pressed on Don’t Allow and let go on Allow: neither button is clicked.
+  await pointAt(page, decline(page));
+  await page.mouse.down();
+  await pointAt(page, allow(page));
+  await page.mouse.up();
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
 });
