@@ -72,7 +72,7 @@ import Testing
         #expect(
             await CLI(link: cliLink(location), output: found.output())
                 .search(CLI.SearchRequest(text: "kunsthalle")) == 0)
-        #expect(found.out == ["\(itemID)\timage\tKunsthalle poster"])
+        #expect(found.out == ["\(itemID)\timage\tKunsthalle poster\t"])
         await core.stop()
     }
 }

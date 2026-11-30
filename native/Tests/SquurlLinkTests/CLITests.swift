@@ -250,7 +250,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         let code = await CLI(link: cliLink(app.location), output: printed.output())
             .search(CLI.SearchRequest(text: "nice"))
         #expect(code == 0)
-        #expect(printed.out == ["itm_01JD3V00000000000000000001\timage\tNice Red  End Tab"])
+        #expect(printed.out == ["itm_01JD3V00000000000000000001\timage\tNice Red  End Tab\t"])
         let json = Printed()
         let jsonCode = await CLI(link: cliLink(app.location), output: json.output(json: true))
             .search(CLI.SearchRequest())
