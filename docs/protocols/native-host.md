@@ -44,7 +44,7 @@ The assumed folders are verified by the extension lane, per browser, before that
 
 ## Allowed origins (settled 2026-11-26)
 
-The host serves an origin only if it is a release id compiled into the host (the Web Store ids; none yet) or it is on the app's own list, `credentials/extension-origins.json` in the support folder, beside the token. The same binary serves a release and a development extension; nothing depends on how it was built. The app writes the list by temporary file and `rename`, mode 0600. The development switch is the environment variable `SQUURL_DEV_EXTENSION=1` at launch: it puts the development extension's origin on the list and turns the `extension` client on. Without it, the next launch takes that origin off the list (the file is deleted when the list is empty). The origin is `chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/`:
+The host serves an origin only if it is a release id compiled into the host (the Web Store ids; none yet) or it is on the app's own list, `credentials/extension-origins.json` in the support folder, beside the token. The same binary serves a release and a development extension; nothing depends on how it was built. The app writes the list by temporary file and `rename`, mode 0600. The development switch is the environment variable `SQUURL_DEV_EXTENSION=1` at launch: it puts the development extension's origin on the list and turns the `extension` client on. Without it, the next launch takes that origin off the list (the file is deleted when the list is empty). To try the switch in a debug session on its own folder, see docs/dev/debug-session.md. The origin is `chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/`:
 
 ```json
 {"v":1,"origins":["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"]}

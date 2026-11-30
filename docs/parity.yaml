@@ -84,6 +84,8 @@ rows:
       - packages/data/src/collections.test.ts
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/collections-review.spec.ts
+      - native/Tests/SquurlStoreTests/ReorderTests.swift
+    note: "Create, rename, delete, reorder, colour and membership are covered. Missing: choosing a cover image (only 'show newest'), a UI for the one level of nesting (the API has it), tests of nesting end to end."
   - id: organize.featured-crate
     area: organize
     title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
@@ -171,6 +173,7 @@ rows:
     title: "Quick Look on spacebar"
     lane: shell
     status: in-progress
+    note: "The only test is that a reload clears the Quick Look items. Missing: a test that Space on a selected save reaches shell.quickLook."
     tests:
       - native/Tests/SquurlShellTests/NativeCommandTests.swift
   - id: view.detail-panel
@@ -199,6 +202,7 @@ rows:
     title: "Drag out of the app as a native file"
     lane: shell
     status: in-progress
+    note: "shell.beginFileDrag exists but the page never calls it, and no test covers it."
     tests: []
   - id: search.view-chips
     area: search
