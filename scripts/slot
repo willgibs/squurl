@@ -18,7 +18,10 @@ mkdir -p "$D"
 N=${SQUURL_SLOTS:-}
 if [ -z "$N" ] && [ -f "$D/limit" ]; then
   # One line, trimmed; read can fail on a file with no newline, the text is still set.
-  read -r raw < "$D/limit" || true
+  # An unreadable file reads as empty (only our own line on stderr), never as an
+  # inherited `raw`.
+  raw=""
+  { read -r raw < "$D/limit"; } 2>/dev/null || true
   raw=$(printf '%s' "$raw" | tr -d ' \t\r')
   case "$raw" in
     [1-8]) N=$raw ;;
