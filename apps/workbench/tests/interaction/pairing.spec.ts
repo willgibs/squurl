@@ -34,6 +34,23 @@ async function open(
   await openStory(page, `app-pairing--${story}`);
 }
 
+/**
+ * Stops the page's clock about 1 s ahead of its time. On a loaded machine more than a second can
+ * pass between reading the page's time and pausing, and Playwright refuses to pause in the past
+ * ("Cannot fast-forward to the past"): the time is then read again.
+ */
+async function pauseAhead(page: Page): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const t0 = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(t0 + 1000);
+      return;
+    } catch (error) {
+      if (attempt >= 5 || !String(error).includes("fast-forward to the past")) throw error;
+    }
+  }
+}
+
 /** Waits for the panel, then lets the arming time pass on the page's clock. */
 async function armed(page: Page, title: string): Promise<void> {
   await expect(panel(page).getByRole("heading")).toHaveText(`${title} wants to connect`);
@@ -73,8 +90,7 @@ test("Return and Space never allow from a radio", async ({ page }) => {
 
 test("neither button takes input for the first 500 ms", async ({ page }) => {
   await open(page, "idle");
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await ask(page, "Claude Desktop");
   await expect(panel(page)).toBeAttached();
   await page.clock.runFor(100);
@@ -283,6 +299,10 @@ test("the dialog is named by its title and described by its text", async ({ page
 });
 
 test("a panel that replaces another is armed afresh", async ({ page }) => {
+  // Every wait below is on a condition, and the presses count from the page's paused clock, so
+  // only the budget depends on the machine: at a 60x CPU slowdown the steps alone took over 30 s
+  // (the default) and the test timed out. These are hang bounds, not expectations.
+  test.setTimeout(120_000);
   await open(page, "two-requests");
   await armed(page, "Claude Desktop");
   // Pausing after the answer raced the exit motion: on a loaded machine Cursor's panel was
@@ -300,17 +320,21 @@ test("a panel that replaces another is armed afresh", async ({ page }) => {
       }
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await allow(page).click();
   await expect
-    .poll(async () => {
-      const shown = await page.evaluate(() => (window as Noted).__cursorShownAt !== undefined);
-      if (!shown) await page.clock.runFor(16);
-      return shown;
-    })
+    .poll(
+      async () => {
+        const shown = await page.evaluate(() => (window as Noted).__cursorShownAt !== undefined);
+        if (!shown) await page.clock.runFor(16);
+        return shown;
+      },
+      { intervals: [0], timeout: 60_000 },
+    )
     .toBe(true);
-  await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect");
+  await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect", {
+    timeout: 30_000,
+  });
   const since = await page.evaluate(
     () => performance.now() - ((window as Noted).__cursorShownAt ?? Number.NaN),
   );
@@ -330,8 +354,7 @@ test("a panel that replaces another is armed afresh", async ({ page }) => {
 
 test("a press that began while unarmed does not answer when released later", async ({ page }) => {
   await open(page, "idle");
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await ask(page, "Claude Desktop");
   await expect(panel(page)).toBeAttached();
   await page.clock.runFor(100);
@@ -457,8 +480,7 @@ const marked = (page: Page) => panel(page).evaluate((el) => (el as Marked).__sqM
 /** Claude Desktop's panel on a paused clock, armed and marked. */
 async function shownArmed(page: Page): Promise<void> {
   await open(page, "idle");
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await ask(page, "Claude Desktop");
   await expect(panel(page).getByRole("heading")).toHaveText("Claude Desktop wants to connect");
   await page.clock.runFor(600);
@@ -580,8 +602,7 @@ test("a press abandoned while unarmed does not stop a later press from answering
   page,
 }) => {
   await open(page, "idle");
-  const t0 = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(t0 + 1000);
+  await pauseAhead(page);
   await ask(page, "Claude Desktop");
   await expect(panel(page)).toBeAttached();
   await page.clock.runFor(100);
