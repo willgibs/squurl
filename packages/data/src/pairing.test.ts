@@ -5,7 +5,7 @@ import {
   inProcessTransport,
 } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PairingStore, scopesFor } from "./index.ts";
 
 function setup() {
@@ -23,8 +23,14 @@ function counting(lib: MockLibrary) {
   const real = createCoreClient(inProcessTransport(lib.connect()));
   const counts = new Map<string, number>();
   let refusing: boolean | "retryable" = false;
+  let muted = false;
   const client: CoreClient = {
-    subscribe: real.subscribe,
+    // Muted, events are lost on the way, as they may be while the core is out of reach.
+    subscribe: (handler) =>
+      real.subscribe((event) => {
+        if (!muted) handler(event);
+      }),
+    onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
     call: ((command: string, ...args: unknown[]) => {
       counts.set(command, (counts.get(command) ?? 0) + 1);
       if (refusing && command === "clients.list") {
@@ -42,6 +48,9 @@ function counting(lib: MockLibrary) {
     calls: (command: string) => counts.get(command) ?? 0,
     refuse: (on: boolean | "retryable") => {
       refusing = on;
+    },
+    mute: (on: boolean) => {
+      muted = on;
     },
   };
 }
@@ -248,63 +257,66 @@ describe("PairingStore", () => {
     expect(store.getSnapshot().current?.requestId).toBe(shown);
   });
 
-  it("goes quiet when the service refuses the list, until the window is active again", async () => {
-    const { lib } = setup();
-    const { client, calls, refuse } = counting(lib);
-    refuse(true);
-    const store = new PairingStore(client);
-    let notified = 0;
-    store.subscribe(() => notified++);
-    await store.start();
-    expect(store.getSnapshot().status).toBe("error");
-    expect(store.getSnapshot().current).toBeNull();
-    expect(store.isQuiet).toBe(true);
-    for (let i = 0; i < 10; i++) await store.poll();
-    expect(calls("clients.list")).toBe(1);
-    // The window becomes active: one more read, then quiet again.
-    await store.reactivate();
-    for (let i = 0; i < 10; i++) await store.poll();
-    expect(calls("clients.list")).toBe(2);
-    // The service answers again (say, after a reconnect): polling resumes.
-    refuse(false);
-    await store.reactivate();
-    await store.poll();
-    await store.poll();
-    expect(calls("clients.list")).toBe(5);
-    expect(store.isQuiet).toBe(false);
-    expect(notified).toBeGreaterThan(0);
+  it("reads the list at once on a pairing event, with no timer", async () => {
+    vi.useFakeTimers();
+    try {
+      const { lib, ask } = setup();
+      const { client, calls } = counting(lib);
+      const store = new PairingStore(client);
+      await store.start();
+      expect(calls("clients.list")).toBe(1);
+      // Nothing reads the list while nothing happens.
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls("clients.list")).toBe(1);
+      const asking = ask("Claude Desktop");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getSnapshot().current?.name).toBe("Claude Desktop");
+      expect(store.getSnapshot().current?.nameInUse).toBe(false);
+      // The asking program goes away: its request is cancelled, and the panel's request goes.
+      asking.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getSnapshot().current).toBeNull();
+      expect(calls("clients.answerPairing")).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it("a presence event ends the quiet", async () => {
+  it("a reconnect reads the list again, healing a missed event", async () => {
+    const { lib, ask } = setup();
+    const { client, calls, mute } = counting(lib);
+    const store = new PairingStore(client);
+    await store.start();
+    mute(true);
+    ask("Cursor");
+    await tick();
+    expect(store.getSnapshot().current).toBeNull();
+    mute(false);
+    lib.reconnect();
+    await tick();
+    expect(calls("clients.list")).toBe(2);
+    expect(store.getSnapshot().current?.name).toBe("Cursor");
+    // Once disposed, a reconnect reads nothing.
+    store.dispose();
+    lib.reconnect();
+    await tick();
+    expect(calls("clients.list")).toBe(2);
+  });
+
+  it("a refused read keeps what was shown, and the next hint reads again", async () => {
     const { lib, ask } = setup();
     const { client, calls, refuse } = counting(lib);
     refuse(true);
     const store = new PairingStore(client);
     await store.start();
+    expect(store.getSnapshot().status).toBe("error");
+    expect(store.getSnapshot().current).toBeNull();
     refuse(false);
     ask("Claude Desktop");
-    lib.connect({ kind: "agent", name: "Other agent" });
     await tick();
     await tick();
     expect(store.getSnapshot().current?.name).toBe("Claude Desktop");
-    await store.poll();
-    expect(calls("clients.list")).toBe(3);
-  });
-
-  it("keeps polling after a retryable failure, one read at a time", async () => {
-    const { lib } = setup();
-    const { client, calls, refuse } = counting(lib);
-    refuse("retryable");
-    const store = new PairingStore(client);
-    await store.start();
-    expect(store.isQuiet).toBe(false);
-    await store.poll();
     expect(calls("clients.list")).toBe(2);
-    // A poll while a read is in flight sends nothing.
-    const slow = store.refresh();
-    await store.poll();
-    await slow;
-    expect(calls("clients.list")).toBe(3);
   });
 
   it("an older read finishing late never replaces a newer one", async () => {
@@ -333,6 +345,86 @@ describe("PairingStore", () => {
     gates[0]?.();
     await older;
     expect(store.getSnapshot().current?.name).toBe("Claude Desktop");
+  });
+
+  it("poll reads only while a request is shown, so a silently dropped one closes", async () => {
+    const { lib, ask } = setup();
+    const { client, calls, mute } = counting(lib);
+    const store = new PairingStore(client);
+    await store.start();
+    // Nothing shown: the panel's timer reads nothing.
+    await store.poll();
+    expect(calls("clients.list")).toBe(1);
+    ask("Claude Desktop");
+    ask("Cursor");
+    await tick();
+    await tick();
+    expect(store.getSnapshot().current?.name).toBe("Claude Desktop");
+    const before = calls("clients.list");
+    // The service drops the shown request and nothing announces it (an expiry with its event
+    // lost, say): only the next poll can close the panel.
+    mute(true);
+    const at = lib.service.pending.findIndex((r) => r.name === "Claude Desktop");
+    lib.service.pending.splice(at, 1);
+    await tick();
+    expect(store.getSnapshot().current?.name).toBe("Claude Desktop");
+    await store.poll();
+    expect(calls("clients.list")).toBe(before + 1);
+    expect(store.getSnapshot().current?.name).toBe("Cursor");
+    expect(calls("clients.answerPairing")).toBe(0);
+    // A poll while a read is on its way sends nothing more.
+    const first = store.refresh();
+    await store.poll();
+    await first;
+    expect(calls("clients.list")).toBe(before + 2);
+  });
+
+  it("an answer to a request that has gone closes the panel and says so", async () => {
+    const { lib, store, ask } = setup();
+    await store.start();
+    ask("Claude Desktop");
+    await tick();
+    await tick();
+    const id = store.getSnapshot().current?.requestId;
+    expect(id).toBeDefined();
+    const at = lib.service.pending.findIndex((r) => r.name === "Claude Desktop");
+    lib.service.pending.splice(at, 1);
+    await expect(store.answer(id as string, { allow: true, level: "read" })).rejects.toThrow();
+    await tick();
+    expect(store.getSnapshot().current).toBeNull();
+    expect(store.getSnapshot().answering).toBeNull();
+  });
+
+  it("duplicate, late and unknown events only read the list; the shown request stays", async () => {
+    const { lib, ask } = setup();
+    const { client, calls } = counting(lib);
+    const store = new PairingStore(client);
+    await store.start();
+    ask("Claude Desktop");
+    await tick();
+    await tick();
+    const shown = store.getSnapshot().current?.requestId;
+    // A second request while the first is shown waits its turn.
+    ask("Cursor");
+    await tick();
+    await tick();
+    expect(store.getSnapshot().current?.requestId).toBe(shown);
+    expect(store.getSnapshot().pending.map((r) => r.name)).toEqual(["Claude Desktop", "Cursor"]);
+    // A resolved event for a request never seen (and the same one again) changes nothing.
+    const before = calls("clients.list");
+    for (let i = 0; i < 2; i++) {
+      lib.emit({
+        event: "client.pairingResolved",
+        at: new Date().toISOString(),
+        requestId: "pr_unknown",
+        outcome: "expired",
+      });
+    }
+    await tick();
+    await tick();
+    expect(calls("clients.list")).toBe(before + 2);
+    expect(store.getSnapshot().current?.requestId).toBe(shown);
+    expect(calls("clients.answerPairing")).toBe(0);
   });
 
   it("stops listening when disposed", async () => {

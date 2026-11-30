@@ -34,6 +34,8 @@ export function sampleHost(
 
   const wrapped: CoreClient = {
     subscribe: (handler) => client.subscribe(handler),
+    // A store refetches when the core is back; a wrapper that dropped this would hide it.
+    ...(client.onReconnect ? { onReconnect: client.onReconnect.bind(client) } : {}),
     call: (async (command: string, ...args: unknown[]) => {
       const result = await (client.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
         command,

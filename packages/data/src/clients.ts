@@ -1,8 +1,9 @@
 // The paired apps and the agent access switches (Settings → Agents), from `clients.list`.
 //
 // No polling: the list is read when the store starts, after each change made here, on every
-// `client.presence` event (events are hints: the read that follows is the truth) and when the app
-// asks again (the window became active). Presence also patches the client's session count at
+// `client.presence`, `client.pairingRequested` and `client.pairingResolved` event (events are
+// hints: the read that follows is the truth), when the transport reconnects (events sent meanwhile
+// are lost) and when the app asks again (the window became active). Presence also patches the client's session count at
 // once, and `agent.activity` marks a client as working for a short while.
 //
 // Changes are never shown before the service confirms them: this is a consent surface, and a
@@ -13,10 +14,17 @@
 // (PairingStore), never here.
 import type { ClientID, ClientRecord, PairingRequest } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import { type PairingLevel, scopesFor } from "./pairing.ts";
+import { type PairingLevel, type PairingRequestView, requestView, scopesFor } from "./pairing.ts";
 
 /** How long a client shows as working after its last action. */
 export const WORKING_MS = 5000;
+
+/** A paired app as the store shows it: `paused` is always there (absent on the wire is false). */
+export type ClientView = ClientRecord & { paused: boolean };
+
+export function clientView(c: ClientRecord): ClientView {
+  return { ...c, paused: c.paused ?? false };
+}
 
 export interface ClientsSnapshot {
   /** error: the last read failed and nothing was read before it. */
@@ -26,10 +34,12 @@ export interface ClientsSnapshot {
   agentAccess: boolean;
   /** Every agent and command-line session is paused. */
   agentsPaused: boolean;
+  /** The service cannot read its client registry: the lists are empty and agents are off. */
+  registryUnavailable: boolean;
   /** Every client the service knows, revoked ones included, oldest first. */
-  clients: readonly ClientRecord[];
+  clients: readonly ClientView[];
   /** Pairing requests waiting for an answer, oldest first. */
-  pending: readonly PairingRequest[];
+  pending: readonly PairingRequestView[];
   /** Clients that ran a command in the last few seconds. */
   working: ReadonlySet<ClientID>;
   /** Changes sent and not answered yet. What they will do is not shown as done until then. */
@@ -63,13 +73,20 @@ export function isAgentClient(client: Pick<ClientRecord, "kind">): boolean {
 interface Server {
   agentAccess: boolean;
   agentsPaused: boolean;
-  clients: ClientRecord[];
-  pending: PairingRequest[];
+  registryUnavailable: boolean;
+  clients: ClientView[];
+  pending: PairingRequestView[];
 }
 
 type ChangeKey = "access" | "paused" | `client:${string}`;
 
-const EMPTY: Server = { agentAccess: false, agentsPaused: false, clients: [], pending: [] };
+const EMPTY: Server = {
+  agentAccess: false,
+  agentsPaused: false,
+  registryUnavailable: false,
+  clients: [],
+  pending: [],
+};
 
 export interface ClientsStoreOptions {
   /** How long a client shows as working after its last action. */
@@ -87,6 +104,7 @@ export class ClientsStore {
   private snap: ClientsSnapshot;
   private readonly listeners = new Set<() => void>();
   private unsubscribe: (() => void) | null = null;
+  private offReconnect: (() => void) | null = null;
   private loads = 0;
   private disposed = false;
   private readonly workingMs: number;
@@ -112,6 +130,7 @@ export class ClientsStore {
       error: this.error,
       agentAccess: this.server.agentAccess,
       agentsPaused: this.server.agentsPaused,
+      registryUnavailable: this.server.registryUnavailable,
       clients: this.server.clients,
       pending: this.server.pending,
       working: new Set(this.working.keys()),
@@ -143,8 +162,15 @@ export class ClientsStore {
         void this.refresh();
       } else if (event.event === "agent.activity") {
         this.markWorking(event.clientId);
+      } else if (
+        event.event === "client.pairingRequested" ||
+        event.event === "client.pairingResolved"
+      ) {
+        // A request came or went (an approval adds an app): the list says how.
+        void this.refresh();
       }
     });
+    this.offReconnect = this.client.onReconnect?.(() => void this.refresh()) ?? null;
     await this.refresh();
   }
 
@@ -157,8 +183,9 @@ export class ClientsStore {
       this.server = {
         agentAccess: res.agentAccess,
         agentsPaused: res.agentsPaused,
-        clients: res.clients,
-        pending: oldestFirst(res.pending),
+        registryUnavailable: res.registryUnavailable ?? false,
+        clients: res.clients.map(clientView),
+        pending: oldestFirst(res.pending).map(requestView),
       };
       this.status = "ready";
       this.error = null;
@@ -257,7 +284,8 @@ export class ClientsStore {
     this.changing = next;
   }
 
-  private replaceClient(record: ClientRecord): void {
+  private replaceClient(wire: ClientRecord): void {
+    const record = clientView(wire);
     const has = this.server.clients.some((c) => c.id === record.id);
     this.server = {
       ...this.server,
@@ -290,6 +318,8 @@ export class ClientsStore {
     this.disposed = true;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.offReconnect?.();
+    this.offReconnect = null;
     for (const t of this.working.values()) clearTimeout(t);
     this.working.clear();
     this.listeners.clear();

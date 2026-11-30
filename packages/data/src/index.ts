@@ -18,11 +18,14 @@ export {
   type ClientsSnapshot,
   ClientsStore,
   type ClientsStoreOptions,
+  type ClientView,
+  clientView,
   isAgentClient,
   levelOf,
   WORKING_MS,
 } from "./clients.ts";
 export {
+  applyReorder,
   COVER_TILES,
   type CollectionPatch,
   type CollectionResult,
@@ -30,11 +33,12 @@ export {
   coreOrder,
   createCollection,
   deleteCollection,
+  isSiblingsChanged,
   loadCovers,
   moveCollection,
-  type PositionChange,
+  type ReorderPlan,
+  reorderCollections,
   reorderPlan,
-  reorderPosition,
   siblingIndex,
   siblingPlace,
   updateCollection,
@@ -60,8 +64,10 @@ export {
 export { chunk, LIMITS } from "./limits.ts";
 export {
   type PairingLevel,
+  type PairingRequestView,
   type PairingSnapshot,
   PairingStore,
+  requestView,
   scopesFor,
 } from "./pairing.ts";
 export {

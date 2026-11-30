@@ -19,6 +19,7 @@ function setup(options: { agentAccess?: boolean } = {}) {
   let holding = new Set<string>();
   const client: CoreClient = {
     subscribe: real.subscribe,
+    onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
     call: (async (command: string, ...args: unknown[]) => {
       counts.set(command, (counts.get(command) ?? 0) + 1);
       if (holding.has(command)) {
@@ -252,6 +253,71 @@ describe("ClientsStore", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("reads again at once when a pairing request comes or goes, and on a reconnect", async () => {
+    const t = setup();
+    await started(t);
+    const asking = t.lib.connect({ kind: "agent", name: "Cursor", state: "pending" });
+    await tick();
+    await tick();
+    expect(t.store.getSnapshot().pending.map((r) => r.name)).toEqual(["Cursor"]);
+    // Answered elsewhere (the pairing panel): the new app shows here without a timer.
+    const reads = t.calls("clients.list");
+    await t.real.call("clients.answerPairing", {
+      requestId: (t.store.getSnapshot().pending[0] as { requestId: string }).requestId as never,
+      allow: true,
+      scopes: ["read"],
+    });
+    await tick();
+    await tick();
+    // The resolved event, and the new app's presence: each a hint to read.
+    expect(t.calls("clients.list")).toBeGreaterThan(reads);
+    expect(t.store.getSnapshot().pending).toEqual([]);
+    expect(t.store.getSnapshot().clients.map((c) => c.name)).toEqual(["Cursor"]);
+    asking.close();
+    await tick();
+    // A reconnect reads again: whatever was missed meanwhile is healed.
+    const before = t.calls("clients.list");
+    t.lib.reconnect();
+    await tick();
+    expect(t.calls("clients.list")).toBe(before + 1);
+    t.store.dispose();
+    t.lib.reconnect();
+    await tick();
+    expect(t.calls("clients.list")).toBe(before + 1);
+  });
+
+  it("reads the new optional fields as false when the service leaves them out", async () => {
+    const lib = new MockLibrary({ items: 0, seed: 1, agentAccess: true });
+    lib.connect({ kind: "agent", name: "Claude Code", scopes: ["read"] });
+    lib.connect({ kind: "agent", name: "Cursor", state: "pending" });
+    const real = createCoreClient(inProcessTransport(lib.connect()));
+    const client: CoreClient = {
+      subscribe: real.subscribe,
+      call: (async (command: string, ...args: unknown[]) => {
+        const r = await (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+          command,
+          ...args,
+        );
+        if (command !== "clients.list") return r;
+        const list = r as { clients: { paused?: boolean }[] };
+        // An older service: no paused, nameInUse or registryUnavailable at all.
+        for (const c of list.clients) delete c.paused;
+        return list;
+      }) as CoreClient["call"],
+    };
+    const store = new ClientsStore(client);
+    await store.start();
+    const s = store.getSnapshot();
+    expect(s.registryUnavailable).toBe(false);
+    expect(s.clients.map((c) => c.paused)).toEqual([false]);
+    expect(s.pending.map((r) => r.nameInUse)).toEqual([false]);
+    // Present, they are carried as sent.
+    lib.service.registryUnavailable = true;
+    await store.refresh();
+    expect(store.getSnapshot().registryUnavailable).toBe(true);
+    store.dispose();
   });
 
   it("marks a client working on agent.activity, for a short while", async () => {

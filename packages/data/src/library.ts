@@ -96,6 +96,7 @@ export class LibraryStore {
   private readonly listeners = new Set<() => void>();
   private readonly itemListeners = new Set<(change: ItemChange) => void>();
   private unsubscribe: (() => void) | null = null;
+  private offReconnect: (() => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private dirty = new Set<"info" | "collections" | "tags" | "inbox">();
   private disposed = false;
@@ -154,6 +155,7 @@ export class LibraryStore {
       if (event.event === "changes") this.onChanges(event);
       else if (event.event === "media.ready") this.onMediaReady(event);
     });
+    this.offReconnect = this.client.onReconnect?.(() => this.onReconnect()) ?? null;
     try {
       await Promise.all([this.loadInfo(), this.loadCollections(), this.loadTags()]);
       this.set({ status: "ready", error: null });
@@ -167,6 +169,7 @@ export class LibraryStore {
   /** Loads again after an error. */
   retry(): Promise<void> {
     this.unsubscribe?.();
+    this.offReconnect?.();
     this.set({ status: "loading", error: null });
     return this.start();
   }
@@ -178,6 +181,36 @@ export class LibraryStore {
    */
   mediaVersion(id: ItemID): number {
     return this.mediaAll * 1_000_000 + (this.mediaReady.get(id) ?? 0);
+  }
+
+  /**
+   * The core is reachable again after a gap: every event sent meanwhile is lost, so everything
+   * shown is read again. Item listeners get a change that touches every item (and its media).
+   */
+  private onReconnect(): void {
+    if (this.disposed) return;
+    if (this.snap.status === "error") {
+      void this.retry();
+      return;
+    }
+    this.mediaAll++;
+    const change: ItemChange = {
+      itemIds: [],
+      truncated: true,
+      entities: [...ITEM_ENTITIES],
+      own: false,
+      media: true,
+    };
+    for (const l of this.itemListeners) l(change);
+    for (const d of ["info", "collections", "tags"] as const) this.dirty.add(d);
+    if (this.countInbox) this.dirty.add("inbox");
+    clearTimeout(this.timer);
+    this.flush();
+  }
+
+  /** Reads the collections again now (a change was refused because the list moved on). */
+  reloadCollections(): Promise<void> {
+    return this.loadCollections().catch(() => {});
   }
 
   private onMediaReady(event: MediaReadyEvent): void {
@@ -319,6 +352,7 @@ export class LibraryStore {
     this.disposed = true;
     clearTimeout(this.timer);
     this.unsubscribe?.();
+    this.offReconnect?.();
     this.listeners.clear();
     this.itemListeners.clear();
   }
