@@ -46,9 +46,10 @@ final class NativeHost: Sendable {
         }
         switch await relay.link(token: token) {
         case .connected(let client):
-            do throws(SocketClientError) {
-                return try await client.request(envelope)
-            } catch {
+            switch await relay.send(envelope, on: client) {
+            case .response(let response): return response
+            case .timedOut: return Relay.timedOut(id)
+            case .failed(let error):
                 await relay.forget(client)
                 return Self.reply(id, error)
             }
