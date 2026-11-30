@@ -73,8 +73,8 @@ import Testing
 
 @Suite struct Location {
     @Test func standardPathsFollowTheBundle() {
-        let location = SocketLocation.standard(
-            home: "/Users/u", appFolder: "Squurl Dev", bundleID: "com.squurl.dev", environment: [:])
+        let location = SocketLocation.personal(
+            home: "/Users/u", appFolder: "Squurl Dev", bundleID: "com.squurl.dev")
         #expect(
             location.primarySocket
                 == "/Users/u/Library/Application Support/Squurl Dev/run/core.sock")
@@ -85,7 +85,7 @@ import Testing
 
     @Test func aPrimaryPathPastTheLimitIsSkipped() {
         let home = "/Users/" + String(repeating: "h", count: 60)
-        let location = SocketLocation.standard(home: home, environment: [:])
+        let location = SocketLocation.personal(home: home)
         #expect(location.primarySocket.utf8.count > 103)
         #expect(location.candidates == [location.fallbackSocket!])
     }
@@ -97,6 +97,79 @@ import Testing
             #expect(location.candidates == ["/tmp/x.sock"])
         #else
             #expect(location.override == nil)
+        #endif
+    }
+
+    @Test func aSupportOverrideMovesEverythingAndDropsTheFallback() {
+        let location = SocketLocation.standard(
+            home: "/Users/u", environment: ["SQUURL_SUPPORT": "/tmp/sq-dev"])
+        #if DEBUG
+            #expect(location.supportFolder == "/tmp/sq-dev")
+            #expect(location.lockFile == "/tmp/sq-dev/run/app.lock")
+            #expect(location.fallbackFolder == nil)
+            #expect(location.override == nil)
+            #expect(location.candidates == ["/tmp/sq-dev/run/core.sock"])
+            #expect(
+                SocketLocation.supportOverride(environment: ["SQUURL_SUPPORT": "/tmp/a"])
+                    == "/tmp/a")
+        #else
+            #expect(location.supportFolder == "/Users/u/Library/Application Support/Squurl")
+            #expect(
+                SocketLocation.supportOverride(environment: ["SQUURL_SUPPORT": "/tmp/a"]) == nil)
+        #endif
+    }
+
+    @Test func aSupportOverrideKeepsTheSocketOverride() {
+        let location = SocketLocation.standard(
+            home: "/Users/u",
+            environment: ["SQUURL_SUPPORT": "/tmp/sq-dev", "SQUURL_SOCKET": "/tmp/x.sock"])
+        #if DEBUG
+            #expect(location.supportFolder == "/tmp/sq-dev")
+            #expect(location.candidates == ["/tmp/x.sock"])
+        #endif
+    }
+
+    @Test func aRelativeOrEmptySupportOverrideNeverMeansTheRealFolder() {
+        #if DEBUG
+            let relative = SocketLocation.supportOverride(environment: ["SQUURL_SUPPORT": "sq"])
+            #expect(relative == FileManager.default.currentDirectoryPath + "/sq")
+            #expect(
+                SocketLocation.supportOverride(
+                    environment: ["SQUURL_SUPPORT": ""], home: "/Users/u")
+                    == "/Users/u/Library/Application Support/Squurl Debug")
+        #else
+            #expect(SocketLocation.supportOverride(environment: [:]) == nil)
+        #endif
+    }
+
+    /// A debug build started without `SQUURL_SUPPORT` (by a person, a script or an agent) uses
+    /// its own folder, never the person's support folder, socket, lock or fallback.
+    @Test func aDebugBuildWithoutTheVariableNeverUsesThePersonsFolder() {
+        let location = SocketLocation.standard(home: "/Users/u", environment: [:])
+        #if DEBUG
+            #expect(location.supportFolder == "/Users/u/Library/Application Support/Squurl Debug")
+            #expect(location.fallbackFolder == nil)
+            #expect(
+                location.candidates
+                    == ["/Users/u/Library/Application Support/Squurl Debug/run/core.sock"])
+            let socketOnly = SocketLocation.standard(
+                home: "/Users/u", environment: ["SQUURL_SOCKET": "/tmp/x.sock"])
+            #expect(
+                socketOnly.lockFile.hasPrefix("/Users/u/Library/Application Support/Squurl Debug/"))
+        #else
+            #expect(location == SocketLocation.personal(home: "/Users/u"))
+        #endif
+    }
+
+    /// Under the override a path past the `sun_path` limit is not moved anywhere: no candidate,
+    /// and the server reports it.
+    @Test func aSessionSocketPastTheLimitIsReportedNotMoved() throws {
+        #if DEBUG
+            let folder = "/private/tmp/" + String(repeating: "f", count: 90)
+            let location = SocketLocation.standard(environment: ["SQUURL_SUPPORT": folder])
+            #expect(location.candidates.isEmpty)
+            #expect(location.fallbackFolder == nil)
+            #expect(location.supportFolder == folder)
         #endif
     }
 

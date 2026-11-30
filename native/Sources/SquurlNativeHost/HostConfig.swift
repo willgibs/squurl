@@ -20,8 +20,12 @@ struct HostConfig: Sendable {
     /// The extension's token, read fresh on each use (revoke deletes the file).
     func token() -> String? { TokenFile.read(supportFolder: supportFolder) }
 
-    static func standard(origin: String) -> HostConfig {
-        let socket = SocketLocation.standard()
+    /// The socket, the token, the origin list and the Inbox spool all come from one support
+    /// folder: the person's, or `SQUURL_SUPPORT` in a debug build.
+    static func standard(
+        origin: String, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> HostConfig {
+        let socket = SocketLocation.standard(environment: environment)
         return HostConfig(
             origin: origin, socket: socket,
             spool: Spool(

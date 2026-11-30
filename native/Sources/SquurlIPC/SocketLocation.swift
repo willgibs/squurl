@@ -23,6 +23,18 @@ public enum SocketSetupError: Error, Hashable, Sendable, CustomStringConvertible
     }
 }
 
+#if DEBUG
+    /// The debug-only environment names. `StaticString`, so each name sits in the binary as
+    /// plain bytes: the build checks the release helpers do not contain them, and a test checks
+    /// the debug ones do (a short `String` literal would be packed into instructions instead).
+    public enum DebugOverride {
+        public static let support: StaticString = "SQUURL_SUPPORT"
+        public static let socket: StaticString = "SQUURL_SOCKET"
+        /// A debug build's own support folder when `SQUURL_SUPPORT` is not set.
+        public static let ownFolder = "Squurl Debug"
+    }
+#endif
+
 /// Where the socket, the instance lock and the fallback live (`docs/protocols/socket.md`,
 /// Location). Plain paths: building one touches nothing on disk.
 public struct SocketLocation: Sendable, Hashable {
@@ -40,22 +52,60 @@ public struct SocketLocation: Sendable, Hashable {
         self.override = override
     }
 
-    /// The standard location. `appFolder` and `bundleID` follow the bundle, so a development
-    /// build with another bundle id gets its own socket.
+    /// The standard location. In a release build, the person's: `appFolder` and `bundleID`
+    /// follow the bundle (see `personal`). In a debug build, never the person's: the folder
+    /// `SQUURL_SUPPORT` names, or else the debug build's own folder (see `supportOverride`), with
+    /// no fallback; `SQUURL_SOCKET` names the one socket path.
     public static func standard(
         home: String = NSHomeDirectory(),
         appFolder: String = "Squurl", bundleID: String = "com.squurl.app",
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> SocketLocation {
-        var location = SocketLocation(
+        if let folder = supportOverride(environment: environment, home: home) {
+            var location = SocketLocation(supportFolder: folder, fallbackFolder: nil)
+            location.override = socketOverride(environment: environment)
+            return location
+        }
+        return personal(home: home, appFolder: appFolder, bundleID: bundleID)
+    }
+
+    /// The person's own location, which only a release build serves from.
+    static func personal(
+        home: String, appFolder: String = "Squurl", bundleID: String = "com.squurl.app"
+    ) -> SocketLocation {
+        SocketLocation(
             supportFolder: home + "/Library/Application Support/" + appFolder,
             fallbackFolder: userTemporaryFolder().map { $0 + bundleID })
+    }
+
+    /// The support folder of a debug build, which never shares the person's: `SQUURL_SUPPORT`
+    /// for a whole session in a folder of its own (socket, lock, clients, credentials, Inbox),
+    /// or else `~/Library/Application Support/Squurl Debug`, so a debug build started without
+    /// the variable (by a person, a script or an agent) still keeps out of the real folder. A
+    /// relative path is taken from the working folder. Always nil in a release build, which does
+    /// not contain the name (the build checks).
+    public static func supportOverride(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        home: String = NSHomeDirectory()
+    ) -> String? {
         #if DEBUG
-            if let path = environment["SQUURL_SOCKET"], path.hasPrefix("/") {
-                location.override = path
+            guard let path = environment[DebugOverride.support.description], !path.isEmpty
+            else { return home + "/Library/Application Support/" + DebugOverride.ownFolder }
+            return path.hasPrefix("/")
+                ? path : FileManager.default.currentDirectoryPath + "/" + path
+        #else
+            return nil
+        #endif
+    }
+
+    /// `SQUURL_SOCKET=<absolute path>` in a debug build; nil in a release build.
+    static func socketOverride(environment: [String: String]) -> String? {
+        #if DEBUG
+            if let path = environment[DebugOverride.socket.description], path.hasPrefix("/") {
+                return path
             }
         #endif
-        return location
+        return nil
     }
 
     public var runFolder: String { supportFolder + "/run" }

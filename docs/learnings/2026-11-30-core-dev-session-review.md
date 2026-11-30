@@ -1,0 +1,4 @@
+- 2026-11-30 (core dev-session review): a debug build never uses the person's folders. Without `SQUURL_SUPPORT` the app, `squurl` and the host all use `~/Library/Application Support/Squurl Debug` (no fallback socket, library and browsers inside it); only a release build reaches the real ones.
+- `NSHomeDirectory()` ignores `HOME` on macOS but follows `CFFIXED_USER_HOME`: set that to move a child process's home in a test.
+- `grep -q` exits 2 for a missing file and 0 on a match, so `if grep ...; then fail` passes when the binary is missing; the release checks in `build-native` fail on any status but 1.
+- A built-binary test that relies on a debug-only override must check the binaries carry its name before starting them, and skip in a release build, or it reaches the person's socket and Inbox.
