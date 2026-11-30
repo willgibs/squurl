@@ -62,18 +62,29 @@ export function setupText(setup: keyof typeof SETUP_CLIENT, helper: string): str
 const PAIRING_BUSY =
   "Squurl is already waiting for an answer to a request to connect. Try again once it has been answered.";
 
+/** Characters the interface never draws (`UNSAFE` in `cleanUntrustedText`), white space aside. */
+const UNSHOWN =
+  /[\p{Cc}\p{Co}\p{Cs}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFF9-\uFFFC\u2800]/gu;
+
 /**
  * A client name as `nameInUse` compares it (socket.md, "Pairing"), as the Swift service's
- * `Names.comparable`: NFKC, default-ignorable code points (zero-width characters, bidi controls,
- * variation selectors, soft hyphen) removed, white space trimmed and collapsed to one space, each
- * code point lower-cased on its own, then NFKC again. Look-alike letters from other scripts stay
- * apart.
+ * `Names.comparable`: first the name as the interface shows it (`cleanUntrustedText` without its
+ * length cut: NFC, white space as spaces, controls and the other characters it never draws
+ * removed, each run of combining marks cut to three, then every default-ignorable code point
+ * removed), then NFKC, white space trimmed and collapsed to one space, each code point lower-cased
+ * on its own, and NFKC again. Look-alike letters from other scripts stay apart.
  */
 export function comparableName(name: string): string {
-  const parts = name
+  const shown = name
+    .normalize("NFC")
+    .replace(/\p{White_Space}/gu, " ")
+    .replace(UNSHOWN, "")
+    .replace(/(\p{M}{3})\p{M}+/gu, "$1")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+  const parts = shown
     .normalize("NFKC")
-    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
     .split(/\p{White_Space}+/u)
+    .map((part) => part.replace(/\p{Default_Ignorable_Code_Point}/gu, ""))
     .filter((part) => part !== "");
   const lowered = Array.from(parts.join(" "), (c) => c.toLowerCase()).join("");
   return lowered.normalize("NFKC");

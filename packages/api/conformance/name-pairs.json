@@ -23,6 +23,15 @@
     ["Twin", "Twins", false],
     ["Twin", "Tvvin", false],
     ["Stra\u00DFe", "STRASSE", false],
-    ["Twin", "", false]
+    ["Twin", "", false],
+    ["Tw\u0001in", "Twin", true],
+    ["Twin\uE000", "Twin", true],
+    ["T\u2800win", "Twin", true],
+    ["Twin\uFFFC", "Twin", true],
+    ["a\u0301\u0302\u0303\u0304\u0306", "a\u0301\u0302\u0303\u0304", true],
+    ["\u0130", "i\u0307", true],
+    ["A\u0307", "A\uDB40\uDC67\u0307", true],
+    ["\u00E1", "\uDB40\uDC41\u0301", false],
+    ["\u00C1", "\uD800\uDC41\u0301", false]
   ]
 }

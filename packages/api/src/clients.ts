@@ -82,10 +82,11 @@ export const PairingRequest = named(
     executablePath: z.string().min(2).max(4096).regex(/^\//).optional(),
     /**
      * True when an active client already has a name that reads the same, so the prompt can warn
-     * of a look-alike. Names are compared after NFKC, removing default-ignorable code points
-     * (zero-width characters, bidi controls, variation selectors, soft hyphen), trimming and
-     * collapsing white space, lower-casing each code point, and NFKC again (socket.md,
-     * "Pairing"). Look-alike letters from other scripts are not caught. Absent means false.
+     * of a look-alike. Names are compared as the interface shows them (characters it never
+     * draws, default-ignorable code points and long runs of combining marks removed), then after
+     * NFKC, trimming and collapsing white space, lower-casing each code point, and NFKC again
+     * (socket.md, "Pairing"). Look-alike letters from other scripts are not caught. Absent means
+     * false.
      */
     nameInUse: z.boolean().optional(),
     requestedAt: Timestamp,
