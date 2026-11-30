@@ -129,4 +129,36 @@ import Testing
         #expect(place.entries().isEmpty, "a request that may have run is never queued")
         #expect(app.app.session.seen.withLock { $0 } == ["items.add"], "and never re-sent")
     }
+
+    /// An app that takes the request and never answers: the browser gets INTERNAL `timeout`
+    /// after the time limit, the app is told to cancel, and the next request is relayed.
+    @Test func aRequestTheAppNeverAnswersTimesOutAndFreesTheHost() async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        let app = try Running(place)
+        defer { app.stop() }
+        let config = place.host().config
+        let relay = Relay(config: config, requestTimeout: .milliseconds(300))
+        guard case .connected(let client) = await relay.link(token: "sqt_extension") else {
+            Issue.record("no connection")
+            return
+        }
+        app.app.session.stall.withLock { $0 = true }
+        guard case .timedOut = await relay.send(add("x-1", []), on: client) else {
+            Issue.record("a request with no answer did not time out")
+            return
+        }
+        let reply = failure(Relay.timedOut("x-1"))
+        #expect(
+            reply.code == "INTERNAL" && reply.reason == "timeout" && reply.id as? String == "x-1")
+        app.app.session.stall.withLock { $0 = false }
+        #expect(!client.isClosed)
+        guard case .response(let answer) = await relay.send(add("x-2", []), on: client) else {
+            Issue.record("the host was not free after a time out")
+            return
+        }
+        #expect(json(answer)["id"] as? String == "x-2")
+        await relay.close()
+    }
 }
