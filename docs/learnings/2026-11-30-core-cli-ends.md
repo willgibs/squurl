@@ -1,3 +1,4 @@
 The app version lives in `AppVersion.current` (SquurlModels); `MARKETING_VERSION` in project.yml cannot be read from Swift, so a test in CLIEndsTests keeps the two equal. Change both at a release.
 `--version` text is ArgumentParser's `configuration.version`, printed verbatim; `squurl mcp` and MCPConfiguration default read AppVersion too.
 A too-long socket path is detected up front in `CLI.socketProblem(for:)` (primary and fallback both over 103 bytes, or an override over it); the link itself still only says appNotRunning.
+A long home folder does not reach that line in a release build: app and client both fall back to the per-user temporary folder (`candidates`); only a debug override with no fallback does, so the line may name `SQUURL_SOCKET` only under `#if DEBUG` (`just build` greps release helpers for the name).

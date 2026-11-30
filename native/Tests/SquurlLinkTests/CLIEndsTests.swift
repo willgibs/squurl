@@ -10,9 +10,10 @@ import Testing
 /// is too long (`docs/protocols/cli.md`).
 @Suite struct CLIEndsTests {
     @Test func versionIsTheDocumentedForm() throws {
-        #expect(Squurl.configuration.version == "squurl 0.0.0 (api \(API.version))")
-        #expect(Squurl.configuration.version == "squurl \(AppVersion.current) (api 0.5.0)")
+        #expect(Squurl.configuration.version == "squurl \(AppVersion.current) (api \(API.version))")
         #expect(MCPConfiguration().serverVersion == AppVersion.current)
+        // What `squurl mcp` reports as `serverInfo.version`: the bare app version.
+        #expect(MCP.configuration(label: nil, log: { _ in }).serverVersion == AppVersion.current)
     }
 
     @Test func theAppVersionMatchesTheXcodeProject() throws {
@@ -20,12 +21,34 @@ import Testing
             .deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(
             contentsOf: root.appendingPathComponent("App/project.yml"), encoding: .utf8)
-        #expect(project.contains("MARKETING_VERSION: \"\(AppVersion.current)\""))
+        // Every MARKETING_VERSION line (a configuration could override the base one).
+        let versions = project.split(separator: "\n").compactMap { line -> String? in
+            let parts = line.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2,
+                parts[0].trimmingCharacters(in: .whitespaces) == "MARKETING_VERSION"
+            else { return nil }
+            return parts[1].trimmingCharacters(in: .whitespaces.union(["\""]))
+        }
+        #expect(!versions.isEmpty)
+        #expect(versions.allSatisfy { $0 == AppVersion.current }, "\(versions)")
     }
 
     @Test(arguments: API.ItemScope.allCases.map(\.rawValue))
     func searchAcceptsEveryContractScope(_ scope: String) throws {
         _ = try Squurl.parseAsRoot(["search", "--in", scope])
+    }
+
+    /// The help and the refusal name the same scopes, in the contract's order, as cli.md does.
+    @Test func searchNamesTheScopesInTheContractsOrder() {
+        let names = "library, unsorted, hidden, trash or all"
+        #expect(Search.scopes == names)
+        #expect(Squurl.helpMessage(for: Search.self, columns: 300).contains("\(names)."))
+        do {
+            _ = try Squurl.parseAsRoot(["search", "--in", "everywhere"])
+            Issue.record("parsed --in everywhere")
+        } catch {
+            #expect(Squurl.message(for: error) == "--in must be \(names)")
+        }
     }
 
     @Test func aSocketPathThatIsTooLongIsSaidSo() async {
@@ -40,6 +63,14 @@ import Testing
         #expect(
             CLI.socketProblem(for: SocketLocation(supportFolder: folder, fallbackFolder: "/tmp/f"))
                 == nil)
+        // An override is the one path: a long one is not rescued by a short folder.
+        #expect(
+            CLI.socketProblem(
+                for: SocketLocation(
+                    supportFolder: "/tmp/s", fallbackFolder: nil, override: folder + "/core.sock"))
+                == CLI.pathTooLong)
+        // The line asks nothing a person cannot do: there is no folder for them to shorten.
+        #expect(!CLI.pathTooLong.contains("Shorten"))
 
         let printed = Printed()
         let search = await CLI(

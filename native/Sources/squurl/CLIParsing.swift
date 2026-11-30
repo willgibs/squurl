@@ -103,7 +103,7 @@ struct Search: AsyncParsableCommand {
     @Option(name: .long, help: "image, gif, video, url, post, note or file (repeatable).")
     var kind: [String] = []
 
-    @Option(name: .customLong("in"), help: "library, unsorted, trash, hidden or all.")
+    @Option(name: .customLong("in"), help: ArgumentHelp(Search.scopes + "."))
     var scope: String?
 
     @Option(name: .long, help: "At most this many items (1 to 5000). Default 50.")
@@ -111,15 +111,19 @@ struct Search: AsyncParsableCommand {
 
     @OptionGroup var global: GlobalOptions
 
+    /// Every `ItemScope` in the contract, in its order: "library, unsorted, … or all".
+    static let scopes: String = {
+        let names = API.ItemScope.allCases.map(\.rawValue)
+        return names.dropLast().joined(separator: ", ") + " or " + (names.last ?? "")
+    }()
+
     func validate() throws {
         let kinds = Set(API.ItemKind.allCases.map(\.rawValue))
         for value in kind where !kinds.contains(value) {
             throw ValidationError("unknown --kind \(value)")
         }
         if let scope, API.ItemScope(rawValue: scope) == nil {
-            let names = API.ItemScope.allCases.map(\.rawValue)
-            throw ValidationError(
-                "--in must be \(names.dropLast().joined(separator: ", ")) or \(names.last ?? "")")
+            throw ValidationError("--in must be \(Search.scopes)")
         }
         guard (1...5000).contains(limit) else { throw ValidationError("--limit must be 1 to 5000") }
     }

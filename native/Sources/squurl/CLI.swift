@@ -39,9 +39,21 @@ struct CLI: Sendable {
         "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it."
     static let defaultScopes: [API.Scope] = [.read, .add, .organize]
 
-    /// The sentence for a socket path no connection can use (nil when one can be tried).
-    static let pathTooLong =
-        "The path to Squurl's socket is longer than macOS allows (103 bytes), so the command line can't connect. Shorten the path to your Squurl folder."
+    /// The sentence for a socket path no connection can use. A person's own Squurl falls back
+    /// to the per-user temporary folder when the support folder's path is too long, so a person
+    /// meets this only when that fallback is missing too, and has nothing to shorten: the line
+    /// says what is wrong and asks nothing impossible. A debug build, whose paths come from
+    /// `SQUURL_SUPPORT` or `SQUURL_SOCKET` and have no fallback, also says what to set.
+    static let pathTooLong: String = {
+        let line =
+            "The command line can't reach Squurl: the path to its socket is longer than macOS allows (103 bytes)."
+        #if DEBUG
+            return line
+                + " Set \(DebugOverride.socket) to a shorter path, for the app and the command line alike."
+        #else
+            return line
+        #endif
+    }()
 
     let link: any CoreLink
     /// Set when no candidate socket path fits in `sun_path`; `connect` then says so.
@@ -115,10 +127,7 @@ struct CLI: Sendable {
 
     /// `pathTooLong` when none of the paths a connection would try fits in `sun_path`.
     static func socketProblem(for location: SocketLocation) -> String? {
-        let paths =
-            location.override.map { [$0] }
-            ?? ([location.primarySocket] + [location.fallbackSocket].compactMap { $0 })
-        return paths.contains { $0.utf8.count <= 103 } ? nil : pathTooLong
+        location.candidates.contains { $0.utf8.count <= 103 } ? nil : pathTooLong
     }
 
     static func refusal(_ reason: String, _ message: String) -> Failure {
