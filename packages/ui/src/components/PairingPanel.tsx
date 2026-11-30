@@ -132,9 +132,15 @@ export function PairingPanel({
     if (prev?.isConnected) return prev;
     return document.querySelector<HTMLElement>("[data-sq-modal] [data-sq-focus-home]") ?? true;
   };
+  // A press under way when the panel opens or its request changes began before this request
+  // was shown: it never answers.
+  const pointerArmed = useRef<boolean | null>(null);
+  const keyArmed = useRef<boolean | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: resets per panel.
   useLayoutEffect(() => {
     setKeyed(false);
+    if (pointerArmed.current !== null) pointerArmed.current = false;
+    if (keyArmed.current !== null) keyArmed.current = false;
   }, [open, requestKey]);
   const armed = () => now() - openedAt.current >= armMs;
   // Whether the press that will end in a click began while armed: a pointer or key press that
@@ -144,8 +150,6 @@ export function PairingPanel({
   // technology), so a press abandoned off the button never decides a later click of the other
   // kind. null when no press of that kind was seen: a pointer click without one never answers;
   // assistive technology clicks directly.
-  const pointerArmed = useRef<boolean | null>(null);
-  const keyArmed = useRef<boolean | null>(null);
   const onPressPointer = () => {
     pointerArmed.current = armed();
   };
@@ -154,9 +158,11 @@ export function PairingPanel({
     // A held key repeats: never let a repeat answer.
     if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
   };
-  // A key press that left the button (focus moved on) never ends in its click.
+  // A key press that left the button (focus moved on, or the window went inactive) never
+  // answers, even when focus comes back before the key is let go (WebKit still clicks then).
+  // Marked false, not cleared: null would let that click pass as assistive technology's.
   const onPressBlur = () => {
-    keyArmed.current = null;
+    if (keyArmed.current !== null) keyArmed.current = false;
   };
   // A press is accepted only while the panel is open, armed, not busy, and begun while armed.
   const accept = (e: MouseEvent<HTMLButtonElement>): boolean => {

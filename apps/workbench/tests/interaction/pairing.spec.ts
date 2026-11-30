@@ -619,3 +619,67 @@ test("a press abandoned while unarmed does not stop a later press from answering
   await allow(page).evaluate((el) => (el as HTMLElement).click());
   await expect.poll(() => pending(page)).toEqual([]);
 });
+
+/** Claude Desktop's panel on a paused clock, 100 ms after it was shown: not yet armed. */
+async function shownUnarmed(page: Page): Promise<void> {
+  await open(page, "idle");
+  await pauseAhead(page);
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(100);
+}
+
+async function pointAt(page: Page, button: ReturnType<typeof allow>): Promise<void> {
+  const box = await button.boundingBox();
+  if (!box) throw new Error("no button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+test("a Space press begun unarmed never answers, though focus leaves and comes back", async ({
+  page,
+}) => {
+  await shownUnarmed(page);
+  await allow(page).focus();
+  await page.keyboard.down(" ");
+  // Focus moves off and back while the key is held: WebKit still clicks on release.
+  await radio(page, "Read").focus();
+  await allow(page).focus();
+  await page.clock.runFor(900);
+  await page.keyboard.up(" ");
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // Armed now. The window going inactive and back blurs the button without moving focus: a
+  // press that was under way then never answers either.
+  await page.keyboard.down(" ");
+  await allow(page).evaluate((el) => {
+    el.dispatchEvent(new FocusEvent("blur"));
+    el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  await page.keyboard.up(" ");
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // A fresh press now answers.
+  await page.keyboard.press(" ");
+  await expect.poll(() => pending(page)).toEqual([]);
+});
+
+test("a pointer press begun unarmed never answers, dragged off and back or onto the other button", async ({
+  page,
+}) => {
+  await shownUnarmed(page);
+  await pointAt(page, allow(page));
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.clock.runFor(900);
+  await pointAt(page, allow(page));
+  await page.mouse.up();
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // Pressed on Don’t Allow and let go on Allow: neither button is clicked.
+  await pointAt(page, decline(page));
+  await page.mouse.down();
+  await pointAt(page, allow(page));
+  await page.mouse.up();
+  await page.clock.runFor(50);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+});
