@@ -19,10 +19,29 @@ if [ ! -x "$bin" ]; then
   exit 1
 fi
 
+# The real folders the app serves from: the run must leave each exactly as it found it.
+support="$HOME/Library/Application Support"
+real=("$support/Squurl" "$(getconf DARWIN_USER_TEMP_DIR)com.squurl.app")
+for browser in "Google/Chrome" "Google/Chrome Beta" "Google/Chrome Canary" "Chromium" \
+  "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
+  real+=("$support/$browser/NativeMessagingHosts")
+done
+snapshot() {
+  local folder
+  for folder in "${real[@]}"; do
+    if [ -e "$folder" ]; then
+      find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
+    else
+      echo "absent: $folder"
+    fi
+  done
+}
+before="$(snapshot)"
+
 "$bin" --smoke &
 pid=$!
-# The app's own watchdog (ShellSmoke.watchdogSeconds, 1000 s) is longer than every inner wait at
-# its limit (worstCaseSeconds, 880 s) and names the step it stopped in. This one covers a launch
+# The app's own watchdog (ShellSmoke.watchdogSeconds, 1060 s) is longer than every inner wait at
+# its limit (worstCaseSeconds, 940 s) and names the step it stopped in. This one covers a launch
 # that never starts that watchdog, so it is longer still; SmokeLimitsTests holds them apart.
 limit=1100
 (sleep "$limit" && kill -9 "$pid" && echo "smoke: FAIL killed after $limit s: the app never started its own watchdog") 2>/dev/null &
@@ -33,4 +52,12 @@ wait "$pid" || status=$?
 pkill -P "$watchdog" 2>/dev/null || true
 kill "$watchdog" 2>/dev/null || true
 wait "$watchdog" 2>/dev/null || true
+
+if [ "$(snapshot)" = "$before" ]; then
+  echo "smoke: real support and browser manifest folders unchanged (${#real[@]} checked)"
+else
+  echo "smoke: FAIL a real support or browser manifest folder changed during the run"
+  diff <(echo "$before") <(snapshot) | head -20 || true
+  status=1
+fi
 exit "$status"

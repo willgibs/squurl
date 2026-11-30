@@ -70,17 +70,22 @@ public final class AppService: Sendable {
     let server: SocketServer
     let lock: InstanceLock
     let appIdentity: ClientIdentity
+    /// The interface-only events (`client.presence`, and the pairing events) for the page, in
+    /// the order the service raised them. One consumer: the bridge's app session.
+    public let events: AsyncStream<Data>
+    let eventSink: AsyncStream<Data>.Continuation
 
     static let log = Logger(subsystem: "com.squurl.app", category: "service")
 
     /// Starts serving `library`. Throws when another copy of the app holds the socket
-    /// (`SocketSetupError`), so a second copy never takes it. `emit` carries interface-only
-    /// events (`client.presence`) to the page; it runs on another task, never inside the service.
-    public init(
-        library: LibraryHost, paths: ServicePaths, developmentExtension: Bool,
-        emit: @escaping @Sendable (Data) -> Void
-    ) async throws {
+    /// (`SocketSetupError`), so a second copy never takes it. Interface-only events go to `events`.
+    public init(library: LibraryHost, paths: ServicePaths, developmentExtension: Bool)
+        async throws
+    {
         self.paths = paths
+        let (events, sink) = AsyncStream<Data>.makeStream(bufferingPolicy: .unbounded)
+        self.events = events
+        eventSink = sink
         let lock = try InstanceLock.acquire(paths.socket)
         self.lock = lock
         let browser = BrowserExtension(paths: paths)
@@ -105,11 +110,7 @@ public final class AppService: Sendable {
         service.setHooks(
             ServiceHooks(
                 directive: { join.apply($0) },
-                presence: { event in
-                    // Never back into the service or the join from here: hand off and return.
-                    guard let data = try? APICoders.encoder().encode(event) else { return }
-                    Task { emit(data) }
-                }))
+                presence: { Self.post(.clientPresence($0), to: sink) }))
         service.setInbox(ImporterInbox(importer: importer))
         do { try await importer.start() } catch {
             Self.log.error("the Inbox importer did not start: \(error, privacy: .public)")
@@ -118,19 +119,24 @@ public final class AppService: Sendable {
         Self.log.notice("serving the socket")
     }
 
+    /// Hands an event to the page's stream and returns: never back into the service or the join
+    /// from a hook. `yield` keeps the order the hooks were called in.
+    static func post(_ event: API.Event, to sink: AsyncStream<Data>.Continuation) {
+        guard let data = try? APICoders.encoder().encode(event) else { return }
+        sink.yield(data)
+    }
+
     /// Starts serving once `library` has opened. Ends in nil when it did not open, or when the
     /// service cannot start (another copy of the app holds the socket): the app then runs without
     /// serving, and the page's `clients.*` go to its session, which refuses them.
     public static func start(
-        library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
-        emit: @escaping @Sendable (Data) -> Void
+        library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool
     ) -> Task<AppService?, Never> {
         Task {
             guard let open = try? await library.value else { return nil }
             do {
                 return try await AppService(
-                    library: open, paths: paths, developmentExtension: developmentExtension,
-                    emit: emit)
+                    library: open, paths: paths, developmentExtension: developmentExtension)
             } catch {
                 log.error("not serving the socket: \(error, privacy: .public)")
                 return nil
@@ -169,6 +175,7 @@ public final class AppService: Sendable {
     public func stop() async {
         server.stop()
         await importer.stop()
+        eventSink.finish()
     }
 
     /// The client an Inbox entry runs as: the active `extension` record for the extension; the

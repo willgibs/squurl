@@ -18,12 +18,12 @@ import Testing
         let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
         let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
         let service = try await AppService(
-            library: library, paths: paths, developmentExtension: true, emit: { _ in })
+            library: library, paths: paths, developmentExtension: true)
 
         // A second copy does not take the socket.
         await #expect(throws: (any Error).self) {
             _ = try await AppService(
-                library: library, paths: paths, developmentExtension: false, emit: { _ in })
+                library: library, paths: paths, developmentExtension: false)
         }
 
         // The page's clients.list reaches the service and shows the extension client it made.

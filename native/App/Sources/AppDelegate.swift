@@ -57,13 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let service = AppService.start(
                 library: library, paths: paths,
                 developmentExtension: smoke
-                    || environment[BrowserExtension.developmentEnvironment] == "1",
-                emit: { [weak self] event in
-                    let payload = String(decoding: event, as: UTF8.self)
-                    Task { @MainActor in
-                        self?.host?.bridge.emit(CoreConnection.eventName, payload: payload)
-                    }
-                })
+                    || environment[BrowserExtension.developmentEnvironment] == "1")
             self.service = service
             connection = CoreConnection(
                 session: Task { try await library.value.openAppSession() }, service: service)

@@ -63,11 +63,27 @@ public final class CoreConnection: Sendable {
     @MainActor
     func forwardEvents(_ emit: @escaping @MainActor (String, String) -> Void) -> Task<Void, Never> {
         let session = self.session
+        let service = self.service
+        // The core session's events and the service's own (presence and pairing), each stream in
+        // the order it was raised. Cancelling the task ends both.
         return Task { @MainActor in
-            guard let events = try? await session.value.events else { return }
-            for await event in events {
-                if Task.isCancelled { return }
-                emit(Self.eventName, String(decoding: event, as: UTF8.self))
+            let fromService = Task { @MainActor in
+                guard let events = await service?.value?.events else { return }
+                for await event in events {
+                    if Task.isCancelled { return }
+                    emit(Self.eventName, String(decoding: event, as: UTF8.self))
+                }
+            }
+            await withTaskCancellationHandler {
+                if let events = try? await session.value.events {
+                    for await event in events {
+                        if Task.isCancelled { break }
+                        emit(Self.eventName, String(decoding: event, as: UTF8.self))
+                    }
+                }
+                await fromService.value
+            } onCancel: {
+                fromService.cancel()
             }
         }
     }

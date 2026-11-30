@@ -9,8 +9,8 @@ import SquurlSpool
 /// no `status` or `add` yet, so the socket is driven here with `SocketClient`, the link's own
 /// transport.
 @MainActor public enum ServiceSmoke {
-    /// The pairing wait plus the import wait, each at its limit.
-    nonisolated public static let worstCaseSeconds = pairSeconds + importSeconds + 10
+    /// The pairing waits, the two host-style handshakes and the import wait, each at its limit.
+    nonisolated public static let worstCaseSeconds = 2 * pairSeconds + importSeconds + 40
     nonisolated static let pairSeconds = 30
     nonisolated static let importSeconds = 60
 
@@ -91,28 +91,37 @@ import SquurlSpool
         defer { client.close() }
         check("credential written", exists("credentials/smoke-cli.token"), "credentials/")
 
-        // An add through the socket shows up in the library.
+        // An add through the socket shows up in the library. Drawings of their own, since the
+        // page's checks already added the shared fixtures (a second add is a duplicate).
         setStep("adding through the socket")
-        let fixtures: ShellSmoke.Fixtures
-        do { fixtures = try ShellSmoke.makeFixtures() } catch {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "sqf\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let drawing = folder.appending(path: "Socket drawing.svg")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try drawingData("socket").write(to: drawing)
+        } catch {
             check("fixtures written", false, "\(error)")
             return checks
         }
-        defer { try? FileManager.default.removeItem(at: fixtures.folder) }
         let added = await call(
             client, "items.add",
-            ["inputs": [["kind": "file", "path": fixtures.image.path(percentEncoded: false)]]])
+            ["inputs": [["kind": "file", "path": drawing.path(percentEncoded: false)]]])
         let outcome = (added?["outcomes"] as? [[String: Any]])?.first
-        let itemId = outcome?["itemId"] as? String
-        let got = await call(client, "items.get", ["ids": [itemId ?? ""]])
+        let got = await call(client, "items.get", ["ids": [outcome?["id"] as? String ?? ""]])
         check(
             "add through the socket", outcome?["status"] as? String == "added" && got != nil,
             "\(outcome?["status"] ?? "no outcome"), items.get \(got == nil ? "failed" : "ok")")
-        let before = await call(client, "items.query", [:])?["total"] as? Int ?? -1
+
+        // The extension's link, made as SquurlNativeHost makes it (kind, label, token, origin):
+        // the Release host reads only the real support folder, so the smoke run cannot start it.
+        setStep("relaying as the native host")
+        checks += await relayAsHost(app, drawing: drawingData("host"))
 
         // An entry spooled the way the native host spools one is imported.
         setStep("waiting for the Inbox import")
-        let svg = (try? Data(contentsOf: fixtures.svg)) ?? Data()
+        let before = await call(client, "items.query", [:])?["total"] as? Int ?? -1
         do {
             let draft = try SpoolDraft(
                 request: "items.add",
@@ -120,7 +129,7 @@ import SquurlSpool
                     "inputs": .array([
                         .object([
                             "kind": .string("data"), "mime": .string("image/svg+xml"),
-                            "base64": .string(svg.base64EncodedString()),
+                            "base64": .string(drawingData("inbox").base64EncodedString()),
                         ])
                     ])
                 ]), sourceApp: "Squurl smoke")
@@ -139,6 +148,63 @@ import SquurlSpool
         check(
             "Inbox entry imported", after == before + 1 && failed?.isEmpty == true,
             "items \(before) -> \(after), failed \(failed.map { "\($0.count)" } ?? "?")")
+        return checks
+    }
+
+    /// A small drawing whose bytes differ by `tag`, so each add is new to the library.
+    static func drawingData(_ tag: String) -> Data {
+        Data(
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><!-- \(tag) \(UUID()) -->\
+            <rect width="40" height="30" fill="#36a"/></svg>
+            """.utf8)
+    }
+
+    /// Connects as the native host does with the extension's token and the development origin,
+    /// adds `drawing`, and checks an origin not on the list is refused.
+    static func relayAsHost(_ app: AppService, drawing: Data) async -> [Check] {
+        let tokenFile = app.paths.supportFolder.appending(path: "credentials/extension.token")
+        let token = (try? String(contentsOf: tokenFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        func hello(_ origin: String) -> SocketHello {
+            SocketHello(
+                kind: .extension, label: BrowserExtension.label, name: "Browser extension",
+                token: token, origin: origin)
+        }
+        func connect(_ origin: String) async -> Result<SocketClient, SocketClientError> {
+            do throws(SocketClientError) {
+                return .success(
+                    try await SocketClient.connect(
+                        location: app.paths.socket, hello: hello(origin), timeout: .seconds(10)))
+            } catch { return .failure(error) }
+        }
+        var checks: [Check] = []
+        switch await connect(BrowserExtension.origin(BrowserExtension.developmentID)) {
+        case .success(let client):
+            defer { client.close() }
+            let added = await call(
+                client, "items.add",
+                [
+                    "inputs": [
+                        [
+                            "kind": "data", "mime": "image/svg+xml",
+                            "base64": drawing.base64EncodedString(),
+                        ]
+                    ]
+                ])
+            let status = (added?["outcomes"] as? [[String: Any]])?.first?["status"] as? String
+            checks.append(("extension relays an add", status == "added", status ?? "no outcome"))
+        case .failure(let error):
+            checks.append(("extension relays an add", false, "\(error)"))
+        }
+        let stranger = BrowserExtension.origin(String(repeating: "a", count: 32))
+        switch await connect(stranger) {
+        case .success(let client):
+            client.close()
+            checks.append(("unlisted origin refused", false, "accepted"))
+        case .failure(let error):
+            checks.append(("unlisted origin refused", true, "\(error)"))
+        }
         return checks
     }
 
