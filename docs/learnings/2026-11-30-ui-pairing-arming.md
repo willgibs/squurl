@@ -1,0 +1,5 @@
+- 2026-11-30 (ui pairing arming): the panel re-arms only when `open` or `requestKey` change or the popup remounts; polls, focus, events and reconnects keep `current` the same request (store test "never leaves `current`"), so none of them re-arm. Mark the popup element (an expando) to prove no remount in Playwright.
+- `page.clock.pauseAt(t0 + 1000)` throws "Cannot fast-forward to the past" if a stall passes the second between reading `t0` and pausing; use `pauseAhead` in pairing.spec.ts.
+- Simulate load for one Chromium test with CDP `Emulation.setCPUThrottlingRate` (rate 60) rather than a stress loop; "armed afresh" only ran out of its 30 s budget there.
+- With the clock paused, step it in small fixed steps with `expect.poll(..., { intervals: [0] })`; the default poll intervals give only ~8 steps in 5 s.
+- Native: `ShellWebView` keeps WKWebView's `acceptsFirstMouse` (false unless a range selection or legacy scrollers), so a click on an inactive Squurl window only activates it; the page never sees that click.
