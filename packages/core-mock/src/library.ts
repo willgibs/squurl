@@ -80,8 +80,11 @@ export interface MockClient {
   scopes: Scope[];
   label: string;
   state: "paired" | "unpaired" | "pending" | "declined";
-  /** Refused at its handshake (a revoked app's label): every request gets this reason. */
-  refusal?: { reason: "revoked"; message: string };
+  /**
+   * Refused at its handshake (a revoked app's label, or a second request for a label whose first
+   * is pending): every request gets this reason.
+   */
+  refusal?: { reason: "revoked" | "pairing_busy"; message: string };
   pairingRequest?: string;
   executablePath?: string;
   allowedCommands?: readonly string[];
