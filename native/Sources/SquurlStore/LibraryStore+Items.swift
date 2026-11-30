@@ -479,7 +479,7 @@ extension LibraryStore {
         func date(_ column: String) -> Date? { (row[column] as Int64?).map(Date.init(millis:)) }
         return ItemRecord(
             id: ItemID(unchecked: row["id"]), kind: ItemKind(rawValue: row["kind"]) ?? .file,
-            title: row["title"], note: row["note"], sourceURL: row["source_url"],
+            title: row["title"], note: row["note"], url: row["url"], sourceURL: row["source_url"],
             sourceTitle: row["source_title"], author: row["author"],
             originalPath: row["original_path"], originalName: row["original_name"],
             fileExtension: row["ext"], mimeType: row["mime"], byteSize: row["byte_size"],

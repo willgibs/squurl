@@ -70,7 +70,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `undo` | `history.undo` (no `force`) | organize | · ✓ · · | `{ undone, activityIds }`; `target`: an activity id, a batch id, or `"last_batch"` |
 | `list_boards`, `get_board`, `edit_board` | `boards.*` (not in the API) | read / canvas | | Not listed until the commands exist. |
 
-- `ItemSummary` is `{ id, kind, title?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`; `get_items` returns the full `Item`.
+- `ItemSummary` is `{ id, kind, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`; `get_items` returns the full `Item`.
 - `search_items` accepts a tag by name and resolves it with `tags.list`. `organize_items` takes `{ itemIds, addToCollection?, removeFromCollection?, addTags?, removeTags? }`, resolves tag names to ids with `tags.list` for removal, and runs its commands in that order in the client's batch.
 - `batchId` comes from the socket's `batch` control line or `welcome` (`socket.md`); no extra call. `"last_batch"` is that batch; when the shim has none it reads `history.list { clientId: <own id from welcome>, limit: 1 }`.
 - `add_items` takes base64 only for images, never a path, and the shim never reads a file named by the agent. An agent with a shell uses the CLI instead (`cli.md`).

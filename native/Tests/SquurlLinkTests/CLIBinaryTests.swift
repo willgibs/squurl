@@ -41,6 +41,13 @@ struct CLIBinaryTests {
         ).trimmingCharacters(in: .whitespacesAndNewlines)
         #expect(!token.isEmpty && !found.out.contains(token))
 
+        // A link prints its own address after its title.
+        let link = try await rig.run(["add", "https://example.com/halle", "--title", "Halle"])
+        #expect(link.code == 0, "\(link.err)")
+        let linkID = link.out.dropFirst("added ".count).prefix { $0 != "\n" }
+        let links = try await rig.run(["search", "halle", "--kind", "url"])
+        #expect(links.out == "\(linkID)\turl\tHalle\thttps://example.com/halle\n")
+
         // Revoked: every command, `pair` included, is refused as revoked (exit 4, the app's
         // message on stderr) and no new prompt reaches the app until the record is removed.
         let clientID = try #require(client["id"] as? String)

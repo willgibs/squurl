@@ -21,7 +21,7 @@ Built today: `pair`, `status`, `add`, `search` and `mcp`, plus `rpc --stdio --li
 | `squurl status` | none, or `library.info` when connected | App open or closed, library name, paired or not, granted scopes. Exits 0 in every state it can describe. |
 | `squurl pair` | (socket `pair`) | "Waiting for you to allow the command line in Squurl…", then the result. |
 | `squurl add <path-or-url>... [--text TEXT] [--title T] [--collection NAME] [--tag NAME]...` | `collections.list` (to resolve a name), `tags.list` (only when a tag is given by id), `items.add` | One line per input: `added itm_…`, `duplicate itm_… (in trash)`, or `failed <input>: <message>`. |
-| `squurl search [TEXT] [--collection NAME] [--tag NAME] [--kind K]... [--in library\|unsorted\|trash\|hidden] [--limit N]` | `items.query` (rows of id, size and colour), `items.get` for those ids in chunks of 500, and `tags.list` when `--tag` is used | One line per item: id, kind, title (tab-separated). Default limit 50. |
+| `squurl search [TEXT] [--collection NAME] [--tag NAME] [--kind K]... [--in library\|unsorted\|trash\|hidden] [--limit N]` | `items.query` (rows of id, size and colour), `items.get` for those ids in chunks of 500, and `tags.list` when `--tag` is used | One line per item: id, kind, title, and for a link its own address (tab-separated). Default limit 50. |
 | `squurl show <id>...` (planned) | `items.get` | The record as `key: value` lines. |
 | `squurl tag <name> <id>... [--remove]` (planned) | `tags.add` or `tags.list` + `tags.remove` | `tagged 3, already 1, missing 0`. |
 | `squurl trash <id>...`, `squurl restore <id>...` (planned) | `items.trash`, `items.restore` | `trashed 3, unchanged 0, missing 0`. |

@@ -468,6 +468,7 @@ export interface Item {
   kind: ItemKind;
   title?: string | undefined;
   note?: string | undefined;
+  url?: HttpUrl | undefined;
   sourceUrl?: HttpUrl | undefined;
   sourceTitle?: string | undefined;
   author?: string | undefined;

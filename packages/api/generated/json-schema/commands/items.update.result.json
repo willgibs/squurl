@@ -102,6 +102,9 @@
         "updatedAt": {
           "$ref": "#/$defs/Timestamp"
         },
+        "url": {
+          "$ref": "#/$defs/HttpUrl"
+        },
         "viewCount": {
           "maximum": 9007199254740991,
           "minimum": 0,

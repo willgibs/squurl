@@ -184,6 +184,7 @@ extension LibraryStore {
                         id: id, row: row, contentKey: key, copied: nil, skippedCopy: false))
             case .url(let url):
                 row["kind"] = .text(ItemKind.url.rawValue)
+                row["url"] = .text(url)
                 if details.sourceURL == nil { row["source_url"] = .text(url) }
                 // Placeholder layout size until the page is captured (a later lane).
                 row["width"] = .int(800)

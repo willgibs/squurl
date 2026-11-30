@@ -257,6 +257,7 @@ function describe(input: AddInput): Omit<ItemRow, "id" | "addedAt" | "updatedAt"
     case "url":
       return {
         kind: "url",
+        url: input.url,
         sourceUrl: input.url,
         contentKey: `url:${input.url}`,
         ...dims(input.url),

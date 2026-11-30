@@ -14,4 +14,4 @@ export * from "./sync.ts";
 export * from "./tags.ts";
 
 /** Contract version. Bumped on every contract change; lane briefs name the version they build on. */
-export const API_VERSION = "0.4.0" as const;
+export const API_VERSION = "0.5.0" as const;

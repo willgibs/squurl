@@ -110,7 +110,7 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, source, author, tags, collections, size, dates) for up to 100 items by id. \(dataNotice)",
+            "Fetch full records (title, note, a link's own url, the source it was found on, author, tags, collections, size, dates) for up to 100 items by id. \(dataNotice)",
         inputSchema: Schema.object(
             ["ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100)], required: ["ids"]),
         outputSchema: Schema.object(
@@ -250,10 +250,10 @@ enum ItemRecords {
         return (found, missing)
     }
 
-    /// `{ id, kind, title?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`.
+    /// `{ id, kind, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`.
     static func summary(_ item: JSON) -> JSON {
         var out: [String: JSON] = [:]
-        for key in ["id", "kind", "title", "sourceUrl", "width", "height", "addedAt"] {
+        for key in ["id", "kind", "title", "url", "sourceUrl", "width", "height", "addedAt"] {
             out[key] = item[key]
         }
         out["tags"] = .array((item["tags"]?.array ?? []).compactMap { $0["name"] })
