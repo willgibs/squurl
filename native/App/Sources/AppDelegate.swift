@@ -145,7 +145,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             var result = await ShellSmoke.run(host: host, library: library)
             if let service = await self.service?.value {
-                result.checks += await ServiceSmoke.run(service) { ShellSmoke.begin($0) }
+                result.checks += await ServiceSmoke.run(
+                    service, page: { try await ShellSmoke.evaluate(in: host, $0, $1) },
+                    setStep: { ShellSmoke.begin($0) })
             } else {
                 result.checks.append(("service started", false, "not serving the socket"))
             }

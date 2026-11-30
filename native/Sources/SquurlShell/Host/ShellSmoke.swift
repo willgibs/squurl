@@ -250,6 +250,14 @@ public enum ShellSmoke {
         return Result(passed: passed, checks: checks)
     }
 
+    /// Runs `body` in the page (the service half of the smoke check); `[:]` without a page.
+    public static func evaluate(in host: ShellHost, _ body: String, _ arguments: [String: Any])
+        async throws -> [String: Any]
+    {
+        guard let webView = host.webView else { return [:] }
+        return try await evaluate(webView, body, arguments)
+    }
+
     private static func evaluate(
         _ webView: WKWebView, _ body: String, _ arguments: [String: Any]
     ) async throws -> [String: Any] {

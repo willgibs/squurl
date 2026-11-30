@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import Testing
 
 @testable import SquurlShell
@@ -57,6 +58,54 @@ import Testing
 
         await service.stop()
         #expect(!FileManager.default.fileExists(atPath: paths.socket.primarySocket))
+        await library.close()
+    }
+
+    /// A pairing request reaches the page's event stream, then its resolution, in that order;
+    /// the page approves through the same service; the setup text names the bundled helper.
+    static func object(_ data: Data?) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: data ?? Data()) as? [String: Any])
+    }
+
+    @Test func pairingEventsReachThePageInOrder() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
+        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        let service = try await AppService(
+            library: library, paths: paths, developmentExtension: false)
+        let connection = CoreConnection(
+            session: Task { try await library.openAppSession() }, service: Task { service })
+        var events = service.events.makeAsyncIterator()
+
+        let connecting = Task { () -> Bool in
+            let pair = Data(
+                #"{"control":"pair","kind":"cli","label":"t-cli","name":"T","scopes":["read"]}"#
+                    .utf8)
+            return
+                (try? await SocketClient.connect(
+                    location: paths.socket,
+                    hello: SocketHello(kind: .cli, label: "t-cli", name: "T"),
+                    timeout: .seconds(10), pair: pair, pairingTimeout: .seconds(20))) != nil
+        }
+        let requested = try Self.object(await events.next())
+        #expect(requested["event"] as? String == "client.pairingRequested")
+        let requestId = try #require(
+            (requested["request"] as? [String: Any])?["requestId"] as? String)
+        let answer = await connection.handle(
+            #"{"v":1,"id":"t-2","command":"clients.answerPairing","params":{"requestId":"\#(requestId)","allow":true}}"#
+        )
+        #expect(answer.contains(#""status":"ok""#))
+        let resolved = try Self.object(await events.next())
+        #expect(resolved["event"] as? String == "client.pairingResolved")
+        #expect(resolved["outcome"] as? String == "approved")
+        #expect(await connecting.value)
+
+        let setup = await connection.handle(
+            #"{"v":1,"id":"t-3","command":"clients.setupText","params":{"setup":"claude_code"}}"#)
+        #expect(setup.contains(paths.helper.path(percentEncoded: false)))
+
+        await service.stop()
         await library.close()
     }
 

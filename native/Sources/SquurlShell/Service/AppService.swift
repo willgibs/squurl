@@ -93,7 +93,8 @@ public final class AppService: Sendable {
         let service = ClientService(
             ClientService.Configuration(
                 folder: paths.supportFolder, extensionOrigins: { browser.origins() },
-                log: { Self.log.error("\($0, privacy: .public)") }))
+                log: { Self.log.error("\($0, privacy: .public)") },
+                helperPath: paths.helper.path(percentEncoded: false)))
         self.service = service
         let app = ClientIdentity.app(id: library.store.appClientID)
         appIdentity = app
@@ -110,7 +111,9 @@ public final class AppService: Sendable {
         service.setHooks(
             ServiceHooks(
                 directive: { join.apply($0) },
-                presence: { Self.post(.clientPresence($0), to: sink) }))
+                presence: { Self.post(.clientPresence($0), to: sink) },
+                // To the page (the bridge's app session) only, never to a socket client.
+                pairing: { Self.post($0, to: sink) }))
         service.setInbox(ImporterInbox(importer: importer))
         do { try await importer.start() } catch {
             Self.log.error("the Inbox importer did not start: \(error, privacy: .public)")

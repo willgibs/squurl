@@ -16,7 +16,12 @@ import SquurlSpool
 
     public typealias Check = (name: String, ok: Bool, detail: String)
 
-    public static func run(_ app: AppService, setStep: (String) -> Void) async -> [Check] {
+    /// Runs a script in the page and returns its JSON result.
+    public typealias Page = @MainActor (String, [String: Any]) async throws -> [String: Any]
+
+    public static func run(_ app: AppService, page: Page, setStep: (String) -> Void) async
+        -> [Check]
+    {
         var checks: [Check] = []
         func check(_ name: String, _ ok: Bool, _ detail: String) {
             checks.append((name, ok, detail))
@@ -46,8 +51,12 @@ import SquurlSpool
                 && manifest["allowed_origins"] as? [String] == listed.sorted(),
             manifest.isEmpty ? "missing" : "path and origins match")
 
-        // Pairing: the client waits inside the handshake while the app approves.
+        // Pairing: the client waits inside the handshake while the page, told by the
+        // `client.pairingRequested` event, approves through the bridge as the panel does.
         setStep("pairing a socket client")
+        do { _ = try await page(armPairing, [:]) } catch {
+            check("pairing armed in the page", false, "\(error)")
+        }
         let hello = SocketHello(kind: .cli, label: "smoke-cli", name: "Smoke")
         let pair = Data(
             #"{"control":"pair","kind":"cli","label":"smoke-cli","name":"Smoke","scopes":["read","add"]}"#
@@ -61,22 +70,22 @@ import SquurlSpool
                         pairingTimeout: .seconds(pairSeconds)))
             } catch { return .failure(error) }
         }
-        var requestId: String?
-        let deadline = ContinuousClock.now + .seconds(pairSeconds)
-        while requestId == nil, ContinuousClock.now < deadline {
-            let list = await app.appCall("clients.list", [:])
-            requestId =
-                (list?["pending"] as? [[String: Any]])?.first {
-                    $0["label"] as? String == "smoke-cli"
-                }?["requestId"] as? String
-            if requestId == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        let answered: [String: Any]
+        do {
+            answered = try await page(answerPairing, ["ceiling": pairSeconds * 1000])
+        } catch {
+            answered = ["error": "\(error)"]
         }
-        check("pairing request pending", requestId != nil, requestId ?? "none arrived")
-        if let requestId {
-            let answer = await app.appCall(
-                "clients.answerPairing", ["requestId": requestId, "allow": true])
-            check("pairing approved", answer != nil, answer == nil ? "refused" : "allowed")
-        }
+        let requestId = answered["requestId"] as? String
+        check("pairing request reaches the page", requestId != nil, requestId ?? "\(answered)")
+        check(
+            "pairing approved through the bridge", answered["answer"] as? String == "ok",
+            answered["answer"] as? String ?? "not answered")
+        let seen = answered["seen"] as? [String] ?? []
+        check(
+            "pairing events in order",
+            seen == ["client.pairingRequested", "client.pairingResolved:approved"],
+            seen.joined(separator: ", "))
         let client: SocketClient
         switch await connecting.value {
         case .success(let connected):
@@ -207,6 +216,40 @@ import SquurlSpool
         }
         return checks
     }
+
+    /// Subscribes before the request exists (events are not replayed).
+    static let armPairing = #"""
+        const seen = [];
+        window.__squurlPairingSeen = seen;
+        window.__squurlPairing = new Promise((resolve) => {
+          window.squurlBridge.subscribe("core.event", (p) => {
+            const e = JSON.parse(p);
+            if (e.event === "client.pairingRequested" && e.request?.label === "smoke-cli") {
+              seen.push(e.event);
+              resolve(e.request.requestId);
+            } else if (e.event === "client.pairingResolved") {
+              seen.push(`${e.event}:${e.outcome}`);
+            }
+          });
+        });
+        return "{}";
+        """#
+
+    /// Waits for the request event, approves it as the pairing panel does, then waits for the
+    /// resolution event. `ceiling` only turns a missing event into a failure.
+    static let answerPairing = #"""
+        const bridge = window.squurlBridge;
+        const seen = window.__squurlPairingSeen ?? [];
+        const end = Date.now() + ceiling;
+        const timeout = new Promise((r) => setTimeout(() => r(null), ceiling));
+        const requestId = await Promise.race([window.__squurlPairing, timeout]);
+        if (!requestId) return JSON.stringify({ seen });
+        const reply = JSON.parse(await bridge.request("core.request", JSON.stringify({
+          v: 1, id: "smoke-pair", command: "clients.answerPairing",
+          params: { requestId, allow: true } })));
+        while (seen.length < 2 && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+        return JSON.stringify({ requestId, answer: reply.status, seen });
+        """#
 
     /// One request over the socket; the result object, or nil on any error.
     static func call(_ client: SocketClient, _ command: String, _ params: [String: Any]) async
