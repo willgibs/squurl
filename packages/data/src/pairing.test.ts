@@ -347,6 +347,98 @@ describe("PairingStore", () => {
     expect(store.getSnapshot().current?.name).toBe("Claude Desktop");
   });
 
+  it("reads in flight across a dismissal or an answer never bring the request back", async () => {
+    const { lib, ask } = setup();
+    const real = createCoreClient(inProcessTransport(lib.connect()));
+    let holding = false;
+    const gates: (() => void)[] = [];
+    const client: CoreClient = {
+      subscribe: real.subscribe,
+      call: (async (command: string, ...args: unknown[]) => {
+        const result = await (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+          command,
+          ...args,
+        );
+        if (command === "clients.list" && holding) await new Promise<void>((r) => gates.push(r));
+        return result;
+      }) as CoreClient["call"],
+    };
+    const store = new PairingStore(client);
+    await store.start();
+    ask("Kestrel");
+    await vi.waitFor(() => expect(store.getSnapshot().current?.name).toBe("Kestrel"));
+    const id = store.getSnapshot().current?.requestId ?? "";
+    // Two reads that both still list the request are in flight when Escape closes it.
+    holding = true;
+    const older = store.refresh();
+    const newer = store.refresh();
+    await tick();
+    store.dismiss(id);
+    expect(store.getSnapshot().current).toBeNull();
+    gates[1]?.();
+    await newer;
+    gates[0]?.();
+    await older;
+    holding = false;
+    await store.poll();
+    await store.refresh();
+    expect(store.getSnapshot().current).toBeNull();
+    expect(store.getSnapshot().pending.map((r) => r.name)).toEqual(["Kestrel"]);
+    // Reviewed and answered, with a read that still lists it in flight: it never comes back.
+    await store.review(id);
+    holding = true;
+    const late = store.refresh();
+    await tick();
+    holding = false;
+    await store.answer(id, { allow: true, level: "read" });
+    expect(store.getSnapshot().current).toBeNull();
+    gates[2]?.();
+    await late;
+    await store.refresh();
+    expect(store.getSnapshot().current).toBeNull();
+    store.dispose();
+  });
+
+  it("a dismissal holds through a read in the same task, its own event, a reconnect and NOT_FOUND", async () => {
+    const { lib, store, ask } = setup();
+    await store.start();
+    ask("Kestrel");
+    await vi.waitFor(() => expect(store.getSnapshot().current?.name).toBe("Kestrel"));
+    const id = store.getSnapshot().current?.requestId ?? "";
+    // A read started in the same task as Escape, just before it.
+    const read = store.refresh();
+    store.dismiss(id);
+    await read;
+    expect(store.getSnapshot().current).toBeNull();
+    await store.refresh();
+    expect(store.getSnapshot().current).toBeNull();
+    // The core says the same request again, and the connection comes back.
+    const request = lib.service.pending.find((r) => r.requestId === id);
+    if (request)
+      lib.emit({ event: "client.pairingRequested", at: new Date().toISOString(), request });
+    lib.reconnect();
+    await tick();
+    await tick();
+    expect(store.getSnapshot().current).toBeNull();
+    // Another request is shown; answering it finds it gone (NOT_FOUND).
+    ask("Wren");
+    await vi.waitFor(() => expect(store.getSnapshot().current?.name).toBe("Wren"));
+    const wren = store.getSnapshot().current?.requestId ?? "";
+    lib.service.pending.splice(
+      lib.service.pending.findIndex((r) => r.name === "Wren"),
+      1,
+    );
+    await expect(store.answer(wren, { allow: false })).rejects.toThrow();
+    await tick();
+    await store.refresh();
+    expect(store.getSnapshot().current).toBeNull();
+    expect(store.getSnapshot().pending.map((r) => r.name)).toEqual(["Kestrel"]);
+    // Only the window becoming active again shows it, by design.
+    await store.reactivate();
+    expect(store.getSnapshot().current?.requestId).toBe(id);
+    store.dispose();
+  });
+
   it("poll reads only while a request is shown, so a silently dropped one closes", async () => {
     const { lib, ask } = setup();
     const { client, calls, mute } = counting(lib);

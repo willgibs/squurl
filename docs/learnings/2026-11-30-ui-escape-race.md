@@ -1,0 +1,3 @@
+- 2026-11-30 (ui escape race): for a frame or two after the pairing panel appears over Settings, focus is still on Settings' heading; Settings ignores `escape-key` while the panel is up, but Base UI's useDismiss still `stopPropagation()`s it, so the panel's document listener never sees that Escape. Wait for focus on the panel's "Read" before pressing a key.
+- To make a key race fail on demand, dispatch the key from a MutationObserver in the mutation that adds the overlay (and again after N requestAnimationFrames), instead of repeating a test hundreds of times.
+- The workbench mock's `hold("clients.list")` delays the call before the real core reads, so a held read returns the state at release, not at the hold.

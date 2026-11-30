@@ -342,6 +342,8 @@ test("the pairing panel appears above Settings, and Escape closes only the panel
   // (The panel hides everything else from assistive technology, so look for it by class.)
   await toggleKey(page);
   await expect(page.locator(".sq-settings")).toBeAttached();
+  // The panel takes keys once focus is inside it (see the next test).
+  await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(settings(page)).toBeVisible();
@@ -386,6 +388,10 @@ test("Escape from a reviewed request returns focus to its Review button", async 
   await toggleKey(page);
   await ask(page, "Kestrel");
   await expect(panel(page)).toBeVisible();
+  // For a frame or two after the panel appears, focus is still on Settings' heading, and
+  // Settings, which leaves Escape to the panel, also stops the key there. A person pressing
+  // Escape in that instant sees nothing happen and the panel stay; it closes on the next press.
+  await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   const review = settings(page).getByRole("button", { name: "Review request from Kestrel" });
@@ -397,6 +403,27 @@ test("Escape from a reviewed request returns focus to its Review button", async 
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(review).toBeFocused();
+  expect((await list(page))?.pending).toEqual(["Kestrel"]);
+});
+
+test("a re-read in flight when Escape is pressed never brings the panel back", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await ask(page, "Kestrel");
+  await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
+  await mock(page, "hold", "clients.list");
+  // A presence event starts a re-read of the pending list, which the mock holds.
+  await page.evaluate(() =>
+    window.__settingsMock?.library.connect({ kind: "agent", name: "Story agent" }).close(),
+  );
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await mock(page, "release", "clients.list");
+  await page.clock.runFor(5000); // the panel's 2 s re-reads, had it stayed
+  await expect(
+    settings(page).getByRole("button", { name: "Review request from Kestrel" }),
+  ).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
   expect((await list(page))?.pending).toEqual(["Kestrel"]);
 });
 
