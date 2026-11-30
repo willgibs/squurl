@@ -406,6 +406,27 @@ test("Escape from a reviewed request returns focus to its Review button", async 
   expect((await list(page))?.pending).toEqual(["Kestrel"]);
 });
 
+test("a re-read in flight when Escape is pressed never brings the panel back", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await ask(page, "Kestrel");
+  await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
+  await mock(page, "hold", "clients.list");
+  // A presence event starts a re-read of the pending list, which the mock holds.
+  await page.evaluate(() =>
+    window.__settingsMock?.library.connect({ kind: "agent", name: "Story agent" }).close(),
+  );
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await mock(page, "release", "clients.list");
+  await page.clock.runFor(5000); // the panel's 2 s re-reads, had it stayed
+  await expect(
+    settings(page).getByRole("button", { name: "Review request from Kestrel" }),
+  ).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+  expect((await list(page))?.pending).toEqual(["Kestrel"]);
+});
+
 test("allowed in the pairing panel, the app appears in Settings behind it", async ({ page }) => {
   await open(page, "paired");
   await toggleKey(page);
