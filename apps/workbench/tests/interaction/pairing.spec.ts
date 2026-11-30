@@ -575,3 +575,26 @@ test("a panel that replaces a dropped request starts unarmed", async ({ page }) 
   await expect.poll(() => pending(page)).toEqual([]);
   expect(await calls(page, "clients.answerPairing")).toBe(1);
 });
+
+test("a press abandoned while unarmed does not stop a later press from answering", async ({
+  page,
+}) => {
+  await open(page, "idle");
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 1000);
+  await ask(page, "Claude Desktop");
+  await expect(panel(page)).toBeAttached();
+  await page.clock.runFor(100);
+  // Pressed too early, then dragged off and let go: no click.
+  const box = await allow(page).boundingBox();
+  if (!box) throw new Error("no Allow button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+  await page.clock.runFor(900);
+  expect(await pending(page)).toEqual(["Claude Desktop"]);
+  // Assistive technology presses with a click and no pointer or key press (detail 0).
+  await allow(page).evaluate((el) => (el as HTMLElement).click());
+  await expect.poll(() => pending(page)).toEqual([]);
+});
