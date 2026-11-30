@@ -54,7 +54,14 @@ steps:
     params: { ids: ["${page}"] }
     expect:
       result:
-        items: [{ id: "${page}", url: https://example.com/gallery, sourceUrl: https://example.com/gallery }]
+        items:
+          [
+            {
+              id: "${page}",
+              url: https://example.com/gallery,
+              sourceUrl: https://example.com/gallery,
+            },
+          ]
   - call: items.update
     note: a new source leaves the link's own address as it was
     params: { id: "${found}", sourceUrl: "https://example.com/elsewhere" }
@@ -62,14 +69,22 @@ steps:
     params: { ids: ["${found}"] }
     expect:
       result:
-        items: [{ id: "${found}", url: https://example.com/shot, sourceUrl: https://example.com/elsewhere }]
+        items:
+          [
+            {
+              id: "${found}",
+              url: https://example.com/shot,
+              sourceUrl: https://example.com/elsewhere,
+            },
+          ]
   - call: sync.upsert
     note: a link from an import keeps its address the same way
     params:
       system: raindrop
       records:
         - externalId: "1"
-          input: { kind: url, url: "https://example.com/synced", sourceUrl: "https://example.com/board" }
+          input:
+            { kind: url, url: "https://example.com/synced", sourceUrl: "https://example.com/board" }
     expect:
       result:
         outcomes: [{ status: created, index: 0 }]
@@ -78,4 +93,11 @@ steps:
     params: { ids: ["${synced}"] }
     expect:
       result:
-        items: [{ id: "${synced}", url: https://example.com/synced, sourceUrl: https://example.com/board }]
+        items:
+          [
+            {
+              id: "${synced}",
+              url: https://example.com/synced,
+              sourceUrl: https://example.com/board,
+            },
+          ]
