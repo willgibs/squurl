@@ -531,13 +531,20 @@ extension ClientService {
     }
 
     func setupText(_ p: API.ClientsSetupTextParams) throws -> API.ClientsSetupTextResult {
-        guard let helper = helperPath, helper.hasPrefix("/"), (2...4096).contains(helper.count)
+        guard let helper = helperPath, helper.hasPrefix("/"),
+            (2...4096).contains(helper.utf16.count)
         else {
             throw ServiceError(
                 .internal, Messages.helperMissing, details: ["reason": .string("helper_missing")])
         }
-        return API.ClientsSetupTextResult(
-            setup: p.setup, text: SetupText.text(for: p.setup, helper: helper), helperPath: helper)
+        // The contract caps `text` at 4,096 (UTF-16 units, as Zod counts): a folder name full
+        // of characters JSON escapes could pass it.
+        let text = SetupText.text(for: p.setup, helper: helper)
+        guard text.utf16.count <= 4096 else {
+            throw ServiceError(
+                .internal, Messages.helperMissing, details: ["reason": .string("helper_missing")])
+        }
+        return API.ClientsSetupTextResult(setup: p.setup, text: text, helperPath: helper)
     }
 }
 
