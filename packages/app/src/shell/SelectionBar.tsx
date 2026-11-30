@@ -78,6 +78,18 @@ export function tagMatches<T extends { readonly name: string }>(
   return tags.filter((tag) => !t || tagName(tag).toLowerCase().includes(t));
 }
 
+/**
+ * The name to send for what was typed. The core finds an existing tag by its name, case-folded; a
+ * name that only looks like an existing tag (it holds characters the list never shows) would
+ * become a second tag that looks the same, so that tag's stored name is sent instead.
+ */
+export function typedTagTarget(tags: readonly { readonly name: string }[], text: string): string {
+  const name = typedTagName(text);
+  const key = name.toLowerCase();
+  if (!name || tags.some((tag) => tag.name.toLowerCase() === key)) return name;
+  return tags.find((tag) => tagName(tag).toLowerCase() === key)?.name ?? name;
+}
+
 function TagPopover({
   tags,
   onTag,
@@ -97,7 +109,7 @@ function TagPopover({
   // What the person typed is trimmed; a tag picked from the list goes by its exact stored name,
   // so a name with odd spacing an agent chose never becomes a second tag.
   const apply = (typed: string) => {
-    const name = typedTagName(typed);
+    const name = typedTagTarget(tags, typed);
     if (name) choose(name);
   };
   return (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tagMatches, typedTagName } from "./SelectionBar.tsx";
+import { tagMatches, typedTagName, typedTagTarget } from "./SelectionBar.tsx";
 
 describe("typedTagName", () => {
   it("trims what was typed", () => {
@@ -22,5 +22,18 @@ describe("tagMatches", () => {
     expect(tagMatches(tags, "mood").map((t) => t.id)).toEqual(["mo​od"]);
     expect(tagMatches(tags, " MOOD ").length).toBe(1);
     expect(tagMatches(tags, "").length).toBe(2);
+  });
+});
+
+describe("typedTagTarget", () => {
+  const tag = (name: string) => ({ name });
+  it("sends the tag a typed name looks like, so no second tag looks the same", () => {
+    expect(typedTagTarget([tag("mo\u200bod")], " mood ")).toBe("mo\u200bod");
+    expect(typedTagTarget([tag("mo\u200bod")], "MOOD")).toBe("mo\u200bod");
+  });
+  it("sends what was typed when the core already finds the tag by it, or none looks like it", () => {
+    expect(typedTagTarget([tag("mood"), tag("mo\u200bod")], "Mood")).toBe("Mood");
+    expect(typedTagTarget([tag("mo\u200bod")], "moody")).toBe("moody");
+    expect(typedTagTarget([], "  ")).toBe("");
   });
 });
