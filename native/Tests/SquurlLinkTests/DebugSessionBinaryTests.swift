@@ -2,13 +2,36 @@ import Foundation
 import Synchronization
 import Testing
 
+#if DEBUG
+    private let debugSessionBuild = true
+#else
+    private let debugSessionBuild = false
+#endif
+
 /// A whole debug session from the BUILT helpers, pointed at a temporary folder by
 /// `SQUURL_SUPPORT` alone (no `SQUURL_SOCKET`): `squurl rpc --service` stands in for the app,
 /// the debug `squurl` reaches it, and the debug `SquurlNativeHost` relays a framed `items.add`
 /// to it, then spools into `<folder>/Inbox` once nothing listens. Nothing here touches the
-/// person's support folder.
-@Suite struct DebugSessionBinaryTests {
+/// person's support folder: a release build of the tests skips the suite, and the helpers must
+/// carry the override's name before either is started (a release helper would ignore it and
+/// reach the person's socket and Inbox).
+@Suite(.enabled(if: debugSessionBuild, "the helpers honour SQUURL_SUPPORT only in a debug build"))
+struct DebugSessionBinaryTests {
     static let origin = "chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"
+
+    /// The built `squurl` and `SquurlNativeHost`, only when both are debug builds that carry the
+    /// override's name; otherwise the test fails before starting either.
+    static func debugHelpers() throws -> (squurl: String, host: String) {
+        let squurl = try #require(MCPCommandTests.executable, "squurl beside the tests")
+        let host = try #require(Self.nativeHost, "SquurlNativeHost beside the tests")
+        for binary in [squurl, host] {
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: binary))
+            try #require(
+                bytes.range(of: Data("SQUURL_SUPPORT\u{0}".utf8)) != nil,
+                "\(binary) is not a debug build; it would ignore SQUURL_SUPPORT")
+        }
+        return (squurl, host)
+    }
 
     /// `SquurlNativeHost` beside the tests, as `squurl` is.
     static var nativeHost: String? {
@@ -19,27 +42,28 @@ import Testing
 
     /// The debug helpers hold the override's name as plain bytes; the build checks the release
     /// ones do not, so this proves that check looks for something real.
-    @Test func theDebugHelpersCarryTheOverrideName() throws {
-        let squurl = try #require(MCPCommandTests.executable, "squurl beside the tests")
-        let host = try #require(Self.nativeHost, "SquurlNativeHost beside the tests")
-        for binary in [squurl, host] {
+    @Test func theDebugHelpersCarryTheOverrideNames() throws {
+        for binary in try [Self.debugHelpers().squurl, Self.debugHelpers().host] {
             let bytes = try Data(contentsOf: URL(fileURLWithPath: binary))
-            #expect(bytes.range(of: Data("SQUURL_SUPPORT\u{0}".utf8)) != nil, "\(binary)")
+            #expect(bytes.range(of: Data("SQUURL_SOCKET\u{0}".utf8)) != nil, "\(binary)")
         }
     }
 
     @Test func theDebugToolAndHostUseTheSessionFolder() async throws {
-        let squurl = try #require(MCPCommandTests.executable, "squurl beside the tests")
-        let nativeHost = try #require(Self.nativeHost, "SquurlNativeHost beside the tests")
+        let (squurl, nativeHost) = try Self.debugHelpers()
         let base = "/private/tmp/sqd-" + String(UInt32.random(in: 0...UInt32.max), radix: 36)
         try FileManager.default.createDirectory(
             atPath: base, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(atPath: base) }
         let support = base + "/s"
+        // SQUURL_SUPPORT alone names the session. The home is moved too (`NSHomeDirectory`
+        // follows CFFIXED_USER_HOME, not HOME), so even a helper that dropped the variable would
+        // land in this folder's `Squurl Debug`, never the person's.
         var environment = ProcessInfo.processInfo.environment
         environment["SQUURL_SOCKET"] = nil
         environment["SQUURL_SUPPORT"] = support
+        environment["CFFIXED_USER_HOME"] = base + "/home"
 
         let service = Process()
         service.executableURL = URL(fileURLWithPath: squurl)
