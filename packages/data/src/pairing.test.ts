@@ -399,6 +399,46 @@ describe("PairingStore", () => {
     store.dispose();
   });
 
+  it("a dismissal holds through a read in the same task, its own event, a reconnect and NOT_FOUND", async () => {
+    const { lib, store, ask } = setup();
+    await store.start();
+    ask("Kestrel");
+    await vi.waitFor(() => expect(store.getSnapshot().current?.name).toBe("Kestrel"));
+    const id = store.getSnapshot().current?.requestId ?? "";
+    // A read started in the same task as Escape, just before it.
+    const read = store.refresh();
+    store.dismiss(id);
+    await read;
+    expect(store.getSnapshot().current).toBeNull();
+    await store.refresh();
+    expect(store.getSnapshot().current).toBeNull();
+    // The core says the same request again, and the connection comes back.
+    const request = lib.service.pending.find((r) => r.requestId === id);
+    if (request)
+      lib.emit({ event: "client.pairingRequested", at: new Date().toISOString(), request });
+    lib.reconnect();
+    await tick();
+    await tick();
+    expect(store.getSnapshot().current).toBeNull();
+    // Another request is shown; answering it finds it gone (NOT_FOUND).
+    ask("Wren");
+    await vi.waitFor(() => expect(store.getSnapshot().current?.name).toBe("Wren"));
+    const wren = store.getSnapshot().current?.requestId ?? "";
+    lib.service.pending.splice(
+      lib.service.pending.findIndex((r) => r.name === "Wren"),
+      1,
+    );
+    await expect(store.answer(wren, { allow: false })).rejects.toThrow();
+    await tick();
+    await store.refresh();
+    expect(store.getSnapshot().current).toBeNull();
+    expect(store.getSnapshot().pending.map((r) => r.name)).toEqual(["Kestrel"]);
+    // Only the window becoming active again shows it, by design.
+    await store.reactivate();
+    expect(store.getSnapshot().current?.requestId).toBe(id);
+    store.dispose();
+  });
+
   it("poll reads only while a request is shown, so a silently dropped one closes", async () => {
     const { lib, ask } = setup();
     const { client, calls, mute } = counting(lib);

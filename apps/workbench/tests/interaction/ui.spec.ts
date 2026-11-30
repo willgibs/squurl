@@ -117,8 +117,11 @@ test.describe("Menu", () => {
     await trigger.focus();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menu")).toBeVisible();
+    // Enter must reach the item, not the trigger (which would close the menu too).
+    await expect(page.getByRole("menuitem", { name: /Add to collection/ })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("menu")).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 });
 

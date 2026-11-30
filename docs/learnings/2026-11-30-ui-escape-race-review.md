@@ -1,0 +1,3 @@
+- 2026-11-30 (ui escape race, review): to tell "the key was lost" from "a re-read undid the dismissal", count window `focus` and `visibilitychange` events in an init script: they are the only way a dismissed pairing request comes back while the core still lists it. Over 200 runs of the old Escape test there were none, and 2 runs still lost the key.
+- To prove a store guard test, break the rule locally (a read restoring the dismissed set it saw when it started) and watch the test fail; a test that dismisses twice can hide the break.
+- A key pressed right after `toBeVisible` on a menu or panel can land on the trigger and pass for the wrong reason: assert the item is focused first.
