@@ -20,12 +20,12 @@ test("names compare as the shared table says", () => {
 });
 
 test("edges of the name rule", () => {
-  expect(comparableName("​⁠﻿ ­᠎")).toBe("");
+  expect(comparableName("\u200B\u2060\uFEFF \u00AD\u180E")).toBe("");
   expect(comparableName("")).toBe("");
-  expect(comparableName(" A ​ B ")).toBe("a b");
-  const long = "ﷺ".repeat(120);
+  expect(comparableName(" A \u200B B ")).toBe("a b");
+  const long = "\uFDFA".repeat(120);
   expect(Array.from(comparableName(long)).length).toBe(120 * 18);
-  expect(comparableName(long + "​")).toBe(comparableName(long));
+  expect(comparableName(`${long}\u200B`)).toBe(comparableName(long));
 });
 
 function library() {
@@ -45,9 +45,9 @@ function library() {
 test("a request named only invisibly differently from a paired app is flagged", async () => {
   const { lib, requests } = library();
   lib.connect({ kind: "agent", name: "Twin", label: "twin" });
-  lib.connect({ kind: "agent", name: "T​w­in️", label: "hidden", state: "pending" });
-  lib.connect({ kind: "agent", name: "Тwin", label: "cyrillic", state: "pending" });
-  lib.connect({ kind: "agent", name: "​⁠", label: "blank", state: "pending" });
+  lib.connect({ kind: "agent", name: "T\u200Bw\u00ADin\uFE0F", label: "hidden", state: "pending" });
+  lib.connect({ kind: "agent", name: "\u0422win", label: "cyrillic", state: "pending" });
+  lib.connect({ kind: "agent", name: "\u200B\u2060", label: "blank", state: "pending" });
   const byLabel = Object.fromEntries((await requests()).map((r) => [r.label, r.nameInUse]));
   expect(byLabel).toEqual({ hidden: true, cyrillic: undefined, blank: undefined });
 });
