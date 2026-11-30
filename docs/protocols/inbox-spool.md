@@ -149,7 +149,7 @@ A watch folder has no entries. Each regular file directly in it (not in subfolde
 - its size and modification time are unchanged across two scans at least 3 seconds apart;
 - it is not already recorded in `watch-state.json` (in the local root) with the same path, inode, size and modification time.
 
-The importer sends `items.add` with one `file` input for it, `fileName` from its name and `capturedAt` from its creation date, as that folder's client. Files are left where they are; removing one from the folder never removes the item. A file that fails is recorded in `watch-state.json` with the error and not retried until it changes.
+The importer sends `items.add` with one `file` input for it (`path` is the file's absolute path; the contract's `file` input has no `fileName`, so the core takes the name from the path) and `capturedAt` from its creation date, as that folder's client. Files are left where they are; removing one from the folder never removes the item. A file that fails is recorded in `watch-state.json` with the error and not retried until it changes.
 
 ## Contract commands
 

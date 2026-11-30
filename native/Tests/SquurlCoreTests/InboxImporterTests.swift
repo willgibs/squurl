@@ -551,4 +551,76 @@ extension InboxImporterTests {
         #expect(try await itemCount(app) == 1)
         await h.core.stop()
     }
+
+    // MARK: Exactly once across a quit
+
+    /// Where the app can stop while an entry is imported. Each case rebuilds the spool as that
+    /// stop leaves it (from a copy of the entry), then starts a fresh importer on the same folders.
+    private enum Stop: CaseIterable {
+        /// Claimed into `processing/`, command not sent.
+        case afterClaim
+        /// Command done, `imported.log` not yet written.
+        case afterCommand
+        /// `imported.log` written, `processing/<id>` not yet deleted.
+        case afterLog
+        /// `imported.log` written, `processing/<id>` half deleted.
+        case duringDelete
+    }
+
+    private func importsOnceAcrossAQuit(at stop: Stop) async throws {
+        let h = try Harness()
+        let first = importer(h)
+        let id = try first.spool.write(imageDraft(png, note: "once \(stop)"))
+        let entry = first.spool.root.appending(path: "new/\(id)")
+        let copy = h.dir.url.appending(path: "copy-\(id)")
+        try FileManager.default.copyItem(at: entry, to: copy)
+        let processing = first.spool.root.appending(path: "processing/\(id)")
+        let log = first.spool.root.appending(path: "imported.log")
+        let app = try await h.session()
+
+        switch stop {
+        case .afterClaim:
+            #expect(try first.spool.claim(id) == .claimed)
+        case .afterCommand, .afterLog, .duringDelete:
+            try await first.start()
+            await first.scan()
+            await first.stop()
+            #expect(try await itemCount(app) == 2)
+            try FileManager.default.copyItem(at: copy, to: processing)
+            if stop == .afterCommand { try FileManager.default.removeItem(at: log) }
+            if stop == .duringDelete {
+                try FileManager.default.removeItem(at: processing.appending(path: "entry.json"))
+            }
+        }
+        #expect(names(first.spool, "processing") == [id])
+
+        // The next launch, on the same folders.
+        let next = importer(h)
+        try await next.start()
+        await next.scan()
+        await next.scan()
+        #expect(try await itemCount(app) == 2, "the entry's items exist once")
+        #expect(names(next.spool, "processing").isEmpty, "nothing stays claimed")
+        #expect(names(next.spool, "new").isEmpty && names(next.spool, "failed").isEmpty)
+        let ids = try String(contentsOf: log, encoding: .utf8).split(separator: "\n")
+        #expect(ids == [Substring(id)], "the id is logged once")
+        await next.stop()
+        await h.core.stop()
+    }
+
+    @Test func aQuitAfterTheClaimImportsTheEntryOnce() async throws {
+        try await importsOnceAcrossAQuit(at: .afterClaim)
+    }
+
+    @Test func aQuitAfterTheCommandBeforeTheLogImportsTheEntryOnce() async throws {
+        try await importsOnceAcrossAQuit(at: .afterCommand)
+    }
+
+    @Test func aQuitAfterTheLogBeforeTheDeleteImportsTheEntryOnce() async throws {
+        try await importsOnceAcrossAQuit(at: .afterLog)
+    }
+
+    @Test func aQuitDuringTheDeleteImportsTheEntryOnce() async throws {
+        try await importsOnceAcrossAQuit(at: .duringDelete)
+    }
 }
