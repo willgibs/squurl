@@ -6,16 +6,29 @@ steps:
     note: an image-less note saved from a page; the page address is searchable
     params:
       inputs:
-        - { kind: note, text: a quiet corner, title: Corner, sourceUrl: "https://gallery.example.org/work/brutalist-posters" }
+        - {
+            kind: note,
+            text: a quiet corner,
+            title: Corner,
+            sourceUrl: "https://gallery.example.org/work/brutalist-posters",
+          }
     save: { page: result.outcomes.0.id }
   - call: items.query
     note: by host
     params: { filter: { text: gallery.example.org } }
-    expect: { result: { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
   - call: items.query
     note: by a word of the path
     params: { filter: { text: brutalist } }
-    expect: { result: { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
   - call: items.query
     note: a word that is in no address
     params: { filter: { text: gallery.example.net } }
@@ -25,7 +38,11 @@ steps:
     params: { id: "${page}", sourceUrl: "https://archive.example.net/shelf/swiss-grids" }
   - call: items.query
     params: { filter: { text: swiss } }
-    expect: { result: { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
   - call: items.query
     params: { filter: { text: brutalist } }
     expect: { result: { total: 0 } }
