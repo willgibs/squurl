@@ -322,7 +322,7 @@ test("(a) an image, a page and a link saved while the service runs are in the li
   ).toEqual(saved);
 
   // Each save is its own item: the image is the fetched 4x2 PNG with its page as the source; the
-  // page and the link are link items (a link keeps the page as its source; see the gap below).
+  // page and the link are link items, each with its own address as the source.
   const library = await items();
   expect(library).toHaveLength(3);
   const image = library.filter((item) => item.kind === "image");
@@ -339,17 +339,16 @@ test("(a) an image, a page and a link saved while the service runs are in the li
       .filter((item) => item.kind === "url")
       .map((item) => item.sourceUrl)
       .sort(),
-  ).toEqual(["https://example.com/page", "https://example.com/work"]);
+  ).toEqual(["https://example.com/linked", "https://example.com/page"]);
   expect(spooled()).toEqual([]);
 });
 
-// Disagreement, extension and core: a link save sends the link as `url` and the page as
-// `sourceUrl`, but the store keeps a link item's address only as its `sourceUrl` when none is
-// given, so the link's own address is in no field `items.get` returns. Needs a contract decision.
+// The store keeps a link item's address only as its `sourceUrl`, and only when none is given: a
+// link save sends no page as its source, or the link's own address would be lost. The page it was
+// found on waits for a contract field of its own.
 test("a saved link's own address can be read back from the library", async () => {
-  test.fail(true, "a link item with a page source keeps no readable address of its own");
-  const library = await items();
-  expect(JSON.stringify(library)).toContain("https://example.com/linked");
+  const links = (await items()).filter((item) => item.sourceUrl === "https://example.com/linked");
+  expect(links).toEqual([expect.objectContaining({ kind: "url" })]);
 });
 
 test("(c) an extension that is not on the origin list is refused and nothing is written", async () => {
