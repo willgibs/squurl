@@ -212,9 +212,10 @@ export function useCollections({
         );
         if (r.activityIds.length > 0) toast(`Moved ${displayName(c)}`, r.activityIds);
       } catch (e) {
+        // Nothing moved. The list shown may be behind the core (another client added, removed
+        // or moved one, or a collection here has gone: NOT_FOUND), so read the real order.
+        void store?.reloadCollections();
         if (isSiblingsChanged(e)) {
-          // Another change reached the list first; nothing moved. Show the real order.
-          void store?.reloadCollections();
           toast(`Could not move ${displayName(c)}: the collections changed meanwhile`);
           return;
         }

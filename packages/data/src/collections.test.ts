@@ -310,6 +310,44 @@ describe("review: nothing lost, nothing drifts", () => {
     expect(after.slice(0, shown.length).map((c) => c.id)).toEqual(shown.map((c) => c.id));
   });
 
+  it("a refused move with its events lost: rolled back, read again, nothing lost or doubled", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const real = connect(lib);
+    // The store hears no events, so only the read after the refusal can show the new list.
+    const client: CoreClient = { ...real, subscribe: () => () => {} };
+    for (const name of ["A", "B"]) await createCollection(real, { name });
+    const store = new LibraryStore(client, { countInbox: false, debounceMs: 0 });
+    await store.start();
+    const names = () => store.getSnapshot().collections.map((c) => c.name);
+    let other: CollectionID | null = null;
+    for (const [why, change] of [
+      [
+        "added",
+        async () => {
+          other = (await createCollection(real, { name: "C" })).collection.id;
+        },
+      ],
+      ["deleted", () => deleteCollection(real, other as CollectionID)],
+    ] as const) {
+      const shown = store.getSnapshot().collections;
+      const plan = reorderPlan(shown, (shown[shown.length - 1] as Collection).id, 0);
+      expect(plan, why).not.toBeNull();
+      await change();
+      const err = await withOptimisticCollections(
+        store,
+        (l) => applyReorder(l, plan as NonNullable<typeof plan>),
+        () => reorderCollections(client, plan as NonNullable<typeof plan>),
+      ).catch((e: unknown) => e);
+      // The mock answers siblings_changed for both; the Swift core may answer NOT_FOUND for a
+      // collection that has gone. Either way the list is read again.
+      expect(err, why).toBeInstanceOf(CoreError);
+      await store.reloadCollections();
+      const core = coreOrder((await real.call("collections.list")).collections);
+      expect(names(), why).toEqual(core.map((c) => c.name));
+      expect(new Set(names()).size, why).toBe(names().length);
+    }
+  });
+
   it("keyboard moves step over a parent's children; the core's order keeps families together", () => {
     const nested = [col("a", 1), col("a1", 1, "a"), col("b", 2), col("c", 3)];
     // b one place earlier lands before a (not between a and its child).
