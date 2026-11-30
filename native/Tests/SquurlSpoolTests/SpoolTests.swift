@@ -48,7 +48,6 @@ private func isLink(_ url: URL) -> Bool {
         let claimed = try spool.load(id).get()
         #expect(claimed.entry.source == .extension && claimed.entry.sourceApp == "Google Chrome")
         #expect(claimed.folder.path == spool.folder("processing").appending(path: id).path)
-        // spoolFile becomes a contract file input inside the entry's folder.
         guard case .array(let inputs)? = claimed.commandParams["inputs"],
             case .object(let file) = inputs[0], case .object(let note) = inputs[1]
         else {
@@ -57,7 +56,9 @@ private func isLink(_ url: URL) -> Bool {
         }
         // spoolFile becomes the data input it was before queueing.
         #expect(file["kind"] == .string("data") && file["file"] == nil)
-        #expect(file["mime"] == .string("image/png") && file["base64"] != nil)
+        #expect(
+            file["mime"] == .string("image/png")
+                && file["base64"] == .string(png.base64EncodedString()))
         #expect(file["sourceUrl"] == .string("https://example.com/work"))
         #expect(file["capturedAt"] == note["capturedAt"] && note["capturedAt"] != nil)
     }

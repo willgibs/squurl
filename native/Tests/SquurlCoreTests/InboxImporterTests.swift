@@ -401,6 +401,7 @@ extension InboxImporterTests {
                     "kind": "data", "mime": "image/png", "base64": bytes, "fileName": "moss.png",
                     "title": "Moss", "note": "close up", "sourceUrl": "https://example.com/m",
                     "sourceTitle": "Moss page", "author": "Ada",
+                    "capturedAt": "2026-11-01T10:00:00.000Z",
                 ],
                 [
                     "kind": "data", "mime": "image/png", "fileName": "x.png",
@@ -413,7 +414,13 @@ extension InboxImporterTests {
                 ["kind": "note", "text": "a thought \(last)", "title": "T"],
             ]
         }
-        let params: (UInt8) -> [String: Any] = { ["inputs": inputs($0), "tags": ["a", "b"]] }
+        let app = try await h.session()
+        let made = try await app.send("collections.create", ["name": "Moss"])
+        let collection = try #require(
+            (made.result["collection"] as? [String: Any])?["id"] as? String)
+        let params: (UInt8) -> [String: Any] = {
+            ["inputs": inputs($0), "tags": ["a", "b"], "collectionId": collection]
+        }
         // Relayed: as the extension client, at once.
         let relay = try await h.core.openSession(
             id: extensionClient.id, name: extensionClient.name, kind: .extension,
@@ -428,7 +435,6 @@ extension InboxImporterTests {
         await inbox.scan()
         #expect(names(inbox.spool, "failed").isEmpty)
 
-        let app = try await h.session()
         func items(_ reply: Reply?) async throws -> [[String: Any]] {
             let rows = try await app.send("items.query", [:]).result["rows"] as? [[Any]] ?? []
             let got = try await app.send(
@@ -438,7 +444,7 @@ extension InboxImporterTests {
         let all = try await items(nil)
         let relayedIds = (relayed.result["outcomes"] as? [[String: Any]] ?? [])
             .compactMap { $0["id"] as? String }
-        #expect(
+        try #require(
             relayedIds.count == 4 && all.count == 8,
             "\(all.map { "\($0["kind"] ?? "") \($0["title"] ?? "") \($0["fileName"] ?? "")" })")
         let drop: Set = [
@@ -466,8 +472,56 @@ extension InboxImporterTests {
             })
         {
             #expect(view(a) == view(b))
+            // Tags and collections, which the view leaves out (their order is not fixed).
+            func tags(_ item: [String: Any]) -> [String] {
+                ((item["tags"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }
+                    .sorted()
+            }
+            #expect(tags(a) == ["a", "b"] && tags(b) == tags(a))
+            #expect(a["collectionIds"] as? [String] == [collection])
+            #expect(b["collectionIds"] as? [String] == [collection])
         }
         #expect(queued.contains { $0["fileName"] as? String == "moss.png" })
+        // A time the browser gave is kept on both sides (the rest default to their own times).
+        #expect(
+            all.filter { $0["title"] as? String == "Moss" }.map { $0["capturedAt"] as? String }
+                == ["2026-11-01T10:00:00.000Z", "2026-11-01T10:00:00.000Z"])
+        await h.core.stop()
+    }
+}
+
+extension InboxImporterTests {
+    /// The queue takes payloads larger than a `data` input may carry: one at the `data` limit
+    /// keeps its name, one past it still imports (as a `file` input, named after the payload).
+    @Test func payloadsAtAndPastTheDataLimitBothImport() async throws {
+        let h = try Harness()
+        let inbox = importer(h)
+        func draft(_ size: Int, _ fill: UInt8) -> SpoolDraft {
+            SpoolDraft(
+                command: .itemsAdd,
+                params: [
+                    "inputs": .array([
+                        .object([
+                            "kind": .string("spoolFile"), "file": .string("0.png"),
+                            "mime": .string("image/png"), "fileName": .string("big.png"),
+                        ])
+                    ])
+                ],
+                payloads: ["0.png": png + Data(repeating: fill, count: size - png.count)],
+                sourceApp: "Google Chrome")
+        }
+        _ = try inbox.spool.write(draft(SpoolLimits.dataInputBytes, 1))
+        _ = try inbox.spool.write(draft(SpoolLimits.dataInputBytes + 1, 2))
+        try await inbox.start()
+        await inbox.scan()
+        #expect(names(inbox.spool, "failed").isEmpty && names(inbox.spool, "processing").isEmpty)
+        let app = try await h.session()
+        let rows = try await app.send("items.query", [:]).result["rows"] as? [[Any]] ?? []
+        let got = try await app.send("items.get", ["ids": rows.compactMap { $0.first as? String }])
+        let items = got.result["items"] as? [[String: Any]] ?? []
+        #expect(
+            items.compactMap { $0["fileName"] as? String }.sorted() == ["0.png", "big.png"],
+            "\(items.map { "\($0["fileName"] ?? "-") \($0["byteSize"] ?? "-")" })")
         await h.core.stop()
     }
 }

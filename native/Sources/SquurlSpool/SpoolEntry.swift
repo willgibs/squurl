@@ -25,6 +25,9 @@ public enum SpoolLimits {
     public static let payloadFiles = 64
     /// One payload file in the local root (the envelope limit).
     public static let localPayloadBytes: Int64 = 32 << 20
+    /// The largest payload sent back to the core as a `data` input: the contract caps
+    /// `base64` at 28,000,000 characters, which is 21,000,000 bytes. Larger goes as a `file`.
+    public static let dataInputBytes = 21_000_000
     /// One payload file in the iCloud root or a watch folder.
     public static let remotePayloadBytes: Int64 = 2 << 30
     public static let entryBytes: Int64 = 4 << 30
@@ -241,41 +244,81 @@ public struct SpoolEntry: Sendable, Hashable {
         }
     }
 
-    /// The params to send to the core: each `spoolFile` input becomes the `data` input it was
-    /// before queueing (bytes read from `folder`, an absolute, resolved path; a `file` input
-    /// naming the payload if it cannot be read), inputs without
-    /// `capturedAt` get the entry's `createdAt`, and `force` is dropped.
-    public func commandParams(folder: String) -> [String: API.JSONValue] {
+    /// The params to send to the core. Each `spoolFile` input becomes the `data` input it was
+    /// before queueing (the payload read back from `folder`, an absolute, resolved path), so the
+    /// item is named and typed as a relayed save would be. A payload the `data` input cannot
+    /// carry (over `dataBytes`, past the request's room, or unreadable) becomes a contract `file`
+    /// input naming it instead, which takes the name from the path and drops `mime` and
+    /// `fileName`: it still imports. A `phone` entry's input without `fileName` keeps the
+    /// payload's name, as the `file` input gave it. Inputs without `capturedAt` get the
+    /// entry's `createdAt`, and `force` is dropped.
+    public func commandParams(
+        folder: String, dataBytes: Int = SpoolLimits.dataInputBytes,
+        requestBytes: Int = API.Limits.maxRequestBytes
+    ) -> [String: API.JSONValue] {
         let base = folder.hasSuffix("/") ? folder : folder + "/"
         let captured = API.JSONValue.string(APITimestamp.format(createdAt))
-        func convert(_ input: API.JSONValue) -> API.JSONValue {
+        func asFile(_ input: API.JSONValue) -> API.JSONValue {
             guard case .object(var fields) = input else { return input }
             if case .string("spoolFile")? = fields["kind"], case .string(let name)? = fields["file"]
             {
+                fields["kind"] = .string("file")
+                fields["path"] = .string(base + name)
                 fields["file"] = nil
-                if case .string? = fields["mime"],
-                    let bytes = try? Data(contentsOf: URL(fileURLWithPath: base + name))
-                {
-                    // The same input a relayed save sends, so the core names and types the item
-                    // from the browser's file name and MIME type, not the payload's place here.
-                    fields["kind"] = .string("data")
-                    fields["base64"] = .string(bytes.base64EncodedString())
-                } else {
-                    fields["kind"] = .string("file")
-                    fields["path"] = .string(base + name)
-                    fields["mime"] = nil
-                    fields["fileName"] = nil
-                }
+                fields["mime"] = nil
+                fields["fileName"] = nil
             }
             if fields["capturedAt"] == nil { fields["capturedAt"] = captured }
             return .object(fields)
         }
-        var params = self.params
+        // First every payload as a `file` input (small, and always within the request limit),
+        // then each one in turn as a `data` input while the whole request still fits.
+        var params = mapInputs(self.params, asFile)
         params["force"] = nil
+        let encoder = JSONEncoder()
+        func size(_ value: API.JSONValue) -> Int { (try? encoder.encode(value).count) ?? .max }
+        // The envelope around params: {"v":1,"id":"inbox-<58>","command":"sync.upsert","params":}.
+        var room = requestBytes - size(.object(params)) - 256
+        let directory = try? Directory.open(path: folder, create: false, fixMode: false)
+        func asData(_ original: API.JSONValue) -> API.JSONValue {
+            let fallback = asFile(original)
+            guard let directory, case .object(var fields) = original,
+                case .string("spoolFile")? = fields["kind"],
+                case .string(let name)? = fields["file"],
+                case .string? = fields["mime"],
+                // Opened without following a link, and never more than `dataBytes` read.
+                let bytes = try? directory.read(name, limit: dataBytes)
+            else { return fallback }
+            let base64 = bytes.base64EncodedString()
+            fields["kind"] = .string("data")
+            fields["file"] = nil
+            if fields["fileName"] == nil, source == .phone { fields["fileName"] = .string(name) }
+            if fields["capturedAt"] == nil { fields["capturedAt"] = captured }
+            fields["base64"] = .string("")
+            // The encoder writes "/" as "\/": base64 grows by one byte per slash.
+            let cost =
+                size(.object(fields)) + base64.utf8.count
+                + base64.utf8.reduce(0) { $1 == UInt8(ascii: "/") ? $0 + 1 : $0 } - size(fallback)
+            guard cost <= room else { return fallback }
+            room -= cost
+            fields["base64"] = .string(base64)
+            return .object(fields)
+        }
+        params = mapInputs(self.params, asData)
+        params["force"] = nil
+        return params
+    }
+
+    /// `params` with `transform` applied to each input, in order: `inputs` for `items.add`,
+    /// each record's `input` for `sync.upsert`.
+    private func mapInputs(
+        _ params: [String: API.JSONValue], _ transform: (API.JSONValue) -> API.JSONValue
+    ) -> [String: API.JSONValue] {
+        var params = params
         switch command {
         case .itemsAdd:
             if case .array(let inputs)? = params["inputs"] {
-                params["inputs"] = .array(inputs.map(convert))
+                params["inputs"] = .array(inputs.map(transform))
             }
         case .syncUpsert:
             if case .array(let records)? = params["records"] {
@@ -284,7 +327,7 @@ public struct SpoolEntry: Sendable, Hashable {
                         guard case .object(var fields) = record, let input = fields["input"] else {
                             return record
                         }
-                        fields["input"] = convert(input)
+                        fields["input"] = transform(input)
                         return .object(fields)
                     })
             }
