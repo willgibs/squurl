@@ -12,11 +12,54 @@ actor Relay {
         case failed(SocketClientError)
     }
 
+    /// How one relayed request ended.
+    enum Answer {
+        case response(Data)
+        /// No answer within `requestTimeout`; the request was cancelled at the app.
+        case timedOut
+        case failed(SocketClientError)
+    }
+
     private let config: HostConfig
+    /// How long one request may go unanswered: the link's limit (`SocketCoreLink`, 120 s), since
+    /// native-host.md names none. Counted from before the write, as the link counts it.
+    let requestTimeout: Duration
     private var client: SocketClient?
     private var connecting: Task<Result<SocketClient, SocketClientError>, Never>?
 
-    init(config: HostConfig) { self.config = config }
+    init(config: HostConfig, requestTimeout: Duration = .seconds(120)) {
+        self.config = config
+        self.requestTimeout = requestTimeout
+    }
+
+    /// The reply to a request that timed out: the link's INTERNAL `timeout`.
+    static func timedOut(_ id: String) -> Data {
+        Reply.error(id, .internal, "Squurl did not answer in time.", reason: "timeout")
+    }
+
+    /// Sends one request on `client` and waits at most `requestTimeout` for its answer. On time
+    /// out the request is cancelled (the app gets `cancel`), so nothing is left waiting for it.
+    nonisolated func send(_ envelope: Data, on client: SocketClient) async -> Answer {
+        let limit = requestTimeout
+        // The request answers its own cancellation, so the group never waits on a stuck child.
+        let first = await withTaskGroup(of: Answer?.self) { group in
+            group.addTask {
+                do throws(SocketClientError) {
+                    return .response(try await client.request(envelope))
+                } catch {
+                    return .failed(error)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                return Task.isCancelled ? nil : .timedOut
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        return first ?? .failed(.cancelled)
+    }
 
     /// The live connection, connecting once for any number of concurrent callers.
     func link(token: String) async -> Link {

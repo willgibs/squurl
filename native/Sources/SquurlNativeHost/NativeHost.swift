@@ -9,9 +9,9 @@ final class NativeHost: Sendable {
     let config: HostConfig
     let relay: Relay
 
-    init(config: HostConfig) {
+    init(config: HostConfig, requestTimeout: Duration = .seconds(120)) {
         self.config = config
-        relay = Relay(config: config)
+        relay = Relay(config: config, requestTimeout: requestTimeout)
     }
 
     /// The reply to one message, already within what Chrome accepts.
@@ -46,9 +46,10 @@ final class NativeHost: Sendable {
         }
         switch await relay.link(token: token) {
         case .connected(let client):
-            do throws(SocketClientError) {
-                return try await client.request(envelope)
-            } catch {
+            switch await relay.send(envelope, on: client) {
+            case .response(let response): return response
+            case .timedOut: return Relay.timedOut(id)
+            case .failed(let error):
                 await relay.forget(client)
                 return Self.reply(id, error)
             }

@@ -221,6 +221,29 @@ import Testing
         _ = await sent.value
     }
 
+    /// The time limit counts from before the write: an app that never reads the request
+    /// times it out like one that never answers it.
+    @Test func aRequestTheAppNeverReadsTimesOutFromBeforeTheWrite() async throws {
+        let release = DispatchSemaphore(value: 0)
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            release.wait()
+        }
+        defer {
+            release.signal()
+            app.stop()
+        }
+        let link = link(app, requestTimeout: .milliseconds(300))
+        _ = await link.connect()
+        let padding = String(repeating: "a", count: 16 << 20)
+        let big = Data(
+            #"{"v":1,"id":"r1","command":"library.info","params":{"pad":"\#(padding)"}}"#.utf8)
+        let answer = await link.send(big)
+        #expect(object(answer)["id"] as? String == "r1")
+        #expect(errorOf(answer).code == "INTERNAL" && errorOf(answer).reason == "timeout")
+        await link.close()
+    }
+
     @Test func aTokenBehindASymbolicLinkIsNoToken() throws {
         let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
         let folder = "/private/tmp/sql-tok-" + name
@@ -233,6 +256,83 @@ import Testing
             atPath: folder + "/plain.token", contents: Data("sqt_y\n".utf8))
         #expect(SocketCoreLink.readToken(label: "plain", folder: folder) == "sqt_y")
         #expect(SocketCoreLink.readToken(label: "../plain", folder: folder) == nil)
+    }
+
+    /// socket.md, Credentials: a token is read only through a real folder and a real file, both
+    /// the user's and neither writable by group or others. Anything else is no token, logged.
+    @Test(arguments: [
+        "linked folder", "linked folder/", "group folder", "other folder", "group file",
+        "other file",
+    ])
+    func aTokenOthersCouldPlantIsNoToken(_ case: String) throws {
+        let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
+        let base = "/private/tmp/sql-cred-" + name
+        mkdir(base, 0o700)
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let real = base + "/real"
+        mkdir(real, 0o700)
+        let token = real + "/agent.token"
+        FileManager.default.createFile(atPath: token, contents: Data("sqt_z\n".utf8))
+        chmod(token, 0o600)
+        var folder = real
+        switch `case` {
+        case "linked folder", "linked folder/":
+            folder = base + "/credentials"
+            symlink(real, folder)
+            // A trailing slash would make the open follow the link; it must not slip through.
+            if `case`.hasSuffix("/") { folder += "/" }
+        case "group folder": chmod(real, 0o770)
+        case "other folder": chmod(real, 0o703)
+        case "group file": chmod(token, 0o620)
+        default: chmod(token, 0o602)
+        }
+        let lines = Mutex<[String]>([])
+        let read = SocketCoreLink.readToken(label: "agent", folder: folder) { line in
+            lines.withLock { $0.append(line) }
+        }
+        #expect(read == nil)
+        #expect(lines.withLock { $0.count } == 1)
+        #expect(lines.withLock { $0.first?.contains("sqt_") } == false)
+        // The same token through the real folder, modes restored, is read, silently.
+        chmod(real, 0o700)
+        chmod(token, 0o600)
+        let good = SocketCoreLink.readToken(label: "agent", folder: real) { line in
+            Issue.record("logged \(line)")
+        }
+        #expect(good == "sqt_z")
+        #expect(
+            SocketCoreLink.readToken(label: "absent", folder: real) { line in
+                Issue.record("a missing token logged \(line)")
+            } == nil)
+    }
+
+    /// The support folder follows the app's rule (socket.md, Folders): one that is itself a
+    /// symbolic link is no token, logged without a path, with or without a trailing slash. A real
+    /// support folder under a linked parent (`/tmp` is one) still serves its tokens.
+    @Test func aLinkedSupportFolderIsNoTokenButALinkedParentIsFine() throws {
+        let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
+        let base = "/private/tmp/sql-sup-" + name
+        mkdir(base, 0o700)
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        mkdir(base + "/real", 0o700)
+        mkdir(base + "/real/credentials", 0o700)
+        FileManager.default.createFile(
+            atPath: base + "/real/credentials/agent.token", contents: Data("sqt_s\n".utf8))
+        chmod(base + "/real/credentials/agent.token", 0o600)
+        symlink(base + "/real", base + "/moved")
+        for folder in [base + "/moved/credentials", base + "/moved//credentials/"] {
+            var lines: [String] = []
+            #expect(
+                SocketCoreLink.readToken(label: "agent", folder: folder) { lines.append($0) } == nil
+            )
+            #expect(lines.count == 1 && lines.first?.contains(base) == false)
+        }
+        symlink(base, base + "/up")
+        let token = SocketCoreLink.readToken(label: "agent", folder: base + "/up/real/credentials")
+        {
+            Issue.record("logged \($0)")
+        }
+        #expect(token == "sqt_s")
     }
 
     @Test func aFIFOInPlaceOfTheTokenIsNoTokenAndDoesNotBlock() throws {

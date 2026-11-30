@@ -129,4 +129,34 @@ import Testing
         #expect(place.entries().isEmpty, "a request that may have run is never queued")
         #expect(app.app.session.seen.withLock { $0 } == ["items.add"], "and never re-sent")
     }
+
+    /// An app that takes the request and does not answer: after the time limit the browser gets
+    /// INTERNAL `timeout` with the request's id, the app is told to cancel, its late answer is
+    /// dropped, and the next request on the same connection gets its own answer.
+    @Test func aRequestTheAppNeverAnswersTimesOutAndFreesTheHost() async throws {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        let app = try Running(place)
+        defer { app.stop() }
+        let host = NativeHost(config: place.host().config, requestTimeout: .milliseconds(300))
+        #expect(json(await host.handle(add("x-0", [])))["status"] as? String == "ok")
+        app.app.session.stall.withLock { $0 = true }
+        let started = ContinuousClock.now
+        let reply = failure(await host.handle(add("x-1", [])))
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(
+            reply.code == "INTERNAL" && reply.reason == "timeout" && reply.id as? String == "x-1")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while app.app.session.cancelled.withLock({ $0 }) != ["x-1"], ContinuousClock.now < deadline
+        {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(app.app.session.cancelled.withLock { $0 } == ["x-1"])
+        // The app now answers x-1, late; the next request must get its own answer, not that one.
+        app.app.session.stall.withLock { $0 = false }
+        let next = json(await host.handle(add("x-2", [])))
+        #expect(next["id"] as? String == "x-2" && next["status"] as? String == "ok")
+        await host.relay.close()
+    }
 }

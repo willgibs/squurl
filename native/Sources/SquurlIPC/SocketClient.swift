@@ -96,6 +96,10 @@ public final class SocketClient: Sendable {
 
     /// The longest line read before `welcome`, the same as the app's `hello` limit.
     static let handshakeMaxBytes = 64 * 1024
+    /// The longest line read after `welcome`: 64 MiB, the line at which the app itself ends a
+    /// connection (`socket.md`, "Size"). Answers are bounded by the commands' own limits, far
+    /// below it; a longer line ends the connection, discarded as it streams.
+    static let answerMaxBytes = SocketProtocol.hardCapBytes
 
     private struct State {
         var pending: [String: CheckedContinuation<Data, any Error>] = [:]
@@ -284,7 +288,7 @@ public final class SocketClient: Sendable {
                 guard let welcome = parseWelcome(object, raw: line) else {
                     return .failure(.closed(reason: nil, message: "unreadable welcome"))
                 }
-                channel.setReadLimits(maxLine: Int.max, hardCap: Int.max)
+                channel.setReadLimits(maxLine: answerMaxBytes, hardCap: answerMaxBytes)
                 return .success(
                     SocketClient(
                         path: path, welcome: welcome, channel: channel, onControl: onControl))
@@ -360,7 +364,11 @@ public final class SocketClient: Sendable {
         var bye: (String?, String?)?
         reading: while true {
             guard case .frame(let frame) = channel.read() else { break }
-            guard case .line(let line) = frame else { continue }
+            guard case .line(let line) = frame else {
+                // Discarded as it streamed: memory stays at one read, and the connection ends.
+                bye = (nil, "a line from the app is longer than \(Self.answerMaxBytes) bytes")
+                break reading
+            }
             // The app never nests this deep; whatever sent it is refused and the connection ends.
             if let refusal = JSONGuard.check(line, maxBytes: .max) {
                 bye = (nil, "a line from the app \(refusal)")

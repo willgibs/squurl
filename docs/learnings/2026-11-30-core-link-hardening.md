@@ -1,0 +1,5 @@
+- The pre-commit hook formats and re-adds whole Swift files, so `git add -p` cannot split a Swift change into two commits; split by editing the files between commits.
+- `SocketClient` reads answers up to `answerMaxBytes` (64 MiB, the app's own hard cap); a longer line ends the connection as `closed` with a message.
+- The native host's relayed requests go through `Relay.send`, which holds the link's 120 s limit and answers INTERNAL `timeout`; tests pass a short `requestTimeout` to `Relay` directly.
+- Every token or support-file read goes through `PrivateFile.read` (SquurlIPC): no link at the support folder or below it (folders above it, like `/tmp`, are outside the rule), and every folder below it and the file must be the user's and not group- or other-writable (test fixtures keep `0700`/`0600` or umask 022 defaults); a trailing slash on a path makes `O_NOFOLLOW` follow the link, so split the last component off and `openat` it.
+- The extension gives up on the host after 30 s (`REPLY_TIMEOUT_MS`), shorter than one honest image save can take (30 s download + up to 10 s recognition + a wait for a fetch slot).
