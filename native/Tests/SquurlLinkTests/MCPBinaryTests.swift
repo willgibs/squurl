@@ -1,0 +1,273 @@
+import Foundation
+import Synchronization
+import Testing
+
+/// The BUILT `squurl mcp`, as an agent app runs it, against the real service and core: a debug
+/// host (`squurl rpc --stdio --library <dir> --service <support>`) in a temporary folder stands
+/// in for the app, and its stdio `app` session answers pairing as the app's interface would.
+/// The agent reaches it only through `SQUURL_SOCKET=<support>/run/core.sock`.
+@Suite(.serialized, .enabled(if: BuiltTool.honoursSocketOverride, BuiltTool.releaseReason))
+struct MCPBinaryTests {
+    /// The tools mcp.md's table lists, in its order, without the rows it says are not listed yet.
+    static func documentedTools() throws -> [String] {
+        let doc = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../docs/protocols/mcp.md").standardizedFileURL
+        let text = try String(contentsOf: doc, encoding: .utf8)
+        let section =
+            try #require(text.components(separatedBy: "\n## Tools\n").dropFirst().first)
+            .components(separatedBy: "\n## ").first ?? ""
+        return section.split(separator: "\n").compactMap { row in
+            guard row.hasPrefix("| `"), !row.lowercased().contains("not listed until") else {
+                return nil
+            }
+            return row.dropFirst(3).prefix { $0 != "`" }.description
+        }
+    }
+
+    /// A 2 by 3 PNG.
+    static let png =
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII="
+
+    @Test func beforePairingNothingGetsThrough() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        let agent = try rig.agent("test-agent")
+        defer { agent.stop() }
+
+        let start = try await agent.initialize()
+        #expect(start["protocolVersion"] as? String == "2025-11-25")
+        #expect((start["serverInfo"] as? [String: Any])?["name"] as? String == "squurl")
+        let listed = try await agent.request("tools/list", [:])
+        let names = (listed["tools"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
+        let documented = try Self.documentedTools()
+        #expect(documented.count == 17, "mcp.md: \(documented)")
+        #expect(names == documented)
+
+        // Agent access is off on a fresh folder: the hello answers unpaired with canRequest
+        // false (socket.md), so the call is refused and no prompt reaches the app.
+        let refused = try await agent.call("library_info")
+        #expect(refused.isError)
+        #expect(
+            refused.sentence
+                == "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
+        )
+        #expect(refused.error?["code"] as? String == "ACCESS_DENIED")
+        #expect((refused.error?["details"] as? [String: Any])?["reason"] as? String == "not_paired")
+        let clients = try await rig.app("clients.list")
+        #expect((clients["pending"] as? [Any])?.isEmpty == true)
+        #expect((clients["clients"] as? [Any])?.isEmpty == true)
+        #expect(!rig.host.lines.contains { $0.contains("client.pairingRequested") })
+        let credentials = rig.base + "/support/credentials"
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: credentials)) ?? []) == [])
+
+        #expect(await agent.finish() == 0)
+        agent.expectPureProtocol()
+    }
+
+    @Test func pairAddSearchAndUndoThroughTools() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        try await rig.turnAgentsOn()
+        let agent = try rig.agent("test-agent")
+        defer { agent.stop() }
+        _ = try await agent.initialize()
+
+        // The first call asks to pair and waits; the app allows it; the same call then runs.
+        let (info, client) = try await rig.pair(label: "test-agent", kind: "agent", scopes: nil) {
+            try await agent.call("library_info")
+        }
+        #expect(!info.isError, "\(info.structured)")
+        let you = info.structured["you"] as? [String: Any]
+        #expect(you?["scopes"] as? [String] == ["read", "add", "organize"])
+        #expect(client["scopes"] as? [String] == ["read", "add", "organize"])
+
+        let added = try await agent.call(
+            "add_items",
+            [
+                "inputs": [
+                    [
+                        "kind": "image", "mime": "image/png", "base64": Self.png,
+                        "title": "Kunsthalle poster",
+                    ]
+                ]
+            ])
+        #expect(!added.isError, "\(added.structured)")
+        let outcome = (added.structured["outcomes"] as? [[String: Any]])?.first
+        #expect(outcome?["status"] as? String == "added")
+        let itemID = try #require(outcome?["id"] as? String, "\(added.structured)")
+        let got = try await agent.call("get_items", ["ids": [itemID]])
+        let item = (got.structured["items"] as? [[String: Any]])?.first
+        #expect(item?["kind"] as? String == "image", "\(got.structured)")
+        #expect(item?["title"] as? String == "Kunsthalle poster")
+        #expect(item?["width"] as? Int == 2)
+        #expect(item?["height"] as? Int == 3)
+
+        let listed = try await agent.call("search_items")
+        #expect(Self.ids(listed) == [itemID])
+        let found = try await agent.call("search_items", ["text": "kunsthalle"])
+        #expect(Self.ids(found) == [itemID])
+        let missed = try await agent.call("search_items", ["text": "bauhaus"])
+        #expect(Self.ids(missed) == [])
+
+        let before = try await agent.call("list_activity", ["mine": true])
+        let activities = before.structured["activities"] as? [[String: Any]] ?? []
+        #expect(activities.map { $0["command"] as? String } == ["items.add"])
+        let activityID = try #require(activities.first?["id"] as? String)
+
+        let undone = try await agent.call("undo", ["target": "last_batch"])
+        #expect(!undone.isError, "\(undone.structured)")
+        #expect(undone.structured["undone"] as? [String] == [activityID])
+
+        let after = try await agent.call("search_items")
+        #expect(Self.ids(after) == [])
+        let history = try await agent.call("list_activity", ["mine": true])
+        let latest = (history.structured["activities"] as? [[String: Any]])?.first
+        #expect(latest?["command"] as? String == "history.undo")
+        #expect(latest?["undoes"] as? String == activityID)
+
+        #expect(await agent.finish() == 0)
+        agent.expectPureProtocol()
+    }
+
+    @Test func aGrantLimitsWhatGetsThrough() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        try await rig.turnAgentsOn()
+
+        // A read-only grant: reading works, adding is refused before it reaches the core.
+        let reader = try rig.agent("reader")
+        defer { reader.stop() }
+        _ = try await reader.initialize()
+        let (read, readerClient) = try await rig.pair(
+            label: "reader", kind: "agent", scopes: ["read"]
+        ) {
+            try await reader.call("search_items")
+        }
+        #expect(!read.isError, "\(read.structured)")
+        let add = try await reader.call(
+            "add_items", ["inputs": [["kind": "note", "text": "a note"]]])
+        #expect(add.isError)
+        #expect(
+            add.sentence
+                == "Squurl hasn't given this agent permission for that. The user can change this in Squurl Settings → Agents."
+        )
+        #expect(add.error?["code"] as? String == "SCOPE_DENIED")
+
+        // Paused: refused with the retryable answer; resumed: through again.
+        let readerID = try #require(readerClient["id"] as? String)
+        _ = try await rig.app("clients.setPaused", ["id": readerID, "paused": true])
+        let paused = try await reader.call("search_items")
+        #expect(paused.isError)
+        #expect(paused.sentence == "The user has paused agent access in Squurl.")
+        #expect(paused.error?["code"] as? String == "ACCESS_DENIED")
+        #expect(paused.error?["retryable"] as? Bool == true)
+        #expect((paused.error?["details"] as? [String: Any])?["reason"] as? String == "paused")
+        _ = try await rig.app("clients.setPaused", ["id": readerID, "paused": false])
+        let resumed = try await reader.call("search_items")
+        #expect(!resumed.isError, "\(resumed.structured)")
+
+        // Revoked: refused as socket.md's "Revoked token" row says, with no new prompt. A prompt
+        // that does appear is declined, so the call ends without the 60 s pairing wait.
+        _ = try await rig.app("clients.revoke", ["id": readerID])
+        let (revoked, prompted) = try await rig.declining(label: "reader") {
+            try await reader.call("search_items")
+        }
+        #expect(revoked.isError)
+        #expect(
+            revoked.sentence
+                == "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
+        )
+        #expect(revoked.error?["code"] as? String == "ACCESS_DENIED")
+        // KNOWN FAILURE (socket.md, "Revoked token"): revoke deletes the token file, so the link
+        // reconnects without one, looks unpaired and asks to pair again. Each half is its own
+        // known issue: when a fix makes one pass, withKnownIssue records "known issue was not
+        // recorded" and this test fails loudly until the wrapper is removed.
+        withKnownIssue("a revoked agent's next call raises a new pairing prompt") {
+            #expect(!prompted)
+        }
+        withKnownIssue("a revoked agent is refused as unpaired, not as revoked") {
+            #expect(
+                (revoked.error?["details"] as? [String: Any])?["reason"] as? String == "revoked")
+        }
+
+        #expect(await reader.finish() == 0)
+        reader.expectPureProtocol()
+    }
+
+    static func ids(_ result: ToolResult) -> [String]? {
+        (result.structured["items"] as? [[String: Any]])?.compactMap { $0["id"] as? String }
+    }
+}
+
+/// A tool call's answer.
+struct ToolResult: @unchecked Sendable {
+    let raw: [String: Any]
+    var isError: Bool { raw["isError"] as? Bool == true }
+    var structured: [String: Any] { raw["structuredContent"] as? [String: Any] ?? [:] }
+    var error: [String: Any]? { structured["error"] as? [String: Any] }
+    /// The first text block: the shim's own sentence.
+    var sentence: String? {
+        ((raw["content"] as? [[String: Any]])?.first)?["text"] as? String
+    }
+}
+
+/// `squurl mcp` driven over its stdio as an agent app drives it (the legacy era, after
+/// `initialize`).
+final class MCPAgent: Sendable {
+    let process: LineProcess
+    private let nextID = Mutex(1)
+
+    init(_ process: LineProcess) { self.process = process }
+
+    func initialize() async throws -> [String: Any] {
+        let result = try await request(
+            "initialize",
+            [
+                "protocolVersion": "2025-11-25", "capabilities": [:] as [String: Any],
+                "clientInfo": ["name": "Binary Test", "version": "1"],
+            ])
+        process.send(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+        return result
+    }
+
+    func request(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+        let id = nextID.withLock { id in
+            defer { id += 1 }
+            return id
+        }
+        let message: [String: Any] = [
+            "jsonrpc": "2.0", "id": id, "method": method, "params": params,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: message, options: [.sortedKeys])
+        process.send(String(decoding: data, as: UTF8.self))
+        let line = try await process.line { jsonObject($0)?["id"] as? Int == id }
+        let answer = try #require(jsonObject(line))
+        return try #require(answer["result"] as? [String: Any], "\(line)")
+    }
+
+    func call(_ tool: String, _ arguments: [String: Any] = [:]) async throws -> ToolResult {
+        ToolResult(raw: try await request("tools/call", ["name": tool, "arguments": arguments]))
+    }
+
+    func finish() async -> Int32 { await process.finish() }
+    func stop() { process.stop() }
+
+    /// Every byte on stdout is a JSON-RPC message on its own line, from the first to the last.
+    func expectPureProtocol() {
+        let bytes = process.stdout
+        #expect(bytes.first == UInt8(ascii: "{"))
+        #expect(bytes.last == 0x0A)
+        for line in String(decoding: bytes, as: UTF8.self).split(
+            separator: "\n", omittingEmptySubsequences: false
+        ).dropLast() {
+            #expect(jsonObject(String(line))?["jsonrpc"] as? String == "2.0", "\(line)")
+        }
+    }
+}
+
+extension ServiceRig {
+    /// `squurl mcp --client <label>`, confined to the rig.
+    func agent(_ label: String) throws -> MCPAgent {
+        MCPAgent(try launch(["mcp", "--client", label]))
+    }
+}

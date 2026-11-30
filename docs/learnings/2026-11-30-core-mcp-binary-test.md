@@ -1,0 +1,5 @@
+- 2026-11-30 (core mcp binary test): `MCPBinaryTests` runs the built `squurl mcp` against `squurl rpc --stdio --service` in /private/tmp; `LineProcess` (SquurlLinkTests) waits for a matching stdout line, never a sleep, and keeps every byte for the pure-protocol check.
+- Pairing over MCP is one call: the first tool call sends `pair` and blocks up to 60 s; the app session sees `evt app {"event":"client.pairingRequested",...}` and answers `clients.answerPairing`; the same call then returns its result.
+- With agent access off the hello says `unpaired` with `canRequest:false`, so the shim's refusal carries `details.reason` `not_paired`, not `agents_off`.
+- The shim checks scopes and pause locally from `welcome` and the `state`/`scopes` control lines: a read-only add is SCOPE_DENIED without reaching the core.
+- Known issue: after `clients.revoke` the token file is gone, so the next call reconnects tokenless and asks to pair again (no `refused revoked`); the suite declines that prompt to avoid the 60 s wait.
