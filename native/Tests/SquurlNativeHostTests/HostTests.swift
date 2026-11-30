@@ -330,4 +330,18 @@ import Testing
             #expect(config.supportFolder.hasSuffix("/Library/Application Support/Squurl"))
         #endif
     }
+
+    /// A debug host started without the variable (a manifest a person wrote by hand, say) relays
+    /// to and spools into the debug build's own folder, never the person's.
+    @Test func aDebugHostWithoutTheVariableUsesTheDebugFolder() {
+        let config = HostConfig.standard(origin: Place.origin, environment: [:])
+        #if DEBUG
+            #expect(config.supportFolder.hasSuffix("/Library/Application Support/Squurl Debug"))
+            #expect(config.socket.fallbackFolder == nil)
+            #expect(
+                config.spool.root.path(percentEncoded: false).contains("/Squurl Debug/Inbox"))
+        #else
+            #expect(config.supportFolder.hasSuffix("/Library/Application Support/Squurl"))
+        #endif
+    }
 }

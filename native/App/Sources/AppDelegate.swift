@@ -32,8 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         var environment = ProcessInfo.processInfo.environment
-        // A debug session on `SQUURL_SUPPORT` opens its own library unless one is named, and
-        // keeps no web data (docs/dev/debug-session.md). Nil in a release build.
+        // A debug build opens the library in its own support folder (`SQUURL_SUPPORT`, or else
+        // `Squurl Debug`) unless one is named, and keeps no web data, so it never opens or locks
+        // the person's library (docs/dev/debug-session.md). Nil in a release build.
         let sessionLibrary = ServicePaths.sessionLibrary(environment: environment)
         if let sessionLibrary, environment[LibraryChoice.libraryEnvironment] == nil {
             environment[LibraryChoice.libraryEnvironment] = sessionLibrary.path(

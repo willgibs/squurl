@@ -30,6 +30,8 @@ public enum SocketSetupError: Error, Hashable, Sendable, CustomStringConvertible
     public enum DebugOverride {
         public static let support: StaticString = "SQUURL_SUPPORT"
         public static let socket: StaticString = "SQUURL_SOCKET"
+        /// A debug build's own support folder when `SQUURL_SUPPORT` is not set.
+        public static let ownFolder = "Squurl Debug"
     }
 #endif
 
@@ -50,36 +52,45 @@ public struct SocketLocation: Sendable, Hashable {
         self.override = override
     }
 
-    /// The standard location. `appFolder` and `bundleID` follow the bundle, so a development
-    /// build with another bundle id gets its own socket. In a debug build `SQUURL_SUPPORT`
-    /// replaces the support folder and drops the fallback (see `supportOverride`), and
-    /// `SQUURL_SOCKET` names the one socket path.
+    /// The standard location. In a release build, the person's: `appFolder` and `bundleID`
+    /// follow the bundle (see `personal`). In a debug build, never the person's: the folder
+    /// `SQUURL_SUPPORT` names, or else the debug build's own folder (see `supportOverride`), with
+    /// no fallback; `SQUURL_SOCKET` names the one socket path.
     public static func standard(
         home: String = NSHomeDirectory(),
         appFolder: String = "Squurl", bundleID: String = "com.squurl.app",
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> SocketLocation {
-        if let folder = supportOverride(environment: environment) {
+        if let folder = supportOverride(environment: environment, home: home) {
             var location = SocketLocation(supportFolder: folder, fallbackFolder: nil)
             location.override = socketOverride(environment: environment)
             return location
         }
-        return SocketLocation(
-            supportFolder: home + "/Library/Application Support/" + appFolder,
-            fallbackFolder: userTemporaryFolder().map { $0 + bundleID },
-            override: socketOverride(environment: environment))
+        return personal(home: home, appFolder: appFolder, bundleID: bundleID)
     }
 
-    /// `SQUURL_SUPPORT=<folder>` in a debug build: a whole session (socket, lock, clients,
-    /// credentials, Inbox) in that folder instead of the person's. A relative path is taken
-    /// from the working folder, so a typo never falls back to the real folder. Always nil in a
-    /// release build, which does not contain the name (the build checks).
+    /// The person's own location, which only a release build serves from.
+    static func personal(
+        home: String, appFolder: String = "Squurl", bundleID: String = "com.squurl.app"
+    ) -> SocketLocation {
+        SocketLocation(
+            supportFolder: home + "/Library/Application Support/" + appFolder,
+            fallbackFolder: userTemporaryFolder().map { $0 + bundleID })
+    }
+
+    /// The support folder of a debug build, which never shares the person's: `SQUURL_SUPPORT`
+    /// for a whole session in a folder of its own (socket, lock, clients, credentials, Inbox),
+    /// or else `~/Library/Application Support/Squurl Debug`, so a debug build started without
+    /// the variable (by a person, a script or an agent) still keeps out of the real folder. A
+    /// relative path is taken from the working folder. Always nil in a release build, which does
+    /// not contain the name (the build checks).
     public static func supportOverride(
-        environment: [String: String] = ProcessInfo.processInfo.environment
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        home: String = NSHomeDirectory()
     ) -> String? {
         #if DEBUG
             guard let path = environment[DebugOverride.support.description], !path.isEmpty
-            else { return nil }
+            else { return home + "/Library/Application Support/" + DebugOverride.ownFolder }
             return path.hasPrefix("/")
                 ? path : FileManager.default.currentDirectoryPath + "/" + path
         #else

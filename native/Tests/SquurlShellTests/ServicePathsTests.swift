@@ -33,14 +33,30 @@ import Testing
         #endif
     }
 
-    @Test func withoutTheOverrideTheBrowsersAreTheHomes() {
+    /// Without `SQUURL_SUPPORT` a debug build still keeps out of the person's folders: its own
+    /// support folder, browser folders and library. A release build uses the real ones.
+    @Test func withoutTheOverrideADebugBuildUsesItsOwnFolder() throws {
+        let home = FileManager.default.temporaryDirectory.appending(
+            path: "sqh\(UUID().uuidString.prefix(6))", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let homePath = home.path(percentEncoded: false).replacing(/\/$/, with: "")
         let paths = ServicePaths.standard(
-            bundle: URL(filePath: "/A/Squurl.app"),
-            home: URL(filePath: "/Users/u", directoryHint: .isDirectory), environment: [:])
-        #expect(
-            paths.browserRoot.path(percentEncoded: false)
-                .hasPrefix("/Users/u/Library/Application Support"))
-        #expect(ServicePaths.sessionLibrary(environment: [:]) == nil)
+            bundle: URL(filePath: "/A/Squurl.app"), home: home, environment: [:])
         #expect(paths.helper.path(percentEncoded: false) == "/A/Squurl.app/Contents/Helpers/squurl")
+        #if DEBUG
+            let own = homePath + "/Library/Application Support/Squurl Debug"
+            #expect(paths.socket.supportFolder == own)
+            #expect(paths.socket.fallbackFolder == nil)
+            #expect(paths.inbox.path(percentEncoded: false).hasPrefix(own + "/Inbox"))
+            #expect(paths.browserRoot.path(percentEncoded: false).hasPrefix(own + "/browsers"))
+            #expect(
+                ServicePaths.sessionLibrary(environment: [:], home: home)?
+                    .path(percentEncoded: false).hasPrefix(own + "/Main.squurllibrary") == true)
+        #else
+            #expect(
+                paths.browserRoot.path(percentEncoded: false)
+                    == homePath + "/Library/Application Support/")
+            #expect(ServicePaths.sessionLibrary(environment: [:], home: home) == nil)
+        #endif
     }
 }
