@@ -88,7 +88,7 @@ $ echo $?
 0
 ```
 
-`squurl pair` waits up to 120 seconds; a decline exits 4 with the app's message, a timeout exits 4 with "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it."
+`squurl pair` waits up to 120 seconds; a decline exits 4 with the app's message, a timeout exits 4 with "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it." `squurl pair` for a revoked label exits 4 with the app's message, and asks nothing until the revoked record is removed.
 
 The next two examples use planned subcommands and show the intended output.
 
