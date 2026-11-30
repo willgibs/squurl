@@ -1,0 +1,149 @@
+name: address-rules
+description: The addresses an HttpUrl refuses, whichever way they arrive, and the near ones it takes. A text search finds an item by its source address (host and path words), as it finds a link by its own.
+covers: [items.add, items.update, items.query, sync.upsert]
+steps:
+  - call: items.add
+    note: an image-less note saved from a page; the page address is searchable
+    params:
+      inputs:
+        - { kind: note, text: a quiet corner, title: Corner, sourceUrl: "https://gallery.example.org/work/brutalist-posters" }
+    save: { page: result.outcomes.0.id }
+  - call: items.query
+    note: by host
+    params: { filter: { text: gallery.example.org } }
+    expect: { result: { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] } }
+  - call: items.query
+    note: by a word of the path
+    params: { filter: { text: brutalist } }
+    expect: { result: { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] } }
+  - call: items.query
+    note: a word that is in no address
+    params: { filter: { text: gallery.example.net } }
+    expect: { result: { total: 0 } }
+  - call: items.update
+    note: the page is changed; the new address is searchable and the old one is not
+    params: { id: "${page}", sourceUrl: "https://archive.example.net/shelf/swiss-grids" }
+  - call: items.query
+    params: { filter: { text: swiss } }
+    expect: { result: { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] } }
+  - call: items.query
+    params: { filter: { text: brutalist } }
+    expect: { result: { total: 0 } }
+  - call: items.update
+    note: a bad address is refused on a patch too
+    params: { id: "${page}", sourceUrl: "http://1.2.3.256/" }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: and as the page of a note
+    params: { inputs: [{ kind: note, text: x, sourceUrl: "http://xn--a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: sync.upsert
+    note: and as an external address
+    params:
+      system: raindrop
+      records:
+        - { externalId: bad, externalUrl: "http://1.2.3.4.5/", input: { kind: note, text: x } }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.256/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://256.1.1.1/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.4.5/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.09/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://0xfffffffff/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://4294967296/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1..3/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://09/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://example.1/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--zz/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--a-ecp.ru/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--0/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "https://[::1" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a:65536/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://%00a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a%20b/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: the near ones are taken
+    params:
+      inputs:
+        - { kind: url, url: "http://1.2.3.4/" }
+        - { kind: url, url: "http://0x7f.1/" }
+        - { kind: url, url: "http://1.2.3/" }
+        - { kind: url, url: "http://1.2.3./" }
+        - { kind: url, url: "http://0300.0250.1.1/" }
+        - { kind: url, url: "http://1.2.3.4.example.com/" }
+        - { kind: url, url: "http://256.example.com/" }
+        - { kind: url, url: "http://example.1a/" }
+        - { kind: url, url: "http://xn--nxasmq6b.com/" }
+        - { kind: url, url: "http://xn--bcher-kva.example/" }
+        - { kind: url, url: "http://[::1]:80/" }
+        - { kind: url, url: "http://example.com:65535/" }
+    expect:
+      result:
+        outcomes:
+          - { status: added, index: 0 }
+          - { status: added, index: 1 }
+          - { status: added, index: 2 }
+          - { status: added, index: 3 }
+          - { status: added, index: 4 }
+          - { status: added, index: 5 }
+          - { status: added, index: 6 }
+          - { status: added, index: 7 }
+          - { status: added, index: 8 }
+          - { status: added, index: 9 }
+          - { status: added, index: 10 }
+          - { status: added, index: 11 }
