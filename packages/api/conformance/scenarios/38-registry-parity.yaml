@@ -4,7 +4,8 @@ layer: service
 clients:
   twin: { kind: agent, name: Twin, label: twin }
   echo: { kind: agent, name: Echo, label: echo }
-  hidden: { kind: agent, name: "T\u200Bwi\u00ADn\uFE0F", label: hidden, state: pending, later: true }
+  hidden:
+    { kind: agent, name: "T\u200Bwi\u00ADn\uFE0F", label: hidden, state: pending, later: true }
   cyrillic: { kind: agent, name: "\u0422win", label: cyrillic, state: pending, later: true }
   again: { kind: agent, name: Again, label: hidden, state: pending, later: true }
   lost: { kind: agent, name: Echo, label: echo, state: unpaired, later: true }
