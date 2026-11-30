@@ -48,16 +48,16 @@ A step has exactly one of `call`, `await`, `disconnect`, `connect` (the loader r
 | `disconnect` | a client key (not `app`): its connection closes, as when its program quits. Nothing reconnects it unless a later step sends as it. |
 | `connect` | a `later` client: it connects now. The answer is an envelope: ok with `result: { handshake }` (`welcome`, `unpaired`, or `pairing` once a pending client's request is up), or the ACCESS_DENIED error its refusal becomes. |
 | `expect` | `result` (the ok result must match), `error` (the reply must be an error that matches), or `event` (for `await`). With neither `result` nor `error` the step must simply succeed. |
-| `save` | `name: path`: keep a value for later steps, read from the response (`result.outcomes.0.id`), or from `{ event }` for `await` (`event.data.x`). A missing path fails the step. |
+| `save` | `name: path`: keep a value for later steps, read from the response (`result.outcomes.0.id`), or from `{ event }` for `await` (`event.data.x`). A missing path fails a `call` or `connect` step; for `await` the variable is left unset, and a later step that uses it fails. |
 | `note` | shown when the step fails |
 
-Every reply is also checked against the command's result schema (or the error schema), whatever the step expects. The first failing step ends the scenario.
+Every reply to a `call` is also checked against the command's result schema (or the error schema), whatever the step expects; a `connect` reply is checked only when it is an error, and an awaited event against the event schema. The first failing step ends the scenario.
 
 ## Variables and patterns
 
-`${name}` in `params`, `batch` and `expect` is replaced by a saved value (a whole-string `"${x}"` keeps its type; inside text it becomes text; an unknown name fails). Generators in `params`: `{ $repeat: n, each: v }` makes n copies with `${i}` counting from 0; `{ $nest: n, objects?: true, value?: v }` builds v inside n arrays (or objects keyed `a`).
+`${name}` in `params`, `batch` and `expect` is replaced by a saved value (a whole-string `"${x}"` keeps its type; inside text it becomes text; an unknown name fails). Generators (wherever variables are replaced; scenarios use them in `params`): `{ $repeat: n, each: v }` makes n copies with `${i}` counting from 0; `{ $nest: n, objects?: true, value?: v }` builds v inside n arrays (or objects keyed `a`).
 
-An `expect` pattern matches when every key it lists matches (other keys are ignored); arrays must match element by element. Operators: `$any` (present), `$absent`, `$type`, `$len`, `$gte`, `$lte`, `$contains` (some array element matches), `$not`, `$eq` (deep equality, no subset).
+An `expect` pattern matches when every key it lists matches (other keys are ignored); arrays must match element by element. Operators: `$any` (present), `$absent`, `$type` (`null`, `array`, or a JavaScript `typeof`), `$len`, `$gte`, `$lte`, `$contains` (some array element matches), `$not`, `$eq` (deep equality, no subset). An object with any `$` key is an operator object: all its `$` keys must hold, and its other keys are ignored, so do not mix the two.
 
 ## Running
 
@@ -66,7 +66,7 @@ An `expect` pattern matches when every key it lists matches (other keys are igno
 
 ## A new scenario
 
-Add `scenarios/NN-short-name.yaml` with the next number after the highest in the folder (files load in name order; 17 to 19 were never used, do not fill them). One concern per file. Set `layer` if it needs the service, list `covers`, and add `mockOnly` only while the Swift service lags (remove it when it catches up). Run it against the mock and the real core before committing.
+Add `scenarios/NN-short-name.yaml` with the next number after the highest on main and on any open branch that adds scenarios (files load in name order; 17 to 19 were never used, do not fill them). Two lanes working at once can pick the same number and git will not notice, since the names differ: the one that merges second renumbers its file. One concern per file. Set `layer` if it needs the service, list `covers`, and add `mockOnly` only while the Swift service lags (remove it when it catches up). Run it against the mock and the real core before committing.
 
 ## Worked example
 

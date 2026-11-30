@@ -1,3 +1,4 @@
-- The importer's exactly-once guarantee holds at every quit point (after claim, after command, after log, mid-delete); tests rebuild each state from a copy of the entry, since no hook sits between the command and `finish`.
+- The importer's exactly-once tests reach each quit point with real failing calls (a folder where `imported.log` goes, `chflags uchg` on the entry folder or a file in it); a test that rebuilds the state by hand can build one the code never leaves.
+- Item counts alone cannot catch a re-import: the core de-duplicates by content. Count the commands sent (`beforeCommand`) instead.
 - The folder watch (`## Watch folders` in inbox-spool.md) is specified but has no code yet.
 - `scripts/slot` reads `limit` (1 to 8) from the slot folder when `SQUURL_SLOTS` is unset; test it only with a temporary `SQUURL_SLOT_DIR`.
