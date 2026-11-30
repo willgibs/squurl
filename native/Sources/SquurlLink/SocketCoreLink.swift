@@ -151,6 +151,10 @@ public final class SocketCoreLink: CoreLink {
         }
         let client = connection.client
         let timeout = options.requestTimeout
+        // The limit counts from before the write, on purpose: it bounds the caller's whole wait.
+        // The write only queues the line (the connection's writer sends it), and an app that
+        // does not drain the socket is an app that does not answer; counting from the end of
+        // the write would leave that wait unbounded. 120 s carries 32 MiB many times over.
         // The request answers its own cancellation, so the group never waits on a stuck child.
         let outcome = await withTaskGroup(of: Result<Data, SocketClientError>?.self) { group in
             group.addTask {

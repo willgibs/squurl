@@ -221,6 +221,29 @@ import Testing
         _ = await sent.value
     }
 
+    /// The time limit counts from before the write: an app that never reads the request
+    /// times it out like one that never answers it.
+    @Test func aRequestTheAppNeverReadsTimesOutFromBeforeTheWrite() async throws {
+        let release = DispatchSemaphore(value: 0)
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            release.wait()
+        }
+        defer {
+            release.signal()
+            app.stop()
+        }
+        let link = link(app, requestTimeout: .milliseconds(300))
+        _ = await link.connect()
+        let padding = String(repeating: "a", count: 16 << 20)
+        let big = Data(
+            #"{"v":1,"id":"r1","command":"library.info","params":{"pad":"\#(padding)"}}"#.utf8)
+        let answer = await link.send(big)
+        #expect(object(answer)["id"] as? String == "r1")
+        #expect(errorOf(answer).code == "INTERNAL" && errorOf(answer).reason == "timeout")
+        await link.close()
+    }
+
     @Test func aTokenBehindASymbolicLinkIsNoToken() throws {
         let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
         let folder = "/private/tmp/sql-tok-" + name
