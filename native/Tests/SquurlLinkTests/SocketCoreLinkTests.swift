@@ -258,6 +258,49 @@ import Testing
         #expect(SocketCoreLink.readToken(label: "../plain", folder: folder) == nil)
     }
 
+    /// socket.md, Credentials: a token is read only through a real folder and a real file, both
+    /// the user's and neither writable by group or others. Anything else is no token, logged.
+    @Test(arguments: ["linked folder", "group folder", "other folder", "group file", "other file"])
+    func aTokenOthersCouldPlantIsNoToken(_ case: String) throws {
+        let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
+        let base = "/private/tmp/sql-cred-" + name
+        mkdir(base, 0o700)
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        let real = base + "/real"
+        mkdir(real, 0o700)
+        let token = real + "/agent.token"
+        FileManager.default.createFile(atPath: token, contents: Data("sqt_z\n".utf8))
+        chmod(token, 0o600)
+        var folder = real
+        switch `case` {
+        case "linked folder":
+            folder = base + "/credentials"
+            symlink(real, folder)
+        case "group folder": chmod(real, 0o770)
+        case "other folder": chmod(real, 0o703)
+        case "group file": chmod(token, 0o620)
+        default: chmod(token, 0o602)
+        }
+        let lines = Mutex<[String]>([])
+        let read = SocketCoreLink.readToken(label: "agent", folder: folder) { line in
+            lines.withLock { $0.append(line) }
+        }
+        #expect(read == nil)
+        #expect(lines.withLock { $0.count } == 1)
+        #expect(lines.withLock { $0.first?.contains("sqt_") } == false)
+        // The same token through the real folder, modes restored, is read, silently.
+        chmod(real, 0o700)
+        chmod(token, 0o600)
+        let good = SocketCoreLink.readToken(label: "agent", folder: real) { line in
+            Issue.record("logged \(line)")
+        }
+        #expect(good == "sqt_z")
+        #expect(
+            SocketCoreLink.readToken(label: "absent", folder: real) { line in
+                Issue.record("a missing token logged \(line)")
+            } == nil)
+    }
+
     @Test func aFIFOInPlaceOfTheTokenIsNoTokenAndDoesNotBlock() throws {
         let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
         let folder = "/private/tmp/sql-fifo-" + name
