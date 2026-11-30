@@ -1,0 +1,5 @@
+- 2026-11-30 (core pairing lifecycle): a pairing request whose asking connection closes is withdrawn (`ClientService.withdrawPairing`, `cancelled`); only the 120-second wait timing out leaves it pending. This replaces the 0.4.0 service note that a dropped connection leaves it pending.
+- Withdrawal finds the request by ticket identity under the service's lock, so a close racing an answer ends with whichever takes the lock first; the loser does nothing (answerPairing gets NOT_FOUND, or the withdrawal finds nothing).
+- Conformance has a `disconnect: <client>` step (`Session.disconnect`); the socket adapter destroys that client's socket, stdio sends `close <session>`, in-process calls the mock connection's `close()`.
+- `JoinRig` now keeps the fixture's recorder hooks (only `directive` is replaced), so join tests can read `f.recorder.pairing`.
+- The pairing rate limit (`limits.maxNewPerWindow`) refuses a test's fourth quick request: raise `f.limits` and `relaunch()` before looping pairings.

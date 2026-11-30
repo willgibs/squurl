@@ -110,8 +110,9 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         }
     }
 
-    /// Waits for the person, answering requests `not_paired` meanwhile. The ticket is cancelled
-    /// (the request stays pending in Settings) when the connection drops or the wait times out.
+    /// Waits for the person, answering requests `not_paired` meanwhile. When the wait times out
+    /// the ticket is cancelled and the request stays pending in Settings; when the connection
+    /// drops first the request is withdrawn (`cancelled`), as the program that asked has gone.
     private func wait(for ticket: PairingTicket, name: String, handshake: SocketHandshake) async
         -> SocketAuthentication
     {
@@ -135,13 +136,18 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
                 }
             }
             let left = deadline - .now
-            guard left > .zero, !Task.isCancelled else {
+            if Task.isCancelled {
+                service.withdrawPairing(ticket)
+                return .closed
+            }
+            guard left > .zero else {
                 ticket.cancel()
-                return Task.isCancelled ? .closed : .refused(Self.pairingTimeout)
+                return .refused(Self.pairingTimeout)
             }
             switch await handshake.receive(within: min(left, timing.poll)) {
             case .closed:
-                ticket.cancel()
+                // Not under this join's lock: the service's hooks may run here.
+                service.withdrawPairing(ticket)
                 return .closed
             case .timeout: continue
             case .line(let line):
