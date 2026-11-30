@@ -17,7 +17,9 @@ import Testing
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
-        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        var paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        // The app sits in a temporary folder here, where manifests are otherwise never written.
+        paths.judgesAppPlace = false
         let service = try await AppService(
             library: library, paths: paths, developmentExtension: true)
 

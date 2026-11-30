@@ -16,6 +16,9 @@ public struct ServicePaths: Sendable {
     public var browserRoot: URL
     /// The bundled helpers: `squurl` and `SquurlNativeHost`.
     public var helpers: URL
+    /// Whether manifests wait for an app that stays put (`BrowserExtension.transientPlace`).
+    /// Off only in tests, whose app sits in a temporary folder.
+    var judgesAppPlace = true
 
     public init(socket: SocketLocation, browserRoot: URL, helpers: URL) {
         self.socket = socket

@@ -60,8 +60,32 @@ public final class BrowserExtension: Sendable {
         allowed.withLock { $0 = Self.releaseOrigins.union(Self.readList(paths.originsFile)) }
         if developmentExtension {
             await turnOn(service)
+        } else if origins().isEmpty {
+            // No extension may connect, so its credential should not stay at rest.
+            await turnOff(service)
         } else if await isOn(service) {
             rewriteManifests(service)
+        }
+    }
+
+    /// Revokes the `extension` client (which deletes its token) and removes its record, through
+    /// the registry's own commands. Switching the extension on again makes a fresh client.
+    func turnOff(_ service: AppService) async {
+        let clients =
+            await service.appCall("clients.list", [:])?["clients"] as? [[String: Any]] ?? []
+        for record in clients where record["label"] as? String == Self.label {
+            guard let id = record["id"] as? String else { continue }
+            if record["state"] as? String != "revoked",
+                await service.appCall("clients.revoke", ["id": id]) == nil
+            {
+                AppService.log.error("the extension client was not revoked")
+                continue
+            }
+            if await service.appCall("clients.remove", ["id": id]) == nil {
+                AppService.log.error("the extension client was revoked but not removed")
+            } else {
+                AppService.log.notice("the extension is off: its client and token were removed")
+            }
         }
     }
 
@@ -87,7 +111,15 @@ public final class BrowserExtension: Sendable {
     }
 
     /// Writes a manifest for every browser whose data folder exists and tells the join.
+    /// Writes nothing, and removes nothing, while the app runs from a place that will vanish: a
+    /// manifest pointing there would have the browser start a host that is gone.
     func rewriteManifests(_ service: AppService) {
+        if paths.judgesAppPlace, let place = Self.transientPlace(of: paths.helpers) {
+            AppService.log.notice(
+                "no browser manifests written: the app is \(place, privacy: .public); move it to Applications"
+            )
+            return
+        }
         let origins = origins().sorted()
         for browser in Self.browsers {
             let data = paths.browserRoot.appending(
@@ -108,6 +140,32 @@ public final class BrowserExtension: Sendable {
             }
         }
         service.join.browserManifestsRewritten()
+    }
+
+    /// Why the app at `helpers` runs from a place that will vanish, or nil when it stays put:
+    /// translocated by Gatekeeper, inside a temporary folder, or on a read-only disk image.
+    static func transientPlace(of helpers: URL) -> String? {
+        let given = helpers.path(percentEncoded: false)
+        var paths = [given]
+        if let real = realpath(given, nil) {
+            paths.append(String(cString: real))
+            free(real)
+        }
+        if paths.contains(where: { $0.split(separator: "/").contains("AppTranslocation") }) {
+            return "translocated"
+        }
+        let temporary = FileManager.default.temporaryDirectory.path(percentEncoded: false)
+        let roots = ["/private/var/folders/", "/var/folders/", "/private/tmp/", "/tmp/", temporary]
+        if paths.contains(where: { path in roots.contains { path.hasPrefix($0) } }) {
+            return "in a temporary folder"
+        }
+        if paths.contains(where: { $0.hasPrefix("/Volumes/") }),
+            (try? helpers.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly
+                == true
+        {
+            return "on a read-only disk image"
+        }
+        return nil
     }
 
     static func manifest(host: URL, origins: [String]) throws -> Data {
