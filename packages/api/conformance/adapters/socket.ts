@@ -33,7 +33,18 @@ export interface SocketOptions {
 
 /** The one extension origin the host accepts (a made-up id). */
 export const EXTENSION_ORIGIN = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/";
-const DENIED = new Set(["revoked", "denied", "agents_off", "not_paired"]);
+// Every refusal but `library_closed` is ACCESS_DENIED with its reason, as `squurl` reports it
+// (cli.md, exit 4).
+const DENIED = new Set([
+  "revoked",
+  "denied",
+  "agents_off",
+  "not_paired",
+  "client_mismatch",
+  "pairing_busy",
+  "pairing_timeout",
+  "label_taken",
+]);
 
 type Line = Record<string, unknown>;
 

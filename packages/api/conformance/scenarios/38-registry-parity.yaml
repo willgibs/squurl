@@ -23,8 +23,10 @@ steps:
   - connect: again
     expect:
       error:
+        code: ACCESS_DENIED
+        details: { reason: pairing_busy }
         message: Squurl is already waiting for an answer to a request to connect. Try again once it has been answered.
-    note: refused pairing_busy while the label's first request waits (the socket adapter reports that refusal as APP_NOT_RUNNING, the in-process one as ACCESS_DENIED, so only the message is compared)
+    note: refused pairing_busy while the label's first request waits
   - call: clients.list
     expect: { result: { pending: [{ label: hidden }, { label: cyrillic }] } }
     save: { echo: result.clients.1.id }
