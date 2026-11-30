@@ -33,13 +33,19 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Squurl
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.graphics-design
+      configs:
+        # A debug build keeps its preferences, window state, web data and caches apart from
+        # the installed app's (docs/dev/debug-session.md).
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app.debug
     postBuildScripts:
       - name: Copy interface and helpers
         basedOnDependencyAnalysis: false
         script: |
           set -euo pipefail
           UI_SRC="$SRCROOT/../../apps/mac-ui/dist"
-          BIN_SRC="$SRCROOT/../.build/release"
+          # The Debug app carries the debug helpers, which honour SQUURL_SUPPORT; Release never.
+          if [ "$CONFIGURATION" = "Debug" ]; then BIN_SRC="$SRCROOT/../.build/debug"; else BIN_SRC="$SRCROOT/../.build/release"; fi
           if [ ! -f "$UI_SRC/index.html" ]; then
             echo "error: $UI_SRC is missing; run 'just build-ui' first" >&2
             exit 1
@@ -52,7 +58,7 @@ targets:
           mkdir -p "$HELPERS"
           for helper in squurl SquurlNativeHost; do
             if [ ! -x "$BIN_SRC/$helper" ]; then
-              echo "error: $BIN_SRC/$helper is missing; run 'swift build -c release --package-path native' first" >&2
+              echo "error: $BIN_SRC/$helper is missing; run 'just build' (or 'just build-debug') first" >&2
               exit 1
             fi
             cp "$BIN_SRC/$helper" "$HELPERS/$helper"

@@ -41,6 +41,7 @@ resolve-native:
 # Xcode's package cache is seeded from the clone SwiftPM just made, so Xcode does not fetch again.
 build-native: resolve-native
     swift build -c release --package-path native
+    @if grep -qa -e SQUURL_SUPPORT -e SQUURL_SOCKET native/.build/release/squurl native/.build/release/SquurlNativeHost; then echo "error: a release helper contains a debug-only override"; exit 1; fi
     xcodegen generate --spec native/App/project.yml --project native/App --quiet
     [ -d "{{ xcode_packages }}/repositories" ] || { mkdir -p "{{ xcode_packages }}" && cp -Rc native/.build/repositories "{{ xcode_packages }}/repositories"; }
     scripts/retry.sh 6 xcodebuild -resolvePackageDependencies -project native/App/Squurl.xcodeproj -scheme Squurl \
@@ -48,6 +49,19 @@ build-native: resolve-native
     xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}" -quiet build
     @echo "built {{ xcode_derived }}/Build/Products/Release/Squurl.app"
+    @if grep -qa -e SQUURL_SUPPORT -e SQUURL_SOCKET "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents/MacOS/Squurl"; then echo "error: the release app contains a debug-only override"; exit 1; fi
+
+# A Debug app and debug helpers for a whole session on a temporary folder (docs/dev/debug-session.md).
+build-debug: build-ui resolve-native
+    swift build --package-path native --product squurl
+    swift build --package-path native --product SquurlNativeHost
+    xcodegen generate --spec native/App/project.yml --project native/App --quiet
+    [ -d "{{ xcode_packages }}/repositories" ] || { mkdir -p "{{ xcode_packages }}" && cp -Rc native/.build/repositories "{{ xcode_packages }}/repositories"; }
+    scripts/retry.sh 6 xcodebuild -resolvePackageDependencies -project native/App/Squurl.xcodeproj -scheme Squurl \
+        -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}"
+    xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Debug -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}" -quiet build
+    @echo "built {{ xcode_derived }}/Build/Products/Debug/Squurl.app"
 
 # Swift and TypeScript unit tests, and the conformance suite against the real core.
 test: resolve-native
