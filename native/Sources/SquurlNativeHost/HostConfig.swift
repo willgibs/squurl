@@ -82,41 +82,22 @@ enum ExtensionOrigins {
     private static func isBool(_ n: NSNumber) -> Bool { CFGetTypeID(n) == CFBooleanGetTypeID() }
 }
 
-/// A small file in the app's support folder, reached without following a symbolic link at any
-/// step (the folder itself, each folder below it, the file), so a planted link never leads out
-/// of it. Only a regular file owned by this user and at most `maxBytes` long is read.
+/// A small file below the app's support folder, read by the same rule as every client's token
+/// (`PrivateFile`): no symbolic link below the support folder, every folder below it and the file
+/// this user's and writable by no group or other user, a regular file of at most `maxBytes`. A
+/// file that is there but fails the rule is refused with one log line (no path, no contents).
 enum SupportFile {
-    static func read(supportFolder: String, _ components: [String], maxBytes: Int) -> Data? {
-        guard let name = components.last else { return nil }
-        var dir = open(supportFolder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard dir >= 0 else { return nil }
-        defer { close(dir) }
-        for folder in components.dropLast() {
-            let next = openat(dir, folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-            guard next >= 0 else { return nil }
-            close(dir)
-            dir = next
+    static func read(
+        supportFolder: String, _ components: [String], maxBytes: Int,
+        log: (String) -> Void = Main.log
+    ) -> Data? {
+        switch PrivateFile.read(supportFolder: supportFolder, components, maxBytes: maxBytes) {
+        case .data(let bytes): return bytes
+        case .missing: return nil
+        case .refused(let why):
+            log("not using \(components.last ?? "a file"): \(why)")
+            return nil
         }
-        let fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return nil }
-        defer { close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
-            info.st_size <= maxBytes
-        else { return nil }
-        // Read one byte past the limit, so a file that grew since `fstat` is still refused.
-        var buffer = [UInt8](repeating: 0, count: maxBytes + 1)
-        var have = 0
-        while have < buffer.count {
-            let n = buffer.withUnsafeMutableBytes {
-                Darwin.read(fd, $0.baseAddress! + have, $0.count - have)
-            }
-            if n < 0, errno == EINTR { continue }
-            if n < 0 { return nil }
-            if n == 0 { break }
-            have += n
-        }
-        return have <= maxBytes ? Data(buffer[..<have]) : nil
     }
 }
 

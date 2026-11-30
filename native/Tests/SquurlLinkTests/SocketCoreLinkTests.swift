@@ -260,7 +260,10 @@ import Testing
 
     /// socket.md, Credentials: a token is read only through a real folder and a real file, both
     /// the user's and neither writable by group or others. Anything else is no token, logged.
-    @Test(arguments: ["linked folder", "group folder", "other folder", "group file", "other file"])
+    @Test(arguments: [
+        "linked folder", "linked folder/", "group folder", "other folder", "group file",
+        "other file",
+    ])
     func aTokenOthersCouldPlantIsNoToken(_ case: String) throws {
         let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
         let base = "/private/tmp/sql-cred-" + name
@@ -273,9 +276,11 @@ import Testing
         chmod(token, 0o600)
         var folder = real
         switch `case` {
-        case "linked folder":
+        case "linked folder", "linked folder/":
             folder = base + "/credentials"
             symlink(real, folder)
+            // A trailing slash would make the open follow the link; it must not slip through.
+            if `case`.hasSuffix("/") { folder += "/" }
         case "group folder": chmod(real, 0o770)
         case "other folder": chmod(real, 0o703)
         case "group file": chmod(token, 0o620)
@@ -299,6 +304,25 @@ import Testing
             SocketCoreLink.readToken(label: "absent", folder: real) { line in
                 Issue.record("a missing token logged \(line)")
             } == nil)
+    }
+
+    /// Only what is below the support folder counts: a support folder reached through a link (a
+    /// Library moved to another disk) still serves its tokens.
+    @Test func aLinkedSupportFolderStillServesItsTokens() throws {
+        let name = String(UInt32.random(in: 0...UInt32.max), radix: 36)
+        let base = "/private/tmp/sql-sup-" + name
+        mkdir(base, 0o700)
+        defer { try? FileManager.default.removeItem(atPath: base) }
+        mkdir(base + "/real", 0o700)
+        mkdir(base + "/real/credentials", 0o700)
+        FileManager.default.createFile(
+            atPath: base + "/real/credentials/agent.token", contents: Data("sqt_s\n".utf8))
+        chmod(base + "/real/credentials/agent.token", 0o600)
+        symlink(base + "/real", base + "/moved")
+        let token = SocketCoreLink.readToken(label: "agent", folder: base + "/moved/credentials") {
+            Issue.record("logged \($0)")
+        }
+        #expect(token == "sqt_s")
     }
 
     @Test func aFIFOInPlaceOfTheTokenIsNoTokenAndDoesNotBlock() throws {

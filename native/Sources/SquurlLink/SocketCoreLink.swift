@@ -338,51 +338,28 @@ public final class SocketCoreLink: CoreLink {
             ?? Data(#"{"status":"error","id":null,"error":{"code":"INTERNAL","message":"?"}}"#.utf8)
     }
 
-    /// The token in `<folder>/<label>.token`, read as `socket.md` says: a valid label, no
-    /// symbolic link, a regular file owned by this user, at most 256 bytes. Beyond that, the
-    /// credentials folder itself is opened without following a link, and the folder and the file
-    /// must belong to this user and be writable by no group or other user, so nobody else can
-    /// have put the token there. Anything else is no token; a refusal (not a missing file) is
-    /// logged in one line. `O_NONBLOCK` keeps a FIFO planted in its place from blocking the open.
+    /// The token in `<folder>/<label>.token`, read as `socket.md` says, through `PrivateFile`:
+    /// a valid label; the credentials folder and the file opened without following a link (the
+    /// support folder above may be one); both this user's and writable by no group or other user;
+    /// a regular file of at most 256 bytes. Anything else is no token; a refusal (not a missing
+    /// file) is logged in one line naming the label and the reason, never a path or the token.
     static func readToken(
         label: String, folder: String, log: (String) -> Void = { _ in }
     ) -> String? {
         guard SocketProtocol.isValidLabel(label) else { return nil }
-        func refuse(_ why: String) -> String? {
+        let credentials = folder as NSString
+        switch PrivateFile.read(
+            supportFolder: credentials.deletingLastPathComponent,
+            [credentials.lastPathComponent, label + ".token"], maxBytes: 256)
+        {
+        case .missing: return nil
+        case .refused(let why):
             log("squurl: not using the \(label) token: \(why)")
             return nil
+        case .data(let bytes):
+            let token = String(decoding: bytes, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return token.isEmpty ? nil : token
         }
-        let dir = Darwin.open(folder, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard dir >= 0 else {
-            if errno == ENOENT { return nil }
-            return refuse("the credentials folder is a symbolic link or not a folder")
-        }
-        defer { Darwin.close(dir) }
-        var folderInfo = stat()
-        guard fstat(dir, &folderInfo) == 0, folderInfo.st_uid == geteuid(),
-            folderInfo.st_mode & 0o022 == 0
-        else {
-            return refuse("the credentials folder is not this user's alone")
-        }
-        let fd = openat(dir, label + ".token", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else {
-            if errno == ENOENT { return nil }
-            return refuse("the token file is a symbolic link or cannot be opened")
-        }
-        defer { Darwin.close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
-            return refuse("the token is not a regular file")
-        }
-        guard info.st_uid == geteuid(), info.st_mode & 0o022 == 0 else {
-            return refuse("the token file is not this user's alone")
-        }
-        guard info.st_size <= 256 else { return refuse("the token file is too large") }
-        var bytes = [UInt8](repeating: 0, count: 257)
-        let count = Darwin.read(fd, &bytes, bytes.count)
-        guard count > 0, count <= 256 else { return nil }
-        let token = String(decoding: bytes[0..<count], as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return token.isEmpty ? nil : token
     }
 }

@@ -204,6 +204,49 @@ import Testing
         #expect(reply.reason == "not_paired")
     }
 
+    /// The token and the origin list follow the clients' token rule (socket.md): a folder or file
+    /// below the support folder that a group or other users may write counts as none, logged.
+    @Test(arguments: ["group folder", "other folder", "group token", "other list"])
+    func aFileOthersCouldWriteCountsAsNone(_ case: String) {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        place.writeOrigins(Self.listedOrigins)
+        let credentials = place.support + "/credentials"
+        switch `case` {
+        case "group folder": chmod(credentials, 0o770)
+        case "other folder": chmod(credentials, 0o703)
+        case "group token": chmod(credentials + "/extension.token", 0o660)
+        default: chmod(credentials + "/extension-origins.json", 0o606)
+        }
+        var lines: [String] = []
+        let token = TokenFile.read(supportFolder: place.support)
+        let list = SupportFile.read(
+            supportFolder: place.support, ExtensionOrigins.listFile, maxBytes: 4096
+        ) { lines.append($0) }
+        if `case` == "group token" {
+            #expect(token == nil)
+            #expect(list != nil && lines.isEmpty)
+        } else {
+            #expect(list == nil && lines.count == 1)
+            #expect(lines.first?.contains(place.base) == false)
+            #expect(token == (`case` == "other list" ? "sqt_extension" : nil))
+        }
+    }
+
+    /// Only what is below the support folder counts: a support folder that is itself a link (a
+    /// Library moved to another disk) still serves its token.
+    @Test func aLinkedSupportFolderStillServesItsToken() {
+        let place = Place()
+        defer { place.remove() }
+        place.writeToken()
+        symlink(place.support, place.base + "/L")
+        #expect(TokenFile.read(supportFolder: place.base + "/L") == "sqt_extension")
+    }
+
+    static let listedOrigins =
+        #"{"v":1,"origins":["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"]}"#
+
     @Test(arguments: ["", "  \n", "sqt_\u{1}x", "sqt_é", String(repeating: "a", count: 257)])
     func aTokenThatIsNotOneCountsAsNone(text: String) {
         let place = Place()
