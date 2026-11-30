@@ -326,10 +326,11 @@ rows:
     area: extension
     title: "Right-click Save on any image, keeping the source URL and page title"
     lane: extension
-    status: in-progress
+    status: done
     tests:
       - apps/extension/src/extension.test.ts
       - apps/extension/e2e/native-host.e2e.ts
+      - apps/extension/e2e/real-host.e2e.ts
       - packages/api/conformance/scenarios/27-url-fetch.yaml
       - native/Tests/SquurlCoreTests/FetchTests.swift
   - id: extension.panel
@@ -354,9 +355,10 @@ rows:
     area: extension
     title: "Bridge: Chrome native messaging to the native host, spooling to the Inbox when the app is closed"
     lane: core
-    status: in-progress
+    status: done
     tests:
       - apps/extension/e2e/native-host.e2e.ts
+      - apps/extension/e2e/real-host.e2e.ts
       - native/Tests/SquurlSpoolTests/SpoolTests.swift
       - native/Tests/SquurlCoreTests/InboxImporterTests.swift
       - packages/api/conformance/scenarios/23-inbox.yaml

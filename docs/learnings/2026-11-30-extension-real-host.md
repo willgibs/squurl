@@ -1,0 +1,5 @@
+- 2026-11-30 (extension real host): `just extension-real` runs the e2e extension against the debug `native/.build/debug/SquurlNativeHost` and `squurl rpc --service --fake-fetch` headless; Playwright's `env` reaches the host Chrome starts, and Chromium runs fine with `CFFIXED_USER_HOME` set.
+- The extension and the real host agreed on every case (status, save, queued, refused origin): no disagreement was found.
+- `squurl rpc --service` never starts its InboxImporter and its `clients` closure returns nil, so the debug rig cannot import the spool; the import test is `test.fail` until ServiceHost does.
+- A Playwright filter is a regex over the whole path: `real-host` matched every spec because the worktree folder is named `extension-real-host`; filter on `e2e/real-host`.
+- A second extension id for a refusal test: copy the built extension and put a fresh `generateKeyPairSync` SPKI key in its manifest; `extensionIdFromKey` gives its id before launch.
