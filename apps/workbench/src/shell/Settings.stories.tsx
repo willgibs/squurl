@@ -61,6 +61,7 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
       call: real.call,
+      onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       subscribe: (fn) => {
         const off = real.subscribe(fn);
         for (const w of working) {

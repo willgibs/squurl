@@ -49,6 +49,7 @@ function SettingsInAppStory({
     const holding = new Map<string, (() => void)[]>();
     const client: CoreClient = {
       subscribe: real.subscribe,
+      onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       call: (async (command: string, ...args: unknown[]) => {
         const waiting = holding.get(command);
         if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));

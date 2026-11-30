@@ -60,6 +60,7 @@ function PairingStory({
     const counts = new Map<string, number>();
     const client: CoreClient = {
       subscribe: real.subscribe,
+      onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       call: ((command: string, ...args: unknown[]) => {
         counts.set(command, (counts.get(command) ?? 0) + 1);
         if (refuseList && command === "clients.list") {
