@@ -1,8 +1,10 @@
 // Pairing requests waiting for the person's answer (docs/protocols/socket.md, "Pairing"). The
 // list comes from `clients.list`; `client.pairingRequested`, `client.pairingResolved` and
 // `client.presence` events, a reconnect and the window becoming active are hints to read it again
-// (events are hints: a missed one is caught by the next read). There is no timer. Requests
-// are shown one at a time, oldest first. Closing the panel without answering (Escape) only hides
+// (events are hints: a missed one is caught by the next read). While a request is on screen the
+// panel also reads the list on a slow timer (`poll`), so a panel never outlives its request
+// when nothing announces its end: a missed event, or a service that keeps a request pending
+// after the asking program has gone and only drops it at expiry. Requests are shown one at a time, oldest first. Closing the panel without answering (Escape) only hides
 // a request until the window next becomes active; the request stays pending in the service.
 //
 // A core without the app-level service refuses `clients.list`. That is not something to show:
@@ -58,6 +60,7 @@ export class PairingStore {
   private unsubscribe: (() => void) | null = null;
   private offReconnect: (() => void) | null = null;
   private loads = 0;
+  private inFlight = 0;
   private disposed = false;
 
   constructor(readonly client: CoreClient) {}
@@ -106,6 +109,7 @@ export class PairingStore {
   /** Reads the pending list again. Only the latest read started may write. */
   async refresh(): Promise<void> {
     const n = ++this.loads;
+    this.inFlight++;
     try {
       const res = await this.client.call("clients.list", {});
       if (n !== this.loads) return;
@@ -123,7 +127,19 @@ export class PairingStore {
       if (n !== this.loads) return;
       // Keep what was shown; a later read may succeed. Never shown to the person.
       this.set({ status: this.snap.status === "ready" ? "ready" : "error", error });
+    } finally {
+      this.inFlight--;
     }
+  }
+
+  /**
+   * The panel's timer: reads the list again while a request is shown, so the panel closes when
+   * the request has gone even if no event said so. Skipped while a read is in flight (a slow
+   * core never piles reads up) and when nothing is shown.
+   */
+  poll(): Promise<void> {
+    if (this.disposed || this.inFlight > 0 || !this.snap.current) return Promise.resolve();
+    return this.refresh();
   }
 
   /** Closes a request without answering: it stays pending, hidden until `reactivate`. */

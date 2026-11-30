@@ -14,6 +14,13 @@ const noop = () => () => {};
  * no store. The shell owns one, so Settings can ask the panel to show a waiting request, and
  * does not subscribe to it: only the prompt and an open Settings re-render when it changes.
  */
+/**
+ * While a request is shown, the list is read again this often (window visible only), so the
+ * panel closes when its request has gone even if no event announced it. Nothing is read on a
+ * timer while no panel is shown: events, reconnects and focus bring new requests.
+ */
+export const PAIRING_RECHECK_MS = 2000;
+
 export function usePairingStore(client: CoreClient | null): PairingStore | null {
   const [store, setStore] = useState<PairingStore | null>(null);
   useEffect(() => {
@@ -98,6 +105,16 @@ export function PairingPrompt({
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [store]);
+
+  // A panel never outlives its request: read the list on a slow timer while one is shown.
+  const showing = current?.requestId ?? null;
+  useEffect(() => {
+    if (!store || !showing) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void store.poll();
+    }, PAIRING_RECHECK_MS);
+    return () => clearInterval(timer);
+  }, [store, showing]);
 
   if (!store || !shown) return null;
   const open = current?.requestId === shown.requestId;
