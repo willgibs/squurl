@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import SquurlModels
 import Testing
 
 @testable import SquurlIPC
@@ -63,5 +64,37 @@ private func flooder(at path: String, flood: Int, ends: Bool) throws {
             #expect(message?.contains("longer than") == true)
         }
         #expect(client.isClosed)
+    }
+
+    /// The cap is above the largest answer an honest app sends. Media never travels on the socket
+    /// (`items.media` answers a path), `sync.changes` rows carry ids only, so the largest is
+    /// `items.get` of 500 items with every text field at its contract maximum in 3-byte characters
+    /// (the most UTF-8 any honest text takes per UTF-16 unit), the longest addresses, 50 tags of
+    /// the longest names and 100 collections: 47,869,121 bytes when measured (2026-11-30), about
+    /// 71% of the cap. It must stay under three quarters of it.
+    @Test func theLargestHonestAnswerFitsUnderTheCap() throws {
+        func text(_ units: Int) -> String { String(repeating: "\u{8A2D}", count: units) }
+        let address = "https://e.com/" + String(repeating: "a", count: 4096 - 14)
+        let now = Date()
+        let item = API.Item(
+            id: ItemID(unchecked: "itm_01JD3R0000000000000000000"), kind: .image,
+            title: text(500), note: text(20_000), url: address, sourceUrl: address,
+            sourceTitle: text(500), author: text(200), fileName: text(255),
+            mime: "image/jpeg", byteSize: 1 << 26, width: 10_000, height: 10_000, duration: 1,
+            color: 0xFFFFFF, capturedAt: now, addedAt: now, updatedAt: now, viewCount: 1 << 30,
+            hiddenAt: now, trashedAt: now, rev: 1 << 30,
+            tags: (0..<50).map {
+                API.ItemTag(
+                    id: TagID(unchecked: "tag_01JD3R00000000000000000\($0)"), name: text(100),
+                    origin: .auto, confidence: 0.123456789)
+            },
+            collectionIds: (0..<100).map {
+                CollectionID(unchecked: "col_01JD3R00000000000000000\($0)")
+            })
+        let result = API.ItemsGetResult(items: Array(repeating: item, count: 500), missing: [])
+        let body = try APICoders.encoder().encode(result)
+        let envelope = #"{"status":"ok","id":"\#(String(repeating: "r", count: 64))","result":}"#
+        let line = body.count + envelope.utf8.count
+        #expect(line < SocketClient.answerMaxBytes * 3 / 4, "\(line) bytes")
     }
 }
