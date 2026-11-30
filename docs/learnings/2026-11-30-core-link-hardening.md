@@ -1,0 +1,5 @@
+- The pre-commit hook formats and re-adds whole Swift files, so `git add -p` cannot split a Swift change into two commits; split by editing the files between commits.
+- `SocketClient` reads answers up to `answerMaxBytes` (64 MiB, the app's own hard cap); a longer line ends the connection as `closed` with a message.
+- The native host's relayed requests go through `Relay.send`, which holds the link's 120 s limit and answers INTERNAL `timeout`; tests pass a short `requestTimeout` to `Relay` directly.
+- `SocketCoreLink.readToken` opens the credentials folder with `O_DIRECTORY | O_NOFOLLOW` then `openat`; a token in a group- or other-writable folder or file is no token, logged once. Test fixtures must keep `0700`/`0600` (or umask 022 defaults).
+- The native host's own token reader (`HostConfig.swift`, `SupportFile.read`) follows no links but does not yet check owner or mode of the folders.
