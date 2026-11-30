@@ -31,7 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let environment = ProcessInfo.processInfo.environment
+        var environment = ProcessInfo.processInfo.environment
+        // A debug session on `SQUURL_SUPPORT` opens its own library unless one is named, and
+        // keeps no web data (docs/dev/debug-session.md). Nil in a release build.
+        let sessionLibrary = ServicePaths.sessionLibrary(environment: environment)
+        if let sessionLibrary, environment[LibraryChoice.libraryEnvironment] == nil {
+            environment[LibraryChoice.libraryEnvironment] = sessionLibrary.path(
+                percentEncoded: false)
+        }
         guard let interfaceRoot = Bundle.main.resourceURL?.appending(path: "ui") else {
             fatalError("the app bundle has no Resources folder")
         }
@@ -77,7 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isDebugBuild: Self.isDebugBuild)
         configuration.sampleLibrary = choice == .sample
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
-        configuration.ephemeralDataStore = smoke
+        configuration.ephemeralDataStore = smoke || sessionLibrary != nil
 
         let host = ShellHost(configuration: configuration)
         self.host = host

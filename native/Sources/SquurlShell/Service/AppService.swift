@@ -48,13 +48,42 @@ public struct ServicePaths: Sendable {
             helpers: bundle.appending(path: "Contents/Helpers", directoryHint: .isDirectory))
     }
 
-    /// The real locations for the app at `bundle`.
-    public static func standard(bundle: URL = Bundle.main.bundleURL) -> ServicePaths {
-        ServicePaths(
-            socket: .standard(),
-            browserRoot: FileManager.default.homeDirectoryForCurrentUser.appending(
+    /// The real locations for the app at `bundle`, or, in a debug build with `SQUURL_SUPPORT`,
+    /// everything under that folder: the browsers become `<folder>/browsers/<browser>/`, never a
+    /// real browser folder (see `docs/dev/debug-session.md`).
+    public static func standard(
+        bundle: URL = Bundle.main.bundleURL,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> ServicePaths {
+        let helpers = bundle.appending(path: "Contents/Helpers", directoryHint: .isDirectory)
+        if let folder = SocketLocation.supportOverride(environment: environment) {
+            let browsers = URL(filePath: folder, directoryHint: .isDirectory)
+                .appending(path: "browsers", directoryHint: .isDirectory)
+            // Chrome's folder, so the app writes the manifest a test profile there reads.
+            try? FileManager.default.createDirectory(
+                at: browsers.appending(path: "Google/Chrome"), withIntermediateDirectories: true)
+            return ServicePaths(
+                socket: .standard(environment: environment), browserRoot: browsers,
+                helpers: helpers)
+        }
+        return ServicePaths(
+            socket: .standard(environment: environment),
+            browserRoot: home.appending(
                 path: "Library/Application Support", directoryHint: .isDirectory),
-            helpers: bundle.appending(path: "Contents/Helpers", directoryHint: .isDirectory))
+            helpers: helpers)
+    }
+
+    /// The library a debug session opens when none is named: `<SQUURL_SUPPORT>/Main.squurllibrary`,
+    /// so a session on a temporary folder never opens the person's library. Nil without the
+    /// override, and always in a release build.
+    public static func sessionLibrary(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL? {
+        SocketLocation.supportOverride(environment: environment).map {
+            URL(filePath: $0, directoryHint: .isDirectory)
+                .appending(path: "Main.squurllibrary", directoryHint: .isDirectory)
+        }
     }
 }
 
