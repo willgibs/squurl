@@ -219,9 +219,15 @@ public final class AppService: Sendable {
     /// Stops serving: closes every connection and removes the socket. The core's stop also stops
     /// the importer; this does it first so nothing new is claimed while the library closes.
     public func stop() async {
-        server.stop()
+        stopServing()
         await importer.stop()
         eventSink.finish()
+    }
+
+    /// Only the socket half of `stop`, at once: for a quit that cannot wait for the importer
+    /// (a second termination signal). Removes the socket file if it is still ours.
+    public func stopServing() {
+        server.stop()
     }
 
     /// The client an Inbox entry runs as: the active `extension` record for the extension; the
