@@ -136,9 +136,25 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
         );
         if (actions.length !== 1) {
           throw new Error(
-            `${f}: step ${i + 1} needs exactly one of call, await or disconnect (or connect)`,
+            `${f}: step ${i + 1} needs exactly one of call, await, disconnect or connect`,
           );
         }
+        // Only a client declared `later` can connect, and only once: a typo fails here.
+        if (step.connect !== undefined && !s.clients?.[step.connect]?.later) {
+          throw new Error(`${f}: step ${i + 1} connects ${step.connect}, not a later client`);
+        }
+      }
+      for (const [key, spec] of Object.entries(s.clients ?? {})) {
+        if (spec.label !== undefined && typeof spec.label !== "string") {
+          throw new Error(`${f}: client ${key} has a label that is not text`);
+        }
+        if (spec.later === undefined) continue;
+        // A later client connects without a token: set up (`paired`) ones exist from the start.
+        if (spec.later !== true || (spec.state !== "unpaired" && spec.state !== "pending")) {
+          throw new Error(`${f}: client ${key}: later needs state unpaired or pending`);
+        }
+        const connects = s.steps.filter((step) => step.connect === key).length;
+        if (connects !== 1) throw new Error(`${f}: later client ${key} must connect exactly once`);
       }
       return s;
     });

@@ -1,0 +1,28 @@
+name: revoked label set up again
+description: Setting a revoked app up again from the app (clients.create, as Settings and turning the extension on do) is allowed, and from then on the label is the new record's; a program with that label and no token is no longer told it was turned off.
+layer: service
+clients:
+  first: { kind: agent, name: Twin, label: twin }
+  ext: { kind: extension, name: Browser, label: ext }
+  lost: { kind: agent, name: Twin, label: twin, state: unpaired, later: true }
+steps:
+  - call: clients.list
+    expect: { result: { clients: [{ label: twin, state: active }, { label: ext, state: active }] } }
+    save: { twin: result.clients.0.id, ext: result.clients.1.id }
+  - call: clients.revoke
+    params: { id: "${twin}" }
+  - call: clients.revoke
+    params: { id: "${ext}" }
+  - call: clients.create
+    params: { kind: extension, label: ext, name: Browser, scopes: [read, add], setup: extension }
+    expect: { result: { client: { label: ext, state: active } } }
+    note: turning the browser extension on again after it was revoked
+  - call: clients.create
+    params: { kind: agent, label: twin, name: Twin, scopes: [read], setup: manual }
+    expect: { result: { client: { label: twin, state: active } } }
+    note: setting the agent up again in Settings
+  - connect: lost
+    expect: { result: { handshake: unpaired } }
+    note: the label belongs to the active record now, not the revoked one
+  - call: clients.list
+    expect: { result: { pending: [] } }

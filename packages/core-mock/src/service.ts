@@ -59,12 +59,12 @@ export function setupText(setup: keyof typeof SETUP_CLIENT, helper: string): str
   }
 }
 
-/** Drops scopes the kind can never hold, keeping the order of `GRANTABLE_SCOPES`. */
 /** What a revoked client is told, by its record's name. */
 export function revokedMessage(name: string): string {
   return `Squurl access for ${name} was turned off.`;
 }
 
+/** Drops scopes the kind can never hold, keeping the order of `GRANTABLE_SCOPES`. */
 export function grantable(kind: ClientKind, scopes: readonly Scope[]): Scope[] {
   const allowed: readonly Scope[] = GRANTABLE_SCOPES[kind];
   return allowed.filter((s) => scopes.includes(s));
@@ -134,10 +134,12 @@ export class MockService {
   }
 
   /**
-   * The latest revoked record with this label. While one exists the label is refused as
-   * revoked, token or not, until clients.remove deletes the record (or a reset clears all).
+   * The latest revoked record with this label, unless the app has set the label up again (an
+   * active record holds it). While one is returned, a program with this label and no valid
+   * token is refused as revoked, until clients.remove deletes the record (or a reset clears all).
    */
   revoked(label: string): RecordRow | undefined {
+    if (this.active(label)) return undefined;
     let found: RecordRow | undefined;
     for (const r of this.records.values())
       if (r.label === label && r.state === "revoked") found = r;
@@ -152,6 +154,8 @@ export class MockService {
     if (client.kind === "agent" && !this.agentAccess) return;
     if (this.revoked(client.label)) return;
     if (this.declined.has(client.label)) return;
+    // A label an active record holds is refused `label_taken` by the real service: no prompt.
+    if (this.active(client.label)) return;
     const requestId = `pair_${++this.requests}`;
     const name = client.name.trim().toLowerCase();
     const nameInUse = [...this.records.values()].some(

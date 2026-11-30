@@ -115,4 +115,25 @@ import Testing
         #expect(f.hello("twin") == .unpaired(canRequest: true))
         #expect(f.pair("twin").success != nil)
     }
+
+    /// Set up again from the app (Settings, or turning the extension on): the label is the new
+    /// record's. Its token is welcome; a program without one is asked nothing new and, on
+    /// `pair`, hears `label_taken`, not that access was turned off.
+    @Test(arguments: ["agent", "extension"])
+    func aRevokedLabelSetUpAgainBelongsToTheNewRecord(_ kind: String) async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        _ = try await Self.revoke(f, "twin", kind: kind)
+        let id = try #require(try await f.create("twin", kind: kind, name: "Twin")["id"] as? String)
+        let origin = kind == "extension" ? f.origins.first : nil
+        #expect(try f.identity("twin", kind: kind, origin: origin).id.rawValue == id)
+        if kind == "agent" {
+            #expect(f.hello("twin") == .unpaired(canRequest: true))
+            #expect(f.pair("twin").failure?.reason == .labelTaken)
+            #expect(Self.prompts(f).isEmpty)
+            // Revoked again: refused as revoked once more.
+            #expect((await f.call("clients.revoke", ["id": id])).ok)
+            #expect(Self.isRevoked(f.pair("twin").failure))
+        }
+    }
 }

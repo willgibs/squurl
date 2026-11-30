@@ -76,3 +76,20 @@ test("a declined label stays declined, not revoked", async () => {
   expect(again.client.refusal).toBeUndefined();
   expect(again.client.state).toBe("unpaired");
 });
+
+test("a revoked label set up again belongs to the new record: no revoked answer, no prompt", async () => {
+  const { lib, call, prompts, ask } = await revokedTwin();
+  const created = await call("clients.create", {
+    kind: "agent",
+    label: "twin",
+    name: "Twin",
+    scopes: ["read"],
+    setup: "manual",
+  });
+  expect(created).toMatchObject({ status: "ok", result: { client: { state: "active" } } });
+  const lost = ask();
+  expect(lost.client.refusal).toBeUndefined();
+  expect(lost.client.state).toBe("unpaired");
+  expect(await prompts()).toEqual([]);
+  expect(lib.connect({ kind: "agent", name: "Twin", label: "twin" }).client.state).toBe("paired");
+});

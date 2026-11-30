@@ -185,7 +185,7 @@ class Client {
   }
 
   /** A new connection that has said hello; resolves at its first answer. */
-  async connect(): Promise<Connection> {
+  async connect(bare = false): Promise<Connection> {
     const kind = this.spec.kind ?? "agent";
     const connection = new Connection(this.socketPath, this.events);
     this.connection = connection;
@@ -197,7 +197,7 @@ class Client {
         kind,
         label: this.label,
         name: this.spec.name ?? this.label,
-        token: this.token(),
+        token: bare ? undefined : this.token(),
         origin: kind === "extension" ? EXTENSION_ORIGIN : undefined,
       },
       events: ["changes", "job.progress", "media.ready"],
@@ -225,7 +225,8 @@ class Client {
   async arrive(): Promise<ResponseEnvelope> {
     const ok = (handshake: string) =>
       ({ status: "ok", id: null, result: { handshake } }) as unknown as ResponseEnvelope;
-    const connection = await this.connect();
+    // An `unpaired` program has no token, even when the label's credential file exists.
+    const connection = await this.connect(this.spec.state === "unpaired");
     if (connection.ended) return refusalError(null, connection.ended);
     const first = connection.handshake[0];
     if (first?.control === "welcome") return ok("welcome");
