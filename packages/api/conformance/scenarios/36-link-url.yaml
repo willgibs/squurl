@@ -1,0 +1,81 @@
+name: link-url
+description: A link keeps its own address in url, whatever sourceUrl says; sourceUrl keeps where it was found and defaults to the link. Duplicates of a link go by its own address, and items.update leaves url alone.
+covers: [items.add, items.get, items.update, sync.upsert]
+steps:
+  - call: items.add
+    note: a link added together with the page it was found on
+    params:
+      inputs:
+        - kind: url
+          url: https://example.com/shot
+          sourceUrl: https://example.com/gallery
+          sourceTitle: Gallery
+    expect:
+      result:
+        outcomes: [{ status: added, index: 0, id: { $type: string } }]
+    save: { found: result.outcomes.0.id }
+  - call: items.add
+    note: a link alone, and a note, which has no url
+    params:
+      inputs:
+        - { kind: url, url: "https://example.com/alone" }
+        - { kind: note, text: not a link }
+    save: { alone: result.outcomes.0.id, note: result.outcomes.1.id }
+  - call: items.get
+    params: { ids: ["${found}", "${alone}", "${note}"] }
+    expect:
+      result:
+        items:
+          - id: "${found}"
+            kind: url
+            url: https://example.com/shot
+            sourceUrl: https://example.com/gallery
+            sourceTitle: Gallery
+          - id: "${alone}"
+            kind: url
+            url: https://example.com/alone
+            sourceUrl: https://example.com/alone
+          - id: "${note}"
+            kind: note
+            url: { $absent: true }
+  - call: items.add
+    note: the same link from another page is a duplicate; the page itself is a new link
+    params:
+      inputs:
+        - { kind: url, url: "https://example.com/shot", sourceUrl: "https://example.com/other" }
+        - { kind: url, url: "https://example.com/gallery" }
+    expect:
+      result:
+        outcomes:
+          - { status: duplicate, index: 0, id: "${found}", trashed: false, hidden: false }
+          - { status: added, index: 1, id: { $not: "${found}" } }
+    save: { page: result.outcomes.1.id }
+  - call: items.get
+    params: { ids: ["${page}"] }
+    expect:
+      result:
+        items: [{ id: "${page}", url: https://example.com/gallery, sourceUrl: https://example.com/gallery }]
+  - call: items.update
+    note: a new source leaves the link's own address as it was
+    params: { id: "${found}", sourceUrl: "https://example.com/elsewhere" }
+  - call: items.get
+    params: { ids: ["${found}"] }
+    expect:
+      result:
+        items: [{ id: "${found}", url: https://example.com/shot, sourceUrl: https://example.com/elsewhere }]
+  - call: sync.upsert
+    note: a link from an import keeps its address the same way
+    params:
+      system: raindrop
+      records:
+        - externalId: "1"
+          input: { kind: url, url: "https://example.com/synced", sourceUrl: "https://example.com/board" }
+    expect:
+      result:
+        outcomes: [{ status: created, index: 0 }]
+    save: { synced: result.outcomes.0.id }
+  - call: items.get
+    params: { ids: ["${synced}"] }
+    expect:
+      result:
+        items: [{ id: "${synced}", url: https://example.com/synced, sourceUrl: https://example.com/board }]
