@@ -1,0 +1,387 @@
+name: address-rules
+description: The addresses an HttpUrl refuses, whichever way they arrive, and the near ones it takes. A text search finds an item by its source address (host and path words), as it finds a link by its own.
+covers:
+  [items.add, items.update, items.query, items.trash, items.restore, history.undo, sync.upsert]
+steps:
+  - call: items.add
+    note: an image-less note saved from a page; the page address is searchable
+    params:
+      inputs:
+        - {
+            kind: note,
+            text: a quiet corner,
+            title: Corner,
+            sourceUrl: "https://gallery.example.org/work/brutalist-posters",
+          }
+    save: { page: result.outcomes.0.id }
+  - call: items.query
+    note: by host
+    params: { filter: { text: gallery.example.org } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
+  - call: items.query
+    note: by a word of the path
+    params: { filter: { text: brutalist } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
+  - call: items.query
+    note: by the bare domain, as a person types it to find things from one site
+    params: { filter: { text: example.org } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
+  - call: items.query
+    note: a word that is in no address
+    params: { filter: { text: gallery.example.net } }
+    expect: { result: { total: 0 } }
+  - call: items.update
+    note: the page is changed; the new address is searchable and the old one is not
+    params: { id: "${page}", sourceUrl: "https://archive.example.net/shelf/swiss-grids" }
+    save: { edit: result.activityId }
+  - call: items.query
+    params: { filter: { text: swiss } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
+  - call: items.query
+    params: { filter: { text: brutalist } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    note: the index follows undo and redo of the change, trash and restore
+    params: { target: { kind: activity, id: "${edit}" } }
+    save: { undo: result.activityIds.0 }
+  - call: items.query
+    params: { filter: { text: brutalist } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
+  - call: items.query
+    params: { filter: { text: swiss } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undo}" } }
+  - call: items.query
+    params: { filter: { text: swiss } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
+  - call: items.query
+    params: { filter: { text: brutalist } }
+    expect: { result: { total: 0 } }
+  - call: items.trash
+    params: { ids: ["${page}"] }
+  - call: items.query
+    params: { filter: { text: swiss } }
+    expect: { result: { total: 0 } }
+  - call: items.restore
+    params: { ids: ["${page}"] }
+  - call: items.query
+    params: { filter: { text: swiss } }
+    expect:
+      {
+        result:
+          { total: 1, rows: [["${page}", { $type: number }, { $type: number }, { $any: true }]] },
+      }
+  - call: items.update
+    note: a bad address is refused on a patch too
+    params: { id: "${page}", sourceUrl: "http://1.2.3.256/" }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: and as the page of a note
+    params: { inputs: [{ kind: note, text: x, sourceUrl: "http://xn--a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: sync.upsert
+    note: and as an external address
+    params:
+      system: raindrop
+      records:
+        - { externalId: bad, externalUrl: "http://1.2.3.4.5/", input: { kind: note, text: x } }
+    expect: { error: { code: INVALID } }
+  - call: sync.upsert
+    note: one refused address refuses the whole batch; nothing in it is kept
+    params:
+      system: raindrop
+      records:
+        - { externalId: good, input: { kind: note, text: a solitary heron } }
+        - { externalId: bad, input: { kind: url, url: "http://a.0x1/" } }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: a solitary heron }
+        - { kind: note, text: x, sourceUrl: "http://08/" }
+    expect: { error: { code: INVALID } }
+  - call: items.query
+    params: { filter: { text: heron } }
+    expect: { result: { total: 0 } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.256/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://256.1.1.1/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.4.5/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.09/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://0xfffffffff/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://4294967296/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1..3/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://09/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://example.1/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--zz/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--a-ecp.ru/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--0/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "https://[::1" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a:65536/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://%00a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a%20b/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "HTTP://a.test/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://[1.2.3.4]/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://[fe80::1%25en0]/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://[::1]x/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://[1:2:3:4:5:6:7:8:9]/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a:80:80/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://u:p@1.2.3.256/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://\uff11.\uff12.\uff13.\uff12\uff15\uff16/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://xn--bcher-kva.xn--a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a.\u05d0a/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a\u200db.test/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://08/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://0x100000000/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.4.5./" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.16777216/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a.123/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://99999999999999999999/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://1.2.3.%32%35%36/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a%5bb/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a[b.test/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a%2fb/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: refused
+    params: { inputs: [{ kind: url, url: "http://a\u3000b.test/" }] }
+    expect: { error: { code: INVALID } }
+  - call: items.add
+    note: and the near ones outside the first table are taken
+    params:
+      inputs:
+        - { kind: url, url: "http://EXAMPLE.com/" }
+        - { kind: url, url: "http://Example.COM./" }
+        - { kind: url, url: "http://a..b/" }
+        - { kind: url, url: "http://[::ffff:1.2.3.4]/" }
+        - { kind: url, url: "http://a:/" }
+        - { kind: url, url: "http://user:pass@a.test/" }
+        - { kind: url, url: "http://a@b@c.test/" }
+        - { kind: url, url: "http://b\u00fccher.example/" }
+        - { kind: url, url: "http://\uff25\uff38\uff21\uff2d\uff30\uff2c\uff25.com/" }
+        - { kind: url, url: "http://a\u00adb.test/" }
+        - { kind: url, url: "http://a\u3002b/" }
+        - { kind: url, url: "http://\uff11.\uff12.\uff13.\uff14/" }
+        - { kind: url, url: "http://xn--ls8h/" }
+        - { kind: url, url: "http://XN--BCHER-KVA.example/" }
+        - { kind: url, url: "http://\u00df.test/" }
+        - { kind: url, url: "http://123/" }
+        - { kind: url, url: "http://0x/" }
+        - { kind: url, url: "http://0x.0x.0x.0x/" }
+        - { kind: url, url: "http://0xg/" }
+        - { kind: url, url: "http://00x1/" }
+        - { kind: url, url: "http://0377.0377.0377.0377/" }
+        - { kind: url, url: "http://1.2.3.4../" }
+        - { kind: url, url: "http://255.255.65535/" }
+        - { kind: url, url: "http://a.1.b/" }
+        - { kind: url, url: "http://a%2eb/" }
+        - { kind: url, url: "http://1.2.3.%34/" }
+        - {
+            kind: url,
+            url: "http://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test/",
+          }
+        - { kind: url, url: "http://-a.test/" }
+    expect:
+      result:
+        outcomes:
+          - { status: added, index: 0 }
+          - { status: added, index: 1 }
+          - { status: added, index: 2 }
+          - { status: added, index: 3 }
+          - { status: added, index: 4 }
+          - { status: added, index: 5 }
+          - { status: added, index: 6 }
+          - { status: added, index: 7 }
+          - { status: added, index: 8 }
+          - { status: added, index: 9 }
+          - { status: added, index: 10 }
+          - { status: added, index: 11 }
+          - { status: added, index: 12 }
+          - { status: added, index: 13 }
+          - { status: added, index: 14 }
+          - { status: added, index: 15 }
+          - { status: added, index: 16 }
+          - { status: added, index: 17 }
+          - { status: added, index: 18 }
+          - { status: added, index: 19 }
+          - { status: added, index: 20 }
+          - { status: added, index: 21 }
+          - { status: added, index: 22 }
+          - { status: added, index: 23 }
+          - { status: added, index: 24 }
+          - { status: added, index: 25 }
+          - { status: added, index: 26 }
+          - { status: added, index: 27 }
+  - call: items.add
+    note: the near ones are taken
+    params:
+      inputs:
+        - { kind: url, url: "http://1.2.3.4/" }
+        - { kind: url, url: "http://0x7f.1/" }
+        - { kind: url, url: "http://1.2.3/" }
+        - { kind: url, url: "http://1.2.3./" }
+        - { kind: url, url: "http://0300.0250.1.1/" }
+        - { kind: url, url: "http://1.2.3.4.example.com/" }
+        - { kind: url, url: "http://256.example.com/" }
+        - { kind: url, url: "http://example.1a/" }
+        - { kind: url, url: "http://xn--nxasmq6b.com/" }
+        - { kind: url, url: "http://xn--bcher-kva.example/" }
+        - { kind: url, url: "http://[::1]:80/" }
+        - { kind: url, url: "http://example.com:65535/" }
+    expect:
+      result:
+        outcomes:
+          - { status: added, index: 0 }
+          - { status: added, index: 1 }
+          - { status: added, index: 2 }
+          - { status: added, index: 3 }
+          - { status: added, index: 4 }
+          - { status: added, index: 5 }
+          - { status: added, index: 6 }
+          - { status: added, index: 7 }
+          - { status: added, index: 8 }
+          - { status: added, index: 9 }
+          - { status: added, index: 10 }
+          - { status: added, index: 11 }

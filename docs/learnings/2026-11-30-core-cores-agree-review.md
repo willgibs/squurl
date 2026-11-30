@@ -1,0 +1,3 @@
+- 2026-11-30 (core cores agree, review): to call a C library the SDK ships, add a small C target with a real header (`native/Sources/SquurlICU`), never `@_silgen_name`; `xcrun --show-sdk-path` then `usr/include/...` and `usr/lib/*.tbd` tell you what is public.
+- 2026-11-30 (core cores agree, review): Foundation's `URL.host` drops the brackets of `[1.2.3.4]`, so "was it bracketed" must come from the text (`HTTPHost.isBracketed`), else a bracketed IPv4 passes.
+- 2026-11-30 (core cores agree, review): the conformance runner stops a scenario at its first failing step; to compare the cores on many inputs, generate one throwaway scenario per input and run with a name filter.

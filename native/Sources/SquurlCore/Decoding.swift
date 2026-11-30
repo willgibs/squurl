@@ -166,7 +166,9 @@ enum RequestDecoding {
 }
 
 /// Params holding `HttpUrl` values. The schema's pattern is looser than a URL parser, so the
-/// core also parses each one and refuses those it cannot parse or that have no host.
+/// core also parses each one and refuses those it cannot parse or that have no host, a port past
+/// 65535 or a host the URL standard refuses (`HTTPHost`). Only new input goes through this: an
+/// address already stored is read and returned as it is.
 protocol HTTPURLChecked {
     func urlIssues(at path: String, into issues: inout [API.ValidationIssue])
 }
@@ -184,7 +186,8 @@ enum HTTPURL {
             scheme == "http" || scheme == "https",
             let host = url.host(percentEncoded: false), !host.isEmpty,
             (0...65_535).contains(url.port ?? 0),
-            !host.unicodeScalars.contains(where: forbiddenInHost.contains)
+            !host.unicodeScalars.contains(where: forbiddenInHost.contains),
+            HTTPHost.isValid(host, bracketed: HTTPHost.isBracketed(text))
         {
             return
         }

@@ -228,7 +228,7 @@ A `url` input that becomes a link sets it to the input's `url`, whatever `source
 `items.update` never changes it. `sourceUrl` and `sourceTitle` say where the item was found; a
 link added without a `sourceUrl` keeps its own address there too, as before 0.5.0. A link is a
 duplicate of the link with the same `url`, wherever each was found. A text search (`filter.text`)
-finds a link by the words of its own `url`.
+finds a link by the words of its own `url` and any item by the words of its `sourceUrl`.
 
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
 item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by
@@ -240,8 +240,9 @@ fails with SCOPE_DENIED before anything is applied), and
 **Inputs the core reads.** A `url` input (and an item's `url`), every `sourceUrl` (on items, add details, the item patch and sync records) and a sync record's `externalUrl` are an `HttpUrl`: http or https with a host, so any URL the API returns is safe to render as a link. A `sourceUrl` is cleared with `null`; an empty string is invalid. The `HttpUrl` pattern is the
 portable rule (JSON Schema and Swift `validate()` check it), but it is looser than a URL parser:
 a core must also parse every `HttpUrl` it receives and refuse, with INVALID, one it cannot parse or
-that has no host (such as `https://[::1`), a port past 65535 or a host whose percent escapes
-decode to a forbidden host code point, as Zod does. An `HttpUrl` has no space, control
+that has no host (such as `https://[::1`), a port past 65535, a host whose percent escapes
+decode to a forbidden host code point, a host that ends in a number but is not a valid IPv4
+address (`1.2.3.256`, `1.2.3.4.5`) or one with invalid punycode (`xn--a`), as Zod does. (One gap is left: the Swift core refuses a host holding `"`, `` ` ``, `{` or `}`, which Foundation will not parse and the rule takes.) An `HttpUrl` has no space, control
 character (C0, DEL, C1 with NEL) or line separator anywhere and no backslash in its host, and it
 is never trimmed: Zod's own
 `z.url()` trims its input before checking it, so the schema parses the URL itself instead. A `file`

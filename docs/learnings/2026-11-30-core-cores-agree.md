@@ -1,0 +1,3 @@
+- 2026-11-30 (core cores agree): the Swift core gets WHATWG host rules (UTS 46 punycode, IPv4 "ends in a number") from the system ICU through the C target `SquurlICU` (`unicode/uidna.h` and `libicucore` ship in the macOS SDK); errors 0x3F (empty, long, hyphen labels) are ignored as the URL standard does.
+- 2026-11-30 (core cores agree): the mock matches text by substring over its fields, SQLite FTS by tokens (all words, any order), so a scenario's text query must be one a substring and a token match both find; migration `v7_source_search` re-indexes `item_search.source` with `source_url`.
+- 2026-11-30 (core cores agree): only new input goes through `HTTPURL.check`; stored addresses are read untouched (`StoredAddressTests`).

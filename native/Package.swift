@@ -53,9 +53,12 @@ let package = Package(
             name: "SquurlCore",
             dependencies: [
                 "SquurlModels", "SquurlStore", "SquurlSearch", "SquurlIngest", "SquurlIntelligence",
-                "SquurlSpool",
+                "SquurlSpool", "SquurlICU",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
+        // `HTTPHost` reads UTS 46 from the system's ICU through its public C header (both ship
+        // with the macOS SDK; no new dependency).
+        .target(name: "SquurlICU", linkerSettings: [.linkedLibrary("icucore")]),
         .testTarget(
             name: "SquurlCoreTests",
             dependencies: [
