@@ -59,6 +59,26 @@ export function setupText(setup: keyof typeof SETUP_CLIENT, helper: string): str
   }
 }
 
+const PAIRING_BUSY =
+  "Squurl is already waiting for an answer to a request to connect. Try again once it has been answered.";
+
+/**
+ * A client name as `nameInUse` compares it (socket.md, "Pairing"), as the Swift service's
+ * `Names.comparable`: NFKC, default-ignorable code points (zero-width characters, bidi controls,
+ * variation selectors, soft hyphen) removed, white space trimmed and collapsed to one space, each
+ * code point lower-cased on its own, then NFKC again. Look-alike letters from other scripts stay
+ * apart.
+ */
+export function comparableName(name: string): string {
+  const parts = name
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .split(/\p{White_Space}+/u)
+    .filter((part) => part !== "");
+  const lowered = Array.from(parts.join(" "), (c) => c.toLowerCase()).join("");
+  return lowered.normalize("NFKC");
+}
+
 /** What a revoked client is told, by its record's name. */
 export function revokedMessage(name: string): string {
   return `Squurl access for ${name} was turned off.`;
@@ -156,10 +176,15 @@ export class MockService {
     if (this.declined.has(client.label)) return;
     // A label an active record holds is refused `label_taken` by the real service: no prompt.
     if (this.active(client.label)) return;
+    // One request per label, as the real service: a second is refused and asks nothing.
+    if (this.pending.some((r) => r.label === client.label)) {
+      client.refusal = { reason: "pairing_busy", message: PAIRING_BUSY };
+      return;
+    }
     const requestId = `pair_${++this.requests}`;
-    const name = client.name.trim().toLowerCase();
+    const name = comparableName(client.name);
     const nameInUse = [...this.records.values()].some(
-      (r) => r.state === "active" && r.name.trim().toLowerCase() === name,
+      (r) => r.state === "active" && comparableName(r.name) === name,
     );
     const request: PairingRequest = {
       requestId,
@@ -397,6 +422,10 @@ export class MockService {
     "clients.revoke": (_: Context, p: ParamsOf<"clients.revoke">): ResultOf<"clients.revoke"> => {
       const row = this.mustGet(p.id);
       if (row.state !== "revoked") {
+        // It replaces an older revoked record with its label, so one removal frees the label.
+        for (const r of [...this.records.values()]) {
+          if (r.label === row.label && r.state === "revoked") this.records.delete(r.id);
+        }
         row.state = "revoked";
         this.presence(row.id); // its sessions are closed
       }
