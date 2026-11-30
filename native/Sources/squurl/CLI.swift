@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlMCP
 import SquurlModels
 import Synchronization
@@ -38,14 +39,21 @@ struct CLI: Sendable {
         "No answer in Squurl; the request stays in Settings → Agents. Run `squurl pair` again after allowing it."
     static let defaultScopes: [API.Scope] = [.read, .add, .organize]
 
+    /// The sentence for a socket path no connection can use (nil when one can be tried).
+    static let pathTooLong =
+        "The path to Squurl's socket is longer than macOS allows (103 bytes), so the command line can't connect. Shorten the path to your Squurl folder."
+
     let link: any CoreLink
+    /// Set when no candidate socket path fits in `sun_path`; `connect` then says so.
+    var socketProblem: String?
     var output = Output()
     /// Waits before the two retries of LIBRARY_LOCKED (cli.md, exit 9).
     var lockedRetries: [Duration] = [.milliseconds(500), .seconds(2)]
     private let counter = Counter()
 
-    init(link: any CoreLink, output: Output = Output()) {
+    init(link: any CoreLink, output: Output = Output(), socketProblem: String? = nil) {
         self.link = link
+        self.socketProblem = socketProblem
         self.output = output
     }
 
@@ -86,6 +94,11 @@ struct CLI: Sendable {
 
     /// Connects as the paired command line, or fails as cli.md says.
     func connect() async throws(Failure) -> LinkSession {
+        if let socketProblem {
+            throw Failure(
+                code: 3, message: socketProblem,
+                error: Self.apiError("APP_NOT_RUNNING", socketProblem, reason: "path_too_long"))
+        }
         switch await link.connect() {
         case .connected(let session): return session
         case .appNotRunning:
@@ -98,6 +111,14 @@ struct CLI: Sendable {
                 error: Self.apiError("ACCESS_DENIED", Self.notPaired, reason: "not_paired"))
         case .refused(let reason, let message): throw Self.refusal(reason, message)
         }
+    }
+
+    /// `pathTooLong` when none of the paths a connection would try fits in `sun_path`.
+    static func socketProblem(for location: SocketLocation) -> String? {
+        let paths =
+            location.override.map { [$0] }
+            ?? ([location.primarySocket] + [location.fallbackSocket].compactMap { $0 })
+        return paths.contains { $0.utf8.count <= 103 } ? nil : pathTooLong
     }
 
     static func refusal(_ reason: String, _ message: String) -> Failure {

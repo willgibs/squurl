@@ -15,6 +15,10 @@ extension CLI {
                 session = try await connect()
             } catch {
                 if output.json { throw error }
+                if error.message == Self.pathTooLong {
+                    say(error.message)
+                    return 0
+                }
                 say(error.code == 3 ? "Squurl: not open" : "Squurl: open")
                 if error.message != Self.notOpen {
                     say("Command line: not allowed. \(Terminal.clean(error.message))")

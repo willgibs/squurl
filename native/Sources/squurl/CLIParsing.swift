@@ -27,7 +27,9 @@ struct GlobalOptions: ParsableArguments {
         let link = SocketCoreLink(
             identity: LinkIdentity(label: client, name: "Command line"),
             options: .init(kind: .cli, events: []))
-        return CLI(link: link, output: CLI.Output(json: json, quiet: quiet))
+        return CLI(
+            link: link, output: CLI.Output(json: json, quiet: quiet),
+            socketProblem: CLI.socketProblem(for: .standard()))
     }
 }
 
@@ -101,7 +103,7 @@ struct Search: AsyncParsableCommand {
     @Option(name: .long, help: "image, gif, video, url, post, note or file (repeatable).")
     var kind: [String] = []
 
-    @Option(name: .customLong("in"), help: "library, unsorted, trash or hidden.")
+    @Option(name: .customLong("in"), help: "library, unsorted, trash, hidden or all.")
     var scope: String?
 
     @Option(name: .long, help: "At most this many items (1 to 5000). Default 50.")
@@ -114,8 +116,10 @@ struct Search: AsyncParsableCommand {
         for value in kind where !kinds.contains(value) {
             throw ValidationError("unknown --kind \(value)")
         }
-        if let scope, !["library", "unsorted", "trash", "hidden"].contains(scope) {
-            throw ValidationError("--in must be library, unsorted, trash or hidden")
+        if let scope, API.ItemScope(rawValue: scope) == nil {
+            let names = API.ItemScope.allCases.map(\.rawValue)
+            throw ValidationError(
+                "--in must be \(names.dropLast().joined(separator: ", ")) or \(names.last ?? "")")
         }
         guard (1...5000).contains(limit) else { throw ValidationError("--limit must be 1 to 5000") }
     }

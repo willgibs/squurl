@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import SquurlLink
 import SquurlMCP
+import SquurlModels
 
 struct MCP: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
@@ -28,7 +29,7 @@ struct MCP: AsyncParsableCommand {
         }
         let label = client ?? ProcessInfo.processInfo.environment["SQUURL_CLIENT"]
         let configuration = MCPConfiguration(
-            label: label, serverVersion: Squurl.configuration.version, log: log)
+            label: label, serverVersion: AppVersion.current, log: log)
         let code = await SquurlMCP.run(configuration: configuration) { identity in
             SocketCoreLink(identity: identity, options: .init(kind: .agent, log: log))
         }
