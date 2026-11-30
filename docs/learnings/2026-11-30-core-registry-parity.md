@@ -1,0 +1,5 @@
+- 2026-11-30 (core registry parity): `nameInUse` compares `Names.comparable` (Swift) and `comparableName` (mock); `packages/api/conformance/name-pairs.json` is the table both cores' unit tests read. Change the rule in both and add pairs there.
+- The real service allows three new pairing requests a minute (`PairingLimits.maxNewPerWindow`) and conformance has no knob for it, so a service scenario can raise at most three requests.
+- The conformance socket adapter reports every refusal but `library_closed` as ACCESS_DENIED with `details.reason`, as `squurl` does (cli.md exit 4); before, `pairing_busy` came out as APP_NOT_RUNNING.
+- Writing `\u200B`-style escapes through the agent's file tools or a heredoc can land as the literal invisible character; check with `LC_ALL=C grep -c '[^ -~]'` and write escapes from a script with `chr(92)`.
+- One revoked record per label (`Registry.keepLatestRevoked`, on load and on revoke); an approval's counted session is taken back by `withdrawPairing` through presence (`PairingTicket.countSession`).

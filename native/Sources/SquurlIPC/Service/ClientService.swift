@@ -380,7 +380,12 @@ public final class ClientService: Sendable {
     /// ends with one outcome: whichever takes the lock first.
     func withdrawPairing(_ ticket: PairingTicket) {
         _ = try? locked { s, e in
-            guard let i = s.pending.firstIndex(where: { $0.ticket === ticket }) else { return }
+            guard let i = s.pending.firstIndex(where: { $0.ticket === ticket }) else {
+                // An approval won by a hair and counted this connection's session, which will
+                // never open: presence says so, with the client's real count.
+                if let id = ticket.takeCountedSession() { touch(id, in: &s, effects: &e) }
+                return
+            }
             let withdrawn = s.pending.remove(at: i)
             e.resolutions.append((withdrawn.ticket, .cancelled))
             e.pairing.append(Self.resolved(withdrawn.request.requestId, .cancelled, at: now()))
@@ -388,13 +393,12 @@ public final class ClientService: Sendable {
         }
     }
 
-    /// Whether an active client already has this name, ignoring case and surrounding spaces.
+    /// Whether an active client already has a name that reads the same (`Names.comparable`).
     static func nameInUse(_ name: String, in registry: Registry) -> Bool {
-        func folded(_ s: String) -> String {
-            s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let wanted = Names.comparable(name)
+        return registry.clients.contains {
+            $0.state == .active && Names.comparable($0.name) == wanted
         }
-        let wanted = folded(name)
-        return registry.clients.contains { $0.state == .active && folded($0.name) == wanted }
     }
 
     /// Expires pending requests whose time is up. Every other call does this too; the host

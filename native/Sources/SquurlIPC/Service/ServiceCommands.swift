@@ -346,14 +346,21 @@ extension ClientService {
     func revoke(_ p: API.ClientsRevokeParams) throws -> API.ClientResult {
         try locked { s, e in
             guard var registry = s.registry else { throw Self.unavailable }
-            guard let i = registry.index(of: p.id) else {
+            guard var i = registry.index(of: p.id) else {
                 throw ServiceError.notFound("client \(p.id) does not exist", id: p.id.rawValue)
             }
             var unsaved = false
             if registry.clients[i].state == .active {
                 // The record first: once it says revoked, the token is refused even if the
-                // file outlives a crash (the next launch removes it).
+                // file outlives a crash (the next launch removes it). It replaces an older
+                // revoked record with its label, so one removal frees the label.
+                let label = registry.clients[i].label
                 registry.clients[i].state = .revoked
+                registry.clients.removeAll {
+                    $0.label == label && $0.state == .revoked && $0.id != p.id
+                }
+                guard let kept = registry.index(of: p.id) else { throw Self.unavailable }
+                i = kept
                 do { try files.save(registry) } catch is SimulatedCrash {
                     throw SimulatedCrash()
                 } catch {
@@ -418,7 +425,10 @@ extension ClientService {
             e.changed(.clients)
             // The connection that asked gets `welcome` on the spot, so it counts already.
             var client = view(record, in: s)
-            if pending.ticket.isAwaited { client.sessions += 1 }
+            if pending.ticket.isAwaited {
+                client.sessions += 1
+                pending.ticket.countSession(for: record.id)
+            }
             return API.ClientsAnswerPairingResult(client: client)
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import SquurlModels
 import Synchronization
 
 /// One connection's wait for the person's answer to its pairing request. The service resolves
@@ -14,6 +15,9 @@ public final class PairingTicket: Sendable {
     }
 
     private let state = Mutex<State>(.waiting([]))
+    /// The client an approval counted this connection's session for, until the session opens
+    /// or the connection is found gone (`ClientService.withdrawPairing`).
+    private let counted = Mutex<ClientID?>(nil)
 
     init(requestId: String) { self.requestId = requestId }
 
@@ -42,6 +46,16 @@ public final class PairingTicket: Sendable {
         state.withLock { state in
             if case .waiting(let waiters) = state { return !waiters.isEmpty }
             return false
+        }
+    }
+
+    /// Notes that an approval counted a session for this connection (set under the service's
+    /// lock), and takes that note back once.
+    func countSession(for id: ClientID) { counted.withLock { $0 = id } }
+    func takeCountedSession() -> ClientID? {
+        counted.withLock { c in
+            defer { c = nil }
+            return c
         }
     }
 

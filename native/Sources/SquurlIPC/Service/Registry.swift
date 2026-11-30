@@ -47,6 +47,17 @@ struct Registry: Codable, Hashable, Sendable {
 
     func index(of id: ClientID) -> Int? { clients.firstIndex { $0.id == id } }
 
+    /// Keeps at most one revoked record per label, the latest, so one `clients.remove` always
+    /// frees the label. A file written before that rule is tidied on reading and so on its next
+    /// write; revoking drops the older records itself, keeping the one it revokes.
+    mutating func keepLatestRevoked() {
+        var seen = Set<String>()
+        let kept = clients.reversed().filter {
+            $0.state != .revoked || seen.insert($0.label).inserted
+        }
+        clients = kept.reversed()
+    }
+
     /// The record whose stored hash equals `hash`, comparing against every record in constant
     /// time per record, so the time taken does not say which record (if any) matched.
     func record(forTokenHash hash: String) -> StoredClient? {
@@ -126,6 +137,7 @@ struct Registry: Codable, Hashable, Sendable {
     /// grantable list are dropped (never added), declined labels deduplicated and capped.
     private func normalised() -> Registry {
         var out = self
+        out.keepLatestRevoked()
         for i in out.clients.indices {
             out.clients[i].scopes = Grants.limit(out.clients[i].scopes, to: out.clients[i].kind)
         }

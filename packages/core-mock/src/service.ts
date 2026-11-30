@@ -59,6 +59,37 @@ export function setupText(setup: keyof typeof SETUP_CLIENT, helper: string): str
   }
 }
 
+const PAIRING_BUSY =
+  "Squurl is already waiting for an answer to a request to connect. Try again once it has been answered.";
+
+/** Characters the interface never draws (`UNSAFE` in `cleanUntrustedText`), white space aside. */
+const UNSHOWN =
+  /[\p{Cc}\p{Co}\p{Cs}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\uFFF9-\uFFFC\u2800]/gu;
+
+/**
+ * A client name as `nameInUse` compares it (socket.md, "Pairing"), as the Swift service's
+ * `Names.comparable`: first the name as the interface shows it (`cleanUntrustedText` without its
+ * length cut: NFC, white space as spaces, controls and the other characters it never draws
+ * removed, each run of combining marks cut to three, then every default-ignorable code point
+ * removed), then NFKC, white space trimmed and collapsed to one space, each code point lower-cased
+ * on its own, and NFKC again. Look-alike letters from other scripts stay apart.
+ */
+export function comparableName(name: string): string {
+  const shown = name
+    .normalize("NFC")
+    .replace(/\p{White_Space}/gu, " ")
+    .replace(UNSHOWN, "")
+    .replace(/(\p{M}{3})\p{M}+/gu, "$1")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+  const parts = shown
+    .normalize("NFKC")
+    .split(/\p{White_Space}+/u)
+    .map((part) => part.replace(/\p{Default_Ignorable_Code_Point}/gu, ""))
+    .filter((part) => part !== "");
+  const lowered = Array.from(parts.join(" "), (c) => c.toLowerCase()).join("");
+  return lowered.normalize("NFKC");
+}
+
 /** What a revoked client is told, by its record's name. */
 export function revokedMessage(name: string): string {
   return `Squurl access for ${name} was turned off.`;
@@ -156,10 +187,15 @@ export class MockService {
     if (this.declined.has(client.label)) return;
     // A label an active record holds is refused `label_taken` by the real service: no prompt.
     if (this.active(client.label)) return;
+    // One request per label, as the real service: a second is refused and asks nothing.
+    if (this.pending.some((r) => r.label === client.label)) {
+      client.refusal = { reason: "pairing_busy", message: PAIRING_BUSY };
+      return;
+    }
     const requestId = `pair_${++this.requests}`;
-    const name = client.name.trim().toLowerCase();
+    const name = comparableName(client.name);
     const nameInUse = [...this.records.values()].some(
-      (r) => r.state === "active" && r.name.trim().toLowerCase() === name,
+      (r) => r.state === "active" && comparableName(r.name) === name,
     );
     const request: PairingRequest = {
       requestId,
@@ -397,6 +433,10 @@ export class MockService {
     "clients.revoke": (_: Context, p: ParamsOf<"clients.revoke">): ResultOf<"clients.revoke"> => {
       const row = this.mustGet(p.id);
       if (row.state !== "revoked") {
+        // It replaces an older revoked record with its label, so one removal frees the label.
+        for (const r of [...this.records.values()]) {
+          if (r.label === row.label && r.state === "revoked") this.records.delete(r.id);
+        }
         row.state = "revoked";
         this.presence(row.id); // its sessions are closed
       }

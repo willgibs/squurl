@@ -101,7 +101,7 @@ A refusal is followed by close:
 | `library_closed`, `library_mismatch` | see above | `message` |
 | `pairing_timeout`, `pairing_busy`, `label_taken` | see Pairing | `message` |
 
-A hello with no valid token whose label belongs to a revoked record is answered `refused revoked`, so the revoked app cannot raise a new prompt; so is `pair` for that label. This comes before `agents_off`, `denied` and `label_taken`. The label is free again once `clients.remove` deletes the record (or `clients.resetRegistry` clears them all), or once the app sets it up again with `clients.create`, after which it belongs to the new record.
+A hello with no valid token whose label belongs to a revoked record is answered `refused revoked`, so the revoked app cannot raise a new prompt; so is `pair` for that label. This comes before `agents_off`, `denied` and `label_taken`. A label keeps at most one revoked record: revoking replaces an older revoked record with the same label (a registry written before this rule is tidied when read, and so on its next write). The label is free again once `clients.remove` deletes that record (or `clients.resetRegistry` clears them all), or once the app sets it up again with `clients.create`, after which it belongs to the new record.
 
 If the client registry could not be read, the app fails closed: every `hello` is answered `unpaired` with `canRequest:false` and the connection closes; a request from an already open session gets ACCESS_DENIED `registry_unavailable`. Settings → Agents offers the way out.
 
@@ -137,14 +137,14 @@ A record's `state` is `active` or `revoked`; revoked records stay so old activit
 {"control":"pair","kind":"agent","label":"cursor","name":"Cursor","scopes":["read","add","organize"]}
 ```
 
-`kind` must equal the `hello` kind. A label with an active record is refused `label_taken` (the user revokes the old one first). Requested scopes outside the kind's table are dropped. The app answers `{"control":"pairing","state":"pending"}` and shows a visible prompt: the declared name and label, the peer's executable path, the line "Names are chosen by the requesting program", and the requested scopes as a starting point the user can change. Only one prompt is pending at a time, for any label. The connection stays open up to 120 seconds:
+`kind` must equal the `hello` kind. A label with an active record is refused `label_taken` (the user revokes the old one first). Requested scopes outside the kind's table are dropped. The app answers `{"control":"pairing","state":"pending"}` and shows a visible prompt: the declared name and label, the peer's executable path, the line "Names are chosen by the requesting program", and the requested scopes as a starting point the user can change. A label has at most one request pending at a time (at most five are pending in all, and at most three new ones a minute). When an active client already has a name that reads the same, the request carries `nameInUse: true` and the prompt warns of a look-alike. Two names read the same when they are equal after these steps. First, the name as the interface shows it, without its length cut: NFC, white space as spaces, control characters and the other characters it never draws removed (private-use characters, U+2800, U+FFF9 to U+FFFC, bidi marks), each run of combining marks cut to three, then every default-ignorable code point removed (zero-width characters, bidi controls, variation selectors, soft hyphen, tag characters). Then Unicode NFKC, trimming white space and collapsing each run to one space, lower-casing each code point on its own, and NFKC again. Look-alike letters from other scripts are not caught by this rule, nor are two long names that differ only after the point where the interface cuts them; characters newer than a core's Unicode data may compare differently in the two cores. Conformance scenario 38 and `packages/api/conformance/name-pairs.json` hold both cores to it. The connection stays open up to 120 seconds:
 
 - Allowed: `{"control":"paired","label":"cursor"}`, then `welcome` on the same connection. The token is in the credential file; it never crosses the socket.
 - Declined: `refused` `denied`; the label joins `declined` until the user clears it in Settings → Agents.
 - No answer: `refused` `pairing_timeout`; the prompt stays in the Agents list, and allowing it later writes the token file.
 - Disconnected first: the request is withdrawn; the app hears `client.pairingResolved` `cancelled` and the prompt goes away.
 - Turning agent access off withdraws every pending agent request (`cancelled`).
-- Any request already pending: `refused` `pairing_busy`.
+- A request for the same label already pending, or too many requests: `refused` `pairing_busy`.
 
 Between `unpaired` and `welcome` the app reads only these lines. A request envelope gets ACCESS_DENIED `not_paired` and the connection stays open. A `cancel` is ignored, as there is nothing to cancel. Any other control line gets INVALID.
 

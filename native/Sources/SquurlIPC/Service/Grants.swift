@@ -67,6 +67,71 @@ enum Names {
         }
     }
 
+    /// A client name as `nameInUse` compares it (socket.md, "Pairing"): first the name as the
+    /// interface shows it (`cleanUntrustedText` without its length cut: NFC, white space as
+    /// spaces, controls and the other characters it never draws removed, each run of combining
+    /// marks cut to three, then every default-ignorable code point removed), then NFKC, white
+    /// space trimmed and collapsed to one space, each code point lower-cased on its own, and
+    /// NFKC again. The mock's `comparableName` takes the same steps. Look-alike letters from
+    /// other scripts stay apart.
+    static func comparable(_ name: String) -> [Unicode.Scalar] {
+        var shown = String.UnicodeScalarView()
+        var marks = 0
+        for scalar in normalised(name, nfkcTransform: false).unicodeScalars {
+            let p = scalar.properties
+            if p.isWhitespace {
+                shown.append(" ")
+            } else if !unshown(scalar) {
+                shown.append(scalar)
+            } else {
+                continue
+            }
+            switch p.generalCategory {
+            case .nonspacingMark, .spacingMark, .enclosingMark: marks += 1
+            default: marks = 0
+            }
+            if marks > 3 { shown.removeLast() }
+        }
+        var out = String.UnicodeScalarView()
+        var space = false
+        for scalar in normalised(String(shown), nfkcTransform: true).unicodeScalars {
+            let p = scalar.properties
+            if p.isWhitespace {
+                space = !out.isEmpty
+                continue
+            }
+            if p.isDefaultIgnorableCodePoint { continue }
+            if space { out.append(" ") }
+            space = false
+            out.append(contentsOf: p.lowercaseMapping.unicodeScalars)
+        }
+        return Array(normalised(String(out), nfkcTransform: true).unicodeScalars)
+    }
+
+    /// Characters the interface never draws (`UNSAFE` in `cleanUntrustedText`), white space aside.
+    private static func unshown(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .control, .privateUse, .surrogate: return true
+        default: break
+        }
+        switch scalar.value {
+        case 0x061C, 0x200E, 0x200F, 0x202A...0x202E, 0x2066...0x2069, 0xFEFF, 0xFFF9...0xFFFC,
+            0x2800:
+            return true
+        default: return false
+        }
+    }
+
+    /// NFC or NFKC through ICU. Foundation's `precomposedString…` composes a supplementary
+    /// character and a following mark as if it were the BMP character with the same low 16 bits
+    /// (U+E0041 TAG LATIN CAPITAL LETTER A and U+0301 become "Á"); JavaScript does not.
+    private static func normalised(_ s: String, nfkcTransform nfkc: Bool) -> String {
+        let transform = StringTransform(nfkc ? "Any-NFKC" : "Any-NFC")
+        if let out = s.applyingTransform(transform, reverse: false) { return out }
+        return nfkc
+            ? s.precomposedStringWithCompatibilityMapping : s.precomposedStringWithCanonicalMapping
+    }
+
     /// 1 to 120 code points after trimming, or nil.
     static func clientName(_ s: String?) -> String? {
         guard let trimmed = s?.trimmingCharacters(in: .whitespacesAndNewlines),

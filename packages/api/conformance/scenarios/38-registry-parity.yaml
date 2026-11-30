@@ -1,0 +1,49 @@
+name: registry parity
+description: Both cores keep the paired-apps registry plain. A name that differs from a paired app's only by invisible characters is flagged nameInUse (the full rule is tested pair by pair against name-pairs.json in each core's unit tests); a letter from another script is not. A label has at most one pending request, and at most one revoked record, so one clients.remove frees it.
+layer: service
+clients:
+  twin: { kind: agent, name: Twin, label: twin }
+  echo: { kind: agent, name: Echo, label: echo }
+  hidden:
+    { kind: agent, name: "T\u200Bwi\u00ADn\uFE0F", label: hidden, state: pending, later: true }
+  cyrillic: { kind: agent, name: "\u0422win", label: cyrillic, state: pending, later: true }
+  again: { kind: agent, name: Again, label: hidden, state: pending, later: true }
+  lost: { kind: agent, name: Echo, label: echo, state: unpaired, later: true }
+steps:
+  - connect: hidden
+    expect: { result: { handshake: pairing } }
+  - await: client.pairingRequested
+    expect: { event: { request: { label: hidden, nameInUse: true } } }
+    note: a zero-width space, a soft hyphen and a variation selector do not make another name
+  - connect: cyrillic
+    expect: { result: { handshake: pairing } }
+  - await: client.pairingRequested
+    expect: { event: { request: { label: cyrillic, nameInUse: { $absent: true } } } }
+    note: look-alike letters from other scripts are not in the rule
+  - connect: again
+    expect:
+      error:
+        code: ACCESS_DENIED
+        details: { reason: pairing_busy }
+        message: Squurl is already waiting for an answer to a request to connect. Try again once it has been answered.
+    note: refused pairing_busy while the label's first request waits
+  - call: clients.list
+    expect: { result: { pending: [{ label: hidden }, { label: cyrillic }] } }
+    save: { echo: result.clients.1.id }
+  - call: clients.revoke
+    params: { id: "${echo}" }
+  - call: clients.create
+    params: { kind: agent, label: echo, name: Echo, scopes: [read], setup: manual }
+    save: { echo2: result.client.id }
+  - call: clients.revoke
+    params: { id: "${echo2}" }
+  - call: clients.list
+    expect:
+      result:
+        clients: [{ label: twin, state: active }, { id: "${echo2}", label: echo, state: revoked }]
+    note: the second revoke replaced the first revoked record
+  - call: clients.remove
+    params: { id: "${echo2}" }
+  - connect: lost
+    expect: { result: { handshake: unpaired } }
+    note: one removal frees the label
