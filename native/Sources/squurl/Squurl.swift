@@ -8,7 +8,7 @@ struct Squurl: AsyncParsableCommand {
         commandName: "squurl",
         abstract: "Squurl's command-line tool.",
         version: "0.0.0",
-        subcommands: [MCP.self, RPC.self])
+        subcommands: [Status.self, Pair.self, Add.self, Search.self, MCP.self, RPC.self])
 
     /// ArgumentParser prints help to standard output. An agent app reads `squurl mcp`'s
     /// standard output as protocol, so for `mcp` help and usage errors go to standard error.

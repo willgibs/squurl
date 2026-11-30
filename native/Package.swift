@@ -73,7 +73,10 @@ let package = Package(
         .target(name: "SquurlLink", dependencies: ["SquurlIPC", "SquurlMCP", "SquurlModels"]),
         .testTarget(
             name: "SquurlLinkTests",
-            dependencies: ["SquurlLink", "SquurlIPC", "SquurlMCP", "SquurlModels"]),
+            dependencies: [
+                "SquurlLink", "SquurlIPC", "SquurlMCP", "SquurlModels", "squurl", "SquurlCore",
+                "SquurlStore",
+            ]),
         .target(
             name: "SquurlShell", dependencies: ["SquurlCore", "SquurlIPC"], exclude: ["BRIDGE.md"]),
         .testTarget(name: "SquurlShellTests", dependencies: ["SquurlShell"]),
