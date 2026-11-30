@@ -29,9 +29,8 @@ extension CLI {
             say("Squurl: open\(session.paused ? ", agents paused" : "")")
             say("Library: \(Terminal.clean(info["name"] as? String ?? session.libraryName))")
             let scopes = (info["caller"] as? [String: Any])?["scopes"] as? [String]
-            say(
-                "Command line: allowed (\((scopes ?? session.scopes.map(\.rawValue)).joined(separator: ", ")))"
-            )
+            let granted = (scopes ?? session.scopes.map(\.rawValue)).joined(separator: ", ")
+            say("Command line: allowed (\(Terminal.clean(granted)))")
             return 0
         }
     }
@@ -102,8 +101,13 @@ extension CLI {
                 if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
                     return (argument, ["kind": "url", "url": argument])
                 }
-                let base = URL(fileURLWithPath: request.workingDirectory, isDirectory: true)
-                let path = URL(fileURLWithPath: argument, relativeTo: base).standardizedFileURL.path
+                // Joined, never normalised: `link/..` must mean what the file system says, which
+                // the core resolves, not what removing segments by text gives.
+                let path =
+                    argument.hasPrefix("/")
+                    ? argument
+                    : (request.workingDirectory.hasSuffix("/")
+                        ? request.workingDirectory : request.workingDirectory + "/") + argument
                 return (argument, ["kind": "file", "path": path])
             }
             inputs += request.texts.map { text in
@@ -118,7 +122,8 @@ extension CLI {
             if !request.tags.isEmpty { params["tags"] = try await tagNames(request.tags) }
 
             var outcomes: [[String: Any]] = []
-            var activityID: Any = NSNull()
+            var activityIDs: [String] = []
+            var batchID: String?
             for start in stride(from: 0, to: inputs.count, by: 200) {
                 let chunk = inputs[start..<min(start + 200, inputs.count)]
                 params["inputs"] = chunk.map(\.input)
@@ -126,12 +131,17 @@ extension CLI {
                 do throws(Failure) {
                     result = try await call("items.add", params)
                 } catch {
-                    if !outcomes.isEmpty && !output.json {
-                        output.err("The first \(outcomes.count) inputs were sent before this.")
-                    }
-                    throw error
+                    // Earlier calls already added items: say what, and how to undo all of them
+                    // (one connection is one batch), then exit 11 as a partial failure.
+                    guard !outcomes.isEmpty else { throw error }
+                    return partial(
+                        error, outcomes: outcomes, activityIDs: activityIDs, batchID: batchID)
                 }
-                if let id = result["activityId"] as? String { activityID = id }
+                if let id = result["activityId"] as? String { activityIDs.append(id) }
+                // The app sends the batch before the first write's answer; the link keeps it.
+                if case .connected(let session) = await link.connect() {
+                    batchID = session.batchID?.rawValue ?? batchID
+                }
                 for var outcome in result["outcomes"] as? [[String: Any]] ?? [] {
                     let index = (outcome["index"] as? Int ?? 0) + start
                     outcome["index"] = index
@@ -139,13 +149,53 @@ extension CLI {
                     describe(outcome, input: index < inputs.count ? inputs[index].label : "?")
                 }
             }
-            if output.json { printJSON(["outcomes": outcomes, "activityId": activityID]) }
+            if output.json {
+                printJSON(
+                    Self.addResult(outcomes: outcomes, activityIDs: activityIDs, batchID: batchID))
+            }
             let failed = outcomes.filter { $0["status"] as? String == "failed" }
             if failed.isEmpty { return 0 }
             if failed.count < outcomes.count { return 11 }
             let first = failed[0]["error"] as? [String: Any] ?? [:]
             return Self.failure(from: first, command: "items.add").code
         }
+    }
+
+    /// One call's result exactly as the API returns it; several calls add `activityIds` (every
+    /// call's activity, in order) and `batchId` (the one batch that holds them all).
+    static func addResult(outcomes: [[String: Any]], activityIDs: [String], batchID: String?)
+        -> [String: Any]
+    {
+        var result: [String: Any] = [
+            "outcomes": outcomes, "activityId": activityIDs.last ?? NSNull(),
+        ]
+        if outcomes.count > 200 || activityIDs.count > 1 {
+            result["activityIds"] = activityIDs
+            result["batchId"] = batchID ?? NSNull()
+        }
+        return result
+    }
+
+    /// A later call of a multi-call `add` failed after earlier ones added items.
+    private func partial(
+        _ failure: Failure, outcomes: [[String: Any]], activityIDs: [String], batchID: String?
+    ) -> Int32 {
+        if output.json {
+            var result = Self.addResult(
+                outcomes: outcomes, activityIDs: activityIDs, batchID: batchID)
+            result["activityIds"] = activityIDs
+            result["batchId"] = batchID ?? NSNull()
+            let error = failure.error.flatMap { try? JSONSerialization.jsonObject(with: $0) }
+            result["error"] = error ?? Self.apiError("INTERNAL", failure.message)
+            printJSON(result)
+        }
+        output.err(Terminal.clean(failure.message))
+        for issue in failure.issues { output.err(Terminal.clean(issue)) }
+        let undo = batchID.map { " Undoing batch \($0) removes them all." } ?? ""
+        output.err(
+            "The first \(outcomes.count) of the inputs were sent before this; the rest were not."
+                + Terminal.clean(undo))
+        return 11
     }
 
     private func describe(_ outcome: [String: Any], input: String) {

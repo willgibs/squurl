@@ -122,7 +122,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         defer { app.stop() }
         let printed = Printed()
         var request = CLI.AddRequest(
-            inputs: ["pics/a.png", "https://example.com/work", "/etc/../tmp/x"], tags: ["swiss"])
+            inputs: ["link/../a.png", "https://example.com/work", "/etc/../tmp/x"], tags: ["swiss"])
         request.workingDirectory = "/private/tmp/work"
         let code = await CLI(link: cliLink(app.location), output: printed.output()).add(request)
         #expect(code == 11)
@@ -134,8 +134,10 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect(printed.err == ["failed /etc/../tmp/x: Not a file."])
         let inputs = sent.value?["inputs"] as? [[String: Any]] ?? []
         #expect(inputs.map { $0["kind"] as? String } == ["file", "url", "file"])
-        #expect(inputs[0]["path"] as? String == "/private/tmp/work/pics/a.png")
-        #expect(inputs[2]["path"] as? String == "/tmp/x")
+        // Never normalised by text: `link/..` is the file system's to resolve (link may be a
+        // symbolic link to another folder), as the person's shell would.
+        #expect(inputs[0]["path"] as? String == "/private/tmp/work/link/../a.png")
+        #expect(inputs[2]["path"] as? String == "/etc/../tmp/x")
         #expect(sent.value?["tags"] as? [String] == ["swiss"])
     }
 
@@ -154,6 +156,61 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect(code == 3)
         #expect(requests.withLock { $0 } == 1)
         #expect(app.connectionCount == 1)
+        #expect(printed.err.first?.contains("may or may not have run") == true)
+    }
+
+    /// Call 2 of a 201-input add drops: the first call's items, its activity and the batch that
+    /// undoes them all are still reported, in one JSON document, and nothing is sent again.
+    @Test func aMultiCallAddThatDropsHalfwayKeepsWhatWasAdded() async throws {
+        let calls = Mutex(0)
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            while let request = peer.read(within: 10), let id = request["id"] as? String {
+                let count = calls.withLock {
+                    $0 += 1
+                    return $0
+                }
+                guard count == 1 else { return }
+                let outcomes = (0..<200).map {
+                    #"{"status":"added","index":\#($0),"id":"itm_01JD3V\#(String(format: "%020d", $0))"}"#
+                }
+                peer.write(#"{"control":"batch","batchId":"bat_01JD3T00000000000000000001"}"#)
+                peer.write(
+                    #"{"v":1,"id":"\#(id)","status":"ok","result":{"activityId":"act_01JD3T00000000000000000001","outcomes":[\#(outcomes.joined(separator: ","))]}}"#
+                )
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        let code = await CLI(link: cliLink(app.location), output: printed.output(json: true))
+            .add(CLI.AddRequest(texts: (0..<201).map { "note \($0)" }))
+        #expect(code == 11)
+        #expect(calls.withLock { $0 } == 2)
+        #expect(printed.out.count == 1)
+        let result = object(Data(printed.out.joined().utf8))
+        #expect((result["outcomes"] as? [Any])?.count == 200)
+        #expect(result["activityIds"] as? [String] == ["act_01JD3T00000000000000000001"])
+        #expect(result["batchId"] as? String == "bat_01JD3T00000000000000000001")
+        #expect((result["error"] as? [String: Any])?["code"] as? String == "APP_NOT_RUNNING")
+        #expect(printed.err.first?.contains("may or may not have run") == true)
+        #expect(printed.err.last?.contains("bat_01JD3T00000000000000000001") == true)
+    }
+
+    /// A write the link gave up waiting for may still have run in the app.
+    @Test func aWriteThatTimesOutMayHaveRun() async throws {
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            while peer.read(within: 10) != nil {}
+        }
+        defer { app.stop() }
+        let link = SocketCoreLink(
+            identity: LinkIdentity(label: "cli", name: "Command line"),
+            options: .init(
+                location: app.location, kind: .cli, requestTimeout: .milliseconds(200), events: []))
+        let printed = Printed()
+        let code = await CLI(link: link, output: printed.output())
+            .add(CLI.AddRequest(texts: ["hello"]))
+        #expect(code == 1)
         #expect(printed.err.first?.contains("may or may not have run") == true)
     }
 
@@ -244,6 +301,14 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         ("plain", "plain"), ("a\u{1B}[31mb", "ab"), ("a\u{1B}]8;;http://x\u{1B}\\b", "ab"),
         ("a\u{9B}2Jb", "ab"), ("line\nnext", "line next"), ("a\u{1B}Pdcs\u{9C}b", "ab"),
         ("\u{2067}rtl\u{2069}", "rtl"), ("bell\u{07}", "bell "), ("é 漢字 👍", "é 漢字 👍"),
+        ("a\u{1B}]0;title\u{07}b", "ab"), ("a\u{1B}_apc\u{1B}\\b", "ab"),
+        ("a\u{1B}^pm\u{9C}b", "ab"),
+        ("a\u{1B}Xsos\u{07}b", "ab"), ("a\u{1B}", "a"), ("a\u{1B}\u{1B}[2Jb", "a[2Jb"),
+        ("a\u{1B}7b\u{1B}(Bc", "abc"), ("a\u{9D}0;t\u{9C}b", "ab"), ("a\u{90}q\u{1B}\\b", "ab"),
+        ("x\u{85}y\u{9C}z", "x y z"), ("over\rwrite", "over write"), ("a\tb", "a b"),
+        ("a\u{2028}b\u{2029}c", "a b c"), ("\u{202E}a\u{202A}\u{202B}\u{202C}\u{202D}b", "ab"),
+        ("\u{2066}a\u{2068}b\u{061C}\u{200E}\u{200F}", "ab"), ("\u{1B}\u{1B}]0;x\u{07}", "]0;x "),
+        ("a\u{1B}[\u{1B}[31mb", "a[31mb"), ("del\u{7F}", "del "),
     ])
     func cleanRemovesControlsAndSequences(_ input: String, _ expected: String) {
         #expect(Terminal.clean(input) == expected)

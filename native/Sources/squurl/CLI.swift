@@ -153,14 +153,19 @@ struct CLI: Sendable {
         let details = error["details"] as? [String: Any]
         let reason = details?["reason"] as? String
         let exit: Int32
+        let writes = API.Commands.all.first { $0.name == command }?.mutates ?? true
         switch code {
         case "APP_NOT_RUNNING":
             exit = 3
-            let writes = API.Commands.all.first { $0.name == command }?.mutates ?? true
             message =
                 writes
                 ? "The connection to Squurl closed before it answered, so `\(command)` may or may not have run. Check before trying again."
                 : notOpen
+        case "INTERNAL" where reason == "timeout" && writes:
+            // The link gave up waiting and cancelled; the app may still have done it.
+            exit = 1
+            message =
+                "Squurl did not answer in time, so `\(command)` may or may not have run. Check before trying again."
         case "ACCESS_DENIED": exit = 4
         case "SCOPE_DENIED": exit = 5
         case "NOT_FOUND": exit = 6
