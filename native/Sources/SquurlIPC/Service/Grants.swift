@@ -67,6 +67,28 @@ enum Names {
         }
     }
 
+    /// A client name as `nameInUse` compares it (socket.md, "Pairing"): NFKC, default-ignorable
+    /// code points (zero-width characters, bidi controls, variation selectors, soft hyphen)
+    /// removed, white space trimmed and collapsed to one space, each code point lower-cased on
+    /// its own, then NFKC again (removing a character can leave a mark to compose). The mock's
+    /// `comparableName` takes the same steps. Look-alike letters from other scripts stay apart.
+    static func comparable(_ name: String) -> [Unicode.Scalar] {
+        var out = String.UnicodeScalarView()
+        var space = false
+        for scalar in name.precomposedStringWithCompatibilityMapping.unicodeScalars {
+            let p = scalar.properties
+            if p.isDefaultIgnorableCodePoint { continue }
+            if p.isWhitespace {
+                space = !out.isEmpty
+                continue
+            }
+            if space { out.append(" ") }
+            space = false
+            out.append(contentsOf: p.lowercaseMapping.unicodeScalars)
+        }
+        return Array(String(out).precomposedStringWithCompatibilityMapping.unicodeScalars)
+    }
+
     /// 1 to 120 code points after trimming, or nil.
     static func clientName(_ s: String?) -> String? {
         guard let trimmed = s?.trimmingCharacters(in: .whitespacesAndNewlines),
