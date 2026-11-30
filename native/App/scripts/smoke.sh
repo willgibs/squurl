@@ -53,6 +53,15 @@ pkill -P "$watchdog" 2>/dev/null || true
 kill "$watchdog" 2>/dev/null || true
 wait "$watchdog" 2>/dev/null || true
 
+# The run ends with a SIGTERM to itself (the app checks its socket is gone); its temporary
+# service folder must be gone too.
+tmp="${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR)}"
+service_folder="${tmp%/}/sq$pid"
+if [ -e "$service_folder" ]; then
+  echo "smoke: FAIL the temporary service folder was left behind"
+  status=1
+fi
+
 if [ "$(snapshot)" = "$before" ]; then
   echo "smoke: real support and browser manifest folders unchanged (${#real[@]} checked)"
 else

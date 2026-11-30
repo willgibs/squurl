@@ -1,5 +1,6 @@
 import AppKit
 import SquurlShell
+import Synchronization
 
 /// The thin app: builds the shell configuration and hands everything else to `ShellHost`.
 @MainActor
@@ -12,6 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var service: Task<AppService?, Never>?
     private var events: Task<Void, Never>?
     private var smokeFolder: URL?
+    /// SIGTERM and SIGINT, turned into a normal quit.
+    private var signals: TerminationSignals?
+    private var signalsHeard = 0
+    /// The smoke run's checks, reported once the quit it ends with has stopped the service.
+    private var smokeResult: ShellSmoke.Result?
+    private var smokeSocket: String?
 
     init(smoke: Bool) {
         self.smoke = smoke
@@ -57,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if smoke { try? FileManager.default.removeItem(at: smokeServiceFolder) }
         let paths =
             smoke ? ServicePaths.temporary(in: smokeServiceFolder) : ServicePaths.standard()
+        smokeSocket = paths.socket.primarySocket
 
         var connection: CoreConnection?
         var resolver: any MediaResolver = NoMediaResolver()
@@ -69,6 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 developmentExtension: smoke
                     || environment[BrowserExtension.developmentEnvironment] == "1")
             self.service = service
+            Task {
+                let started = await service.value
+                self.servingBox.withLock { $0 = started }
+            }
             connection = CoreConnection(
                 session: Task { try await library.value.openAppSession() }, service: service)
             resolver = OpeningLibraryMediaResolver(library: library)
@@ -98,7 +110,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
         host.start(activate: !smoke)
+        signals = TerminationSignals { [weak self] in self?.quit(on: $0) }
         if smoke { runSmoke(host) }
+    }
+
+    /// A termination signal quits as the Quit command does, so the server stops and the socket
+    /// file goes. A second signal, or a quit still running after `signalQuitSeconds`, stops
+    /// serving at once and exits: the library's own journal covers what was not closed.
+    private func quit(on number: Int32) {
+        signalsHeard += 1
+        guard signalsHeard == 1 else { Self.quitNow(servingNow, smoke: smoke) }
+        // Off the main queue: a quit that hangs may be holding it.
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(Self.signalQuitSeconds)) {
+            [weak self, smoke] in
+            Self.quitNow(self?.servingNow, smoke: smoke)
+        }
+        // From the run loop, not from inside the main queue's drain: `terminateLater` waits in a
+        // nested run loop for the quit's main-actor work, which a drain in progress would block.
+        RunLoop.main.perform { NSApplication.shared.terminate(nil) }
+    }
+
+    /// Longer than a normal quit can take: the sampler's wait plus `closeLibrary`'s bound.
+    private static let signalQuitSeconds = 30
+
+    /// The service once it has started, for a quit that cannot wait for it; read from any thread.
+    private nonisolated var servingNow: AppService? { servingBox.withLock { $0 } }
+    private let servingBox = Mutex<AppService?>(nil)
+
+    private nonisolated static func quitNow(_ serving: AppService?, smoke: Bool) -> Never {
+        serving?.stopServing()
+        if smoke { print("smoke: FAIL the quit by signal did not finish") }
+        exit(1)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -120,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         host?.tearDown()
+        if smoke { finishSmoke() }
     }
 
     /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.
@@ -167,13 +210,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 result.checks.append(("service started", false, "not serving the socket"))
             }
-            result.passed = result.checks.allSatisfy(\.ok)
-            print(result.report)
-            await closeLibrary()
-            host.tearDown()
-            if let folder = smokeFolder { try? FileManager.default.removeItem(at: folder) }
-            try? FileManager.default.removeItem(at: self.smokeServiceFolder)
-            exit(result.passed ? 0 : 1)
+            // The run ends as a logout or `kill` ends the app; `finishSmoke` reports.
+            self.smokeResult = result
+            kill(getpid(), SIGTERM)
         }
+    }
+
+    /// After the quit: the socket file must be gone. Prints the report, removes the temporary
+    /// folders and exits.
+    private func finishSmoke() {
+        // `exit` runs no `defer`: the folders go first, after the socket has been looked at.
+        let left = smokeSocket.map { FileManager.default.fileExists(atPath: $0) } ?? true
+        if let folder = smokeFolder { try? FileManager.default.removeItem(at: folder) }
+        try? FileManager.default.removeItem(at: smokeServiceFolder)
+        guard var result = smokeResult else {
+            print("smoke: FAIL the app quit before the checks finished")
+            exit(1)
+        }
+        result.checks.append(
+            (
+                "SIGTERM quits as Quit does", signalsHeard == 1 && !left,
+                left ? "core.sock left behind" : "core.sock removed"
+            ))
+        result.passed = result.checks.allSatisfy(\.ok)
+        print(result.report)
+        exit(result.passed ? 0 : 1)
     }
 }
