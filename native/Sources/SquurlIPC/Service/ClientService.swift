@@ -366,6 +366,20 @@ public final class ClientService: Sendable {
         return result ?? .failure(busy)
     }
 
+    /// The asking connection closed before an answer: its request is withdrawn and the app hears
+    /// `cancelled`, so nobody approves a program that has gone. Once the request has left
+    /// pending (answered, expired, withdrawn) this does nothing, so a close racing an answer
+    /// ends with one outcome: whichever takes the lock first.
+    func withdrawPairing(_ ticket: PairingTicket) {
+        _ = try? locked { s, e in
+            guard let i = s.pending.firstIndex(where: { $0.ticket === ticket }) else { return }
+            let withdrawn = s.pending.remove(at: i)
+            e.resolutions.append((withdrawn.ticket, .cancelled))
+            e.pairing.append(Self.resolved(withdrawn.request.requestId, .cancelled, at: now()))
+            e.changed(.pending)
+        }
+    }
+
     /// Whether an active client already has this name, ignoring case and surrounding spaces.
     static func nameInUse(_ name: String, in registry: Registry) -> Bool {
         func folded(_ s: String) -> String {

@@ -335,6 +335,12 @@ export function socketAdapter(options: SocketOptions): Adapter {
         events(client) {
           return onSocket.get(client)?.events ?? host.events.get(client) ?? [];
         },
+        async disconnect(client) {
+          const socket = onSocket.get(client);
+          if (socket) socket.close();
+          else if (client in clients) host.end(client);
+          else throw new Error(`no client ${client}`);
+        },
         async close() {
           for (const client of onSocket.values()) client.close();
           await host.close();

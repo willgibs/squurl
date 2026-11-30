@@ -427,7 +427,25 @@ export class MockService {
       p: ParamsOf<"clients.setAccess">,
     ): ResultOf<"clients.setAccess"> => {
       this.readable();
+      const turnedOff = this.agentAccess && p.agentAccess === false;
       if (p.agentAccess !== undefined) this.agentAccess = p.agentAccess;
+      if (turnedOff) {
+        // Agents may not ask while access is off, so their open requests are withdrawn: not the
+        // person's answer to them, so `cancelled`, as the real service and a reset do.
+        const withdrawn = this.pending.filter((r) => r.kind === "agent");
+        this.pending.splice(
+          0,
+          this.pending.length,
+          ...this.pending.filter((r) => r.kind !== "agent"),
+        );
+        const ids = new Set(withdrawn.map((r) => r.requestId));
+        for (const s of this.sessions) {
+          if (s.pairingRequest === undefined || !ids.has(s.pairingRequest)) continue;
+          s.state = "unpaired";
+          delete s.pairingRequest;
+        }
+        for (const r of withdrawn) this.resolved(r.requestId, "cancelled");
+      }
       if (p.agentsPaused !== undefined) this.agentsPaused = p.agentsPaused;
       for (const label of p.clearDeclined ?? []) this.declined.delete(label);
       return { agentAccess: this.agentAccess, agentsPaused: this.agentsPaused };

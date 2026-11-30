@@ -1,4 +1,7 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: scenario variables are spelled ${name}.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "vitest";
 import {
   interpolate,
@@ -47,4 +50,17 @@ test("scenarios load and are about a dozen", () => {
   const scenarios = loadScenarios();
   expect(scenarios.length).toBeGreaterThanOrEqual(12);
   expect(new Set(scenarios.map((s) => s.name)).size).toBe(scenarios.length);
+});
+
+test("a step that names two actions is refused when it loads", () => {
+  const dir = mkdtempSync(join(tmpdir(), "squurl-scenarios-"));
+  try {
+    const twice = "name: twice\nsteps:\n  - disconnect: x\n    call: items.query\n";
+    writeFileSync(join(dir, "twice.yaml"), twice);
+    expect(() => loadScenarios(dir)).toThrow(/exactly one of call, await or disconnect/);
+    writeFileSync(join(dir, "twice.yaml"), "name: none\nsteps:\n  - note: nothing\n");
+    expect(() => loadScenarios(dir)).toThrow(/exactly one/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -148,6 +148,11 @@ export class Host {
     });
   }
 
+  /** Closes one session (`close <session>`); its events stay readable. */
+  end(session: string): void {
+    this.write(`close ${session}`);
+  }
+
   close(): Promise<void> {
     return new Promise((resolve) => {
       if (this.child.exitCode !== null) return resolve();
@@ -193,6 +198,10 @@ export function stdioAdapter(options: StdioOptions): Adapter {
         },
         events(client) {
           return host.events.get(tag(client)) ?? [];
+        },
+        async disconnect(client) {
+          if (!(client in clients)) throw new Error(`no client ${client}`);
+          host.end(tag(client));
         },
         async close() {
           await host.close();

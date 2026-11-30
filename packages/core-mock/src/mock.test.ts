@@ -374,6 +374,29 @@ test("pairing events reach the app only; a look-alike name and a disconnect show
   other.close();
 });
 
+test("turning agent access off withdraws agents' requests as cancelled, once", async () => {
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
+  const app = lib.connect();
+  const seen: Event[] = [];
+  app.subscribe((e) => seen.push(e));
+  const agent = lib.connect({ kind: "agent", name: "Asker", state: "pending" });
+  const cli = lib.connect({ kind: "cli", name: "Tool", state: "pending" });
+  const access = (agentAccess: boolean) =>
+    app.handle({ v: 1, id: "a", command: "clients.setAccess", params: { agentAccess } });
+  await access(false);
+  await access(false);
+  agent.close();
+  await new Promise((r) => setTimeout(r, 0));
+  const requested = seen.flatMap((e) => (e.event === "client.pairingRequested" ? [e.request] : []));
+  const resolved = seen.filter((e) => e.event === "client.pairingResolved");
+  expect(resolved).toMatchObject([{ requestId: requested[0]?.requestId, outcome: "cancelled" }]);
+  const list = await app.handle({ v: 1, id: "l", command: "clients.list", params: {} });
+  expect(list.status === "ok" && list.result).toMatchObject({
+    pending: [{ requestId: requested[1]?.requestId, kind: "cli" }],
+  });
+  cli.close();
+});
+
 test("reconnect() runs every connection's onReconnect handler", async () => {
   const lib = new MockLibrary({ items: 0 });
   let n = 0;

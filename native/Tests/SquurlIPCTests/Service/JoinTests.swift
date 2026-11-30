@@ -48,7 +48,9 @@ struct JoinRig {
             location: place.location, lock: lock, authenticator: join, sessions: join,
             onChange: { join.connectionChanged($0) })
         join.attach(server)
-        f.service.setHooks(ServiceHooks(directive: { join.apply($0) }))
+        var hooks = f.recorder.hooks
+        hooks.directive = { join.apply($0) }
+        f.service.setHooks(hooks)
     }
 
     /// A raw connection that has sent `hello` and read the first answer.
@@ -75,6 +77,19 @@ struct JoinRig {
     func finish() {
         server.stop()
         place.remove()
+    }
+}
+
+func pairLine(_ label: String) -> Data {
+    Control.serialize(["control": "pair", "kind": "agent", "label": label, "name": label])
+}
+
+/// Waits up to 20 seconds for `done`.
+func until(_ done: () -> Bool) async throws {
+    let deadline = ContinuousClock.now + .seconds(20)
+    while !done() {
+        try #require(ContinuousClock.now < deadline, "never happened")
+        try await Task.sleep(for: .milliseconds(20))
     }
 }
 
@@ -193,37 +208,94 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         #expect((welcome["client"] as? [String: Any])?["name"] as? String == "Cursor")
     }
 
-    @Test func aDroppedOrTimedOutPairingLeavesTheRequestPending() async throws {
+    @Test func aTimedOutPairingStaysPendingAndADroppedOneIsWithdrawn() async throws {
         let f = Fixture()
         await f.setAccess(["agentAccess": true])
         var timing = ServiceJoin.Timing()
         timing.pairingWait = .milliseconds(300)
         let rig = try JoinRig(f, timing: timing)
         defer { rig.finish() }
-        let pair: (String) -> Data = { label in
-            Control.serialize(["control": "pair", "kind": "agent", "label": label, "name": label])
+        // The hooks call back into the service and the join: a withdrawal holds neither lock.
+        var hooks = f.recorder.hooks
+        let recorded = hooks.pairing
+        hooks.pairing = { [service = f.service!, join = rig.join] event in
+            service.sweep()
+            join.browserManifestsRewritten()
+            recorded(event)
         }
+        hooks.directive = { [join = rig.join] in join.apply($0) }
+        f.service.setHooks(hooks)
         // Timed out: refused, the request stays for the person to answer later.
         let (slow, _) = try await rig.connect("slow")
-        try await slow.writeLine(pair("slow"))
+        try await slow.writeLine(pairLine("slow"))
         _ = try await line(slow)
         #expect((try await line(slow))["reason"] as? String == "pairing_timeout")
-        // Dropped: the ticket is cancelled, the request stays.
+        // Dropped: the program that asked has gone, so its request is withdrawn.
         let (gone, _) = try await rig.connect("gone")
-        try await gone.writeLine(pair("gone"))
+        try await gone.writeLine(pairLine("gone"))
         _ = try await line(gone)
+        let requestId = try #require(
+            f.service.state.withLock { s in s.pending.last?.request.requestId })
         gone.shutdownWrite()
-        let deadline = ContinuousClock.now + .seconds(20)
-        while f.service.state.withLock({ s in s.pending.contains { $0.ticket.isAwaited } }) {
-            try #require(ContinuousClock.now < deadline, "the ticket was never cancelled")
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        try await until { resolutions(f).contains("\(requestId) cancelled") }
         let pending = (await f.call("clients.list")).result?["pending"] as? [[String: Any]]
-        #expect(pending?.compactMap { $0["label"] as? String } == ["slow", "gone"])
-        let requestId = try #require(pending?.last?["requestId"] as? String)
+        #expect(pending?.compactMap { $0["label"] as? String } == ["slow"])
         let r = await f.call("clients.answerPairing", ["requestId": requestId, "allow": true])
-        #expect((r.result?["client"] as? [String: Any])?["sessions"] as? Int == 0)
-        #expect(f.token("gone") != nil)
+        #expect(r.code == "NOT_FOUND")
+        #expect(f.token("gone") == nil)
+        #expect(resolutions(f) == ["\(requestId) cancelled"])
+    }
+
+    @Test func stoppingTheServerWithdrawsEachPendingRequestOnce() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        let (socket, _) = try await rig.connect("asker")
+        try await socket.writeLine(pairLine("asker"))
+        _ = try await line(socket)
+        let requestId = try #require(
+            f.service.state.withLock { s in s.pending.last?.request.requestId })
+        // Quitting closes every connection at once, the asking one mid-handshake.
+        rig.finish()
+        while try await socket.readLine("the end of the connection") != nil {}
+        try await until { !resolutions(f).isEmpty }
+        #expect(resolutions(f) == ["\(requestId) cancelled"])
+        #expect(f.service.state.withLock { s in s.pending.isEmpty })
+    }
+
+    @Test func aCloseRacingAnAnswerEndsWithOneOutcome() async throws {
+        let f = Fixture()
+        f.limits.maxNewPerWindow = 100
+        f.relaunch()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        for (n, allow) in [true, false, true, false].enumerated() {
+            let label = "racer\(n)"
+            let (socket, _) = try await rig.connect(label)
+            try await socket.writeLine(pairLine(label))
+            _ = try await line(socket)
+            let requestId = try #require(
+                f.service.state.withLock { s in s.pending.last?.request.requestId })
+            async let answer = f.call(
+                "clients.answerPairing", ["requestId": requestId, "allow": allow])
+            socket.shutdownWrite()
+            let r = await answer
+            // The server closes its side only after the join has returned, so by end of file
+            // any withdrawal has run, hooks and all, whichever side won.
+            while try await socket.readLine("the end of the connection") != nil {}
+            #expect(f.service.state.withLock { s in s.pending.isEmpty })
+            let ended = resolutions(f).filter { $0.hasPrefix("\(requestId) ") }
+            #expect(ended.count == 1, "\(ended)")
+            if ended == ["\(requestId) cancelled"] {
+                #expect(r.code == "NOT_FOUND", "\(r.json)")
+                #expect(f.token(label) == nil)
+            } else {
+                #expect(r.ok, "\(r.json)")
+                #expect(ended == ["\(requestId) \(allow ? "approved" : "denied")"])
+                #expect((f.token(label) != nil) == allow)
+            }
+        }
     }
 
     @Test func aFailedClosedRegistryRefusesEveryToken() async throws {

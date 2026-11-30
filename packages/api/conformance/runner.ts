@@ -31,7 +31,7 @@ export interface ClientSpec {
 export type ScenarioLayer = "core" | "service";
 
 export interface Step {
-  /** A command name. A step has `call` or `await`. */
+  /** A command name. A step has `call`, `await` or `disconnect`. */
   call?: string;
   /**
    * An event name: wait until the client has received an event of this name, not matched by an
@@ -39,6 +39,11 @@ export interface Step {
    * wait for them.
    */
   await?: string;
+  /**
+   * A client (a key of `clients`) whose connection closes, as when its program quits. Nothing
+   * reconnects it unless a later step sends as it.
+   */
+  disconnect?: string;
   /** For `await`: how long to wait, in ms. Default 20000. */
   within?: number;
   /** Which client sends it (a key of `clients`). Default "app". */
@@ -81,6 +86,8 @@ export interface Session {
   send(client: string, request: RequestEnvelope): Promise<ResponseEnvelope>;
   /** Every event the client has received since the session opened, in order. */
   events(client: string): readonly WireEvent[];
+  /** Closes one client's connection, as its program quitting would. */
+  disconnect(client: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -106,6 +113,13 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
       if (!s?.name || !Array.isArray(s.steps)) throw new Error(`${f}: needs name and steps`);
       if (s.layer !== undefined && s.layer !== "core" && s.layer !== "service") {
         throw new Error(`${f}: layer must be core or service`);
+      }
+      for (const [i, step] of s.steps.entries()) {
+        // A step does one thing: a second action would be skipped silently.
+        const actions = [step.call, step.await, step.disconnect].filter((a) => a !== undefined);
+        if (actions.length !== 1) {
+          throw new Error(`${f}: step ${i + 1} needs exactly one of call, await or disconnect`);
+        }
       }
       return s;
     });
@@ -267,12 +281,22 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
   const consumed = new Map<string, number>();
   try {
     for (const [index, step] of scenario.steps.entries()) {
-      const what = step.call ?? `await ${step.await}`;
+      const what =
+        step.call ??
+        (step.await !== undefined ? `await ${step.await}` : `disconnect ${step.disconnect}`);
       const where = `step ${index + 1} (${what}${step.note ? `: ${step.note}` : ""})`;
       const as = step.as ?? "app";
       if (!clients[as]) {
         failures.push(`${where}: unknown client ${as}`);
         break;
+      }
+      if (step.disconnect !== undefined) {
+        if (!clients[step.disconnect] || step.disconnect === "app") {
+          failures.push(`${where}: cannot disconnect ${step.disconnect}`);
+          break;
+        }
+        await session.disconnect(step.disconnect);
+        continue;
       }
       if (step.await !== undefined) {
         const pattern = interpolate(step.expect?.event ?? {}, vars);
@@ -311,7 +335,7 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
         continue;
       }
       if (step.call === undefined) {
-        failures.push(`${where}: a step needs call or await`);
+        failures.push(`${where}: a step needs call, await or disconnect`);
         break;
       }
       const request = {

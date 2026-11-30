@@ -3,7 +3,8 @@ import Synchronization
 
 /// One connection's wait for the person's answer to its pairing request. The service resolves
 /// it once (allowed, declined, expired, withdrawn); the host may stop waiting at any time with
-/// `cancel()` (its 120-second limit, a dropped connection), which leaves the request pending.
+/// `cancel()` (its 120-second limit), which leaves the request pending. A dropped connection
+/// withdraws the request instead (`ClientService.withdrawPairing`).
 public final class PairingTicket: Sendable {
     public let requestId: String
 
@@ -52,7 +53,8 @@ public final class PairingTicket: Sendable {
         }
     }
 
-    /// Stops waiting. The pairing request itself stays pending in the app.
+    /// Stops waiting. The pairing request itself stays pending in the app (see
+    /// `ClientService.withdrawPairing` for one that must not).
     public func cancel() { resolve(.cancelled) }
 
     /// Sets the outcome once; later calls do nothing. Returns whether this call set it.
