@@ -1,0 +1,3 @@
+- Protocol docs drift fast: check each claim against the Swift code and `packages/api` before writing, notes from other lanes were partly stale (the notes said apiVersion 0.3.1; the contract is 0.4.0).
+- `squurl rpc` today is only `--stdio --library` (debug builds, release exits 2); the CLI's `--in` has no `all` although the contract scope does.
+- `docs/dev/debug-session.md` did not exist on main on 2026-11-30, so the protocol docs do not link it.

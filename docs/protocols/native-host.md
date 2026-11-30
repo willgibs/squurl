@@ -1,6 +1,6 @@
 # The Chrome native-messaging host
 
-Status: accepted (2026-11-13); implemented in `native/Sources/SquurlNativeHost` (2026-11-26). Contract: Core API 0.1.0, plus the 0.2 additions in `socket.md`. Depends on `socket.md` and `inbox-spool.md`.
+Status: accepted (2026-11-13); implemented in `native/Sources/SquurlNativeHost` (2026-11-26). Contract: Core API 0.4.0. Depends on `socket.md` and `inbox-spool.md`.
 
 `SquurlNativeHost` lives at `Squurl.app/Contents/Helpers/SquurlNativeHost`. Chrome starts it when the Squurl extension calls `chrome.runtime.connectNative` or `sendNativeMessage`. It relays Core API envelopes between the extension and the app's socket as a client of kind `extension`, and when the app is closed it writes captures to the Inbox spool. It never opens the database and never launches the app.
 
@@ -27,9 +27,9 @@ Source: developer.chrome.com/docs/extensions/develop/concepts/native-messaging, 
 }
 ```
 
-- `path` is wherever the app actually is; the app rewrites the manifests at launch if it has moved.
-- `allowed_origins` holds the Web Store id, plus the origins in the app's list below (the unpacked development extension, pinned with the extension manifest's `key`, when the person has turned it on).
-- The file is `com.squurl.host.json`, written only for the browsers the user ticks in Settings and deleted when unticked:
+- `path` is the host inside the running app (`Contents/Helpers/SquurlNativeHost`), wherever the app actually is; the app rewrites the manifests at each launch while the `extension` client is on, so a moved app is repaired. Keys are written sorted, the origins sorted.
+- `allowed_origins` holds the Web Store ids (none yet), plus the origins in the app's list below (the unpacked development extension, pinned with the extension manifest's `key`, when the development switch is on).
+- The file is `com.squurl.host.json`. The app writes it for every browser below whose data folder already exists (the folder above `NativeMessagingHosts/`, which the app creates if needed); a browser that is not installed gets nothing. Per-browser tick boxes in Settings, and removing a manifest when a browser is unticked, are not built yet:
 
 | Browser | Folder | Source |
 |---|---|---|
@@ -40,11 +40,11 @@ Source: developer.chrome.com/docs/extensions/develop/concepts/native-messaging, 
 | Brave | `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/` | assumed |
 | Arc | `~/Library/Application Support/Arc/User Data/NativeMessagingHosts/` | assumed |
 
-The assumed folders are verified by the extension lane, per browser, before that browser's tick box ships. The app writes manifests by temporary file and `rename`, so a planted symbolic link is replaced rather than written through.
+The assumed folders are verified by the extension lane, per browser, before that browser's tick box ships. Whenever the app rewrites the manifests it closes the `extension` sessions with `bye` reason `origins_changed`, so each reconnects and is checked against the new list. The app writes manifests by temporary file and `rename`, so a planted symbolic link is replaced rather than written through.
 
 ## Allowed origins (settled 2026-11-26)
 
-The host serves an origin only if it is a release id compiled into the host (the Web Store ids; none yet) or it is on the app's own list, `credentials/extension-origins.json` in the support folder, beside the token. The same binary serves a release and a development extension; nothing depends on how it was built. The app writes the list when the person turns on a development extension and removes it (or the origin) when they turn it off, by temporary file and `rename`, mode 0600:
+The host serves an origin only if it is a release id compiled into the host (the Web Store ids; none yet) or it is on the app's own list, `credentials/extension-origins.json` in the support folder, beside the token. The same binary serves a release and a development extension; nothing depends on how it was built. The app writes the list by temporary file and `rename`, mode 0600. The development switch is the environment variable `SQUURL_DEV_EXTENSION=1` at launch: it puts the development extension's origin on the list and turns the `extension` client on. Without it, the next launch takes that origin off the list (the file is deleted when the list is empty). The origin is `chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/`:
 
 ```json
 {"v":1,"origins":["chrome-extension://kgeiakilgojlhohfecjofdodmhpgbmaf/"]}
@@ -57,9 +57,9 @@ The host serves an origin only if it is a release id compiled into the host (the
 
 ## Identity
 
-The extension is one client: label `extension`, kind `extension`, created when the user ticks the first browser and revoked when they untick the last (or press revoke). The token is in `credentials/extension.token`; the host reads it before each request, as `socket.md` says (no link followed at the support folder, `credentials/` or the file; a regular file owned by the user; at most 256 bytes, printable ASCII once trimmed). The host sends `client.origin` (its first argument) in `hello`; the app accepts only origins it wrote into a manifest and refuses others with `origin_not_allowed`. That is a consistency check against misconfiguration, not a boundary: any same-user process can start the host with any argument. Activity reads "Browser extension"; the app does not try to tell which browser is calling.
+The extension is one client: label `extension`, kind `extension`, name "Browser extension", scopes `read` and `add`. The app creates it, with `clients.create` (setup `extension`), when the extension is turned on (today by the development switch above; Settings will do the same) and the client's token is written at that moment. Revoke ends it. The token is in `credentials/extension.token`; the host reads it before each request, as `socket.md` says (no link followed at the support folder, `credentials/` or the file; a regular file owned by the user; at most 256 bytes, printable ASCII once trimmed). The host sends `client.origin` (its first argument) in `hello`; the app accepts only origins on its list (the release ids plus `credentials/extension-origins.json`), checked again on every request, and refuses others with `origin_not_allowed`. That is a consistency check against misconfiguration, not a boundary: any same-user process can start the host with any argument. Activity reads "Browser extension"; the app does not try to tell which browser is calling.
 
-The extension never pairs by prompt. If the token file is missing, every request fails with ACCESS_DENIED (proposed 0.2) `not_paired` and the message "Turn on the browser extension in Squurl Settings." Revoke deletes the token file, so a revoked extension also stops writing to the spool.
+The extension never pairs by prompt. If the token file is missing, every request fails with ACCESS_DENIED `not_paired` and the message "Turn on the browser extension in Squurl Settings." Revoke deletes the token file, so a revoked extension also stops writing to the spool.
 
 The app-level service opens `extension` sessions with the host-only option `allowedCommands` = `library.info`, `collections.list`, `tags.list`, `items.add`, `sync.upsert` (`socket.md`); anything else is SCOPE_DENIED with `details.reason: "command_not_allowed"`. The host does not filter: a process that talks to the socket directly with the extension's token gets the same limits. Pause and agent access do not apply to the extension; revoke does.
 
@@ -98,7 +98,7 @@ Host to extension: Core API response envelopes, unchanged, and host messages:
 - **Size and nesting, inbound.** Every message passes `JSONGuard` before any parser sees it. One over 33,554,432 bytes (the contract's 32 MiB envelope limit) is read and discarded, and answered with INVALID `details.reason: "too_large"`; one nested more than 64 deep, or holding a zero byte (UTF-16 and UTF-32 text), gets INVALID `too_deep`. Both carry the `id` if the byte scan finds it, or `id: null` otherwise. A length prefix above Chrome's 64 MiB maximum means a broken stream: the host exits.
 - **Size, outbound.** A response that would exceed 1,000,000 bytes is replaced with `{"status":"error","id":…,"error":{"code":"INTERNAL","message":"The answer is too large for the browser.","details":{"reason":"too_large_for_browser"}}}`. The allowed commands stay far under this in practice; this is a guard, not a feature.
 - **Exit.** When stdin reaches end of file (Chrome closed the port), the host closes the socket and exits within a second. It has no idle timer of its own.
-- **Errors in transit.** Malformed JSON from the extension gets INVALID with `id: null`. A socket refusal becomes a response error for every pending request: `revoked` maps to ACCESS_DENIED (proposed 0.2) `revoked`; `client_mismatch`, `origin_not_allowed` and `unpaired` map to ACCESS_DENIED `not_paired` with "Turn on the browser extension in Squurl Settings."; `library_closed` is handled as "app closed" below. A `bye` mid-request fails that request with APP_NOT_RUNNING, retryable; the host does not re-send it.
+- **Errors in transit.** Malformed JSON from the extension gets INVALID with `id: null`. A socket refusal becomes a response error for every pending request: `revoked` maps to ACCESS_DENIED `revoked`; `client_mismatch`, `origin_not_allowed` and `unpaired` map to ACCESS_DENIED `not_paired` with "Turn on the browser extension in Squurl Settings."; `library_closed` is handled as "app closed" below. A `bye` mid-request fails that request with APP_NOT_RUNNING, retryable; the host does not re-send it.
 
 ## When the app is closed
 

@@ -1,6 +1,6 @@
 # The local socket and client identity
 
-Status: accepted (2026-11-13). Contract: Core API 0.1.0 (`packages/api`); the additions marked *proposed 0.2* land as the first change of the socket lane. Decision record: `docs/adr/0007`.
+Status: accepted (2026-11-13). Contract: Core API 0.4.0 (`packages/api`). Decision record: `docs/adr/0007`.
 
 Every client other than the interface reaches the app through one Unix domain socket that the running app owns: the `squurl` CLI, the `squurl mcp` shim and `SquurlNativeHost`. The interface uses the web view bridge instead. Two layers answer on the socket: the **app-level service** (handshake, pairing, the client registry, pause, batches, the Inbox) and the **per-library core** (the Core API commands of the open library). Each accepted connection becomes one core session (client id, kind, name, scopes). Inside a session the messages are the Core API envelopes from `packages/api/src/envelope.ts`, unchanged.
 
@@ -19,7 +19,7 @@ Any process running as the same macOS user can reach the socket, read the token 
 | Credentials | `~/Library/Application Support/Squurl/credentials/<label>.token` | folder `0700`, files `0600` |
 
 - **Path length.** `sun_path` is 104 bytes on macOS including the terminating NUL, so a socket path may be at most 103 bytes of UTF-8 (verified: `char sun_path[104]` in `sys/un.h`, macOS SDK in Xcode on the dev machine, 2026-11-13). The primary path is 58 bytes plus the home folder. If it is longer than 103 bytes, or `bind` fails on it, the app uses the fallback `<DARWIN_USER_TEMP_DIR>com.squurl.app/core.sock`; the per-user temporary folder comes from `confstr(_CS_DARWIN_USER_TEMP_DIR)`, is owned by the user with mode `0700`, and is about 49 bytes (measured on the dev machine; assumed typical). Clients try the primary path; on `ENOENT`, `ECONNREFUSED` or a path too long, they try the fallback. Never `chdir` to shorten a path: it is process-wide.
-- **Builds side by side.** The folder name `Squurl` follows the bundle: a development build with another bundle id has its own support folder, socket, registry and credentials. A helper finds its folder from the bundle it lives in. `SQUURL_SOCKET=<absolute path>` overrides the socket path in debug builds only.
+- **Builds side by side.** The folder name `Squurl` follows the bundle: a development build with another bundle id has its own support folder, socket, registry and credentials. A helper finds its folder from the bundle it lives in. `SQUURL_SOCKET=<absolute path>` overrides the socket path in debug builds only; clients then read tokens from `credentials/` of the support folder that holds the socket (`<support>/run/core.sock` reads `<support>/credentials`). A release build cannot be redirected.
 - **Peer check.** On accept the app reads the peer's user id (`getpeereid`) and closes the connection unless it equals its own. It reads the peer pid (`LOCAL_PEERPID`, verified in `sys/un.h`) and the peer's executable path (`proc_pidpath`, public `libproc.h`), for the pairing prompt and the activity log only. There is no attempt to learn which app launched the peer: no public API answers that.
 
 ### Files: creation, reading and races
@@ -34,7 +34,7 @@ Any process running as the same macOS user can reach the socket, read the token 
 
 - **Single instance.** At launch the app takes `run/app.lock` with `flock(LOCK_EX | LOCK_NB)`. If that fails another copy is running: activate it (`NSRunningApplication`) and quit.
 - **Libraries.** One open library at a time, one socket. Pairings belong to the app, not to a library, so an agent paired once works in every library. On a library switch the app closes every session with `bye` reason `library_changed`; clients reconnect and see the new library in `welcome`. A client that must not write to the wrong library sends `library` in `hello` and is refused with `library_mismatch`.
-- **No library open** (first run, a failed open): `hello` is refused with `library_closed`.
+- **No library open** (first run, a failed open): `hello` is refused with `library_closed`. The same refusal answers a `hello` when the core session cannot be opened.
 
 ## Framing
 
@@ -52,7 +52,7 @@ Newline-delimited JSON, UTF-8: the framing of `squurl rpc --stdio` (`packages/ap
 The client's first line must be `hello`; anything else gets `bye` reason `hello_expected`. The app waits 10 seconds for it.
 
 ```json
-{"control":"hello","protocol":1,"apiVersion":"0.2.0",
+{"control":"hello","protocol":1,"apiVersion":"0.4.0",
  "client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_3q2-...43 chars"},
  "events":[],"library":"lib_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"}
 ```
@@ -66,7 +66,7 @@ The client's first line must be `hello`; anything else gets `bye` reason `hello_
 | `client.name` | Up to 120 characters, self-declared, used only as a suggestion when pairing. |
 | `client.token` | Optional. Absent or unknown starts the unpaired path. |
 | `client.origin` | Extension only: Chrome's caller origin (`native-host.md`). |
-| `events` | Event names wanted: `changes`, `job.progress`. `agent.activity` and `client.presence` are for the interface only. Default none. |
+| `events` | Event names wanted: `changes`, `job.progress`, `media.ready`. `agent.activity` and `client.presence` are for the interface only. Default none. |
 | `library` | Optional library id the client expects. |
 
 Unknown keys are ignored. Nothing in `hello`, `pair` or any envelope can set the host-only session options (below).
@@ -74,7 +74,7 @@ Unknown keys are ignored. Nothing in `hello`, `pair` or any envelope can set the
 A known token whose record has a different `label` or `kind` than `hello` claims is refused with `client_mismatch`. A paired, active client gets `welcome`:
 
 ```json
-{"control":"welcome","protocol":1,"apiVersion":"0.2.0","session":"s-7f3a",
+{"control":"welcome","protocol":1,"apiVersion":"0.4.0","session":"s-7f3a",
  "client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},
  "state":"active","batchId":null,
  "library":{"id":"lib_01JD3R...","name":"Main","root":"~/Pictures/Squurl/Main.squurllibrary"},
@@ -94,12 +94,14 @@ A refusal is followed by close:
 | `protocol_unsupported` | `protocol` is not 1 (sent with `supported: [1]`) | "Update Squurl or this tool." |
 | `kind_not_allowed` | kind `app` or `phone`, or `pair` for any kind but `agent` and `cli` | `message` |
 | `client_mismatch` | the token belongs to another label or kind | `message` |
-| `origin_not_allowed` | extension origin not in a manifest the app wrote | `message` |
+| `origin_not_allowed` | extension origin not on the app's list (`native-host.md`) | `message` |
 | `revoked` | the token's record is revoked | `message` |
 | `denied` | the user declined this label's pairing | `message` |
 | `agents_off` | kind `agent` while agent access is off in Settings | `message` |
 | `library_closed`, `library_mismatch` | see above | `message` |
 | `pairing_timeout`, `pairing_busy`, `label_taken` | see Pairing | `message` |
+
+If the client registry could not be read, the app fails closed: every `hello` is answered `unpaired` with `canRequest:false` and the connection closes; a request from an already open session gets ACCESS_DENIED `registry_unavailable`. Settings → Agents offers the way out.
 
 `message` is written by the app for a person. Clients show it as is.
 
@@ -127,7 +129,7 @@ A record's `state` is `active` or `revoked`; revoked records stay so old activit
 {"control":"unpaired","canRequest":true}
 ```
 
-`canRequest` is false, and the connection closes, when the kind is `agent` and agent access is off, or the label is in `declined`. Otherwise the client may send, within 30 seconds:
+`canRequest` is false, and the connection closes, when the kind is `agent` and agent access is off, or the label is in `declined`. Otherwise the client may send, within 30 seconds (without a `pair` by then it gets `refused` `pairing_timeout`):
 
 ```json
 {"control":"pair","kind":"agent","label":"cursor","name":"Cursor","scopes":["read","add","organize"]}
@@ -138,7 +140,11 @@ A record's `state` is `active` or `revoked`; revoked records stay so old activit
 - Allowed: `{"control":"paired","label":"cursor"}`, then `welcome` on the same connection. The token is in the credential file; it never crosses the socket.
 - Declined: `refused` `denied`; the label joins `declined` until the user clears it in Settings → Agents.
 - No answer: `refused` `pairing_timeout`; the prompt stays in the Agents list, and allowing it later writes the token file.
+- Disconnected first: the request is withdrawn; the app hears `client.pairingResolved` `cancelled` and the prompt goes away.
+- Turning agent access off withdraws every pending agent request (`cancelled`).
 - Any request already pending: `refused` `pairing_busy`.
+
+Between `unpaired` and `welcome` the app reads only these lines. A request envelope gets ACCESS_DENIED `not_paired` and the connection stays open. A `cancel` is ignored, as there is nothing to cancel. Any other control line gets INVALID.
 
 **What each state can do and learn.**
 
@@ -167,7 +173,8 @@ The extension and the iPhone are set up only in Settings, never by prompt. The e
 ## In a session
 
 - **Batches.** A mutating request without `batchId` from an `agent` gets its client's current batch: a new `bat_` id at its first write and again after 10 minutes without a write, kept per client in the app-level service so it survives reconnects. A `cli` connection gets one batch for its life (one invocation). When a batch is minted the app sends `{"control":"batch","batchId":"bat_..."}` before the response. A client may send a `batchId` only if its own client created that batch; otherwise INVALID.
-- **Presence.** The app emits `client.presence` (proposed 0.2) to the interface when a non-app session opens or closes, and the core's `agent.activity` for every command an agent runs, reads included.
+- **Presence.** The app emits `client.presence` to the interface when a non-app session opens or closes, and the core's `agent.activity` for every command an agent runs, reads included.
+- **Directives.** Pause, revoke, agent access off and scope changes reach only connections that are past `welcome`. One that lands in the middle of a handshake is applied right after `welcome`.
 - **Cancel.** `{"control":"cancel","id":"r-17"}` asks the core to stop a request. It may still answer; the client ignores a late answer.
 
 | Event | Server sends | The client sees |
@@ -177,6 +184,7 @@ The extension and the iPhone are set up only in Settings, never by prompt. The e
 | Agent access turned off | `bye` reason `agents_off` to `agent` sessions | Close; unanswered requests fail ACCESS_DENIED `agents_off`. |
 | Revoke this client | `bye` reason `revoked`, with `message` | Close; unanswered requests fail ACCESS_DENIED `revoked`. |
 | Scopes changed | `{"control":"scopes","scopes":["read"]}` | New scopes apply to the next request. |
+| Browser manifests rewritten | `bye` reason `origins_changed` to `extension` sessions | Reconnect; the origin is checked again. Unanswered requests fail APP_NOT_RUNNING, retryable. |
 | Library switched | `bye` reason `library_changed` | Reconnect; unanswered requests fail APP_NOT_RUNNING, retryable. |
 | App quitting | `bye` reason `quitting` | Unanswered requests fail APP_NOT_RUNNING, retryable. |
 
@@ -187,8 +195,8 @@ A connection that closes without `bye` fails every unanswered request with APP_N
 A paired agent, then a refused command:
 
 ```
-→ {"control":"hello","protocol":1,"apiVersion":"0.2.0","client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_..."}}
-← {"control":"welcome","protocol":1,"apiVersion":"0.2.0","session":"s-7f3a","client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},"state":"active","batchId":null,"library":{"id":"lib_01JD3R...","name":"Main","root":"..."},"limits":{"maxFrameBytes":33554432,"maxInFlight":64}}
+→ {"control":"hello","protocol":1,"apiVersion":"0.4.0","client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_..."}}
+← {"control":"welcome","protocol":1,"apiVersion":"0.4.0","session":"s-7f3a","client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},"state":"active","batchId":null,"library":{"id":"lib_01JD3R...","name":"Main","root":"..."},"limits":{"maxFrameBytes":33554432,"maxInFlight":64}}
 → {"v":1,"id":"r-1","command":"tags.add","params":{"name":"poster","itemIds":["itm_01JD..."]}}
 ← {"control":"batch","batchId":"bat_01JD3T..."}
 ← {"status":"ok","id":"r-1","result":{"tag":{"...":"..."},"created":true,"added":1,"alreadyTagged":0,"missing":[],"activityId":"act_01JD..."}}
@@ -199,27 +207,31 @@ A paired agent, then a refused command:
 Flow B, declined:
 
 ```
-→ {"control":"hello","protocol":1,"apiVersion":"0.2.0","client":{"kind":"agent","label":"cursor","name":"Cursor"}}
+→ {"control":"hello","protocol":1,"apiVersion":"0.4.0","client":{"kind":"agent","label":"cursor","name":"Cursor"}}
 ← {"control":"unpaired","canRequest":true}
 → {"control":"pair","kind":"agent","label":"cursor","name":"Cursor","scopes":["read","add","organize"]}
 ← {"control":"pairing","state":"pending"}
 ← {"control":"refused","reason":"denied","message":"Squurl didn't allow Cursor. Change this in Settings → Agents."}
 ```
 
-## Proposed API additions (0.2)
+## Contract commands and events for clients
 
-| Addition | Shape | Answered by |
-|---|---|---|
-| `clients.list` (settings) | `{} → { clients: ClientRecord[], pending: PairingRequest[], agentAccess, agentsPaused }` | app-level service |
-| `clients.create` (settings) | `{ kind, label, name, scopes, setup } → { client }`; writes the token file | app-level service |
-| `clients.update` (settings) | `{ id, name?, scopes? } → { client }` | app-level service |
-| `clients.revoke` (settings) | `{ id } → { client }`; closes its sessions | app-level service |
-| `clients.answerPairing` (settings) | `{ requestId, allow, scopes?, name? } → { client? }` | app-level service |
-| `clients.setAccess` (settings) | `{ agentAccess?, agentsPaused?, clearDeclined? } → { agentAccess, agentsPaused }` | app-level service |
-| Event `client.presence` | `{ event, at, clientId, name, kind, connected, sessions }` | app-level service |
-| Error code ACCESS_DENIED | `details.reason`: `not_paired`, `paused`, `revoked`, `denied`, `agents_off` | app-level service |
+All are in the contract (API 0.4.0, `packages/api/src/clients.ts`), settings scope, so the app only. The app-level service answers them; the bridge routes `clients.*` there, not to the library core. They never appear in the activity log.
 
-The `clients` noun is already reserved. The bridge routes `clients.*` to the app-level service, not the library core. `allowedCommands` and `fileRoots` are host-only session options in the core (core lane, now), not schema.
+| Command | What it does |
+|---|---|
+| `clients.list` | Paired and revoked clients, pending requests, declined labels and the access switches. |
+| `clients.create` | Sets up a client from Settings and writes its credential file. |
+| `clients.update` | Renames a client or changes its scopes. |
+| `clients.revoke` | Revokes a client: deletes its credential file and closes its sessions. |
+| `clients.answerPairing` | Allows or declines a pending request. The result counts the connection that is still waiting in the client's `sessions`, as it gets `welcome` at once. |
+| `clients.setAccess` | Agent access on or off, pause or resume agents and the CLI, clear declined labels. |
+| `clients.setPaused` | Pauses or resumes one client. |
+| `clients.remove` | Deletes a revoked client's record. |
+| `clients.resetRegistry` | Starts a new, empty registry; every client pairs again. |
+| `clients.setupText` | The text Copy setup copies for an agent app. |
+
+Events for the interface only: `client.presence`, `client.pairingRequested`, `client.pairingResolved`. ACCESS_DENIED carries `details.reason`: `not_paired`, `paused`, `revoked`, `denied` or `agents_off`. `allowedCommands` and `fileRoots` are host-only session options in the core, not schema.
 
 ## Rejected alternatives
 
