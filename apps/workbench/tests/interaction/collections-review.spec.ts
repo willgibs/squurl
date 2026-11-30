@@ -299,7 +299,7 @@ test("a move refused because the collections changed leaves the core's order, sa
   await expect(card(page, "Typography")).toBeFocused();
   await page.keyboard.press("Alt+ArrowRight");
   // A message appears and names the collection (its wording is not pinned).
-  await expect(page.getByText(/Typography/).filter({ hasText: /could not|couldn/i })).toBeVisible();
+  await expect(page.locator(".sq-toast").filter({ hasText: "Typography" })).toBeVisible();
   // The board is read again and is the core's: the new collection shows, nothing moved or lost.
   await expect(card(page, "Fresh arrival")).toBeVisible();
   const inCore = (await core(page)).map((c) => c.name);

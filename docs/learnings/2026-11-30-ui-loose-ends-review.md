@@ -1,0 +1,3 @@
+- 2026-11-30 (ui loose ends, review): the core finds a tag by its case-folded name only, so a typed name equal to a tag's shown (cleaned) name but not its raw name would make a second, identical-looking tag; `typedTagTarget` in SelectionBar.tsx sends the stored name instead.
+- A refused-move test should find the message as `.sq-toast` holding the collection's name, not by words like "could not": the wording is still to be decided.
+- To prove a story-backed interaction test, mutate, run `pnpm --filter @squurl/workbench build`, then Playwright from apps/workbench with `-g` and `--retries=0`: the tests run against the built bundle, so a mutation without a rebuild proves nothing.
