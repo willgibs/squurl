@@ -37,7 +37,9 @@ const DEV_ID = extensionIdFromKey(
   pemBody(readFileSync(resolve(here, "../dev-public-key.txt"), "utf8")),
 );
 const origin = (id: string) => `chrome-extension://${id}/`;
-const IMAGE = "https://media.squurl.test/image.png"; // served by `--fake-fetch`, never the network
+// `--fake-fetch` serves this host's 4x2 PNG and fails every other address: no save reaches the
+// network. Pages and links are stored as links, which fetch nothing.
+const IMAGE = "https://media.squurl.test/image.png";
 const built = existsSync(HOST) && existsSync(SQUURL) && existsSync(extensionDir);
 
 /** Only a debug build carries the override's name; `just build` fails a release binary that does. */
@@ -61,7 +63,12 @@ class Service {
       for (const wake of this.waiters) wake();
     });
     proc.stderr.resume();
+    proc.once("exit", () => {
+      this.exited = true;
+      for (const wake of this.waiters) wake();
+    });
   }
+  private exited = false;
 
   static async start(base: string, support: string): Promise<Service> {
     const service = new Service(
@@ -98,10 +105,11 @@ class Service {
     return new Promise((done, fail) => {
       const check = () => {
         const found = this.lines.find(match);
-        if (found === undefined) return false;
+        if (found === undefined && !this.exited) return false;
         clearTimeout(timer);
         this.waiters.delete(check);
-        done(found);
+        if (found === undefined) fail(new Error("the service exited"));
+        else done(found);
         return true;
       };
       const timer = setTimeout(() => {
@@ -182,8 +190,22 @@ const spooled = () => {
   const folder = join(support, "Inbox", "new");
   return existsSync(folder) ? readdirSync(folder).filter((n) => !n.startsWith(".")) : [];
 };
+const setOrigins = (ids: string[]) =>
+  writeFileSync(
+    join(support, "credentials", "extension-origins.json"),
+    JSON.stringify({ v: 1, origins: ids.map(origin) }),
+    { mode: 0o600 },
+  );
+type Item = {
+  id: string;
+  kind: string;
+  sourceUrl?: string;
+  mime?: string;
+  width: number;
+  height: number;
+};
 /** Every item in the library, read on the app session. */
-async function items(): Promise<{ id: string; kind: string; sourceUrl?: string }[]> {
+async function items(): Promise<Item[]> {
   const live = service as Service;
   const query = await live.app("items.query", { limit: 500 });
   const ids = query.rows.map((row: unknown[]) => row[0]);
@@ -220,11 +242,7 @@ test.beforeAll(async () => {
     scopes: ["read", "add"],
     setup: "extension",
   });
-  writeFileSync(
-    join(support, "credentials", "extension-origins.json"),
-    JSON.stringify({ v: 1, origins: [origin(DEV_ID)] }),
-    { mode: 0o600 },
-  );
+  setOrigins([DEV_ID]);
   libraryId = (await service.app("library.info")).id;
 
   // A second copy of the extension under another key: an id that is not on the origin list. The
@@ -303,15 +321,35 @@ test("(a) an image, a page and a link saved while the service runs are in the li
     }),
   ).toEqual(saved);
 
+  // Each save is its own item: the image is the fetched 4x2 PNG with its page as the source; the
+  // page and the link are link items (a link keeps the page as its source; see the gap below).
   const library = await items();
   expect(library).toHaveLength(3);
-  expect(library).toContainEqual(
-    expect.objectContaining({ kind: "image", sourceUrl: "https://example.com/work" }),
-  );
-  expect(library).toContainEqual(
-    expect.objectContaining({ sourceUrl: "https://example.com/page" }),
-  );
+  const image = library.filter((item) => item.kind === "image");
+  expect(image).toEqual([
+    expect.objectContaining({
+      sourceUrl: "https://example.com/work",
+      mime: "image/png",
+      width: 4,
+      height: 2,
+    }),
+  ]);
+  expect(
+    library
+      .filter((item) => item.kind === "url")
+      .map((item) => item.sourceUrl)
+      .sort(),
+  ).toEqual(["https://example.com/page", "https://example.com/work"]);
   expect(spooled()).toEqual([]);
+});
+
+// Disagreement, extension and core: a link save sends the link as `url` and the page as
+// `sourceUrl`, but the store keeps a link item's address only as its `sourceUrl` when none is
+// given, so the link's own address is in no field `items.get` returns. Needs a contract decision.
+test("a saved link's own address can be read back from the library", async () => {
+  test.fail(true, "a link item with a page source keeps no readable address of its own");
+  const library = await items();
+  expect(JSON.stringify(library)).toContain("https://example.com/linked");
 });
 
 test("(c) an extension that is not on the origin list is refused and nothing is written", async () => {
@@ -335,7 +373,13 @@ test("(b) with nothing listening the save is queued in this run's Inbox", async 
     spooled: 0,
   });
   expect(await menuClick(dev, "page", { pageUrl: "https://example.com/queued" })).toEqual(queued);
-  expect(spooled()).toHaveLength(1);
+  // Only the host's `{host:"queued"}` answer gives this title (a time-out shows a failure), and
+  // the entry in this run's Inbox is the request that was sent.
+  const entries = spooled();
+  expect(entries).toHaveLength(1);
+  expect(
+    readFileSync(join(support, "Inbox", "new", entries[0] as string, "entry.json"), "utf8"),
+  ).toContain("https://example.com/queued");
   expect(await rawStatus(dev)).toMatchObject({ app: "closed", spooled: 1 });
 
   // The refused extension cannot spool either.
@@ -344,16 +388,25 @@ test("(b) with nothing listening the save is queued in this run's Inbox", async 
     title: "Could not save. Try again.",
   });
   expect(spooled()).toHaveLength(1);
+
+  // With no service to ask, the refusal can only be the host's: put the other id on the list the
+  // host reads and the same copy is served; take it off and it is refused again.
+  setOrigins([DEV_ID, otherId]);
+  expect(await rawStatus(other)).toMatchObject({ host: "status", app: "closed", spooled: 1 });
+  setOrigins([DEV_ID]);
+  await expect(rawStatus(other)).rejects.toThrow();
 });
 
-// Known gap, in native code: the debug service host (`squurl rpc --service`, ServiceHost.swift)
-// never starts its InboxImporter and answers every source's client with nil, so it cannot import
-// the spool; the app's AppService does both. `test.fail` turns loud once the rig imports.
+// The service imports the Inbox when it starts, as the app does at launch (the app's own import
+// is in `just smoke`); the entry runs as the `extension` client.
 test("(b) once the service starts, the queued entry is imported", async () => {
-  test.fail(true, "squurl rpc --service does not run the Inbox importer (native ServiceHost)");
   service = await Service.start(base, support);
   await expect
-    .poll(async () => (await items()).map((item) => item.sourceUrl), { timeout: 20_000 })
+    .poll(async () => (await items()).map((item) => item.sourceUrl), { timeout: 60_000 })
     .toContain("https://example.com/queued");
-  expect(spooled()).toEqual([]);
+  expect((await items()).filter((item) => item.sourceUrl === "https://example.com/queued")).toEqual(
+    [expect.objectContaining({ kind: "url" })],
+  );
+  await expect.poll(spooled, { timeout: 60_000 }).toEqual([]);
+  expect(await rawStatus(dev)).toMatchObject({ app: "running", spooled: 0 });
 });

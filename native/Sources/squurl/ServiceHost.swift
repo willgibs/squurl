@@ -21,15 +21,19 @@
         init(folder: URL, core: Core, extensionOrigin: String?) throws {
             self.core = core
             let origins: Set<String> = extensionOrigin.map { [$0] } ?? []
-            service = ClientService(
+            let service = ClientService(
                 ClientService.Configuration(
                     folder: folder, extensionOrigins: { origins }, log: RPCHost.log,
                     helperPath: Bundle.main.executablePath))
+            self.service = service
             var settings = InboxImporter.Configuration()
             settings.watch = false
+            let app = ClientIdentity.app(id: core.store.appClientID)
             importer = InboxImporter(
                 core: core, spool: Spool(root: folder.appending(path: "Inbox")),
-                configuration: settings, clients: { _ in nil }, log: RPCHost.log)
+                configuration: settings,
+                clients: { source in await Self.inboxClient(source, service: service, app: app) },
+                log: RPCHost.log)
             try importer.spool.prepare()
             let location = SocketLocation(supportFolder: folder.path, fallbackFolder: nil)
             let lock = try InstanceLock.acquire(location)
@@ -39,6 +43,36 @@
                 onChange: { [join] in join.connectionChanged($0) })
             join.attach(server)
             service.setInbox(ImporterInbox(importer: importer))
+            // As the app does at launch: import what is waiting in the Inbox, then rescan.
+            Task { [importer] in
+                do { try await importer.start() } catch {
+                    RPCHost.log("the Inbox importer did not start: \(error)")
+                }
+            }
+        }
+
+        /// The Inbox's `extension` entries run as the active `extension` client, found on the
+        /// app's own `clients.list` as the app's AppService finds it; nothing else is imported.
+        static func inboxClient(
+            _ source: API.InboxSource, service: ClientService, app: ClientIdentity
+        )
+            async -> InboxClient?
+        {
+            guard source == .extension else { return nil }
+            let body = Data(#"{"v":1,"id":"inbox-1","command":"clients.list","params":{}}"#.utf8)
+            let reply = await service.handle(body, caller: app)
+            guard let object = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any],
+                let result = object["result"] as? [String: Any],
+                let clients = result["clients"] as? [[String: Any]],
+                let record = clients.first(where: {
+                    $0["label"] as? String == "extension" && $0["kind"] as? String == "extension"
+                        && $0["state"] as? String == "active"
+                }),
+                let id = (record["id"] as? String).flatMap(ClientID.init),
+                let name = record["name"] as? String
+            else { return nil }
+            let scopes = (record["scopes"] as? [String] ?? []).compactMap(API.Scope.init(rawValue:))
+            return InboxClient(id: id, name: name, kind: .extension, scopes: scopes)
         }
 
         /// Directives go to the socket's connections; pairing events to `host`'s app sessions

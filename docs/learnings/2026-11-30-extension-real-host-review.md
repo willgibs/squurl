@@ -1,0 +1,3 @@
+- 2026-11-30 (extension real host, review): a spool entry is a folder; the request is `<entry>/entry.json`.
+- A link saved with the page as `sourceUrl` keeps no readable address: the store uses `url` as the source only when none is given, and `Item` has no other field. The spec holds it as `test.fail` until the contract decides.
+- To prove a refusal is the host's own, test it with the service stopped and flip `credentials/extension-origins.json`: the host reads it on every launch.
