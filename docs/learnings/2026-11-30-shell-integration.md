@@ -1,0 +1,5 @@
+- The app's service paths all come from `ServicePaths`; `--smoke` uses `ServicePaths.temporary` (support under `$TMPDIR/sq<pid>/s`, browsers under `.../b`, no fallback socket), so a Release smoke never reaches the real folders. smoke.sh snapshots the real ones before and after.
+- The Release `SquurlNativeHost` ignores `HOME` (it reads the real support folder), so smoke connects as the host does with `SocketClient` instead of running the binary.
+- Service hooks (presence, pairing) only `yield` into `AppService.events`; `CoreConnection.forwardEvents` is the one consumer, so the page gets them in order and nothing calls back into the service.
+- Smoke's service checks must add bytes of their own: the page checks already added the shared fixtures, and a second add is `duplicate`.
+- An item outcome's id key is `id`, not `itemId`. Nested `#require(... #require(...))` does not compile (recursive macro); use a helper.
