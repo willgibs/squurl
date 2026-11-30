@@ -172,6 +172,9 @@ public enum SessionDirective: Sendable, Hashable {
     case setPaused(Bool)
     /// Send `{"control":"scopes",...}` to this client's sessions; the name changed too.
     case grantChanged(ClientID, name: String, scopes: [API.Scope])
+    /// This client alone was paused or resumed (`clients.setPaused`): send `state` to its
+    /// sessions, as the registry has it now.
+    case clientPaused(ClientID, paused: Bool)
 }
 
 /// What changed, so the interface can refetch `clients.list`.
@@ -190,15 +193,20 @@ public struct ServiceHooks: Sendable {
     public var directive: @Sendable (SessionDirective) -> Void
     /// `client.presence`, for the interface only.
     public var presence: @Sendable (API.ClientPresenceEvent) -> Void
+    /// `client.pairingRequested` and `client.pairingResolved`, for the app's sessions only:
+    /// never an agent, the CLI or the extension (they are not in `SocketProtocol.clientEvents`).
+    public var pairing: @Sendable (API.Event) -> Void
 
     public init(
         changed: @escaping @Sendable (ServiceChange) -> Void = { _ in },
         directive: @escaping @Sendable (SessionDirective) -> Void = { _ in },
-        presence: @escaping @Sendable (API.ClientPresenceEvent) -> Void = { _ in }
+        presence: @escaping @Sendable (API.ClientPresenceEvent) -> Void = { _ in },
+        pairing: @escaping @Sendable (API.Event) -> Void = { _ in }
     ) {
         self.changed = changed
         self.directive = directive
         self.presence = presence
+        self.pairing = pairing
     }
 }
 
@@ -235,6 +243,11 @@ public struct ServiceError: Error, Sendable, Hashable {
         ServiceError(.notFound, message, details: ["id": .string(id)])
     }
 
+    /// A `clients.*` write while the registry cannot be read (CONFLICT).
+    static let registryUnavailable = ServiceError(
+        .conflict, Messages.registryUnavailable,
+        details: ["reason": .string("registry_unavailable")])
+
     /// A restriction (off, pause, revoke) that holds now but could not be saved.
     static let notSaved = ServiceError(
         .internal,
@@ -249,6 +262,8 @@ public enum AccessDeniedReason: String, Sendable, Hashable, CaseIterable {
     case revoked
     case denied
     case agentsOff = "agents_off"
+    /// The registry cannot be read; nobody but the app is let in until the person resets it.
+    case registryUnavailable = "registry_unavailable"
 }
 
 /// The Inbox commands (`inbox.failed`, `inbox.retry`, `inbox.discard`), answered by the Inbox

@@ -129,6 +129,26 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         #expect((try await line(socket))["state"] as? String == "active")
     }
 
+    @Test func pausingOneClientIsToldToItsConnectionsAlone() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let cursor = try await rig.paired("cursor")
+        let other = try await rig.paired("other")
+        let id = try #require(
+            ((await f.call("clients.list")).result?["clients"] as? [[String: Any]])?
+                .first { $0["label"] as? String == "cursor" }?["id"] as? String)
+        #expect((await f.call("clients.setPaused", ["id": id, "paused": true])).ok)
+        #expect((try await line(cursor))["state"] as? String == "paused")
+        try await cursor.writeLine(request("r-1"))
+        #expect(Response(try #require(try await cursor.readLine())).reason == "paused")
+        try await other.writeLine(request("r-2"))
+        #expect((try await line(other))["status"] as? String == "ok")
+        #expect((await f.call("clients.setPaused", ["id": id, "paused": false])).ok)
+        #expect((try await line(cursor))["state"] as? String == "active")
+    }
+
     @Test func revokeAndAgentAccessOffCloseLiveConnections() async throws {
         let f = Fixture()
         await f.setAccess(["agentAccess": true])

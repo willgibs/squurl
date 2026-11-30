@@ -247,7 +247,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
             for id in agents {
                 server?.closeConnections(ofClient: id, reason: "agents_off", message: message)
             }
-        case .setPaused:
+        case .setPaused, .clientPaused:
             // The flag is not trusted: two directives may arrive out of order, so every
             // connection is told the registry's state as it is now.
             tellStates()

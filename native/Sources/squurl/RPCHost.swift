@@ -62,6 +62,7 @@
                 }
             }
             let host = Host(core: core, service: serviceHost?.service)
+            serviceHost?.deliver(to: host)
             await withTaskGroup(of: Void.self) { group in
                 // Split on LF alone, as the framing says: a JSON string may hold a raw NEL, LS
                 // or PS. Read in chunks, never byte by byte, and never more than the request
@@ -245,6 +246,12 @@
                 let failure = API.ApiError(code: .invalid, message: String(message.prefix(2000)))
                 write("failed", tag, try? APICoders.encoder().encode(failure))
             }
+        }
+
+        /// Writes a service event to every open `app` session (pairing events are the app's).
+        func writeToApp(_ event: Data) {
+            let tags = sessions.withLock { $0.filter { $0.value.caller.kind == .app }.map(\.key) }
+            for tag in tags { write("evt", tag, event) }
         }
 
         /// Waits until no request is in flight.

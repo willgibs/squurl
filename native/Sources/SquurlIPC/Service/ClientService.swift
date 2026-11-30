@@ -49,6 +49,10 @@ public final class ClientService: Sendable {
         public var extensionOrigins: @Sendable () -> Set<String>
         /// Where problems go (never a token). The host sends it to the unified log.
         public var log: @Sendable (String) -> Void
+        /// The absolute path of the `squurl` helper that `clients.setupText` puts in an agent
+        /// app's config. By default the one inside the running app bundle
+        /// (`Contents/Helpers/squurl`); nil outside a bundle unless the host gives one.
+        public var helperPath: String?
         /// Tests only: called before each file step, to simulate a crash there.
         var fault: FaultHook?
 
@@ -56,13 +60,22 @@ public final class ClientService: Sendable {
             folder: URL, now: @escaping @Sendable () -> Date = { Date() },
             limits: PairingLimits = PairingLimits(),
             extensionOrigins: @escaping @Sendable () -> Set<String> = { [] },
-            log: @escaping @Sendable (String) -> Void = { _ in }
+            log: @escaping @Sendable (String) -> Void = { _ in },
+            helperPath: String? = Configuration.bundledHelper()
         ) {
             self.folder = folder
             self.now = now
             self.limits = limits
             self.extensionOrigins = extensionOrigins
             self.log = log
+            self.helperPath = helperPath
+        }
+
+        /// The helper inside the running app bundle, or nil when this process is not in one.
+        public static func bundledHelper() -> String? {
+            let bundle = Bundle.main.bundleURL
+            guard bundle.pathExtension == "app" else { return nil }
+            return bundle.appending(path: "Contents/Helpers/squurl").path
         }
     }
 
@@ -90,6 +103,8 @@ public final class ClientService: Sendable {
         var directives: [SessionDirective] = []
         var presence: [API.ClientPresenceEvent] = []
         var resolutions: [(PairingTicket, PairingOutcome)] = []
+        /// `client.pairingRequested` and `client.pairingResolved`, in the order they happened.
+        var pairing: [API.Event] = []
 
         mutating func changed(_ change: ServiceChange) {
             if !changes.contains(change) { changes.append(change) }
@@ -106,6 +121,7 @@ public final class ClientService: Sendable {
     let limits: PairingLimits
     let origins: @Sendable () -> Set<String>
     let log: @Sendable (String) -> Void
+    let helperPath: String?
     let state: Mutex<State>
     let host = Mutex(Host())
 
@@ -117,6 +133,7 @@ public final class ClientService: Sendable {
         limits = configuration.limits
         origins = configuration.extensionOrigins
         log = configuration.log
+        helperPath = configuration.helperPath
         var initial = State()
         do {
             let registry = try files.load()
@@ -141,31 +158,58 @@ public final class ClientService: Sendable {
         state.withLock { s in s.problem.map { .failedClosed($0) } ?? .ready }
     }
 
-    /// The person's explicit way out of a failed-closed registry (a button in Settings → Agents,
-    /// never automatic): moves the unusable `clients.json` aside as `clients.json.unusable-<time>`
-    /// and starts an empty registry with agent access off. Every client must be set up again.
-    /// Returns the name the old file was kept under, or nil if there was none. A folder problem
-    /// (a link, another owner) cannot be fixed from here and throws.
+    /// The person's explicit way out of a failed-closed registry, and a fresh start for one
+    /// that reads fine (`clients.resetRegistry`; a button in Settings → Agents, never
+    /// automatic). An unusable `clients.json` is moved aside as `clients.json.unusable-<time>`,
+    /// never deleted. Every client, credential file, pending request (each resolves
+    /// `cancelled`) and declined label goes; agent access is off and nothing is paused. Every
+    /// client must be set up again. Returns the name the old file was kept under, or nil. A
+    /// folder problem (a link, another owner) cannot be fixed from here and throws; a reset
+    /// that holds but could not be saved throws `not_saved`.
     @discardableResult
     public func resetRegistry() throws -> String? {
         try locked { s, e in
-            guard let problem = s.problem else { return nil }
-            if case .unsafeFolder = problem { throw problem }
+            if let problem = s.problem, case .unsafeFolder = problem { throw problem }
             var kept: String?
-            do { kept = try files.moveAside(at: now()) } catch let error as FileFailure
-                where error.code == ENOENT
-            {
-                // It vanished meanwhile: nothing to keep.
+            if s.problem != nil {
+                do { kept = try files.moveAside(at: now()) } catch let error as FileFailure
+                    where error.code == ENOENT
+                {
+                    // It vanished meanwhile: nothing to keep.
+                }
             }
             let fresh = Registry()
-            try files.save(fresh)
+            var unsaved = false
+            do { try files.save(fresh) } catch is SimulatedCrash {
+                throw SimulatedCrash()
+            } catch {
+                // Everything a reset does narrows access, so it holds even unsaved.
+                log("clients.resetRegistry: saving the registry failed: \(error)")
+                unsaved = true
+            }
             try? files.clean(keeping: fresh)
             s.registry = fresh
             s.problem = nil
+            let at = now()
+            for p in s.pending {
+                e.resolutions.append((p.ticket, .cancelled))
+                e.pairing.append(Self.resolved(p.request.requestId, .cancelled, at: at))
+            }
+            s.pending.removeAll()
+            e.changed(.pending)
             e.changed(.clients)
             e.changed(.access)
+            if unsaved { throw ServiceError.notSaved }
             return kept
         }
+    }
+
+    static func resolved(
+        _ requestId: String, _ outcome: API.PairingOutcome, at: Date, clientId: ClientID? = nil
+    ) -> API.Event {
+        .clientPairingResolved(
+            API.ClientPairingResolvedEvent(
+                at: at, requestId: requestId, outcome: outcome, clientId: clientId))
     }
 
     // MARK: Identity
@@ -201,7 +245,7 @@ public final class ClientService: Sendable {
         let origins = identity.kind == .extension ? self.origins() : []
         let checked = try? locked { s, _ -> Result<ClientIdentity, ServiceError> in
             guard let registry = s.registry else {
-                return .failure(.accessDenied(.notPaired, Messages.registryUnavailable))
+                return .failure(.accessDenied(.registryUnavailable, Messages.registryUnavailable))
             }
             guard let i = registry.index(of: identity.id),
                 registry.clients[i].kind == identity.kind,
@@ -216,7 +260,7 @@ public final class ClientService: Sendable {
             if record.kind == .agent, !registry.agentAccess {
                 return .failure(.accessDenied(.agentsOff, Messages.agentsOff))
             }
-            if Grants.pausable(record.kind), registry.agentsPaused {
+            if record.paused == true || (Grants.pausable(record.kind) && registry.agentsPaused) {
                 return .failure(.accessDenied(.paused, Messages.paused))
             }
             // The browser list can change while a session is open (a browser unticked).
@@ -255,7 +299,8 @@ public final class ClientService: Sendable {
         if record.kind == .agent, !registry.agentAccess {
             return .refused(Refusal(.agentsOff, Messages.agentsOff))
         }
-        let paused = Grants.pausable(record.kind) && registry.agentsPaused
+        let paused =
+            record.paused == true || (Grants.pausable(record.kind) && registry.agentsPaused)
         return .welcome(identity(record, state: paused ? .paused : .active, origin: origin))
     }
 
@@ -308,15 +353,26 @@ public final class ClientService: Sendable {
             let request = API.PairingRequest(
                 requestId: "pair_\(random)", kind: kind, label: claim.label, name: name,
                 scopes: scopes, executablePath: Names.executablePath(executablePath),
-                requestedAt: at)
+                nameInUse: Self.nameInUse(name, in: registry) ? true : nil, requestedAt: at)
             let ticket = PairingTicket(requestId: request.requestId)
             s.pending.append(
                 Pending(request: request, expiresAt: at + limits.lifetime, ticket: ticket))
             s.made.append(at)
             e.changed(.pending)
+            e.pairing.append(
+                .clientPairingRequested(API.ClientPairingRequestedEvent(at: at, request: request)))
             return .success(ticket)
         }
         return result ?? .failure(busy)
+    }
+
+    /// Whether an active client already has this name, ignoring case and surrounding spaces.
+    static func nameInUse(_ name: String, in registry: Registry) -> Bool {
+        func folded(_ s: String) -> String {
+            s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        }
+        let wanted = folded(name)
+        return registry.clients.contains { $0.state == .active && folded($0.name) == wanted }
     }
 
     /// Expires pending requests whose time is up. Every other call does this too; the host
@@ -400,17 +456,21 @@ public final class ClientService: Sendable {
         for p in expired {
             e.resolutions.append(
                 (p.ticket, .refused(Refusal(.pairingTimeout, Messages.pairingTimeout))))
+            e.pairing.append(Self.resolved(p.request.requestId, .expired, at: at))
         }
         e.changed(.pending)
     }
 
     private func perform(_ effects: Effects) {
         for (ticket, outcome) in effects.resolutions { ticket.resolve(outcome) }
-        guard !effects.changes.isEmpty || !effects.directives.isEmpty || !effects.presence.isEmpty
+        guard
+            !effects.changes.isEmpty || !effects.directives.isEmpty || !effects.presence.isEmpty
+                || !effects.pairing.isEmpty
         else { return }
         let hooks = host.withLock { $0.hooks }
         for d in effects.directives { hooks.directive(d) }
         for p in effects.presence { hooks.presence(p) }
+        for event in effects.pairing { hooks.pairing(event) }
         for c in effects.changes { hooks.changed(c) }
     }
 }

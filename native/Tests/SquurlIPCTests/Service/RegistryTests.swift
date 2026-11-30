@@ -103,10 +103,12 @@ import Testing
             #expect(f.hello("cursor", token: token) == .unpaired(canRequest: false))
             #expect(f.hello("cli", kind: "cli") == .unpaired(canRequest: false))
             #expect(f.pair("cli", kind: "cli").failure?.reason == .pairingBusy)
-            let list = await f.call("clients.list")
-            #expect(list.code == "INTERNAL")
-            #expect(list.reason == "registry_unavailable")
-            #expect((await f.call("clients.setAccess", ["agentAccess": false])).code == "INTERNAL")
+            let list = try #require((await f.call("clients.list")).result)
+            #expect(list["registryUnavailable"] as? Bool == true)
+            #expect((list["clients"] as? [Any])?.isEmpty == true)
+            let write = await f.call("clients.setAccess", ["agentAccess": false])
+            #expect(write.code == "CONFLICT")
+            #expect(write.reason == "registry_unavailable")
             #expect(try String(contentsOfFile: f.registryPath, encoding: .utf8) == text)
             #expect(exists(f.tokenPath("cursor")))
             // Still failed closed after another launch.
@@ -148,7 +150,7 @@ import Testing
         // Old credentials are gone with the registry that vouched for them.
         #expect(!exists(f.tokenPath("cursor")))
         #expect(f.recorder.changes.contains(.clients))
-        // Reset does nothing when nothing failed.
+        // With nothing to keep aside, a reset still starts afresh.
         #expect(try f.service.resetRegistry() == nil)
     }
 

@@ -1,7 +1,6 @@
 name: clients pause remove reset
 description: The person pauses one client alone, removes a revoked client's record (its activity keeps its name), copies an agent app's setup text and resets the registry. Only the app may do any of it.
 layer: service
-mockOnly: true
 covers: [clients.setPaused, clients.remove, clients.setupText, clients.resetRegistry]
 clients:
   agent: { kind: agent }

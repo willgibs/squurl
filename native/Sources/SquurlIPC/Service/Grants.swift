@@ -114,4 +114,7 @@ enum Messages {
     }
     static let registryUnavailable =
         "Squurl can't read its list of connected apps. Open Settings → Agents to fix it."
+    static let resetFailed =
+        "Squurl couldn't reset its list of connected apps: its support folder isn't safe to use."
+    static let helperMissing = "Squurl couldn't find its command-line helper in the app."
 }

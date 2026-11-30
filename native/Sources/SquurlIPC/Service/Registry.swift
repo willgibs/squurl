@@ -14,6 +14,8 @@ struct StoredClient: Codable, Hashable, Sendable {
     var tokenSha256: String?
     var createdAt: Date
     var lastSeenAt: Date?
+    /// Paused alone (`clients.setPaused`); nil when not, so older files read unchanged.
+    var paused: Bool?
 }
 
 /// The whole registry: the app-wide clients, the agent switches and the declined labels.
@@ -198,8 +200,10 @@ struct RegistryFiles {
         where c.state == .active && Grants.usesSocket(c.kind) && c.tokenSha256 != nil {
             if let id = creds.fileID("\(c.label).token") { keep.insert(id) }
         }
+        // Only this service's own files: the app keeps `extension-origins.json` here too, and
+        // may be writing it (through a temporary file) right now.
         for name in creds.names() {
-            if name.hasPrefix("."), name.hasSuffix(".tmp") {
+            if Self.isTokenTemp(name) {
                 try? creds.remove(name)
                 continue
             }
@@ -207,6 +211,15 @@ struct RegistryFiles {
             if let id = creds.fileID(name), keep.contains(id) { continue }
             try? creds.remove(name)
         }
+    }
+
+    /// `.<label>.token.<hex>.tmp`: what `writeToken` leaves if it stops before its rename.
+    static func isTokenTemp(_ name: String) -> Bool {
+        guard name.hasPrefix("."), name.hasSuffix(".tmp") else { return false }
+        let parts = name.dropFirst().dropLast(4).split(
+            separator: ".", omittingEmptySubsequences: false)
+        return parts.count == 3 && parts[1] == "token"
+            && !parts[2].isEmpty && parts[2].allSatisfy(\.isHexDigit)
     }
 
     /// Moves a registry the app could not use aside, as `clients.json.unusable-<time>`.

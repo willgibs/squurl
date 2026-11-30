@@ -17,18 +17,20 @@ final class Recorder: Sendable {
     private let state = Mutex<
         (
             changes: [ServiceChange], directives: [SessionDirective],
-            presence: [API.ClientPresenceEvent]
+            presence: [API.ClientPresenceEvent], pairing: [API.Event]
         )
-    >(([], [], []))
+    >(([], [], [], []))
     var changes: [ServiceChange] { state.withLock { $0.changes } }
     var directives: [SessionDirective] { state.withLock { $0.directives } }
     var presence: [API.ClientPresenceEvent] { state.withLock { $0.presence } }
+    var pairing: [API.Event] { state.withLock { $0.pairing } }
 
     var hooks: ServiceHooks {
         ServiceHooks(
             changed: { c in self.state.withLock { $0.changes.append(c) } },
             directive: { d in self.state.withLock { $0.directives.append(d) } },
-            presence: { p in self.state.withLock { $0.presence.append(p) } })
+            presence: { p in self.state.withLock { $0.presence.append(p) } },
+            pairing: { e in self.state.withLock { $0.pairing.append(e) } })
     }
 }
 
@@ -41,6 +43,7 @@ final class Fixture {
     let origins: Set<String>
     var limits = PairingLimits()
     var fault: FaultHook?
+    var helperPath: String? = "/Applications/Squurl.app/Contents/Helpers/squurl"
     private(set) var service: ClientService!
     let app = ClientIdentity.app(id: ClientID.generate())
 
@@ -68,6 +71,7 @@ final class Fixture {
         var config = ClientService.Configuration(
             folder: folder, now: { clock.now }, limits: limits, extensionOrigins: { origins })
         config.fault = fault
+        config.helperPath = helperPath
         let service = ClientService(config)
         service.setHooks(recorder.hooks)
         return service
