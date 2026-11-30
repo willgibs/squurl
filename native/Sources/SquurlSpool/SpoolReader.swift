@@ -20,7 +20,8 @@ public struct ClaimedEntry: Sendable, Hashable {
     /// `processing/<id>/`, with links resolved: the session's only file root.
     public var folder: URL
 
-    /// The command's params with each payload as a `file` input inside `folder`.
+    /// The command's params with each payload as the `data` input it was (or a `file` input
+    /// inside `folder` when it cannot be one): see `SpoolEntry.commandParams(folder:)`.
     public var commandParams: [String: API.JSONValue] { entry.commandParams(folder: folder.path) }
 }
 

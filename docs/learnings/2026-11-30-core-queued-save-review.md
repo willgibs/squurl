@@ -1,0 +1,4 @@
+- A spool payload can be bigger than a `data` input may carry (local 32 MiB, iCloud 2 GiB; `base64` max 28,000,000 chars = 21,000,000 bytes, and the whole request max 32 MiB). `SpoolEntry.commandParams` sends `data` only while both fit, else the old `file` input, so nothing queued becomes un-importable.
+- Read spool payloads through `Directory.read` (no link followed, size-capped), never `Data(contentsOf:)`.
+- Swift's `JSONEncoder` writes `/` as `\/`: base64 grows by one byte per slash when you size a request.
+- `API.JSONValue` is not string-literal expressible: write `.string("x")` in test dictionaries.
