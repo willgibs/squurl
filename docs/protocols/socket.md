@@ -95,11 +95,13 @@ A refusal is followed by close:
 | `kind_not_allowed` | kind `app` or `phone`, or `pair` for any kind but `agent` and `cli` | `message` |
 | `client_mismatch` | the token belongs to another label or kind | `message` |
 | `origin_not_allowed` | extension origin not on the app's list (`native-host.md`) | `message` |
-| `revoked` | the token's record is revoked | `message` |
+| `revoked` | the token's record is revoked, or the label has a revoked record and no active one (see below) | `message` |
 | `denied` | the user declined this label's pairing | `message` |
 | `agents_off` | kind `agent` while agent access is off in Settings | `message` |
 | `library_closed`, `library_mismatch` | see above | `message` |
 | `pairing_timeout`, `pairing_busy`, `label_taken` | see Pairing | `message` |
+
+A hello with no valid token whose label belongs to a revoked record is answered `refused revoked`, so the revoked app cannot raise a new prompt; so is `pair` for that label. This comes before `agents_off`, `denied` and `label_taken`. The label is free again once `clients.remove` deletes the record (or `clients.resetRegistry` clears them all), or once the app sets it up again with `clients.create`, after which it belongs to the new record.
 
 If the client registry could not be read, the app fails closed: every `hello` is answered `unpaired` with `canRequest:false` and the connection closes; a request from an already open session gets ACCESS_DENIED `registry_unavailable`. Settings → Agents offers the way out.
 
@@ -152,7 +154,7 @@ Between `unpaired` and `welcome` the app reads only these lines. A request envel
 |---|---|---|---|
 | No token or unknown token | `unpaired` | nothing; a request envelope gets ACCESS_DENIED `not_paired` | whether it may request (agent access on, label not declined) |
 | Declined label | `unpaired` with `canRequest:false`, or `refused denied` after `pair` | nothing | that it was declined |
-| Revoked token | `refused revoked` | nothing | its own former name |
+| Revoked token, or no valid token for a label with a revoked record | `refused revoked` (also after `pair`), until the record is removed | nothing | its own former name |
 | Paused (agent, cli) | `welcome` with `state:"paused"` | nothing; requests get ACCESS_DENIED `paused` (retryable) | library id, name and root |
 | Active | `welcome` | commands its scopes allow | the library |
 

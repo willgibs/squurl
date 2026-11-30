@@ -1,0 +1,3 @@
+- 2026-11-30 (core revoked label): a revoked record keeps its label: a hello without a valid token, or a `pair`, naming it is `refused revoked` (Swift `Registry.revoked(label:)`, mock `MockService.revoked`) until `clients.remove` or a reset; it outranks `agents_off` and `denied`.
+- 2026-11-30 (core revoked label): conformance clients can be `later: true` and joined by a `connect: <client>` step, answered ok `{ handshake: welcome | unpaired | pairing }` or the refusal's ACCESS_DENIED; the socket adapter now honours a client spec's `label`, so two clients can share one.
+- 2026-11-30 (core revoked label): `ServiceRig.pair` and `declining` ignore pairing events already seen, so one test can pair the same label twice; the rig clears an inherited `SQUURL_SUPPORT`.

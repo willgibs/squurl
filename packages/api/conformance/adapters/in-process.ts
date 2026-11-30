@@ -11,6 +11,8 @@ export interface ConnectableCore {
     subscribe?(handler: (event: Event) => void): () => void;
     /** Ends the connection, as the client's program quitting would. */
     close?(): void;
+    /** The session's pairing state and handshake refusal, for `connect` steps. */
+    client?: { state: string; refusal?: { reason: string; message: string } };
   };
 }
 
@@ -21,16 +23,18 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
       const core = fresh();
       const received = new Map<string, Event[]>();
       const stops: (() => void)[] = [];
-      const connections = new Map(
-        Object.entries(clients).map(([key, spec]) => {
-          const connection = core.connect({ name: key, ...spec });
-          const events: Event[] = [];
-          received.set(key, events);
-          const stop = connection.subscribe?.((e) => events.push(JSON.parse(JSON.stringify(e))));
-          if (stop) stops.push(stop);
-          return [key, connection] as const;
-        }),
-      );
+      type Connection = ReturnType<ConnectableCore["connect"]>;
+      const connections = new Map<string, Connection>();
+      const open = (key: string, spec: ClientSpec): Connection => {
+        const connection = core.connect({ name: key, ...spec });
+        const events: Event[] = [];
+        received.set(key, events);
+        const stop = connection.subscribe?.((e) => events.push(JSON.parse(JSON.stringify(e))));
+        if (stop) stops.push(stop);
+        connections.set(key, connection);
+        return connection;
+      };
+      for (const [key, spec] of Object.entries(clients)) if (!spec.later) open(key, spec);
       return {
         async send(client, request) {
           const connection = connections.get(client);
@@ -41,6 +45,21 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
         },
         events(client) {
           return received.get(client) ?? [];
+        },
+        async connect(client) {
+          const spec = clients[client];
+          if (!spec?.later || connections.has(client)) throw new Error(`${client} cannot connect`);
+          const { refusal, state } = open(client, spec).client ?? { state: "paired" };
+          if (refusal) {
+            const error = { code: "ACCESS_DENIED", message: refusal.message };
+            return {
+              status: "error",
+              id: null,
+              error: { ...error, details: { reason: refusal.reason } },
+            } as unknown as ResponseEnvelope;
+          }
+          const handshake = { paired: "welcome", pending: "pairing" }[state] ?? "unpaired";
+          return { status: "ok", id: null, result: { handshake } } as unknown as ResponseEnvelope;
         },
         async disconnect(client) {
           const connection = connections.get(client);

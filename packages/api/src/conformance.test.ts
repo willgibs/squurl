@@ -57,9 +57,27 @@ test("a step that names two actions is refused when it loads", () => {
   try {
     const twice = "name: twice\nsteps:\n  - disconnect: x\n    call: items.query\n";
     writeFileSync(join(dir, "twice.yaml"), twice);
-    expect(() => loadScenarios(dir)).toThrow(/exactly one of call, await or disconnect/);
+    expect(() => loadScenarios(dir)).toThrow(/exactly one of call, await, disconnect or connect/);
     writeFileSync(join(dir, "twice.yaml"), "name: none\nsteps:\n  - note: nothing\n");
     expect(() => loadScenarios(dir)).toThrow(/exactly one/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("connect and later are checked when a scenario loads", () => {
+  const dir = mkdtempSync(join(tmpdir(), "squurl-scenarios-"));
+  const later = "clients:\n  late: { kind: agent, state: pending, later: true }\n";
+  const write = (body: string) => writeFileSync(join(dir, "s.yaml"), `name: s\n${body}`);
+  try {
+    write(`${later}steps:\n  - connect: lat\n`);
+    expect(() => loadScenarios(dir)).toThrow(/connects lat, not a later client/);
+    write(`${later}steps:\n  - call: clients.list\n`);
+    expect(() => loadScenarios(dir)).toThrow(/must connect exactly once/);
+    write("clients:\n  late: { kind: agent, later: true }\nsteps:\n  - connect: late\n");
+    expect(() => loadScenarios(dir)).toThrow(/later needs state unpaired or pending/);
+    write(`${later}steps:\n  - connect: late\n`);
+    expect(loadScenarios(dir)).toHaveLength(1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,3 @@
+- A revoked record and an active one can share a label: `clients.create` (Settings, or turning the extension on) never checks revoked records. Any "revoked label" rule must yield to the active record, or a re-set-up app is told it was turned off.
+- The socket conformance adapter sends whatever `credentials/<label>.token` holds; a `later` client with `state: unpaired` now connects bare, so a scenario can play a program that lost its token.
+- The mock's connect-time pairing (`MockService.request`) skips checks the Swift `pair` does (one pending per label); compare it line by line with `requestPairing` before trusting a mock-only pass.

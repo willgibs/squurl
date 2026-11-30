@@ -50,6 +50,8 @@ final class ServiceRig: Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["SQUURL_SOCKET"] = socket
         environment.removeValue(forKey: "SQUURL_CLIENT")
+        // A developer's exported support folder must not send the tool anywhere else either.
+        environment.removeValue(forKey: "SQUURL_SUPPORT")
         self.environment = environment
         do {
             try #require(socket.utf8.count < 104, "\(socket)")
@@ -80,6 +82,7 @@ final class ServiceRig: Sendable {
     /// unless that environment points at the rig's own socket.
     func launch(_ arguments: [String], in folder: String? = nil) throws -> LineProcess {
         guard environment["SQUURL_SOCKET"] == socket, socket.hasPrefix(base + "/"),
+            environment["SQUURL_SUPPORT"] == nil,
             BuiltTool.honoursSocketOverride
         else { throw Refused(description: "the tool would not be confined to \(base)") }
         return try LineProcess(executable, arguments, environment: environment, folder: folder)
@@ -117,15 +120,22 @@ final class ServiceRig: Sendable {
         #expect(access["agentAccess"] as? Bool == true)
     }
 
-    /// Starts `call`, waits for the pairing request it raises for `label`, checks its `kind`,
+    /// Starts `call`, waits for the new pairing request it raises for `label`, checks its `kind`,
     /// allows it with `scopes` (nil: as asked), and returns the call's answer and the client.
     func pair<T: Sendable>(
         label: String, kind: String, scopes: [String]?,
         _ call: @escaping @Sendable () async throws -> T
     ) async throws -> (T, [String: Any]) {
+        let earlier = Set(
+            host.lines.compactMap { Self.pairingRequest($0, label: label)?["requestId"] as? String }
+        )
         let pending = Task { try await call() }
         defer { pending.cancel() }
-        let event = try await host.line { Self.pairingRequest($0, label: label) != nil }
+        let event = try await host.line {
+            guard let id = Self.pairingRequest($0, label: label)?["requestId"] as? String
+            else { return false }
+            return !earlier.contains(id)
+        }
         let request = try #require(Self.pairingRequest(event, label: label))
         #expect(request["kind"] as? String == kind)
         var answer: [String: Any] = ["requestId": request["requestId"] as Any, "allow": true]

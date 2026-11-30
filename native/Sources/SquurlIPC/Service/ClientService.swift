@@ -233,6 +233,11 @@ public final class ClientService: Sendable {
                     }
                     return Self.admit(record, origin: hello.origin, origins: origins, in: registry)
                 }
+                // A program with a revoked app's label, with no token or a lost one, is that app
+                // asking again: refused as revoked until the person removes the record.
+                if let revoked = registry.revoked(label: hello.label) {
+                    return .refused(Refusal(.revoked, Messages.revoked(revoked.name)))
+                }
                 return .unpaired(canRequest: Self.mayRequest(kind, hello.label, in: registry))
             }) ?? .unpaired(canRequest: false)
     }
@@ -333,6 +338,9 @@ public final class ClientService: Sendable {
         let result = try? locked { s, e -> Result<PairingTicket, Refusal> in
             guard let registry = s.registry else {
                 return .failure(Refusal(.pairingBusy, Messages.registryUnavailable))
+            }
+            if let revoked = registry.revoked(label: claim.label) {
+                return .failure(Refusal(.revoked, Messages.revoked(revoked.name)))
             }
             if kind == .agent, !registry.agentAccess {
                 return .failure(Refusal(.agentsOff, Messages.agentsOff))

@@ -185,7 +185,7 @@ class Client {
   }
 
   /** A new connection that has said hello; resolves at its first answer. */
-  async connect(): Promise<Connection> {
+  async connect(bare = false): Promise<Connection> {
     const kind = this.spec.kind ?? "agent";
     const connection = new Connection(this.socketPath, this.events);
     this.connection = connection;
@@ -197,7 +197,7 @@ class Client {
         kind,
         label: this.label,
         name: this.spec.name ?? this.label,
-        token: this.token(),
+        token: bare ? undefined : this.token(),
         origin: kind === "extension" ? EXTENSION_ORIGIN : undefined,
       },
       events: ["changes", "job.progress", "media.ready"],
@@ -213,6 +213,34 @@ class Client {
   async pair(): Promise<void> {
     const connection = this.connection;
     if (!connection) throw new Error(`${this.label} is not connected`);
+    this.writePair(connection);
+    const pending = await connection.control("pairing", this.timeout);
+    if (!pending) throw new Error(`${this.label}: no pairing pending (${describe(connection)})`);
+  }
+
+  /**
+   * A `connect` step: connects and, for a pending client the handshake lets ask, sends `pair`.
+   * Ok with `{ handshake }` (welcome, unpaired or pairing), or the error its refusal becomes.
+   */
+  async arrive(): Promise<ResponseEnvelope> {
+    const ok = (handshake: string) =>
+      ({ status: "ok", id: null, result: { handshake } }) as unknown as ResponseEnvelope;
+    // An `unpaired` program has no token, even when the label's credential file exists.
+    const connection = await this.connect(this.spec.state === "unpaired");
+    if (connection.ended) return refusalError(null, connection.ended);
+    const first = connection.handshake[0];
+    if (first?.control === "welcome") return ok("welcome");
+    if ((this.spec.state ?? "paired") !== "pending" || first?.canRequest !== true) {
+      return ok("unpaired");
+    }
+    this.writePair(connection);
+    const pending = await connection.control("pairing", this.timeout);
+    if (pending) return ok("pairing");
+    if (connection.ended) return refusalError(null, connection.ended);
+    throw new Error(`${this.label}: no answer to pair (${describe(connection)})`);
+  }
+
+  private writePair(connection: Connection): void {
     connection.write({
       control: "pair",
       kind: this.spec.kind ?? "agent",
@@ -220,8 +248,6 @@ class Client {
       name: this.spec.name ?? this.label,
       scopes: this.spec.scopes ?? ["read", "add", "organize"],
     });
-    const pending = await connection.control("pairing", this.timeout);
-    if (!pending) throw new Error(`${this.label}: no pairing pending (${describe(connection)})`);
   }
 
   async send(request: { id: string }): Promise<ResponseEnvelope> {
@@ -294,19 +320,21 @@ export function socketAdapter(options: SocketOptions): Adapter {
             await host.open(name, openPayload(name, spec), timeout);
             continue;
           }
+          const label = spec.label ?? name;
           const client = new Client(
             join(folder, "run", "core.sock"),
             join(folder, "credentials"),
-            name,
+            label,
             spec,
             timeout,
           );
           onSocket.set(name, client);
+          if (spec.later) continue;
           const state = spec.state ?? "paired";
           if (state === "paired") {
             const created = await app("clients.create", {
               kind: spec.kind,
-              label: name,
+              label,
               name: spec.name ?? name,
               scopes: spec.scopes ?? ["read", "add", "organize"],
               setup: spec.kind === "extension" ? "extension" : "manual",
@@ -334,6 +362,11 @@ export function socketAdapter(options: SocketOptions): Adapter {
         },
         events(client) {
           return onSocket.get(client)?.events ?? host.events.get(client) ?? [];
+        },
+        async connect(client) {
+          const socket = onSocket.get(client);
+          if (!socket || !clients[client]?.later) throw new Error(`${client} cannot connect`);
+          return socket.arrive();
         },
         async disconnect(client) {
           const socket = onSocket.get(client);
