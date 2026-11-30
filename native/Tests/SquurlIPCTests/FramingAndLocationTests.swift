@@ -100,6 +100,44 @@ import Testing
         #endif
     }
 
+    @Test func aSupportOverrideMovesEverythingAndDropsTheFallback() {
+        let location = SocketLocation.standard(
+            home: "/Users/u", environment: ["SQUURL_SUPPORT": "/tmp/sq-dev"])
+        #if DEBUG
+            #expect(location.supportFolder == "/tmp/sq-dev")
+            #expect(location.lockFile == "/tmp/sq-dev/run/app.lock")
+            #expect(location.fallbackFolder == nil)
+            #expect(location.override == nil)
+            #expect(location.candidates == ["/tmp/sq-dev/run/core.sock"])
+            #expect(
+                SocketLocation.supportOverride(environment: ["SQUURL_SUPPORT": "/tmp/a"])
+                    == "/tmp/a")
+        #else
+            #expect(location.supportFolder == "/Users/u/Library/Application Support/Squurl")
+            #expect(
+                SocketLocation.supportOverride(environment: ["SQUURL_SUPPORT": "/tmp/a"]) == nil)
+        #endif
+    }
+
+    @Test func aSupportOverrideKeepsTheSocketOverride() {
+        let location = SocketLocation.standard(
+            home: "/Users/u",
+            environment: ["SQUURL_SUPPORT": "/tmp/sq-dev", "SQUURL_SOCKET": "/tmp/x.sock"])
+        #if DEBUG
+            #expect(location.supportFolder == "/tmp/sq-dev")
+            #expect(location.candidates == ["/tmp/x.sock"])
+        #endif
+    }
+
+    @Test func aRelativeOrEmptySupportOverrideNeverMeansTheRealFolder() {
+        #if DEBUG
+            let relative = SocketLocation.supportOverride(environment: ["SQUURL_SUPPORT": "sq"])
+            #expect(relative == FileManager.default.currentDirectoryPath + "/sq")
+            #expect(SocketLocation.supportOverride(environment: ["SQUURL_SUPPORT": ""]) == nil)
+        #endif
+        #expect(SocketLocation.supportOverride(environment: [:]) == nil)
+    }
+
     @Test func labels() {
         #expect(SocketProtocol.isValidLabel("claude-code"))
         #expect(SocketProtocol.isValidLabel("a"))

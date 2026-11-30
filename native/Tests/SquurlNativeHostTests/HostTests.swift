@@ -316,3 +316,18 @@ import Testing
                 == [])
     }
 }
+
+/// Where the host looks: one support folder for the socket, the token, the list and the spool.
+@Suite struct HostPathTests {
+    @Test func aDebugSessionFolderHoldsEverythingTheHostReads() {
+        let config = HostConfig.standard(
+            origin: Place.origin, environment: ["SQUURL_SUPPORT": "/tmp/sq-dev"])
+        #if DEBUG
+            #expect(config.supportFolder == "/tmp/sq-dev")
+            #expect(config.socket.candidates == ["/tmp/sq-dev/run/core.sock"])
+            #expect(config.spool.root.path(percentEncoded: false).hasPrefix("/tmp/sq-dev/Inbox"))
+        #else
+            #expect(config.supportFolder.hasSuffix("/Library/Application Support/Squurl"))
+        #endif
+    }
+}
