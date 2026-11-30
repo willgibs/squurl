@@ -69,6 +69,15 @@ export function typedTagName(text: string): string {
   return out.trimEnd();
 }
 
+/** The tags whose shown (cleaned) name holds what was typed; the same text the list displays. */
+export function tagMatches<T extends { readonly name: string }>(
+  tags: readonly T[],
+  text: string,
+): T[] {
+  const t = text.trim().toLowerCase();
+  return tags.filter((tag) => !t || tagName(tag).toLowerCase().includes(t));
+}
+
 function TagPopover({
   tags,
   onTag,
@@ -79,8 +88,7 @@ function TagPopover({
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const t = text.trim().toLowerCase();
-  const matches = tags.filter((tag) => !t || tag.name.toLowerCase().includes(t)).slice(0, 6);
+  const matches = tagMatches(tags, text).slice(0, 6);
   const choose = (name: string) => {
     onTag(name);
     setText("");
