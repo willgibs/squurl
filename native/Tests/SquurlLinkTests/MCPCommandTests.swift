@@ -17,7 +17,8 @@ import Testing
         }
     }
 
-    @Test func standardOutputIsOnlyProtocolFromTheFirstByte() async throws {
+    @Test(.enabled(if: BuiltTool.honoursSocketOverride, BuiltTool.releaseReason))
+    func standardOutputIsOnlyProtocolFromTheFirstByte() async throws {
         let executable = try #require(Self.executable, "the squurl executable beside the tests")
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)

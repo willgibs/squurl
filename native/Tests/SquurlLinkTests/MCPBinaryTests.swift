@@ -6,19 +6,30 @@ import Testing
 /// host (`squurl rpc --stdio --library <dir> --service <support>`) in a temporary folder stands
 /// in for the app, and its stdio `app` session answers pairing as the app's interface would.
 /// The agent reaches it only through `SQUURL_SOCKET=<support>/run/core.sock`.
-@Suite(.serialized) struct MCPBinaryTests {
-    static let tools = [
-        "library_info", "search_items", "get_items", "view_image", "list_collections", "list_tags",
-        "add_items", "update_item", "organize_items", "edit_collection", "edit_tag", "trash_items",
-        "restore_items", "sync_upsert", "sync_changes", "list_activity", "undo",
-    ]
+@Suite(.serialized, .enabled(if: BuiltTool.honoursSocketOverride, BuiltTool.releaseReason))
+struct MCPBinaryTests {
+    /// The tools mcp.md's table lists, in its order, without the rows it says are not listed yet.
+    static func documentedTools() throws -> [String] {
+        let doc = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../docs/protocols/mcp.md").standardizedFileURL
+        let text = try String(contentsOf: doc, encoding: .utf8)
+        let section =
+            try #require(text.components(separatedBy: "\n## Tools\n").dropFirst().first)
+            .components(separatedBy: "\n## ").first ?? ""
+        return section.split(separator: "\n").compactMap { row in
+            guard row.hasPrefix("| `"), !row.lowercased().contains("not listed until") else {
+                return nil
+            }
+            return row.dropFirst(3).prefix { $0 != "`" }.description
+        }
+    }
 
     /// A 2 by 3 PNG.
     static let png =
         "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII="
 
     @Test func beforePairingNothingGetsThrough() async throws {
-        let rig = try await Rig()
+        let rig = try await ServiceRig()
         defer { rig.stop() }
         let agent = try rig.agent("test-agent")
         defer { agent.stop() }
@@ -28,7 +39,9 @@ import Testing
         #expect((start["serverInfo"] as? [String: Any])?["name"] as? String == "squurl")
         let listed = try await agent.request("tools/list", [:])
         let names = (listed["tools"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
-        #expect(names == Self.tools)
+        let documented = try Self.documentedTools()
+        #expect(documented.count == 17, "mcp.md: \(documented)")
+        #expect(names == documented)
 
         // Agent access is off on a fresh folder: the hello answers unpaired with canRequest
         // false (socket.md), so the call is refused and no prompt reaches the app.
@@ -43,16 +56,16 @@ import Testing
         let clients = try await rig.app("clients.list")
         #expect((clients["pending"] as? [Any])?.isEmpty == true)
         #expect((clients["clients"] as? [Any])?.isEmpty == true)
-        #expect(
-            !FileManager.default.fileExists(
-                atPath: rig.base + "/support/credentials/test-agent.token"))
+        #expect(!rig.host.lines.contains { $0.contains("client.pairingRequested") })
+        let credentials = rig.base + "/support/credentials"
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: credentials)) ?? []) == [])
 
         #expect(await agent.finish() == 0)
         agent.expectPureProtocol()
     }
 
     @Test func pairAddSearchAndUndoThroughTools() async throws {
-        let rig = try await Rig()
+        let rig = try await ServiceRig()
         defer { rig.stop() }
         try await rig.turnAgentsOn()
         let agent = try rig.agent("test-agent")
@@ -60,7 +73,7 @@ import Testing
         _ = try await agent.initialize()
 
         // The first call asks to pair and waits; the app allows it; the same call then runs.
-        let (info, client) = try await rig.pair(agent, label: "test-agent", scopes: nil) {
+        let (info, client) = try await rig.pair(label: "test-agent", kind: "agent", scopes: nil) {
             try await agent.call("library_info")
         }
         #expect(!info.isError, "\(info.structured)")
@@ -82,6 +95,12 @@ import Testing
         let outcome = (added.structured["outcomes"] as? [[String: Any]])?.first
         #expect(outcome?["status"] as? String == "added")
         let itemID = try #require(outcome?["id"] as? String, "\(added.structured)")
+        let got = try await agent.call("get_items", ["ids": [itemID]])
+        let item = (got.structured["items"] as? [[String: Any]])?.first
+        #expect(item?["kind"] as? String == "image", "\(got.structured)")
+        #expect(item?["title"] as? String == "Kunsthalle poster")
+        #expect(item?["width"] as? Int == 2)
+        #expect(item?["height"] as? Int == 3)
 
         let listed = try await agent.call("search_items")
         #expect(Self.ids(listed) == [itemID])
@@ -111,7 +130,7 @@ import Testing
     }
 
     @Test func aGrantLimitsWhatGetsThrough() async throws {
-        let rig = try await Rig()
+        let rig = try await ServiceRig()
         defer { rig.stop() }
         try await rig.turnAgentsOn()
 
@@ -119,7 +138,9 @@ import Testing
         let reader = try rig.agent("reader")
         defer { reader.stop() }
         _ = try await reader.initialize()
-        let (read, readerClient) = try await rig.pair(reader, label: "reader", scopes: ["read"]) {
+        let (read, readerClient) = try await rig.pair(
+            label: "reader", kind: "agent", scopes: ["read"]
+        ) {
             try await reader.call("search_items")
         }
         #expect(!read.isError, "\(read.structured)")
@@ -157,10 +178,14 @@ import Testing
                 == "Squurl hasn't allowed this agent. The user can change this in Squurl Settings → Agents."
         )
         #expect(revoked.error?["code"] as? String == "ACCESS_DENIED")
-        withKnownIssue(
-            "a revoked agent's next call asks to pair again: revoke deletes the token file, so the link reconnects without one and the service takes a new request for the revoked label"
-        ) {
+        // KNOWN FAILURE (socket.md, "Revoked token"): revoke deletes the token file, so the link
+        // reconnects without one, looks unpaired and asks to pair again. Each half is its own
+        // known issue: when a fix makes one pass, withKnownIssue records "known issue was not
+        // recorded" and this test fails loudly until the wrapper is removed.
+        withKnownIssue("a revoked agent's next call raises a new pairing prompt") {
             #expect(!prompted)
+        }
+        withKnownIssue("a revoked agent is refused as unpaired, not as revoked") {
             #expect(
                 (revoked.error?["details"] as? [String: Any])?["reason"] as? String == "revoked")
         }
@@ -240,133 +265,9 @@ final class MCPAgent: Sendable {
     }
 }
 
-/// The debug service host in a temporary folder, with an `app` session open.
-final class Rig: Sendable {
-    let base: String
-    let environment: [String: String]
-    let executable: String
-    let host: LineProcess
-    private let nextID = Mutex(1)
-
-    init() async throws {
-        executable = try #require(MCPCommandTests.executable, "squurl beside the tests")
-        // Short: a socket path has a 104-byte limit.
-        base = "/private/tmp/sqm-" + String(UInt32.random(in: 0...UInt32.max), radix: 36)
-        try FileManager.default.createDirectory(
-            atPath: base, withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
-        var environment = ProcessInfo.processInfo.environment
-        environment["SQUURL_SOCKET"] = base + "/support/run/core.sock"
-        environment.removeValue(forKey: "SQUURL_CLIENT")
-        self.environment = environment
-        host = try LineProcess(
-            executable,
-            ["rpc", "--stdio", "--library", base + "/lib", "--service", base + "/support"],
-            environment: environment)
-        host.send(
-            #"open app {"name":"Squurl","kind":"app","scopes":["read","add","organize","canvas","settings","destroy"]}"#
-        )
-        // The service listens before the host reads its first line.
-        do {
-            _ = try await host.line { $0.hasPrefix("opened app ") }
-        } catch {
-            stop()
-            throw error
-        }
-    }
-
+extension ServiceRig {
+    /// `squurl mcp --client <label>`, confined to the rig.
     func agent(_ label: String) throws -> MCPAgent {
-        MCPAgent(try LineProcess(executable, ["mcp", "--client", label], environment: environment))
-    }
-
-    /// A command from the app session; its result, or a failed check with the error.
-    @discardableResult
-    func app(_ command: String, _ params: [String: Any] = [:]) async throws -> [String: Any] {
-        let id = nextID.withLock { id in
-            defer { id += 1 }
-            return "r\(id)"
-        }
-        let envelope: [String: Any] = ["v": 1, "id": id, "command": command, "params": params]
-        let data = try JSONSerialization.data(withJSONObject: envelope, options: [.sortedKeys])
-        host.send("req app " + String(decoding: data, as: UTF8.self))
-        let line = try await host.line {
-            $0.hasPrefix("res app ") && jsonObject(String($0.dropFirst(8)))?["id"] as? String == id
-        }
-        let answer = try #require(jsonObject(String(line.dropFirst(8))))
-        return try #require(answer["result"] as? [String: Any], "\(command): \(line)")
-    }
-
-    func turnAgentsOn() async throws {
-        let access = try await app("clients.setAccess", ["agentAccess": true])
-        #expect(access["agentAccess"] as? Bool == true)
-    }
-
-    /// Starts `call`, answers the pairing request it raises with `scopes` (nil: as asked),
-    /// and returns the call's answer and the new client.
-    func pair(
-        _ agent: MCPAgent, label: String, scopes: [String]?,
-        _ call: @escaping @Sendable () async throws -> ToolResult
-    ) async throws -> (ToolResult, [String: Any]) {
-        let pending = Task { try await call() }
-        let event = try await host.line {
-            $0.hasPrefix("evt app ") && $0.contains(#""event":"client.pairingRequested""#)
-                && $0.contains(#""label":"\#(label)""#)
-        }
-        let request = try #require(
-            (jsonObject(String(event.dropFirst(8)))?["request"]) as? [String: Any])
-        #expect(request["kind"] as? String == "agent")
-        var answer: [String: Any] = ["requestId": request["requestId"] as Any, "allow": true]
-        if let scopes { answer["scopes"] = scopes }
-        let allowed = try await app("clients.answerPairing", answer)
-        let client = try #require(allowed["client"] as? [String: Any])
-        return (try await pending.value, client)
-    }
-
-    /// Runs `call`, declining any pairing request for `label` that arrives while it runs (a
-    /// request already answered does not count); whether one did.
-    func declining(
-        label: String, _ call: @escaping @Sendable () async throws -> ToolResult
-    ) async throws -> (ToolResult, Bool) {
-        let earlier = Set(
-            host.lines.compactMap { Self.pairingRequest($0, label: label)?["requestId"] as? String }
-        )
-        return try await withThrowingTaskGroup(of: ToolResult?.self) { group in
-            group.addTask { try await call() }
-            group.addTask {
-                let line = try await self.host.line {
-                    guard let id = Self.pairingRequest($0, label: label)?["requestId"] as? String
-                    else { return false }
-                    return !earlier.contains(id)
-                }
-                let id = Self.pairingRequest(line, label: label)?["requestId"] as? String ?? ""
-                try await self.app("clients.answerPairing", ["requestId": id, "allow": false])
-                return nil
-            }
-            var prompted = false
-            while let next = try await group.next() {
-                guard let result = next else {
-                    prompted = true
-                    continue
-                }
-                group.cancelAll()
-                return (result, prompted)
-            }
-            throw LineProcess.TimedOut(description: "the call did not answer")
-        }
-    }
-
-    /// The request in a `client.pairingRequested` event line for `label`.
-    static func pairingRequest(_ line: String, label: String) -> [String: Any]? {
-        guard line.hasPrefix("evt app "),
-            let event = jsonObject(String(line.dropFirst(8))),
-            event["event"] as? String == "client.pairingRequested",
-            let request = event["request"] as? [String: Any], request["label"] as? String == label
-        else { return nil }
-        return request
-    }
-
-    func stop() {
-        host.stop()
-        try? FileManager.default.removeItem(atPath: base)
+        MCPAgent(try launch(["mcp", "--client", label]))
     }
 }
