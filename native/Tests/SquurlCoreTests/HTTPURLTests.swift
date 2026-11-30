@@ -35,6 +35,7 @@ import Testing
         "http://0xfffffffff/", "http://4294967296/", "http://1..3/", "http://09/",
         "http://example.1/", "http://xn--/", "http://xn--a/", "http://xn--zz/",
         "http://xn--a-ecp.ru/", "http://xn--0/", "http://[::1x]/", "http://[1:2:3]/",
+        "http://[1.2.3.4]/", "http://a%5Bb/", "http://a[b.test/",
         "https://a:b@/", "https://:80/", "ftp://a.test/",
     ])
     func refusesWhatTheMockRefuses(text: String) {
@@ -61,8 +62,18 @@ import Testing
         let query = try await app.send("items.query", ["filter": ["text": "256"]])
         #expect(query.ok)
         #expect(query.result["total"] as? Int == 1)
+        let list = try await app.send("items.query", [:])
+        #expect(list.result["total"] as? Int == 1)
         let edit = try await app.send("items.update", ["id": id, "title": "still editable"])
         #expect(edit.ok)
+        let changes = try await app.send("sync.changes", [:])
+        #expect(changes.ok)
+        // The feed names the item; a client then reads it with items.get, address as stored.
+        #expect(String(describing: changes.result).contains(id))
+        let after = try await app.send("items.get", ["ids": [id]])
+        let edited = after.result["items"] as? [[String: Any]] ?? []
+        #expect(edited.first?["sourceUrl"] as? String == "http://1.2.3.256/")
+        #expect(edited.first?["title"] as? String == "still editable")
         let again = try await app.send(
             "items.update", ["id": id, "sourceUrl": "http://1.2.3.256/"])
         #expect(again.code == "INVALID")

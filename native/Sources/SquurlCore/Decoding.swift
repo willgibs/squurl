@@ -187,7 +187,7 @@ enum HTTPURL {
             let host = url.host(percentEncoded: false), !host.isEmpty,
             (0...65_535).contains(url.port ?? 0),
             !host.unicodeScalars.contains(where: forbiddenInHost.contains),
-            HTTPHost.isValid(host)
+            HTTPHost.isValid(host, bracketed: HTTPHost.isBracketed(text))
         {
             return
         }

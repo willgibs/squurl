@@ -242,7 +242,7 @@ portable rule (JSON Schema and Swift `validate()` check it), but it is looser th
 a core must also parse every `HttpUrl` it receives and refuse, with INVALID, one it cannot parse or
 that has no host (such as `https://[::1`), a port past 65535, a host whose percent escapes
 decode to a forbidden host code point, a host that ends in a number but is not a valid IPv4
-address (`1.2.3.256`, `1.2.3.4.5`) or one with invalid punycode (`xn--a`), as Zod does. An `HttpUrl` has no space, control
+address (`1.2.3.256`, `1.2.3.4.5`) or one with invalid punycode (`xn--a`), as Zod does. (One gap is left: the Swift core refuses a host holding `"`, `` ` ``, `{` or `}`, which Foundation will not parse and the rule takes.) An `HttpUrl` has no space, control
 character (C0, DEL, C1 with NEL) or line separator anywhere and no backslash in its host, and it
 is never trimmed: Zod's own
 `z.url()` trims its input before checking it, so the schema parses the URL itself instead. A `file`

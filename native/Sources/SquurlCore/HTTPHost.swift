@@ -1,4 +1,5 @@
 import Foundation
+import SquurlICU
 
 /// The host rules of the WHATWG URL parser that Foundation's parser does not apply: UTS 46
 /// processing (so punycode must be valid) and the IPv4 parser (so a host that ends in a number
@@ -6,71 +7,53 @@ import Foundation
 /// `new URL`.
 enum HTTPHost {
     /// Whether an http or https URL may have this host (as Foundation read it, percent escapes
-    /// decoded).
-    static func isValid(_ host: String) -> Bool {
-        if host.hasPrefix("[") || host.contains(":") {
-            // An IPv6 address; Foundation may or may not keep the brackets.
-            let inner = host.hasPrefix("[") ? String(host.dropFirst().dropLast()) : host
-            guard !host.hasPrefix("[") || host.hasSuffix("]") else { return false }
+    /// decoded). `bracketed` says whether the URL's text wrote it in brackets, which Foundation
+    /// may or may not keep: only an IPv6 address may be, and only it may hold a colon or bracket.
+    static func isValid(_ host: String, bracketed: Bool) -> Bool {
+        guard !bracketed else {
+            let inner = host.hasPrefix("[") ? host.dropFirst() : host[...]
+            guard host.hasPrefix("[") == inner.hasSuffix("]") else { return false }
             var address = in6_addr()
-            return inner.withCString { inet_pton(AF_INET6, $0, &address) == 1 }
+            let text = inner.hasSuffix("]") ? String(inner.dropLast()) : String(inner)
+            return text.withCString { inet_pton(AF_INET6, $0, &address) == 1 }
+        }
+        if host.unicodeScalars.contains(where: { $0 == ":" || $0 == "[" || $0 == "]" }) {
+            return false
         }
         guard let ascii = toASCII(host), !ascii.isEmpty else { return false }
         if ascii.unicodeScalars.contains(where: HTTPURL.forbiddenInHost.contains) { return false }
         return endsInNumber(ascii) ? isIPv4(ascii) : true
     }
 
-    // MARK: UTS 46
-
-    private struct IDNAInfo {
-        var size: Int16 = Int16(MemoryLayout<IDNAInfo>.size)
-        var isTransitionalDifferent: Int8 = 0
-        var reserved: Int8 = 0
-        var errors: UInt32 = 0
-        var reserved2: Int32 = 0
-        var reserved3: Int32 = 0
+    /// Whether the host of an http or https URL's text (scheme known to be there) starts with a
+    /// bracket: the authority runs to the first `/`, `?` or `#`, and the host follows its last `@`.
+    static func isBracketed(_ text: String) -> Bool {
+        guard let start = text.range(of: "://") else { return false }
+        let authority = text[start.upperBound...].prefix { !"/?#".contains($0) }
+        let host = authority.split(separator: "@", omittingEmptySubsequences: false).last ?? ""
+        return host.hasPrefix("[")
     }
 
-    // ICU, as the system ships it (libicucore, header unicode/uidna.h in the SDK).
-    @_silgen_name("uidna_openUTS46")
-    private static func uidnaOpen(_ options: UInt32, _ status: UnsafeMutablePointer<Int32>)
-        -> OpaquePointer?
-    @_silgen_name("uidna_nameToASCII")
-    private static func uidnaNameToASCII(
-        _ idna: OpaquePointer, _ name: UnsafePointer<UInt16>, _ length: Int32,
-        _ dest: UnsafeMutablePointer<UInt16>, _ capacity: Int32,
-        _ info: UnsafeMutablePointer<IDNAInfo>, _ status: UnsafeMutablePointer<Int32>
-    ) -> Int32
+    // MARK: UTS 46
 
-    /// An ICU `UIDNA` is immutable once opened and safe to share between threads.
-    nonisolated(unsafe) private static let converter: OpaquePointer? = {
-        var status: Int32 = 0
-        // CHECK_BIDI | CHECK_CONTEXTJ | NONTRANSITIONAL_TO_ASCII: the URL standard's domain to
-        // ASCII, with CheckHyphens off and VerifyDnsLength off.
-        let handle = uidnaOpen(0x4 | 0x8 | 0x10, &status)
-        return status <= 0 ? handle : nil
-    }()
-
-    /// Errors the URL standard does not count: empty, long and hyphenated labels.
-    private static let ignoredErrors: UInt32 = 0x3F
-
+    /// The host as UTS 46 writes it in ASCII (ICU, through `SquurlICU`), or nil when refused.
     static func toASCII(_ host: String) -> String? {
-        guard let converter else { return nil }
-        let name = Array(host.utf16)
+        let name = Array(host.utf8)
         var capacity = max(256, name.count * 4)
         for _ in 0..<2 {
-            var out = [UInt16](repeating: 0, count: capacity)
-            var info = IDNAInfo()
-            var status: Int32 = 0
-            let length = Int(
-                uidnaNameToASCII(
-                    converter, name, Int32(name.count), &out, Int32(capacity), &info, &status))
-            if status == 15 {  // U_BUFFER_OVERFLOW_ERROR
-                capacity = length + 1
+            var out = [CChar](repeating: 0, count: capacity)
+            let length = name.withUnsafeBufferPointer { name in
+                name.withMemoryRebound(to: CChar.self) {
+                    squurl_domain_to_ascii($0.baseAddress, Int32($0.count), &out, Int32(capacity))
+                }
+            }
+            guard length >= 0 else { return nil }
+            guard Int(length) <= capacity else {
+                capacity = Int(length)
                 continue
             }
-            guard status <= 0, info.errors & ~ignoredErrors == 0 else { return nil }
-            return String(decoding: out[0..<length], as: UTF16.self)
+            return String(
+                decoding: out[0..<Int(length)].map { UInt8(bitPattern: $0) }, as: UTF8.self)
         }
         return nil
     }
