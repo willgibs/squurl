@@ -1,0 +1,33 @@
+name: revoked label stays refused
+description: While a revoked record exists for a label, a program with that label (no token, a new program) is refused as revoked and raises no prompt, even when two ask; once clients.remove deletes the record, the next one reaches a prompt.
+layer: service
+clients:
+  first: { kind: agent, name: Twin, label: twin }
+  again: { kind: agent, name: Twin, label: twin, state: pending, later: true }
+  other: { kind: agent, name: Twin, label: twin, state: pending, later: true }
+  fresh: { kind: agent, name: Twin, label: twin, state: pending, later: true }
+steps:
+  - call: clients.list
+    expect: { result: { clients: [{ label: twin, state: active }] } }
+    save: { twin: result.clients.0.id }
+  - call: clients.revoke
+    params: { id: "${twin}" }
+  - connect: again
+    expect: { error: { code: ACCESS_DENIED, details: { reason: revoked } } }
+    note: the revoked app, started again with no token, is refused as revoked
+  - connect: other
+    expect: { error: { code: ACCESS_DENIED, details: { reason: revoked } } }
+    note: a second program with the label is refused the same way
+  - call: clients.list
+    expect: { result: { pending: [], clients: [{ id: "${twin}", state: revoked }] } }
+    note: no prompt reached the app
+  - call: clients.remove
+    params: { id: "${twin}" }
+  - connect: fresh
+    expect: { result: { handshake: pairing } }
+    note: removing the record frees the label
+  - await: client.pairingRequested
+    expect: { event: { request: { label: twin } } }
+    save: { request: event.request.requestId }
+  - call: clients.list
+    expect: { result: { pending: [{ requestId: "${request}", label: twin }], clients: [] } }

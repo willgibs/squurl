@@ -60,6 +60,11 @@ export function setupText(setup: keyof typeof SETUP_CLIENT, helper: string): str
 }
 
 /** Drops scopes the kind can never hold, keeping the order of `GRANTABLE_SCOPES`. */
+/** What a revoked client is told, by its record's name. */
+export function revokedMessage(name: string): string {
+  return `Squurl access for ${name} was turned off.`;
+}
+
 export function grantable(kind: ClientKind, scopes: readonly Scope[]): Scope[] {
   const allowed: readonly Scope[] = GRANTABLE_SCOPES[kind];
   return allowed.filter((s) => scopes.includes(s));
@@ -128,12 +133,24 @@ export class MockService {
     return row;
   }
 
+  /**
+   * The latest revoked record with this label. While one exists the label is refused as
+   * revoked, token or not, until clients.remove deletes the record (or a reset clears all).
+   */
+  revoked(label: string): RecordRow | undefined {
+    let found: RecordRow | undefined;
+    for (const r of this.records.values())
+      if (r.label === label && r.state === "revoked") found = r;
+    return found;
+  }
+
   /** Adds a pairing request for an unpaired session, as its `pair` control line would. */
   request(client: MockClient): void {
     if (client.kind !== "agent" && client.kind !== "cli") return;
     // Failing closed: with no readable registry nothing can be paired, so nothing is asked.
     if (this.registryUnavailable) return;
     if (client.kind === "agent" && !this.agentAccess) return;
+    if (this.revoked(client.label)) return;
     if (this.declined.has(client.label)) return;
     const requestId = `pair_${++this.requests}`;
     const name = client.name.trim().toLowerCase();
@@ -226,6 +243,7 @@ export class MockService {
         message: "Squurl cannot read its list of paired apps; open Settings to reset it.",
       };
     }
+    if (client.refusal) return { ...client.refusal };
     if (client.state === "declined") {
       return { reason: "denied", message: `Squurl didn't allow ${client.name}.` };
     }
@@ -234,7 +252,7 @@ export class MockService {
       return { reason: "not_paired", message: `${client.name} is not set up in Squurl.` };
     }
     if (row.state === "revoked") {
-      return { reason: "revoked", message: `Squurl access for ${row.name} was turned off.` };
+      return { reason: "revoked", message: revokedMessage(row.name) };
     }
     if (row.kind === "agent" && !this.agentAccess) {
       return { reason: "agents_off", message: "Agent access is turned off in Squurl." };

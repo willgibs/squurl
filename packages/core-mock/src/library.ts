@@ -25,7 +25,7 @@ import type { CoreHandler } from "@squurl/core-client";
 import { seedLibrary } from "./fixtures.ts";
 import { handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
-import { grantable, labelFrom, MockService } from "./service.ts";
+import { grantable, labelFrom, MockService, revokedMessage } from "./service.ts";
 import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
 
 export interface MockOptions {
@@ -80,6 +80,8 @@ export interface MockClient {
   scopes: Scope[];
   label: string;
   state: "paired" | "unpaired" | "pending" | "declined";
+  /** Refused at its handshake (a revoked app's label): every request gets this reason. */
+  refusal?: { reason: "revoked"; message: string };
   pairingRequest?: string;
   executablePath?: string;
   allowedCommands?: readonly string[];
@@ -217,9 +219,16 @@ export class MockLibrary {
             kind === "extension" ? "extension" : "manual",
           );
         client.id = row.id;
-      } else if (client.state === "pending") {
-        client.state = "unpaired";
-        this.service.request(client);
+      } else {
+        // A revoked app's label, with no valid token, is refused as revoked and asks nothing.
+        const revoked = this.service.revoked(client.label);
+        if (revoked) {
+          client.state = "unpaired";
+          client.refusal = { reason: "revoked", message: revokedMessage(revoked.name) };
+        } else if (client.state === "pending") {
+          client.state = "unpaired";
+          this.service.request(client);
+        }
       }
     }
     this.service.sessions.add(client);

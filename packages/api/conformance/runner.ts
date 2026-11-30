@@ -20,11 +20,18 @@ export interface ClientSpec {
   name?: string;
   kind?: ClientKind;
   scopes?: Scope[];
+  /** The client's label. Default: the client's key (socket) or derived from its name (mock). */
+  label?: string;
   /**
    * paired (default): set up and active. unpaired: connected without a valid token. pending:
    * unpaired, and has asked to pair with its kind, name and scopes. Needs the service layer.
    */
   state?: "paired" | "unpaired" | "pending";
+  /**
+   * Not connected when the scenario opens: a `connect` step connects it later, in its `state`,
+   * as a program started after the earlier steps would. Needs the service layer.
+   */
+  later?: boolean;
 }
 
 /** Which layers a scenario needs; `squurl rpc --stdio` has only the core. */
@@ -44,6 +51,12 @@ export interface Step {
    * reconnects it unless a later step sends as it.
    */
   disconnect?: string;
+  /**
+   * A client declared `later: true` (a key of `clients`) connects now. Its answer is an
+   * envelope: ok with `result: { handshake }` (`welcome`, `unpaired`, or `pairing` once a
+   * pending client's request is up), or the ACCESS_DENIED error its refusal becomes.
+   */
+  connect?: string;
   /** For `await`: how long to wait, in ms. Default 20000. */
   within?: number;
   /** Which client sends it (a key of `clients`). Default "app". */
@@ -88,6 +101,8 @@ export interface Session {
   events(client: string): readonly WireEvent[];
   /** Closes one client's connection, as its program quitting would. */
   disconnect(client: string): Promise<void>;
+  /** Connects a `later` client: how its handshake (and, when pending, its request) ended. */
+  connect?(client: string): Promise<ResponseEnvelope>;
   close(): Promise<void>;
 }
 
@@ -116,9 +131,13 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
       }
       for (const [i, step] of s.steps.entries()) {
         // A step does one thing: a second action would be skipped silently.
-        const actions = [step.call, step.await, step.disconnect].filter((a) => a !== undefined);
+        const actions = [step.call, step.await, step.disconnect, step.connect].filter(
+          (a) => a !== undefined,
+        );
         if (actions.length !== 1) {
-          throw new Error(`${f}: step ${i + 1} needs exactly one of call, await or disconnect`);
+          throw new Error(
+            `${f}: step ${i + 1} needs exactly one of call, await or disconnect (or connect)`,
+          );
         }
       }
       return s;
@@ -134,7 +153,7 @@ export function scenarioLayer(s: Scenario): ScenarioLayer {
 export function requiredLayer(s: Scenario): ScenarioLayer {
   const service =
     s.steps.some((step) => commandsByName.get(step.call ?? "")?.layer === "service") ||
-    Object.values(s.clients ?? {}).some((c) => (c.state ?? "paired") !== "paired");
+    Object.values(s.clients ?? {}).some((c) => (c.state ?? "paired") !== "paired" || c.later);
   return service ? "service" : "core";
 }
 
@@ -283,7 +302,11 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
     for (const [index, step] of scenario.steps.entries()) {
       const what =
         step.call ??
-        (step.await !== undefined ? `await ${step.await}` : `disconnect ${step.disconnect}`);
+        (step.await !== undefined
+          ? `await ${step.await}`
+          : step.connect !== undefined
+            ? `connect ${step.connect}`
+            : `disconnect ${step.disconnect}`);
       const where = `step ${index + 1} (${what}${step.note ? `: ${step.note}` : ""})`;
       const as = step.as ?? "app";
       if (!clients[as]) {
@@ -334,20 +357,28 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
         }
         continue;
       }
-      if (step.call === undefined) {
-        failures.push(`${where}: a step needs call, await or disconnect`);
+      let response: ResponseEnvelope;
+      if (step.connect !== undefined) {
+        if (!clients[step.connect]?.later || !session.connect) {
+          failures.push(`${where}: ${step.connect} is not a later client of a service session`);
+          break;
+        }
+        response = await session.connect(step.connect);
+      } else if (step.call === undefined) {
+        failures.push(`${where}: a step needs call, await, disconnect or connect`);
         break;
-      }
-      const request = {
-        v: 1,
-        id: `s${++n}`,
-        command: step.call,
-        params: interpolate(step.params ?? {}, vars),
-        ...(step.batch ? { batchId: interpolate(step.batch, vars) } : {}),
-      } as RequestEnvelope;
-      const response = await session.send(as, request);
-      if (response.id !== request.id) {
-        failures.push(`${where}: response id ${show(response.id)} != ${request.id}`);
+      } else {
+        const request = {
+          v: 1,
+          id: `s${++n}`,
+          command: step.call,
+          params: interpolate(step.params ?? {}, vars),
+          ...(step.batch ? { batchId: interpolate(step.batch, vars) } : {}),
+        } as RequestEnvelope;
+        response = await session.send(as, request);
+        if (response.id !== request.id) {
+          failures.push(`${where}: response id ${show(response.id)} != ${request.id}`);
+        }
       }
       // Whatever the step expects, the reply must have the contract's shape.
       const shape =
