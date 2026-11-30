@@ -354,9 +354,13 @@ extension ClientService {
                 // The record first: once it says revoked, the token is refused even if the
                 // file outlives a crash (the next launch removes it). It replaces an older
                 // revoked record with its label, so one removal frees the label.
+                let label = registry.clients[i].label
                 registry.clients[i].state = .revoked
-                registry.keepLatestRevoked()
-                i = registry.index(of: p.id) ?? i
+                registry.clients.removeAll {
+                    $0.label == label && $0.state == .revoked && $0.id != p.id
+                }
+                guard let kept = registry.index(of: p.id) else { throw Self.unavailable }
+                i = kept
                 do { try files.save(registry) } catch is SimulatedCrash {
                     throw SimulatedCrash()
                 } catch {

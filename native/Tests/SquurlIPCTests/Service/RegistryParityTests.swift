@@ -104,6 +104,30 @@ import Testing
         #expect(f.hello("twin") == .unpaired(canRequest: true))
     }
 
+    /// Revoking keeps the record it revokes, wherever an older revoked one with its label sits
+    /// in the file.
+    @Test func revokingKeepsTheRecordItRevokesWhateverTheFileOrder() async throws {
+        let f = Fixture()
+        _ = f.service.status
+        let files = RegistryFiles(path: f.folder.path, fault: nil)
+        var old = Registry()
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let ids = (0..<2).map { _ in ClientID.generate(at: at) }
+        for (i, id) in ids.enumerated() {
+            old.clients.append(
+                StoredClient(
+                    id: id, label: "twin", name: "Twin", kind: .agent, scopes: [.read],
+                    state: i == 0 ? .active : .revoked, setup: .manual, tokenSha256: nil,
+                    createdAt: at))
+        }
+        try files.save(old)
+        _ = f.relaunch()
+        let revoked = await f.call("clients.revoke", ["id": ids[0].rawValue])
+        #expect((revoked.result?["client"] as? [String: Any])?["id"] as? String == ids[0].rawValue)
+        #expect(try files.load().clients.map(\.id) == [ids[0]])
+        #expect(try files.load().clients.map(\.state) == [.revoked])
+    }
+
     /// An approval that wins against a closing connection counts that connection's session in
     /// its answer; when the connection turns out gone, presence sets the count right.
     @Test func aSessionCountedForAConnectionThatClosedIsTakenBack() async throws {

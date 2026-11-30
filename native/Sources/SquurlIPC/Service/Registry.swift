@@ -48,8 +48,8 @@ struct Registry: Codable, Hashable, Sendable {
     func index(of id: ClientID) -> Int? { clients.firstIndex { $0.id == id } }
 
     /// Keeps at most one revoked record per label, the latest, so one `clients.remove` always
-    /// frees the label. Revoking calls it; a file written before that rule is tidied on reading
-    /// and so on its next write.
+    /// frees the label. A file written before that rule is tidied on reading and so on its next
+    /// write; revoking drops the older records itself, keeping the one it revokes.
     mutating func keepLatestRevoked() {
         var seen = Set<String>()
         let kept = clients.reversed().filter {
