@@ -1,0 +1,3 @@
+- 2026-11-30 (ui loose ends): `window.__collectionsMock.holdList()` makes the page's `collections.list` answer stale (wait for its `calls("collections.list")` to rise, then `releaseList()`): a page that missed an event, for refused moves and reconnect tests.
+- 2026-11-30 (ui loose ends): the board lists children right after their parent, so compare it with the core's whole `collections.list`, not only top-level names.
+- 2026-11-30 (ui loose ends): the tag picker filters on `tagName(tag)` (the cleaned, capped text it shows), via `tagMatches` in SelectionBar.tsx.

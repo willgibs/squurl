@@ -22,6 +22,12 @@ declare global {
       coverQueries(): number;
       /** An agent asks to pair: the pairing panel comes up over the window. */
       ask(name: string): void;
+      /**
+       * While held, `collections.list` answers with the list as it was when it was held, so this
+       * page falls behind what the core has (an event it missed). Release to read the core again.
+       */
+      holdList(): Promise<void>;
+      releaseList(): void;
     };
   }
 }
@@ -88,10 +94,13 @@ function CollectionsStory({
     let adds = 0;
     const counts = new Map<string, number>();
     let coverQueries = 0;
+    let held: Promise<unknown> | null = null;
     const client: CoreClient = {
       subscribe: real.subscribe,
+      onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       call: ((command: string, ...args: unknown[]) => {
         counts.set(command, (counts.get(command) ?? 0) + 1);
+        if (held && command === "collections.list") return held;
         const q = args[0] as { filter?: { collectionId?: string }; limit?: number } | undefined;
         // Covers ask for three items (COVER_TILES); the rail's mosaics ask for four colours.
         if (command === "items.query" && q?.filter?.collectionId && q.limit === 3) coverQueries++;
@@ -111,6 +120,13 @@ function CollectionsStory({
       client: real,
       calls: (c) => counts.get(c) ?? 0,
       coverQueries: () => coverQueries,
+      holdList: async () => {
+        held = (real.call as (c: string) => Promise<unknown>)("collections.list");
+        await held;
+      },
+      releaseList: () => {
+        held = null;
+      },
       ask: (name) => {
         library.connect({ kind: "agent", name, state: "pending" });
         // A paired agent connecting is the hint that makes the app read the list again.

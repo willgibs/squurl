@@ -69,6 +69,27 @@ export function typedTagName(text: string): string {
   return out.trimEnd();
 }
 
+/** The tags whose shown (cleaned) name holds what was typed; the same text the list displays. */
+export function tagMatches<T extends { readonly name: string }>(
+  tags: readonly T[],
+  text: string,
+): T[] {
+  const t = text.trim().toLowerCase();
+  return tags.filter((tag) => !t || tagName(tag).toLowerCase().includes(t));
+}
+
+/**
+ * The name to send for what was typed. The core finds an existing tag by its name, case-folded; a
+ * name that only looks like an existing tag (it holds characters the list never shows) would
+ * become a second tag that looks the same, so that tag's stored name is sent instead.
+ */
+export function typedTagTarget(tags: readonly { readonly name: string }[], text: string): string {
+  const name = typedTagName(text);
+  const key = name.toLowerCase();
+  if (!name || tags.some((tag) => tag.name.toLowerCase() === key)) return name;
+  return tags.find((tag) => tagName(tag).toLowerCase() === key)?.name ?? name;
+}
+
 function TagPopover({
   tags,
   onTag,
@@ -79,8 +100,7 @@ function TagPopover({
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const t = text.trim().toLowerCase();
-  const matches = tags.filter((tag) => !t || tag.name.toLowerCase().includes(t)).slice(0, 6);
+  const matches = tagMatches(tags, text).slice(0, 6);
   const choose = (name: string) => {
     onTag(name);
     setText("");
@@ -89,7 +109,7 @@ function TagPopover({
   // What the person typed is trimmed; a tag picked from the list goes by its exact stored name,
   // so a name with odd spacing an agent chose never becomes a second tag.
   const apply = (typed: string) => {
-    const name = typedTagName(typed);
+    const name = typedTagTarget(tags, typed);
     if (name) choose(name);
   };
   return (

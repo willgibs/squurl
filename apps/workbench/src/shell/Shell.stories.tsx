@@ -37,6 +37,7 @@ function ShellStory({ items = 60, initial, sample = false, core = "ok" }: Setup)
       const real = client;
       client = {
         subscribe: real.subscribe,
+        onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
         call: ((command: string, ...args: unknown[]) =>
           command === "items.query"
             ? new Promise<ItemsQueryResult>(() => {})

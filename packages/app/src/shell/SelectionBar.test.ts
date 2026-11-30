@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { typedTagName } from "./SelectionBar.tsx";
+import { tagMatches, typedTagName, typedTagTarget } from "./SelectionBar.tsx";
 
 describe("typedTagName", () => {
   it("trims what was typed", () => {
@@ -12,5 +12,28 @@ describe("typedTagName", () => {
     expect(name).toBe("x".repeat(99));
     expect(name.length).toBeLessThanOrEqual(100);
     expect(typedTagName("😀".repeat(60))).toBe("😀".repeat(50));
+  });
+});
+
+describe("tagMatches", () => {
+  const tag = (name: string) => ({ id: name, name });
+  it("finds a tag by what the person sees, not by its raw characters", () => {
+    const tags = [tag("mo​od"), tag("other")];
+    expect(tagMatches(tags, "mood").map((t) => t.id)).toEqual(["mo​od"]);
+    expect(tagMatches(tags, " MOOD ").length).toBe(1);
+    expect(tagMatches(tags, "").length).toBe(2);
+  });
+});
+
+describe("typedTagTarget", () => {
+  const tag = (name: string) => ({ name });
+  it("sends the tag a typed name looks like, so no second tag looks the same", () => {
+    expect(typedTagTarget([tag("mo\u200bod")], " mood ")).toBe("mo\u200bod");
+    expect(typedTagTarget([tag("mo\u200bod")], "MOOD")).toBe("mo\u200bod");
+  });
+  it("sends what was typed when the core already finds the tag by it, or none looks like it", () => {
+    expect(typedTagTarget([tag("mood"), tag("mo\u200bod")], "Mood")).toBe("Mood");
+    expect(typedTagTarget([tag("mo\u200bod")], "moody")).toBe("moody");
+    expect(typedTagTarget([], "  ")).toBe("");
   });
 });

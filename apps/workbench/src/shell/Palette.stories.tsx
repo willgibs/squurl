@@ -62,7 +62,11 @@ function PaletteStory({ items = 60 }: { items?: number }): ReactElement {
         return res.rows.map((r) => byId.get(r[0]) ?? "");
       },
     };
-    return { subscribe: real.subscribe, call } satisfies CoreClient;
+    return {
+      subscribe: real.subscribe,
+      onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
+      call,
+    } satisfies CoreClient;
   });
   return <App client={client} host={plainHost} {...(library ? { library } : {})} />;
 }

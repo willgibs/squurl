@@ -270,3 +270,48 @@ test("a board of 300 collections loads covers for the cards near the view only",
   await expect.poll(queries).toBeGreaterThan(second);
   expect(await queries()).toBeLessThan(200);
 });
+
+// The page falls behind the core: `collections.list` answers with the old list while the agent adds
+// a collection (a held list), and then the page is the only one that has not seen it.
+async function fallBehind(page: Page, added: string): Promise<void> {
+  await page.evaluate(() => window.__collectionsMock?.holdList());
+  const reads = () => page.evaluate(() => window.__collectionsMock?.calls("collections.list") ?? 0);
+  const seen = await reads();
+  await page.evaluate(async (name) => {
+    await window.__collectionsMock?.agent.call("collections.create", { name });
+  }, added);
+  // The page read the list because of the event, and was answered with the old one.
+  await expect.poll(reads).toBeGreaterThan(seen);
+  await page.evaluate(() => window.__collectionsMock?.releaseList());
+}
+
+test("a move refused because the collections changed leaves the core's order, says so, loses nothing", async ({
+  page,
+}) => {
+  await open(page);
+  await toCollections(page);
+  const names = () => board(page).locator(".sq-collection-title").allTextContents();
+  const before = await names();
+  await fallBehind(page, "Fresh arrival");
+  // The page has not heard of it: the board is as it was.
+  expect(await names()).toEqual(before);
+  await card(page, "Typography").focus();
+  await expect(card(page, "Typography")).toBeFocused();
+  await page.keyboard.press("Alt+ArrowRight");
+  // A message appears and names the collection (its wording is not pinned).
+  await expect(page.locator(".sq-toast").filter({ hasText: "Typography" })).toBeVisible();
+  // The board is read again and is the core's: the new collection shows, nothing moved or lost.
+  await expect(card(page, "Fresh arrival")).toBeVisible();
+  const inCore = (await core(page)).map((c) => c.name);
+  await expect.poll(names).toEqual(inCore);
+  expect(inCore).toEqual([...before, "Fresh arrival"]);
+});
+
+test("after the core reconnects the page reads the collections again", async ({ page }) => {
+  await open(page);
+  await toCollections(page);
+  await fallBehind(page, "Missed meanwhile");
+  await expect(card(page, "Missed meanwhile")).toHaveCount(0);
+  await page.evaluate(() => window.__collectionsMock?.library.reconnect());
+  await expect(card(page, "Missed meanwhile")).toBeVisible();
+});
