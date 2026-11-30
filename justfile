@@ -120,6 +120,14 @@ site-test: site-build
     pnpm --filter @squurl/site test:e2e
     pnpm --filter @squurl/site measure
 
+# The extension against the real debug SquurlNativeHost and service, on a temporary support folder and browser profile.
+extension-real: resolve-native
+    swift build --package-path native --product squurl
+    swift build --package-path native --product SquurlNativeHost
+    pnpm exec playwright install chromium
+    pnpm --filter @squurl/extension build:e2e
+    pnpm --filter @squurl/extension exec playwright test e2e/real-host
+
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override.
 smoke: build
     native/App/scripts/smoke.sh

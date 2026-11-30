@@ -1,0 +1,3 @@
+- 2026-11-30 (extension real host, review): a spool entry is a folder; the request is `<entry>/entry.json`.
+- A url item's only address is its `sourceUrl`, kept only when none is sent: the extension's link saves therefore send no page as source (decided 2026-11-30) until the contract gains a link-address field.
+- To prove a refusal is the host's own, test it with the service stopped and flip `credentials/extension-origins.json`: the host reads it on every launch.

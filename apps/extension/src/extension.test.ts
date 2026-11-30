@@ -56,13 +56,13 @@ describe("building requests", () => {
     }
   });
 
-  test("a link has no title of its own; the page is its source", () => {
+  // The core keeps a link item's address only as its source, and only when none is sent: the
+  // page would replace the link's own address. The page waits for a contract field of its own.
+  test("a link is sent alone: no title, no page as its source", () => {
     const link = buildSave("link", { linkUrl: "https://a.test/x", pageUrl: page }, "Page title");
     expect(link.ok && link.request.params.inputs[0]).toEqual({
       kind: "url",
       url: "https://a.test/x",
-      sourceUrl: page,
-      sourceTitle: "Page title",
     });
   });
 
@@ -84,9 +84,9 @@ describe("building requests", () => {
     });
   });
 
-  test("the page title is the source title of every save, cleaned and capped", () => {
+  test("the page title is the source title of an image or page save, cleaned and capped", () => {
     const hostile = `\u202E${"😀".repeat(600)}\n`;
-    for (const kind of ["image", "link", "page"] as const) {
+    for (const kind of ["image", "page"] as const) {
       const built = buildSave(kind, { srcUrl: page, linkUrl: page, pageUrl: page }, hostile);
       const input = built.ok ? built.request.params.inputs[0] : undefined;
       expect(Array.from(input?.sourceTitle ?? "")).toHaveLength(MAX_TITLE_CODE_POINTS);
