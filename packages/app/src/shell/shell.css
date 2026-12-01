@@ -93,6 +93,17 @@
 .sq-shell-tag-token > .sq-tag-remove {
   flex: none;
 }
+/* Board R11-2, w6: the kind chip stops at 170 px; the kinds it lists end in an ellipsis. */
+.sq-shell-kind-chip {
+  max-width: 170px;
+}
+.sq-shell-kind-chip > .sq-icon {
+  flex: none;
+}
+/* Board R11-2, w4: the View menu's width. */
+.sq-shell-view-menu {
+  min-width: 236px;
+}
 /* Board R11-2, w3: a view's line under the toolbar, in the room above the grid's first cards. */
 .sq-shell-view-line {
   position: absolute;
@@ -125,6 +136,11 @@
   font: var(--sq-type-body);
   font-weight: var(--sq-weight-medium);
   color: var(--sq-text-primary);
+}
+/* Board R11-2, w8: a card's view count under Most viewed, faded in like the card's own chips. */
+.sq-shell-viewed {
+  animation: sq-fade-in var(--sq-dur-hover-in) var(--sq-ease-standard) both;
+  pointer-events: none;
 }
 
 /* ------------------------------------------------------------------ cards */
@@ -321,6 +337,10 @@
   margin: 0 0 var(--sq-space-2);
   font: var(--sq-type-body);
   color: var(--sq-text-secondary);
+}
+.sq-shell-state-actions {
+  display: flex;
+  gap: 6px;
 }
 /* DERIVED: loading says nothing for a moment, then a quiet caption fades in. */
 .sq-shell-loading .sq-shell-state-text {

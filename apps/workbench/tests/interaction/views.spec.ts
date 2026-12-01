@@ -1,13 +1,23 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The library's views (board R11-2, as chosen): Unsorted lists the saves in no collection.
+// The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
+// kind chip, the empty result's two ways out, Unsorted, and the view count under Most viewed.
 
 // Every step waits on a condition; these limits only bound a hang on a loaded machine.
 test.describe.configure({ timeout: 180_000 });
 const expect = baseExpect.configure({ timeout: 60_000 });
 test.use({ viewport: { width: 1280, height: 800 } });
 
+const PLAYGROUND = "app-shell--playground";
+
+const viewButton = (page: Page) => page.getByRole("button", { name: "View", exact: true });
+const menu = (page: Page) => page.getByRole("menu");
+const kind = (page: Page, name: string) =>
+  menu(page).getByRole("menuitemcheckbox", { name, exact: true });
+const order = (page: Page, name: string) =>
+  menu(page).getByRole("menuitemradio", { name, exact: true });
+const chip = (page: Page) => page.locator(".sq-shell-kind-chip");
 const card = (page: Page, idx: number) =>
   page.locator(`.sq-shell-grid [role='option'][data-idx='${idx}']`);
 
@@ -28,6 +38,185 @@ async function shown(page: Page): Promise<{ total: number; kinds: string[]; view
     };
   });
 }
+
+test("an order is one choice: the first card changes, and it is remembered after a restart", async ({
+  page,
+}) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const first = await card(page, 0).getAttribute("aria-label");
+  await viewButton(page).click();
+  await expect(order(page, "Newest first")).toHaveAttribute("aria-checked", "true");
+  await order(page, "Oldest first").click();
+  await expect(menu(page)).toBeHidden();
+  await expect(card(page, 0)).not.toHaveAttribute("aria-label", first ?? "");
+  const oldest = await card(page, 0).getAttribute("aria-label");
+  expect(await page.evaluate(() => window.__shellMock?.preferences.initial["library.order"])).toBe(
+    '"oldest"',
+  );
+  // Another view keeps the window's order: Inbox, then All again.
+  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect(card(page, 0)).toHaveAttribute("aria-label", oldest ?? "");
+  await page.evaluate(() => window.__remountShell?.());
+  await settle(page);
+  await expect(card(page, 0)).toHaveAttribute("aria-label", oldest ?? "");
+  await viewButton(page).click();
+  await expect(order(page, "Oldest first")).toHaveAttribute("aria-checked", "true");
+});
+
+test("two kinds ticked: the menu stays open, one chip lists both, its × shows every kind", async ({
+  page,
+}) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const before = (await shown(page)).total;
+  await viewButton(page).click();
+  await kind(page, "Videos").click();
+  await expect(menu(page)).toBeVisible();
+  await kind(page, "GIFs").click();
+  await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
+  await expect(kind(page, "All kinds")).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toBeHidden();
+  await expect(chip(page)).toHaveCount(1);
+  await expect(chip(page)).toHaveText("Videos, GIFs");
+  await expect.poll(async () => (await shown(page)).total).toBeLessThan(before);
+  const { kinds } = await shown(page);
+  expect(kinds.length).toBeGreaterThan(0);
+  expect(kinds.every((k) => k === "video" || k === "gif")).toBe(true);
+  // Words typed beside the chip narrow the same result further.
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  await field.fill("zzzz");
+  await expect(page.getByRole("heading", { name: "No results for “zzzz”" })).toBeVisible();
+  const state = page.locator(".sq-shell-state");
+  await expect(state.getByRole("button", { name: "Show all kinds" })).toBeVisible();
+  await state.getByRole("button", { name: "Clear search" }).click();
+  await expect(field).toHaveValue("");
+  await expect(chip(page)).toHaveText("Videos, GIFs");
+  await page.getByRole("button", { name: "Remove Videos, GIFs" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect.poll(async () => (await shown(page)).total).toBe(before);
+});
+
+test("the capsule's clear button removes the chip, alone or with words", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const before = (await shown(page)).total;
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const clear = page.locator(".sq-search-clear");
+  await expect(clear).toHaveCount(0);
+  for (const words of ["", "dusk"]) {
+    await viewButton(page).click();
+    await kind(page, "Videos").click();
+    await page.keyboard.press("Escape");
+    await expect(chip(page)).toHaveText("Videos");
+    if (words) await field.fill(words);
+    await expect(clear).toHaveAccessibleName("Clear search");
+    await clear.click();
+    await expect(chip(page)).toHaveCount(0);
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await expect(clear).toHaveCount(0);
+    await expect.poll(async () => (await shown(page)).total).toBe(before);
+  }
+});
+
+test("the empty result in a collection: Search the library keeps the kinds and goes to All", async ({
+  page,
+}) => {
+  await openStory(page, "app-views--empty-in-collection");
+  await settle(page);
+  await expect(page.getByRole("heading", { name: "No videos in Swiss" })).toBeVisible();
+  await expect(page.getByText("Show every kind, or look in the whole library.")).toBeVisible();
+  await page.getByRole("button", { name: "Search the library" }).click();
+  await expect(page.getByRole("link", { name: "All", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(chip(page)).toHaveText("Videos");
+  await expect.poll(async () => (await shown(page)).kinds.length).toBeGreaterThan(0);
+  expect((await shown(page)).kinds.every((k) => k === "video")).toBe(true);
+  // Back in the collection, Show all kinds lifts the filter and shows what it holds.
+  await page.getByRole("link", { name: "Swiss" }).click();
+  await page.getByRole("button", { name: "Show all kinds" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect.poll(async () => (await shown(page)).total).toBe(4);
+});
+
+test("the empty result in All offers only Show all kinds", async ({ page }) => {
+  await openStory(page, "app-views--empty-in-all");
+  await settle(page);
+  await expect(page.getByRole("heading", { name: "No files in the library" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search the library" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show all kinds" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect.poll(async () => (await shown(page)).total).toBeGreaterThan(0);
+});
+
+test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it open", async ({
+  page,
+}) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(order(page, "Newest first")).toBeFocused();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
+  await expect(kind(page, "Videos")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(order(page, "Most viewed")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu(page)).toBeHidden();
+  await expect(viewButton(page)).toBeFocused();
+  await expect(chip(page)).toHaveText("Videos");
+  expect(await page.evaluate(() => window.__shellMock?.preferences.initial["library.order"])).toBe(
+    '"most_viewed"',
+  );
+});
+
+test("a kind acts once on a double click and on a held Return", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).click();
+  await kind(page, "Images").dblclick();
+  await expect(kind(page, "Images")).toHaveAttribute("aria-checked", "true");
+  await expect(menu(page)).toBeVisible();
+  await expect(chip(page)).toHaveText("Images");
+  // A held Return: the first press and one repeat.
+  await kind(page, "Videos").focus();
+  await expect(kind(page, "Videos")).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
+  await expect(chip(page)).toHaveText("Images, Videos");
+});
+
+// KNOWN in Chromium, outside this lane: a choice that closes its menu closes it on the first click
+// of a double click, so the second click lands on the card under the menu, selects it and opens it.
+// The built Card size menu did the same on main. WebKit, the app's engine, keeps the second click.
+test("a double click on Oldest first does not reach the card under the menu", async ({
+  page,
+  browserName,
+}) => {
+  test.fail(browserName === "chromium", "known: the second click reaches the card under the menu");
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).click();
+  await order(page, "Oldest first").dblclick();
+  await expect(menu(page)).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await page.locator(".sq-morph[data-open]").count()).toBe(0);
+  expect(await page.getByRole("option", { selected: true }).count()).toBe(0);
+});
 
 test("Unsorted lists only items in no collection; one added to a collection leaves it", async ({
   page,
@@ -317,4 +506,25 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page, b
     await page.keyboard.press("Enter");
     await expect(link).toHaveAttribute("aria-current", "page");
   }
+});
+
+test("under Most viewed a hovered card says how often it was viewed; not under Newest", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__storyPreferences = { "library.order": '"most_viewed"' };
+  });
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await expect.poll(async () => (await shown(page)).views.length).toBeGreaterThan(0);
+  const [views] = (await shown(page)).views;
+  await card(page, 0).hover();
+  await expect(card(page, 0).locator(".sq-shell-viewed")).toHaveText(
+    views === 1 ? "Viewed once" : `Viewed ${views} times`,
+  );
+  await viewButton(page).click();
+  await order(page, "Newest first").click();
+  await card(page, 1).hover();
+  await card(page, 0).hover();
+  await expect(page.locator(".sq-shell-viewed")).toHaveCount(0);
 });

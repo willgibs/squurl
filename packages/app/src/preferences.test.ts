@@ -1,3 +1,4 @@
+import { ItemSort } from "@squurl/api";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,10 +25,19 @@ function shown(host: HostPreferences | undefined): string {
 }
 
 describe("the table", () => {
-  it("holds exactly the card size, whose fallback is today's default", () => {
-    expect(Object.values(PREFERENCES).map((p) => p.key)).toEqual(["grid.cardSize"]);
+  it("holds the card size and the library's order, whose fallbacks are the defaults", () => {
+    expect(Object.values(PREFERENCES).map((p) => p.key)).toEqual([
+      "grid.cardSize",
+      "library.order",
+    ]);
     expect(SIZE.fallback).toBe("medium");
     for (const size of CARD_SIZES) expect(readPreference(SIZE, JSON.stringify(size))).toBe(size);
+    const ORDER = PREFERENCES.order;
+    expect(ORDER.fallback).toBe("newest");
+    for (const order of ItemSort.options) {
+      expect(readPreference(ORDER, JSON.stringify(order))).toBe(order);
+    }
+    expect(readPreference(ORDER, '"popular"')).toBe("newest");
   });
 
   it("uses only keys the Mac app accepts", () => {

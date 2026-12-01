@@ -1,3 +1,4 @@
+import type { ItemKind, ItemSort } from "@squurl/api/types";
 import {
   AgentMark,
   Button,
@@ -6,7 +7,10 @@ import {
   IconButton,
   Menu,
   MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
   MenuItem,
+  MenuSeparator,
   MenuTrigger,
   ModeSwitcher,
   SearchField,
@@ -15,9 +19,21 @@ import {
   ToolbarActions,
   Tooltip,
 } from "@squurl/ui";
-import { Check, LayoutGrid, Plus } from "lucide-react";
+import {
+  Check,
+  FileIcon,
+  ImageIcon,
+  ImagePlay,
+  LayoutGrid,
+  LinkIcon,
+  type LucideIcon,
+  MessageSquareText,
+  NotebookText,
+  Plus,
+  SquarePlay,
+} from "lucide-react";
 import { memo, type ReactElement, type Ref } from "react";
-import type { CardSize, Mode } from "./views.ts";
+import { type CardSize, KINDS, kindsChip, type Mode, ORDER_LABELS, ORDERS } from "./views.ts";
 
 const MODES: { id: Mode; label: string; href: string }[] = [
   { id: "library", label: "Library", href: "#library" },
@@ -31,6 +47,23 @@ const SIZES: { id: CardSize; label: string }[] = [
   { id: "large", label: "Large" },
 ];
 
+/** DERIVED: Lucide's nearest to the board's drawings; it has no GIF glyph. */
+export const KIND_ICONS: Record<ItemKind, LucideIcon> = {
+  image: ImageIcon,
+  gif: ImagePlay,
+  video: SquarePlay,
+  url: LinkIcon,
+  post: MessageSquareText,
+  note: NotebookText,
+  file: FileIcon,
+};
+
+const tick = (on: boolean): ReactElement => (
+  <span className="sq-menu-check" aria-hidden="true">
+    {on ? <Icon icon={Check} size={14} /> : null}
+  </span>
+);
+
 export interface ShellToolbarProps {
   mode: Mode;
   onMode(mode: Mode): void;
@@ -39,10 +72,17 @@ export interface ShellToolbarProps {
   searchRef: Ref<HTMLInputElement>;
   size: CardSize;
   onSize(size: CardSize): void;
+  /** The library's order and the kinds it shows: one choice for the whole window. */
+  order: ItemSort;
+  onOrder(order: ItemSort): void;
+  kinds: readonly ItemKind[];
+  onKinds(kinds: readonly ItemKind[]): void;
+  /** The chip's remove button: every kind again. */
+  onClearKinds(): void;
   onAdd(): void;
   /** In the Collections mode the one primary action is New collection (board C1 · Collections). */
   onNewCollection?: (() => void) | undefined;
-  /** Search and size apply to the library only. */
+  /** Search and the View menu apply to the library only. */
   libraryControls: boolean;
   /**
    * The tag the library is narrowed to (already cleaned for display), or null. It is shown as a
@@ -69,6 +109,8 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
             shortcut="⌘F"
             value={p.search}
             onValueChange={p.onSearch}
+            // With a kind chip the capsule's clear button shows and clears it too (board R11-2, w6).
+            onClear={p.kinds.length > 0 ? p.onClearKinds : undefined}
             inputRef={p.searchRef}
           >
             {p.tag !== null ? (
@@ -80,6 +122,17 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                 <span className="sq-shell-tag-token-text">{p.tag}</span>
               </Tag>
             ) : null}
+            {p.kinds.length > 0 ? (
+              // The chosen kinds are the one sign of the filter (board R11-2, w6); order has none.
+              <Tag
+                className="sq-shell-tag-token sq-shell-kind-chip"
+                onRemove={p.onClearKinds}
+                removeLabel={`Remove ${kindsChip(p.kinds)}`}
+              >
+                <Icon icon={KIND_ICONS[p.kinds[0] as ItemKind]} size={14} />
+                <span className="sq-shell-tag-token-text">{kindsChip(p.kinds)}</span>
+              </Tag>
+            ) : null}
           </SearchField>
         ) : null
       }
@@ -87,24 +140,70 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         <ToolbarActions>
           {p.libraryControls ? (
             <Menu>
-              <MenuTrigger render={<IconButton label="Card size" />}>
+              <MenuTrigger render={<IconButton label="View" />}>
                 <Icon icon={LayoutGrid} />
               </MenuTrigger>
-              <MenuContent align="end">
-                {SIZES.map((s) => (
+              <MenuContent align="end" className="sq-shell-view-menu">
+                <MenuGroup>
+                  <MenuGroupLabel>Order</MenuGroupLabel>
+                  {ORDERS.map((o) => (
+                    <MenuItem
+                      key={o}
+                      icon={tick(o === p.order)}
+                      checked={o === p.order}
+                      onClick={() => p.onOrder(o)}
+                    >
+                      {ORDER_LABELS[o]}
+                    </MenuItem>
+                  ))}
+                </MenuGroup>
+                <MenuSeparator />
+                <MenuGroup>
+                  <MenuGroupLabel>Show</MenuGroupLabel>
                   <MenuItem
-                    key={s.id}
-                    icon={
-                      <span className="sq-menu-check" aria-hidden="true">
-                        {s.id === p.size ? <Icon icon={Check} size={14} /> : null}
-                      </span>
-                    }
-                    checked={s.id === p.size}
-                    onClick={() => p.onSize(s.id)}
+                    multiple
+                    icon={tick(p.kinds.length === 0)}
+                    checked={p.kinds.length === 0}
+                    onClick={() => p.kinds.length > 0 && p.onKinds([])}
                   >
-                    {s.label}
+                    All kinds
                   </MenuItem>
-                ))}
+                  {KINDS.map((k) => {
+                    const on = p.kinds.includes(k.id);
+                    return (
+                      <MenuItem
+                        key={k.id}
+                        multiple
+                        icon={
+                          <>
+                            {tick(on)}
+                            <Icon icon={KIND_ICONS[k.id]} />
+                          </>
+                        }
+                        checked={on}
+                        onClick={() =>
+                          p.onKinds(on ? p.kinds.filter((x) => x !== k.id) : [...p.kinds, k.id])
+                        }
+                      >
+                        {k.label}
+                      </MenuItem>
+                    );
+                  })}
+                </MenuGroup>
+                <MenuSeparator />
+                <MenuGroup>
+                  <MenuGroupLabel>Card size</MenuGroupLabel>
+                  {SIZES.map((s) => (
+                    <MenuItem
+                      key={s.id}
+                      icon={tick(s.id === p.size)}
+                      checked={s.id === p.size}
+                      onClick={() => p.onSize(s.id)}
+                    >
+                      {s.label}
+                    </MenuItem>
+                  ))}
+                </MenuGroup>
               </MenuContent>
             </Menu>
           ) : null}

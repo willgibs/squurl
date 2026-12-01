@@ -13,10 +13,12 @@ test.use({ viewport: { width: 1280, height: 800 } });
 const STORY = "app-shell--playground";
 const KEY = "grid.cardSize";
 
-/** The size the View button's menu shows as chosen. */
+/** The size the View menu shows as chosen. */
 async function chosenSize(page: Page): Promise<string> {
-  await page.getByRole("button", { name: "Card size" }).click();
-  const chosen = page.getByRole("menuitemradio", { checked: true });
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const chosen = page
+    .getByRole("group", { name: "Card size" })
+    .getByRole("menuitemradio", { checked: true });
   await expect(chosen).toHaveCount(1);
   const name = (await chosen.textContent())?.trim() ?? "";
   await page.keyboard.press("Escape");
@@ -25,7 +27,7 @@ async function chosenSize(page: Page): Promise<string> {
 }
 
 async function choose(page: Page, size: string): Promise<void> {
-  await page.getByRole("button", { name: "Card size" }).click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
   await page.getByRole("menuitemradio", { name: size }).click();
   await expect(page.getByRole("menu")).toBeHidden();
 }

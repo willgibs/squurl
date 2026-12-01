@@ -1,6 +1,6 @@
 // The app shell: the rail, the floating toolbar, the grid, the selection bar, the focused view
 // and every state around them, wired to the Core API through @squurl/data.
-import type { ActivityID, Collection, Item, ItemID, Tag } from "@squurl/api/types";
+import type { ActivityID, Collection, Item, ItemID, ItemKind, Tag } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
@@ -38,7 +38,7 @@ import {
   useCollections,
   useItemDrag,
 } from "../collections/index.ts";
-import { displayName } from "../collections/names.ts";
+import { displayName, fullName } from "../collections/names.ts";
 import {
   type FocusMorphHandle,
   FocusMorphLayer,
@@ -73,8 +73,10 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  NoKindResults,
   NoResults,
   PlaceholderScreen,
+  ViewedCaption,
   ViewLine,
 } from "./States.tsx";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
@@ -84,6 +86,8 @@ import {
   columnsFor,
   type FixedView,
   type Mode,
+  noKindsTitle,
+  placeName,
   queryFor,
   tagOf,
   tagView,
@@ -99,6 +103,8 @@ export interface InitialState {
   search?: string;
   /** Select the first n items once they are laid out. */
   select?: number;
+  /** The kinds the library shows (not remembered between launches); none is every kind. */
+  kinds?: ItemKind[];
 }
 
 export interface AppProps {
@@ -190,11 +196,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const [view, setView] = useState<ViewId>(initial?.view ?? "all");
   const [search, setSearch] = useState(initial?.search ?? "");
   const [size, setSize] = usePreference(PREFERENCES.cardSize);
+  // One order and one set of kinds for every view of the library (board R11-2, as chosen).
+  const [order, setOrder] = usePreference(PREFERENCES.order);
+  const [kinds, setKinds] = useState<readonly ItemKind[]>(initial?.kinds ?? []);
   const debounced = useDebounced(search, 150);
   const text = search.trim() === "" ? "" : debounced;
   const viewQuery = useMemo(
-    () => (mode === "library" ? queryFor(view, text) : null),
-    [mode, view, text],
+    () => (mode === "library" ? queryFor(view, text, order, kinds) : null),
+    [mode, view, text, order, kinds],
   );
   const query = useItemQuery(client, viewQuery);
 
@@ -693,6 +702,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     setMode("library");
     setView("all");
     setSearch("");
+    setKinds([]);
   }, []);
 
   // ----------------------------------------------------------------- keyboard
@@ -911,6 +921,16 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     setView("all");
     requestAnimationFrame(() => searchRef.current?.focus());
   }, []);
+  // The kind chip's remove button: every kind again, focus back in the field it sat in.
+  const clearKinds = useCallback(() => {
+    setKinds([]);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  }, []);
+  // The empty result's buttons: the change, then focus on the grid that replaces them.
+  const thenGrid = useCallback((change: () => void) => {
+    change();
+    requestAnimationFrame(() => grid.current?.focus());
+  }, []);
 
   const onRename = useCallback(
     async (title: string) => {
@@ -1059,11 +1079,21 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   } else if (error) overlay = <ErrorState message={message(error)} onRetry={retry} />;
   else if (status.state === "loading") overlay = <LoadingState />;
   else if (status.total === 0) {
-    overlay = text ? (
-      <NoResults text={text} onClear={() => setSearch("")} />
-    ) : (
-      <EmptyState view={emptyKind} />
-    );
+    const showAll = kinds.length > 0 ? () => thenGrid(() => setKinds([])) : undefined;
+    if (text) {
+      overlay = <NoResults text={text} onClear={() => setSearch("")} onShowAllKinds={showAll} />;
+    } else if (showAll) {
+      const place = placeName(view, fullName(inCollection ?? { name: "" }));
+      overlay = (
+        <NoKindResults
+          title={noKindsTitle(kinds, place)}
+          onShowAll={showAll}
+          onSearchLibrary={
+            view === "all" || tagId ? undefined : () => thenGrid(() => onView("all"))
+          }
+        />
+      );
+    } else overlay = <EmptyState view={emptyKind} />;
   }
   const inTrash = mode === "library" && view === "trash";
   const line = mode === "library" ? (inTrash ? TRASH_LINE : viewLine(view)) : null;
@@ -1125,6 +1155,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               onItemDragStart={itemDrag.onItemDragStart}
             />
           ) : null}
+          {viewQuery?.sort === "most_viewed" ? (
+            <ViewedCaption
+              area={area}
+              countAt={(idx) => grid.current?.controller.record(idx)?.viewCount}
+            />
+          ) : null}
           {overlay}
         </main>
         <Rail
@@ -1144,6 +1180,11 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             searchRef={searchRef}
             size={size}
             onSize={setSize}
+            order={order}
+            onOrder={setOrder}
+            kinds={kinds}
+            onKinds={setKinds}
+            onClearKinds={clearKinds}
             onAdd={onAdd}
             libraryControls={mode === "library"}
             onNewCollection={mode === "collections" ? startCreate : undefined}

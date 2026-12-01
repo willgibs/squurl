@@ -1,6 +1,8 @@
 // The person's choices about how the window shows things, kept by the host
 // (HostServices.preferences): one table of every preference the interface knows, and one hook.
 // Nothing in the interface reads or writes a preference any other way.
+
+import type { ItemSort } from "@squurl/api/types";
 import {
   createContext,
   createElement,
@@ -13,7 +15,7 @@ import {
 } from "react";
 import * as z from "zod/mini";
 import type { HostPreferences } from "./host.ts";
-import { CARD_SIZES, type CardSize } from "./shell/views.ts";
+import { CARD_SIZES, type CardSize, ORDERS } from "./shell/views.ts";
 
 /** One known preference: its key, what a stored value must be, and what shows without one. */
 export interface Preference<T> {
@@ -30,8 +32,10 @@ function entry<T>(key: string, schema: z.ZodMiniType<T>, fallback: NoInfer<T>): 
 
 /** Every preference the interface keeps. A lane that needs another adds its entry here. */
 export const PREFERENCES = {
-  /** The card size, as the View button and the command palette offer it. */
+  /** The card size, as the View menu and the command palette offer it. */
   cardSize: entry<CardSize>("grid.cardSize", z.enum(CARD_SIZES), "medium"),
+  /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
+  order: entry<ItemSort>("library.order", z.enum(ORDERS), "newest"),
 } as const;
 
 /** Stored text as the entry's value: the fallback when absent, not JSON, or refused. */
