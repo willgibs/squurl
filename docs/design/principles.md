@@ -88,6 +88,18 @@ Palette and "Show in Finder" wait for the contract (one dominant color today; no
 
 Option A of board R12-3: the badge plus a popup on the icon, no toast on the page. The badge is ink `#161616` with white text: none at rest, "…" from three seconds into a slow save, the check for about two seconds, "!" until the next save or until the popup opens. The popup (320 px, the system font, light and dark from the browser) is a header "Squurl" with Connected, "Squurl is closed" or "Not connected", one state in the board's words, and a foot line. The saved thing shows as its name, site and kind, never its picture; only an image has a glyph. "Show in Squurl", the waiting count and "Open Squurl" wait for new helper messages and an app address scheme.
 
+## The focused view, round 10 (2026-11-30)
+
+Decided by the orchestrator from the round 10 boards (R10-1, R10-4) under Will's delegation of 30 November ("unless you truly want my insight, I don't want to be a blocker").
+
+1. Next and previous: option A, no strip of neighbors. J, K and the arrow keys step through the view; a "12 of 248" capsule with ‹ › at the stage's top left; an arrow appears near the stage's left or right edge.
+2. Zoom: the capsule "− Fit 100% +" at the stage's top right. Pinch, ⌘-scroll, ⌘+ and ⌘− zoom about the pointer; ⌘0 is Fit, ⌘1 is 100%; double-click toggles Fit and 100% at that point; a value in between shows as a readout placed in order that opens the zoom menu; two-finger scroll or a drag moves a zoomed picture. While the view is open these keys are its own.
+3. Where am I: option A, a corner overview at the bottom left with a frame for the part in view; dragging the frame moves the view.
+4. At 100% and above the picture runs edge to edge under the Inspector's glass (measured readable over a busy picture).
+5. The controls recede: 2 s after the pointer stops they fade (240 ms); any move, key or zoom brings them back; never while focus or the pointer is in one or a menu is open; no fade with reduced motion.
+6. Keys: Escape returns a zoomed picture to Fit, then closes; Space closes; J/K from a zoomed item opens the next at its opening view; while zoomed in the arrows and Page Up/Down move the picture.
+7. Tall, wide and tiny: taller than 3:1 opens at the width that fits (never above 100%) from its top, reading "Fit width"; wide opens at Fit; smaller than the stage opens at the largest whole-number zoom that fits, up to 800%, with sharp pixels and a hairline at the file's edge.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
