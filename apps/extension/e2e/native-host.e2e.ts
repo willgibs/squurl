@@ -267,7 +267,9 @@ test("a host that is not registered shows as not installed", async () => {
 
 // The popup against the stub host: what the session holds, Try again, hostile text.
 const POPUP = `chrome-extension://${DEV_ID}/popup.html`;
-const sessionNow = () => worker.evaluate(() => chrome.storage.session.get(null));
+type Stored = Record<string, Record<string, unknown> | undefined>;
+const sessionNow = (): Promise<Stored> =>
+  worker.evaluate(() => chrome.storage.session.get(null)) as Promise<Stored>;
 const otherAreas = () =>
   worker.evaluate(async () => ({
     local: await chrome.storage.local.get(null),
@@ -298,7 +300,7 @@ test("the session holds only the last save: no credential, no content, no other 
   }
   expect(first["lastSave"]).toMatchObject({ phase: "saved", kind: "image", name: "one.png" });
   expect(failed["lastSave"]).toMatchObject({ phase: "failed", kind: "page", reason: "unknown" });
-  expect(Object.keys(second["lastSave"]).sort()).toEqual([
+  expect(Object.keys(second["lastSave"] ?? {}).sort()).toEqual([
     "address",
     "at",
     "id",
