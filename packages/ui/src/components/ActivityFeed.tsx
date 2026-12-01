@@ -1,0 +1,321 @@
+import { Terminal } from "lucide-react";
+import { type ReactElement, type RefObject, useEffect, useId, useRef } from "react";
+import { lastUsed } from "./AgentsPage.tsx";
+import { Button } from "./Button.tsx";
+import { SegmentedControl } from "./SegmentedControl.tsx";
+import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
+
+// What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
+// page behind "Show all" (option B). Sessions sit under a small app tile with a header (app, when,
+// count) and "Undo session"; a change shows "Undo" only while its row is hovered or holds keyboard
+// focus. An undone session stays, marked "Undone", and its rows say "Undone by you".
+// Left out: "Kept on this Mac for 30 days" (neither core removes old activity yet) and read rows
+// (reads are not in the history). UNDRAWN: "Undoing…" while an undo is on its way.
+
+/** One change, as the feed shows it. */
+export interface ActivityChangeView {
+  id: string;
+  command: string;
+  /** The core's words, built from names other programs chose: untrusted. */
+  summary?: string | undefined;
+  at: string;
+  /** Undone by the person, or by the app or a tool itself. */
+  undone?: "you" | "app" | undefined;
+}
+
+/** One session (a batch) of one app, newest change first. */
+export interface ActivitySessionView {
+  batchId: string;
+  clientId: string;
+  /** Untrusted. */
+  clientName: string;
+  clientKind: "agent" | "cli";
+  startedAt: string;
+  changes: readonly ActivityChangeView[];
+}
+
+export type ActivityUndo = { kind: "activity"; id: string } | { kind: "batch"; id: string };
+
+export interface ActivityFeedProps {
+  sessions: readonly ActivitySessionView[];
+  /** Undos on their way, as `activity:<id>` or `batch:<id>`: shown as pending, nothing undone yet. */
+  undoing: ReadonlySet<string>;
+  onUndo: (target: ActivityUndo) => void;
+  /** Clock and time zone (stories pin both). */
+  now?: number | undefined;
+  timeZone?: string | undefined;
+}
+
+/** Plain words for a change the core gave no summary for. */
+const WORDS: Record<string, string> = {
+  "items.add": "Added items",
+  "items.update": "Edited an item",
+  "items.trash": "Moved items to Trash",
+  "items.restore": "Restored items from Trash",
+  "items.hide": "Hid items",
+  "items.unhide": "Showed hidden items",
+  "collections.create": "Created a collection",
+  "collections.update": "Edited a collection",
+  "collections.delete": "Deleted a collection",
+  "collections.addItems": "Added items to a collection",
+  "collections.removeItems": "Removed items from a collection",
+  "collections.reorder": "Reordered collections",
+  "tags.add": "Tagged items",
+  "tags.remove": "Removed a tag from items",
+  "tags.rename": "Renamed a tag",
+  "tags.update": "Edited a tag",
+  "tags.delete": "Deleted a tag",
+  "history.undo": "Undid a change",
+  "sync.upsert": "Synced items",
+};
+
+/** A change in words: the core's summary, cleaned and capped, or the table's words. */
+export function changeWords(c: Pick<ActivityChangeView, "command" | "summary">): string {
+  return (
+    (c.summary ? cleanUntrustedText(c.summary, 120) : "") ||
+    WORDS[c.command] ||
+    "Changed your library"
+  );
+}
+
+const time = (iso: string, timeZone?: string) =>
+  new Intl.DateTimeFormat("en-GB", {
+    ...(timeZone ? { timeZone } : {}),
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(Date.parse(iso));
+
+/** "Today, 21:38 · 3 changes", "Tuesday, 14:05 · 1 change", "2 Nov, 09:12 · 2 changes". */
+export function sessionWhen(s: ActivitySessionView, now: number, timeZone?: string): string {
+  const day = lastUsed(s.startedAt, now, timeZone);
+  const at = time(s.startedAt, timeZone);
+  const n = s.changes.length;
+  return `${day === at ? "Today" : day}, ${at} · ${n} ${n === 1 ? "change" : "changes"}`;
+}
+
+const shown = (name: string) => cleanUntrustedText(name) || "Unnamed app";
+
+function Tile({ s }: { s: ActivitySessionView }): ReactElement {
+  return (
+    <span className="sq-activity-tile" data-kind={s.clientKind} aria-hidden="true">
+      {s.clientKind === "cli" ? (
+        <Terminal size={12} strokeWidth={1.5} absoluteStrokeWidth focusable="false" />
+      ) : (
+        tileLetter(s.clientName)
+      )}
+    </span>
+  );
+}
+
+/** A button that sends an undo once, on a double click or a held Return. */
+function UndoButton({
+  pending,
+  label,
+  className,
+  onUndo,
+  children,
+}: {
+  pending: boolean;
+  label: string;
+  className: string;
+  onUndo: () => void;
+  children: string;
+}): ReactElement {
+  return (
+    <Button
+      size="sm"
+      className={className}
+      aria-label={pending ? undefined : label}
+      aria-disabled={pending || undefined}
+      aria-busy={pending || undefined}
+      onClick={() => {
+        if (!pending) onUndo();
+      }}
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+      }}
+    >
+      {pending ? "Undoing…" : children}
+    </Button>
+  );
+}
+
+function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProps }): ReactElement {
+  const id = useId();
+  const name = shown(s.clientName);
+  const left = s.changes.filter((c) => !c.undone);
+  const sessionPending = props.undoing.has(`batch:${s.batchId}`);
+  return (
+    <li className="sq-activity-session" aria-labelledby={id}>
+      <div className="sq-activity-head">
+        <Tile s={s} />
+        <span className="sq-activity-who">
+          <bdi id={id} className="sq-activity-app">
+            {name}
+          </bdi>
+          <span className="sq-agents-sub">
+            {sessionWhen(s, props.now ?? Date.now(), props.timeZone)}
+          </span>
+        </span>
+        {left.length === 0 ? (
+          <span className="sq-activity-tag">Undone</span>
+        ) : (
+          <UndoButton
+            className="sq-activity-undo-session"
+            pending={sessionPending}
+            label={`Undo session of ${name}`}
+            onUndo={() => props.onUndo({ kind: "batch", id: s.batchId })}
+          >
+            Undo session
+          </UndoButton>
+        )}
+      </div>
+      <ul className="sq-activity-changes">
+        {s.changes.map((c) => {
+          const words = changeWords(c);
+          const pending = sessionPending || props.undoing.has(`activity:${c.id}`);
+          return (
+            <li
+              key={c.id}
+              className="sq-activity-row"
+              data-undone={c.undone ? "" : undefined}
+              data-pending={pending ? "" : undefined}
+            >
+              <span className="sq-activity-time">{time(c.at, props.timeZone)}</span>
+              <span className="sq-activity-text">
+                <span className="sq-activity-words">{words}</span>
+                {c.undone === "you" ? <span className="sq-agents-sub">Undone by you</span> : null}
+              </span>
+              {c.undone || sessionPending ? null : (
+                <UndoButton
+                  className="sq-activity-undo"
+                  pending={pending}
+                  label={`Undo: ${words}`}
+                  onUndo={() => props.onUndo({ kind: "activity", id: c.id })}
+                >
+                  Undo
+                </UndoButton>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </li>
+  );
+}
+
+function Sessions(props: ActivityFeedProps): ReactElement {
+  return (
+    <ul className="sq-agents-panel sq-activity-panel">
+      {props.sessions.map((s) => (
+        <Session key={s.batchId} s={s} props={props} />
+      ))}
+    </ul>
+  );
+}
+
+function Empty(): ReactElement {
+  return (
+    <div className="sq-agents-panel sq-activity-empty">
+      <span className="sq-agents-strong">Nothing yet</span>
+      <span className="sq-agents-sub">What agents do appears here, each change with Undo.</span>
+    </div>
+  );
+}
+
+/** How many sessions "Recent activity" shows. */
+export const RECENT_SESSIONS = 3;
+
+/** "Recent activity", the right-hand column of the Agents page (R8-6 A). */
+export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => void }): ReactElement {
+  const id = useId();
+  const recent = props.sessions.slice(0, RECENT_SESSIONS);
+  return (
+    <section aria-labelledby={id} className="sq-activity sq-agents-section">
+      <div className="sq-agents-h2-row">
+        <h2 id={id} className="sq-agents-h2">
+          Recent activity
+        </h2>
+        {recent.length > 0 ? (
+          <button type="button" className="sq-unbutton sq-activity-link" onClick={props.onShowAll}>
+            Show all
+          </button>
+        ) : null}
+      </div>
+      {recent.length > 0 ? <Sessions {...props} sessions={recent} /> : <Empty />}
+    </section>
+  );
+}
+
+export interface ActivityPageProps extends ActivityFeedProps {
+  /** Apps with activity, for the filter. */
+  apps: readonly { id: string; name: string }[];
+  filter: string | null;
+  onFilter: (id: string | null) => void;
+  /** Older activity the core has not sent: read when the end of the list comes into view. */
+  hasMore?: boolean | undefined;
+  onLoadMore?: (() => void) | undefined;
+  headingRef?: RefObject<HTMLHeadingElement | null> | undefined;
+  /** Errors that stay until dismissed (a refused undo), as on the Agents page. */
+  notices?: readonly { id: string; text: string }[] | undefined;
+  onDismissNotice?: ((id: string) => void) | undefined;
+}
+
+/** The Activity page in the Settings rail (R8-6 B): every session, filtered by app. */
+export function ActivityPage(props: ActivityPageProps): ReactElement {
+  const id = useId();
+  const end = useRef<HTMLDivElement>(null);
+  const { hasMore, onLoadMore } = props;
+  useEffect(() => {
+    const el = end.current;
+    if (!el || !hasMore || !onLoadMore || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((e) => {
+      if (e.some((x) => x.isIntersecting)) onLoadMore();
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, onLoadMore]);
+  return (
+    <section className="sq-agents sq-activity sq-activity-page" aria-labelledby={id}>
+      <header className="sq-agents-header sq-activity-page-header">
+        <div className="sq-agents-intro">
+          <h1
+            id={id}
+            ref={props.headingRef}
+            tabIndex={-1}
+            className="sq-agents-title"
+            data-sq-focus-home=""
+          >
+            Activity
+          </h1>
+          <p className="sq-agents-lede">
+            Everything agents did in your library, newest first. Undo one change or a whole session.
+          </p>
+        </div>
+        {props.apps.length > 0 ? (
+          <SegmentedControl
+            label="Show"
+            className="sq-activity-filter"
+            value={props.filter ?? ""}
+            onValueChange={(v) => props.onFilter(v === "" ? null : v)}
+            options={[
+              { value: "", label: "All apps" },
+              ...props.apps.map((a) => ({ value: a.id, label: shown(a.name) })),
+            ]}
+          />
+        ) : null}
+      </header>
+      {(props.notices ?? []).map((n) => (
+        <div key={n.id} className="sq-agents-panel sq-agents-banner" role="alert">
+          <span className="sq-agents-grow">{n.text}</span>
+          <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
+            Dismiss
+          </Button>
+        </div>
+      ))}
+      {props.sessions.length > 0 ? <Sessions {...props} /> : <Empty />}
+      <div ref={end} aria-hidden="true" />
+    </section>
+  );
+}

@@ -1,11 +1,13 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import { Clock, X } from "lucide-react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { RailLink, RailNav, SidebarRail } from "../compositions/SidebarRail.tsx";
 import { modalOpen, PopupLayer } from "../modal.ts";
 import { AgentMark } from "./AgentMark.tsx";
 import { IconButton } from "./Button.tsx";
 import { Icon } from "./util.tsx";
+
+export type SettingsPage = "agents" | "activity";
 
 export interface SettingsSurfaceProps {
   open: boolean;
@@ -19,6 +21,9 @@ export interface SettingsSurfaceProps {
   finalFocus?: () => HTMLElement | null;
   /** The page is still loading: tests and screenshots wait while this is set. */
   settling?: boolean;
+  /** The page shown. With `onPage`, the rail also lists Activity (R8-6 B). */
+  page?: SettingsPage;
+  onPage?: (page: SettingsPage) => void;
   children: ReactNode;
 }
 
@@ -28,8 +33,9 @@ export interface SettingsSurfaceProps {
  * prompt (the pairing panel) still appears above it. Escape and the close button close it.
  *
  * The boards draw the rail with General, Library, Capture, Agents, Shortcuts and About. Only
- * Agents exists, so only Agents is listed. UNDRAWN: the close button (the boards draw a separate
- * window, closed by its own controls) and the crossfade in and out.
+ * Agents exists, so only Agents is listed, with Activity below it when the host shows it (R8-6 B).
+ * UNDRAWN: the close button (the boards draw a separate window, closed by its own controls) and
+ * the crossfade in and out.
  */
 export function SettingsSurface({
   open,
@@ -38,6 +44,8 @@ export function SettingsSurface({
   initialFocus,
   finalFocus,
   settling = false,
+  page = "agents",
+  onPage,
   children,
 }: SettingsSurfaceProps): ReactElement {
   return (
@@ -75,9 +83,24 @@ export function SettingsSurface({
                 />
               </div>
               <RailNav label="Sections">
-                <RailLink href="#agents" icon={<AgentMark />} current onNavigate={() => {}}>
+                <RailLink
+                  href="#agents"
+                  icon={<AgentMark />}
+                  current={page === "agents"}
+                  onNavigate={() => onPage?.("agents")}
+                >
                   Agents
                 </RailLink>
+                {onPage ? (
+                  <RailLink
+                    href="#activity"
+                    icon={<Icon icon={Clock} />}
+                    current={page === "activity"}
+                    onNavigate={() => onPage("activity")}
+                  >
+                    Activity
+                  </RailLink>
+                ) : null}
               </RailNav>
             </SidebarRail>
             <main className="sq-settings-main">{children}</main>

@@ -1,6 +1,6 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Lock, MoreHorizontal, Plus, Settings, Terminal, Trash2 } from "lucide-react";
-import { type ReactElement, type RefObject, useId, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { type ConnectApp, ConnectAppPanel, type SetupTextView } from "./ConnectAppPanel.tsx";
@@ -14,7 +14,8 @@ import { cx, Icon } from "./util.tsx";
 // Settings → Agents, as boards Agents and R4-AgentSettings draw it, with round 8's choices: one app
 // paused from its menu with Resume on its row (R8-1 B), Remove on a revoked row (R8-2 A) and the
 // panel for a list that cannot be read (R8-5 A). Left out for now: "Copy setup" for agent apps,
-// the MCP server status and Recent activity (other lanes). Every name an agent app chose is untrusted: cleaned, capped and shown as text.
+// the MCP server status. Recent activity (R8-6 A) comes from the host (ActivityFeed.tsx). Every
+// name an agent app chose is untrusted: cleaned, capped and shown as text.
 //
 // This page never answers a pairing request: a waiting request offers one action, which brings
 // up the pairing panel (the asking file, Read preselected, the arming delay). And it never shows a
@@ -117,6 +118,8 @@ export interface AgentsPageProps {
         connect?: { app: ConnectApp; copy?: "copied" | "refused" | undefined } | undefined;
       }
     | undefined;
+  /** "Recent activity" (R8-6 A), shown in the right-hand column while agents are on. */
+  recentActivity?: ReactNode;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
   timeZone?: string | undefined;
@@ -350,7 +353,6 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
           </Button>
         </div>
       ) : null}
-      {/* The right-hand column (Recent activity) belongs to another lane; its space is kept. */}
       <div className="sq-agents-columns">
         <div className="sq-agents-column">
           {requests.length > 0 ? (
@@ -445,6 +447,9 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
           ) : null}
           <NeverRules />
         </div>
+        {props.recentActivity ? (
+          <div className="sq-agents-column">{props.recentActivity}</div>
+        ) : null}
       </div>
     </>
   );
