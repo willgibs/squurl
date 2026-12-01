@@ -1,0 +1,3 @@
+- 2026-12-01 (core analysis review): an `AnalysisAnnouncer` or `MediaAnnouncer` forgets the ids it sent, so an id noted again after an event is sent again; test the "each id once" rule inside one gathering.
+- 2026-12-01 (core analysis review): to prove a stalled Vision request keeps `VisionLane`, park the work on a `CheckedContinuation` held in a `Mutex` and wrap it in `Bounded.run`; resume it at the end so nothing leaks.
+- 2026-12-01 (core analysis review): one conformance scenario runs alone with `node packages/api/conformance/run.ts --stdio native/.build/debug/squurl <name>` after any `swift test` built the debug `squurl`; the runner stops at a scenario's first failing step.
