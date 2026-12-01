@@ -108,7 +108,9 @@ func json(_ object: [String: Any]) -> String {
 @MainActor @Suite struct CopyTextTests {
     @Test(arguments: [
         "a", "https://example.com/a", "line one\nline two", "tab\there", "zero\u{200B}width",
-        "right\u{202E}left", "emoji 👩‍👩‍👧", String(repeating: "x", count: HostInput.maxText),
+        "right\u{202E}left", "emoji 👩‍👩‍👧", "\u{0}\u{7}\u{1B}[31m",
+        String(repeating: "x", count: 5_000),
+        String(repeating: "x", count: HostInput.maxText),
         String(repeating: "é", count: HostInput.maxText),
     ])
     func copiesPlainTextAsGiven(_ text: String) throws {
