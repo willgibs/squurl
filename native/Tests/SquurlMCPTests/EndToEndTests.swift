@@ -244,12 +244,13 @@ import Testing
         for size in ["thumbnail", "large", "original"] {
             let result = await h.call("view_image", ["ids": [id], "size": .string(size)])
             let out = ok(result)
-            // Derived files may be HEIC today: either an image, or "not available yet".
-            if let image = result.images.first {
-                #expect(["image/jpeg", "image/png"].contains(image["mimeType"]?.string ?? ""))
-                #expect(out["images"]?.array?.first?["id"] == id)
-            } else {
-                #expect(out["unavailable"]?.array?.first?["reason"] == "format_not_supported_yet")
+            // Previews are HEIC on disk wherever the Mac can encode it; the agent gets JPEG.
+            let image = try #require(result.images.first)
+            let mime = size == "original" ? "image/png" : "image/jpeg"
+            #expect(image["mimeType"]?.string == mime)
+            #expect(out["images"]?.array?.first?["id"] == id)
+            if size == "thumbnail" {
+                #expect(out["images"]?.array?.first?["width"] == .int(PreviewJPEG.thumbnailEdge))
             }
             #expect(!result.json.serialized().contains(fixture.dir.url.lastPathComponent))
         }

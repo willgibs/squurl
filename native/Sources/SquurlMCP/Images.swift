@@ -4,21 +4,38 @@ import SquurlModels
 
 /// Reads a media file the core named, defensively: the path must resolve inside the open
 /// library, the file is opened without following links, must be a regular file under a size
-/// limit, and its bytes must be JPEG or PNG. Paths never leave this type.
+/// limit. Originals are sent as they are, JPEG or PNG only; previews go through `PreviewJPEG`.
+/// Paths never leave this type.
 enum ImageReader {
     static let maxOriginalBytes = 5 * 1024 * 1024
-    static let maxDerivedBytes = 2 * 1024 * 1024
 
     enum Outcome: Sendable, Hashable {
         case image(ImageBlock)
-        /// A regular file, but not JPEG or PNG (HEIC derived files, for now).
+        /// A regular file, but not JPEG or PNG.
         case unsupportedFormat
         case tooLarge
         /// Outside the library, not a regular file, gone, or unreadable.
         case unreadable
     }
 
+    enum Bytes: Sendable, Hashable {
+        case data(Data)
+        case tooLarge
+        case unreadable
+    }
+
+    /// An original as it is stored: sent only when its own bytes are JPEG or PNG.
     static func read(path: String, libraryRoot: String, limit: Int) -> Outcome {
+        switch bytes(path: path, libraryRoot: libraryRoot, limit: limit) {
+        case .tooLarge: return .tooLarge
+        case .unreadable: return .unreadable
+        case .data(let data):
+            guard let mime = mimeType(of: data) else { return .unsupportedFormat }
+            return .image(ImageBlock(base64: data.base64EncodedString(), mimeType: mime))
+        }
+    }
+
+    static func bytes(path: String, libraryRoot: String, limit: Int) -> Bytes {
         guard let root = realPath(libraryRoot), let resolved = realPath(path),
             isInside(resolved, root)
         else { return .unreadable }
@@ -48,9 +65,7 @@ enum ImageReader {
             total += n
         }
         guard total <= limit else { return .tooLarge }
-        let data = Data(bytes.prefix(total))
-        guard let mime = mimeType(of: data) else { return .unsupportedFormat }
-        return .image(ImageBlock(base64: data.base64EncodedString(), mimeType: mime))
+        return .data(Data(bytes.prefix(total)))
     }
 
     /// `image/jpeg` or `image/png` from the bytes themselves; nil for anything else.
@@ -75,17 +90,28 @@ enum ImageReader {
 }
 
 enum ImageTools {
-    /// The `items.media` request for a size. This is the one place to ask for an agent-readable
-    /// variant once the core can make one: derived files may be HEIC today, which agents cannot
-    /// read, so those come back as `unavailable` until a JPEG or PNG variant is requested here.
+    /// The `items.media` request for a size.
     static func mediaParams(_ ids: [JSON], variant: String) -> JSON {
         ["ids": .array(ids), "variant": .string(variant)]
+    }
+
+    /// Why a picture is not sent, in words an agent can act on.
+    enum Reason {
+        static let none = "Squurl has no picture of this item to send."
+        static let unreadable = "Squurl could not read this picture."
+        static let undecodable = "This picture could not be decoded."
+        static let tooLarge = "This picture is too large to send."
+        static let timedOut = "This picture took too long to prepare; try again later."
+        static let originalFormat =
+            "The original is not JPEG or PNG, which is all Squurl sends as is; ask for size large instead."
+        static let originalTooLarge =
+            "The original is too large to send; ask for size large instead."
     }
 
     static let viewImage = Tool(
         name: "view_image", title: "View images",
         description:
-            "Look at up to 8 saved items as images. size: thumbnail (at most 512 px), large (at most 1568 px, the default) or original (one id only; falls back to large when too big or not JPEG or PNG). Items still being processed are listed in pending. \(dataNotice)",
+            "Look at up to 8 saved items as images, returned in the order asked. size: thumbnail (a JPEG of Squurl's \(PreviewJPEG.thumbnailEdge) px preview), large (a JPEG of its \(PreviewJPEG.largeEdge) px preview, the default) or original (one id only, the stored file if it is JPEG or PNG; otherwise, or when too big, you get large instead, marked fallbackFrom). Previews are never enlarged. pending: items whose picture is still being prepared; ask again in a few seconds. unavailable: items whose picture cannot be sent, each with a reason. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 8),
@@ -109,15 +135,16 @@ enum ImageTools {
         var unavailable: [JSON] = []
         var pending = result["pending"]?.array ?? []
         var missing = result["missing"]?.array ?? []
-        for entry in result["media"]?.array ?? [] {
+        let entries = inOrder(result["media"]?.array ?? [], of: ids)
+        for (entry, shownFirst) in zip(entries, await showAll(entries, variant: size, context)) {
             guard let id = entry["id"] else { continue }
-            var shown = try await show(entry, variant: size, context)
+            var shown = shownFirst
             if size == "original", shown.block == nil {
                 // Too big or not JPEG/PNG: the large variant instead, and say so.
                 let large = try await context.call(
                     "items.media", mediaParams([id], variant: "large"))
                 if let fallback = large["media"]?.array?.first {
-                    shown = try await show(fallback, variant: "large", context)
+                    shown = await show(fallback, variant: "large", context)
                     shown.record = shown.record?.setting("fallbackFrom", "original")
                 } else {
                     pending += large["pending"]?.array ?? []
@@ -137,7 +164,7 @@ enum ImageTools {
             parts.append("\(pending.count) still being prepared, try again shortly")
         }
         if !missing.isEmpty { parts.append("\(missing.count) with no image") }
-        if !unavailable.isEmpty { parts.append("\(unavailable.count) not available to agents yet") }
+        if !unavailable.isEmpty { parts.append("\(unavailable.count) that cannot be sent") }
         return ToolOutput(
             summary: parts.joined(separator: "; ") + ".",
             structured: [
@@ -147,33 +174,84 @@ enum ImageTools {
             images: blocks)
     }
 
-    struct Shown {
+    /// The core's entries in the order the ids were asked.
+    static func inOrder(_ entries: [JSON], of ids: [JSON]) -> [JSON] {
+        let position = Dictionary(
+            ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        return entries.enumerated().sorted {
+            (position[$0.element["id"] ?? .null] ?? Int.max, $0.offset)
+                < (position[$1.element["id"] ?? .null] ?? Int.max, $1.offset)
+        }.map(\.element)
+    }
+
+    /// Every entry at once, each conversion on the preview queue; answers keep the entries' order.
+    static func showAll(_ entries: [JSON], variant: String, _ context: Context) async -> [Shown] {
+        await withTaskGroup(of: (Int, Shown).self) { group in
+            for (index, entry) in entries.enumerated() {
+                group.addTask { (index, await show(entry, variant: variant, context)) }
+            }
+            var shown = [Shown](repeating: Shown(), count: entries.count)
+            for await (index, one) in group { shown[index] = one }
+            return shown
+        }
+    }
+
+    struct Shown: Sendable {
         var block: ImageBlock?
         var record: JSON?
         var reason = ""
     }
 
-    static func show(_ entry: JSON, variant: String, _ context: Context) async throws -> Shown {
-        guard let path = entry["path"]?.string else {
-            return Shown(reason: "not_available")
+    static func show(_ entry: JSON, variant: String, _ context: Context) async -> Shown {
+        guard let path = entry["path"]?.string else { return Shown(reason: Reason.none) }
+        let root = context.session.libraryRoot
+        if variant == "original" {
+            switch ImageReader.read(
+                path: path, libraryRoot: root, limit: ImageReader.maxOriginalBytes)
+            {
+            case .image(let block):
+                return Shown(
+                    block: block,
+                    record: record(
+                        entry, variant, block.mimeType, entry["width"] ?? 0, entry["height"] ?? 0))
+            case .unsupportedFormat: return Shown(reason: Reason.originalFormat)
+            case .tooLarge: return Shown(reason: Reason.originalTooLarge)
+            case .unreadable: return unreadable(context)
+            }
         }
-        let limit =
-            variant == "original" ? ImageReader.maxOriginalBytes : ImageReader.maxDerivedBytes
-        switch ImageReader.read(path: path, libraryRoot: context.session.libraryRoot, limit: limit)
-        {
-        case .image(let block):
-            return Shown(
-                block: block,
-                record: [
-                    "id": entry["id"] ?? .null, "variant": .string(variant),
-                    "width": entry["width"] ?? 0, "height": entry["height"] ?? 0,
-                    "mime": .string(block.mimeType),
-                ])
-        case .unsupportedFormat: return Shown(reason: "format_not_supported_yet")
-        case .tooLarge: return Shown(reason: "too_large")
-        case .unreadable:
-            context.configuration.log("a media file Squurl named could not be read safely")
-            return Shown(reason: "unreadable")
+        switch ImageReader.bytes(path: path, libraryRoot: root, limit: PreviewJPEG.maxFileBytes) {
+        case .tooLarge: return Shown(reason: Reason.tooLarge)
+        case .unreadable: return unreadable(context)
+        case .data(let data):
+            switch await PreviewJPEG.convert(data) {
+            case .success(let jpeg):
+                let block = ImageBlock(
+                    base64: jpeg.data.base64EncodedString(), mimeType: "image/jpeg")
+                return Shown(
+                    block: block,
+                    record: record(
+                        entry, variant, block.mimeType, .int(jpeg.width),
+                        .int(jpeg.height)))
+            case .failure(.undecodable): return Shown(reason: Reason.undecodable)
+            case .failure(.tooLarge): return Shown(reason: Reason.tooLarge)
+            case .failure(.timedOut): return Shown(reason: Reason.timedOut)
+            }
         }
+    }
+
+    static func record(
+        _ entry: JSON, _ variant: String, _ mime: String, _ width: JSON, _ height: JSON
+    )
+        -> JSON
+    {
+        [
+            "id": entry["id"] ?? .null, "variant": .string(variant), "width": width,
+            "height": height, "mime": .string(mime),
+        ]
+    }
+
+    static func unreadable(_ context: Context) -> Shown {
+        context.configuration.log("a media file Squurl named could not be read safely")
+        return Shown(reason: Reason.unreadable)
     }
 }

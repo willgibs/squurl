@@ -4,7 +4,8 @@ import Testing
 
 @testable import SquurlMCP
 
-/// `view_image` reads only the file the core names, inside the library, JPEG or PNG only.
+/// `view_image` reads only the file the core names, inside the library; previews go out as
+/// JPEG, originals only as the JPEG or PNG they are.
 @Suite struct ImageTests {
     let dir: TempDir
     let root: URL
@@ -50,18 +51,20 @@ import Testing
         return entry
     }
 
-    @Test func returnsJPEGAndPNGAsImageContent() async throws {
+    @Test func previewsGoOutAsJPEG() async throws {
         let png = makeImage()
-        let jpeg = makeImage(type: "public.jpeg")
+        let heic = makeImage(type: "public.heic")
         let (h, link) = harness([
             "large": [
-                entry("itm_a", try file("a.png", png)), entry("itm_b", try file("b.jpg", jpeg)),
+                entry("itm_a", try file("a.png", png)), entry("itm_b", try file("b.heic", heic)),
             ]
         ])
         let result = await h.call("view_image", ["ids": ["itm_a", "itm_b"]], modern: true)
         #expect(!result.isError)
-        #expect(result.images.map { $0["mimeType"] } == ["image/png", "image/jpeg"])
-        #expect(result.images.first?["data"]?.string == png.base64EncodedString())
+        #expect(result.images.map { $0["mimeType"] } == ["image/jpeg", "image/jpeg"])
+        let sent = Data(base64Encoded: result.images.first?["data"]?.string ?? "") ?? Data()
+        #expect(ImageReader.mimeType(of: sent) == "image/jpeg")
+        #expect(result.structured["images"]?.array?.first?["width"] == 64)
         #expect(result.structured["images"]?.array?.count == 2)
         #expect(result.summary == "Returning 2 images.")
         #expect(
@@ -72,7 +75,7 @@ import Testing
         #expect(!result.json.serialized().contains(root.path))
     }
 
-    @Test func heicIsNotAvailableYet() async throws {
+    @Test func aBrokenHEICIsUnavailableInWords() async throws {
         var heic = Data([0, 0, 0, 0x18])
         heic.append(Data("ftypheic".utf8))
         heic.append(Data(repeating: 0, count: 64))
@@ -84,9 +87,31 @@ import Testing
         #expect(result.images.isEmpty)
         #expect(
             result.structured["unavailable"] == [
-                ["id": "itm_h", "reason": "format_not_supported_yet"]
+                ["id": "itm_h", "reason": .string(ImageTools.Reason.undecodable)]
             ])
-        #expect(result.summary == "Returning 0 images; 1 not available to agents yet.")
+        #expect(result.summary == "Returning 0 images; 1 that cannot be sent.")
+    }
+
+    /// Eight in one call come back in the order asked, whatever order the core lists them in,
+    /// and a picture that cannot be sent does not hold back the others.
+    @Test func eightComeBackInTheOrderAsked() async throws {
+        let ids = (0..<8).map { "itm_\($0)" }
+        var entries: [JSON] = []
+        for (n, id) in ids.enumerated().reversed() {
+            let data = n == 3 ? Data("not a picture".utf8) : makeImage(width: 10 + n, height: 10)
+            entries.append(entry(id, try file("\(id).png", data)))
+        }
+        let (h, _) = harness(["thumbnail": entries])
+        let result = await h.call(
+            "view_image", ["ids": .array(ids.map { .string($0) }), "size": "thumbnail"])
+        let shown = result.structured["images"]?.array?.compactMap { $0["id"]?.string }
+        #expect(shown == ids.filter { $0 != "itm_3" })
+        #expect(
+            result.structured["images"]?.array?.compactMap { $0["width"] } == [
+                10, 11, 12, 14, 15, 16, 17,
+            ])
+        #expect(result.images.count == 7)
+        #expect(result.structured["unavailable"]?.array?.first?["id"] == "itm_3")
     }
 
     @Test func refusesFilesOutsideTheLibraryAndLinks() async throws {
@@ -108,25 +133,23 @@ import Testing
             "view_image", ["ids": ["itm_1", "itm_2", "itm_3", "itm_4", "itm_5", "itm_6"]])
         #expect(result.images.isEmpty)
         let reasons = result.structured["unavailable"]?.array?.compactMap { $0["reason"]?.string }
-        #expect(
-            reasons == [
-                "unreadable", "unreadable", "unreadable", "unreadable", "unreadable",
-                "not_available",
-            ])
+        let u = ImageTools.Reason.unreadable
+        #expect(reasons == [u, u, u, u, u, ImageTools.Reason.none])
+        #expect(!result.json.serialized().contains(dir.url.path))
     }
 
     @Test func refusesBytesThatAreNotImagesAndOversizedFiles() async throws {
         let fake = try file("fake.jpg", Data("<svg onload=alert(1)>".utf8))
         var big = makeImage(type: "public.jpeg")
-        big.append(Data(repeating: 0, count: ImageReader.maxDerivedBytes))
+        big.append(Data(repeating: 0, count: PreviewJPEG.maxFileBytes))
         let bigPath = try file("big.jpg", big)
         let (h, _) = harness(["large": [entry("itm_f", fake), entry("itm_b", bigPath)]])
         let result = await h.call("view_image", ["ids": ["itm_f", "itm_b"]])
         #expect(
             result.structured["unavailable"]
                 == [
-                    ["id": "itm_f", "reason": "format_not_supported_yet"],
-                    ["id": "itm_b", "reason": "too_large"],
+                    ["id": "itm_f", "reason": .string(ImageTools.Reason.undecodable)],
+                    ["id": "itm_b", "reason": .string(ImageTools.Reason.tooLarge)],
                 ])
     }
 
@@ -142,6 +165,7 @@ import Testing
         #expect(result.images.count == 1)
         #expect(result.structured["images"]?.array?.first?["variant"] == "large")
         #expect(result.structured["images"]?.array?.first?["fallbackFrom"] == "original")
+        #expect(result.images.first?["mimeType"] == "image/jpeg")
         #expect(link.commands == ["items.media", "items.media"])
     }
 
@@ -164,8 +188,9 @@ import Testing
         let response = await h.request(
             "resources/read", ["uri": "squurl://items/itm_01JD0000000000000000000001/thumbnail"])
         let content = response["result"]?["contents"]?.array?.first
-        #expect(content?["blob"]?.string == png.base64EncodedString())
-        #expect(content?["mimeType"] == "image/png")
+        let blob = Data(base64Encoded: content?["blob"]?.string ?? "") ?? Data()
+        #expect(ImageReader.mimeType(of: blob) == "image/jpeg")
+        #expect(content?["mimeType"] == "image/jpeg")
         #expect(response["result"]?["cacheScope"] == "private")
     }
 }

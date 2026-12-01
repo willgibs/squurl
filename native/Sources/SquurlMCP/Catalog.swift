@@ -42,7 +42,9 @@ enum Catalog {
         [
             "uriTemplate": "squurl://items/{id}/thumbnail", "name": "item-thumbnail",
             "title": "Item thumbnail",
-            "description": "One saved item's thumbnail, JPEG or PNG, at most 512 px.",
+            "description": .string(
+                "One saved item's thumbnail: a JPEG of Squurl's \(PreviewJPEG.thumbnailEdge) px preview."
+            ),
         ],
         [
             "uriTemplate": "squurl://collections/{id}", "name": "collection",
