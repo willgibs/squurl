@@ -86,10 +86,12 @@ if (mode === "list") {
     [`slowest of the rest (${slowest.file})`, ms(slowest.classifyMs), ms(slowest.loadMs + slowest.classifyMs)],
   ]));
   const wanted = (rest[0] ?? "").split(",").filter(Boolean);
-  print("Designer words:", table(["word", "vocabulary word", "classifier labels containing it", "pictures with one at 0.5"], wanted.map((w) => {
+  // Every label the classifier can give (labels.txt), not only those seen in the run.
+  print("Designer words:", table(["word", "vocabulary word", "pictures with the tag at 0.5", "classifier labels containing it", "pictures with one at 0.5"], wanted.map((w) => {
     const hits = [...evidence.keys()].filter((l) => l.includes(w));
     const n = ok.filter((p) => at(p.labels, 0.5).some((s) => hits.includes(s.name))).length;
-    return [w, words.has(w) ? "yes" : "no", hits.join(", ") || "none", n];
+    const tagged = words.has(w) ? ok.filter((p) => at(p.tags, 0.5).some((s) => s.name === w)).length : "-";
+    return [w, words.has(w) ? "yes" : "no", tagged, hits.join(", ") || "none", n];
   })));
 } else if (mode === "sheet") {
   const show = (scores) => at(scores, 0.5).map((s) => `${s.name} ${two(s.confidence)}`).join(", ") || "-";
