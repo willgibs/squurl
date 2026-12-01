@@ -248,6 +248,19 @@ test("a menu taller than the window scrolls, and every item is reachable by key 
   const menu = page.getByRole("menu");
   const items = menu.getByRole("menuitem");
   await expect(items.first()).toBeVisible();
+  // The menu settles first (its entrance, then its place and height from the space left): an
+  // item scrolled into view before that can end half a pixel outside it once the height lands.
+  await menu.evaluate(async (m) => {
+    await Promise.all(m.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {})));
+    let last = "";
+    for (;;) {
+      await new Promise((r) => requestAnimationFrame(r));
+      const r = m.getBoundingClientRect();
+      const now = `${r.y} ${r.height}`;
+      if (now === last) return;
+      last = now;
+    }
+  });
   const box = await menu.boundingBox();
   expect(box && box.y >= 0 && box.y + box.height <= 260).toBe(true);
   expect(await menu.evaluate((m) => m.scrollHeight > m.clientHeight)).toBe(true);
