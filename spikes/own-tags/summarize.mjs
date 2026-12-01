@@ -4,6 +4,7 @@
 //   node summarize.mjs sheet <out.jsonl>                   every fifth picture, what it got at 0.5
 //   node summarize.mjs judged <out.jsonl> <verdicts.txt>   the verdicts' shares per threshold
 //   node summarize.mjs rule <out.jsonl> <verdicts.txt> <T|L> <threshold> <cap> [stop,list]
+//   node summarize.mjs same <out.jsonl> <other.jsonl>      pictures whose labels or tags differ
 // Verdict lines: `<position> <T|L> <name> <u|g|w>` (T a vocabulary tag, L a raw label; u right
 // and useful, g right but too general, w wrong). Lines starting with # are ignored.
 import { existsSync, readFileSync } from "node:fs";
@@ -99,7 +100,9 @@ if (mode === "list") {
   const missing = sampled(all).flatMap((p) =>
     [["T", p.tags], ["L", p.labels]].flatMap(([kind, list]) =>
       at(list, 0.5).filter((s) => !rows.some((r) => r.position === p.position && r.kind === kind && r.name === s.name)).map((s) => `${p.position} ${kind} ${s.name}`)));
-  print(`${rows.length} verdicts on ${sampled(all).length} pictures; missing: ${missing.length} ${missing.join("; ")}`);
+  const bare = (t) => sampled(all).filter((p) => !at(p.tags, t).length).length;
+  print(`${rows.length} verdicts on ${sampled(all).length} pictures; missing: ${missing.length} ${missing.join("; ")}`,
+    `sample pictures with no tag: ${thresholds.map((t) => `${bare(t)} at ${t}`).join(", ")}`);
   const head = ["threshold", "judged", ...Object.values(kinds)];
   for (const [kind, title] of [["T", "Vocabulary tags"], ["L", "Raw labels"]]) {
     print(`${title}:`, table(head, thresholds.map((t) => [t, ...shares(rows.filter((r) => r.kind === kind && r.confidence >= t))])));
@@ -114,11 +117,17 @@ if (mode === "list") {
   const stopped = new Set(stop.split(",").filter(Boolean));
   const apply = (p) => at(kind === "T" ? p.tags : p.labels, Number(threshold)).filter((s) => !stopped.has(s.name)).slice(0, Number(cap));
   const counts = all.map((p) => apply(p).length);
-  const kept = sampled(all).flatMap((p) => apply(p).map((s) => rows.find((r) => r.position === p.position && r.kind === kind && r.name === s.name))).filter(Boolean);
+  const found = sampled(all).flatMap((p) => apply(p).map((s) => rows.find((r) => r.position === p.position && r.kind === kind && r.name === s.name)));
+  const kept = found.filter(Boolean);
   print(`rule ${kind} >= ${threshold}, at most ${cap}, stop: ${stop || "none"}`,
-    table(["pictures", "0", "1 to 3", "4 to 6", "more than 6", "tags in all", "judged", ...Object.values(kinds)],
-      [[all.length, ...bins(counts), counts.reduce((a, b) => a + b, 0), ...shares(kept)]]),
+    table(["pictures", "0", "1 to 3", "4 to 6", "more than 6", "tags in all", "sample: not judged", "judged", ...Object.values(kinds)],
+      [[all.length, ...bins(counts), counts.reduce((a, b) => a + b, 0), found.length - kept.length, ...shares(kept)]]),
     tally(all.flatMap((p) => apply(p).map((s) => s.name))).slice(0, 15).map(([n, c]) => `${n} ${c}`).join(", "));
+} else if (mode === "same") {
+  const [x, y] = [pictures(first), pictures(second)];
+  const key = (p) => JSON.stringify([p.file, p.labels, p.tags, p.shipped, p.error]);
+  const differ = x.filter((p, i) => key(p) !== key(y[i] ?? {}));
+  print(`${x.length} and ${y.length} pictures; ${differ.length} differ: ${differ.map((p) => p.file).join(", ")}`);
 } else {
   console.error("usage: see the top of summarize.mjs");
   process.exit(2);
