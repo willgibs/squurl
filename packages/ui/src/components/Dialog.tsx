@@ -26,6 +26,8 @@ export interface DialogContentProps {
   className?: string;
   /** Where focus goes on close (Base UI `finalFocus`); by default, back where it came from. */
   finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
+  /** Opened over another dialog (Settings): Base UI draws no scrim for a nested dialog unless told. */
+  nested?: boolean;
 }
 
 /**
@@ -39,11 +41,12 @@ export function DialogContent({
   actions,
   className,
   finalFocus,
+  nested = false,
 }: DialogContentProps): ReactElement {
   return (
     <PopupLayer.Provider value="modal">
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="sq-scrim" />
+        <BaseDialog.Backdrop className="sq-scrim" forceRender={nested} />
         <BaseDialog.Viewport className="sq-dialog-viewport">
           <BaseDialog.Popup
             className={cx("sq-glass sq-dialog", className)}

@@ -462,6 +462,7 @@ function RegistryUnreadable({
       </div>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent
+          nested
           title="Reset paired apps?"
           finalFocus={() => {
             const gone = reset.current;
@@ -720,6 +721,7 @@ function RemoveConfirmation({
       }}
     >
       <DialogContent
+        nested
         title={`Remove ${name}?`}
         className="sq-agents-confirm"
         finalFocus={() => {
