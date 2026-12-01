@@ -57,7 +57,9 @@ test("a step that names two actions is refused when it loads", () => {
   try {
     const twice = "name: twice\nsteps:\n  - disconnect: x\n    call: items.query\n";
     writeFileSync(join(dir, "twice.yaml"), twice);
-    expect(() => loadScenarios(dir)).toThrow(/exactly one of call, await, disconnect or connect/);
+    expect(() => loadScenarios(dir)).toThrow(
+      /exactly one of call, await, disconnect, connect or advanceDays/,
+    );
     writeFileSync(join(dir, "twice.yaml"), "name: none\nsteps:\n  - note: nothing\n");
     expect(() => loadScenarios(dir)).toThrow(/exactly one/);
   } finally {

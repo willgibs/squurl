@@ -25,18 +25,33 @@
     /// The request and response envelopes pass through byte for byte. Closing stdin waits for
     /// requests in flight, closes the library and exits.
     enum RPCHost {
+        /// The seconds a `--fake-clock` file adds to the time (it holds milliseconds; none when
+        /// it is absent or unreadable).
+        static func offset(in file: URL) -> TimeInterval {
+            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            return (Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0) / 1000
+        }
+
         static func run(
-            library url: URL, fakeFetch: Bool = false, service folder: URL? = nil,
-            extensionOrigin: String? = nil
+            library url: URL, fakeFetch: Bool = false, fakeClock: URL? = nil,
+            service folder: URL? = nil, extensionOrigin: String? = nil
         ) async -> Int32 {
+            // --fake-clock: the time is the real time plus the milliseconds the file holds, so
+            // conformance can let thirty days pass without waiting.
+            var clock: (@Sendable () -> Date)?
+            if let fakeClock {
+                clock = { Date().addingTimeInterval(Self.offset(in: fakeClock)) }
+            }
+            let options = LibraryStore.OpenOptions(
+                dailySnapshot: false, clock: clock ?? { Date() })
             let store: LibraryStore
             do {
                 if FileManager.default.fileExists(atPath: url.path) {
-                    store = try LibraryStore.open(
-                        at: url, options: LibraryStore.OpenOptions(dailySnapshot: false))
+                    store = try LibraryStore.open(at: url, options: options)
                 } else {
                     let name = url.deletingPathExtension().lastPathComponent
-                    store = try LibraryStore.create(at: url, name: name.isEmpty ? "Library" : name)
+                    store = try LibraryStore.create(
+                        at: url, name: name.isEmpty ? "Library" : name, options: options)
                 }
             } catch {
                 log("cannot open the library: \(error)")
@@ -48,7 +63,7 @@
             let fetcher = fakeFetch ? MediaFetcher(transport: FakeFetchTransport()) : MediaFetcher()
             let core = Core(
                 store: store, ingest: IngestConfiguration(headerProbeLimit: .seconds(120)),
-                fetcher: fetcher, log: log)
+                fetcher: fetcher, log: log, expiryClock: clock)
             do { try await core.start() } catch { log("ingest did not start: \(error)") }
             // --service: the app-level service on a real socket beside the stdio sessions.
             var serviceHost: ServiceHost?

@@ -36,6 +36,7 @@ public final class Session: Sendable {
 
     /// Runs one request envelope (UTF-8 JSON) and returns the response envelope.
     public func handle(_ request: Data) async -> Data {
+        core.expireIfDue()
         // The limits apply before parsing (the header parse below recurses once per level): a
         // request over either is only scanned for its id.
         switch JSONGuard.check(request) {

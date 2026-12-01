@@ -5,6 +5,8 @@ import type { Adapter, ClientSpec } from "../runner.ts";
 
 /** A library that hands out one connection per client (MockLibrary satisfies this). */
 export interface ConnectableCore {
+  /** Moves the core's clock forward (MockLibrary's injected clock), for `advanceDays`. */
+  advanceClock?(ms: number): void;
   connect(spec: ClientSpec): {
     handle(request: unknown): Promise<ResponseEnvelope>;
     /** Events for this connection; returns a function that stops delivery. */
@@ -65,6 +67,10 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
           const connection = connections.get(client);
           if (!connection?.close) throw new Error(`${client} cannot disconnect`);
           connection.close();
+        },
+        async advanceClock(ms) {
+          if (!core.advanceClock) throw new Error(`${name} has no injected clock`);
+          core.advanceClock(ms);
         },
         async close() {
           for (const stop of stops) stop();

@@ -25,7 +25,7 @@
 // Nothing else goes to stdout; logs go to stderr. Closing stdin waits for requests in
 // flight, closes the library and ends the process.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -177,7 +177,10 @@ export function stdioAdapter(options: StdioOptions): Adapter {
     async open(clients) {
       const dir = mkdtempSync(join(tmpdir(), "squurl-conformance-"));
       const library = join(dir, "Conformance.squurllibrary");
-      const host = new Host(options.command, args(library));
+      // --fake-clock: the file holds milliseconds the core adds to the time (advanceDays).
+      const clock = join(dir, "clock");
+      let offset = 0;
+      const host = new Host(options.command, [...args(library), "--fake-clock", clock]);
       try {
         // The app first, as in the real app; the first open waits for the library to be created.
         const ordered = Object.entries(clients).sort(([a], [b]) =>
@@ -195,6 +198,10 @@ export function stdioAdapter(options: StdioOptions): Adapter {
         send(client, request) {
           if (!(client in clients)) throw new Error(`no client ${client}`);
           return host.send(tag(client), request, timeout);
+        },
+        async advanceClock(ms) {
+          offset += ms;
+          writeFileSync(clock, String(offset));
         },
         events(client) {
           return host.events.get(tag(client)) ?? [];

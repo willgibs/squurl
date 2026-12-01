@@ -70,6 +70,13 @@ struct RPC: AsyncParsableCommand {
     @Option(
         name: .long,
         help:
+            "The conformance clock: this file holds milliseconds to add to the real time (absent: none)."
+    )
+    var fakeClock: String?
+
+    @Option(
+        name: .long,
+        help:
             "Also serve the app-level service on a socket in this folder (clients.json, credentials/, run/core.sock)."
     )
     var service: String?
@@ -85,6 +92,7 @@ struct RPC: AsyncParsableCommand {
         #if DEBUG
             let code = await RPCHost.run(
                 library: URL(fileURLWithPath: library), fakeFetch: fakeFetch,
+                fakeClock: fakeClock.map { URL(fileURLWithPath: $0) },
                 service: service.map { URL(fileURLWithPath: $0) }, extensionOrigin: extensionOrigin)
             throw ExitCode(code)
         #else

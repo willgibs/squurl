@@ -14,7 +14,7 @@
 // whatever token the credential file holds by then; a refusal becomes the ACCESS_DENIED error a
 // client library reports for it. A declined label is only told `unpaired` with canRequest false
 // on a new connection, so a client that was refused `denied` keeps reporting `denied`.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -305,6 +305,8 @@ export function socketAdapter(options: SocketOptions): Adapter {
     async open(clients) {
       const dir = mkdtempSync(join(tmpdir(), "squurl-socket-"));
       const folder = join(dir, "S");
+      const clock = join(dir, "clock");
+      let offset = 0;
       const host = new Host(options.command, [
         "rpc",
         "--stdio",
@@ -315,6 +317,9 @@ export function socketAdapter(options: SocketOptions): Adapter {
         folder,
         "--extension-origin",
         EXTENSION_ORIGIN,
+        // The file holds milliseconds the core adds to the time (advanceDays).
+        "--fake-clock",
+        clock,
       ]);
       const onSocket = new Map<string, Client>();
       let serial = 0;
@@ -378,6 +383,10 @@ export function socketAdapter(options: SocketOptions): Adapter {
           const socket = onSocket.get(client);
           if (!socket || !clients[client]?.later) throw new Error(`${client} cannot connect`);
           return socket.arrive();
+        },
+        async advanceClock(ms) {
+          offset += ms;
+          writeFileSync(clock, String(offset));
         },
         async disconnect(client) {
           const socket = onSocket.get(client);

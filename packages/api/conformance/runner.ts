@@ -39,7 +39,7 @@ export interface ClientSpec {
 export type ScenarioLayer = "core" | "service";
 
 export interface Step {
-  /** A command name. A step has `call`, `await` or `disconnect`. */
+  /** A command name. A step has `call`, `await`, `disconnect`, `connect` or `advanceDays`. */
   call?: string;
   /**
    * An event name: wait until the client has received an event of this name, not matched by an
@@ -58,6 +58,11 @@ export interface Step {
    * pending client's request is up), or the ACCESS_DENIED error its refusal becomes.
    */
   connect?: string;
+  /**
+   * The core's injected clock moves forward this many days (fractions allowed). Like a day
+   * passing with the library open, the core runs its daily check before its next request.
+   */
+  advanceDays?: number;
   /** For `await`: how long to wait, in ms. Default 20000. */
   within?: number;
   /** Which client sends it (a key of `clients`). Default "app". */
@@ -106,6 +111,8 @@ export interface Session {
   disconnect(client: string): Promise<void>;
   /** Connects a `later` client: how its handshake (and, when pending, its request) ended. */
   connect?(client: string): Promise<ResponseEnvelope>;
+  /** Moves the core's injected clock forward (`advanceDays` steps). */
+  advanceClock?(ms: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -135,12 +142,16 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
       }
       for (const [i, step] of s.steps.entries()) {
         // A step does one thing: a second action would be skipped silently.
-        const actions = [step.call, step.await, step.disconnect, step.connect].filter(
-          (a) => a !== undefined,
-        );
+        const actions = [
+          step.call,
+          step.await,
+          step.disconnect,
+          step.connect,
+          step.advanceDays,
+        ].filter((a) => a !== undefined);
         if (actions.length !== 1) {
           throw new Error(
-            `${f}: step ${i + 1} needs exactly one of call, await, disconnect or connect`,
+            `${f}: step ${i + 1} needs exactly one of call, await, disconnect, connect or advanceDays`,
           );
         }
         // Only a client declared `later` can connect, and only once: a typo fails here.
@@ -326,12 +337,22 @@ export async function runScenario(scenario: Scenario, adapter: Adapter): Promise
           ? `await ${step.await}`
           : step.connect !== undefined
             ? `connect ${step.connect}`
-            : `disconnect ${step.disconnect}`);
+            : step.advanceDays !== undefined
+              ? `advanceDays ${step.advanceDays}`
+              : `disconnect ${step.disconnect}`);
       const where = `step ${index + 1} (${what}${step.note ? `: ${step.note}` : ""})`;
       const as = step.as ?? "app";
       if (!clients[as]) {
         failures.push(`${where}: unknown client ${as}`);
         break;
+      }
+      if (step.advanceDays !== undefined) {
+        if (!session.advanceClock || !(step.advanceDays > 0)) {
+          failures.push(`${where}: this core has no injected clock, or the days are not positive`);
+          break;
+        }
+        await session.advanceClock(step.advanceDays * 86_400_000);
+        continue;
       }
       if (step.disconnect !== undefined) {
         if (!clients[step.disconnect] || step.disconnect === "app") {

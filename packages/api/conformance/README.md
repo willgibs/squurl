@@ -36,7 +36,7 @@ Every scenario opens one fresh, empty library. The client `app` always exists (k
 
 ## Steps
 
-A step has exactly one of `call`, `await`, `disconnect`, `connect` (the loader refuses a step with none or two).
+A step has exactly one of `call`, `await`, `disconnect`, `connect`, `advanceDays` (the loader refuses a step with none or two).
 
 | Field | Meaning |
 |---|---|
@@ -48,6 +48,7 @@ A step has exactly one of `call`, `await`, `disconnect`, `connect` (the loader r
 | `within` | for `await`: milliseconds to wait (default 20000) |
 | `disconnect` | a client key (not `app`): its connection closes, as when its program quits. Nothing reconnects it unless a later step sends as it. |
 | `connect` | a `later` client: it connects now. The answer is an envelope: ok with `result: { handshake }` (`welcome`, `unpaired`, or `pairing` once a pending client's request is up), or the ACCESS_DENIED error its refusal becomes. |
+| `advanceDays` | the core's injected clock moves forward this many days (fractions allowed): the mock's clock, or the file `squurl rpc --stdio --fake-clock` reads. As when a day passes with the library open, the core runs its daily check (the thirty-day rules) before its next request. |
 | `expect` | `result` (the ok result must match), `error` (the reply must be an error that matches), or `event` (for `await`). With neither `result` nor `error` the step must simply succeed. |
 | `save` | `name: path`: keep a value for later steps, read from the response (`result.outcomes.0.id`), or from `{ event }` for `await` (`event.data.x`). A missing path fails a `call` or `connect` step; for `await` the variable is left unset, and a later step that uses it fails. |
 | `note` | shown when the step fails |

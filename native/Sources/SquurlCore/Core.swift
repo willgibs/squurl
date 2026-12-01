@@ -38,6 +38,10 @@ public final class Core: Sendable {
     let expiryInterval: Duration
     /// The task that runs them; cancelled by `stop()`.
     private let expiryTask = Mutex<Task<Void, Never>?>(nil)
+    /// A test host's injected clock (`squurl rpc --stdio --fake-clock`): the rules then also run
+    /// before a request once a day of that clock has passed since they last ran, as the mock's do.
+    private let expiryClock: (@Sendable () -> Date)?
+    private let lastExpiry: Mutex<Date?>
     /// Downloads in flight by session, so closing a session or stopping the core cancels them.
     private let downloads = Mutex<Downloads>(Downloads())
     struct Downloads {
@@ -51,10 +55,13 @@ public final class Core: Sendable {
         analysis: AnalysisConfiguration = AnalysisConfiguration(),
         fetcher: MediaFetcher = MediaFetcher(),
         expiryInterval: Duration = .seconds(86_400),
-        log: @escaping @Sendable (String) -> Void = { _ in }
+        log: @escaping @Sendable (String) -> Void = { _ in },
+        expiryClock: (@Sendable () -> Date)? = nil
     ) {
         self.store = store
         self.expiryInterval = expiryInterval
+        self.expiryClock = expiryClock
+        self.lastExpiry = Mutex(expiryClock?())
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.fetcher = fetcher
         self.log = log
@@ -94,6 +101,21 @@ public final class Core: Sendable {
             }
         }
         expiryTask.withLock { $0 = task }
+    }
+
+    /// With an injected clock: runs the thirty-day rules when a day of it has passed since they
+    /// last ran. Without one, nothing (the daily task runs them).
+    func expireIfDue() {
+        guard let expiryClock else { return }
+        let now = expiryClock()
+        let due = lastExpiry.withLock { last in
+            guard let previous = last, now.timeIntervalSince(previous) < 86_400 else {
+                last = now
+                return true
+            }
+            return false
+        }
+        if due { runExpiry() }
     }
 
     /// Runs the thirty-day rules now and tells subscribers what changed.

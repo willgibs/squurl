@@ -1,0 +1,32 @@
+name: younger-undo-outlives-its-activity
+description: An activity is removed only when it is itself older than thirty days; a younger undo of it stays listed, still naming it, and undoing that undo is refused as for a missing activity.
+covers: [history.list, history.undo]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: trashed and brought back late }] }
+    save: { item: result.outcomes.0.id }
+  - call: items.trash
+    params: { ids: ["${item}"] }
+    save: { trashed: result.activityId }
+    note: day 0
+  - advanceDays: 29
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trashed}" } }
+    expect: { result: { undone: ["${trashed}"] } }
+    save: { undo: result.activityIds.0 }
+    note: day 29
+  - advanceDays: 2
+  - call: history.list
+    params: {}
+    expect: { result: { activities: [{ id: "${undo}", undoes: "${trashed}" }] } }
+    note: day 31, the add and the trash are gone, the undo stays
+  - call: history.undo
+    params: { target: { kind: activity, id: "${undo}" } }
+    expect: { error: { code: NOT_FOUND } }
+    note: redoing would undo an activity no longer kept
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trashed}" } }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.get
+    params: { ids: ["${item}"] }
+    expect: { result: { items: [{ id: "${item}", trashedAt: { $absent: true } }] } }
