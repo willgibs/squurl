@@ -84,6 +84,10 @@ Decided by the orchestrator from the round 10 boards (R10-3) under the owner's d
 
 Palette and "Show in Finder" wait for the contract (one dominant color today; no reveal command).
 
+## The extension's popup, round 12 (2026-11-30)
+
+Option A of board R12-3: the badge plus a popup on the icon, no toast on the page. The badge is ink `#161616` with white text: none at rest, "…" from three seconds into a slow save, the check for about two seconds, "!" until the next save or until the popup opens. The popup (320 px, the system font, light and dark from the browser) is a header "Squurl" with Connected, "Squurl is closed" or "Not connected", one state in the board's words, and a foot line. The saved thing shows as its name, site and kind, never its picture; only an image has a glyph. "Show in Squurl", the waiting count and "Open Squurl" wait for new helper messages and an app address scheme.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
