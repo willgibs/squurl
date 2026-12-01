@@ -390,9 +390,9 @@ test("Escape from a reviewed request returns focus to its Review button", async 
   await toggleKey(page);
   await ask(page, "Kestrel");
   await expect(panel(page)).toBeVisible();
-  // For a frame or two after the panel appears, focus is still on Settings' heading, and
-  // Settings, which leaves Escape to the panel, also stops the key there. A person pressing
-  // Escape in that instant sees nothing happen and the panel stay; it closes on the next press.
+  // Focus moves into the panel a frame or two after it appears; an Escape before then is covered
+  // by "Escape reaches the pairing panel in the frame it appears". Here focus must be inside, so
+  // that focus can be checked coming back to Review.
   await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
@@ -405,6 +405,42 @@ test("Escape from a reviewed request returns focus to its Review button", async 
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(review).toBeFocused();
+  expect((await list(page))?.pending).toEqual(["Kestrel"]);
+});
+
+test("Escape reaches the pairing panel in the frame it appears, wherever focus still is", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  // Press Escape in the very task the panel is added: focus is still on Settings' heading.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      if (!document.querySelector(".sq-pairing")) return;
+      seen.disconnect();
+      const at = document.activeElement ?? document.body;
+      (window as { __escapeAt?: string }).__escapeAt = at.tagName;
+      at.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          code: "Escape",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  });
+  await ask(page, "Kestrel");
+  await expect
+    .poll(() => page.evaluate(() => (window as { __escapeAt?: string }).__escapeAt))
+    .toBe("H1");
+  await expect(panel(page)).toHaveCount(0);
+  // Escape dismisses, it never answers: Settings stays, and the request waits there.
+  await expect(settings(page)).toBeVisible();
+  const waiting = settings(page).getByRole("region", { name: "Waiting for you" });
+  await expect(waiting.getByRole("button", { name: "Review request from Kestrel" })).toBeVisible();
   expect((await list(page))?.pending).toEqual(["Kestrel"]);
 });
 
