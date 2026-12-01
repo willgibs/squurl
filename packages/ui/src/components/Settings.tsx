@@ -5,6 +5,7 @@ import { RailLink, RailNav, SidebarRail } from "../compositions/SidebarRail.tsx"
 import { modalOpen, PopupLayer } from "../modal.ts";
 import { AgentMark } from "./AgentMark.tsx";
 import { IconButton } from "./Button.tsx";
+import { holdTabInside } from "./Dialog.tsx";
 import { Icon } from "./util.tsx";
 
 export type SettingsPage = "agents" | "activity";
@@ -68,6 +69,7 @@ export function SettingsSurface({
             className="sq-settings"
             aria-label="Settings"
             data-sq-modal=""
+            ref={holdTabInside}
             data-settling={settling ? "" : undefined}
             {...(initialFocus ? { initialFocus } : {})}
             {...(finalFocus ? { finalFocus: () => finalFocus() ?? true } : {})}

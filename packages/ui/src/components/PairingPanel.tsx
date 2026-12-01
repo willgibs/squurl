@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Button } from "./Button.tsx";
+import { holdTabInside } from "./Dialog.tsx";
 import { displayPath, middleTruncatePath } from "./path.ts";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 
@@ -230,6 +231,7 @@ export function PairingPanel({
             aria-labelledby={`${id}-title`}
             aria-describedby={`${id}-sub ${id}-origin ${id}-note`}
             initialFocus={checkedRef}
+            ref={holdTabInside}
             finalFocus={finalFocus}
             onKeyDown={() => setKeyed(true)}
           >
