@@ -98,15 +98,25 @@ steps:
   - call: collections.create
     params: { name: "Wayfinding systems for airports, stations and hospitals around the world" }
   - call: tags.add
-    params: { name: "🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨", itemIds: ["${c}"] }
+    params:
+      {
+        name: "🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨",
+        itemIds: ["${c}"],
+      }
   - call: history.list
     params: { limit: 40 }
     expect:
       result:
         hasMore: false
         activities:
-          - { command: tags.add, summary: "Tagged 1 item with 🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨…" }
-          - { command: collections.create, summary: "Created collection Wayfinding systems for airports, stations and hospitals aro…" }
+          - {
+              command: tags.add,
+              summary: "Tagged 1 item with 🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨…",
+            }
+          - {
+              command: collections.create,
+              summary: "Created collection Wayfinding systems for airports, stations and hospitals aro…",
+            }
           - { command: items.emptyTrash, summary: "Emptied the Trash (2 items)" }
           - { command: items.deleteForever, summary: "Deleted 1 item forever" }
           - { command: items.trash, cannotUndo: needs_deleted_item, summary: { $absent: true } }
