@@ -202,7 +202,8 @@ async function drive({ item, show }: Setup): Promise<void> {
     document.querySelector<HTMLElement>(".sq-focus-seg[data-on]")?.click();
     await until(() => document.querySelector("[role='menuitem']"));
   }
-  if (show === "edge") at = { x: stageW - 40, y: window.innerHeight / 2 + 60 };
+  // The poster is the last item: the arrow back, near the left edge.
+  if (show === "edge") at = { x: 40, y: window.innerHeight / 2 + 60 };
   if (show === "rest") {
     await wait(2400);
   } else if (show !== "plain") {
@@ -275,7 +276,7 @@ export const AtRest: Story = { args: { item: "Harbour poster", show: "rest" } };
 export const Zoomed: Story = { args: { item: "Harbour poster", show: "zoomed" } };
 /** In between: the readout and its menu (R10-1 w6). */
 export const InBetween: Story = { args: { item: "Harbour poster", show: "between" } };
-/** The pointer near the stage's right edge: the next arrow (R10-1 w1). */
+/** The pointer near the stage's left edge: the previous arrow (R10-1 w1 draws the next one). */
 export const EdgeArrow: Story = { args: { item: "Harbour poster", show: "edge" } };
 /** A tall page opens at the width that fits, from its top (R10-4 w2). */
 export const Tall: Story = { args: { item: "Shop home, full page", show: "open" } };
