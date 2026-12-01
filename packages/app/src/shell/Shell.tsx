@@ -40,7 +40,6 @@ import { displayName } from "../collections/names.ts";
 import {
   type FocusMorphHandle,
   FocusMorphLayer,
-  fitRect,
   type GridHandle,
   MasonryGrid,
   neighbor,
@@ -49,6 +48,7 @@ import {
 import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
+import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { tagName as cleanTagName, itemLabel } from "./labels.ts";
@@ -71,6 +71,7 @@ import {
   tagView,
   type ViewId,
 } from "./views.ts";
+import { openingView, viewRect } from "./zoom.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
 export interface InitialState {
@@ -160,6 +161,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   const grid = useRef<GridHandle<ItemID, Item>>(null);
   const morph = useRef<FocusMorphHandle<ItemID>>(null);
+  const stage = useRef<FocusStageHandle>(null);
   const shellRoot = useRef<HTMLDivElement>(null);
   // Set when the focused view opens; focus moves into it once it has rendered.
   const focusDialog = useRef(false);
@@ -597,8 +599,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   state.current = { mode, view, selected, focusId };
 
   const { startCreate } = collections;
-  useEffect(() => {
-    const step = (dir: 1 | -1 | "up" | "down") => {
+  // The focused view steps through the view behind: J/K and the arrows, ‹ › and the edge arrows.
+  const step = useCallback(
+    (dir: 1 | -1 | "up" | "down") => {
       const ctl = grid.current?.controller;
       const id = state.current.focusId;
       if (!ctl || !id) return;
@@ -611,8 +614,10 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       if (next === at || next < 0) return;
       ctl.setFocus(next);
       showFocus(ctl.rows.idAt(next), "go");
-    };
-
+    },
+    [showFocus],
+  );
+  useEffect(() => {
     // Capture: the focused view and Quick Look take keys before the grid sees them.
     const onCapture = (e: KeyboardEvent) => {
       if (modalOpen()) return;
@@ -622,6 +627,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         if (typing) return;
         // Delete and Select All would act on the grid's selection, which is out of sight here.
         if (e.key === "Backspace" || e.key === "Delete" || (isMeta(e) && e.key === "a")) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        // Zoom, moving a zoomed picture and Escape back to Fit come first.
+        if (stage.current?.key(e)) {
           e.preventDefault();
           e.stopPropagation();
           return;
@@ -667,7 +678,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       const t = e.target as HTMLElement;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {
-        setMode((["library", "collections", "boards"] as const)[Number(e.key) - 1] ?? "library");
+        // While the focused view is open these keys are its own (zoom), never the modes behind.
+        if (!state.current.focusId)
+          setMode((["library", "collections", "boards"] as const)[Number(e.key) - 1] ?? "library");
         e.preventDefault();
         return;
       }
@@ -724,7 +737,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       window.removeEventListener("keydown", onCapture, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
-  }, [closeFocus, host, runAction, selectedIds, showFocus, undoLatest, startCreate]);
+  }, [closeFocus, host, runAction, selectedIds, step, undoLatest, startCreate]);
 
   // Close Quick Look when the view or mode changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on view and mode changes.
@@ -870,7 +883,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const morphOptions = useMemo(
     () => ({
       targetRect: (natural: { w: number; h: number }, vp: { w: number; h: number }) =>
-        fitRect(natural, { w: vp.w - INSPECTOR, h: vp.h }, 48),
+        viewRect(openingView(natural, { ...vp, inspector: INSPECTOR }), natural),
       onSettled: (open: boolean) => {
         if (open || !refocusGrid.current) return;
         refocusGrid.current = false;
@@ -1025,6 +1038,21 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           open={focusId !== null}
           onDismiss={closeFocus}
         >
+          {focusId ? (
+            <FocusStage
+              ref={stage}
+              itemKey={focusId}
+              natural={grid.current?.morphHost().naturalSize(focusId) ?? { w: 1, h: 1 }}
+              overviewSrc={focusItem ? mediaOf(focusItem, "card") : undefined}
+              index={grid.current?.controller.rows.indexOf(focusId) ?? 0}
+              count={grid.current?.controller.rows.count ?? 1}
+              inspector={INSPECTOR}
+              picture={() => morph.current}
+              onStep={step}
+              onDismiss={closeFocus}
+              announce={announce}
+            />
+          ) : null}
           {focusId ? (
             <Inspector
               item={focusItem}

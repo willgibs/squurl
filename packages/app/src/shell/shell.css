@@ -587,3 +587,165 @@
   align-items: center;
   font-weight: var(--sq-weight-medium);
 }
+
+/* The focused view's stage (round 10, boards R10-1 and R10-4): the picture moves by a transform
+   only; the controls sit over the stage left of the Inspector and recede when the pointer rests. */
+.sq-shell .sq-morph-image[data-small] {
+  /* An item smaller than the stage: square corners and a hairline at the file's edge. */
+  border-radius: 0;
+  box-shadow: 0 0 0 0.5px var(--sq-line-outline);
+}
+.sq-shell .sq-morph-image[data-held]:not([data-moving]) {
+  /* Zoomed and still: drawn again at its scale, so it is sharp (a layer keeps its first scale). */
+  will-change: auto;
+}
+.sq-shell .sq-morph-image[data-pixels] {
+  image-rendering: pixelated;
+}
+.sq-focus-stage {
+  position: absolute;
+  inset: 0;
+}
+.sq-focus-stage[data-movable] {
+  cursor: grab;
+}
+.sq-focus-stage[data-dragging] {
+  cursor: grabbing;
+}
+.sq-focus-controls {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  pointer-events: none;
+  animation: sq-focus-controls-in var(--sq-dur-focus-open) var(--sq-ease-standard);
+}
+@keyframes sq-focus-controls-in {
+  from {
+    opacity: 0;
+  }
+}
+.sq-focus-controls > * {
+  pointer-events: auto;
+  transition: opacity var(--sq-dur-image-fade) var(--sq-ease-standard);
+}
+.sq-focus-capsule {
+  position: absolute;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--sq-control-lg);
+  padding: 0 4px;
+  border-radius: var(--sq-radius-capsule);
+}
+.sq-focus-counter {
+  left: 12px;
+}
+.sq-focus-zoom {
+  right: 12px;
+}
+.sq-focus-count {
+  padding: 0 6px;
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-focus-seg {
+  display: flex;
+  align-items: center;
+  height: var(--sq-control-md);
+  padding: 0 12px;
+  border-radius: var(--sq-radius-capsule);
+  font: var(--sq-type-ui);
+  font-weight: var(--sq-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+  transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+.sq-focus-seg:not([aria-pressed="true"], [data-on]):hover {
+  background: var(--sq-fill-control-on-glass);
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-focus-seg:is([aria-pressed="true"], [data-on]) {
+  background: var(--sq-fill-segment-on);
+  font-weight: var(--sq-weight-semibold);
+  box-shadow: var(--sq-segment-on-shadow);
+}
+.sq-focus-seg:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell .sq-focus-edge {
+  position: absolute;
+  top: calc(50% - var(--sq-control-lg) / 2);
+  width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  border-radius: var(--sq-radius-capsule);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--sq-dur-hover-out) var(--sq-ease-standard),
+    visibility 0s linear var(--sq-dur-hover-out);
+}
+.sq-focus-edge[data-side="previous"] {
+  left: 12px;
+}
+.sq-focus-edge[data-side="next"] {
+  right: 12px;
+}
+.sq-shell .sq-focus-edge[data-shown] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--sq-dur-hover-in) var(--sq-ease-standard),
+    visibility 0s;
+}
+.sq-focus-overview {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 6px;
+  border-radius: var(--sq-radius-cover);
+}
+.sq-focus-overview-picture {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--sq-radius-mosaic);
+  touch-action: none;
+}
+.sq-focus-overview-picture > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sq-focus-overview-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 1.5px solid var(--sq-ref-white);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--sq-ref-grey-950) 60%, transparent),
+    inset 0 0 0 0.5px color-mix(in srgb, var(--sq-ref-grey-950) 60%, transparent);
+  cursor: grab;
+}
+/* At rest only the item and the Inspector stay. */
+.sq-shell .sq-focus-controls[data-idle] > * {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sq-focus-controls {
+    animation: none;
+  }
+  .sq-shell .sq-focus-controls > *,
+  .sq-shell .sq-focus-edge,
+  .sq-shell .sq-focus-edge[data-shown] {
+    transition: none;
+  }
+}

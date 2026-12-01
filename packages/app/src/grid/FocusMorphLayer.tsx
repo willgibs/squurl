@@ -8,6 +8,7 @@ import {
   useImperativeHandle,
   useRef,
 } from "react";
+import type { Rect } from "./layout.ts";
 import { FocusMorph, type MorphHost, type MorphOptions } from "./morph.ts";
 
 export interface FocusMorphHandle<Id> {
@@ -18,6 +19,10 @@ export interface FocusMorphHandle<Id> {
   readonly busy: boolean;
   /** Moves keyboard focus into the layer (a modal dialog when `label` is set). */
   focus(): void;
+  /** Shows the open image at `r` (zoomed or moved); null returns it to where it rests. */
+  setView(r: Rect | null): void;
+  /** The open image element, for the stage's own attributes. */
+  readonly image: HTMLImageElement | null;
 }
 
 export interface FocusMorphLayerProps<Id> {
@@ -81,6 +86,10 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
       close: () => get()?.close(),
       focus: () => root.current?.focus({ preventScroll: true }),
       go: (id, src, fallback) => get()?.go(id, src, fallback),
+      setView: (r) => morph.current?.setView(r),
+      get image() {
+        return image.current;
+      },
       get openId() {
         return morph.current?.openId ?? null;
       },
