@@ -40,6 +40,11 @@ export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: 
   const gone = new Set(
     activity.ops.filter((op) => !op.after).map((op) => `${op.entity}/${op.key}`),
   );
+  // A tag or membership the item lost before the deletion is not among its rows, but the
+  // activities that added and removed it still name the item.
+  const items = activity.ops.filter((op) => op.entity === "item" && !op.after).map((op) => op.key);
+  const names = (a: (typeof t.activities)[number]) =>
+    items.length > 0 && items.some((id) => JSON.stringify(a.ops).includes(id));
   const first = Math.min(...activity.ops.map((op) => op.seq));
   activity.ops = [];
   activity.deleted = deleted;
@@ -47,7 +52,7 @@ export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: 
   delete activity.summary;
   for (const a of t.activities) {
     if (a === activity || a.cannotUndo) continue;
-    if (a.ops.some((op) => gone.has(`${op.entity}/${op.key}`))) {
+    if (a.ops.some((op) => gone.has(`${op.entity}/${op.key}`)) || names(a)) {
       a.ops = [];
       a.cannotUndo = "needs_deleted_item";
       delete a.summary;

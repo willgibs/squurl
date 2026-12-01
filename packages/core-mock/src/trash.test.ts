@@ -93,3 +93,23 @@ test("a deletion's marker stays in the feed for thirty days; an older cursor the
   await expect(api.sync.changes({ cursor: seen.cursor })).resolves.toBeTruthy();
   expect((await api.sync.changes({ entities: ["item"] })).changes).toEqual([]);
 });
+
+test("a tag the item lost before the trash still marks the activities that named it", async () => {
+  const { api } = open();
+  const gone = await note(api, "Quokka lantern");
+  const tagged = await api.tags.add({ name: "brief", itemIds: [gone] });
+  await api.tags.remove({ id: tagged.tag.id, itemIds: [gone] });
+  await api.items.trash({ ids: [gone] });
+  await api.items.deleteForever({ ids: [gone] });
+  const { activities } = await api.history.list({ limit: 50 });
+  expect(JSON.stringify(activities)).not.toContain("Quokka");
+  for (const a of activities.filter((a) => a.command.startsWith("tags."))) {
+    expect(a.cannotUndo).toBe("needs_deleted_item");
+    await expect(
+      api.history.undo({ target: { kind: "activity", id: a.id } }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      error: { details: { reason: "needs_deleted_item" } },
+    });
+  }
+});
