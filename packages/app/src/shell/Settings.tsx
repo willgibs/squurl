@@ -44,7 +44,6 @@ import {
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
-
 import { usePairingSnapshot } from "./Pairing.tsx";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
