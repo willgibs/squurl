@@ -27,14 +27,14 @@ All facts in this section verified at modelcontextprotocol.io, read 2026-11-13 (
 
 The shim connects lazily, on the first request that needs the core, and reconnects on the next request after any disconnect. `SQUURL_SOCKET` (debug builds only) also moves where it reads the credential file: from `credentials/` of the support folder that holds the socket (`socket.md`). The shim gives the app 10 seconds to answer `hello`. A request that gets no answer in 120 seconds is cancelled and fails as INTERNAL with `details.reason: "timeout"`; if it was a write, it may or may not have run. It never re-sends a mutating call that was already written to the socket.
 
-## Writing the agent app's config (one-click setup)
+## Setting up an agent app (the person pastes the text)
 
-The app writes these entries (Flow A in `socket.md`). `<squurl>` is the absolute path of the bundled helper. The app re-checks them at launch and offers a repair if the app has moved. It merges into existing files (read, change one key, write to a temporary file, rename), keeps a one-time backup `<file>.squurl-backup`, and never writes a project-scoped file.
+Squurl never writes another app's settings. Settings › Agents › "Connect an app" shows, for the app the person picks, where the text goes and the exact text `clients.setupText` returns, with a Copy button; the person adds it to the app themselves (Flow A in `socket.md` still describes the app writing it, which is not what is built). `<squurl>` is the absolute path of the bundled helper; if Squurl moves, the person copies the text again. The text is for the setup that applies to the person's whole account, never a project folder.
 
 | Agent app | File or command | Shape | Source |
 |---|---|---|---|
 | Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | `{"mcpServers":{"squurl":{"command":"<squurl>","args":["mcp","--client","claude-desktop"]}}}`; the user must quit and reopen Claude | verified by the author: modelcontextprotocol.io, "Connect to local MCP servers" |
-| Claude Code | `claude mcp add-json --scope user squurl '<entry>'` when `claude` is on the PATH; otherwise the app shows that command to copy. User scope lives in `~/.claude.json`, which the app does not edit. | `{"type":"stdio","command":"<squurl>","args":["mcp","--client","claude-code"]}` | verified by the author: code.claude.com/docs/en/mcp |
+| Claude Code | `claude mcp add-json --scope user squurl '<entry>'`, which the person runs. User scope lives in `~/.claude.json`, which the app does not edit. | `{"type":"stdio","command":"<squurl>","args":["mcp","--client","claude-code"]}` | verified by the author: code.claude.com/docs/en/mcp |
 | Cursor | `~/.cursor/mcp.json` | `{"mcpServers":{"squurl":{"type":"stdio","command":"<squurl>","args":["mcp","--client","cursor"]}}}` | verified by the author: cursor.com/docs/context/mcp |
 | VS Code (Copilot) | `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json` when set) | `{"mcpServers":{"squurl":{"type":"stdio","command":"<squurl>","args":["mcp","--client","vscode"],"tools":["*"]}}}` | verified by the author: code.visualstudio.com/docs/copilot/reference/mcp-configuration |
 
