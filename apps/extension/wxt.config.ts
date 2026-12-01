@@ -13,6 +13,8 @@ const devKey = () =>
   pemBody(readFileSync(new URL("./dev-public-key.txt", import.meta.url), "utf8"));
 
 export default defineConfig({
+  // No module-preload polyfill: it is a fetch() the popup never needs (it preloads nothing).
+  vite: () => ({ build: { modulePreload: { polyfill: false } } }),
   srcDir: "src",
   manifest: ({ mode }) => ({
     name: "Squurl",
