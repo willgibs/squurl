@@ -8,7 +8,9 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 // What agents did (board R8-6): "Recent activity" beside Paired apps (option A) and the Activity
 // page behind "Show all" (option B). Sessions sit under a small app tile with a header (app, when,
 // count) and "Undo session"; a change shows "Undo" only while its row is hovered or holds keyboard
-// focus. An undone session stays, marked "Undone", and its rows say "Undone by you".
+// focus. An undone session stays, marked "Undone", and its rows say "Undone by you" (or "Undone"
+// when the app undid the change itself). A history that could not be read shows no list at all:
+// "Nothing yet" would be false (UNDRAWN).
 // Left out: "Kept on this Mac for 30 days" (neither core removes old activity yet) and read rows
 // (reads are not in the history). UNDRAWN: "Undoing…" while an undo is on its way.
 
@@ -41,6 +43,8 @@ export interface ActivityFeedProps {
   /** Undos on their way, as `activity:<id>` or `batch:<id>`: shown as pending, nothing undone yet. */
   undoing: ReadonlySet<string>;
   onUndo: (target: ActivityUndo) => void;
+  /** error: the history could not be read; no list is shown, never "Nothing yet". */
+  status?: "loading" | "ready" | "error" | undefined;
   /** Clock and time zone (stories pin both). */
   now?: number | undefined;
   timeZone?: string | undefined;
@@ -185,7 +189,11 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
               <span className="sq-activity-time">{time(c.at, props.timeZone)}</span>
               <span className="sq-activity-text">
                 <span className="sq-activity-words">{words}</span>
-                {c.undone === "you" ? <span className="sq-agents-sub">Undone by you</span> : null}
+                {c.undone ? (
+                  <span className="sq-agents-sub">
+                    {c.undone === "you" ? "Undone by you" : "Undone"}
+                  </span>
+                ) : null}
               </span>
               {c.undone || sessionPending ? null : (
                 <UndoButton
@@ -213,6 +221,12 @@ function Sessions(props: ActivityFeedProps): ReactElement {
       ))}
     </ul>
   );
+}
+
+/** The list, "Nothing yet" once the history is read and empty, or nothing while it cannot be. */
+function List(props: ActivityFeedProps): ReactElement | null {
+  if (props.sessions.length > 0) return <Sessions {...props} />;
+  return (props.status ?? "ready") === "ready" ? <Empty /> : null;
 }
 
 function Empty(): ReactElement {
@@ -243,7 +257,7 @@ export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => voi
           </button>
         ) : null}
       </div>
-      {recent.length > 0 ? <Sessions {...props} sessions={recent} /> : <Empty />}
+      <List {...props} sessions={recent} />
     </section>
   );
 }
@@ -314,7 +328,7 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
           </Button>
         </div>
       ))}
-      {props.sessions.length > 0 ? <Sessions {...props} /> : <Empty />}
+      <List {...props} />
       <div ref={end} aria-hidden="true" />
     </section>
   );

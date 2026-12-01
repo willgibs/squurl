@@ -304,6 +304,13 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     },
     [toasts, runUndo],
   );
+  // An undo made in Settings' activity feed: the person's own change, on the same log, so Cmd+Z
+  // (once Settings is closed) takes it back. No toast: the feed itself shows the result.
+  const recordUndo = useCallback((activityIds: readonly ActivityID[]) => {
+    const log = undoLog.current;
+    log.push({ activityIds: [...activityIds], undone: false });
+    if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
+  }, []);
 
   // ----------------------------------------------------------------- actions
 
@@ -1122,7 +1129,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           }}
         />
         <PairingPrompt client={client} store={pairing} onError={toast} />
-        <Settings client={client} host={host} pairing={pairing} />
+        <Settings client={client} host={host} pairing={pairing} onUndone={recordUndo} />
         {announcer}
       </div>
     </ToastProvider>

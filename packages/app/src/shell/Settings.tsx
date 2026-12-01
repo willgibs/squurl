@@ -5,7 +5,7 @@
 // Settings never answers a pairing request: "Review request" asks the shell's pairing store to
 // show that request in the panel, the one consent surface. And it never shows an access change
 // as done before the core confirms it; a refusal leaves an error on the page until dismissed.
-import type { ClientRecord, PairingRequestID } from "@squurl/api/types";
+import type { ActivityID, ClientRecord, PairingRequestID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type ActivitySnapshot,
@@ -152,6 +152,11 @@ export interface SettingsProps {
   initialPanel?: AgentsPageProps["initialOpen"];
   /** The page shown first (stories open Activity). */
   initialPage?: SettingsPage;
+  /**
+   * An undo made in the activity feed went through: the activities that record it. The shell puts
+   * them on its undo log, so Cmd+Z takes the feed's undo back like any change the person made.
+   */
+  onUndone?: (activityIds: readonly ActivityID[]) => void;
 }
 
 export function Settings({
@@ -165,6 +170,7 @@ export function Settings({
   copyText = copyToClipboard,
   initialPanel,
   initialPage = "agents",
+  onUndone,
 }: SettingsProps): ReactElement | null {
   const [open, setOpen] = useState(initialOpen);
   // Mounted through the exit motion, so the page does not vanish while it fades.
@@ -176,6 +182,8 @@ export function Settings({
   openRef.current = open;
   const [notices, setNotices] = useState<AgentsNotice[]>([]);
   const noticeId = useRef(0);
+  // Feed undos sent and not answered: a second press sends nothing and records nothing.
+  const sending = useRef(new Set<string>());
   // The shell's toasts (Settings sits inside its ToastProvider): "Removed <app>" (R8-2 A).
   const toasts = useToast();
 
@@ -259,17 +267,30 @@ export function Settings({
   };
   const agents = (snap?.clients ?? []).filter(isAgentClient);
   // An undo from the feed is the person's own action: the same history.undo the app's Undo sends.
-  // Nothing shows as undone until the core confirms; a refusal leaves a notice.
+  // Nothing shows as undone until the core confirms; a refusal leaves a notice. One undo per
+  // target at a time: a second press while the first is on its way sends nothing.
   const undo = (target: ActivityUndo) => {
-    activity.store?.undo(target as Parameters<ActivityStore["undo"]>[0]).catch((e: unknown) => {
-      const why = undoRefusal(e) ?? cleanUntrustedText(message(e), 200);
-      setNotices((list) => [
-        ...list,
-        { id: String(noticeId.current++), text: `Could not undo. ${why}`.trim() },
-      ]);
-    });
+    const key = `${target.kind}:${target.id}`;
+    if (!activity.store || sending.current.has(key)) return;
+    sending.current.add(key);
+    activity.store
+      .undo(target as Parameters<ActivityStore["undo"]>[0])
+      .finally(() => sending.current.delete(key))
+      .then(
+        (ids) => {
+          if (ids.length > 0) onUndone?.(ids);
+        },
+        (e: unknown) => {
+          const why = undoRefusal(e) ?? cleanUntrustedText(message(e), 200);
+          setNotices((list) => [
+            ...list,
+            { id: String(noticeId.current++), text: `Could not undo. ${why}`.trim() },
+          ]);
+        },
+      );
   };
   const feed = {
+    status: activity.snap?.status ?? "loading",
     sessions: activity.snap?.sessions ?? [],
     undoing: activity.snap?.undoing ?? new Set<string>(),
     onUndo: undo,
