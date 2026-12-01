@@ -1,12 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// TEMPORARY (1 December 2026). Under load the "Connect an app" tests in this file fail about once in
-// three full runs, a different one each time (a press on an app's segment seems to be lost or taken
-// back). Lane DG finds the cause and removes this line. Until then a test in this file fails the gate
-// only when it fails three times in a row; a test that needed a second try is reported as flaky.
-test.describe.configure({ retries: 2 });
-
 // Settings → Agents in the whole app on the mock core (App/Settings in app), in WebKit and
 // Chromium, with real keys and pointer. The mock's registry is the truth checked after each change.
 
@@ -815,6 +809,12 @@ const segment = (page: Page, name: string) => connectPanel(page).getByRole("butt
 const copied = (page: Page) =>
   page.evaluate(() => (window as { __copied?: string[] }).__copied ?? []);
 
+/** Stops the page's clock a moment ahead (it may not be set back while the page's time runs on). */
+async function pauseAhead(page: Page): Promise<void> {
+  const t0 = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(t0 + 5000);
+}
+
 // WebKit's pointer actions never find a control stable once the page's clipboard is replaced, so
 // these tests press controls from the keyboard (as a person using only the keys would).
 const press = async (control: Locator) => {
@@ -876,6 +876,9 @@ test("Connect an app: pick an app by keyboard, copy the core's text exactly, Cop
   await expect(code).toHaveText(command ?? "?");
   await expect(connectPanel(page)).toContainText("Run this once in Terminal.");
   const copy = connectPanel(page).getByRole("button", { name: "Copy", exact: true });
+  // The two seconds are the page's clock's alone: it stops here, so a busy machine's own time
+  // never shortens them.
+  await pauseAhead(page);
   await press(copy);
   const done = connectPanel(page).getByRole("button", { name: "Copied", exact: true });
   await expect(done).toBeVisible();
@@ -889,6 +892,7 @@ test("Connect an app: pick an app by keyboard, copy the core's text exactly, Cop
   await page.clock.runFor(200);
   await expect(copy).toBeVisible();
   await expect(connectPanel(page).getByRole("status")).toHaveText("");
+  await page.clock.resume();
   // Escape closes only the panel; focus goes back to the button that opened it.
   await page.keyboard.press("Escape");
   await expect(connectPanel(page)).toHaveCount(0);
@@ -1014,6 +1018,25 @@ test("Connect an app: a double click or a held Return copies once; a held Return
   await page.keyboard.up("Enter");
   await page.clock.runFor(500);
   await expect(connectPanel(page)).toHaveCount(0);
+});
+
+test("Connect an app: an app picked before the panel's first frames stays picked", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  // No frame comes until the page's clock runs: the segment is focused and pressed first, as on a
+  // busy machine. (A focus fix that ran a few frames after opening took this press for itself.)
+  await pauseAhead(page);
+  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await expect(segment(page, "Claude Desktop")).toHaveAttribute("aria-pressed", "true");
+  await segment(page, "Cursor").focus();
+  await page.clock.runFor(100);
+  await expect(segment(page, "Cursor")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(segment(page, "Cursor")).toHaveAttribute("aria-pressed", "true");
+  await page.clock.resume();
+  await expect(connectPanel(page)).toContainText("~/.cursor/mcp.json");
 });
 
 test("Connect an app: a slow answer for the first app never shows under the second", async ({

@@ -1,6 +1,8 @@
 // React wrapper for FocusMorph: renders the fixed overlay and exposes the
 // morph through a ref. Focused-view chrome goes in `children`.
 import {
+  type FocusEvent,
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -44,6 +46,55 @@ export interface FocusMorphLayerProps<Id> {
   onDismiss?(): void;
   children?: ReactNode;
   ref?: Ref<FocusMorphHandle<Id>>;
+}
+
+const CONTROLS = "button, [href], input, select, textarea, [tabindex]";
+const EDGE_STYLE = {
+  position: "fixed",
+  inset: 0,
+  width: 1,
+  height: 1,
+  clipPath: "inset(50%)",
+} as const;
+
+/**
+ * Tab goes round the open dialog: everything behind it is inert, so Tab past its last control
+ * reached the page's body. An edge at each end hands focus on at once: forward to the first
+ * control, backward to the last.
+ */
+function wrapFocus(
+  box: HTMLElement | null,
+  e: FocusEvent<HTMLElement>,
+  edge: "start" | "end",
+): void {
+  if (!box) return;
+  const controls = controlsIn(box);
+  const from = e.relatedTarget;
+  // From a control inside, an edge is a wrap; from the layer itself or from outside, an entry.
+  const within = from instanceof Node && from !== box && box.contains(from);
+  const first = edge === "start" ? !within : within;
+  (first ? controls[0] : controls.at(-1))?.focus();
+}
+
+function controlsIn(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+    (c) =>
+      c.tabIndex >= 0 &&
+      !c.matches(":disabled, [data-focus-edge]") &&
+      c.checkVisibility({ visibilityProperty: true }),
+  );
+}
+
+/**
+ * Shift-Tab from the layer itself (where focus lands on open): nothing before it but the inert
+ * page, so the browser sent focus to the body. It goes to the last control instead.
+ */
+function backFromLayer(e: KeyboardEvent<HTMLDivElement>): void {
+  if (e.key !== "Tab" || !e.shiftKey || e.target !== e.currentTarget) return;
+  const last = controlsIn(e.currentTarget).at(-1);
+  if (!last) return;
+  e.preventDefault();
+  last.focus();
 }
 
 export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactElement {
@@ -100,14 +151,21 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
     [],
   );
 
+  const modal = props.label !== undefined && props.open === true;
   return (
     <div
       ref={root}
       className="sq-morph"
       style={{ visibility: "hidden", pointerEvents: "none" }}
-      {...(props.label === undefined || !props.open
+      {...(!modal
         ? {}
-        : { role: "dialog", "aria-modal": true, "aria-label": props.label, tabIndex: -1 })}
+        : {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-label": props.label,
+            tabIndex: -1,
+            onKeyDown: backFromLayer,
+          })}
     >
       <div
         ref={backdrop}
@@ -116,8 +174,20 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
         onClick={() => propsRef.current.onDismiss?.()}
         aria-hidden="true"
       />
+      {modal ? <FocusEdge onFocus={(e) => wrapFocus(root.current, e, "start")} /> : null}
       <img ref={image} className="sq-morph-image" alt="" draggable={false} />
       {props.children}
+      {modal ? <FocusEdge onFocus={(e) => wrapFocus(root.current, e, "end")} /> : null}
     </div>
+  );
+}
+
+function FocusEdge({ onFocus }: { onFocus: (e: FocusEvent<HTMLElement>) => void }): ReactElement {
+  // A focus guard, like the ones Base UI puts beside its dialogs: it takes Tab only to pass it on
+  // in the same moment, so a screen reader is never meant to read it.
+  return (
+    // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a focus guard, never focused for long.
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: it must be in the Tab order to catch Tab.
+    <span data-focus-edge="" tabIndex={0} aria-hidden="true" style={EDGE_STYLE} onFocus={onFocus} />
   );
 }

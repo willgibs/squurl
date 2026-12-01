@@ -46,6 +46,9 @@ import type { HostServices, SettingsControls } from "../host.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 
+/** The Connect panel says a refused copy in its own line: no toast as well. */
+const copySayingItself = (text: string) => copyToClipboard(text, { saysItself: true });
+
 const noop = () => () => {};
 
 function message(error: unknown): string {
@@ -167,7 +170,7 @@ export function Settings({
   now,
   timeZone,
   workingMs,
-  copyText = copyToClipboard,
+  copyText = copySayingItself,
   initialPanel,
   initialPage = "agents",
   onUndone,
