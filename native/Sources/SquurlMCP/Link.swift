@@ -64,7 +64,8 @@ public struct LinkSession: Sendable, Hashable {
     public var libraryRoot: String
     /// This client's current batch, or nil before its first write.
     public var batchID: BatchID?
-    /// Agent access is paused: every request gets ACCESS_DENIED `paused`.
+    /// Paused, as last heard from the service. For display only: the service refuses each call
+    /// itself (ACCESS_DENIED `paused`), and the shim never refuses on this copy.
     public var paused: Bool
 
     public init(

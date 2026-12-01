@@ -94,6 +94,8 @@ struct ToolError: Error, Sendable {
     static func fromCore(_ error: JSON) -> ToolError {
         let code = error["code"]?.string ?? "INTERNAL"
         let reason = error["details"]?["reason"]?.string
+        // The service's own refusal, told in exactly the words the shim has always used.
+        if code == "ACCESS_DENIED", reason == "paused" { return .paused }
         let sentence: String =
             switch code {
             case "APP_NOT_RUNNING": Sentence.appNotRunning

@@ -370,7 +370,9 @@ public final class MCPServer: Sendable {
         }
     }
 
-    /// A connected, unpaused session with `scope`, or the error that says what the user can do.
+    /// A connected session with `scope`, or the error that says what the user can do. Paused is
+    /// not checked here: the service is the only authority on it and refuses each call itself,
+    /// so a copy of the state that is a moment old can never refuse a resumed agent.
     func connect(scope: API.Scope) async throws -> Context {
         guard let link = link() else { throw ToolError.noIdentity }
         var state = await link.connect()
@@ -397,7 +399,6 @@ public final class MCPServer: Sendable {
         case .refused(let reason, let message):
             throw ToolError.refused(reason: reason, message: message)
         case .connected(let session):
-            if session.paused { throw ToolError.paused }
             guard session.scopes.contains(scope) else {
                 throw ToolError.scopeDenied(scope.rawValue)
             }

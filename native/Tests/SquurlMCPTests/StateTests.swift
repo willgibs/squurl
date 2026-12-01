@@ -67,10 +67,15 @@ import Testing
         }
     }
 
-    @Test func paused() async {
-        await expectError(
-            FakeLink(state: .connected(FakeLink.session(paused: true))), code: "ACCESS_DENIED",
-            sentence: ToolError.Sentence.paused)
+    /// The service alone decides paused: a stale copy that says paused refuses nothing.
+    @Test func aStalePausedCopyRefusesNothing() async {
+        let link = FakeLink(state: .connected(FakeLink.session(paused: true))) { _, _ in
+            ["tags": []]
+        }
+        let h = Harness(link: { _ in link })
+        let result = await h.call("list_tags")
+        #expect(!result.isError)
+        #expect(link.commands == ["tags.list"])
     }
 
     @Test func pausedWhileConnectedComesBackFromTheCore() async {
@@ -85,6 +90,8 @@ import Testing
         let h = Harness(link: { _ in link })
         let result = await h.call("list_tags")
         #expect(result.summary == ToolError.Sentence.paused)
+        // In exactly the words a paused agent has always been told.
+        #expect(result.structured == ToolError.paused.structured)
     }
 
     @Test func missingScopeIsAPlainErrorBeforeAnyCall() async {
