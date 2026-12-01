@@ -355,6 +355,8 @@
 /* A whole address in a tooltip: wider than a label's, as the board draws it (round 9). */
 .sq-tooltip:has(> .sq-shell-address-tip) {
   max-width: 328px;
+  max-height: var(--available-height, 100vh);
+  overflow: hidden;
   padding: 6px 10px;
   overflow-wrap: anywhere;
 }

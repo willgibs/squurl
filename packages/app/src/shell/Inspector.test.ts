@@ -85,7 +85,10 @@ describe("a link's address", () => {
     expect(html).toContain("<h3>Link</h3>");
     expect(html).not.toContain("Source");
     expect(html).not.toContain("Found on");
-    expect(html.split(">studio.example.com/work/harbour-festival-posters<").length).toBe(2);
+    const text = html.replace(/<[^>]+>/g, "|");
+    expect(text.split("studio.example.com|/|work|/|harbour-festival-posters").length).toBe(2);
+    // left to right, the site and each segment isolated
+    expect(html).toMatch(/dir="ltr"[^>]*><bdi>studio\.example\.com<\/bdi>\/<bdi>work<\/bdi>/);
     expect(html).toContain(`href="${url}"`);
   });
 
@@ -97,7 +100,7 @@ describe("a link's address", () => {
       sourceTitle: HOSTILE,
     } as Item);
     expect(html).toContain("Found on");
-    expect(html).toContain(">journal.example.org</a>");
+    expect(html).toContain("><bdi>journal.example.org</bdi></a>");
     expect(html).toContain('href="https://www.journal.example.org/2026/11/notes"');
     expect(html).not.toMatch(/[‮​]/u);
   });

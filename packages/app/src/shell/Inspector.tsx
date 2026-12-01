@@ -3,9 +3,16 @@
 import type { Collection, Item } from "@squurl/api/types";
 import { Icon, IconButton, Tag, Tooltip } from "@squurl/ui";
 import { X } from "lucide-react";
-import { type ReactElement, useEffect, useState } from "react";
+import {
+  type ComponentProps,
+  Fragment,
+  type ReactElement,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { displayName } from "../collections/names.ts";
-import { foundOnPage, httpAddress, linkAddress, shortAddress, siteOf } from "./address.ts";
+import { addressParts, foundOnPage, httpAddress, linkAddress, siteOf } from "./address.ts";
 import { cleanName, tagName } from "./labels.ts";
 
 export interface InspectorProps {
@@ -23,17 +30,43 @@ const host = (url: string): string => {
   }
 };
 
-/** The longest address a tooltip shows whole (HttpUrl allows far more; the rest is cut). */
-const TIP_MAX = 2048;
+/**
+ * The longest address a tooltip shows whole, about eleven lines at its width (HttpUrl allows 4096;
+ * the end is cut, the start with the site always shows).
+ */
+const TIP_MAX = 512;
 
-/** An address as a link that opens it, with `tip` on hover and focus; plain text if not http(s). */
-function AddressLink({ url, tip, children }: { url: string; tip: string; children: string }) {
-  const href = httpAddress(url);
-  if (!href) return <span>{children}</span>;
+/**
+ * An address as a link that opens it, with `tip` on hover and focus; plain text if not http(s).
+ * Left to right, with the site and each segment isolated: no right-to-left letters in the path
+ * can reorder the site or move ahead of it.
+ */
+function AddressLink(p: {
+  url: string;
+  tip: string;
+  parts: string[];
+  anchor?: ComponentProps<typeof Tooltip>["anchor"];
+}): ReactElement {
+  const href = httpAddress(p.url);
+  const text = p.parts.map((part, i) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one address, in order.
+    <Fragment key={i}>
+      {i > 0 ? "/" : null}
+      <bdi>{part}</bdi>
+    </Fragment>
+  ));
+  if (!href) return <span dir="ltr">{text}</span>;
   return (
-    <Tooltip content={<span className="sq-shell-address-tip">{tip}</span>}>
-      <a className="sq-shell-link" href={href} target="_blank" rel="noreferrer">
-        {children}
+    <Tooltip
+      content={
+        <span className="sq-shell-address-tip" dir="ltr">
+          {p.tip}
+        </span>
+      }
+      {...(p.anchor ? { anchor: p.anchor } : {})}
+    >
+      <a className="sq-shell-link" dir="ltr" href={href} target="_blank" rel="noreferrer">
+        {text}
       </a>
     </Tooltip>
   );
@@ -55,6 +88,7 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
     const next = title.trim();
     if (next !== (item.title ?? "")) onRename(next);
   };
+  const linkSection = useRef<HTMLElement>(null);
   const link = linkAddress(item);
   const page = foundOnPage(item);
   const added = item ? (
@@ -92,20 +126,22 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
         </IconButton>
       </div>
       {link ? (
-        <section className="sq-sheet-section">
+        <section className="sq-sheet-section" ref={linkSection}>
           <h3>Link</h3>
-          <AddressLink url={link} tip={cleanName(link, TIP_MAX)}>
-            {shortAddress(link)}
-          </AddressLink>
+          <AddressLink
+            url={link}
+            tip={cleanName(link, TIP_MAX)}
+            parts={addressParts(link)}
+            anchor={linkSection}
+          />
           {page ? (
             <p className="sq-shell-inspector-text">
               Found on{" "}
               <AddressLink
                 url={page}
                 tip={cleanName(item?.sourceTitle) || cleanName(page, TIP_MAX)}
-              >
-                {siteOf(page)}
-              </AddressLink>
+                parts={[siteOf(page)]}
+              />
             </p>
           ) : null}
           {added}

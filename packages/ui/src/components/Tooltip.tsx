@@ -1,6 +1,6 @@
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import { timing } from "@squurl/tokens";
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { KeyCombo } from "./Kbd.tsx";
 
 /**
@@ -24,6 +24,11 @@ export interface TooltipProps {
   /** Optional key combination shown after the text. */
   keys?: string[];
   side?: "top" | "bottom" | "left" | "right";
+  /**
+   * What it is placed beside, if not the trigger: an Inspector address sits below its whole
+   * section, so it never covers the lines under the address (round 9).
+   */
+  anchor?: ComponentProps<typeof BaseTooltip.Positioner>["anchor"];
   /** Hover before it opens (`--sq-dur-tooltip-delay`); focus opens it at once. */
   delay?: number;
   open?: boolean;
@@ -41,6 +46,7 @@ export function Tooltip({
   content,
   keys,
   side = "bottom",
+  anchor,
   delay = timing.tooltipDelay,
   open,
   defaultOpen,
@@ -54,7 +60,12 @@ export function Tooltip({
     >
       <BaseTooltip.Trigger render={children} delay={delay} />
       <BaseTooltip.Portal>
-        <BaseTooltip.Positioner className="sq-layer-tooltip" side={side} sideOffset={8}>
+        <BaseTooltip.Positioner
+          className="sq-layer-tooltip"
+          side={side}
+          sideOffset={8}
+          {...(anchor === undefined ? {} : { anchor })}
+        >
           <BaseTooltip.Popup className="sq-glass sq-tooltip" data-material="overlay">
             {content}
             {keys ? <KeyCombo keys={keys} /> : null}
