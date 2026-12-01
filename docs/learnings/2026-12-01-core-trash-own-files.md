@@ -1,4 +1,5 @@
-- SquurlStore had no logger: `retryPendingRemovals(log:)` (internal) takes the sink so a test can read the one refusal line; the public one logs through os.Logger (subsystem com.squurl.app, category store).
-- The only writer of `original_path` is `originalPath(for:slug:ext:date:)` (`originals/YYYY/MM/<slug>--<id>[.ext]`); no older shape exists, so the own-file check needs no migration.
-- A type named `Removal` already exists in BusRecords.swift; the file-removal result is `FileRemoval`.
-- Pending paths of living items, other shapes and folders-where-files-belong are forgotten, never removed; an unreadable database removes nothing.
+- SquurlStore has no logger: the internal `retryPendingRemovals(log:)` hands a test the one refusal line; the public pass writes it nowhere until the logger question is answered.
+- The only writer of `original_path` is `originalPath(for:slug:ext:date:)` (`originals/YYYY/MM/<slug>--<id>[.ext]`, slug `[a-z0-9-]`, extension ASCII letters and digits); no older shape exists. Only a clock past the year 9999 would write a shape the check refuses.
+- Read a path as the file system does, byte by byte (`utf8.split`), never as Characters: a `/` and a combining mark make one Character, Swift's `==` takes a Kelvin sign for K, and a NUL cuts the path short at any C call (`lstat`, `unlink`).
+- GRDB keeps a NUL in text and turns bytes that are not UTF-8 into U+FFFD, so a stored value that must be matched exactly is read with `CAST(path AS BLOB)` and deleted by those bytes.
+- APFS by default ignores letter case and Unicode composition: compare a queued path with a row's in `LibraryStore.comparable` form. `Removal` is taken (BusRecords.swift): the result type is `FileRemoval`.
