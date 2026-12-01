@@ -1,5 +1,5 @@
 // The activity record's sentences and what a change touched (packages/api/README.md, "Activity").
-// The Swift core writes the same ones (native/Sources/SquurlStore/ActivitySentence.swift); a
+// The Swift core writes the same ones (native/Sources/SquurlStore/ActivityRecord.swift); a
 // conformance scenario walks the table on every core.
 import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api";
 import type { ActivityTouched } from "@squurl/api/types";
