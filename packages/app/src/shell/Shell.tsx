@@ -10,6 +10,7 @@ import {
   addToCollection,
   affectsQuery,
   changeState,
+  emptyTrash,
   type IngestFile,
   type LibraryStoreOptions,
   PartialChangeError,
@@ -19,7 +20,7 @@ import {
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
-import { createToastManager, modalOpen, ToastProvider } from "@squurl/ui";
+import { Button, createToastManager, modalOpen, ToastProvider } from "@squurl/ui";
 import {
   type ReactElement,
   useCallback,
@@ -60,7 +61,7 @@ import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { tagName as cleanTagName, itemLabel } from "./labels.ts";
-import { failureMessage, plural } from "./messages.ts";
+import { daysLeft, deletedForever, failureMessage, plural, TRASH_LINE } from "./messages.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
@@ -74,6 +75,7 @@ import {
   PlaceholderScreen,
   ViewLine,
 } from "./States.tsx";
+import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import {
   collectionOf,
   collectionView,
@@ -122,6 +124,25 @@ const INSPECTOR = 368 + 24; // --sq-inspector-width plus its 12 px insets
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
+
+/** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
+const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
+const CLOCK = (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </svg>
+);
 
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
@@ -434,6 +455,29 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   );
 
   const clearSelection = useCallback(() => grid.current?.controller.clearSelection(), []);
+
+  // The Trash (board R11-1, A): Empty Trash asks first, then a toast with no Undo. Nothing leaves
+  // the grid until the core has deleted it; then it leaves at once, before the grid's next read.
+  const [ask, setAsk] = useState<TrashAsk | null>(null);
+  const asker = useRef<HTMLElement | null>(null);
+  const leave = useCallback(
+    (ids: readonly ItemID[]) => {
+      if (query && ids.length > 0) query.commit(query.removeOptimistic(ids));
+    },
+    [query],
+  );
+  const answer = useCallback(
+    async (a: TrashAsk) => {
+      try {
+        const deleted = await emptyTrash(client);
+        leave(query?.rows().map((r) => r[0]) ?? []);
+        toast(deletedForever(deleted));
+      } catch (e) {
+        toast(`Could not change ${plural(a.count, "item")}: ${message(e)}`);
+      }
+    },
+    [client, query, leave, toast],
+  );
 
   // Collections: the mode's controller, a new collection for the selection, dragging onto one.
   const showCollections = useCallback(() => setMode("collections"), []);
@@ -997,7 +1041,13 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       <EmptyState view={emptyKind} />
     );
   }
-  const line = mode === "library" ? viewLine(view) : null;
+  const inTrash = mode === "library" && view === "trash";
+  const line = mode === "library" ? (inTrash ? TRASH_LINE : viewLine(view)) : null;
+  // Board R11-1: the Trash's line shows once its items have loaded, never in the empty Trash
+  // (w7); its Empty Trash… is there whenever the Trash holds anything (also while searching).
+  const trashCount = text ? (snap?.info?.trashCount ?? 0) : status.total;
+  const lineShown =
+    !inTrash || (status.state === "ready" && !error && (status.total > 0 || !!text));
 
   return (
     <ToastProvider toastManager={toasts} aboveSelectionBar={selected > 0}>
@@ -1009,7 +1059,28 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       >
         <main ref={area} className="sq-shell-grid-area">
           {/* Before the grid, so a screen reader meets the line before the cards it describes. */}
-          {line ? <ViewLine key={view} text={line} area={area} /> : null}
+          {line && lineShown ? (
+            <ViewLine
+              key={view}
+              text={line}
+              area={area}
+              action={
+                inTrash && trashCount > 0 ? (
+                  <Button
+                    variant="neutral"
+                    size="sm"
+                    onKeyDown={onlyFirstReturn}
+                    onClick={(e) => {
+                      asker.current = e.currentTarget;
+                      setAsk({ kind: "empty", count: trashCount });
+                    }}
+                  >
+                    Empty Trash…
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : null}
           {mode === "library" ? (
             <MasonryGrid<ItemID, Item>
               // The line's room is the grid's top inset, which is set when the grid is made.
@@ -1021,6 +1092,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
               imageOf={imageOf}
               labelOf={itemLabel}
+              {...(inTrash ? { captionOf: trashCaption, captionIcon: CLOCK } : {})}
               aria-label={collection ? "Collection" : "Library"}
               onProgress={onProgress}
               onError={onGridError}
@@ -1079,6 +1151,17 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             onNewCollection={onNewCollectionFor}
           />
         ) : null}
+        <TrashQuestion
+          ask={ask}
+          onConfirm={(a) => void answer(a)}
+          onClose={() => setAsk(null)}
+          focusAfter={(answered) => {
+            const from = asker.current;
+            if (!answered && from?.isConnected) return from;
+            grid.current?.focus();
+            return false;
+          }}
+        />
         <NewCollectionDialog
           count={newFor.length}
           onCreate={(name) => void collections.createWith(name, newFor)}

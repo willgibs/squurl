@@ -1,4 +1,6 @@
-// What the shell says in toasts, kept apart so the wording is tested without a DOM.
+// What the shell says in toasts and the Trash's questions, kept apart so the wording is tested
+// without a DOM.
+import { TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { AddReport } from "@squurl/data";
 
 export const plural = (n: number, one: string, many = `${one}s`): string =>
@@ -33,3 +35,35 @@ export function failureMessage(failed: AddReport["failed"]): string {
   });
   return `${lead} (${counts.join(", ")})`;
 }
+
+// ------------------------------------------------------------------ Trash (board R11-1, A)
+
+/** The line under the toolbar in the Trash (w1). The number is the contract's, never typed. */
+export const TRASH_LINE = `Items in the Trash are deleted after ${TRASH_DAYS} days.`;
+/** The empty Trash's line (w7). */
+export const TRASH_EMPTY_TEXT = `Items you move to the Trash wait here for ${TRASH_DAYS} days.`;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * A trashed item's hover caption (w1): the whole 24-hour periods left before the core deletes it,
+ * rounded up, and within the last 24 hours (or past due) "Less than a day left". Null when the
+ * item carries no usable `trashedAt`.
+ */
+export function daysLeft(trashedAt: string | undefined, now: number): string | null {
+  const at = trashedAt ? Date.parse(trashedAt) : Number.NaN;
+  if (Number.isNaN(at)) return null;
+  const left = at + TRASH_DAYS * DAY_MS - now;
+  if (left < DAY_MS) return "Less than a day left";
+  const days = Math.ceil(left / DAY_MS);
+  return days === 1 ? "1 day left" : `${days.toLocaleString()} days left`;
+}
+
+/** The Empty Trash question's body (w5), with the Trash's count. */
+export const emptyTrashText = (count: number): string =>
+  `All ${plural(count, "item")} in the Trash will be deleted for good, including any an app moved there.`;
+
+export const CANNOT_UNDO = "This can’t be undone.";
+
+/** The toast after a deletion forever (w9): it offers no Undo. */
+export const deletedForever = (count: number): string => `Deleted ${plural(count, "item")} forever`;

@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   memo,
   type ReactElement,
+  type ReactNode,
   type Ref,
   useCallback,
   useEffect,
@@ -50,6 +51,12 @@ export interface MasonryGridProps<Id, R> {
    * returns "", the card is named "Item <position>".
    */
   labelOf?(record: R, id: Id): string;
+  /**
+   * A card's hover caption, with `captionIcon` before it (the Trash's days left): shown on hover
+   * and keyboard focus, never at rest. Null or "" draws none.
+   */
+  captionOf?(record: R): string | null;
+  captionIcon?: ReactNode;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
   /** Defaults to the `prefers-reduced-motion` media query. */
   reducedMotion?: boolean;
@@ -111,6 +118,8 @@ interface CardProps<Id, R> {
   tabStop: boolean;
   hidden: boolean;
   label: string;
+  caption: string | null | undefined;
+  captionIcon: ReactNode;
   /** The query total, for aria-setsize. */
   setSize: number;
 }
@@ -157,6 +166,17 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
             e.currentTarget.dataset.loaded = "";
           }}
         />
+      ) : null}
+      {p.caption ? (
+        // The card recipe's source chip (§4), revealed by grid.css on hover or focus.
+        <span
+          className="sq-glass sq-card-source sq-grid-caption"
+          data-material="chip"
+          aria-hidden="true"
+        >
+          {p.captionIcon}
+          <span>{p.caption}</span>
+        </span>
       ) : null}
       {p.selected ? (
         // The selection tick (recipes §4); mounted only while selected.
@@ -473,6 +493,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const allowImages = ctl.imagesAllowed;
   const tabStop = ctl.tabStop();
   const labelOf = props.labelOf;
+  const captionOf = props.captionOf;
   const imageOf = props.imageOf;
   const lasso = ctl.lassoBox();
   const empty = ctl.visible.length === 0;
@@ -533,6 +554,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 tabStop={idx === tabStop}
                 hidden={ctl.hiddenId === id}
                 label={(rec !== undefined && labelOf?.(rec, id)) || `Item ${idx + 1}`}
+                caption={rec !== undefined ? captionOf?.(rec) : null}
+                captionIcon={props.captionIcon}
                 setSize={ctl.total}
               />
             );

@@ -1,5 +1,13 @@
+import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limits";
 import { describe, expect, it } from "vitest";
-import { failureMessage } from "./messages.ts";
+import {
+  daysLeft,
+  deletedForever,
+  emptyTrashText,
+  failureMessage,
+  TRASH_EMPTY_TEXT,
+  TRASH_LINE,
+} from "./messages.ts";
 
 describe("failureMessage", () => {
   it("names one file and why", () => {
@@ -19,5 +27,39 @@ describe("failureMessage", () => {
     expect(
       failureMessage([big, { ...big, name: "b.mov" }, { name: "c.txt", reason: "unsupported" }]),
     ).toBe("Could not add 3 files (2 too large, 1 not an image or video)");
+  });
+});
+
+describe("the Trash's words", () => {
+  const HOUR = 3_600_000;
+  const trashedAt = "2026-11-01T09:00:00.000Z";
+  // The moment the core deletes it, and a clock that reads `left` before then.
+  const due = Date.parse(trashedAt) + TRASH_DAYS_BEFORE_DELETION * 24 * HOUR;
+  const at = (left: number) => daysLeft(trashedAt, due - left);
+
+  it("counts the whole days left, rounded up, and less than a day in the last 24 hours", () => {
+    expect(at(30 * 24 * HOUR)).toBe("30 days left");
+    expect(at(12 * 24 * HOUR)).toBe("12 days left");
+    expect(at(25 * HOUR)).toBe("2 days left");
+    expect(at(24 * HOUR)).toBe("1 day left");
+    expect(at(23 * HOUR)).toBe("Less than a day left");
+    expect(at(60_000)).toBe("Less than a day left");
+    expect(at(-HOUR)).toBe("Less than a day left");
+    expect(daysLeft(undefined, due)).toBeNull();
+    expect(daysLeft("not a date", due)).toBeNull();
+  });
+
+  it("takes the number of days from the contract", () => {
+    const days = String(TRASH_DAYS_BEFORE_DELETION);
+    expect(TRASH_LINE).toBe(`Items in the Trash are deleted after ${days} days.`);
+    expect(TRASH_EMPTY_TEXT).toBe(`Items you move to the Trash wait here for ${days} days.`);
+  });
+
+  it("counts what the Empty Trash question and the toast name", () => {
+    expect(emptyTrashText(13)).toBe(
+      "All 13 items in the Trash will be deleted for good, including any an app moved there.",
+    );
+    expect(deletedForever(3)).toBe("Deleted 3 items forever");
+    expect(deletedForever(1)).toBe("Deleted 1 item forever");
   });
 });
