@@ -1072,6 +1072,7 @@ test("Connect an app: arrows, Home and End move along the apps; focus stays wher
 
 test("Connect an app: a text of 100,000 characters with a direction override keeps Done and Copy in view", async ({
   page,
+  browserName,
 }) => {
   await openStory(page, "app-settings--connect-hostile-text");
   const code = connectPanel(page).locator("pre");
@@ -1093,15 +1094,16 @@ test("Connect an app: a text of 100,000 characters with a direction override kee
     expect(box && box.y >= 0 && box.y + box.height <= view.height).toBe(true);
     expect(box && box.x >= 0 && box.x + box.width <= view.width).toBe(true);
   }
-  for (const name of ["Done", "Copy"]) {
-    const button = connectPanel(page).getByRole("button", { name, exact: true });
-    for (
-      let i = 0;
-      i < 12 && !(await button.evaluate((el) => el === document.activeElement));
-      i++
-    ) {
-      await page.keyboard.press("Tab");
-    }
-    await expect(button).toBeFocused();
+  // WebKit (Safari) does not Tab to buttons by default; the order is checked in Chromium.
+  if (browserName === "chromium") {
+    await expect(segment(page, "Claude Desktop")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      connectPanel(page).getByRole("button", { name: "Done", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      connectPanel(page).getByRole("button", { name: "Copy", exact: true }),
+    ).toBeFocused();
   }
 });

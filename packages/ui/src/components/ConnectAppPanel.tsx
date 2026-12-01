@@ -172,7 +172,16 @@ function ConnectBody({
   useEffect(() => {
     let frames = 0;
     let raf = 0;
+    // A key or a press in the panel before a frame comes is the person's own move: keep it.
+    let touched = false;
+    const touch = () => {
+      touched = true;
+    };
+    const body = apps.current;
+    body?.addEventListener("keydown", touch, { capture: true });
+    body?.addEventListener("pointerdown", touch, { capture: true });
     const settle = () => {
+      if (touched) return;
       const group = apps.current?.querySelector(".sq-connect-apps");
       const at = document.activeElement;
       // Once, when focus first lands in the group: later moves are the person's own.
@@ -185,7 +194,11 @@ function ConnectBody({
       if (++frames < 4) raf = requestAnimationFrame(settle);
     };
     raf = requestAnimationFrame(settle);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      body?.removeEventListener("keydown", touch, { capture: true });
+      body?.removeEventListener("pointerdown", touch, { capture: true });
+    };
   }, []);
 
   // "Copied" for 2 s, then Copy again. A state held by a story stays.
