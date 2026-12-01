@@ -1,9 +1,10 @@
 // The Inspector's Palette (round 10, board 3, order A): the picture's colors in the palette's
 // order, largest share first, each a 40 px swatch over its hex. A click copies the value and says
-// so under the swatch for 1.5 s; the right-click menu has Copy. "Show items of this color" waits
-// for a color search. Shown only once the picture has been read and has a palette.
+// so under the swatch for 1.5 s; the right-click menu (or the grid's keys for a menu, Shift+F10
+// and the menu key) has Copy. "Show items of this color" waits for a color search. Shown only
+// once the picture has been read and has a palette.
 import type { PaletteEntry } from "@squurl/api/types";
-import { Menu, MenuContent, MenuItem, Tooltip } from "@squurl/ui";
+import { Menu, MenuContent, MenuItem, Tooltip, useToast } from "@squurl/ui";
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from "react";
 import { copyText } from "./clipboard.ts";
 import { paletteCaption, paletteValue } from "./paletteValue.ts";
@@ -20,6 +21,7 @@ export function InspectorPalette({
   itemId: string;
   palette: readonly PaletteEntry[];
 }): ReactElement {
+  const toasts = useToast();
   const row = useRef<HTMLDivElement>(null);
   const swatches = useRef<(HTMLButtonElement | null)[]>([]);
   // Which swatch says "Copied", by its place in the row.
@@ -44,9 +46,10 @@ export function InspectorPalette({
   const copy = (index: number) => {
     const entry = palette[index];
     if (!entry) return;
-    void copyText(paletteValue(entry.color)).then((ok) => {
-      // A refused copy says nothing: board 3 draws only the confirmation.
+    void copyText(paletteValue(entry.color), { saysItself: true }).then((ok) => {
+      // A refused copy is said with the app's toast for a failed copy, once, wherever it went.
       if (ok) setCopied(index);
+      else toasts.add({ title: "Could not copy." });
     });
   };
 
@@ -92,14 +95,17 @@ export function InspectorPalette({
               onKeyDown={(e) => {
                 // A held Return copies once: the keys it repeats are not more clicks.
                 if (e.key === "Enter" && e.repeat) e.preventDefault();
+                // The grid's keys for a card's menu open the swatch's, at the swatch.
+                else if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                  e.preventDefault();
+                  setMenu({ open: true, index: i, anchor: e.currentTarget });
+                }
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 const { clientX: x, clientY: y } = e;
                 const button = e.currentTarget;
-                // A menu key the system turns into this event opens it at the swatch. (No Shift+F10 of
-                // our own: in the focused view the arrow keys step items, so a menu opened from the
-                // keyboard could not be moved through; Return already copies.)
+                // A menu key the system turns into this event opens it at the swatch.
                 setMenu({
                   open: true,
                   index: i,
