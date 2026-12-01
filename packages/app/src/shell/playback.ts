@@ -1,7 +1,7 @@
 // The focused view's playback rules for a video or an animated picture (round 10, board R10-2),
 // kept pure so they are tested without a media element.
 
-/** Shift-← and Shift-→ (and the arrows on the track) move this many seconds. */
+/** Shift-← and Shift-→ (and ↑ and ↓ on the track) move this many seconds. */
 export const SEEK_STEP = 5;
 
 /** A time as the capsule reads it: m:ss, and h:mm:ss from an hour. Unknown reads 0:00. */

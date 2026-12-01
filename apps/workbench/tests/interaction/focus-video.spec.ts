@@ -85,7 +85,7 @@ test("Shift-arrows move 5 seconds; the plain arrows still step items", async ({ 
   await expect(count(page)).not.toHaveText(before ?? "");
 });
 
-test("scrubbing by pointer and by keyboard; the track's arrows do not step items", async ({
+test("scrubbing by pointer and by keyboard; on the track ← and → still step items", async ({
   page,
 }) => {
   await open(page);
@@ -105,11 +105,21 @@ test("scrubbing by pointer and by keyboard; the track's arrows do not step items
   await page.keyboard.press("End");
   await expect.poll(() => time(page)).toBeGreaterThan(3.9);
   await expect(track(page)).toHaveAttribute("aria-valuetext", "0:04 of 0:04");
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
   await expect.poll(() => time(page)).toBe(0);
-  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(() => time(page)).toBeGreaterThan(3.9);
+  await page.keyboard.press("Home");
+  await expect.poll(() => time(page)).toBe(0);
+  await page.keyboard.press("Shift+ArrowRight");
   await expect.poll(() => time(page)).toBeGreaterThan(3.9);
   await expect(count(page)).toHaveText(before ?? "");
+  // The plain arrows step to another item; focus does not fall to the page behind.
+  await page.keyboard.press(before?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
+  await expect(count(page)).not.toHaveText(before ?? "");
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-morph")))
+    .toBe(true);
 });
 
 test("the volume slider rises on focus and sets the sound", async ({ page }) => {
@@ -223,6 +233,12 @@ test("a menu opened by keyboard in the view keeps its keys; Escape closes it fir
   }
   expect(seen.size).toBeGreaterThan(1);
   await expect(count(page)).toHaveText(before ?? "");
+  // P, M and Shift-arrows are the menu's too: playback does not change.
+  await video(page).evaluate((v: HTMLVideoElement) => v.pause());
+  for (const key of ["p", "m", "Shift+ArrowRight"]) await page.keyboard.press(key);
+  await page.waitForTimeout(200);
+  expect(await paused(page)).toBe(true);
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(items).toHaveCount(0);
   await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
