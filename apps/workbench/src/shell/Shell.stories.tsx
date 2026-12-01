@@ -1,18 +1,21 @@
 // The app shell in each state, on the in-browser mock core. Lives in the workbench (an app), not
 // in packages/app, because building a mock client means importing a transport.
 import type { ItemsQueryResult } from "@squurl/api/types";
-import { App, type HostServices, type InitialState } from "@squurl/app";
+import { App, type HostPreferences, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { sampleHost } from "@squurl/app/sample";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
+import { storyPreferences } from "./fakeHost.ts";
 
 declare global {
   interface Window {
-    /** Test hooks: the mock library and a second client (an agent) on it. */
-    __shellMock?: { library: MockLibrary; agent: CoreClient };
+    /** Test hooks: the mock library, a second client (an agent) on it, and the preferences. */
+    __shellMock?: { library: MockLibrary; agent: CoreClient; preferences: HostPreferences };
+    /** Test hook: mounts the app again on the same host, as after a restart. */
+    __remountShell?: (() => void) | undefined;
   }
 }
 
@@ -23,12 +26,20 @@ interface Setup {
   sample?: boolean;
   /** "loading" never answers queries; "locked" refuses every call (the error state). */
   core?: "ok" | "loading" | "locked";
+  /** Starting values for the preferences, kept in memory: `{ "grid.cardSize": '"large"' }`. */
+  preferences?: Record<string, string>;
 }
 
 /** Colour placeholders only, so screenshots do not wait on image decoding. */
 const plainHost: HostServices = { mediaUrl: () => undefined };
 
-function ShellStory({ items = 60, initial, sample = false, core = "ok" }: Setup): ReactElement {
+function ShellStory({
+  items = 60,
+  initial,
+  sample = false,
+  core = "ok",
+  preferences,
+}: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items, seed: 3, agentAccess: true }); // the story agent writes
     if (core === "locked") library.locked = true;
@@ -50,11 +61,22 @@ function ShellStory({ items = 60, initial, sample = false, core = "ok" }: Setup)
     const agent = createCoreClient(
       inProcessTransport(library.connect({ kind: "agent", name: "Story agent" })),
     );
-    window.__shellMock = { library, agent };
-    if (!sample) return { client, host: plainHost };
-    return sampleHost(client, { noArt: true });
+    const kept = storyPreferences(preferences);
+    window.__shellMock = { library, agent, preferences: kept };
+    if (!sample) return { client, host: { ...plainHost, preferences: kept } };
+    const s = sampleHost(client, { noArt: true });
+    return { client: s.client, host: { ...s.host, preferences: kept } };
   });
-  const app = <App client={env.client} host={env.host} {...(initial ? { initial } : {})} />;
+  const [mount, setMount] = useState(0);
+  useEffect(() => {
+    window.__remountShell = () => setMount((n) => n + 1);
+    return () => {
+      window.__remountShell = undefined;
+    };
+  }, []);
+  const app = (
+    <App key={mount} client={env.client} host={env.host} {...(initial ? { initial } : {})} />
+  );
   // Its queries never answer, so it never settles: the screenshot helper takes it as it is.
   return core === "loading" ? (
     <div data-never-settles="" style={{ display: "contents" }}>
