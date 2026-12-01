@@ -1,0 +1,63 @@
+name: delete-forever
+description: Only items in the trash are deleted forever; the deletion and every earlier activity on a deleted item cannot be undone, and no agent can delete.
+covers: [items.deleteForever, history.undo, history.list]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: forever one }, { kind: note, text: forever two }] }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id }
+  - call: tags.add
+    params: { name: doomed, itemIds: ["${a}", "${b}"] }
+    save: { tagged: result.activityId }
+  - call: items.trash
+    params: { ids: ["${a}"] }
+    save: { trashed: result.activityId }
+  - call: items.deleteForever
+    as: agent
+    note: destroy is never granted to an agent
+    params: { ids: ["${a}"] }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: items.deleteForever
+    note: mixed ids; b is not in the trash and is left alone
+    params: { ids: ["${a}", "${b}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+    expect:
+      result:
+        deleted: 1
+        notInTrash: ["${b}"]
+        missing: [itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E]
+        activityId: { $type: string }
+    save: { deletion: result.activityId }
+  - call: items.get
+    params: { ids: ["${a}", "${b}"] }
+    expect: { result: { items: [{ id: "${b}", tags: { $len: 1 } }], missing: ["${a}"] } }
+  - call: items.query
+    params: { filter: { scope: trash } }
+    expect: { result: { total: 0 } }
+  - call: history.list
+    params: { limit: 3 }
+    expect:
+      result:
+        activities:
+          - {
+              id: "${deletion}",
+              command: items.deleteForever,
+              deleted: 1,
+              cannotUndo: deleted_forever,
+              summary: { $absent: true },
+            }
+          - { id: "${trashed}", cannotUndo: needs_deleted_item }
+          - { id: "${tagged}", cannotUndo: needs_deleted_item }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${deletion}" } }
+    expect: { error: { code: CONFLICT, details: { reason: deleted_forever } } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trashed}" } }
+    expect: { error: { code: CONFLICT, details: { reason: needs_deleted_item } } }
+  - call: history.undo
+    note: the tag on b stays too, since the activity that added it cannot be undone
+    params: { target: { kind: activity, id: "${tagged}" } }
+    expect: { error: { code: CONFLICT, details: { reason: needs_deleted_item } } }
+  - call: items.deleteForever
+    params: { ids: ["${b}"] }
+    expect: { result: { deleted: 0, notInTrash: ["${b}"], missing: [], activityId: null } }

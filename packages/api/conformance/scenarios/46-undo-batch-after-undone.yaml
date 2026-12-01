@@ -1,0 +1,37 @@
+name: undo-batch-after-undone
+description: Undoing a batch skips an activity the batch already took back, with the undo that took it back, and undoes the rest.
+covers: [history.undo]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: batch picks }] }
+    save: { item: result.outcomes.0.id }
+  - call: collections.create
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D5F
+    params: { name: Picks for later }
+    save: { col: result.collection.id }
+  - call: collections.addItems
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D5F
+    params: { id: "${col}", itemIds: ["${item}"] }
+  - call: collections.delete
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D5F
+    params: { id: "${col}" }
+    save: { deleted: result.activityId }
+  - call: history.undo
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D5F
+    params: { target: { kind: activity, id: "${deleted}" } }
+    expect: { result: { undone: ["${deleted}"] } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D5F } }
+    expect: { result: { undone: { $len: 2 } } }
+  - call: collections.list
+    expect: { result: { collections: { $not: { $contains: { id: "${col}" } } } } }
+  - call: items.get
+    params: { ids: ["${item}"] }
+    expect: { result: { items: [{ id: "${item}" }] } }

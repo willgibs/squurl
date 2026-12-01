@@ -128,6 +128,10 @@ export interface ActivityRow {
   ops: RowOp[];
   undoes?: ActivityID;
   undoneBy?: ActivityID;
+  /** How many items it deleted forever. */
+  deleted?: number;
+  /** Why history.undo refuses it; its journal (`ops`) is empty then. */
+  cannotUndo?: "deleted_forever" | "needs_deleted_item";
 }
 
 /** Thrown inside a transaction to roll it back and answer with an error. */
