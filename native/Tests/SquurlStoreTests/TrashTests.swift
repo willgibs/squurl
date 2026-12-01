@@ -101,8 +101,40 @@ import Testing
         }
         do {
             try await store.undo(deletion.id)
+            Issue.record("the deletion was undone")
         } catch StoreError.cannotUndo(_, let reason) {
             #expect(reason == "deleted_forever")
+        }
+    }
+
+    /// A tag or membership the item lost before it went to the trash is not among the rows the
+    /// deletion removes, yet the activities that added and removed it need the item too.
+    @Test func rowsTheItemLostBeforeTheTrashStillMarkTheirActivities() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let gone = try await picture(store, dir, seed: 1)
+        let said = MutationContext(client: store.appClientID, summary: "Tagged Quokka lantern")
+        let tag = try await store.addTag(named: "brief", to: [gone], context: said)
+        try await store.removeTag(tag, from: [gone], context: said)
+        let collection = try await store.createCollection(named: "Board")
+        try await store.addItems([gone], to: collection, context: said)
+        try await store.removeItems([gone], from: collection, context: said)
+        try await store.trash([gone])
+        try await store.deleteForever([gone])
+
+        let stored = try await store.pool.read { db in
+            try String.fetchAll(
+                db, sql: "SELECT forward || inverse || coalesce(summary, '') FROM activity")
+        }
+        #expect(!stored.contains { $0.contains(gone.rawValue) || $0.contains("Quokka") })
+        for activity in try await store.activity(limit: 50)
+        where activity.kind != "collections.create" && activity.kind != "items.deleteForever" {
+            do {
+                try await store.undo(activity.id)
+                Issue.record("\(activity.kind) was undone")
+            } catch StoreError.cannotUndo(_, let reason) {
+                #expect(reason == "needs_deleted_item", "\(activity.kind)")
+            }
         }
     }
 

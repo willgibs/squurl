@@ -206,10 +206,14 @@ extension LibraryStore {
             sql: """
                 UPDATE activity SET cannot_undo = 'needs_deleted_item', forward = '[]',
                     inverse = '[]', summary = NULL
-                WHERE cannot_undo IS NULL AND id IN (
+                WHERE cannot_undo IS NULL AND (id IN (
                     SELECT c.activity_id FROM changes c
                     JOIN deleted_rows d ON d.entity = c.entity AND d.entity_id = c.entity_id
                     WHERE c.seq < ?)
+                    -- A tag or membership the item lost before the deletion is not among its
+                    -- rows, but the activities that added and removed it still name the item.
+                    OR EXISTS (SELECT 1 FROM deleted_rows d WHERE d.entity = 'items'
+                        AND (instr(forward, d.entity_id) > 0 OR instr(inverse, d.entity_id) > 0)))
                 """, arguments: [first])
         try db.execute(
             sql: """
