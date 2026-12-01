@@ -87,7 +87,7 @@ export class ActivityStore {
   private hasMore = false;
   private loadingMore = false;
   private filter: ClientID | null = null;
-  private readonly inFlight = new Map<string, Promise<void>>();
+  private readonly inFlight = new Map<string, Promise<readonly ActivityID[]>>();
   private snap: ActivitySnapshot;
   private readonly listeners = new Set<() => void>();
   private off: (() => void)[] = [];
@@ -195,16 +195,18 @@ export class ActivityStore {
 
   /**
    * Undoes one change or every change of a session not yet undone. Pending until the core answers
-   * and the history is read again; a second call for the same target returns the first.
+   * and the history is read again; a second call for the same target returns the first. Resolves
+   * with the activities that record the undo (undoing them redoes the change: the shell's Cmd+Z).
    */
-  undo(target: ActivityUndoTarget): Promise<void> {
+  undo(target: ActivityUndoTarget): Promise<readonly ActivityID[]> {
     const key = undoKey(target);
     const running = this.inFlight.get(key);
     if (running) return running;
     const done = (async () => {
       try {
-        await this.client.call("history.undo", { target });
+        const r = await this.client.call("history.undo", { target });
         await this.refresh();
+        return r.activityIds;
       } finally {
         this.inFlight.delete(key);
         this.emit();
@@ -242,6 +244,7 @@ export class ActivityStore {
         command: a.command,
         ...(a.summary ? { summary: a.summary } : {}),
         at: a.at,
+        // Undone by an agent or a tool itself ("app"); otherwise by the person, the app's client.
         ...(a.undoneBy ? { undone: undoer && agents.has(undoer.clientId) ? "app" : "you" } : {}),
       });
       s.startedAt = a.at;

@@ -29,7 +29,7 @@ function setup(pageSize?: number) {
   };
   const store = new ActivityStore(client, pageSize);
   stores.push(store);
-  const agent = (name: string, kind: "agent" | "cli" = "agent") =>
+  const agent = (name: string, kind: "agent" | "cli" | "extension" = "agent") =>
     createCoreClient(
       inProcessTransport(lib.connect({ kind, name, scopes: ["read", "add", "organize"] })),
     );
@@ -39,7 +39,16 @@ function setup(pageSize?: number) {
     const h = await app.call("history.list", { limit: 1 });
     return { id: r.collection.id as CollectionID, batchId: h.activities[0]?.batchId as BatchID };
   };
+  let failRead = false;
+  const inner = client.call;
+  client.call = (async (command: string, ...args: unknown[]) => {
+    if (failRead && command === "history.list") throw new Error("The service did not answer");
+    return (inner as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+  }) as CoreClient["call"];
   return {
+    failRead: (on: boolean) => {
+      failRead = on;
+    },
     lib,
     app,
     store,
@@ -66,6 +75,9 @@ describe("ActivityStore", () => {
     const first = await create(claude, "Posters");
     await create(claude, "Type", first.batchId);
     await app.call("collections.create", { name: "Mine" });
+    // The extension's saves are not an agent's: out, like the person's own.
+    await agent("Chrome", "extension").call("items.add", { inputs: [{ kind: "note", text: "x" }] });
+    expect((await app.call("history.list", {})).activities[0]?.command).toBe("items.add");
     const cli = agent("squurl", "cli");
     await create(cli, "Inbox");
     await store.start();
@@ -118,11 +130,16 @@ describe("ActivityStore", () => {
     const a = store.undo({ kind: "activity", id });
     const b = store.undo({ kind: "activity", id });
     expect(b).toBe(a);
+    // While it is on its way (a read meanwhile changes nothing): nothing is undone yet.
+    await store.refresh();
     expect(store.getSnapshot().undoing.has(`activity:${id}`)).toBe(true);
     expect(store.getSnapshot().sessions[0]?.changes[0]?.undone).toBeUndefined();
     release();
-    await a;
+    const ids = await a;
     expect(undos()).toBe(1);
+    // The activity that records the undo, for the shell's undo log (undoing it redoes the change).
+    const log = await store.client.call("history.list", { limit: 1 });
+    expect(ids).toEqual([log.activities[0]?.id]);
     const s = store.getSnapshot();
     expect(s.undoing.size).toBe(0);
     expect(s.sessions).toHaveLength(1);
@@ -186,5 +203,83 @@ describe("ActivityStore", () => {
     await tick();
     await tick();
     expect(store.getSnapshot().sessions).toHaveLength(0);
+  });
+
+  it("a history that cannot be read is an error, never an empty list; a read later recovers", async () => {
+    const { store, agent, create, failRead } = setup();
+    await create(agent("Claude Desktop"), "Posters");
+    failRead(true);
+    await store.start();
+    expect(store.getSnapshot().status).toBe("error");
+    expect(store.getSnapshot().sessions).toHaveLength(0);
+    failRead(false);
+    await store.refresh();
+    expect(store.getSnapshot().status).toBe("ready");
+    expect(store.getSnapshot().sessions).toHaveLength(1);
+  });
+
+  it("every change an agent can make is undoable from the feed (each change with Undo)", async () => {
+    const { store, agent, app } = setup();
+    const a = agent("Claude Desktop");
+    const ids = (await app.call("items.query", {})).rows.map((r) => r[0]);
+    const one = ids.slice(0, 1);
+    const made = await a.call("collections.create", { name: "Posters" });
+    await a.call("collections.create", { name: "Type" });
+    const col = made.collection.id;
+    await a.call("tags.add", { name: "wayfinding", itemIds: one });
+    const tag = (await app.call("tags.list", {})).tags.find((t) => t.name === "wayfinding");
+    if (!tag) throw new Error("no tag");
+    const steps: [string, () => Promise<unknown>][] = [
+      ["items.add", () => a.call("items.add", { inputs: [{ kind: "note", text: "x" }] })],
+      ["items.update", () => a.call("items.update", { id: one[0] as never, title: "New" })],
+      ["items.trash", () => a.call("items.trash", { ids: one })],
+      ["items.restore", () => a.call("items.restore", { ids: one })],
+      ["items.hide", () => a.call("items.hide", { ids: one })],
+      ["items.unhide", () => a.call("items.unhide", { ids: one })],
+      ["collections.update", () => a.call("collections.update", { id: col, name: "Pinned" })],
+      ["collections.addItems", () => a.call("collections.addItems", { id: col, itemIds: one })],
+      [
+        "collections.removeItems",
+        () => a.call("collections.removeItems", { id: col, itemIds: one }),
+      ],
+      [
+        "collections.reorder",
+        async () => {
+          const top = (await app.call("collections.list", {})).collections.filter(
+            (c) => !c.parentId,
+          );
+          return a.call("collections.reorder", { ids: top.map((c) => c.id).reverse() });
+        },
+      ],
+      ["tags.remove", () => a.call("tags.remove", { id: tag.id, itemIds: one })],
+      ["tags.rename", () => a.call("tags.rename", { id: tag.id, name: "signs" })],
+      ["tags.update", () => a.call("tags.update", { id: tag.id, color: "#336699" })],
+      ["tags.delete", () => a.call("tags.delete", { id: tag.id })],
+      ["collections.delete", () => a.call("collections.delete", { id: col })],
+    ];
+    await store.start();
+    const refused: string[] = [];
+    for (const [command, run] of steps) {
+      try {
+        await run();
+      } catch (e) {
+        refused.push(`${command}: ${(e as Error).message}`); // an agent may not send it
+        continue;
+      }
+      await store.refresh();
+      const change = store.getSnapshot().sessions[0]?.changes[0];
+      expect(change?.command).toBe(command);
+      await store.undo({ kind: "activity", id: change?.id as never });
+      expect(
+        store
+          .getSnapshot()
+          .sessions.flatMap((x) => x.changes)
+          .find((c) => c.id === change?.id)?.undone,
+      ).toBe("you");
+      // Taken back (the shell's Cmd+Z), so the next step starts from the change in force.
+      const last = (await app.call("history.list", { limit: 1 })).activities[0];
+      await app.call("history.undo", { target: { kind: "activity", id: last?.id as never } });
+    }
+    expect(refused).toEqual([]);
   });
 });
