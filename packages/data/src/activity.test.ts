@@ -1,0 +1,190 @@
+import type { BatchID, CollectionID } from "@squurl/api/types";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import { afterEach, describe, expect, it } from "vitest";
+import { ActivityStore, undoRefusal } from "./index.ts";
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const stores: ActivityStore[] = [];
+afterEach(() => {
+  for (const s of stores.splice(0)) s.dispose();
+});
+
+/** The app's client on a mock library, with history.undo calls counted and holdable. */
+function setup(pageSize?: number) {
+  const lib = new MockLibrary({ items: 4, seed: 3, agentAccess: true });
+  const app = createCoreClient(inProcessTransport(lib.connect()), { validate: true });
+  let hold: Promise<void> | null = null;
+  let undos = 0;
+  const client: CoreClient = {
+    subscribe: app.subscribe,
+    onReconnect: (h) => app.onReconnect?.(h) ?? (() => {}),
+    call: (async (command: string, ...args: unknown[]) => {
+      if (command === "history.undo") {
+        undos++;
+        if (hold) await hold;
+      }
+      return (app.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+    }) as CoreClient["call"],
+  };
+  const store = new ActivityStore(client, pageSize);
+  stores.push(store);
+  const agent = (name: string, kind: "agent" | "cli" = "agent") =>
+    createCoreClient(
+      inProcessTransport(lib.connect({ kind, name, scopes: ["read", "add", "organize"] })),
+    );
+  /** Creates a collection as `who`, in `batchId` when given; returns its id and batch. */
+  const create = async (who: CoreClient, name: string, batchId?: BatchID) => {
+    const r = await who.call("collections.create", { name }, batchId ? { batchId } : {});
+    const h = await app.call("history.list", { limit: 1 });
+    return { id: r.collection.id as CollectionID, batchId: h.activities[0]?.batchId as BatchID };
+  };
+  return {
+    lib,
+    app,
+    store,
+    agent,
+    create,
+    undos: () => undos,
+    holdUndo: () => {
+      let release = () => {};
+      hold = new Promise<void>((r) => {
+        release = () => {
+          hold = null;
+          r();
+        };
+      });
+      return release;
+    },
+  };
+}
+
+describe("ActivityStore", () => {
+  it("groups an agent's changes into sessions by batch, newest first, and leaves out the app's own", async () => {
+    const { store, agent, create, app } = setup();
+    const claude = agent("Claude Desktop");
+    const first = await create(claude, "Posters");
+    await create(claude, "Type", first.batchId);
+    await app.call("collections.create", { name: "Mine" });
+    const cli = agent("squurl", "cli");
+    await create(cli, "Inbox");
+    await store.start();
+    const s = store.getSnapshot();
+    expect(s.status).toBe("ready");
+    expect(s.sessions.map((x) => [x.clientName, x.clientKind, x.changes.length])).toEqual([
+      ["squurl", "cli", 1],
+      ["Claude Desktop", "agent", 2],
+    ]);
+    expect(s.sessions[1]?.startedAt).toBe(s.sessions[1]?.changes[1]?.at);
+    expect(s.apps.map((a) => a.name)).toEqual(["Claude Desktop", "squurl"]);
+  });
+
+  it("filters by app", async () => {
+    const { store, agent, create } = setup();
+    const claude = agent("Claude Desktop");
+    await create(claude, "Posters");
+    await create(agent("Cursor"), "Type");
+    await store.start();
+    const id = store.getSnapshot().apps[0]?.id ?? null;
+    store.setFilter(id);
+    expect(store.getSnapshot().sessions.map((x) => x.clientName)).toEqual(["Claude Desktop"]);
+    store.setFilter(null);
+    expect(store.getSnapshot().sessions).toHaveLength(2);
+  });
+
+  it("pages older activity with before, and a refresh keeps what was read", async () => {
+    const { store, agent, create } = setup(2);
+    const claude = agent("Claude Desktop");
+    for (const n of ["A", "B", "C"]) await create(claude, n);
+    await store.start();
+    expect(store.getSnapshot().sessions).toHaveLength(2);
+    expect(store.getSnapshot().hasMore).toBe(true);
+    await store.loadMore();
+    expect(store.getSnapshot().sessions).toHaveLength(3);
+    expect(store.getSnapshot().hasMore).toBe(false);
+    await store.refresh();
+    expect(store.getSnapshot().sessions).toHaveLength(3);
+  });
+
+  it("shows an undo as pending until the core confirms it, then marks it undone by you", async () => {
+    const { store, agent, create, holdUndo, undos } = setup();
+    const claude = agent("Claude Desktop");
+    const { batchId } = await create(claude, "Posters");
+    await create(claude, "Type", batchId);
+    await store.start();
+    const release = holdUndo();
+    const id = store.getSnapshot().sessions[0]?.changes[0]?.id;
+    if (!id) throw new Error("no change");
+    const a = store.undo({ kind: "activity", id });
+    const b = store.undo({ kind: "activity", id });
+    expect(b).toBe(a);
+    expect(store.getSnapshot().undoing.has(`activity:${id}`)).toBe(true);
+    expect(store.getSnapshot().sessions[0]?.changes[0]?.undone).toBeUndefined();
+    release();
+    await a;
+    expect(undos()).toBe(1);
+    const s = store.getSnapshot();
+    expect(s.undoing.size).toBe(0);
+    expect(s.sessions).toHaveLength(1);
+    expect(s.sessions[0]?.changes.map((c) => c.undone)).toEqual(["you", undefined]);
+    await store.undo({ kind: "batch", id: batchId });
+    expect(store.getSnapshot().sessions[0]?.changes.map((c) => c.undone)).toEqual(["you", "you"]);
+  });
+
+  it("an app's own undo is a row of its own, and marks what it undid as undone by the app", async () => {
+    const { store, agent, create, app } = setup();
+    const claude = agent("Claude Desktop");
+    await create(claude, "Posters");
+    const h = await app.call("history.list", { limit: 1 });
+    const id = h.activities[0]?.id;
+    if (!id) throw new Error("no change");
+    await claude.call("history.undo", { target: { kind: "activity", id } });
+    await store.start();
+    const changes = store.getSnapshot().sessions.flatMap((s) => s.changes);
+    expect(changes.map((c) => [c.command, c.undone])).toEqual([
+      ["history.undo", undefined],
+      ["collections.create", "app"],
+    ]);
+  });
+
+  it("a refused undo leaves the old state and says why: changed since", async () => {
+    const { store, agent, create, app } = setup();
+    const made = await create(agent("Claude Desktop"), "Posters");
+    await app.call("collections.update", { id: made.id, name: "Renamed" });
+    await store.start();
+    const before = store.getSnapshot().sessions;
+    const err = await store.undo({ kind: "batch", id: made.batchId }).catch((e: unknown) => e);
+    expect(undoRefusal(err)).toBe("Something else changed these items since.");
+    expect(store.getSnapshot().sessions).toEqual(before);
+    expect(store.getSnapshot().undoing.size).toBe(0);
+  });
+
+  it("a refused undo says why: something was added since", async () => {
+    const { store, agent, create, app, lib } = setup();
+    const made = await create(agent("Claude Desktop"), "Posters");
+    const items = await app.call("items.query", {});
+    const itemIds = items.rows.slice(0, 1).map((r) => r[0]);
+    await agent("Cursor").call("collections.addItems", { id: made.id, itemIds });
+    await store.start();
+    const err = await store.undo({ kind: "batch", id: made.batchId }).catch((e: unknown) => e);
+    expect(undoRefusal(err)).toBe("Something was added to these items since.");
+    expect(undoRefusal(new Error("other"))).toBeNull();
+    expect(lib.tables.activities.some((a) => a.undoneBy)).toBe(false);
+  });
+
+  it("reads again on a change, a pairing answered and a reconnect", async () => {
+    const { store, agent, create, lib } = setup();
+    await store.start();
+    expect(store.getSnapshot().sessions).toHaveLength(0);
+    await create(agent("Claude Desktop"), "Posters");
+    await tick();
+    await tick();
+    expect(store.getSnapshot().sessions).toHaveLength(1);
+    // Removed from the list behind the store's back (no event), then the transport comes back.
+    lib.service.records.clear();
+    lib.reconnect();
+    await tick();
+    await tick();
+    expect(store.getSnapshot().sessions).toHaveLength(0);
+  });
+});
