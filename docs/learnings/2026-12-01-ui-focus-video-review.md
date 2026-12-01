@@ -1,0 +1,4 @@
+- `just ui-snap update` rewrites only pictures that fail the 0.1 threshold; a change below it (the opaque stage, 9/255) needs `pnpm --filter @squurl/workbench snap --update-snapshots=all -g <story>`.
+- A Base UI menu opened from a `contextmenu` event takes focus a frame late: a key handler that looks only at the event's target sees the trigger. Check for an open `[role='menu']` too.
+- To fake a video's length in a test, redefine `duration` on the element and dispatch `durationchange`; the player reads it like a real one.
+- After `removeAttribute("src")` and `load()`, WebKit reports `networkState` 0 and Chromium 3: accept both as freed.

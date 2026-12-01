@@ -1,0 +1,356 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// A video and a loop in the focused view (round 10, R10-2, option A), in WebKit and Chromium:
+// P, M and Shift-arrows; play and pause by click; scrubbing by pointer and by keyboard; sound;
+// the controls staying while paused and under focus; leaving stops playback; Space closes; and a
+// menu opened by keyboard inside the view keeps its keys.
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+const video = (p: Page) => p.locator("video.sq-focus-media");
+const capsule = (p: Page) => p.locator(".sq-focus-video");
+const track = (p: Page) => p.getByRole("slider", { name: "Time" });
+const controls = (p: Page) => p.locator(".sq-focus-controls");
+const announced = (p: Page) => p.locator("[data-announcer]");
+const count = (p: Page) => p.locator(".sq-focus-count");
+const time = (p: Page) => video(p).evaluate((v: HTMLVideoElement) => v.currentTime);
+const paused = (p: Page) => video(p).evaluate((v: HTMLVideoElement) => v.paused);
+
+async function open(page: Page, story = "playground"): Promise<void> {
+  await openStory(page, `app-focused-view-video--${story}`);
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await expect(page.locator(".sq-focus-media[data-shown]")).toBeAttached();
+}
+
+/** Pauses at a time, so a test does not race the 4 s clip to its end. */
+async function holdAt(page: Page, at: number): Promise<void> {
+  await video(page).evaluate(async (v: HTMLVideoElement, t) => {
+    v.pause();
+    v.currentTime = t;
+    await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
+  }, at);
+}
+
+test("a video opens playing with sound off, and P and M act and are announced", async ({
+  page,
+}) => {
+  await open(page);
+  await expect.poll(() => paused(page)).toBe(false);
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+  await expect(capsule(page).getByRole("button", { name: "Pause" })).toBeVisible();
+  await page.keyboard.press("p");
+  await expect.poll(() => paused(page)).toBe(true);
+  await expect(announced(page)).toHaveText("Paused");
+  await expect(capsule(page).getByRole("button", { name: "Play" })).toBeVisible();
+  await page.keyboard.press("p");
+  await expect.poll(() => paused(page)).toBe(false);
+  await expect(announced(page)).toHaveText("Playing");
+  await page.keyboard.press("m");
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
+  await expect(announced(page)).toHaveText("Sound on");
+  await expect(capsule(page).getByRole("button", { name: "Sound" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("m");
+  await expect(announced(page)).toHaveText("Sound off");
+});
+
+test("play and pause by click; played to the end, play starts again", async ({ page }) => {
+  await open(page);
+  await capsule(page).getByRole("button", { name: "Pause" }).click();
+  await expect.poll(() => paused(page)).toBe(true);
+  await video(page).evaluate(async (v: HTMLVideoElement) => {
+    v.currentTime = v.duration - 0.05;
+    await v.play();
+    await new Promise((r) => v.addEventListener("ended", r, { once: true }));
+  });
+  await capsule(page).getByRole("button", { name: "Play" }).click();
+  await expect.poll(() => paused(page)).toBe(false);
+  expect(await time(page)).toBeLessThan(1);
+});
+
+test("Shift-arrows move 5 seconds; the plain arrows still step items", async ({ page }) => {
+  await open(page);
+  await holdAt(page, 1);
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(() => time(page)).toBeGreaterThan(3.9);
+  await expect(announced(page)).toHaveText("0:04 of 0:04");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(() => time(page)).toBe(0);
+  await expect(announced(page)).toHaveText("0:00 of 0:04");
+  const before = await count(page).textContent();
+  await page.keyboard.press(before?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
+  await expect(count(page)).not.toHaveText(before ?? "");
+});
+
+test("scrubbing by pointer and by keyboard; on the track ← and → still step items", async ({
+  page,
+}) => {
+  await open(page);
+  await holdAt(page, 0);
+  const b = await track(page).boundingBox();
+  if (!b) throw new Error("no track");
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await expect(page.locator(".sq-focus-tip")).toHaveText("0:02");
+  await page.mouse.down();
+  await expect.poll(() => time(page)).toBeCloseTo(2, 0);
+  await page.mouse.move(b.x + b.width / 4, b.y + b.height / 2, { steps: 4 });
+  await expect.poll(() => time(page)).toBeCloseTo(1, 0);
+  await page.mouse.up();
+  expect(await paused(page)).toBe(true);
+  const before = await count(page).textContent();
+  await track(page).focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => time(page)).toBeGreaterThan(3.9);
+  await expect(track(page)).toHaveAttribute("aria-valuetext", "0:04 of 0:04");
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => time(page)).toBe(0);
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(() => time(page)).toBeGreaterThan(3.9);
+  await page.keyboard.press("Home");
+  await expect.poll(() => time(page)).toBe(0);
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(() => time(page)).toBeGreaterThan(3.9);
+  await expect(count(page)).toHaveText(before ?? "");
+  // The plain arrows step to another item; focus does not fall to the page behind.
+  await page.keyboard.press(before?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
+  await expect(count(page)).not.toHaveText(before ?? "");
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-morph")))
+    .toBe(true);
+});
+
+test("the volume slider rises on focus and sets the sound", async ({ page }) => {
+  await open(page);
+  const volume = page.getByRole("slider", { name: "Volume" });
+  await expect(volume).toBeHidden();
+  await capsule(page).getByRole("button", { name: "Sound" }).focus();
+  await expect(volume).toBeVisible();
+  await volume.focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(volume).toHaveAttribute("aria-valuenow", "10");
+  expect(await video(page).evaluate((v: HTMLVideoElement) => [v.muted, v.volume])).toEqual([
+    false,
+    0.1,
+  ]);
+});
+
+test("the controls recede while playing, and stay while paused or with focus in them", async ({
+  page,
+}) => {
+  await open(page);
+  await video(page).evaluate((v: HTMLVideoElement) => {
+    v.playbackRate = 0.2;
+  });
+  await page.mouse.move(400, 300);
+  await expect(controls(page)).toHaveAttribute("data-idle", "true", { timeout: 4000 });
+  await page.mouse.move(410, 300);
+  await track(page).focus();
+  await page.waitForTimeout(2600);
+  await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
+  await page.keyboard.press("p");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(2600);
+  await expect(controls(page)).not.toHaveAttribute("data-idle", "true");
+  await expect(capsule(page)).toBeVisible();
+});
+
+test("leaving stops playback: going to another item and closing free the video", async ({
+  page,
+}) => {
+  await open(page);
+  await expect.poll(() => paused(page)).toBe(false);
+  // Keep the element the view played in, to see it freed once the view has gone on.
+  await video(page).evaluate((v) => {
+    (window as unknown as { __was: HTMLVideoElement }).__was = v as HTMLVideoElement;
+  });
+  const before = await count(page).textContent();
+  await page.keyboard.press(before?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
+  await expect(count(page)).not.toHaveText(before ?? "");
+  // Paused, its source gone and nothing loading (empty, or no source, by engine).
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const v = (window as unknown as { __was: HTMLVideoElement }).__was;
+        return [v.paused, v.hasAttribute("src"), v.networkState === 0 || v.networkState === 3];
+      }),
+    )
+    .toEqual([true, false, true]);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => [...document.querySelectorAll("video")].filter((v) => v.src && !v.paused).length,
+      ),
+    )
+    .toBeLessThanOrEqual(1);
+  await page.keyboard.press(" ");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  await expect(page.locator("video")).toHaveCount(0);
+});
+
+test("Space closes the focused view from a video", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press(" ");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("a loop: one button and P pause it on the frame it stopped on", async ({ page }) => {
+  await open(page, "loop-playground");
+  const button = page.locator(".sq-focus-loop").getByRole("button");
+  await expect(button).toHaveAccessibleName("Pause");
+  await page.keyboard.press("p");
+  await expect(button).toHaveAccessibleName("Play");
+  await expect(announced(page)).toHaveText("Paused");
+  const pixels = () =>
+    page
+      .locator("canvas.sq-focus-media")
+      .evaluate((c: HTMLCanvasElement) => c.toDataURL().length + c.toDataURL().slice(-64));
+  const still = await pixels();
+  await page.waitForTimeout(400);
+  expect(await pixels()).toBe(still);
+  await button.click();
+  await expect(button).toHaveAccessibleName("Pause");
+  await expect.poll(pixels).not.toBe(still);
+});
+
+test("with reduced motion a video and a loop open paused", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page);
+  await page.waitForTimeout(300);
+  expect(await paused(page)).toBe(true);
+  await expect(capsule(page).getByRole("button", { name: "Play" })).toBeVisible();
+  await open(page, "loop-playground");
+  await expect(page.locator(".sq-focus-loop").getByRole("button")).toHaveAccessibleName("Play");
+});
+
+test("a menu opened by keyboard in the view keeps its keys; Escape closes it first", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("Meta+=");
+  const readout = page.locator(".sq-focus-seg[data-on]");
+  await expect(readout).toBeVisible();
+  await readout.focus();
+  await page.keyboard.press("Enter");
+  const items = page.getByRole("menuitem");
+  await expect(items.first()).toBeVisible();
+  const before = await count(page).textContent();
+  const focused = () =>
+    page.evaluate(() => document.activeElement?.textContent?.trim().slice(0, 4) ?? "");
+  // The arrows move through the menu (wrapping), never to another item behind it.
+  const seen = new Set<string>();
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("ArrowDown");
+    seen.add(await focused());
+  }
+  expect(seen.size).toBeGreaterThan(1);
+  await expect(count(page)).toHaveText(before ?? "");
+  // P, M and Shift-arrows are the menu's too: playback does not change.
+  await video(page).evaluate((v: HTMLVideoElement) => v.pause());
+  for (const key of ["p", "m", "Shift+ArrowRight"]) await page.keyboard.press(key);
+  await page.waitForTimeout(200);
+  expect(await paused(page)).toBe(true);
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(items).toHaveCount(0);
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await readout.focus();
+  await page.keyboard.press("Enter");
+  await expect(items.first()).toBeVisible();
+  for (let i = 0; i < 6 && !(await focused()).startsWith("100%"); i++)
+    await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(items).toHaveCount(0);
+  await expect(page.locator(".sq-focus-seg", { hasText: "100%" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // The view's own keys work again.
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-focus-seg", { hasText: "Fit" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("a length of 0, unknown, endless or over 100 hours keeps the capsule's layout and the time's form", async ({
+  page,
+}) => {
+  await open(page);
+  await holdAt(page, 1);
+  const times = capsule(page).locator(".sq-focus-time");
+  const cases: [number, string][] = [
+    [0, "0:00"],
+    [Number.NaN, "0:00"],
+    [Number.POSITIVE_INFINITY, "0:00"],
+    [400_000, "111:06:40"],
+  ];
+  const box = await capsule(page).boundingBox();
+  for (const [length, shown] of cases) {
+    await video(page).evaluate((v: HTMLVideoElement, d) => {
+      Object.defineProperty(v, "duration", { configurable: true, get: () => d });
+      v.dispatchEvent(new Event("durationchange"));
+    }, length);
+    await expect(times.last()).toHaveText(shown);
+    await expect(times.first()).toHaveText(/^\d+:\d\d$/);
+    // Nothing spills out of the capsule or moves it.
+    const spill = await capsule(page).evaluate((c) => {
+      const o = c.getBoundingClientRect();
+      return [...c.children].filter((k) => {
+        const r = k.getBoundingClientRect();
+        return r.width > 0 && (r.left < o.left - 0.5 || r.right > o.right + 0.5);
+      }).length;
+    });
+    expect(spill).toBe(0);
+    expect(await capsule(page).boundingBox()).toEqual(box);
+    const t = await track(page).boundingBox();
+    expect(t?.width ?? 0).toBeGreaterThanOrEqual(40);
+  }
+  // An endless length still moves forward by Shift-→ (never back to the start).
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(() => time(page)).toBeGreaterThan(0.9);
+});
+
+test("play or pause and sound act once on a double click and on a held Return", async ({
+  page,
+}) => {
+  await open(page);
+  await expect.poll(() => paused(page)).toBe(false);
+  await capsule(page).getByRole("button", { name: "Pause" }).dblclick();
+  await page.waitForTimeout(150);
+  expect(await paused(page)).toBe(true);
+  await capsule(page).getByRole("button", { name: "Play" }).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.waitForTimeout(150);
+  expect(await paused(page)).toBe(false);
+  const sound = capsule(page).getByRole("button", { name: "Sound" });
+  await sound.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
+});
+
+test("the zoom capsule works on a video as on a picture: Fit and 100%", async ({ page }) => {
+  await open(page);
+  await holdAt(page, 1);
+  const fit = await video(page).boundingBox();
+  await page.locator(".sq-focus-seg", { hasText: "100%" }).click();
+  // At 100% the video is drawn at the item's own size (1920 px wide), as a picture is.
+  await expect
+    .poll(async () => Math.round((await video(page).boundingBox())?.width ?? 0))
+    .toBe(1920);
+  await expect(capsule(page)).toBeVisible();
+  await page.locator(".sq-focus-seg", { hasText: "Fit" }).click();
+  await expect
+    .poll(async () => (await video(page).boundingBox())?.width)
+    .toBeCloseTo(fit?.width ?? 0, 0);
+});

@@ -136,9 +136,9 @@ test("the menu's Copy gives the focus back to the swatch", async ({ page }) => {
   await expect(swatch(page, "#D9C7A3")).toBeFocused();
 });
 
-// Shell.tsx takes Escape in the capture phase from any target that is not a text field while the
-// focused view is open, so Escape in this menu closes the whole view (outside this lane).
-test.fixme("Escape closes the menu and leaves the focused view open", async ({ page }) => {
+// The focused view's keys leave a menu inside it alone (round 10, decision 10): Escape closes the
+// menu first and the view only on the next press.
+test("Escape closes the menu and leaves the focused view open", async ({ page }) => {
   await openStory(page, "app-inspector--edit");
   await swatch(page, "#D9C7A3").click({ button: "right" });
   const menu = page.getByRole("menu", { name: "#D9C7A3" });
@@ -146,4 +146,36 @@ test.fixme("Escape closes the menu and leaves the focused view open", async ({ p
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(swatch(page, "#D9C7A3")).toBeFocused();
+});
+
+test("in the focused view a swatch's menu opened by keyboard keeps its keys", async ({ page }) => {
+  await openStory(page, "app-inspector--edit");
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  const count = page.locator(".sq-focus-count");
+  const before = await count.textContent();
+  const menu = page.getByRole("menu", { name: "#D9C7A3" });
+  // The menu key: the system turns it into a context menu event on the focused swatch.
+  const menuKey = async () => {
+    await swatch(page, "#D9C7A3").focus();
+    await swatch(page, "#D9C7A3").dispatchEvent("contextmenu", { clientX: 0, clientY: 0 });
+    await expect(menu).toBeFocused();
+  };
+  await menuKey();
+  // The arrows move in the menu, never to another item; P is not the view's either.
+  for (const key of ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft", "p", "ArrowDown"])
+    await page.keyboard.press(key);
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toBeFocused();
+  await expect(count).toHaveText(before ?? "");
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect.poll(() => copied(page)).toEqual(["#D9C7A3"]);
+  await menuKey();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  // The view's own keys work again: → steps, Escape closes.
+  await page.keyboard.press(before?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
+  await expect(count).not.toHaveText(before ?? "");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
 });

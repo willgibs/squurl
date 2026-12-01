@@ -25,6 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { FocusPlayer, type PlayerHandle, type PlayerKind } from "./FocusPlayer.tsx";
 import {
   clampView,
   fitScale,
@@ -67,6 +68,8 @@ export interface FocusStageHandle {
 export interface StagePicture {
   setView(r: Rect | null): void;
   readonly image: HTMLImageElement | null;
+  /** The morph is still flying (opening, closing or going to another item). */
+  readonly busy?: boolean;
 }
 
 export interface FocusStageProps {
@@ -84,6 +87,8 @@ export interface FocusStageProps {
   onStep(dir: 1 | -1): void;
   /** A click on the ground beside the picture closes, as the backdrop's did. */
   onDismiss(): void;
+  /** A video or an animated picture: what plays over the poster, and from where. */
+  player?: { kind: PlayerKind; src: string; mime: string } | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
 }
@@ -220,6 +225,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
   const hovering = useRef(false);
   const menuRef = useRef(false);
   menuRef.current = menuOpen;
+  // A paused video or loop keeps the controls, as the pointer on them does.
+  const paused = useRef(false);
+  const player = useRef<PlayerHandle>(null);
+  const [controlsEl, setControlsEl] = useState<HTMLDivElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wake = useCallback(() => {
     setIdle(false);
@@ -228,7 +237,8 @@ export function FocusStage(props: FocusStageProps): ReactElement {
       const c = controls.current;
       const focusIn = !!c && c.contains(document.activeElement);
       // Never while the pointer is over a control, focus is in one or the menu is open.
-      if (hovering.current || focusIn || menuRef.current) timer.current = setTimeout(fade, IDLE_MS);
+      if (hovering.current || focusIn || menuRef.current || paused.current)
+        timer.current = setTimeout(fade, IDLE_MS);
       else setIdle(true);
     };
     timer.current = setTimeout(fade, IDLE_MS);
@@ -382,6 +392,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     (): FocusStageHandle => ({
       key(e) {
         const L = latest.current;
+        if (player.current?.key(e)) return true;
         const meta = e.metaKey || e.ctrlKey;
         if (meta && !e.altKey) {
           const k = e.key;
@@ -544,6 +555,31 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   return (
     <>
+      {props.player ? (
+        <FocusPlayer
+          key={`${props.itemKey} ${props.player.src}`}
+          ref={player}
+          kind={props.player.kind}
+          src={props.player.src}
+          mime={props.player.mime}
+          base={openingRect(n, s)}
+          at={placed(held, n, s)}
+          room={{
+            left: over ? 12 + o.w + 12 + 12 : 0,
+            right: stage.w,
+            bottom: stage.h,
+          }}
+          pixels={pixels}
+          busy={() => props.picture()?.busy ?? false}
+          controls={controlsEl}
+          hold={hold}
+          onHold={(p) => {
+            paused.current = p;
+          }}
+          wake={wake}
+          announce={props.announce}
+        />
+      ) : null}
       <div
         ref={surface}
         className="sq-focus-stage"
@@ -558,7 +594,10 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         aria-hidden="true"
       />
       <div
-        ref={controls}
+        ref={(el) => {
+          controls.current = el;
+          setControlsEl(el);
+        }}
         className="sq-focus-controls"
         data-idle={idle || undefined}
         style={{ width: stage.w }}
