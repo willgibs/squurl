@@ -15,6 +15,7 @@ import type {
   Tag,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { ImageTextStore } from "./imageText.ts";
 
 export interface LibrarySnapshot {
   status: "loading" | "ready" | "error";
@@ -123,12 +124,16 @@ export class LibraryStore {
   private readonly overlays = new Map<number, { apply: CollectionsChange; committedAt: number }>();
   private nextOverlay = 1;
 
+  /** The text read in pictures, for the Inspector: read again on `analysis.ready` and reconnect. */
+  readonly imageTexts: ImageTextStore;
+
   constructor(
     readonly client: CoreClient,
     options: LibraryStoreOptions = {},
   ) {
     this.countInbox = options.countInbox ?? true;
     this.debounceMs = options.debounceMs ?? 50;
+    this.imageTexts = new ImageTextStore(client);
   }
 
   // useSyncExternalStore
@@ -204,6 +209,7 @@ export class LibraryStore {
       media: true,
     };
     for (const l of this.itemListeners) l(change);
+    this.imageTexts.reread("all");
     for (const d of ["info", "collections", "tags"] as const) this.dirty.add(d);
     if (this.countInbox) this.dirty.add("inbox");
     clearTimeout(this.timer);
@@ -244,6 +250,7 @@ export class LibraryStore {
       own: false,
     };
     for (const l of this.itemListeners) l(change);
+    this.imageTexts.reread(event.truncated ? "all" : event.itemIds);
     this.dirty.add("info");
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.debounceMs);
@@ -373,5 +380,6 @@ export class LibraryStore {
     this.offReconnect?.();
     this.listeners.clear();
     this.itemListeners.clear();
+    this.imageTexts.dispose();
   }
 }
