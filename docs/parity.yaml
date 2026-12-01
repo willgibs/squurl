@@ -343,6 +343,8 @@ rows:
       - apps/extension/src/extension.test.ts
       - apps/extension/e2e/native-host.e2e.ts
       - apps/extension/e2e/real-host.e2e.ts
+      - apps/extension/src/popup.test.ts
+      - apps/extension/e2e/popup.e2e.ts
       - packages/api/conformance/scenarios/27-url-fetch.yaml
       - native/Tests/SquurlCoreTests/FetchTests.swift
   - id: extension.panel

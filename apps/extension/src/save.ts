@@ -1,6 +1,14 @@
 // The save flow, independent of Chrome: a `send` function stands in for the native port.
 import { buildSave, type ClickInfo, type SaveKind, STATUS_REQUEST } from "./request.ts";
-import { type State, stateFromSave, stateFromStatus, stateFromTransportError } from "./state.ts";
+import {
+  type Connection,
+  connectionFromFailure,
+  connectionFromStatus,
+  type State,
+  stateFromSave,
+  stateFromStatus,
+  stateFromTransportError,
+} from "./state.ts";
 
 /** Sends one message to the native host and resolves with its first reply (unvalidated). */
 export type Send = (message: unknown) => Promise<unknown>;
@@ -49,13 +57,23 @@ export async function save(
   }
 }
 
+/** One status question: what the badge shows and what the popup's header says. */
+export async function askStatus(
+  send: Send,
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+): Promise<{ state: State; connection: Connection }> {
+  try {
+    const reply = await withTimeout(send, STATUS_REQUEST, timeoutMs);
+    return { state: stateFromStatus(reply), connection: connectionFromStatus(reply) };
+  } catch (error) {
+    const state = fromError(error);
+    return { state, connection: connectionFromFailure(state) };
+  }
+}
+
 export async function checkStatus(
   send: Send,
   timeoutMs: number = REPLY_TIMEOUT_MS,
 ): Promise<State> {
-  try {
-    return stateFromStatus(await withTimeout(send, STATUS_REQUEST, timeoutMs));
-  } catch (error) {
-    return fromError(error);
-  }
+  return (await askStatus(send, timeoutMs)).state;
 }

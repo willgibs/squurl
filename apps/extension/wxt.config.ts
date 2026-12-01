@@ -13,15 +13,19 @@ const devKey = () =>
   pemBody(readFileSync(new URL("./dev-public-key.txt", import.meta.url), "utf8"));
 
 export default defineConfig({
+  // No module-preload polyfill: it is a fetch() the popup never needs (it preloads nothing).
+  vite: () => ({ build: { modulePreload: { polyfill: false } } }),
   srcDir: "src",
   manifest: ({ mode }) => ({
     name: "Squurl",
     description: "Save images, links and pages to Squurl.",
     action: { default_title: "Squurl" },
     // contextMenus: the three menu items. nativeMessaging: the host. activeTab: the title of the
-    // tab where the menu was just used, and nothing else. No host permissions or scripting: the
-    // extension never reads page content, and the app fetches what is saved.
-    permissions: ["activeTab", "contextMenus", "nativeMessaging"],
+    // tab where the menu was just used, and nothing else. storage: only `storage.session`, the
+    // last save the popup explains (gone when the browser closes; no install warning). No host
+    // permissions or scripting: the extension never reads page content, and the app fetches what
+    // is saved.
+    permissions: ["activeTab", "contextMenus", "nativeMessaging", "storage"],
     ...(DEV_KEY_MODES.has(mode) ? { key: devKey() } : {}),
   }),
 });

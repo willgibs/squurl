@@ -521,7 +521,12 @@ describe("the indicator", () => {
 });
 
 describe("the build", () => {
-  const prod = { manifest_version: 3, name: "Squurl", permissions: [...PERMISSIONS] };
+  const prod = {
+    manifest_version: 3,
+    name: "Squurl",
+    permissions: [...PERMISSIONS],
+    action: { default_popup: "popup.html" },
+  };
 
   test("a clean production build passes", () => {
     expect(checkProductionBuild(prod, { "background.js": "var background=1" })).toEqual([]);

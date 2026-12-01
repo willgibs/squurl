@@ -7,7 +7,14 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BrowserContext, chromium, expect, test, type Worker } from "@playwright/test";
+import {
+  type BrowserContext,
+  chromium,
+  expect,
+  type Page,
+  test,
+  type Worker,
+} from "@playwright/test";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -39,6 +46,7 @@ process.stdin.on("data", (chunk) => {
     const mode = fs.readFileSync(path.join(dir, "mode"), "utf8").trim();
     if (mode === "crash") process.exit(3);
     if (mode === "silent") continue;
+    if (mode === "slow-crash") { setTimeout(() => process.exit(3), 1500); continue; }
     if (msg.host === "status") {
       reply({ host: "status", app: mode === "closed" ? "closed" : "running", paired: true, spooled: 0 });
     } else if (mode === "running") {
@@ -124,14 +132,16 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test("the development key pins the id; only activeTab, contextMenus and nativeMessaging", async () => {
+test("the development key pins the id; only activeTab, contextMenus, nativeMessaging and storage", async () => {
   expect(new URL(worker.url()).host).toBe(DEV_ID);
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
   expect(manifest.permissions?.slice().sort()).toEqual([
     "activeTab",
     "contextMenus",
     "nativeMessaging",
+    "storage",
   ]);
+  expect(manifest.action?.default_popup).toBe("popup.html");
   expect(manifest.host_permissions ?? []).toEqual([]);
   expect(manifest.content_scripts ?? []).toEqual([]);
   expect(manifest.externally_connectable).toBeUndefined();
@@ -166,6 +176,7 @@ test("no badge at rest, a brief check after a save, through real native messagin
   expect(received().at(-1).params.inputs[0]).toEqual({
     kind: "url",
     url: "https://a.example/x",
+    sourceUrl: "https://example.com/w",
   });
 });
 
@@ -252,4 +263,194 @@ test("a host that is not registered shows as not installed", async () => {
   } finally {
     writeFileSync(hostManifest(), saved);
   }
+});
+
+// The popup against the stub host: what the session holds, Try again, hostile text.
+const POPUP = `chrome-extension://${DEV_ID}/popup.html`;
+type Stored = Record<string, Record<string, unknown> | undefined>;
+const sessionNow = (): Promise<Stored> =>
+  worker.evaluate(() => chrome.storage.session.get(null)) as Promise<Stored>;
+const otherAreas = () =>
+  worker.evaluate(async () => ({
+    local: await chrome.storage.local.get(null),
+    sync: await chrome.storage.sync.get(null),
+  }));
+const saves = () => received().filter((m) => m.command !== undefined);
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+
+test("the session holds only the last save: no credential, no content, no other storage area", async () => {
+  setMode("running");
+  await menuClick("image", {
+    srcUrl: "https://cdn.example.com/one.png",
+    pageUrl: "https://a.example/w",
+  });
+  const first = await sessionNow();
+  console.log("session after a save:", JSON.stringify(first));
+  setMode("crash");
+  await menuClick("page", { pageUrl: "https://b.example/p" });
+  const failed = await sessionNow();
+  console.log("session after a failure:", JSON.stringify(failed));
+  setMode("running");
+  await menuClick("link", { linkUrl: "https://c.example/l", pageUrl: "https://d.example/" });
+  const second = await sessionNow();
+  console.log("session after a second save:", JSON.stringify(second));
+
+  for (const items of [first, failed, second]) {
+    expect(Object.keys(items).every((key) => ["lastSave", "connection"].includes(key))).toBe(true);
+  }
+  expect(first["lastSave"]).toMatchObject({ phase: "saved", kind: "image", name: "one.png" });
+  expect(failed["lastSave"]).toMatchObject({ phase: "failed", kind: "page", reason: "unknown" });
+  expect(Object.keys(second["lastSave"] ?? {}).sort()).toEqual([
+    "address",
+    "at",
+    "id",
+    "kind",
+    "name",
+    "phase",
+    "retry",
+    "site",
+  ]);
+  expect(second["lastSave"]).toMatchObject({
+    phase: "saved",
+    kind: "link",
+    name: "c.example/l",
+    site: "d.example",
+    address: "https://c.example/l",
+    retry: { info: { linkUrl: "https://c.example/l", pageUrl: "https://d.example/" } },
+  });
+  expect(JSON.stringify(second)).not.toContain("one.png");
+  expect(JSON.stringify(second)).not.toContain("b.example");
+  expect(await otherAreas()).toEqual({ local: {}, sync: {} });
+});
+
+test("Try again repeats the same save once on a double click and on a held Return", async () => {
+  setMode("crash");
+  const click = { srcUrl: "https://cdn.example.com/two.png", pageUrl: "https://a.example/w" };
+  await menuClick("image", click);
+  const original = saves().at(-1);
+  const requests: string[] = [];
+  context.on("request", (request) => requests.push(request.url()));
+  const page = await context.newPage();
+  await page.goto(POPUP);
+  await expect(heading(page)).toHaveText("Couldn’t save this image");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+
+  // A slow failure: the popup says Still saving… while the repeat runs.
+  setMode("slow-crash");
+  let before = saves().length;
+  await page.getByRole("button", { name: "Try again" }).dblclick();
+  await expect(heading(page)).toHaveText("Still saving…");
+  await expect(heading(page)).toHaveText("Couldn’t save this image", { timeout: 20_000 });
+  expect(saves().length).toBe(before + 1);
+  const repeat = saves().at(-1);
+  expect(repeat.params).toEqual(original.params);
+  expect(repeat.id).not.toBe(original.id);
+
+  // A fast failure: the replacement button is focused at once, so a held Return would reach it.
+  setMode("crash");
+  for (const press of ["dblclick", "held"] as const) {
+    before = saves().length;
+    const button = page.getByRole("button", { name: "Try again" });
+    await expect(button).toBeFocused();
+    if (press === "dblclick") await button.dblclick();
+    else {
+      await page.keyboard.down("Enter");
+      await expect(heading(page)).toHaveText("Couldn’t save this image", { timeout: 20_000 });
+      await expect.poll(() => saves().length, { timeout: 20_000 }).toBe(before + 1);
+      for (let i = 0; i < 8; i += 1) await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+    }
+    await page.waitForTimeout(2000);
+    await expect(heading(page)).toHaveText("Couldn’t save this image");
+    expect(saves().length, press).toBe(before + 1);
+  }
+  await page.close();
+  expect(requests.filter((url) => !url.startsWith(`chrome-extension://${DEV_ID}/`))).toEqual([]);
+});
+
+test("hostile text in the popup is text only; Copy address copies exactly; Try again refuses again", async () => {
+  setMode("running");
+  const page = await context.newPage();
+  await page.goto(POPUP);
+  const name = `‮gnp.exe<img src=x onerror="document.title='owned'">​${"n".repeat(2000)}`;
+  const address = "javascript:document.title='owned'";
+  await page.evaluate(
+    ([n, a]) =>
+      chrome.storage.session.set({
+        lastSave: {
+          id: "hostile",
+          phase: "failed",
+          kind: "image",
+          name: n,
+          site: `⁧${"s".repeat(2000)}`,
+          address: a,
+          reason: "unsupported_url",
+          at: Date.now(),
+          retry: { info: { srcUrl: a, pageUrl: "data:text/html,<b>x</b>" } },
+        },
+      }),
+    [name, address] as const,
+  );
+  await expect(heading(page)).toHaveText("Couldn’t save this image");
+  const row = page.locator(".it .a");
+  await expect(row).toHaveAttribute("dir", "auto");
+  const shown = (await row.textContent()) ?? "";
+  expect(shown.startsWith(" gnp.exe<img") || shown.startsWith("gnp.exe<img")).toBe(true);
+  expect(Array.from(shown).length).toBe(44);
+  expect(shown).toContain("…");
+  expect(shown).not.toMatch(/[‮⁧​]/);
+  const markup = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("img, iframe, script:not([src])"), (n) => n.outerHTML),
+  );
+  expect(markup).toEqual([]);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      value: async (text: string) => {
+        (globalThis as never as { copied: string }).copied = text;
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Copy address" }).click();
+  expect(await page.evaluate(() => (globalThis as never as { copied: string }).copied)).toBe(
+    address,
+  );
+
+  const before = saves().length;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect
+    .poll(async () => (await sessionNow())["lastSave"]?.id !== "hostile", { timeout: 20_000 })
+    .toBe(true);
+  await expect(heading(page)).toHaveText("Couldn’t save this image");
+  expect((await sessionNow())["lastSave"]).toMatchObject({ reason: "unsupported_url" });
+  expect(saves().length).toBe(before);
+  expect(await page.title()).toBe("Squurl");
+  expect(page.url()).toBe(POPUP);
+  await page.close();
+});
+
+test("a worker stopped by the browser mid-save: the popup says the save did not finish", async () => {
+  setMode("silent");
+  const pending = menuClick("page", { pageUrl: "https://example.com/stopped" }).catch(
+    () => "stopped",
+  );
+  await expect
+    .poll(async () => (await sessionNow())["lastSave"]?.phase, { timeout: 20_000 })
+    .toBe("saving");
+  await new Promise((done) => setTimeout(done, 1500));
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("ServiceWorker.enable");
+  const restarted = context
+    .waitForEvent("serviceworker", { timeout: 20_000 })
+    .catch(() => undefined);
+  await cdp.send("ServiceWorker.stopAllWorkers");
+  expect(await pending).toBe("stopped");
+  setMode("running");
+  await page.goto(POPUP);
+  worker = (await restarted) ?? context.serviceWorkers()[0] ?? worker;
+  await expect(heading(page)).toHaveText("Couldn’t save this page", { timeout: 20_000 });
+  await expect(page.getByText("Squurl didn’t answer in time.")).toBeVisible();
+  console.log("badge after the restart:", JSON.stringify(await badge()));
+  await page.close();
 });

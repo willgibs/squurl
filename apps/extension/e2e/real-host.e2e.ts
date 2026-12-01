@@ -350,6 +350,44 @@ test("(a) an image, a page and a link saved while the service runs are in the li
 
 // A link saved from a page keeps both addresses: its own as `url`, the page it was found on as
 // `sourceUrl` (contract 0.5.0).
+/** The popup's own page, opened as the icon opens it (it tells the worker it opened). */
+const openPopup = async () => {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${DEV_ID}/popup.html`);
+  return page;
+};
+
+test("the popup after a save says Saved, with the thing's name and site", async () => {
+  expect(
+    await menuClick(dev, "image", { srcUrl: IMAGE, pageUrl: "https://example.com/work" }),
+  ).toEqual(saved);
+  const page = await openPopup();
+  await expect(page.locator("h1")).toHaveText("Saved");
+  await expect(page.locator("#status")).toHaveText("Connected");
+  await expect(page.locator(".it")).toContainText("image.png");
+  await expect(page.locator(".it")).toContainText("example.com · image");
+  await page.close();
+});
+
+test("a failed save shows ! until the popup is opened, which explains it", async () => {
+  const missing = "https://media.squurl.test/missing.png";
+  const after = await menuClick(dev, "image", {
+    srcUrl: missing,
+    pageUrl: "https://example.com/work",
+  });
+  expect(after.text).toBe("!");
+  await new Promise((done) => setTimeout(done, 3000));
+  expect((await badge(dev)).text).toBe("!");
+  const page = await openPopup();
+  await expect(page.locator("h1")).toHaveText("Couldn’t save this image");
+  await expect(page.locator(".bd p")).toHaveText(
+    "The site didn’t send it. It may need you to be signed in, or it may have moved.",
+  );
+  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
+  await expect.poll(async () => (await badge(dev)).text).toBe("");
+  await page.close();
+});
+
 test("a saved link's own address and its found-on page can be read back from the library", async () => {
   const links = (await items()).filter((item) => item.url === "https://example.com/linked");
   expect(links).toEqual([

@@ -33,15 +33,21 @@ export interface Badge {
   title: string;
 }
 
-/** The badge after a save. The browser's default badge colours are used. */
+/** The badge's texts: a save went in, a save has no answer yet, a problem. */
 export const CHECK = "✓";
+export const SAVING = "…";
 export const PROBLEM = "!";
+
+/** The badge is ink with white text (design round 12; `--sq-ref-grey-900` in packages/tokens). */
+export const BADGE_COLOR = "#161616";
+export const BADGE_TEXT_COLOR = "#FFFFFF";
 
 /** Every string the user can see. Wording is the owner's call; keep it all here. */
 export const TITLES = {
   idle: "Squurl",
   saved: "Saved to Squurl",
   queued: "Saved. Squurl will add it when it next opens.",
+  saving: "Still saving…",
   notInstalled: "Squurl is not installed, or has not been opened yet",
   notPaired: "Turn on the browser extension in Squurl Settings.",
   inboxFull: "Could not save. Open Squurl and try again.",
@@ -91,6 +97,24 @@ const HOST_FAIL: Record<string, FailReason> = {
   spool_full: "spool_full",
   spool_unwritable: "spool_full",
 };
+
+/**
+ * Whether this browser can save to Squurl, as the popup's header says it: Connected, "Squurl is
+ * closed" (saves are kept for later), or Not connected. `unknown` when no answer could be read.
+ */
+export type Connection = "connected" | "closed" | "not_connected" | "unknown";
+
+/** The connection after a status question (`{host:"status"}`). */
+export function connectionFromStatus(reply: unknown): Connection {
+  const state = stateFromStatus(reply);
+  if (state.kind === "problem") return state.reason === "not_paired" ? "not_connected" : "unknown";
+  return isObj(reply) && reply["app"] === "running" ? "connected" : "closed";
+}
+
+/** The connection when the status question failed (`fromError` in save.ts gives the state). */
+export function connectionFromFailure(state: State): Connection {
+  return state.kind === "problem" && state.reason === "not_installed" ? "not_connected" : "unknown";
+}
 
 /** The state after a status question (`{host:"status"}`). */
 export function stateFromStatus(reply: unknown): State {
