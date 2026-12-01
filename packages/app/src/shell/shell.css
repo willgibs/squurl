@@ -116,7 +116,10 @@
   pointer-events: auto;
 }
 
-/* Board R11-1 w5: the Trash's question ends in an ink line, as the built confirmations do. */
+/* Board R11-1 w4, w5: the Trash's questions end in an ink line, as the built confirmations do. */
+.sq-shell-confirm .sq-dialog-title {
+  overflow-wrap: anywhere;
+}
 .sq-shell-confirm-note {
   margin: 0;
   font: var(--sq-type-body);

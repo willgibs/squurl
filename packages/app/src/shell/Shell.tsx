@@ -10,6 +10,7 @@ import {
   addToCollection,
   affectsQuery,
   changeState,
+  deleteForever,
   emptyTrash,
   type IngestFile,
   type LibraryStoreOptions,
@@ -46,6 +47,7 @@ import {
   neighbor,
   type Selection,
 } from "../grid/index.ts";
+import { TrashMenu } from "../grid/TrashMenu.tsx";
 import {
   browserHost,
   connectHost,
@@ -456,10 +458,21 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   const clearSelection = useCallback(() => grid.current?.controller.clearSelection(), []);
 
-  // The Trash (board R11-1, A): Empty Trash asks first, then a toast with no Undo. Nothing leaves
-  // the grid until the core has deleted it; then it leaves at once, before the grid's next read.
+  // The Trash (board R11-1, A): its two questions, then a toast with no Undo. Nothing leaves the
+  // grid until the core has deleted it; then it leaves at once, before the grid's next read.
   const [ask, setAsk] = useState<TrashAsk | null>(null);
   const asker = useRef<HTMLElement | null>(null);
+  const askDelete = useCallback(
+    (from?: HTMLElement) => {
+      const ids = selectedIds();
+      if (ids.length === 0) return;
+      const one = ids.length === 1 ? ids[0] : undefined;
+      const rec = one ? grid.current?.controller.records?.get(one) : undefined;
+      asker.current = from ?? null;
+      setAsk({ kind: "delete", ids, ...(rec?.title ? { title: rec.title } : {}) });
+    },
+    [selectedIds],
+  );
   const leave = useCallback(
     (ids: readonly ItemID[]) => {
       if (query && ids.length > 0) query.commit(query.removeOptimistic(ids));
@@ -468,12 +481,23 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   );
   const answer = useCallback(
     async (a: TrashAsk) => {
+      const n = a.kind === "empty" ? a.count : a.ids.length;
       try {
-        const deleted = await emptyTrash(client);
-        leave(query?.rows().map((r) => r[0]) ?? []);
-        toast(deletedForever(deleted));
+        if (a.kind === "empty") {
+          const deleted = await emptyTrash(client);
+          leave(query?.rows().map((r) => r[0]) ?? []);
+          toast(deletedForever(deleted));
+        } else {
+          const r = await deleteForever(client, a.ids);
+          leave(r.deletedIds);
+          toast(deletedForever(r.deleted));
+        }
       } catch (e) {
-        toast(`Could not change ${plural(a.count, "item")}: ${message(e)}`);
+        if (e instanceof PartialChangeError) {
+          leave(e.doneIds);
+          const rest = plural(e.requested - e.doneIds.length, "item");
+          toast(`${deletedForever(e.done.changed)}. ${rest} could not be changed: ${message(e)}`);
+        } else toast(`Could not change ${plural(n, "item")}: ${message(e)}`);
       }
     },
     [client, query, leave, toast],
@@ -1137,11 +1161,21 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             onAction={runAction}
             onNewCollection={onNewCollectionFor}
             onClear={clearSelection}
+            onDeleteForever={askDelete}
             onFocusLeaving={onBarFocusLeaving}
             blocked={focusId !== null}
           />
         ) : null}
-        {mode === "library" ? (
+        {inTrash ? (
+          <TrashMenu
+            grid={grid}
+            selected={selected}
+            onRestore={() => void runAction({ kind: "restore" })}
+            onDeleteForever={() => askDelete()}
+            onOpen={onOpen}
+          />
+        ) : null}
+        {mode === "library" && !inTrash ? (
           <ItemMenu
             grid={grid}
             collections={snap?.collections ?? []}

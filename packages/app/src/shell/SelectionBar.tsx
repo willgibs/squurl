@@ -27,6 +27,7 @@ import {
 import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { displayName } from "../collections/names.ts";
 import { tagName } from "./labels.ts";
+import { onlyFirstReturn } from "./Trash.tsx";
 import { tagMatches, typedTagTarget } from "./tagPicking.ts";
 
 export type BarAction =
@@ -51,6 +52,8 @@ export interface SelectionBarProps {
   /** Names a new collection for the selection. */
   onNewCollection?(): void;
   onClear(): void;
+  /** In the Trash: asks whether to delete the selection forever (`from` is the bar's button). */
+  onDeleteForever?(from: HTMLElement): void;
   /** The bar is closing (it becomes inert) while focus is inside it; move focus elsewhere. */
   onFocusLeaving?(): void;
   /** A modal (the focused view) is open over the bar: it stays as it is but cannot be reached. */
@@ -164,13 +167,24 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
         </Tooltip>
         <Divider />
         {p.place === "trash" ? (
-          <Button
-            variant="quiet"
-            icon={<Icon icon={RotateCcw} />}
-            onClick={() => p.onAction({ kind: "restore" })}
-          >
-            Restore
-          </Button>
+          <>
+            <Button
+              variant="quiet"
+              icon={<Icon icon={RotateCcw} />}
+              onClick={() => p.onAction({ kind: "restore" })}
+            >
+              Restore
+            </Button>
+            {/* Board R11-1 w3: no Hide, Tag or Add to collection here. */}
+            <Button
+              variant="quiet"
+              icon={<Icon icon={Trash2} />}
+              onKeyDown={onlyFirstReturn}
+              onClick={(e) => p.onDeleteForever?.(e.currentTarget)}
+            >
+              Delete Forever…
+            </Button>
+          </>
         ) : (
           <>
             <Menu>

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   daysLeft,
   deletedForever,
+  deleteForeverTitle,
   emptyTrashText,
   failureMessage,
   TRASH_EMPTY_TEXT,
@@ -53,6 +54,25 @@ describe("the Trash's words", () => {
     const days = String(TRASH_DAYS_BEFORE_DELETION);
     expect(TRASH_LINE).toBe(`Items in the Trash are deleted after ${days} days.`);
     expect(TRASH_EMPTY_TEXT).toBe(`Items you move to the Trash wait here for ${days} days.`);
+  });
+
+  it("titles the question by count, or by the one item's title", () => {
+    const FSI = String.fromCodePoint(0x2068);
+    const PDI = String.fromCodePoint(0x2069);
+    expect(deleteForeverTitle(3)).toBe("Delete 3 items forever?");
+    expect(deleteForeverTitle(1, "Harbor poster")).toBe(
+      `Delete \u201c${FSI}Harbor poster${PDI}\u201d forever?`,
+    );
+    expect(deleteForeverTitle(1)).toBe("Delete this item forever?");
+    expect(deleteForeverTitle(1, "  ")).toBe("Delete this item forever?");
+    // A direction override in the title is dropped, and the title is isolated.
+    const RLO = String.fromCodePoint(0x202e);
+    expect(deleteForeverTitle(1, `gpj.${RLO}harbor`)).toBe(
+      `Delete \u201c${FSI}gpj.harbor${PDI}\u201d forever?`,
+    );
+    // A long title is shortened as the built dialogs shorten a name: 40 characters with "\u2026".
+    const long = deleteForeverTitle(1, "a".repeat(300));
+    expect(long).toBe(`Delete \u201c${FSI}${"a".repeat(39)}\u2026${PDI}\u201d forever?`);
   });
 
   it("counts what the Empty Trash question and the toast name", () => {

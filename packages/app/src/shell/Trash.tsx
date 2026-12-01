@@ -1,12 +1,20 @@
-// The Trash's question (board R11-1, A: w5 Empty Trash). It ends "This can't be undone.", holds
-// focus on Cancel, and sends its command once, however the action is pressed: a double click or a
-// held Return acts once.
+// The Trash's two questions (board R11-1, A: w4 Delete Forever, w5 Empty Trash). Both end "This
+// can't be undone.", hold focus on Cancel, and send their command once, however the action is
+// pressed: a double click or a held Return acts once.
+import type { ItemID } from "@squurl/api/types";
 import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
 import { type KeyboardEvent, type ReactElement, useEffect, useRef } from "react";
-import { CANNOT_UNDO, emptyTrashText } from "./messages.ts";
+import {
+  CANNOT_UNDO,
+  DELETE_FOREVER_TEXT,
+  deleteForeverTitle,
+  emptyTrashText,
+} from "./messages.ts";
 
-/** What the person is asked: to empty the Trash, which holds `count` items. */
-export type TrashAsk = { kind: "empty"; count: number };
+/** What the person is asked: to delete some items forever, or to empty the Trash. */
+export type TrashAsk =
+  | { kind: "delete"; ids: readonly ItemID[]; title?: string }
+  | { kind: "empty"; count: number };
 
 /** A held Return repeats keydown, and every repeat would press the button again. */
 export function onlyFirstReturn(e: KeyboardEvent): void {
@@ -46,6 +54,7 @@ export function TrashQuestion({
     onConfirm(ask);
     onClose();
   };
+  const del = shown?.kind !== "empty";
   return (
     <Dialog
       open={ask !== null}
@@ -55,8 +64,12 @@ export function TrashQuestion({
     >
       <DialogContent
         className="sq-shell-confirm"
-        title="Empty the Trash?"
-        description={emptyTrashText(shown?.count ?? 0)}
+        title={
+          shown?.kind === "empty"
+            ? "Empty the Trash?"
+            : deleteForeverTitle(shown?.ids.length ?? 0, shown?.title)
+        }
+        description={shown?.kind === "empty" ? emptyTrashText(shown.count) : DELETE_FOREVER_TEXT}
         finalFocus={() => focusAfter(answered.current)}
         actions={
           <>
@@ -68,7 +81,7 @@ export function TrashQuestion({
               }
             />
             <Button variant="ink" onKeyDown={onlyFirstReturn} onClick={confirm}>
-              Empty Trash
+              {del ? "Delete Forever" : "Empty Trash"}
             </Button>
           </>
         }
