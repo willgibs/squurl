@@ -114,7 +114,7 @@ rows:
     area: organize
     title: "Hide from library; trash with restore, delete forever, empty, and auto-empty after N days"
     lane: core
-    status: in-progress
+    status: done
     tests:
       - packages/api/conformance/scenarios/07-trash-hide.yaml
       - packages/api/conformance/scenarios/44-delete-forever.yaml
@@ -125,6 +125,9 @@ rows:
       - native/Tests/SquurlStoreTests/TrashTests.swift
       - native/Tests/SquurlCoreTests/TrashCoreTests.swift
       - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/trash.spec.ts
+      - packages/app/src/shell/messages.test.ts
+      - packages/data/src/index.test.ts
   - id: organize.multi-select
     area: organize
     title: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"

@@ -119,8 +119,8 @@ Board R11-2, the rail of option A, as the orchestrator chose it. The rail adds U
 
 ## The Trash, round 11 (2026-11-30)
 
-Board R11-1, option A, as the orchestrator chose it. One quiet line under the toolbar says the rule once ("Items in the Trash are deleted after 30 days.") and holds "Empty Trash…"; the empty Trash has no line, and its empty state says items wait there for 30 days. The number is always the contract's constant. A card shows its days left only on hover or keyboard focus, in the card recipe's caption chip with a clock.
-The Empty Trash question ends "This can’t be undone." with Cancel focused and the action in ink; a double click or a held Return acts once. Nothing leaves the grid until the core has deleted it, and the toast that says so ("Deleted 13 items forever") has no Undo. Items the thirty-day rule deletes leave quietly.
+Board R11-1, option A, as the orchestrator chose it. One quiet line under the toolbar says the rule once ("Items in the Trash are deleted after 30 days.") and holds "Empty Trash…"; the empty Trash has no line, and its empty state says items wait there for 30 days. The number is always the contract's constant. A card shows its days left only on hover or keyboard focus, in the card recipe's caption chip with a clock. In the Trash the selection bar and a card's menu offer Restore and "Delete Forever…" and nothing else that changes an item; Delete Forever is offered nowhere else, has no shortcut and no palette command.
+Both questions end "This can’t be undone." with Cancel focused and the action in ink; a double click or a held Return acts once. Nothing leaves the grid until the core has deleted it, and the toast that says so ("Deleted 3 items forever") has no Undo. Items the thirty-day rule deletes leave quietly.
 
 ## Where the mockups live
 
