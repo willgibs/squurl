@@ -560,6 +560,16 @@
   color: var(--sq-text-on-glass);
   overflow-wrap: anywhere;
 }
+/* "Show in Finder" under the file name (round 10): a quieter link at the row's size. */
+.sq-shell-details .sq-shell-reveal {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--sq-text-on-glass-muted);
+  text-align: start;
+  cursor: pointer;
+}
 .sq-shell-chips {
   display: flex;
   flex-wrap: wrap;

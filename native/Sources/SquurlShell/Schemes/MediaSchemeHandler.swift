@@ -7,6 +7,13 @@ public protocol MediaResolver: Sendable {
     /// The file for `ref`, or nil if there is none. Must never return a file the library does
     /// not own.
     func resolve(_ ref: MediaRef) async -> URL?
+    /// The folder every file it returns lies in (the library), or nil when it has none. Checked
+    /// again before a file is shown in Finder.
+    func libraryFolder() async -> URL?
+}
+
+extension MediaResolver {
+    public func libraryFolder() async -> URL? { nil }
 }
 
 /// Resolves `<root>/<item id>/<variant>.<ext>`. For tests and the demo until the store lands.
@@ -14,6 +21,8 @@ public struct DirectoryMediaResolver: MediaResolver {
     public let root: URL
 
     public init(root: URL) { self.root = root }
+
+    public func libraryFolder() async -> URL? { root }
 
     public func resolve(_ ref: MediaRef) async -> URL? {
         guard ref.isValid else { return nil }

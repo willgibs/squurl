@@ -2,8 +2,25 @@
 // Copy setup). A copy needs the person's gesture, so call it straight from a click or a key:
 // the first write starts before the first await, inside that gesture.
 
-/** Puts `text` on the clipboard as plain text. Resolves whether it got there. */
+import { connectedHost } from "../host.ts";
+
+/**
+ * Puts `text` on the clipboard as plain text: through the host where it has a command for it (the
+ * Mac app; a refusal shows "Could not copy."), else the page's own clipboard. Resolves whether
+ * it got there.
+ */
 export async function copyText(text: string): Promise<boolean> {
+  const connected = connectedHost();
+  const copy = connected?.host.copyText;
+  if (connected && copy) {
+    try {
+      await copy(text);
+      return true;
+    } catch {
+      connected.failed("Could not copy.");
+      return false;
+    }
+  }
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

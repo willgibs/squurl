@@ -5,6 +5,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import { storyHost } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -82,6 +83,8 @@ interface Setup {
   show: Show;
   /** Scroll the panel this far once it shows (the long values). */
   scroll?: number;
+  /** A host that can show the file in Finder (the Mac app), faked. */
+  host?: boolean;
 }
 
 const image = (extra: Partial<AddInput> = {}): AddInput =>
@@ -297,6 +300,7 @@ function InspectorStory(setup: Setup): ReactElement {
     };
     return { library, client };
   });
+  const [host] = useState(() => storyHost(plainHost, setup.host));
   const [ready, setReady] = useState(false);
   const [driving, setDriving] = useState(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
@@ -319,7 +323,7 @@ function InspectorStory(setup: Setup): ReactElement {
   if (!ready) return <div data-settling="" />;
   return (
     <div style={{ display: "contents" }}>
-      <App client={client} host={plainHost} initial={{ view: "all" }} />
+      <App client={client} host={host} initial={{ view: "all" }} />
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
     </div>
   );
@@ -337,6 +341,8 @@ type Story = StoryObj<typeof InspectorStory>;
 export const Image: Story = { args: { item: "image", show: "inspector" } };
 /** A link: the Link section first. */
 export const Link: Story = { args: { item: "link", show: "inspector" } };
+/** In the Mac app: "Show in Finder" under the file name (round 10). */
+export const ShowInFinder: Story = { args: { item: "image", show: "inspector", host: true } };
 /** A video: Details gives its Length. */
 export const Video: Story = { args: { item: "video", show: "inspector" } };
 /** The tag field open, its list matching what was typed. */

@@ -195,8 +195,11 @@ rows:
     title: "Context menu: copy, download, rename, collections, cover, hide, delete, restore, share sheet, open in Preview, reveal in Finder"
     lane: shell
     status: in-progress
+    note: "Open link, Copy link address and Show in Finder (the Inspector) go through shell.openExternal, shell.copyText and shell.reveal in the Mac app; the menu has no reveal item yet."
     tests:
       - apps/workbench/tests/interaction/collections.spec.ts
+      - apps/workbench/tests/interaction/host-commands.spec.ts
+      - native/Tests/SquurlShellTests/HostCommandTests.swift
   - id: view.drag-out
     area: view
     title: "Drag out of the app as a native file"

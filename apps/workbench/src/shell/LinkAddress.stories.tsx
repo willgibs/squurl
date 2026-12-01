@@ -8,6 +8,7 @@ import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import { storyHost } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -130,6 +131,7 @@ function LinkStory({ item, show, legacy = false }: Setup): ReactElement {
     window.__linkMock = { library };
     return { library, client: createCoreClient(inProcessTransport(library.connect())) };
   });
+  const [host] = useState(() => storyHost(plainHost));
   const [ready, setReady] = useState(false);
   const [driving, setDriving] = useState(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
@@ -152,7 +154,7 @@ function LinkStory({ item, show, legacy = false }: Setup): ReactElement {
   if (!ready) return <div data-settling="" />;
   return (
     <div style={{ display: "contents" }}>
-      <App client={client} host={plainHost} initial={{ view: "all" }} />
+      <App client={client} host={host} initial={{ view: "all" }} />
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
     </div>
   );

@@ -34,7 +34,7 @@ final class CountingResolver: MediaResolver, @unchecked Sendable {
         let resolver = CountingResolver(file: dir.url.appending(path: "f.bin"))
         let native = NativeCommands(
             webView: ShellWebView(frame: .zero, configuration: WKWebViewConfiguration()),
-            resolver: resolver)
+            resolver: resolver, effects: FakeHostEffects())
         let payload = #"{"x":0,"y":0,"items":[\#(refs(NativeCommands.maxItems + 1))]}"#
         await #expect(throws: BridgeError.badRequest("at most \(NativeCommands.maxItems) items")) {
             _ = try await native.share(payload)
@@ -47,7 +47,8 @@ extension NativeCommandLimitTests {
     /// A reload must not leave the previous page's files in the Quick Look panel.
     @Test func reloadClearsQuickLookItems() {
         let webView = ShellWebView(frame: .zero, configuration: WKWebViewConfiguration())
-        let native = NativeCommands(webView: webView, resolver: NoMediaResolver())
+        let native = NativeCommands(
+            webView: webView, resolver: NoMediaResolver(), effects: FakeHostEffects())
         webView.quickLookURLs = [URL(filePath: "/tmp/a.jpg"), URL(filePath: "/tmp/b.jpg")]
         webView.quickLookIndex = 1
         native.pageDidReload()

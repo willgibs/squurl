@@ -11,6 +11,11 @@ public final class ShellHost: NSObject {
 
     private(set) var windowController: ShellWindowController?
     private(set) var native: NativeCommands?
+    /// What `shell.openExternal`, `shell.copyText` and `shell.reveal` do on the Mac. The smoke run
+    /// replaces it with a fake before the page can ask (`ShellSmoke.run`).
+    public var hostEffects: any HostEffects = SystemHostEffects() {
+        didSet { native?.effects = hostEffects }
+    }
     private(set) var intake: FileIntake?
     /// Runs once when the app quits, after the colour sampler has closed: closes the library.
     public var onQuit: (@MainActor () async -> Void)?
@@ -68,7 +73,8 @@ public final class ShellHost: NSObject {
         FrameRateOverride.report(frameRateStatus)
 
         bridge.attach(to: webView)
-        let native = NativeCommands(webView: webView, resolver: configuration.mediaResolver)
+        let native = NativeCommands(
+            webView: webView, resolver: configuration.mediaResolver, effects: hostEffects)
         native.register(on: bridge)
         native.onSamplingEnded = { [weak self] in self?.samplingEnded() }
         self.native = native
@@ -233,7 +239,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
         if ["http", "https", "mailto"].contains(url.scheme ?? ""),
             navigationAction.navigationType == .linkActivated
         {
-            NSWorkspace.shared.open(url)
+            _ = hostEffects.open(url)
         } else {
             log.notice("blocked navigation to \(url.absoluteString, privacy: .public)")
         }
@@ -245,7 +251,7 @@ extension ShellHost: WKNavigationDelegate, WKUIDelegate {
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         if let url = navigationAction.request.url, ["http", "https"].contains(url.scheme ?? "") {
-            NSWorkspace.shared.open(url)
+            _ = hostEffects.open(url)
         }
         return nil
     }

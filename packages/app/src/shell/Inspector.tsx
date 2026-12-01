@@ -1,19 +1,29 @@
 // The focused view's inspector (recipes §6, round 10 order A): the title (editable, wrapping),
 // Link or Source, Tags, Collections, Note and Details. The title row stays; the rest scrolls as
 // one. Link and post items show their own address under "Link" (round 9, A).
-import type { Collection, Item, Tag as TagRecord } from "@squurl/api/types";
+import type { Collection, Item, ItemID, Tag as TagRecord } from "@squurl/api/types";
 import { Icon, IconButton, Tooltip } from "@squurl/ui";
 import { X } from "lucide-react";
 import {
   type ComponentProps,
   Fragment,
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactElement,
   type RefObject,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { addressParts, foundOnPage, httpAddress, linkAddress, siteOf } from "./address.ts";
+import {
+  addressParts,
+  foundOnPage,
+  hostOpensAddresses,
+  httpAddress,
+  linkAddress,
+  openAddress,
+  siteOf,
+} from "./address.ts";
 import { addedWords, fileWords, hasLength, kindWords, lengthWords, sizeWords } from "./details.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import { InspectorCollections } from "./InspectorCollections.tsx";
@@ -40,6 +50,8 @@ export interface InspectorProps {
   tags: readonly TagRecord[];
   /** Tag and collection edits: each resolves once the core has it, rejects when refused. */
   edits: InspectorEdits;
+  /** Shows the item's file in Finder; only where the host can (the Mac app). */
+  onReveal?: ((id: ItemID) => Promise<void>) | undefined;
   onClose(): void;
 }
 
@@ -58,7 +70,30 @@ const host = (url: string): string => {
 const TIP_MAX = 512;
 
 /**
- * An address as a link that opens it, with `tip` on hover and focus; plain text if not http(s).
+ * A control that sends a command acts once per press: not for the second click of a double
+ * click, not for a held Return, and not again while the last one is on its way.
+ */
+function useOnce(action: () => unknown, when: () => boolean = () => true) {
+  const busy = useRef(false);
+  return {
+    onClick(e: MouseEvent) {
+      // Asked at the click, not at render: the shell connects its host after the first render.
+      if (!when()) return;
+      e.preventDefault();
+      if (e.detail > 1 || busy.current) return;
+      busy.current = true;
+      void Promise.resolve(action()).finally(() => {
+        busy.current = false;
+      });
+    },
+    onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Enter" && e.repeat && when()) e.preventDefault();
+    },
+  };
+}
+
+/**
+ * An address as a link that opens it (through the host where it opens addresses), with `tip` on hover and focus; plain text if not http(s).
  * Left to right, with the site and each segment isolated: no right-to-left letters in the path
  * can reorder the site or move ahead of it.
  */
@@ -71,6 +106,7 @@ function AddressLink(p: {
   wide?: boolean;
 }): ReactElement {
   const href = httpAddress(p.url);
+  const once = useOnce(() => openAddress(href), hostOpensAddresses);
   const text = p.parts.map((part, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one address, in order.
     <Fragment key={i}>
@@ -88,7 +124,7 @@ function AddressLink(p: {
       }
       anchor={p.anchor}
     >
-      <a className="sq-shell-link" dir="ltr" href={href} target="_blank" rel="noreferrer">
+      <a className="sq-shell-link" dir="ltr" href={href} target="_blank" rel="noreferrer" {...once}>
         {text}
       </a>
     </Tooltip>
@@ -156,7 +192,14 @@ function Note({
 }
 
 /** Details (round 10): Kind, Size, Length for what plays, Added with its time, File. */
-function Details({ item }: { item: Item }): ReactElement {
+function Details({
+  item,
+  onReveal,
+}: {
+  item: Item;
+  onReveal?: ((id: ItemID) => Promise<void>) | undefined;
+}): ReactElement {
+  const reveal = useOnce(() => onReveal?.(item.id));
   const size = sizeWords(item);
   const file = fileWords(item);
   const added = addedWords(item.addedAt);
@@ -174,7 +217,17 @@ function Details({ item }: { item: Item }): ReactElement {
         {rows.map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
-            <dd className="sq-numeric">{v}</dd>
+            <dd className="sq-numeric">
+              {v}
+              {k === "File" && onReveal ? (
+                <>
+                  <br />
+                  <button type="button" className="sq-shell-link sq-shell-reveal" {...reveal}>
+                    Show in Finder
+                  </button>
+                </>
+              ) : null}
+            </dd>
           </div>
         ))}
       </dl>
@@ -189,6 +242,7 @@ export function Inspector({
   onNote,
   tags,
   edits,
+  onReveal,
   onClose,
 }: InspectorProps): ReactElement {
   const title = useDraft(item?.title ?? "", item?.id, (text) => {
@@ -299,7 +353,7 @@ export function Inspector({
           </>
         ) : null}
         {item ? <Note item={item} onSave={onNote} /> : null}
-        {item ? <Details item={item} /> : null}
+        {item ? <Details item={item} onReveal={onReveal} /> : null}
       </div>
     </aside>
   );

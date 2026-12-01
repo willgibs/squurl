@@ -86,6 +86,9 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.quickLook` | `{items: MediaRef[], index?}`; empty `items` closes the panel | `{shown: boolean}` |
 | `shell.sampleColor` | `{}` | `{cancelled: true}` or `{cancelled: false, r, g, b, a, hex}` (sRGB, 0 to 1; hex `#rrggbb`) |
 | `shell.share` | `{items?: MediaRef[], urls?: string[] (http/https), text?, x, y}` | `{shown: true}` once the picker is up |
+| `shell.openExternal` | `{url: string}` (http/https, at most 4,096 characters) | `{opened: true}` once handed to the default browser |
+| `shell.copyText` | `{text: string}` (1 to 100,000 characters) | `{copied: true}`: the one entry on the general pasteboard, plain text |
+| `shell.reveal` | `{itemId: string}` | `{shown: true}`: the item's original file selected in Finder |
 
 ```ts
 type MediaRef = { id: string; variant: string }; // e.g. { id: "itm_…", variant: "original" }
@@ -102,15 +105,16 @@ Notes per command:
 - **Quick Look.** Space-bar handling is the page's job; call `shell.quickLook` to open and again with `items: []` to close.
 - **Colour sampler.** Opens the system loupe. While it is open the app defers quitting (up to 10 s) and refuses to reload, because the loupe belongs to a system service that stays on screen if the app goes away.
 - **Share.** Shows the system share picker anchored at `{x, y}`.
+- **Host commands.** Opening an address, copying and "Show in Finder" go through the Mac's own calls, not through what the web view allows. The shell checks every parameter itself: `openExternal` takes only an address starting `http://` or `https://` with a host, no user name or password, no space, control or line-break character, no backslash and nothing invisible in the host (`bad_request` otherwise); `copyText` counts characters in UTF-16 units, as the page does; `reveal` takes an item id (a token, never a path), finds the original the way Quick Look does and shows it only when it is a regular file inside the library once links are resolved (`unavailable` when there is none). The interface uses these where the host offers them (`HostServices.openExternal`, `copyText`, `reveal`) and shows a toast when one is refused. Tests and the smoke run give the shell fake effects (`HostEffects`): no gate opens a browser, writes the general pasteboard or opens a Finder window.
 - **Files in.** The page adds files by path with `items.add` file inputs, so nothing large is read into JavaScript. On a `drop` event it asks `shell.takeDrop` (the shell read the file URLs from the drag before WebKit handed the drop on); on a `paste` with files, `shell.pasteFiles`; the Add button calls `shell.chooseFiles`. With no paths (an image dragged from a web page has no file) the page reads the event's files as in a browser. After adding pasted data, call `shell.releasePasted`; leftovers are removed at quit. Pasted files live in a 0700 folder per running process, so launching a second copy (or the smoke check) removes only the folders of copies that are no longer running. The shell never adds anything itself.
 
 ## Main menu
 
-The app menu (About, Settings… with Cmd+, as the `shell.settings` event above, Hide, Hide Others, Show All, Quit), File (Close Window), Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom, the window list). Edit items go to the first responder, so text fields edit and the page gets its `paste` event. WebKit offers a key equivalent to the page first: a page shortcut that calls `preventDefault()` wins over the menu. The page handles Cmd+Z itself outside text fields (library undo through `history.undo`), so the menu's Undo only reaches text editing. Closing the window keeps the app and library running; the Dock icon brings the same window and page back.
+The app menu (About, Settings… with Cmd+, as the `shell.settings` event above, Hide, Hide Others, Show All, Quit), File (Close Window), Edit (Undo, Redo, Cut, Copy, Paste, Select All) and Window (Minimize, Zoom, the window list). Edit items go to the first responder, so text fields edit and the page gets its `paste` event. WebKit offers a key equivalent to the page first: a page shortcut that calls `preventDefault()` wins over the menu. No item takes Cmd+0, Cmd+1, Cmd+=, Cmd+Shift+= or Cmd+-: the focused view zooms with them (`MainMenu.pageKeys`; a later View menu needs other keys). The page handles Cmd+Z itself outside text fields (library undo through `history.undo`), so the menu's Undo only reaches text editing. Closing the window keeps the app and library running; the Dock icon brings the same window and page back.
 
 ## Links
 
-- External `http`, `https` and `mailto` links open in the default browser, never in the app's web view; every other navigation away from the interface is blocked. This is not gated on a real mouse event: a script-triggered link click opens too, which is acceptable only because the CSP forbids untrusted script and saved content is rendered as data.
+- External `http`, `https` and `mailto` links open in the default browser (through the same `HostEffects` as `shell.openExternal`), never in the app's web view; every other navigation away from the interface is blocked. This is not gated on a real mouse event: a script-triggered link click opens too, which is acceptable only because the CSP forbids untrusted script and saved content is rendered as data.
 
 ## Media and the origin
 

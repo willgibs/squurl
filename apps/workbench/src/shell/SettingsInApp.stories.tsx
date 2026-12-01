@@ -8,6 +8,7 @@ import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/c
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
+import { storyHost } from "./fakeHost.ts";
 
 declare global {
   interface Window {
@@ -160,7 +161,7 @@ function SettingsInAppStory({
         for (const resolve of waiting) resolve();
       },
     };
-    return { client, host };
+    return { client, host: storyHost(host) };
   });
   return <App client={env.client} host={env.host} />;
 }

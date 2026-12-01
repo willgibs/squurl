@@ -58,7 +58,7 @@ public final class LibraryHost: Sendable {
 
     /// Media files by item id and variant, never by a path.
     public var mediaResolver: any MediaResolver {
-        LibraryMediaResolver(locator: MediaLocator(store: store))
+        LibraryMediaResolver(locator: MediaLocator(store: store), library: store.package.root)
     }
 
     /// Waits until ingest has nothing queued or running. For the smoke check and tests.
@@ -93,14 +93,25 @@ public struct OpeningLibraryMediaResolver: MediaResolver {
         guard let host = try? await library.value else { return nil }
         return await host.mediaResolver.resolve(ref)
     }
+
+    public func libraryFolder() async -> URL? {
+        guard let host = try? await library.value else { return nil }
+        return host.store.package.root
+    }
 }
 
 /// `MediaResolver` over the ingest lane's `MediaLocator`: an item id and one of the known
 /// variants, resolved inside the library package or not at all.
 public struct LibraryMediaResolver: MediaResolver {
     let locator: MediaLocator
+    let library: URL?
 
-    public init(locator: MediaLocator) { self.locator = locator }
+    public init(locator: MediaLocator, library: URL? = nil) {
+        self.locator = locator
+        self.library = library
+    }
+
+    public func libraryFolder() async -> URL? { library }
 
     public func resolve(_ ref: MediaRef) async -> URL? {
         guard ref.isValid else { return nil }
