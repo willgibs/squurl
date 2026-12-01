@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tagMatches, typedTagName, typedTagTarget } from "./SelectionBar.tsx";
+import { tagMatches, typedTagName, typedTagTarget } from "./tagPicking.ts";
 
 describe("typedTagName", () => {
   it("trims what was typed", () => {
