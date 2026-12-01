@@ -69,6 +69,35 @@ import UniformTypeIdentifiers
         await h.core.stop()
     }
 
+    /// The language is a best guess from the words read: two invented words prove nothing, but
+    /// an unmistakable English sentence is named English first.
+    @Test func anEnglishSentenceIsNamedEnglishFirst() async throws {
+        let h = try Harness(analysis: Self.vision())
+        try await h.core.start()
+        let app = try await h.session()
+        let data = Pictures.png(
+            width: 1400, height: 400,
+            words: ["The weather is lovely this morning,", "so we will walk down to the river."])
+        let add = try await app.send(
+            "items.add",
+            [
+                "inputs": [
+                    ["kind": "data", "mime": "image/png", "base64": data.base64EncodedString()]
+                ]
+            ])
+        let id = try #require((add.result["outcomes"] as? [[String: Any]])?.first?["id"] as? String)
+        #expect(try await h.waitUntilAnalysed())
+
+        let read = try await app.send("items.imageText", ["ids": [id]])
+        let text = try #require((read.result["texts"] as? [[String: Any]])?.first)
+        let words = (text["text"] as? String ?? "").split(whereSeparator: {
+            $0 == " " || $0 == "\n"
+        })
+        #expect(words.count >= 8)
+        #expect((text["languages"] as? [String])?.first == "en")
+        await h.core.stop()
+    }
+
     /// Odd pictures end as clean outcomes through the real reading: a 1x1, a very long strip,
     /// a two-frame GIF and bytes that are no picture at all. Nothing crashes or hangs; each
     /// leaves pending, and any text returned is within the contract.
