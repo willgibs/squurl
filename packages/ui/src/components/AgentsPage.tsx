@@ -1,8 +1,9 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Lock, MoreHorizontal, Settings, Terminal, Trash2 } from "lucide-react";
-import { type ReactElement, type RefObject, useId } from "react";
+import { type ReactElement, type RefObject, useId, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
+import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
 import { MenuContent, MenuItem, Menu as MenuRoot, MenuSeparator, MenuTrigger } from "./Menu.tsx";
 import type { PairingLevel } from "./PairingPanel.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
@@ -77,6 +78,8 @@ export interface AgentsPageProps {
   onResumeAll: () => void;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
+  /** Removes a revoked app from the list, once the person confirmed it. */
+  onRemove?: (id: string) => void;
   /** Pauses (true) or resumes (false) one app on its own. */
   onPause?: (id: string, paused: boolean) => void;
   /** Brings up the pairing panel for a waiting request. Settings never answers one itself. */
@@ -85,7 +88,7 @@ export interface AgentsPageProps {
   /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
   /** An overlay open from the start: an app's ··· menu (stories hold it open). */
-  initialOpen?: { menu?: string | undefined } | undefined;
+  initialOpen?: { menu?: string | undefined; remove?: string | undefined } | undefined;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
   timeZone?: string | undefined;
@@ -244,6 +247,9 @@ function AgentsOff({
 function AgentsOn(props: AgentsPageProps): ReactElement {
   const { apps, revoked, requests, agentsPaused } = props;
   const resuming = props.changing?.agentsPaused === false;
+  // The revoked app whose Remove asks for confirmation (R8-2 A): there is no undo.
+  const [removing, setRemoving] = useState<string | null>(props.initialOpen?.remove ?? null);
+  const asked = revoked.find((a) => a.id === removing);
   return (
     <>
       {agentsPaused ? (
@@ -318,17 +324,19 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
             <Section title="Revoked">
               <ul className="sq-agents-panel sq-agents-list">
                 {revoked.map((a) => (
-                  <li key={a.id} className="sq-agents-row" data-dimmed="">
-                    <AppTile name={a.name} kind={a.kind} />
-                    <span className="sq-agents-stack sq-agents-grow">
-                      <AppName name={a.name} />
-                      <span className="sq-agents-sub">It must ask again to reconnect.</span>
-                    </span>
-                  </li>
+                  <RevokedRow key={a.id} app={a} onRemove={() => setRemoving(a.id)} />
                 ))}
               </ul>
             </Section>
           ) : null}
+          <RemoveConfirmation
+            app={asked}
+            onCancel={() => setRemoving(null)}
+            onRemove={(id) => {
+              setRemoving(null);
+              props.onRemove?.(id);
+            }}
+          />
           <Section title="No agent can ever">
             <ul className="sq-agents-panel sq-agents-list sq-agents-rules">
               <li className="sq-agents-row">
@@ -519,6 +527,78 @@ function AppRow({
         </MenuContent>
       </MenuRoot>
     </li>
+  );
+}
+
+/**
+ * A revoked app (R4, R8-2 A): kept so a person sees what happened, with a neutral Remove. The
+ * board's "Revoked <date>" is left out: the contract does not record when an app was revoked.
+ */
+function RevokedRow({ app, onRemove }: { app: AgentAppView; onRemove: () => void }): ReactElement {
+  const name = shownName(app.name);
+  const removing = app.change?.kind === "remove";
+  return (
+    <li className="sq-agents-row" data-dimmed="" aria-busy={removing || undefined}>
+      <AppTile name={app.name} kind={app.kind} />
+      <span className="sq-agents-stack sq-agents-grow">
+        <AppName name={app.name} />
+        <span className="sq-agents-sub" aria-live="polite">
+          {removing ? "Removing…" : "It must ask again to reconnect."}
+        </span>
+      </span>
+      <Button
+        variant="neutral"
+        size="sm"
+        className="sq-agents-remove"
+        aria-label={`Remove ${name}`}
+        aria-disabled={removing || undefined}
+        onClick={() => {
+          if (!removing) onRemove();
+        }}
+      >
+        Remove
+      </Button>
+    </li>
+  );
+}
+
+/**
+ * R8-2 A: Remove asks first. Cancel is the default button (it takes focus, so Return cancels);
+ * Return removes only from the Remove button itself; Escape cancels.
+ */
+function RemoveConfirmation({
+  app,
+  onCancel,
+  onRemove,
+}: {
+  app: AgentAppView | undefined;
+  onCancel: () => void;
+  onRemove: (id: string) => void;
+}): ReactElement {
+  const name = app ? shownName(app.name) : "";
+  return (
+    <Dialog
+      open={app !== undefined}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      <DialogContent
+        title={`Remove ${name}?`}
+        className="sq-agents-confirm"
+        description={`${name} leaves this list. What it did stays in Activity under its name. If it asks to connect again, you answer it as a new app.`}
+        actions={
+          <>
+            <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+            <Button variant="ink" onClick={() => app && onRemove(app.id)}>
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <p className="sq-agents-confirm-note">This can’t be undone.</p>
+      </DialogContent>
+    </Dialog>
   );
 }
 

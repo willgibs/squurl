@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactElement, useRef } from "react";
+import { type ReactElement, useRef, useState } from "react";
 import { type AgentAppView, AgentsPage, type AgentsPageProps } from "../components/AgentsPage.tsx";
 import { SettingsSurface } from "../components/Settings.tsx";
+import { createToastManager, ToastProvider } from "../components/Toast.tsx";
 
 // The Agents page's own states that the mock cannot hold still: changes sent and not yet confirmed
 // by the core, a refusal that stays until dismissed, a waiting request with its one action (it
@@ -144,3 +145,37 @@ export const PausedUnderPauseAll: Story = {
     requests: [],
   },
 };
+
+/** Round 8's stand-ins for revoked apps (boards R8-2). */
+const revoked: AgentAppView[] = [
+  { id: "k", name: "Kestrel", kind: "agent", level: "read", state: "revoked", presence: "idle" },
+  { id: "j", name: "Juniper", kind: "agent", level: "add", state: "revoked", presence: "idle" },
+];
+const paired = round8.map(({ paused: _, ...a }) => a);
+
+/** R8-2 A: each revoked app has a neutral Remove. */
+export const RevokedList: Story = { args: { apps: paired, revoked, requests: [] } };
+
+/** R8-2 A: Remove asks first; Cancel is the default button. */
+export const RemoveConfirmation: Story = {
+  args: { apps: paired, revoked, requests: [], initialOpen: { remove: "k" } },
+};
+
+/** R8-2 A afterwards: the row has gone and a toast says so (Settings adds it once the core agrees). */
+export const Removed: Story = {
+  args: { apps: paired, revoked: revoked.slice(1), requests: [] },
+  render: (args) => <WithToast title="Removed Kestrel" {...args} />,
+};
+
+function WithToast({ title, ...args }: Partial<AgentsPageProps> & { title: string }): ReactElement {
+  const [toasts] = useState(() => {
+    const m = createToastManager();
+    queueMicrotask(() => m.add({ title }));
+    return m;
+  });
+  return (
+    <ToastProvider toastManager={toasts} timeout={0}>
+      <Page {...args} />
+    </ToastProvider>
+  );
+}

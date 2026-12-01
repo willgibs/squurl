@@ -6,6 +6,7 @@ import { Settings } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
+import { ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 
@@ -81,14 +82,17 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
   });
   return (
     <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
-      <Settings
-        client={client}
-        host={{ mediaUrl: () => undefined }}
-        initialOpen
-        now={NOW}
-        timeZone="UTC"
-        workingMs={DAY}
-      />
+      {/* In the app Settings sits inside the shell's toasts ("Removed <app>"). */}
+      <ToastProvider>
+        <Settings
+          client={client}
+          host={{ mediaUrl: () => undefined }}
+          initialOpen
+          now={NOW}
+          timeZone="UTC"
+          workingMs={DAY}
+        />
+      </ToastProvider>
     </div>
   );
 }

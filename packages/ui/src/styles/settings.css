@@ -256,6 +256,20 @@
   .sq-menu.sq-agents-menu {
     width: 212px;
   }
+  /* R8-2 A: Remove on a revoked row; its confirmation ends in an ink line. */
+  .sq-button.sq-agents-remove {
+    flex-shrink: 0;
+  }
+  .sq-agents-confirm .sq-dialog-title,
+  .sq-agents-confirm .sq-dialog-description {
+    overflow-wrap: anywhere;
+  }
+  .sq-agents-confirm-note {
+    margin: 0;
+    font: var(--sq-type-body);
+    font-weight: var(--sq-weight-medium);
+    color: var(--sq-text-primary);
+  }
   .sq-agents-name-line {
     display: flex;
     align-items: center;

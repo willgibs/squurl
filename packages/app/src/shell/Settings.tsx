@@ -22,6 +22,7 @@ import {
   cleanUntrustedText,
   modalOpen,
   SettingsSurface,
+  useToast,
 } from "@squurl/ui";
 import {
   type ReactElement,
@@ -131,6 +132,8 @@ export function Settings({
   openRef.current = open;
   const [notices, setNotices] = useState<AgentsNotice[]>([]);
   const noticeId = useRef(0);
+  // The shell's toasts (Settings sits inside its ToastProvider): "Removed <app>" (R8-2 A).
+  const toasts = useToast();
 
   const show = useCallback(() => {
     if (openRef.current || modalOpen("consent")) return;
@@ -240,6 +243,12 @@ export function Settings({
         onRevoke={(id) => {
           const name = nameOf(id);
           store?.revoke(id as ClientRecord["id"]).catch(fail(`revoke ${name}`));
+        }}
+        onRemove={(id) => {
+          const name = nameOf(id);
+          store
+            ?.remove(id as ClientRecord["id"])
+            .then(() => toasts.add({ title: `Removed ${name}` }), fail(`remove ${name}`));
         }}
         onPause={(id, paused) => {
           const name = nameOf(id);
