@@ -139,3 +139,47 @@ struct Search: AsyncParsableCommand {
         throw ExitCode(await global.cli().search(request))
     }
 }
+
+struct Similar: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract:
+            "Find items whose pictures look like this item's: one line per item, nearest first, with its distance last."
+    )
+
+    @Argument(help: "The id of the item whose picture to start from.")
+    var id: String
+
+    @Option(name: .long, help: "A collection, by name or id.")
+    var collection: String?
+
+    @Option(name: .long, help: "A tag, by name or id.")
+    var tag: String?
+
+    @Option(name: .long, help: "image, gif, video, url, post, note or file (repeatable).")
+    var kind: [String] = []
+
+    @Option(name: .customLong("in"), help: ArgumentHelp(Search.scopes + "."))
+    var scope: String?
+
+    @Option(name: .long, help: "At most this many items (1 to 200). Default 50.")
+    var limit = 50
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        let kinds = Set(API.ItemKind.allCases.map(\.rawValue))
+        for value in kind where !kinds.contains(value) {
+            throw ValidationError("unknown --kind \(value)")
+        }
+        if let scope, API.ItemScope(rawValue: scope) == nil {
+            throw ValidationError("--in must be \(Search.scopes)")
+        }
+        guard (1...200).contains(limit) else { throw ValidationError("--limit must be 1 to 200") }
+    }
+
+    func run() async throws {
+        let request = CLI.SimilarRequest(
+            id: id, collection: collection, tag: tag, kinds: kind, scope: scope, limit: limit)
+        throw ExitCode(await global.cli().similar(request))
+    }
+}

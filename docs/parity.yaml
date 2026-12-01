@@ -194,8 +194,16 @@ rows:
     title: "Find similar by embedding, falling back to palette distance"
     lane: intelligence
     status: in-progress
+    note: "items.similar answers on both cores, for agents as find_similar and on the command line as squurl similar; the app has no way to ask for it yet (nothing drawn)."
     tests:
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
+      - packages/api/conformance/scenarios/49-similar-pictures.yaml
+      - packages/core-mock/src/similar.test.ts
+      - native/Tests/SquurlCoreTests/SimilarTests.swift
+      - native/Tests/SquurlCoreTests/SimilarPicturesTests.swift
+      - native/Tests/SquurlIntelligenceTests/VectorMeasureTests.swift
+      - native/Tests/SquurlMCPTests/SimilarToolTests.swift
+      - native/Tests/SquurlLinkTests/CLITests.swift
   - id: view.context-menu
     area: view
     title: "Context menu: copy, download, rename, collections, cover, hide, delete, restore, share sheet, open in Preview, reveal in Finder"
@@ -311,6 +319,7 @@ rows:
       - native/Tests/SquurlCoreTests/AnalysisQueueTests.swift
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
+      - native/Tests/SquurlCoreTests/SimilarPicturesTests.swift
   - id: ai.variations
     area: ai
     title: "Generate variations (advertised but not shipped by the reference; agents supply it through MCP)"

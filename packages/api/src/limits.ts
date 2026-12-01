@@ -151,6 +151,10 @@ function requestOfBytesTooLarge(bytes: number): ApiError | null {
 /** The most text `items.imageText` returns for one item, in code points (cut at a line end). */
 export const IMAGE_TEXT_MAX = 20_000;
 
+/** Rows `items.similar` returns when no limit is given, and the most it returns. */
+export const SIMILAR_LIMIT_DEFAULT = 50;
+export const SIMILAR_LIMIT_MAX = 200;
+
 /**
  * Days an item stays in the trash before the core deletes it forever. Fixed: there is no setting.
  * A client works out the days left from `trashedAt` and this number; it never types 30 itself.

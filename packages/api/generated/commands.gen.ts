@@ -56,6 +56,14 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "items.similar": {
+    name: "items.similar",
+    summary: "Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
   "items.add": {
     name: "items.add",
     summary: "Add items from files, URLs, inline data or notes. An exact duplicate reports the existing item.",
@@ -371,6 +379,7 @@ export interface CommandMap {
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
   "items.media": { params: T.ItemsMediaParams; result: T.ItemsMediaResult };
   "items.imageText": { params: T.ItemsImageTextParams; result: T.ItemsImageTextResult };
+  "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };
   "items.trash": { params: T.ItemIDsParams; result: T.ItemsStateResult };

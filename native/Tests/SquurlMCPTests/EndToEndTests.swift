@@ -67,6 +67,15 @@ import Testing
         out = ok(await h.call("search_items", ["tag": "no such tag"]))
         #expect(out["total"] == 0)
 
+        // find_similar: the core is not started here, so the picture is not read yet, and a note
+        // has no picture; neither has items to answer. An unknown id is NOT_FOUND.
+        for id in [ids[2], ids[0]] {
+            out = ok(await h.call("find_similar", ["id": .string(id), "scope": "all"]))
+            #expect(out["items"] == [])
+        }
+        let unknown = await h.call("find_similar", ["id": "itm_01JD0000000000000000000009"])
+        #expect(unknown.errorCode == "NOT_FOUND")
+
         out = ok(
             await h.call(
                 "get_items",

@@ -238,24 +238,13 @@ extension CLI {
     func search(_ request: SearchRequest) async -> Int32 {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
-            var filter: [String: Any] = [:]
+            var filter = try await itemFilter(
+                collection: request.collection, tag: request.tag, kinds: request.kinds,
+                scope: request.scope)
             if let text = request.text, !text.isEmpty { filter["text"] = text }
-            if let collection = request.collection {
-                filter["collectionId"] = try await collectionID(collection)
-            }
-            if let tag = request.tag { filter["tagId"] = try await tagID(tag) }
-            if !request.kinds.isEmpty { filter["kinds"] = request.kinds }
-            if let scope = request.scope { filter["scope"] = scope }
             let page = try await call("items.query", ["filter": filter, "limit": request.limit])
             let ids = (page["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
-            var records: [String: [String: Any]] = [:]
-            for start in stride(from: 0, to: ids.count, by: 500) {
-                let chunk = Array(ids[start..<min(start + 500, ids.count)])
-                let got = try await call("items.get", ["ids": chunk])
-                for item in got["items"] as? [[String: Any]] ?? [] {
-                    if let id = item["id"] as? String { records[id] = item }
-                }
-            }
+            let records = try await records(ids)
             let items = ids.compactMap { records[$0] }
             if output.json {
                 printJSON([
@@ -264,16 +253,81 @@ extension CLI {
                 ])
                 return 0
             }
-            for item in items {
-                // Four fields on every row; the last, a link's own address, is empty for the rest.
-                let fields = [
-                    item["id"], item["kind"], item["title"] ?? item["fileName"], item["url"],
-                ]
-                .map { Terminal.clean($0 as? String ?? "") }
+            for item in items { say(Self.fields(item).joined(separator: "\t")) }
+            return 0
+        }
+    }
+
+    // MARK: similar
+
+    struct SimilarRequest: Sendable {
+        var id: String
+        var collection: String?
+        var tag: String?
+        var kinds: [String] = []
+        var scope: String?
+        var limit = 50
+    }
+
+    /// `items.similar`, then `items.get` for the records: `search`'s line per item, nearest
+    /// first, with the distance as a fifth field. With `--json`, the core's result as it is.
+    func similar(_ request: SimilarRequest) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            let filter = try await itemFilter(
+                collection: request.collection, tag: request.tag, kinds: request.kinds,
+                scope: request.scope)
+            var params: [String: Any] = ["id": request.id, "limit": request.limit]
+            if !filter.isEmpty { params["filter"] = filter }
+            let found = try await call("items.similar", params)
+            if output.json {
+                printJSON(found)
+                return 0
+            }
+            let ids = (found["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
+            let distances = (found["distances"] as? [Any] ?? []).map {
+                ($0 as? NSNumber)?.doubleValue ?? 0
+            }
+            let records = try await records(ids)
+            for (id, distance) in zip(ids, distances) {
+                guard let item = records[id] else { continue }
+                let fields = Self.fields(item) + [String(format: "%.4f", distance)]
                 say(fields.joined(separator: "\t"))
             }
             return 0
         }
+    }
+
+    /// The filter of `search` and `similar`: names turned into ids, unknown ones NOT_FOUND.
+    func itemFilter(
+        collection: String?, tag: String?, kinds: [String], scope: String?
+    ) async throws(Failure) -> [String: Any] {
+        var filter: [String: Any] = [:]
+        if let collection { filter["collectionId"] = try await collectionID(collection) }
+        if let tag { filter["tagId"] = try await tagID(tag) }
+        if !kinds.isEmpty { filter["kinds"] = kinds }
+        if let scope { filter["scope"] = scope }
+        return filter
+    }
+
+    /// `items.get` for these ids, 500 at a time, by id.
+    func records(_ ids: [String]) async throws(Failure) -> [String: [String: Any]] {
+        var records: [String: [String: Any]] = [:]
+        for start in stride(from: 0, to: ids.count, by: 500) {
+            let chunk = Array(ids[start..<min(start + 500, ids.count)])
+            let got = try await call("items.get", ["ids": chunk])
+            for item in got["items"] as? [[String: Any]] ?? [] {
+                if let id = item["id"] as? String { records[id] = item }
+            }
+        }
+        return records
+    }
+
+    /// Four fields on every row, made inert for a terminal: id, kind, title (or the file's
+    /// name), and a link's own address, empty for the other kinds.
+    static func fields(_ item: [String: Any]) -> [String] {
+        [item["id"], item["kind"], item["title"] ?? item["fileName"], item["url"]]
+            .map { Terminal.clean($0 as? String ?? "") }
     }
 
     // MARK: Names, not ids

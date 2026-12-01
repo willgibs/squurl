@@ -47,9 +47,10 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         let cli = CLI(link: cliLink(FakeApp.absent()), output: printed.output())
         #expect(await cli.add(CLI.AddRequest(inputs: ["a.png"])) == 3)
         #expect(await cli.search(CLI.SearchRequest()) == 3)
+        #expect(await cli.similar(CLI.SimilarRequest(id: "itm_01JD3V00000000000000000001")) == 3)
         #expect(await cli.pair() == 3)
         #expect(printed.out.isEmpty)
-        #expect(printed.err == Array(repeating: CLI.notOpen, count: 3))
+        #expect(printed.err == Array(repeating: CLI.notOpen, count: 4))
         #expect(await cli.status() == 0)
         #expect(printed.out == ["Squurl: not open"])
     }
@@ -264,6 +265,126 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect((items?.first?["title"] as? String)?.hasPrefix("Nice\u{1B}[2A") == true)
     }
 
+    /// `search`'s four fields, then the distance; an item gone since the core answered is
+    /// left out. With `--json`, the core's result as it is, and no records are fetched.
+    /// Five fields on every line whatever a title holds (a tab, a newline, a carriage return,
+    /// escape sequences, other control and direction characters), nothing raw reaches the
+    /// terminal, and a refused id ends as `search` ends on the same refusal: the core's sentence
+    /// made inert, and the same exit code.
+    @Test func similarKeepsFiveFieldsAndEndsAsSearchDoes() async throws {
+        let (start, near, far) = (
+            "itm_01JD3V00000000000000000001", "itm_01JD3V00000000000000000002",
+            "itm_01JD3V00000000000000000003"
+        )
+        let title = #"A\tB\nC\rD\u001b[2AE\u0007F\u0085G\u2028H\u202eI\u009b31mJ"#
+        let app = try FakeApp { peer, _ in
+            serve(peer) { command, _ in
+                switch command {
+                case "items.similar":
+                    return
+                        #""status":"ok","result":{"rows":[["\#(near)",2,3,null],["\#(far)",2,3,null]],"distances":[0.25,1],"state":"ready"}"#
+                case "items.get":
+                    return
+                        #""status":"ok","result":{"missing":[],"items":[{"id":"\#(near)","kind":"image","title":"\#(title)"},{"id":"\#(far)","kind":"url","title":"\#(title)","url":"https://example.com/\#(title)"}]}"#
+                default: return nil
+                }
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        #expect(
+            await CLI(link: cliLink(app.location), output: printed.output())
+                .similar(CLI.SimilarRequest(id: start)) == 0)
+        #expect(printed.out.count == 2)
+        for line in printed.out {
+            #expect(
+                line.split(separator: "\t", omittingEmptySubsequences: false).count == 5, "\(line)")
+            #expect(
+                !line.unicodeScalars.contains {
+                    $0.value != 9
+                        && ($0.value < 0x20 || (0x7F...0x9F).contains($0.value)
+                            || [0x2028, 0x202E].contains($0.value))
+                }, "\(line)")
+        }
+        #expect(printed.out.first?.hasSuffix("\t0.2500") == true)
+
+        for (code, exit) in [("NOT_FOUND", Int32(6)), ("INVALID", 8)] {
+            let refusing = try FakeApp { peer, _ in
+                serve(peer) { _, _ in
+                    #""status":"error","error":{"code":"\#(code)","message":"no item \u001b[31m\u202eitm_x\u0007"}"#
+                }
+            }
+            defer { refusing.stop() }
+            let similar = Printed()
+            let search = Printed()
+            #expect(
+                await CLI(link: cliLink(refusing.location), output: similar.output())
+                    .similar(CLI.SimilarRequest(id: "itm_x\u{7}")) == exit)
+            #expect(
+                await CLI(link: cliLink(refusing.location), output: search.output())
+                    .search(CLI.SearchRequest(text: "x")) == exit)
+            #expect(similar.err == search.err && similar.out.isEmpty)
+            #expect(similar.err.count == 1 && similar.err.first?.contains("itm_x") == true)
+            #expect(
+                similar.err.joined().unicodeScalars.allSatisfy {
+                    $0.value >= 0x20 && $0.value != 0x202E
+                })
+        }
+    }
+
+    @Test func similarPrintsSearchsFieldsWithTheDistanceLast() async throws {
+        let (start, near, gone, far) = (
+            "itm_01JD3V00000000000000000001", "itm_01JD3V00000000000000000002",
+            "itm_01JD3V00000000000000000003", "itm_01JD3V00000000000000000004"
+        )
+        let asked = Mutex<[Data]>([])
+        let app = try FakeApp { peer, _ in
+            serve(peer) { command, params in
+                switch command {
+                case "tags.list":
+                    return
+                        #""status":"ok","result":{"tags":[{"id":"tag_01JD3T00000000000000000001","name":"Poster"}]}"#
+                case "items.similar":
+                    let data = try? JSONSerialization.data(withJSONObject: params)
+                    asked.withLock { $0.append(data ?? Data()) }
+                    return
+                        #""status":"ok","result":{"rows":[["\#(near)",2,3,null],["\#(gone)",2,3,null],["\#(far)",4,5,null]],"distances":[0,0.25,0.5123],"state":"pending"}"#
+                case "items.get":
+                    return
+                        #""status":"ok","result":{"missing":["\#(gone)"],"items":[{"id":"\#(far)","kind":"url","title":"Far\tAway","url":"https://example.com/far"},{"id":"\#(near)","kind":"image","fileName":"near.png"}]}"#
+                default: return nil
+                }
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        let code = await CLI(link: cliLink(app.location), output: printed.output())
+            .similar(
+                CLI.SimilarRequest(id: start, tag: "poster", kinds: ["image", "url"], limit: 3))
+        #expect(code == 0)
+        #expect(
+            printed.out == [
+                "\(near)\timage\tnear.png\t\t0.0000",
+                "\(far)\turl\tFar Away\thttps://example.com/far\t0.5123",
+            ])
+        #expect(printed.err.isEmpty)
+        let params = object(try #require(asked.withLock { $0.first }))
+        #expect(params["id"] as? String == start)
+        #expect(params["limit"] as? Int == 3)
+        let filter = params["filter"] as? [String: Any]
+        #expect(filter?["tagId"] as? String == "tag_01JD3T00000000000000000001")
+        #expect(filter?["kinds"] as? [String] == ["image", "url"])
+
+        let json = Printed()
+        let jsonCode = await CLI(link: cliLink(app.location), output: json.output(json: true))
+            .similar(CLI.SimilarRequest(id: start))
+        #expect(jsonCode == 0)
+        let result = object(Data(json.out.joined().utf8))
+        #expect(Set(result.keys) == ["rows", "distances", "state"])
+        #expect(result["state"] as? String == "pending")
+        #expect(object(try #require(asked.withLock { $0.last }))["filter"] == nil)
+    }
+
     @Test func libraryLockedIsTriedTwiceMoreAsNewRequests() async throws {
         let ids = Mutex<[String]>([])
         let app = try FakeApp { peer, _ in
@@ -285,7 +406,11 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
 
     @Test(arguments: [
         ["add", "a.png", "b.png", "--title", "T"], ["add"], ["search", "--kind", "poster"],
-        ["search", "--limit", "0"], ["search", "--in", "everywhere"],
+        ["search", "--limit", "0"], ["search", "--in", "everywhere"], ["similar"],
+        ["similar", "itm_01JD3V00000000000000000001", "--limit", "201"],
+        ["similar", "itm_01JD3V00000000000000000001", "--limit", "0"],
+        ["similar", "itm_01JD3V00000000000000000001", "--kind", "poster"],
+        ["similar", "itm_01JD3V00000000000000000001", "--in", "everywhere"],
         ["status", "--client", "Bad"],
     ])
     func badArgumentsAreUsageErrors(_ arguments: [String]) {

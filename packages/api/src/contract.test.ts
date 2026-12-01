@@ -84,7 +84,7 @@ test("every command declares scope, mutation and MCP exposure, in a known namesp
 test("the layer of the 0.1 commands is the core, and the service holds clients and inbox", () => {
   const service = commands.filter((c) => c.layer === "service").map((c) => c.name);
   expect(service.every((n) => n.startsWith("clients.") || n.startsWith("inbox."))).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(30);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(31);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {
@@ -297,6 +297,7 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
       "items.get",
       "items.media",
       "items.imageText",
+      "items.similar",
       "items.add",
       "items.update",
       "items.trash",

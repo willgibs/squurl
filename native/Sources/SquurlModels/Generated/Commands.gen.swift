@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.8.0"
+    public static let version = "0.9.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -59,6 +59,13 @@ extension API {
             public typealias Params = API.ItemsImageTextParams
             public typealias Result = API.ItemsImageTextResult
             public static let info = CommandInfo(name: "items.imageText", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.
+        public enum ItemsSimilar: APICommand {
+            public typealias Params = API.ItemsSimilarParams
+            public typealias Result = API.ItemsSimilarResult
+            public static let info = CommandInfo(name: "items.similar", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Add items from files, URLs, inline data or notes. An exact duplicate reports the existing item.
@@ -334,6 +341,7 @@ extension API {
             ItemsGet.info,
             ItemsMedia.info,
             ItemsImageText.info,
+            ItemsSimilar.info,
             ItemsAdd.info,
             ItemsUpdate.info,
             ItemsTrash.info,

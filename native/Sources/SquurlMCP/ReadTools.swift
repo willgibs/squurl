@@ -48,31 +48,52 @@ enum ReadTools {
             ])
     }
 
+    /// The conditions `search_items` and `find_similar` take: the contract's `ItemFilter`, with a
+    /// tag by name.
+    static let conditions: [String: JSON] = [
+        "text": Schema.described(
+            Schema.string(max: 500),
+            "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names or the text read in its picture. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
+        ),
+        "tag": Schema.described(
+            Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
+        "collectionId": Schema.described(
+            Schema.contract("CollectionID"),
+            "Only items in this collection; collection ids come from list_collections."),
+        "kinds": Schema.array(Schema.contract("ItemKind"), max: 7),
+        "scope": Schema.contract("ItemScope"),
+        "untagged": Schema.described(Schema.boolean, "Only items with no tags."),
+        "addedAfter": Schema.contract("Timestamp"),
+        "addedBefore": Schema.contract("Timestamp"),
+    ]
+
+    /// The `ItemFilter` for the conditions given, or nil when no tag has the name given.
+    static func filter(_ args: Arguments, _ context: Context) async throws -> [String: JSON]? {
+        var filter = args.pick([
+            "text", "collectionId", "kinds", "scope", "untagged", "addedAfter", "addedBefore",
+        ])
+        if let name = args.string("tag") {
+            guard let tag = try await TagNames.find(name, context) else { return nil }
+            filter["tagId"] = tag
+        }
+        return filter
+    }
+
+    /// Said when a `tag` condition names no tag.
+    static let noSuchTag = "No tag has that name; found 0 items."
+
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
             "Find saved items by words, tag name, collection, kind, date or place (scope: library, unsorted, hidden, trash, all). Returns one page of short summaries, newest first by default; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null on the last page. Use get_items for full records and view_image to look at them. \(dataNotice)",
-        inputSchema: Schema.object([
-            "text": Schema.described(
-                Schema.string(max: 500),
-                "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names or the text read in its picture. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
-            ),
-            "tag": Schema.described(
-                Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
-            "collectionId": Schema.described(
-                Schema.contract("CollectionID"),
-                "Only items in this collection; collection ids come from list_collections."),
-            "kinds": Schema.array(Schema.contract("ItemKind"), max: 7),
-            "scope": Schema.contract("ItemScope"),
-            "untagged": Schema.described(Schema.boolean, "Only items with no tags."),
-            "addedAfter": Schema.contract("Timestamp"),
-            "addedBefore": Schema.contract("Timestamp"),
-            "sort": Schema.contract("ItemSort"),
-            "limit": Schema.integer(min: 1, max: 100, default: 30),
-            "cursor": Schema.described(
-                Schema.contract("Cursor"),
-                "The cursor from the previous page; the other filters are then ignored."),
-        ]),
+        inputSchema: Schema.object(
+            conditions.merging([
+                "sort": Schema.contract("ItemSort"),
+                "limit": Schema.integer(min: 1, max: 100, default: 30),
+                "cursor": Schema.described(
+                    Schema.contract("Cursor"),
+                    "The cursor from the previous page; the other filters are then ignored."),
+            ]) { _, new in new }),
         outputSchema: Schema.object(
             ["total": Schema.count, "items": Schema.objects, "cursor": Schema.nullableID],
             required: ["total", "items", "cursor"]),
@@ -83,16 +104,9 @@ enum ReadTools {
         if let cursor = args.string("cursor") {
             params["cursor"] = .string(cursor)
         } else {
-            var filter = args.pick([
-                "text", "collectionId", "kinds", "scope", "untagged", "addedAfter", "addedBefore",
-            ])
-            if let name = args.string("tag") {
-                guard let tag = try await TagNames.find(name, context) else {
-                    return ToolOutput(
-                        summary: "No tag has that name; found 0 items.",
-                        structured: ["total": 0, "items": [], "cursor": .null])
-                }
-                filter["tagId"] = tag
+            guard let filter = try await filter(args, context) else {
+                return ToolOutput(
+                    summary: noSuchTag, structured: ["total": 0, "items": [], "cursor": .null])
             }
             params["filter"] = .object(filter)
             if let sort = args["sort"] { params["sort"] = sort }
@@ -142,6 +156,45 @@ enum ReadTools {
             summary:
                 "Returning \(counted(items.count, "item")); \(missing.count) not found.\(note)",
             structured: ["items": .array(items), "missing": .array(missing)])
+    }
+
+    static let findSimilar = Tool(
+        name: "find_similar", title: "Find similar",
+        description:
+            "Find saved items whose pictures look like the given item's picture: alike in layout, color and subject. It compares the pictures themselves and does not read words; to find words, use search_items. Returns up to limit short summaries, nearest first, each with its distance: 0 is the same look, 2 the opposite. Nothing is cut off, so judge by the distance. Conditions such as tag, collection or scope narrow which items are compared, as in search_items. \(dataNotice)",
+        inputSchema: Schema.object(
+            conditions.merging([
+                "id": Schema.described(
+                    Schema.contract("ItemID"), "The item whose picture to start from."),
+                "limit": Schema.integer(min: 1, max: 100, default: 24),
+            ]) { _, new in new }, required: ["id"]),
+        outputSchema: Schema.object(["items": Schema.objects], required: ["items"]),
+        annotations: .read, scope: .read
+    ) { context, args in
+        guard let filter = try await filter(args, context) else {
+            return ToolOutput(summary: noSuchTag, structured: ["items": []])
+        }
+        var params: [String: JSON] = [
+            "id": args["id"] ?? .null, "limit": .int(args.int("limit") ?? 24),
+        ]
+        if !filter.isEmpty { params["filter"] = .object(filter) }
+        let found = try await context.call("items.similar", .object(params))
+        let rows = found["rows"]?.array ?? []
+        var distances: [String: JSON] = [:]
+        for (row, distance) in zip(rows, found["distances"]?.array ?? []) {
+            if let id = row.array?.first?.string { distances[id] = distance }
+        }
+        let records = try await ItemRecords.fetch(rows.compactMap { $0.array?.first }, context)
+        let items = records.found.compactMap { item -> JSON? in
+            guard var summary = ItemRecords.summary(item).object,
+                let distance = distances[item["id"]?.string ?? ""]
+            else { return nil }
+            summary["distance"] = distance
+            return .object(summary)
+        }
+        return ToolOutput(
+            summary: "Returning \(counted(items.count, "item")).",
+            structured: ["items": .array(items)])
     }
 
     static let listCollections = Tool(

@@ -77,6 +77,26 @@ export function mockPalette(color: number): PaletteEntry[] {
   return merged.sort((a, b) => b.share - a.share);
 }
 
+/**
+ * The mock's stand-in for how far apart two pictures look (items.similar): the distance between
+ * the share-weighted mean colors of their palettes, scaled so black to white is 2, to four
+ * decimal places. Equal palettes give 0. The Swift core compares the pictures' vectors instead.
+ */
+export function paletteDistance(a: PaletteEntry[], b: PaletteEntry[]): number {
+  const mean = (palette: PaletteEntry[]): number[] => {
+    const sum = [0, 0, 0];
+    let total = 0;
+    for (const { color, share } of palette) {
+      for (const [i, v] of channels(color).entries()) sum[i] = (sum[i] as number) + v * share;
+      total += share;
+    }
+    return sum.map((v) => v / Math.max(total, 1));
+  };
+  const [x, y] = [mean(a), mean(b)];
+  const apart = Math.hypot(...x.map((v, i) => v - (y[i] as number)));
+  return Math.round((2 * apart * 10_000) / Math.hypot(255, 255, 255)) / 10_000;
+}
+
 /** At most IMAGE_TEXT_MAX code points, cut at the end of the last whole line that fits. */
 export function cutText(text: string): { text: string; truncated: boolean } {
   const points = Array.from(text);
