@@ -651,6 +651,13 @@
   -webkit-line-clamp: 5;
   overflow: hidden;
 }
+/* "Reading the text in this picture…" and the languages line: the board's muted line, in the
+   secondary text color. */
+.sq-shell-text-muted {
+  margin: 0;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
 /* Copy, "Show all · n words" and "Show less": text buttons in the text's color. */
 .sq-shell-text-action {
   display: inline-flex;

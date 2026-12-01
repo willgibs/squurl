@@ -49,7 +49,7 @@ export function InspectorText({
     return (
       <section className="sq-sheet-section">
         <h3>Text in image</h3>
-        <p className="sq-shell-inspector-text">Reading the text in this picture…</p>
+        <p className="sq-shell-text-muted">Reading the text in this picture…</p>
       </section>
     );
   }
@@ -144,7 +144,7 @@ function TextSection({ value }: { value: ImageTextValue }): ReactElement {
           {open ? "Show less" : showAllLabel(words)}
         </button>
       ) : null}
-      {languages ? <p className="sq-shell-inspector-text">{languages}</p> : null}
+      {languages ? <p className="sq-shell-text-muted">{languages}</p> : null}
     </section>
   );
 }
