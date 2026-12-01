@@ -18,6 +18,7 @@ enum Schema {
         "item_tags": ["item_id", "tag_id"],
         "item_colors": ["item_id", "idx"],
         "item_text": ["item_id", "source"],
+        "item_analysis": ["item_id"],
         "models": ["id"],
         "embeddings": ["item_id", "model_id"],
         "boards": ["id"],
@@ -47,8 +48,8 @@ enum Schema {
             [
                 ("item_media", "item_id", "id"), ("collection_items", "item_id", "id"),
                 ("item_tags", "item_id", "id"), ("item_colors", "item_id", "id"),
-                ("item_text", "item_id", "id"), ("embeddings", "item_id", "id"),
-                ("board_nodes", "item_id", "id"),
+                ("item_text", "item_id", "id"), ("item_analysis", "item_id", "id"),
+                ("embeddings", "item_id", "id"), ("board_nodes", "item_id", "id"),
             ]
         case "collections":
             [("collection_items", "collection_id", "id"), ("collections", "parent_id", "id")]
@@ -85,6 +86,7 @@ enum Schema {
         migrator.registerMigration("v6_link_url", migrate: v6LinkURL)
         migrator.registerMigration("v7_source_search", migrate: v7SourceSearch)
         migrator.registerMigration("v8_tag_search", migrate: v8TagSearch)
+        migrator.registerMigration("v9_analysis", migrate: v9Analysis)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

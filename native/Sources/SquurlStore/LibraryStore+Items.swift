@@ -474,6 +474,7 @@ extension LibraryStore {
         let raw = ids.map(\.rawValue)
         return try await pool.read { db in
             var byID: [String: ItemRecord] = [:]
+            var analysable = Set<String>()
             for chunk in stride(from: 0, to: raw.count, by: 500).map({
                 Array(raw[$0..<min($0 + 500, raw.count)])
             }) {
@@ -484,7 +485,9 @@ extension LibraryStore {
                 {
                     let record = Self.itemRecord(row)
                     byID[record.id.rawValue] = record
+                    if Self.isAnalysable(row) { analysable.insert(record.id.rawValue) }
                 }
+                try Self.attachAnalysis(db, to: &byID, ids: chunk, analysable: analysable)
                 for row in try Row.fetchAll(
                     db,
                     sql: """

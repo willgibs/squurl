@@ -1,4 +1,7 @@
+import CoreGraphics
+import CoreText
 import Foundation
+import ImageIO
 import Testing
 
 @testable import SquurlMCP
@@ -68,9 +71,10 @@ import Testing
         #expect(result.summary.contains("not available"))
     }
 
-    /// The real Swift core answers `items.imageText` with UNKNOWN_COMMAND until lane BE2.
-    @Test func theRealCoreStillReturnsTheRecordsAndSaysSo() async throws {
+    /// The real Swift core reads the picture on this Mac, and `get_items` returns its text.
+    @Test func theRealCoreReturnsTheTextReadInThePicture() async throws {
         let fixture = try CoreFixture()
+        try await fixture.core.start()
         let (h, _) = try await fixture.harness()
         let added = await h.call(
             "add_items",
@@ -78,19 +82,47 @@ import Testing
                 "inputs": [
                     [
                         "kind": "image", "mime": "image/png",
-                        "base64": .string(makeImage().base64EncodedString()),
+                        "base64": .string(Self.words("KILN OPEN").base64EncodedString()),
                     ]
                 ]
             ])
         #expect(!added.isError, "\(added.json.serialized())")
         let id = try #require(added.structured["outcomes"]?.array?.first?["id"])
+        let end = ContinuousClock.now + .seconds(120)
+        while try await fixture.core.store.analysisPendingCount() > 0, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         let result = await h.call("get_items", ["ids": [id], "withImageText": true])
         #expect(!result.isError, "\(result.json.serialized())")
         #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
         #expect(try #require(result.parsedDataBlock) == result.structured)
         let items = result.structured["items"]?.array ?? []
         #expect(items.count == 1)
-        #expect(items.first?["imageText"] == nil)
-        #expect(result.summary.contains("not available"))
+        #expect(items.first?["imageText"]?.string == "KILN OPEN")
+        #expect(items.first?["analysis"]?.string == "done")
+        #expect(!result.summary.contains("not available"))
+        await fixture.core.stop()
+    }
+
+    /// Black words on white, made in the test.
+    static func words(_ text: String) -> Data {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let context = CGContext(
+            data: nil, width: 640, height: 200, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 640, height: 200))
+        let font = CTFontCreateWithName("Helvetica-Bold" as CFString, 56, nil)
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(
+                string: text,
+                attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
+        context.textPosition = CGPoint(x: 30, y: 80)
+        CTLineDraw(line, context)
+        let data = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        CGImageDestinationFinalize(destination)
+        return data as Data
     }
 }

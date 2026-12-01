@@ -31,6 +31,7 @@ enum Routes {
             Route.make(C.TagsRename.self, Handlers.tagsRename),
             Route.make(C.TagsUpdate.self, Handlers.tagsUpdate),
             Route.make(C.ItemsMedia.self, Handlers.itemsMedia),
+            Route.make(C.ItemsImageText.self, Handlers.itemsImageText),
             Route.make(C.TagsDelete.self, Handlers.tagsDelete),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
@@ -40,8 +41,8 @@ enum Routes {
 
     /// Core commands in the contract that this core does not answer yet. They get UNKNOWN_COMMAND
     /// "unknown command <name>", as the service answers a service command it does not route yet
-    /// (contract 0.4.0). `items.imageText` waits for the picture analysis (lane BE2).
-    static let notYet: Set<String> = [C.ItemsImageText.info.name]
+    /// (contract 0.4.0). None today.
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -59,8 +60,7 @@ enum Handlers {
             id: manifest.id, name: manifest.name, createdAt: manifest.createdAt,
             apiVersion: API.version, itemCount: counts.library, hiddenCount: counts.hidden,
             trashCount: counts.trashed, collectionCount: counts.collections, tagCount: counts.tags,
-            // This core analyses no picture yet (lane BE2), so nothing waits for it.
-            analysisPendingCount: 0,
+            analysisPendingCount: try await call.store.analysisPendingCount(),
             latestCursor: API.SyncCursor(epoch: cursor.epoch, seq: Int(cursor.seq)),
             caller: call.caller)
     }
@@ -96,6 +96,27 @@ enum Handlers {
                     color: $0.placeholder.map(Int.init))
             },
             cursor: page.next.map { cursors.cursor(epoch: epoch, query: queryID, after: $0) })
+    }
+
+    /// The text read in each picture (at most 20,000 code points, cut at a line end), and apart
+    /// the ids still pending, with no text, or missing. Hidden and trashed items are answered as
+    /// `items.get` answers them.
+    static func itemsImageText(_ call: Call, _ params: API.ItemsImageTextParams) async throws
+        -> API.ItemsImageTextResult
+    {
+        let answers = try await call.store.imageTexts(params.ids)
+        var result = API.ItemsImageTextResult(texts: [], pending: [], none: [], missing: [])
+        for id in params.ids {
+            switch answers[id] {
+            case .text(let text, let truncated, let languages):
+                result.texts.append(
+                    API.ImageText(id: id, text: text, truncated: truncated, languages: languages))
+            case .pending: result.pending.append(id)
+            case .none?: result.none.append(id)
+            case nil: result.missing.append(id)
+            }
+        }
+        return result
     }
 
     static func itemsGet(_ call: Call, _ params: API.ItemsGetParams) async throws

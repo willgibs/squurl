@@ -25,7 +25,13 @@ struct Harness {
 
     /// Downloads go to the conformance fake unless a test passes another fetcher: no test
     /// reaches the network.
-    init(fetcher: MediaFetcher = MediaFetcher(transport: FakeFetchTransport())) throws {
+    /// Pictures are read by a stand-in that finds no text unless a test passes another
+    /// configuration: Vision runs only in the tests that are about it.
+    init(
+        fetcher: MediaFetcher = MediaFetcher(transport: FakeFetchTransport()),
+        analysis: AnalysisConfiguration = AnalysisConfiguration(
+            analyzer: StubAnalyzer(), idlePoll: .milliseconds(50), pauseReason: { nil })
+    ) throws {
         dir = try TempDir()
         let store = try LibraryStore.create(
             at: dir.url.appending(path: "Test.squurllibrary"), name: "Test")
@@ -39,7 +45,7 @@ struct Harness {
                 concurrency: 2, retryDelays: [0.05], idlePoll: .milliseconds(50),
                 reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
                 pauseReason: { nil }),
-            fetcher: fetcher)
+            analysis: analysis, fetcher: fetcher)
     }
 
     static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]
@@ -91,5 +97,13 @@ extension Session {
             "items.add", ["inputs": texts.map { ["kind": "note", "text": $0] }])
         let outcomes = reply.result["outcomes"] as? [[String: Any]] ?? []
         return outcomes.compactMap { $0["id"] as? String }
+    }
+}
+
+/// Reads no picture: every item is done with no text, at once.
+struct StubAnalyzer: PictureAnalyzing {
+    var method: String { "stub/v1" }
+    func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
+        .done(AnalysisResult(text: "", textMethod: method))
     }
 }

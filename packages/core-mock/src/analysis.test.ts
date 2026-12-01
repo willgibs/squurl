@@ -11,8 +11,9 @@ const PNG =
 test("the palette rule: 3 to 5 entries, the item's colour first, shares adding up to 1000", () => {
   for (const color of [0, 1, 2, 0xffffff, 0x3a6ea5, 0xc8553d]) {
     const palette = mockPalette(color);
-    expect(palette.length).toBe(3 + (color % 3));
+    expect(palette.length).toBeLessThanOrEqual(3 + (color % 3));
     expect(palette[0]?.color).toBe(color);
+    expect(new Set(palette.map((e) => e.color)).size).toBe(palette.length);
     expect(palette.reduce((n, e) => n + e.share, 0)).toBe(1000);
     for (const [i, e] of palette.entries()) {
       expect(e.color).toBeGreaterThanOrEqual(0);
@@ -20,6 +21,17 @@ test("the palette rule: 3 to 5 entries, the item's colour first, shares adding u
       if (i > 0) expect(e.share).toBeLessThanOrEqual(palette[i - 1]?.share ?? 0);
     }
   }
+});
+
+test("a palette never holds the same colour twice: pure black and white merge their shades", () => {
+  expect(mockPalette(0x000000)).toEqual([
+    { color: 0x000000, share: 850 },
+    { color: 0x808080, share: 150 },
+  ]);
+  expect(mockPalette(0xffffff)).toEqual([
+    { color: 0xffffff, share: 710 },
+    { color: 0x8c8c8c, share: 290 },
+  ]);
 });
 
 test("the cut keeps whole lines, or 20,000 code points of a first line that is longer", () => {

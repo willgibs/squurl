@@ -32,7 +32,7 @@ The first agent pages through the library with `search_items`, makes the collect
 
 ## What doesn't work yet
 
-- Search reads an item's title, note, author, file name, source, address and tag names. It does not read what is in a picture: an agent finds a ring photo only by those words, not by what it shows.
+- Search reads an item's title, note, author, file name, source, address and tag names, and the words Squurl has read in a picture once it has analyzed it on this Mac. It does not search by what a picture shows: an agent finds a ring photo only by those words, not by how it looks.
 - **Agents can't look at thumbnails yet.** Squurl stores its thumbnails (256 px) and large previews (1536 px) as HEIC, which agents can't be sent, so `view_image` at `thumbnail` or `large` returns no picture and lists each one as unavailable. At `original` it works, one picture per call.
 
 ## The cost of looking

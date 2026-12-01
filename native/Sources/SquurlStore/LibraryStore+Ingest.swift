@@ -105,7 +105,10 @@ extension LibraryStore {
     /// (sync must not see `edited_locally` because thumbnails were made) and stay out of the
     /// change feed. Only ingest's own columns and `item_colors` are written here; palette rows
     /// carry rev 0 like other bookkeeping. Clients learn of them through the worker's events.
-    func systemWrite(_ body: @escaping @Sendable (Database) throws -> Void) async throws {
+    @discardableResult
+    func systemWrite<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws
+        -> T
+    {
         try await pool.write { db in try body(db) }
     }
 
@@ -134,10 +137,13 @@ extension LibraryStore {
         }
     }
 
-    /// Tables only ingest writes (`recordAppearance`). Their rows enter history only as part
+    /// Tables only ingest and picture analysis write (`recordAppearance`, `recordAnalysis`;
+    /// `item_text` has no other writer yet). Their rows enter history only as part
     /// of an item's delete or restore, and ingest may rewrite them afterwards (a regenerate),
     /// so undoing a restore never compares them either.
-    static let ingestOwnedTables: Set<String> = ["item_colors"]
+    static let ingestOwnedTables: Set<String> = [
+        "item_colors", "item_text", "item_analysis", "embeddings",
+    ]
 
     /// Records what the file turned out to be. A system write (see `systemWrite`).
     public func recordMediaFacts(

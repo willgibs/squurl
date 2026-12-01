@@ -119,7 +119,7 @@ public struct VisionFeaturePrinter: ImageVectorizing {
         let image = try ImageInput.bounded(image)
         var request = GenerateImageFeaturePrintRequest(.revision2)
         request.cropAndScaleAction = .scaleToFill
-        let observation = try await request.perform(on: image)
+        let observation = try await VisionLane.run { try await request.perform(on: image) }
         let values: [Float]
         switch observation.elementType {
         case .float:

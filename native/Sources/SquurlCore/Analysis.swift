@@ -1,0 +1,277 @@
+import CoreGraphics
+import Foundation
+import SquurlIngest
+import SquurlIntelligence
+import SquurlModels
+import SquurlStore
+import Synchronization
+
+/// What one reading of a picture gave.
+public enum PictureOutcome: Sendable, Hashable {
+    case done(AnalysisResult)
+    case failed(String)
+}
+
+/// Reads an item's picture. The Vision one is the default; tests inject others.
+public protocol PictureAnalyzing: Sendable {
+    /// Recorded with a failure, so a later method can try again.
+    var method: String { get }
+    /// Reads the first of `pictures` that loads (best first). Throws only `CancellationError`.
+    func analyze(_ pictures: [URL]) async throws -> PictureOutcome
+}
+
+/// How the analysis queue behaves. Defaults suit the app; tests inject an analyser and shrink
+/// the delays.
+public struct AnalysisConfiguration: Sendable {
+    public var analyzer: any PictureAnalyzing
+    /// The longest one item may take before it is recorded as failed (not tried again).
+    public var itemLimit: Double
+    /// How often an idle queue looks for new pictures on its own (it is also woken by ingest).
+    public var idlePoll: Duration
+    /// How often a paused queue re-checks the conditions.
+    public var pausedPoll: Duration
+    /// Non-nil pauses the queue: Low Power Mode, a serious or critical thermal state.
+    public var pauseReason: @Sendable () -> IngestPauseReason?
+
+    public init(
+        analyzer: any PictureAnalyzing = VisionPictureAnalyzer(), itemLimit: Double = 30,
+        idlePoll: Duration = .seconds(10), pausedPoll: Duration = .seconds(2),
+        pauseReason: @escaping @Sendable () -> IngestPauseReason? = IngestConfiguration
+            .systemPauseReason
+    ) {
+        self.analyzer = analyzer
+        self.itemLimit = itemLimit
+        self.idlePoll = idlePoll
+        self.pausedPoll = pausedPoll
+        self.pauseReason = pauseReason
+    }
+}
+
+/// The on-device reading: the text, the vector and the suggested tags in one pass (each with
+/// its method), one Vision request at a time (`VisionLane`). It opens no connection.
+public struct VisionPictureAnalyzer: PictureAnalyzing {
+    let analyzer: ItemAnalyzer
+
+    public init(analyzer: ItemAnalyzer = ItemAnalyzer()) { self.analyzer = analyzer }
+
+    public var method: String { analyzer.textRecognizer.method }
+
+    public func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
+        var image: CGImage?
+        var problem = "no picture"
+        for url in pictures {
+            do {
+                image = try ImageInput.load(url)
+                break
+            } catch {
+                problem = error.description
+            }
+        }
+        guard let image else { return .failed(problem) }
+        let found = try await analyzer.analyze(image: image)
+        guard let text = found.text.value else {
+            return .failed(found.text.failure?.description ?? "no text reading")
+        }
+        let tags = found.tags.value.flatMap { try? JSONEncoder().encode($0) }
+        return .done(
+            AnalysisResult(
+                text: text.text, textMethod: text.method, textTruncated: text.truncated,
+                languages: text.languages,
+                tags: tags.flatMap { String(data: $0, encoding: .utf8) },
+                tagsMethod: found.tags.value?.method, vector: found.vector.value?.bytes,
+                vectorMethod: found.vector.value?.method,
+                vectorDimensions: found.vector.value?.dimension ?? 0))
+    }
+}
+
+/// Reads every saved picture once, newest first, one at a time, at utility priority, after
+/// ingest has finished with it. An add never waits for it. Pending is "has a picture and no
+/// stored result", so a queue stopped by quitting resumes when the library next opens. It
+/// pauses under Low Power Mode or a serious thermal state and resumes by itself.
+final class AnalysisWorker: Sendable {
+    private let store: LibraryStore
+    private let configuration: AnalysisConfiguration
+    private let wakeup = Wakeup()
+    private let task = Mutex<Task<Void, Never>?>(nil)
+    private let paused = Mutex<IngestPauseReason?>(nil)
+    private let log: @Sendable (String) -> Void
+    /// Called with each item that left pending, and with nil when the queue goes idle.
+    private let finished: @Sendable (ItemID?) -> Void
+
+    init(
+        store: LibraryStore, configuration: AnalysisConfiguration,
+        log: @escaping @Sendable (String) -> Void,
+        finished: @escaping @Sendable (ItemID?) -> Void
+    ) {
+        self.store = store
+        self.configuration = configuration
+        self.log = log
+        self.finished = finished
+    }
+
+    var pauseReason: IngestPauseReason? { paused.withLock { $0 } }
+
+    func start() {
+        task.withLock { task in
+            guard task == nil else { return }
+            task = Task(priority: .utility) { [self] in await loop() }
+        }
+    }
+
+    /// Looks for work now (ingest finished a picture).
+    func wake() { wakeup.wake() }
+
+    /// Stops after the item in hand; a stalled Vision request is left behind, not waited for.
+    func stop() async {
+        let running = task.withLock { task in
+            defer { task = nil }
+            return task
+        }
+        running?.cancel()
+        await running?.value
+    }
+
+    private func loop() async {
+        let locator = MediaLocator(store: store)
+        var announcedIdle = false
+        while !Task.isCancelled {
+            if let reason = configuration.pauseReason() {
+                paused.withLock { $0 = reason }
+                finished(nil)
+                await wakeup.wait(configuration.pausedPoll)
+                continue
+            }
+            paused.withLock { $0 = nil }
+            let next: AnalysisCandidate?
+            do {
+                next = try await store.analysisCandidates(limit: 1).first
+            } catch {
+                log("analysis could not read its queue: \(error)")
+                await wakeup.wait(configuration.idlePoll)
+                continue
+            }
+            guard let next else {
+                if !announcedIdle { finished(nil) }
+                announcedIdle = true
+                await wakeup.wait(configuration.idlePoll)
+                continue
+            }
+            announcedIdle = false
+            let first: MediaVariant = next.kind == .video ? .poster : .original
+            var pictures: [URL] = []
+            for variant in [first, .thumb1536, .thumb768, .thumb256] {
+                if let url = await locator.locate(next.id, variant) { pictures.append(url) }
+            }
+            let analyzer = configuration.analyzer
+            let found = pictures
+            let outcome: PictureOutcome
+            do {
+                outcome = try await Bounded.run(within: configuration.itemLimit) {
+                    try await analyzer.analyze(found)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                outcome = .failed(String(describing: error))
+            }
+            if Task.isCancelled { return }
+            do {
+                let kept: Bool
+                switch outcome {
+                case .done(let result): kept = try await store.recordAnalysis(next.id, result)
+                case .failed(let reason):
+                    kept = try await store.recordAnalysisFailure(
+                        next.id, method: analyzer.method, reason: reason)
+                }
+                if kept { finished(next.id) }
+            } catch {
+                log("analysis could not store a result: \(error)")
+                await wakeup.wait(configuration.idlePoll)
+            }
+        }
+    }
+}
+
+/// Lets the queue sleep until woken, until a timeout, or until its task is cancelled. A wake
+/// with nobody waiting is kept for the next wait.
+final class Wakeup: Sendable {
+    private struct State {
+        var pending = false
+        var waiter: CheckedContinuation<Void, Never>?
+    }
+
+    private let state = Mutex(State())
+
+    func wake() {
+        let waiter = state.withLock { s -> CheckedContinuation<Void, Never>? in
+            guard let waiter = s.waiter else {
+                s.pending = true
+                return nil
+            }
+            s.waiter = nil
+            return waiter
+        }
+        waiter?.resume()
+    }
+
+    func wait(_ timeout: Duration) async {
+        let timer = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            if !Task.isCancelled { self?.wake() }
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let now = state.withLock { s -> Bool in
+                    if s.pending {
+                        s.pending = false
+                        return true
+                    }
+                    s.waiter = continuation
+                    return false
+                }
+                if now { continuation.resume() }
+            }
+        } onCancel: {
+            wake()
+        }
+        timer.cancel()
+    }
+}
+
+/// Gathers finished analyses into `analysis.ready`, exactly as `MediaAnnouncer` gathers ingest's
+/// events: at most 1000 ids, sent at 1000 or a quarter second after the first, and whatever has
+/// gathered when the queue goes idle or pauses.
+final class AnalysisAnnouncer: Sendable {
+    private struct Gathered {
+        var ids: [ItemID] = []
+        var seen = Set<ItemID>()
+        var since: ContinuousClock.Instant?
+
+        mutating func take() -> API.AnalysisReadyEvent? {
+            defer { self = Gathered() }
+            guard !ids.isEmpty else { return nil }
+            return API.AnalysisReadyEvent(
+                at: Date(), itemIds: Array(ids.prefix(1000)), truncated: ids.count > 1000)
+        }
+    }
+
+    private let gathered = Mutex(Gathered())
+
+    /// Notes one finished item (nil: the queue is idle or paused); returns an event to send
+    /// when it is time to.
+    func note(_ id: ItemID?) -> API.AnalysisReadyEvent? {
+        gathered.withLock { g in
+            guard let id else { return g.take() }
+            if g.seen.insert(id).inserted { g.ids.append(id) }
+            if g.since == nil { g.since = .now }
+            if let since = g.since,
+                g.ids.count >= 1000 || ContinuousClock.now - since > .milliseconds(250)
+            {
+                return g.take()
+            }
+            return nil
+        }
+    }
+
+    func flush() -> API.AnalysisReadyEvent? { gathered.withLock { $0.take() } }
+}

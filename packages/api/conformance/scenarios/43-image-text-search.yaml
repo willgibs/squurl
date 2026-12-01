@@ -1,7 +1,6 @@
 name: image-text-search
 description: filter.text also matches the text read from an item's picture, by the one word rule of contract 0.6.0; an item in the Trash is not found in the library scope.
 layer: core
-mockOnly: true # until lane BE2 reads pictures in the Swift core
 covers: [items.query, items.trash]
 steps:
   - call: items.add

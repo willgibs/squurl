@@ -21,9 +21,13 @@ public final class Core: Sendable {
     let log: @Sendable (String) -> Void
     let queries = QueryCursors()
     /// Sends `changes` and `agent.activity` events in commit order.
-    let announcer = Announcer()
+    let announcer: Announcer
     /// Gathers ingest's events into `media.ready`, sent through `announcer`.
     let mediaAnnouncer = MediaAnnouncer()
+    /// Reads every saved picture: its text, vector and suggested tags.
+    let analysis: AnalysisWorker
+    /// Gathers finished analyses into `analysis.ready`, sent through `announcer`.
+    let analysisAnnouncer: AnalysisAnnouncer
     /// Services stopped first by `stop()` (the Inbox importer).
     let services = CoreServices()
     private let subscribers = Mutex<[UUID: AsyncStream<Data>.Continuation]>([:])
@@ -40,6 +44,7 @@ public final class Core: Sendable {
 
     public init(
         store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
+        analysis: AnalysisConfiguration = AnalysisConfiguration(),
         fetcher: MediaFetcher = MediaFetcher(),
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
@@ -47,10 +52,22 @@ public final class Core: Sendable {
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.fetcher = fetcher
         self.log = log
+        let announcer = Announcer()
+        let analysisAnnouncer = AnalysisAnnouncer()
+        self.announcer = announcer
+        self.analysisAnnouncer = analysisAnnouncer
+        self.analysis = AnalysisWorker(store: store, configuration: analysis, log: log) { id in
+            if let ready = analysisAnnouncer.note(id) { announcer.analysisReady(ready) }
+        }
         announcer.start(core: self)
         // Observed before the worker starts, so no ingest event is missed.
         ingest.observe { [weak self] event in
-            guard let self, let ready = self.mediaAnnouncer.note(event) else { return }
+            guard let self else { return }
+            switch event {
+            case .appearance, .failed, .idle: self.analysis.wake()
+            default: break
+            }
+            guard let ready = self.mediaAnnouncer.note(event) else { return }
             self.announcer.mediaReady(ready)
         }
     }
@@ -60,6 +77,7 @@ public final class Core: Sendable {
         // Downloads left by a session that died are never used.
         try? FileManager.default.removeItem(at: fetchDirectory)
         try await ingest.start()
+        analysis.start()
     }
 
     /// The library's own temporary area for downloads (`tmp/fetch` in the package), 0700.
@@ -138,8 +156,10 @@ public final class Core: Sendable {
             return d.running.values.flatMap(\.values)
         }
         for task in tasks { task.cancel() }
+        await analysis.stop()
         await ingest.stop()
         if let ready = mediaAnnouncer.flush() { announcer.mediaReady(ready) }
+        if let ready = analysisAnnouncer.flush() { announcer.analysisReady(ready) }
         await announcer.drain()
         let all = subscribers.withLock { subscribers in
             defer { subscribers.removeAll() }

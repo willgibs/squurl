@@ -140,6 +140,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var collectionIDs: [CollectionID]
     /// The placeholder colour (`0xRRGGBB`) once ingest has seen the file.
     public var placeholder: UInt32? = nil
+    /// Where reading its picture stands; nil for an item that is never analysed.
+    public var analysis: AnalysisSummary? = nil
 }
 
 /// The compact row the grid needs to lay out an item without loading it.

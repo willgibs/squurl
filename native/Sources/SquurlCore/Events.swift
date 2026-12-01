@@ -20,6 +20,7 @@ final class Announcer: Sendable {
     enum Job: Sendable {
         case request(AgentCall?)
         case media(API.MediaReadyEvent)
+        case analysis(API.AnalysisReadyEvent)
         /// Resumed once every job queued before it has been sent.
         case barrier(CheckedContinuation<Void, Never>)
     }
@@ -48,6 +49,8 @@ final class Announcer: Sendable {
                     if let agent { core.broadcastAgentActivity(agent) }
                 case .media(let event):
                     core.broadcast(.mediaReady(event))
+                case .analysis(let event):
+                    core.broadcast(.analysisReady(event))
                 case .barrier(let waiter):
                     waiter.resume()
                 }
@@ -67,6 +70,9 @@ final class Announcer: Sendable {
 
     /// Queues a `media.ready` event, sent after the changes committed before it.
     func mediaReady(_ event: API.MediaReadyEvent) { jobs.yield(.media(event)) }
+
+    /// Queues an `analysis.ready` event, sent after the changes committed before it.
+    func analysisReady(_ event: API.AnalysisReadyEvent) { jobs.yield(.analysis(event)) }
 
     /// Waits until every job queued so far has been sent.
     func drain() async {
