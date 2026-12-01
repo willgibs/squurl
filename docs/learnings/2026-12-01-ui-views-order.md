@@ -1,0 +1,2 @@
+- The grid reads its options (`paddingTop`) only when it is made: a view that needs another top inset keys the `MasonryGrid` (`lined`/`plain`). Inbox and Unsorted send the same query JSON, so no new data source arrives either.
+- Moving a rail row changes every picture that shows the library rail (76 here). A stdlib PNG diff (zlib and the five row filters) gives each picture's changed box; here all stay inside x 18-193, y 135-772, the rail.

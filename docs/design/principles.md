@@ -113,6 +113,10 @@ Video and animated items (board R10-2), decided the same way on 30 November:
 16. The stage is opaque once the view has opened: nothing behind it shows through (1 December).
 17. A menu, list or dialog opened inside the focused view keeps its keys; Escape closes it before the view (1 December).
 
+## The library's views and order, round 11 (2026-11-30)
+
+Board R11-2, options A and A, as the orchestrator chose them. The rail adds Unsorted (a box icon) after Inbox; Hidden and Trash are pinned to the rail's foot, and the list above them scrolls when collections are many. Unsorted says "Saves that are in no collection yet." under the toolbar, and "Everything is in a collection." when it is empty, in the built empty state's form.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
