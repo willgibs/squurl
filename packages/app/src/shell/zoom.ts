@@ -39,9 +39,12 @@ export const OVERVIEW: Size = { w: 96, h: 200 };
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-3 * Math.max(b, 1e-6);
 
-/** An unsized or broken size is a square, as the grid and the morph take it. */
+/** An item with no stated size (0 by 0, or broken) is taken as a square this large: at Fit it
+ * fills the stage, as before round 10, rather than opening as a dot at 800%. */
+export const UNSIZED: Size = { w: 1024, h: 1024 };
+
 export function usable(n: Size): Size {
-  return n.w > 0 && n.h > 0 && Number.isFinite(n.w * n.h) ? n : { w: 1, h: 1 };
+  return n.w > 0 && n.h > 0 && Number.isFinite(n.w * n.h) ? n : UNSIZED;
 }
 
 /** The part of the window left of the Inspector. */
@@ -86,7 +89,7 @@ export function clampZoom(k: number, n: Size, s: Stage): number {
   return Number.isFinite(k) ? Math.min(MAX_ZOOM, Math.max(lo, k)) : lo;
 }
 
-// An axis that fits the stage less its margins is centred; a larger one moves until its edge is
+// An axis that fits the stage less its margins is centered; a larger one moves until its edge is
 // the margin inside the stage's edge.
 function axis(pos: number, size: number, start: number, len: number): number {
   if (size <= len - 2 * MARGIN + 1e-6) return start + (len - size) / 2;
@@ -159,6 +162,14 @@ export function overflows(v: View, n: Size, s: Stage): boolean {
 export function viewRect(v: View, n: Size): Rect {
   const m = usable(n);
   return { x: v.x, y: v.y, w: m.w * v.k, h: m.h * v.k };
+}
+
+/** Where an item opens, on whole pixels (as the morph placed it before round 10). */
+export function openingRect(n: Size, s: Stage): Rect {
+  const r = viewRect(openingView(n, s), n);
+  const w = Math.max(1, Math.round(r.w));
+  const h = Math.max(1, Math.round(r.h));
+  return { x: Math.round(r.x + (r.w - w) / 2), y: Math.round(r.y + (r.h - h) / 2), w, h };
 }
 
 /** What the zoom capsule shows: which of Fit and 100% is on, or a readout placed before or

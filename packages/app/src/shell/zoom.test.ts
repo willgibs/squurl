@@ -8,6 +8,7 @@ import {
   movable,
   moveBy,
   moveByOverview,
+  openingRect,
   openingView,
   overflows,
   overviewFrame,
@@ -38,17 +39,21 @@ describe("opening view", () => {
   it.each([
     // name, size, scale, x, y
     [
-      "a poster at Fit, centred in the stage (as drawn: 142 from the left)",
+      "a poster at Fit, centered in the stage (as drawn: 142 from the left)",
       POSTER,
       0.327,
       142.4,
       48,
     ],
     ["a tall page at the width that fits, from its top", TALLPAGE, 0.6085, 48, 48],
-    ["a 32 px icon at 800%, centred (as drawn: 276, 247)", ICON, 8, 276, 247],
+    ["a 32 px icon at 800%, centered (as drawn: 276, 247)", ICON, 8, 276, 247],
     ["a wide panorama at Fit", WIDE, 0.1187, 48, 315.7],
     ["a small item at the largest whole-number zoom that fits: 100%", SMALL, 1, 154, 175],
-    ["an unsized item as a square", { w: 0, h: 0 }, 8, 400, 371],
+    ["a 1 by 1 file at 800%", { w: 1, h: 1 }, 8, 400, 371],
+    ["an unsized item as a square that fills the stage, not a dot", { w: 0, h: 0 }, 0.6387, 77, 48],
+    ["a broken size as the same square", { w: Number.NaN, h: 10 }, 0.6387, 77, 48],
+    ["1 by 4,000 at 100% from its top", { w: 1, h: 4000 }, 1, 403.5, 48],
+    ["20,000 by 20 at Fit", { w: 20000, h: 20 }, 0.0356, 48, 374.6],
   ] as const)("%s", (_name, n, k, x, y) => {
     expect(round(openingView(n, S))).toEqual({ k, x, y });
   });
@@ -57,6 +62,15 @@ describe("opening view", () => {
     expect(openingView({ w: 300, h: 1200 }, S).k).toBe(1);
     expect(isTall({ w: 300, h: 1200 })).toBe(true);
     expect(isTall({ w: 300, h: 900 })).toBe(false);
+  });
+
+  it("the opening rect is on whole pixels and never empty", () => {
+    for (const n of [POSTER, TALLPAGE, ICON, WIDE, SMALL, { w: 0, h: 0 }, { w: 20000, h: 1 }]) {
+      const r = openingRect(n, S);
+      for (const v of [r.x, r.y, r.w, r.h]) expect(Number.isInteger(v)).toBe(true);
+      expect(r.w).toBeGreaterThanOrEqual(1);
+      expect(r.h).toBeGreaterThanOrEqual(1);
+    }
   });
 
   it("Fit never enlarges", () => {
@@ -111,7 +125,7 @@ describe("the limits of moving", () => {
     expect([v.x, v.y]).toEqual([x, y]);
   });
 
-  it("an axis that fits is centred and does not move", () => {
+  it("an axis that fits is centered and does not move", () => {
     const v = moveBy(fitView(POSTER, S), 100, 100, POSTER, S);
     expect(round(v)).toEqual(round(fitView(POSTER, S)));
     expect(movable(v, POSTER, S)).toBe(false);

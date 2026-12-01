@@ -71,7 +71,7 @@ import {
   tagView,
   type ViewId,
 } from "./views.ts";
-import { openingView, viewRect } from "./zoom.ts";
+import { openingRect, type Size } from "./zoom.ts";
 
 /** Where the shell starts; for stories, tests and deep links. */
 export interface InitialState {
@@ -880,10 +880,17 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   }, [act, client, focusId, takeFocusItem, toast]);
 
   const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
+  // The item's size as stated (0 by 0 when unknown; the zoom model sizes that itself, where the
+  // grid's natural size would make it a 1 px file).
+  const statedSize = useCallback((id: ItemID): Size => {
+    const rows = grid.current?.controller.rows;
+    const row = rows?.rows[rows.indexOf(id)];
+    return row ? { w: row[1], h: row[2] } : { w: 0, h: 0 };
+  }, []);
   const morphOptions = useMemo(
     () => ({
-      targetRect: (natural: { w: number; h: number }, vp: { w: number; h: number }) =>
-        viewRect(openingView(natural, { ...vp, inspector: INSPECTOR }), natural),
+      targetRect: (_n: { w: number; h: number }, vp: { w: number; h: number }, id: unknown) =>
+        openingRect(statedSize(id as ItemID), { ...vp, inspector: INSPECTOR }),
       onSettled: (open: boolean) => {
         if (open || !refocusGrid.current) return;
         refocusGrid.current = false;
@@ -892,7 +899,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         if (!a || a === document.body || a.closest(".sq-morph")) grid.current?.focus();
       },
     }),
-    [],
+    [statedSize],
   );
   // The selection bar closed with focus on one of its buttons: focus goes back to the grid.
   const onBarFocusLeaving = useCallback(() => grid.current?.focus(), []);
@@ -1042,7 +1049,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             <FocusStage
               ref={stage}
               itemKey={focusId}
-              natural={grid.current?.morphHost().naturalSize(focusId) ?? { w: 1, h: 1 }}
+              natural={statedSize(focusId)}
               overviewSrc={focusItem ? mediaOf(focusItem, "card") : undefined}
               index={grid.current?.controller.rows.indexOf(focusId) ?? 0}
               count={grid.current?.controller.rows.count ?? 1}

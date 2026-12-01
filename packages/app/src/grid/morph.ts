@@ -38,8 +38,13 @@ export interface MorphElements {
 export interface MorphOptions {
   spring?: Spring;
   reducedMotion?: () => boolean;
-  /** Where the focused image sits; defaults to fitting the window with a margin. */
-  targetRect?: (natural: { w: number; h: number }, viewport: { w: number; h: number }) => Rect;
+  /** Where the focused image sits; defaults to fitting the window with a margin. `id` is the
+   * item's, for a host that sizes from more than the grid's natural size. */
+  targetRect?: (
+    natural: { w: number; h: number },
+    viewport: { w: number; h: number },
+    id: unknown,
+  ) => Rect;
   viewport?: () => { w: number; h: number };
   /** Called when a flight settles: open (true) or closed (false). */
   onSettled?: (open: boolean) => void;
@@ -123,7 +128,7 @@ export class FocusMorph<Id> {
   private target(id: Id): Rect {
     const n = this.host.naturalSize(id) ?? { w: 1, h: 1 };
     const vp = this.viewport();
-    return this.opts.targetRect ? this.opts.targetRect(n, vp) : fitRect(n, vp);
+    return this.opts.targetRect ? this.opts.targetRect(n, vp, id) : fitRect(n, vp);
   }
 
   /** Current rect of the flying image, from the flight record (no style reads). */
