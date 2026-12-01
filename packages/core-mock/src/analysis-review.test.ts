@@ -30,6 +30,9 @@ function withChunks(...chunks: Uint8Array[]): Uint8Array {
 const textChunk = (text: string, keyword = "Squurl text") =>
   chunk("tEXt", Buffer.from(`${keyword}\0${text}`, "latin1"));
 
+// biome-ignore lint/suspicious/noExplicitAny: a test reads the results of many commands loosely
+type Loose = any;
+
 function setUp() {
   const lib = new MockLibrary({ items: 0, analysis: "manual", agentAccess: true });
   const app = lib.connect();
@@ -37,7 +40,7 @@ function setUp() {
   const as = (c: typeof app) => async (command: string, params: unknown) => {
     const answer = await c.handle({ v: 1, id: command, command, params } as never);
     if (answer.status !== "ok") throw Object.assign(new Error(answer.error.message), answer.error);
-    return answer.result as never;
+    return answer.result as Loose;
   };
   const add = async (pngs: Uint8Array[]): Promise<ItemID[]> => {
     const inputs = pngs.map((bytes) => ({
