@@ -36,6 +36,7 @@ import {
   Tx,
   undoConflicts,
 } from "./store.ts";
+import { queryWords, textMatches } from "./text-search.ts";
 
 type Handlers = { [K in CommandName]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K> };
 
@@ -120,7 +121,13 @@ interface Query {
   sort: ItemSort;
 }
 
-function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
+/** `text` is `queryWords(f.text)`, worked out once per query. */
+function matches(
+  lib: MockLibrary,
+  row: ItemRow,
+  f: ItemFilter,
+  text: string[] | null | undefined,
+): boolean {
   const scope = f.scope ?? "library";
   const inLibrary = row.trashedAt === undefined && row.hiddenAt === undefined;
   const inCollections = () => lib.tables.collection_item.countForItem(row.id) > 0;
@@ -148,21 +155,13 @@ function matches(lib: MockLibrary, row: ItemRow, f: ItemFilter): boolean {
   if (f.untagged && lib.tables.item_tag.countForItem(row.id) > 0) return false;
   if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
-  if (f.text) {
-    const needle = f.text.toLowerCase();
-    const hay = [
-      row.title,
-      row.note,
-      row.sourceTitle,
-      row.sourceUrl,
-      row.url,
-      row.author,
-      row.fileName,
-    ]
-      .filter(Boolean)
-      .join("\n")
-      .toLowerCase();
-    if (!hay.includes(needle)) return false;
+  if (text === null) return false;
+  if (text) {
+    const tagNames = lib.tables.item_tag
+      .forItem(row.id)
+      .map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name);
+    const own = [row.title, row.note, row.sourceTitle, row.sourceUrl, row.url, row.author];
+    if (!textMatches(text, [...own, row.fileName, ...tagNames])) return false;
   }
   return true;
 }
@@ -196,8 +195,9 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
     query = { filter: p.filter ?? {}, sort: p.sort ?? "newest" };
     queryId = lib.rememberQuery(query);
   }
+  const text = queryWords(query.filter.text);
   const all = [...lib.tables.item.values()]
-    .filter((r) => matches(lib, r, query.filter))
+    .filter((r) => matches(lib, r, query.filter, text))
     .map((r) => ({ row: r, key: [sortKey(r, query.sort), r.id] as [number, string] }))
     .sort((a, b) => compare(query.sort, a.key, b.key));
   const start = after

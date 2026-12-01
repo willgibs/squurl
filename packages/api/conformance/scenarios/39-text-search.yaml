@@ -1,0 +1,30 @@
+name: text search
+description: One rule for filter.text in every core. The text is split into words; an item is found when every word starts some word of its searchable text (title, note, author, file name, source title and address, a link's own address, and the names of its tags), in any order, with case and Latin diacritics folded. The cases are the table in text-pairs.json, played after these steps.
+covers: [items.query, tags.add, tags.rename, tags.remove, tags.delete]
+textPairs: true
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: Tagged later, title: Swiss grid }] }
+    save: { id: result.outcomes.0.id }
+  - call: tags.add
+    params: { name: Riso Print, itemIds: ["${id}"] }
+    save: { tag: result.tag.id }
+  - call: items.query
+    note: a tag name is searchable as soon as the item is tagged
+    params: { filter: { text: print grid } }
+    expect: { result: { total: 1 } }
+  - call: tags.rename
+    params: { id: "${tag}", name: Screenprint }
+  - call: items.query
+    note: a renamed tag is found by its new name at once
+    params: { filter: { text: screen } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { text: riso } }
+    expect: { result: { total: 0 } }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+  - call: items.query
+    note: trashed items stay out, as the view says
+    params: { filter: { text: screenprint } }
+    expect: { result: { total: 0 } }
