@@ -68,25 +68,26 @@ test("the address and the found-on site ask the host, once per press", async ({ 
   expect(await calls(page)).toHaveLength(3);
   await holdReturn(page, address);
   expect(await calls(page)).toHaveLength(4);
+  const site = panel.getByRole("link", { name: "journal.example.org" });
+  await site.dblclick();
+  await holdReturn(page, site);
+  expect(await calls(page)).toHaveLength(6);
   expect(await opened(page)).toEqual([]);
 });
 
-test("the item menu's three link actions ask the host", async ({ page }) => {
-  await openStory(page, "app-link-address--menu-found-on-a-page");
-  await item(page, "Open link").click();
-  await page.getByRole("option").first().click({ button: "right" });
-  await item(page, "Open page it was found on").click();
-  await page.getByRole("option").first().click({ button: "right" });
-  await item(page, "Copy link address").click();
-  await expect.poll(() => calls(page)).toHaveLength(3);
-  expect(await calls(page)).toEqual([
-    ["openExternal", LINK],
-    ["openExternal", PAGE],
-    ["copyText", LINK],
-  ]);
-  expect(await opened(page)).toEqual([]);
-  await expect(page.locator(".sq-toast")).toHaveCount(0);
-});
+for (const name of ["Open link", "Open page it was found on", "Copy link address"]) {
+  test(`"${name}" asks once on a double click or a held Return`, async ({ page }) => {
+    await openStory(page, "app-link-address--menu-found-on-a-page");
+    await item(page, name).dblclick();
+    await expect.poll(() => calls(page)).toHaveLength(1);
+    await openStory(page, "app-link-address--menu-found-on-a-page");
+    await holdReturn(page, item(page, name));
+    await expect.poll(() => calls(page)).toHaveLength(1);
+    await page.waitForTimeout(200);
+    expect(await calls(page)).toHaveLength(1);
+    expect(await opened(page)).toEqual([]);
+  });
+}
 
 test("a refused open or copy says so in a toast", async ({ page }) => {
   await openStory(page, "app-link-address--menu-found-on-a-page");
@@ -154,5 +155,21 @@ test("Connect an app: Copy asks the host; a refusal says so", async ({ page }) =
   await expect(panel.getByRole("alert")).toHaveText(
     "Could not copy. Select the text above and copy it yourself.",
   );
+  await expect(toast(page, "Could not copy.")).toBeVisible();
+  expect(await calls(page)).toHaveLength(2);
+});
+
+test("Connect an app: Copy asks once on a double click or a held Return", async ({ page }) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--paired");
+  await page.keyboard.press("ControlOrMeta+,");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("button", { name: "Connect an app" }).click();
+  const panel = page.getByRole("dialog", { name: "Connect an app" });
+  const copy = panel.getByRole("button", { name: "Copy", exact: true });
+  await copy.dblclick();
+  expect(await calls(page)).toHaveLength(1);
+  await page.clock.runFor(2500);
+  await holdReturn(page, panel.getByRole("button", { name: "Copy", exact: true }));
   expect(await calls(page)).toHaveLength(2);
 });

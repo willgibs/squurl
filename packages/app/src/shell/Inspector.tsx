@@ -73,10 +73,12 @@ const TIP_MAX = 512;
  * A control that sends a command acts once per press: not for the second click of a double
  * click, not for a held Return, and not again while the last one is on its way.
  */
-function useOnce(action: () => unknown) {
+function useOnce(action: () => unknown, when: () => boolean = () => true) {
   const busy = useRef(false);
   return {
     onClick(e: MouseEvent) {
+      // Asked at the click, not at render: the shell connects its host after the first render.
+      if (!when()) return;
       e.preventDefault();
       if (e.detail > 1 || busy.current) return;
       busy.current = true;
@@ -85,7 +87,7 @@ function useOnce(action: () => unknown) {
       });
     },
     onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Enter" && e.repeat) e.preventDefault();
+      if (e.key === "Enter" && e.repeat && when()) e.preventDefault();
     },
   };
 }
@@ -104,7 +106,7 @@ function AddressLink(p: {
   wide?: boolean;
 }): ReactElement {
   const href = httpAddress(p.url);
-  const once = useOnce(() => openAddress(href));
+  const once = useOnce(() => openAddress(href), hostOpensAddresses);
   const text = p.parts.map((part, i) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one address, in order.
     <Fragment key={i}>
@@ -122,14 +124,7 @@ function AddressLink(p: {
       }
       anchor={p.anchor}
     >
-      <a
-        className="sq-shell-link"
-        dir="ltr"
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        {...(hostOpensAddresses() ? once : {})}
-      >
+      <a className="sq-shell-link" dir="ltr" href={href} target="_blank" rel="noreferrer" {...once}>
         {text}
       </a>
     </Tooltip>
