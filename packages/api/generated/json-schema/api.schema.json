@@ -8,6 +8,9 @@
         "batchId": {
           "$ref": "#/$defs/BatchID"
         },
+        "cannotUndo": {
+          "$ref": "#/$defs/ActivityCannotUndo"
+        },
         "clientId": {
           "$ref": "#/$defs/ClientID"
         },
@@ -18,6 +21,11 @@
         "command": {
           "maxLength": 64,
           "type": "string"
+        },
+        "deleted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
         },
         "id": {
           "$ref": "#/$defs/ActivityID"
@@ -41,6 +49,13 @@
         "at"
       ],
       "type": "object"
+    },
+    "ActivityCannotUndo": {
+      "enum": [
+        "deleted_forever",
+        "needs_deleted_item"
+      ],
+      "type": "string"
     },
     "ActivityID": {
       "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
@@ -1990,6 +2005,72 @@
       ],
       "type": "object"
     },
+    "ItemsDeleteForeverResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "notInTrash": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "deleted",
+        "notInTrash",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "ItemsEmptyTrashParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "ItemsEmptyTrashResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "activityId"
+      ],
+      "type": "object"
+    },
     "ItemsGetParams": {
       "properties": {
         "ids": {
@@ -3275,7 +3356,7 @@
       "type": "object"
     },
     "UndoTarget": {
-      "description": "One activity, or every not-yet-undone activity in a batch (newest first). A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason \"not_own_activity\") and nothing changes.",
+      "description": "One activity, or every not-yet-undone activity in a batch (newest first); an undo in the batch of another activity in it is skipped too, since the two cancel out. A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason \"not_own_activity\") and nothing changes.",
       "oneOf": [
         {
           "$ref": "#/$defs/UndoActivity"

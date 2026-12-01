@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Delete everything in the trash forever, in one activity. Cannot be undone.",
+  "properties": {},
+  "title": "items.emptyTrash",
+  "type": "object"
+}

@@ -507,6 +507,8 @@ export class SwiftEmitter {
       urlFetchMaxBytes: number;
       urlFetchTimeoutMs: number;
       urlFetchMaxRedirects: number;
+      trashDaysBeforeDeletion: number;
+      activityKeepDays: number;
     },
     apiVersion: string,
   ): string {
@@ -537,6 +539,10 @@ export class SwiftEmitter {
       `    public static let urlFetchTimeoutMs = ${limits.urlFetchTimeoutMs}`,
       "    /// Redirects one url download may follow; one more fails.",
       `    public static let urlFetchMaxRedirects = ${limits.urlFetchMaxRedirects}`,
+      "    /// Days an item stays in the trash before the core deletes it forever (TRASH_DAYS_BEFORE_DELETION).",
+      `    public static let trashDaysBeforeDeletion = ${limits.trashDaysBeforeDeletion}`,
+      "    /// Days the activity log keeps an activity and the feed a deletion marker (ACTIVITY_KEEP_DAYS).",
+      `    public static let activityKeepDays = ${limits.activityKeepDays}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

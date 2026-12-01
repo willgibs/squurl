@@ -45,7 +45,7 @@
       "type": "object"
     },
     "UndoTarget": {
-      "description": "One activity, or every not-yet-undone activity in a batch (newest first). A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason \"not_own_activity\") and nothing changes.",
+      "description": "One activity, or every not-yet-undone activity in a batch (newest first); an undo in the batch of another activity in it is skipped too, since the two cancel out. A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason \"not_own_activity\") and nothing changes.",
       "oneOf": [
         {
           "$ref": "#/$defs/UndoActivity"

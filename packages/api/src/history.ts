@@ -17,6 +17,17 @@ export const Activity = named(
     undoes: ActivityID.optional(),
     /** Set while this activity is undone. */
     undoneBy: ActivityID.optional(),
+    /** How many items this activity deleted forever (items.deleteForever, items.emptyTrash, trash.expire). */
+    deleted: z.int().nonnegative().optional(),
+    /**
+     * Set when history.undo cannot take this activity back, with the CONFLICT reason it answers.
+     * deleted_forever: it deleted items forever. needs_deleted_item: it changed an item that has
+     * since been deleted forever.
+     */
+    cannotUndo: named(
+      "ActivityCannotUndo",
+      z.enum(["deleted_forever", "needs_deleted_item"]),
+    ).optional(),
   }),
 );
 
@@ -48,7 +59,7 @@ export const UndoTarget = named(
   ]),
   {
     description:
-      'One activity, or every not-yet-undone activity in a batch (newest first). A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes.',
+      'One activity, or every not-yet-undone activity in a batch (newest first); an undo in the batch of another activity in it is skipped too, since the two cancel out. A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes.',
   },
 );
 

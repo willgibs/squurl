@@ -5,6 +5,7 @@ import { named } from "./registry.ts";
 
 // Zod-free, so clients can check the size and depth limits without loading the schemas.
 export {
+  ACTIVITY_KEEP_DAYS,
   encodedLength,
   FETCH_FAILURE_REASONS,
   type FetchFailureReason,
@@ -14,6 +15,7 @@ export {
   requestTooDeep,
   requestTooLarge,
   requestValueTooLarge,
+  TRASH_DAYS_BEFORE_DELETION,
   URL_FETCH_MAX_BYTES,
   URL_FETCH_MAX_REDIRECTS,
   URL_FETCH_TIMEOUT_MS,

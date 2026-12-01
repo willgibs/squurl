@@ -13,8 +13,10 @@ extension API {
         public var at: Date
         public var undoes: ActivityID?
         public var undoneBy: ActivityID?
+        public var deleted: Int?
+        public var cannotUndo: ActivityCannotUndo?
 
-        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, command: String, summary: String? = nil, at: Date, undoes: ActivityID? = nil, undoneBy: ActivityID? = nil) {
+        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, command: String, summary: String? = nil, at: Date, undoes: ActivityID? = nil, undoneBy: ActivityID? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
             self.id = id
             self.batchId = batchId
             self.clientId = clientId
@@ -24,6 +26,8 @@ extension API {
             self.at = at
             self.undoes = undoes
             self.undoneBy = undoneBy
+            self.deleted = deleted
+            self.cannotUndo = cannotUndo
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -36,6 +40,8 @@ extension API {
             case at
             case undoes
             case undoneBy
+            case deleted
+            case cannotUndo
         }
 
         public init(from decoder: any Decoder) throws {
@@ -49,6 +55,8 @@ extension API {
             self.at = try c.decode(Date.self, forKey: .at)
             self.undoes = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoes)
             self.undoneBy = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoneBy)
+            self.deleted = try c.decodeAbsentOrValue(Int.self, forKey: .deleted)
+            self.cannotUndo = try c.decodeAbsentOrValue(ActivityCannotUndo.self, forKey: .cannotUndo)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -62,6 +70,8 @@ extension API {
             try c.encode(at, forKey: .at)
             try c.encodeIfPresent(undoes, forKey: .undoes)
             try c.encodeIfPresent(undoneBy, forKey: .undoneBy)
+            try c.encodeIfPresent(deleted, forKey: .deleted)
+            try c.encodeIfPresent(cannotUndo, forKey: .cannotUndo)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -72,7 +82,15 @@ extension API {
             if let v = self.summary {
                 APICheck.string(v, at: path + ".summary", max: 500, into: &issues)
             }
+            if let v = self.deleted {
+                APICheck.number(Double(v), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
+            }
         }
+    }
+
+    public enum ActivityCannotUndo: String, Codable, Hashable, Sendable, CaseIterable {
+        case deletedForever = "deleted_forever"
+        case needsDeletedItem = "needs_deleted_item"
     }
 
     /// A case of `AddOutcome` (status = "added").
@@ -2573,6 +2591,87 @@ extension API {
         }
     }
 
+    public struct ItemsDeleteForeverResult: APIPayload {
+        public var deleted: Int
+        public var notInTrash: [ItemID]
+        public var missing: [ItemID]
+        public var activityId: ActivityID?
+
+        public init(deleted: Int, notInTrash: [ItemID], missing: [ItemID], activityId: ActivityID?) {
+            self.deleted = deleted
+            self.notInTrash = notInTrash
+            self.missing = missing
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case deleted
+            case notInTrash
+            case missing
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.deleted = try c.decode(Int.self, forKey: .deleted)
+            self.notInTrash = try c.decode([ItemID].self, forKey: .notInTrash)
+            self.missing = try c.decode([ItemID].self, forKey: .missing)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(deleted, forKey: .deleted)
+            try c.encode(notInTrash, forKey: .notInTrash)
+            try c.encode(missing, forKey: .missing)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.deleted), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct ItemsEmptyTrashParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ItemsEmptyTrashResult: APIPayload {
+        public var deleted: Int
+        public var activityId: ActivityID?
+
+        public init(deleted: Int, activityId: ActivityID?) {
+            self.deleted = deleted
+            self.activityId = activityId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case deleted
+            case activityId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.deleted = try c.decode(Int.self, forKey: .deleted)
+            self.activityId = try c.decode(ActivityID?.self, forKey: .activityId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(deleted, forKey: .deleted)
+            try c.encode(activityId, forKey: .activityId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.deleted), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
     public struct ItemsGetParams: APIPayload {
         public var ids: [ItemID]
 
@@ -3984,7 +4083,7 @@ extension API {
         }
     }
 
-    /// One activity, or every not-yet-undone activity in a batch (newest first). A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes.
+    /// One activity, or every not-yet-undone activity in a batch (newest first); an undo in the batch of another activity in it is skipped too, since the two cancel out. A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes.
     /// Discriminated by `kind`.
     public enum UndoTarget: APIPayload {
         case activity(UndoActivity)
