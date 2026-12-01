@@ -161,9 +161,20 @@ test("leaving stops playback: going to another item and closing free the video",
   page,
 }) => {
   await open(page);
+  await expect.poll(() => paused(page)).toBe(false);
+  // Keep the element the view played in, to see it freed once the view has gone on.
+  await video(page).evaluate((v) => {
+    (window as unknown as { __was: HTMLVideoElement }).__was = v as HTMLVideoElement;
+  });
   const before = await count(page).textContent();
   await page.keyboard.press(before?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
   await expect(count(page)).not.toHaveText(before ?? "");
+  expect(
+    await page.evaluate(() => {
+      const v = (window as unknown as { __was: HTMLVideoElement }).__was;
+      return [v.paused, v.hasAttribute("src"), v.networkState === v.NETWORK_EMPTY];
+    }),
+  ).toEqual([true, false, true]);
   await expect
     .poll(() =>
       page.evaluate(
@@ -261,4 +272,66 @@ test("a menu opened by keyboard in the view keeps its keys; Escape closes it fir
   );
   await page.keyboard.press("Escape");
   await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("a length of 0, unknown, endless or over 100 hours keeps the capsule's layout and the time's form", async ({
+  page,
+}) => {
+  await open(page);
+  await holdAt(page, 1);
+  const times = capsule(page).locator(".sq-focus-time");
+  const cases: [number, string][] = [
+    [0, "0:00"],
+    [Number.NaN, "0:00"],
+    [Number.POSITIVE_INFINITY, "0:00"],
+    [400_000, "111:06:40"],
+  ];
+  const box = await capsule(page).boundingBox();
+  for (const [length, shown] of cases) {
+    await video(page).evaluate((v: HTMLVideoElement, d) => {
+      Object.defineProperty(v, "duration", { configurable: true, get: () => d });
+      v.dispatchEvent(new Event("durationchange"));
+    }, length);
+    await expect(times.last()).toHaveText(shown);
+    await expect(times.first()).toHaveText(/^\d+:\d\d$/);
+    // Nothing spills out of the capsule or moves it.
+    const spill = await capsule(page).evaluate((c) => {
+      const o = c.getBoundingClientRect();
+      return [...c.children].filter((k) => {
+        const r = k.getBoundingClientRect();
+        return r.width > 0 && (r.left < o.left - 0.5 || r.right > o.right + 0.5);
+      }).length;
+    });
+    expect(spill).toBe(0);
+    expect(await capsule(page).boundingBox()).toEqual(box);
+    const t = await track(page).boundingBox();
+    expect(t?.width ?? 0).toBeGreaterThanOrEqual(40);
+  }
+  // An endless length still moves forward by Shift-→ (never back to the start).
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(() => time(page)).toBeGreaterThan(0.9);
+});
+
+test("play or pause and sound act once on a double click and on a held Return", async ({
+  page,
+}) => {
+  await open(page);
+  await expect.poll(() => paused(page)).toBe(false);
+  await capsule(page).getByRole("button", { name: "Pause" }).dblclick();
+  await page.waitForTimeout(150);
+  expect(await paused(page)).toBe(true);
+  await capsule(page).getByRole("button", { name: "Play" }).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.waitForTimeout(150);
+  expect(await paused(page)).toBe(false);
+  const sound = capsule(page).getByRole("button", { name: "Sound" });
+  await sound.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
 });

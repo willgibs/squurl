@@ -73,6 +73,17 @@ const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const ratio = (x: number, of: number) => (of > 0 ? Math.min(1, Math.max(0, x / of)) : 0);
 /** The capsule never gets narrower than this, even on a narrow video. */
 const MIN_CAPSULE = 280;
+/** A toggle acts once: the second click of a double click and the repeats of a held Return are
+ * not more presses. */
+const once = (act: () => void) => ({
+  onClick: (e: { detail: number }) => {
+    if (e.detail > 1) return;
+    act();
+  },
+  onKeyDown: (e: ReactKeyboardEvent) => {
+    if (e.key === "Enter" && e.repeat) e.preventDefault();
+  },
+});
 
 interface State {
   shown: boolean;
@@ -360,7 +371,7 @@ function PlayButton(p: { playing: boolean; onClick(): void }): ReactElement {
   const label = p.playing ? "Pause" : "Play";
   return (
     <Tooltip content={label} keys={["P"]}>
-      <IconButton label={label} tone="on-glass" onClick={p.onClick}>
+      <IconButton label={label} tone="on-glass" {...once(p.onClick)}>
         <Icon icon={p.playing ? Pause : Play} />
       </IconButton>
     </Tooltip>
@@ -484,7 +495,7 @@ function Sound(p: {
   return (
     <div className="sq-focus-sound">
       <Tooltip content={p.muted ? "Sound on" : "Sound off"} keys={["M"]}>
-        <IconButton label="Sound" tone="on-glass" aria-pressed={!p.muted} onClick={p.onToggle}>
+        <IconButton label="Sound" tone="on-glass" aria-pressed={!p.muted} {...once(p.onToggle)}>
           <Icon icon={p.muted ? VolumeX : Volume2} />
         </IconButton>
       </Tooltip>

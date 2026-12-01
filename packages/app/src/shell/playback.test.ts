@@ -30,6 +30,7 @@ describe("clock", () => {
     expect(clock(Number.NaN)).toBe("0:00");
     expect(clock(Number.POSITIVE_INFINITY)).toBe("0:00");
     expect(clock(-3)).toBe("0:00");
+    expect(clock(400_000)).toBe("111:06:40");
   });
   it("names a place in a length", () => {
     expect(clockOf(2892, 8045)).toBe("48:12 of 2:14:05");
@@ -70,5 +71,9 @@ describe("seekTo", () => {
     expect(seekTo(2, 5, 4)).toBe(4);
     expect(seekTo(10, 5, 60)).toBe(15);
     expect(seekTo(10, 5, Number.NaN)).toBe(0);
+    expect(seekTo(10, 5, 0)).toBe(0);
+    expect(seekTo(10, 5, Number.POSITIVE_INFINITY)).toBe(15);
+    expect(seekTo(2, -5, Number.POSITIVE_INFINITY)).toBe(0);
+    expect(seekTo(360_000, 5, 400_000)).toBe(360_005);
   });
 });
