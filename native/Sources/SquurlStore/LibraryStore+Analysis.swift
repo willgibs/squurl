@@ -1,0 +1,306 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+/// Where reading an item's picture stands.
+public enum AnalysisStatus: String, Sendable, Hashable {
+    case pending, done, failed
+}
+
+/// The analysis an item record carries: absent for an item that is never analysed.
+public struct AnalysisSummary: Sendable, Hashable {
+    public var state: AnalysisStatus
+    /// Code points of the stored text, with `done`.
+    public var textLength: Int?
+    /// Ingest's palette, strongest first, with `done`.
+    public var palette: [PaletteColor]
+
+    public init(state: AnalysisStatus, textLength: Int? = nil, palette: [PaletteColor] = []) {
+        self.state = state
+        self.textLength = textLength
+        self.palette = palette
+    }
+}
+
+/// What one pass over a picture found, each part with the method that produced it.
+public struct AnalysisResult: Sendable, Hashable {
+    public var text: String
+    public var textMethod: String
+    public var textTruncated: Bool
+    public var languages: [String]
+    /// Suggested tags as JSON, when the classifier ran.
+    public var tags: String?
+    public var tagsMethod: String?
+    /// The picture's vector in its self-describing stored form, when it was made.
+    public var vector: Data?
+    public var vectorMethod: String?
+    public var vectorDimensions: Int
+
+    public init(
+        text: String, textMethod: String, textTruncated: Bool = false, languages: [String] = [],
+        tags: String? = nil, tagsMethod: String? = nil, vector: Data? = nil,
+        vectorMethod: String? = nil, vectorDimensions: Int = 0
+    ) {
+        self.text = text
+        self.textMethod = textMethod
+        self.textTruncated = textTruncated
+        self.languages = languages
+        self.tags = tags
+        self.tagsMethod = tagsMethod
+        self.vector = vector
+        self.vectorMethod = vectorMethod
+        self.vectorDimensions = vectorDimensions
+    }
+}
+
+/// One id's answer for `items.imageText`.
+public enum StoredImageText: Sendable, Hashable {
+    case text(String, truncated: Bool, languages: [String])
+    case pending
+    /// No text found, failed, or never analysed.
+    case none
+}
+
+/// One item the queue may analyse now.
+public struct AnalysisCandidate: Sendable, Hashable {
+    public var id: ItemID
+    public var kind: ItemKind
+}
+
+extension LibraryStore {
+    /// Items that have a still picture of their own: analysed, so pending until they have a
+    /// row in `item_analysis`. (This core makes no link previews.)
+    static let analysable =
+        "kind IN ('image', 'gif', 'video') AND original_path IS NOT NULL AND ingest_state <> 'no_preview'"
+
+    /// The longest text `items.imageText` returns, in code points (the contract's IMAGE_TEXT_MAX).
+    public static let imageTextMax = 20_000
+
+    /// At most `imageTextMax` code points, cut at the end of the last whole line that fits, or
+    /// at the limit when the first line is longer. Never splits a scalar.
+    public static func cutImageText(_ text: String) -> (text: String, truncated: Bool) {
+        let scalars = text.unicodeScalars
+        guard scalars.count > imageTextMax else { return (text, false) }
+        let limit = scalars.index(scalars.startIndex, offsetBy: imageTextMax)
+        if scalars[limit] == "\n" { return (String(scalars[..<limit]), true) }
+        let head = scalars[..<limit]
+        if let newline = head.lastIndex(of: "\n"), newline > head.startIndex {
+            return (String(head[..<newline]), true)
+        }
+        return (String(head), true)
+    }
+
+    /// Items waiting for analysis whose picture ingest has finished with, newest first.
+    public func analysisCandidates(limit: Int = 20) async throws -> [AnalysisCandidate] {
+        try await pool.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT id, kind FROM items
+                    WHERE \(Self.analysable) AND ingest_state IN ('ready', 'failed')
+                      AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
+                    ORDER BY rid DESC LIMIT ?
+                    """, arguments: [limit]
+            ).map {
+                AnalysisCandidate(
+                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
+            }
+        }
+    }
+
+    /// Items with a picture and no stored result, wherever they are (Trash included).
+    public func analysisPendingCount() async throws -> Int {
+        try await pool.read { db in
+            try Int.fetchOne(
+                db,
+                sql: """
+                    SELECT count(*) FROM items WHERE \(Self.analysable)
+                      AND NOT EXISTS (SELECT 1 FROM item_analysis a WHERE a.item_id = items.id)
+                    """) ?? 0
+        }
+    }
+
+    /// Stores what one pass found: its text (indexed for search through `item_text`), its
+    /// vector and its suggested tags, each with its method. A system write (see `systemWrite`).
+    /// False when the item has gone meanwhile.
+    @discardableResult
+    public func recordAnalysis(_ id: ItemID, _ result: AnalysisResult) async throws -> Bool {
+        try await systemWrite { db -> Bool in
+            guard try Self.analysisTargetExists(db, id) else { return false }
+            let now = Date().millis
+            let length = result.text.unicodeScalars.count
+            try db.execute(
+                sql: """
+                    INSERT OR REPLACE INTO item_analysis
+                        (item_id, state, text_method, text_length, text_truncated, languages,
+                         tags, tags_method, vector_method, analyzed_at, rev)
+                    VALUES (?, 'done', ?, ?, ?, ?, ?, ?, ?, ?, 0)
+                    """,
+                arguments: [
+                    id.rawValue, result.textMethod, length, result.textTruncated,
+                    result.languages.joined(separator: " "), result.tags, result.tagsMethod,
+                    result.vector == nil ? nil : result.vectorMethod, now,
+                ])
+            try db.execute(
+                sql: "DELETE FROM item_text WHERE item_id = ? AND source = 'ocr'",
+                arguments: [id.rawValue])
+            if length > 0 {
+                try db.execute(
+                    sql: """
+                        INSERT INTO item_text (item_id, source, text, lang, updated_at, rev)
+                        VALUES (?, 'ocr', ?, ?, ?, 0)
+                        """,
+                    arguments: [id.rawValue, result.text, result.languages.first, now])
+            }
+            if let vector = result.vector, let method = result.vectorMethod {
+                try db.execute(
+                    sql: """
+                        INSERT OR IGNORE INTO models (id, name, version, dims, created_at, rev)
+                        VALUES (?, 'image-vector', ?, ?, ?, 0)
+                        """, arguments: [method, method, result.vectorDimensions, now])
+                try db.execute(
+                    sql: """
+                        INSERT OR REPLACE INTO embeddings (item_id, model_id, vector, created_at, rev)
+                        VALUES (?, ?, ?, ?, 0)
+                        """, arguments: [id.rawValue, method, vector, now])
+            }
+            return true
+        }
+    }
+
+    /// Stores that the picture could not be read; it is not tried again by this method.
+    @discardableResult
+    public func recordAnalysisFailure(_ id: ItemID, method: String, reason: String) async throws
+        -> Bool
+    {
+        try await systemWrite { db -> Bool in
+            guard try Self.analysisTargetExists(db, id) else { return false }
+            try db.execute(
+                sql: """
+                    INSERT OR REPLACE INTO item_analysis
+                        (item_id, state, text_method, error, analyzed_at, rev)
+                    VALUES (?, 'failed', ?, ?, ?, 0)
+                    """,
+                arguments: [id.rawValue, method, String(reason.prefix(500)), Date().millis])
+            return true
+        }
+    }
+
+    private static func analysisTargetExists(_ db: Database, _ id: ItemID) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)", arguments: [id.rawValue])
+            ?? false
+    }
+
+    /// The stored vector of an item and its method, for later lanes and tests.
+    public func storedVector(of id: ItemID) async throws -> (method: String, bytes: Data)? {
+        try await pool.read { db in
+            try Row.fetchOne(
+                db, sql: "SELECT model_id, vector FROM embeddings WHERE item_id = ?",
+                arguments: [id.rawValue]
+            ).map { ($0["model_id"], $0["vector"]) }
+        }
+    }
+
+    /// The methods stored for an item: text, tags, vector (nil where none).
+    public func analysisMethods(of id: ItemID) async throws -> [String: String] {
+        try await pool.read { db in
+            guard
+                let row = try Row.fetchOne(
+                    db,
+                    sql: """
+                        SELECT text_method, tags_method, vector_method, tags FROM item_analysis
+                        WHERE item_id = ?
+                        """, arguments: [id.rawValue])
+            else { return [:] }
+            var methods: [String: String] = [:]
+            for (key, column) in [
+                ("text", "text_method"), ("tags", "tags_method"), ("vector", "vector_method"),
+            ] {
+                if let value: String = row[column] { methods[key] = value }
+            }
+            return methods
+        }
+    }
+
+    /// The answer for each id of `items.imageText`; ids that do not exist are left out.
+    public func imageTexts(_ ids: [ItemID]) async throws -> [ItemID: StoredImageText] {
+        let raw = ids.map(\.rawValue)
+        guard !raw.isEmpty else { return [:] }
+        return try await pool.read { db in
+            let marks = Array(repeating: "?", count: raw.count).joined(separator: ", ")
+            var answers: [ItemID: StoredImageText] = [:]
+            for row in try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT i.id, (\(Self.analysable)) AS analysable, a.state, a.languages,
+                           (SELECT text FROM item_text t WHERE t.item_id = i.id AND t.source = 'ocr')
+                               AS text
+                    FROM items i LEFT JOIN item_analysis a ON a.item_id = i.id
+                    WHERE i.id IN (\(marks))
+                    """, arguments: StatementArguments(raw))
+            {
+                let id = ItemID(unchecked: row["id"])
+                let state: String? = row["state"]
+                let text: String? = row["text"]
+                if state == nil, row["analysable"] as Bool {
+                    answers[id] = .pending
+                } else if state == "done", let text, !text.isEmpty {
+                    let cut = Self.cutImageText(text)
+                    let languages: String = row["languages"]
+                    answers[id] = .text(
+                        cut.text, truncated: cut.truncated,
+                        languages: languages.split(separator: " ").map(String.init))
+                } else {
+                    answers[id] = StoredImageText.none
+                }
+            }
+            return answers
+        }
+    }
+
+    /// Fills `analysis` on records read in `items(_:)`; `analysable` names the ids that have a
+    /// picture of their own.
+    static func attachAnalysis(
+        _ db: Database, to byID: inout [String: ItemRecord], ids chunk: [String],
+        analysable: Set<String>
+    ) throws {
+        guard !analysable.isEmpty else { return }
+        let marks = Array(repeating: "?", count: chunk.count).joined(separator: ", ")
+        let arguments = StatementArguments(chunk)
+        for id in analysable { byID[id]?.analysis = AnalysisSummary(state: .pending) }
+        for row in try Row.fetchAll(
+            db,
+            sql:
+                "SELECT item_id, state, text_length FROM item_analysis WHERE item_id IN (\(marks))",
+            arguments: arguments)
+        {
+            let id: String = row["item_id"]
+            let done = row["state"] == "done"
+            byID[id]?.analysis = AnalysisSummary(
+                state: done ? .done : .failed, textLength: done ? row["text_length"] : nil)
+        }
+        for row in try Row.fetchAll(
+            db,
+            sql: """
+                SELECT c.item_id, c.hex, c.l, c.a, c.b, c.weight FROM item_colors c
+                JOIN item_analysis a ON a.item_id = c.item_id AND a.state = 'done'
+                WHERE c.item_id IN (\(marks)) ORDER BY c.item_id, c.idx
+                """, arguments: arguments)
+        {
+            byID[row["item_id"]]?.analysis?.palette.append(
+                PaletteColor(
+                    hex: row["hex"], l: row["l"], a: row["a"], b: row["b"], weight: row["weight"]))
+        }
+    }
+}
+
+extension LibraryStore {
+    /// `analysable` for one `items` row read whole.
+    static func isAnalysable(_ row: Row) -> Bool {
+        let kind: String = row["kind"]
+        let path: String? = row["original_path"]
+        let ingest: String? = row["ingest_state"]
+        return ["image", "gif", "video"].contains(kind) && path != nil && ingest != "no_preview"
+    }
+}
