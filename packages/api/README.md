@@ -10,7 +10,8 @@ never trimmed, and `clients.create` refusing kind `app`; see "Request depth" and
 "Validation"; in 0.4.0 the `client.pairingRequested` and `client.pairingResolved` events,
 `CoreClient.onReconnect`, `clients.setPaused`, `clients.remove`, `clients.resetRegistry`,
 `clients.setupText`, ACCESS_DENIED `registry_unavailable` and `collections.reorder`; in 0.5.0 `url`
-on `Item`, a link's own address; see "Links").
+on `Item`, a link's own address; see "Links"; in 0.6.0 one rule for `filter.text` in every core,
+which reads tag names; see "Text search").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -197,8 +198,42 @@ eagerly and in order (masonry placement depends on every earlier item), then rec
 on screen with `items.get` (500 at most). An item may be unsized, `0` by `0` in its row and its
 record, until ingest measures it (a `media.ready` event follows); lay it out at a placeholder
 aspect and refetch its row then. Filters: `addedAfter` and `addedBefore` are strict
-bounds (an item added at exactly that time is left out); `text` searches words only, never
-interprets query syntax, and text with no words (punctuation, spaces) matches nothing.
+bounds (an item added at exactly that time is left out); `text` is described under "Text search".
+
+**Text search.** `filter.text` is split into words. An item matches when every word starts some
+word of its searchable text, in any order (`posters brutalist` finds "Brutalist posters"; `alist`
+does not: a fragment from inside a word never matches). An item's searchable text is its title,
+note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
+`url`, the names of its tags (a tag added, removed or renamed changes what a search finds at once)
+and, in the Swift core, text read from it (on-image and post text, when a later lane fills it).
+Nothing in the text is query syntax: `title:x`, `OR`, quotes and `*` are words or separators like
+any others. Text that is empty or only white space (Unicode White_Space) is no filter; other text
+with no words, such as `?!.`, matches nothing. The filter takes at most 500 characters, so at most
+250 words, and every word counts. The table `conformance/text-pairs.json` (scenario 39, and both
+cores' unit tests) is the reference; what a word is:
+
+- A word is a longest run of letters (Unicode categories L*), numbers (N*) and private-use
+  characters (Co). Every other character separates words: spaces, punctuation (an apostrophe,
+  a hyphen, an underscore, a dot, `/`, `:`), symbols, emoji and other marks. So `don't` is `don`
+  and `t`, `mid-century` is `mid` and `century`, `poster_v2-final.png` is `poster`, `v2`, `final`
+  and `png`, an address `https://www.example.org/a` is `https`, `www`, `example`, `org` and `a`,
+  and `3.14` is `3` and `14`. Digits and letters together are one word (`v2`).
+- Case is folded (simple case folding: `Σ`, `ς` and `σ` are one letter). Diacritics are folded
+  on Latin letters only: a Latin letter whose canonical decomposition is a base letter plus marks
+  from U+0300 to U+0331 is its base letter (`é`, `ñ`, `ǖ` and `İ` read `e`, `n`, `u`, `i`); those
+  marks, written separately, are dropped without ending the word (`Cafe` plus U+0301 is `cafe`).
+  Letters without a decomposition keep their identity (`ø`, `æ`, `ł`, `ß`), and so do letters
+  of other scripts with their marks (`ё` is not `е`, `ά` is not `α`).
+- Scripts written without spaces are one word per run: `東京タワー` is a single word, so `東京`
+  finds it and `タワー` does not. Marks in other scripts separate words, so a Devanagari, Arabic
+  or Hebrew word written with vowel marks is several words.
+- The Swift core gets this rule from SQLite FTS5's `unicode61` tokenizer with
+  `remove_diacritics 2`; the mock writes it out (`packages/core-mock/src/text-search.ts`).
+  Checked over every code point, they disagree on about a thousand rare ones: characters added
+  to Unicode after 6.1, the version of the tokenizer's tables (it reads them all as word
+  characters), characters whose category or case changed since (Cherokee small letters, New Tai
+  Lue vowel signs), and the Latin letters with two marks `ǡ ǣ ǯ ǽ ǿ` (and capitals), which the
+  tokenizer keeps whole.
 
 **Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
 (release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
@@ -228,7 +263,8 @@ A `url` input that becomes a link sets it to the input's `url`, whatever `source
 `items.update` never changes it. `sourceUrl` and `sourceTitle` say where the item was found; a
 link added without a `sourceUrl` keeps its own address there too, as before 0.5.0. A link is a
 duplicate of the link with the same `url`, wherever each was found. A text search (`filter.text`)
-finds a link by the words of its own `url` and any item by the words of its `sourceUrl`.
+finds a link by the words of its own `url` and any item by the words of its `sourceUrl` (see
+"Text search").
 
 **Duplicates and sync.** `items.add` reports `duplicate` with the existing id and whether that
 item is trashed or hidden (restore it with `items.restore`). `sync.upsert` is idempotent by

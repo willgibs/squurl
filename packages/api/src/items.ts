@@ -99,8 +99,11 @@ export const ItemFilter = named(
     tagId: TagID.optional(),
     kinds: z.array(ItemKind).max(7).optional(),
     /**
-     * Full-text search over title, note, item text, source and a link's own url. Words only: query
-     * syntax is never interpreted, and text with no words (punctuation, spaces) matches nothing.
+     * Words to find: an item matches when every word starts some word of its title, note, author,
+     * file name, source title and address, a link's own url, the names of its tags, or text read
+     * from it, in any order, with case and Latin diacritics folded. Nothing is query syntax.
+     * Empty or white space only: no filter. Other text with no words (punctuation) matches
+     * nothing. Words are defined in the API README ("Text search").
      */
     text: z.string().max(500).optional(),
     /** Only items with no tags. */

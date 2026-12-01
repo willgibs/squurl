@@ -91,7 +91,12 @@ struct Search: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Find items: one line per item, with its id, kind and title.")
 
-    @Argument(help: "Text to search for.")
+    @Argument(
+        help: ArgumentHelp(
+            "Words to find, in any order.",
+            discussion:
+                "Each word must start a word of an item's title, note, author, file name, source, address or tag names; case and accents are ignored."
+        ))
     var text: String?
 
     @Option(name: .long, help: "A collection, by name or id.")
