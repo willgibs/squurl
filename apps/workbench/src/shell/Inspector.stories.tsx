@@ -130,6 +130,25 @@ const TEXT_TWELVE = [
   "harborfestival.example",
 ].join("\n");
 const NIGHT_MARKET = "夜市\nNIGHT MARKET\nFridays, 6 pm to midnight\n毎週金曜日 午後6時から";
+// Text from outside at its worst: markup, a script, addresses, Markdown, direction controls,
+// right-to-left lines, invisible characters, look-alikes, one 5,000 character word, and lines
+// enough to reach the contract's 20,000 code points.
+const HOSTILE_TEXT = Array.from(
+  [
+    "<b>bold</b> <script>alert(1)</script>",
+    "javascript:alert(1)",
+    "https://example.com/login",
+    "**Markdown** [link](https://example.com)",
+    "\u202Egnp.exe\u202C \u2066isolated\u2069 \u200Bhidden\u200D",
+    "مرحبا بالعالم",
+    "שלום עולם",
+    "\u0415\u0445\u0430mple with look-alikes",
+    "W".repeat(5_000),
+    ...Array.from({ length: 600 }, (_, i) => `Line ${i} of the small print`),
+  ].join("\n"),
+)
+  .slice(0, 20_000)
+  .join("");
 
 // Board 3's five colors, and a sixth from the same poster.
 const BOARD = [0x2e3fa8, 0xf05a28, 0xede6d8, 0x1f2a44, 0xd9c7a3];
@@ -415,6 +434,14 @@ function InspectorStory(setup: Setup): ReactElement {
   });
   const [ready, setReady] = useState(false);
   const [driving, setDriving] = useState(true);
+  // Test hook: mounts the app again on the same host and library, as after a restart.
+  const [mount, setMount] = useState(0);
+  useEffect(() => {
+    window.__remountShell = () => setMount((n) => n + 1);
+    return () => {
+      window.__remountShell = undefined;
+    };
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
     void seed(client, setup.item, setup).then(async (id) => {
@@ -436,7 +463,7 @@ function InspectorStory(setup: Setup): ReactElement {
   if (!ready) return <div data-settling="" />;
   return (
     <div style={{ display: "contents" }}>
-      <App client={client} host={host} initial={{ view: "all" }} />
+      <App key={mount} client={client} host={host} initial={{ view: "all" }} />
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
     </div>
   );
@@ -554,6 +581,20 @@ export const EditTextWrapped: Story = {
     show: "inspector",
     palette: BOARD,
     text: { text: `${SEVEN[3]} `.repeat(8).trim() },
+    seen: true,
+  },
+  tags: ["no-snap"],
+};
+/** For the interaction tests: text from outside at its worst, and language tags to match. */
+export const EditTextHostile: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    text: {
+      text: HOSTILE_TEXT,
+      languages: ["und", "x-private", "e", "abcdefghijklmnopqrstuvwxyzabcdefghi", "ar", "he", "en"],
+    },
     seen: true,
   },
   tags: ["no-snap"],

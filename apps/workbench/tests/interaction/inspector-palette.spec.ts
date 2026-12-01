@@ -77,6 +77,12 @@ test("Shift+F10, the grid's key for a card's menu, opens a swatch's menu", async
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(swatch(page, "#2E3FA8")).toBeFocused();
+  // The menu key, the grid's other key for a card's menu, opens it as well.
+  await page.keyboard.press("ContextMenu");
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(swatch(page, "#2E3FA8")).toBeFocused();
   await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
 });
 
