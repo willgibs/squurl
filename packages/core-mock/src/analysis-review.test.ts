@@ -133,7 +133,7 @@ test("the mock holds at most the contract's limit of a picture's text, and count
   const [id] = await add([withChunks(textChunk(line.repeat(300)))]);
   lib.finishAnalysis();
   const held = (lib.analysis as unknown as { readings: Map<ItemID, { text: string }> }).readings;
-  expect(Array.from(held.get(id)?.text ?? "").length).toBeLessThanOrEqual(IMAGE_TEXT_MAX);
+  expect(Array.from(held.get(id as ItemID)?.text ?? "").length).toBeLessThanOrEqual(IMAGE_TEXT_MAX);
   const { items } = await call("items.get", { ids: [id] });
   expect(items[0].imageTextLength).toBe(29_999);
   const { texts } = await call("items.imageText", { ids: [id] });
