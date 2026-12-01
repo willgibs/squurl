@@ -248,6 +248,68 @@
   .sq-agents-row[data-dimmed] .sq-agents-levels {
     opacity: 0.4;
   }
+  /* R8-1 B: Resume takes the access control's place on a row paused on its own. */
+  .sq-button.sq-agents-resume {
+    flex-shrink: 0;
+  }
+  /* R8-1: the row's menu is 212 px; a long name in an item ends in an ellipsis. */
+  .sq-menu.sq-agents-menu {
+    width: 212px;
+  }
+  /* R8-2 A: Remove on a revoked row; its confirmation ends in an ink line. */
+  .sq-button.sq-agents-remove {
+    flex-shrink: 0;
+  }
+  .sq-agents-confirm .sq-dialog-title,
+  .sq-agents-confirm .sq-dialog-description {
+    overflow-wrap: anywhere;
+  }
+  .sq-agents-confirm-note {
+    margin: 0;
+    font: var(--sq-type-body);
+    font-weight: var(--sq-weight-medium);
+    color: var(--sq-text-primary);
+  }
+  /* R8-5 A: the list of paired apps cannot be read. One panel in place of the lists. */
+  .sq-agents-fault {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 24px;
+  }
+  .sq-agents-fault-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: var(--sq-surface-key);
+    color: var(--sq-text-primary);
+  }
+  .sq-agents-fault-icon svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sq-agents-fault-title {
+    margin: 0;
+    font: var(--sq-type-card-title);
+  }
+  .sq-agents-fault-text {
+    margin: 0;
+    font: var(--sq-type-body);
+    color: var(--sq-text-secondary);
+  }
+  .sq-agents-fault-actions {
+    display: flex;
+    gap: var(--sq-space-2);
+    margin-top: var(--sq-space-2);
+  }
   .sq-agents-name-line {
     display: flex;
     align-items: center;

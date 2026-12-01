@@ -22,6 +22,7 @@ import {
   cleanUntrustedText,
   modalOpen,
   SettingsSurface,
+  useToast,
 } from "@squurl/ui";
 import {
   type ReactElement,
@@ -89,6 +90,7 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
     kind: c.kind,
     level: levelOf(c.scopes),
     state: c.state,
+    paused: c.paused === true,
     presence: working.has(c.id) ? "working" : c.sessions > 0 ? "connected" : "idle",
     lastUsedAt: c.lastSeenAt,
   };
@@ -130,6 +132,8 @@ export function Settings({
   openRef.current = open;
   const [notices, setNotices] = useState<AgentsNotice[]>([]);
   const noticeId = useRef(0);
+  // The shell's toasts (Settings sits inside its ToastProvider): "Removed <app>" (R8-2 A).
+  const toasts = useToast();
 
   const show = useCallback(() => {
     if (openRef.current || modalOpen("consent")) return;
@@ -216,6 +220,7 @@ export function Settings({
         errorMessage={snap?.error ? message(snap.error) : undefined}
         agentAccess={snap?.agentAccess ?? false}
         agentsPaused={snap?.agentsPaused ?? false}
+        registryUnavailable={snap?.registryUnavailable ?? false}
         apps={agents.filter((c) => c.state === "active").map((c) => view(c, snap))}
         revoked={agents.filter((c) => c.state === "revoked").map((c) => view(c, snap))}
         requests={requests}
@@ -239,6 +244,24 @@ export function Settings({
         onRevoke={(id) => {
           const name = nameOf(id);
           store?.revoke(id as ClientRecord["id"]).catch(fail(`revoke ${name}`));
+        }}
+        onResetRegistry={() => {
+          store?.resetRegistry().catch(fail("reset paired apps"));
+        }}
+        onRemove={(id) => {
+          const name = nameOf(id);
+          // The toast names the app as the dialog did (the page's "Unnamed app", not its label).
+          const c = snap?.clients.find((x) => x.id === id);
+          const shown = (c ? cleanUntrustedText(c.name) : "") || "Unnamed app";
+          store
+            ?.remove(id as ClientRecord["id"])
+            .then(() => toasts.add({ title: `Removed ${shown}` }), fail(`remove ${name}`));
+        }}
+        onPause={(id, paused) => {
+          const name = nameOf(id);
+          store
+            ?.setPaused(id as ClientRecord["id"], paused)
+            .catch(fail(`${paused ? "pause" : "resume"} ${name}`));
         }}
         onReview={(id) => {
           void pairing?.review(id as PairingRequestID);

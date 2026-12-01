@@ -6,6 +6,7 @@ import { Settings } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
+import { ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 
@@ -26,6 +27,8 @@ interface App {
   /** Minutes before NOW it was last used. */
   usedAgo?: number;
   revoked?: boolean;
+  /** Paused on its own (R8-1). */
+  paused?: boolean;
 }
 
 interface Setup {
@@ -51,6 +54,7 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
       const row = lib.service.records.get(c.client.id);
       if (row && a.usedAgo !== undefined) row.lastSeenAt = NOW - a.usedAgo * MINUTE;
       if (row && a.revoked) row.state = "revoked";
+      if (row && a.paused) row.paused = true;
       if (!a.connected) c.close();
       if (a.working) working.push({ id: c.client.id, name: a.name });
     }
@@ -81,14 +85,17 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
   });
   return (
     <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
-      <Settings
-        client={client}
-        host={{ mediaUrl: () => undefined }}
-        initialOpen
-        now={NOW}
-        timeZone="UTC"
-        workingMs={DAY}
-      />
+      {/* In the app Settings sits inside the shell's toasts ("Removed <app>"). */}
+      <ToastProvider>
+        <Settings
+          client={client}
+          host={{ mediaUrl: () => undefined }}
+          initialOpen
+          now={NOW}
+          timeZone="UTC"
+          workingMs={DAY}
+        />
+      </ToastProvider>
     </div>
   );
 }
@@ -159,6 +166,9 @@ export const HostileNames: Story = {
         usedAgo: 2 * 24 * 60,
       },
       { name: "\u200B\u200B\u200B", label: "blank" },
+      // Round 8: a long name paused on its own (Resume names it) and a revoked one (Remove names it).
+      { name: `Paused ${"Very Long Name ".repeat(6)}`.trim(), label: "paused-long", paused: true },
+      { name: `${"R".repeat(100)}\u202Egnp.exe`, label: "revoked-long", revoked: true },
     ],
     asking: [`${"W".repeat(118)}!!`],
   },

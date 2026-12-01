@@ -189,6 +189,112 @@ describe("ClientsStore", () => {
     expect(c?.sessions).toBe(0);
   });
 
+  it("pauses one app only once the service agrees, and keeps it on a refusal", async () => {
+    const t = setup();
+    t.pair("Cursor");
+    await started(t);
+    const id = t.store.getSnapshot().clients[0]?.id as ClientID;
+    t.hold("clients.setPaused");
+    const p = t.store.setPaused(id, true);
+    expect(t.store.getSnapshot().clients[0]?.paused).toBe(false);
+    expect(t.store.getSnapshot().changing.clients.get(id)).toEqual({ kind: "pause", paused: true });
+    // A second change to the same app while one is on its way sends nothing.
+    void t.store.setPaused(id, true);
+    expect(t.calls("clients.setPaused")).toBe(1);
+    t.hold();
+    t.release("clients.setPaused");
+    await p;
+    expect(t.store.getSnapshot().clients[0]?.paused).toBe(true);
+    expect(t.store.getSnapshot().changing.clients.has(id)).toBe(false);
+    // Resume all lifts only the global pause: the app stays paused on its own.
+    await t.store.setAgentsPaused(true);
+    await t.store.setAgentsPaused(false);
+    expect((await t.real.call("clients.list", {})).clients[0]?.paused).toBe(true);
+    t.fail("clients.setPaused");
+    await expect(t.store.setPaused(id, false)).rejects.toThrow();
+    expect(t.store.getSnapshot().clients[0]?.paused).toBe(true);
+    expect(t.store.getSnapshot().changing.clients.has(id)).toBe(false);
+  });
+
+  it("refuses to pause a revoked app (CONFLICT revoked) and changes nothing", async () => {
+    const t = setup();
+    t.pair("Kestrel");
+    await started(t);
+    const id = t.store.getSnapshot().clients[0]?.id as ClientID;
+    await t.store.revoke(id);
+    await expect(t.store.setPaused(id, true)).rejects.toMatchObject({
+      code: "CONFLICT",
+      error: { details: { reason: "revoked" } },
+    });
+    expect(t.store.getSnapshot().clients[0]?.paused).toBe(false);
+  });
+
+  it("removes a revoked app only once the service agrees", async () => {
+    const t = setup();
+    t.pair("Kestrel");
+    await started(t);
+    const id = t.store.getSnapshot().clients[0]?.id as ClientID;
+    await t.store.revoke(id);
+    t.fail("clients.remove");
+    await expect(t.store.remove(id)).rejects.toThrow();
+    expect(t.store.getSnapshot().clients).toHaveLength(1);
+    t.fail("clients.remove", false);
+    t.hold("clients.remove");
+    const r = t.store.remove(id);
+    expect(t.store.getSnapshot().clients).toHaveLength(1);
+    expect(t.store.getSnapshot().changing.clients.get(id)).toEqual({ kind: "remove" });
+    t.hold();
+    t.release("clients.remove");
+    await r;
+    expect(t.store.getSnapshot().clients).toHaveLength(0);
+    expect(t.store.getSnapshot().changing.clients.has(id)).toBe(false);
+    expect((await t.real.call("clients.list", {})).clients).toHaveLength(0);
+  });
+
+  it("refuses to remove an active app (CONFLICT not_revoked) and keeps it", async () => {
+    const t = setup();
+    t.pair("Cursor");
+    await started(t);
+    const id = t.store.getSnapshot().clients[0]?.id as ClientID;
+    await expect(t.store.remove(id)).rejects.toMatchObject({
+      code: "CONFLICT",
+      error: { details: { reason: "not_revoked" } },
+    });
+    expect(t.store.getSnapshot().clients[0]?.state).toBe("active");
+  });
+
+  it("resets an unreadable registry only once the service agrees: agents off, nothing listed", async () => {
+    const t = setup();
+    t.pair("Cursor");
+    t.lib.service.registryUnavailable = true;
+    await started(t);
+    expect(t.store.getSnapshot().registryUnavailable).toBe(true);
+    // Every other change is refused while the list cannot be read.
+    const id = t.lib.service.records.keys().next().value as ClientID;
+    await expect(t.store.setPaused(id, true)).rejects.toMatchObject({
+      code: "CONFLICT",
+      error: { details: { reason: "registry_unavailable" } },
+    });
+    t.fail("clients.resetRegistry");
+    await expect(t.store.resetRegistry()).rejects.toThrow();
+    expect(t.store.getSnapshot().registryUnavailable).toBe(true);
+    expect(t.store.getSnapshot().changing.resetRegistry).toBeUndefined();
+    t.fail("clients.resetRegistry", false);
+    t.hold("clients.resetRegistry");
+    const r = t.store.resetRegistry();
+    expect(t.store.getSnapshot().changing.resetRegistry).toBe(true);
+    expect(t.store.getSnapshot().registryUnavailable).toBe(true);
+    t.hold();
+    t.release("clients.resetRegistry");
+    await r;
+    const s = t.store.getSnapshot();
+    expect(s.registryUnavailable).toBe(false);
+    expect(s.agentAccess).toBe(false);
+    expect(s.agentsPaused).toBe(false);
+    expect(s.clients).toHaveLength(0);
+    expect(s.changing.resetRegistry).toBeUndefined();
+  });
+
   it("pauses and resumes every agent once the service agrees", async () => {
     const t = setup();
     await started(t);

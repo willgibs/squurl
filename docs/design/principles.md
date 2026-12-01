@@ -45,6 +45,17 @@ Still being polished before values are frozen: the light-mode glass (too faint o
 
 Will chose **B, the Squurl panel**, and then **B2**: the panel also shows the path of the file that is asking, with the caption "Apps choose their own names. This is the file asking."
 
+## The Agents page, round 8 (2026-11-30)
+
+Will chose from the round 8 boards: "Yes, let's go with your recommended B direction." (boards 1 and 3), "Yes, let's go with your recommended A direction." (boards 2, 4 and 5), and board 6 on the designer's recommendation ("I'm just going to blindly accept the rest").
+
+- 1, pausing one app: **B**, "Pause <app>" in the row's menu; a paused row swaps its access control for Resume.
+- 2, a revoked app: **A**, a neutral Remove on each revoked row, which asks first.
+- 3, Copy setup: **B** (built by a later lane).
+- 4, a name already in use, in the pairing panel: **A** (built by a later lane).
+- 5, the paired-apps list can't be read: **A**, one panel in place of the lists, with Try again and a Reset that asks first.
+- 6, the activity feed: **A**, with B behind "Show all" (built by a later lane).
+
 ## The site, round 6 (2026-11-13)
 
 Will: "I think I like A's hero and end CTA with B's main body layout of headings left, content right, for a very smooth and pleasant presentation. Nice landing one-pager."

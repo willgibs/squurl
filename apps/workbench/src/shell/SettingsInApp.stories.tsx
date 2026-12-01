@@ -21,7 +21,7 @@ declare global {
       list(): Promise<{
         agentAccess: boolean;
         agentsPaused: boolean;
-        clients: Pick<ClientRecord, "name" | "scopes" | "state">[];
+        clients: Pick<ClientRecord, "name" | "scopes" | "state" | "paused">[];
         pending: string[];
       }>;
       /** The next calls of a command fail. */
@@ -95,7 +95,7 @@ function SettingsInAppStory({
           agentsPaused: r.agentsPaused,
           clients: r.clients
             .filter((c) => c.name !== "Story agent")
-            .map(({ name, scopes, state }) => ({ name, scopes, state })),
+            .map(({ name, scopes, state, paused }) => ({ name, scopes, state, paused })),
           pending: r.pending.map((p) => p.name),
         };
       },

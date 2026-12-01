@@ -47,13 +47,19 @@ export interface ClientsSnapshot {
 }
 
 /** A change to one paired app that is on its way. */
-export type ClientChange = { kind: "level"; level: PairingLevel } | { kind: "revoke" };
+export type ClientChange =
+  | { kind: "level"; level: PairingLevel }
+  | { kind: "revoke" }
+  | { kind: "pause"; paused: boolean }
+  | { kind: "remove" };
 
 export interface ClientsChanging {
   /** Agent access is being turned to this. */
   agentAccess?: boolean;
   /** Agents are being paused (true) or resumed (false). */
   agentsPaused?: boolean;
+  /** The registry is being reset. */
+  resetRegistry?: boolean;
   /** Per app, the change on its way. */
   clients: ReadonlyMap<ClientID, ClientChange>;
 }
@@ -78,7 +84,15 @@ interface Server {
   pending: PairingRequestView[];
 }
 
-type ChangeKey = "access" | "paused" | `client:${string}`;
+type ChangeKey = "access" | "paused" | "registry" | `client:${string}`;
+
+interface ChangeWhat {
+  agentAccess?: boolean;
+  agentsPaused?: boolean;
+  resetRegistry?: boolean;
+  id?: ClientID;
+  change?: ClientChange;
+}
 
 const EMPTY: Server = {
   agentAccess: false,
@@ -232,6 +246,35 @@ export class ClientsStore {
     });
   }
 
+  /** Pauses or resumes one app on its own, without closing its sessions. */
+  setPaused(id: ClientID, paused: boolean): Promise<void> {
+    return this.change(`client:${id}`, { id, change: { kind: "pause", paused } }, async () => {
+      const r = await this.client.call("clients.setPaused", { id, paused });
+      this.replaceClient(r.client);
+    });
+  }
+
+  /** Deletes a revoked app's record; it goes from the list once the service agrees. */
+  remove(id: ClientID): Promise<void> {
+    return this.change(`client:${id}`, { id, change: { kind: "remove" } }, async () => {
+      await this.client.call("clients.remove", { id });
+      this.server = { ...this.server, clients: this.server.clients.filter((c) => c.id !== id) };
+      this.stopWorking(id);
+    });
+  }
+
+  /**
+   * Starts a new, empty registry (the way out of an unreadable one): every app and waiting
+   * request goes, and agent access is off and unpaused once the service agrees.
+   */
+  resetRegistry(): Promise<void> {
+    return this.change("registry", { resetRegistry: true }, async () => {
+      await this.client.call("clients.resetRegistry", {});
+      this.server = { ...EMPTY };
+      for (const id of [...this.working.keys()]) this.stopWorking(id);
+    });
+  }
+
   /**
    * Marks a change as on its way, runs `send` (which writes the service's answer into the state)
    * and clears the mark. Nothing is shown as done before the answer, so a refusal needs no
@@ -239,11 +282,7 @@ export class ClientsStore {
    * way sends nothing and waits for the first. Either way the list is read again afterwards,
    * since the service may have moved on.
    */
-  private change(
-    key: ChangeKey,
-    what: { agentAccess?: boolean; agentsPaused?: boolean; id?: ClientID; change?: ClientChange },
-    send: () => Promise<void>,
-  ): Promise<void> {
+  private change(key: ChangeKey, what: ChangeWhat, send: () => Promise<void>): Promise<void> {
     const running = this.inFlight.get(key);
     if (running) return running;
     this.mark(what, true);
@@ -264,10 +303,7 @@ export class ClientsStore {
     return done;
   }
 
-  private mark(
-    what: { agentAccess?: boolean; agentsPaused?: boolean; id?: ClientID; change?: ClientChange },
-    on: boolean,
-  ): void {
+  private mark(what: ChangeWhat, on: boolean): void {
     const next: ClientsChanging = { ...this.changing, clients: new Map(this.changing.clients) };
     if (what.agentAccess !== undefined) {
       if (on) next.agentAccess = what.agentAccess;
@@ -276,6 +312,10 @@ export class ClientsStore {
     if (what.agentsPaused !== undefined) {
       if (on) next.agentsPaused = what.agentsPaused;
       else delete next.agentsPaused;
+    }
+    if (what.resetRegistry) {
+      if (on) next.resetRegistry = true;
+      else delete next.resetRegistry;
     }
     if (what.id !== undefined && what.change) {
       if (on) (next.clients as Map<ClientID, ClientChange>).set(what.id, what.change);

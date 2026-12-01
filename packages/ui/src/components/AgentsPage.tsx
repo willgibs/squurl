@@ -1,18 +1,19 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Lock, MoreHorizontal, Settings, Terminal, Trash2 } from "lucide-react";
-import { type ReactElement, type RefObject, useId } from "react";
+import { type ReactElement, type RefObject, useId, useRef, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
-import { MenuContent, MenuItem, Menu as MenuRoot, MenuTrigger } from "./Menu.tsx";
+import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
+import { MenuContent, MenuItem, Menu as MenuRoot, MenuSeparator, MenuTrigger } from "./Menu.tsx";
 import type { PairingLevel } from "./PairingPanel.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { cx, Icon } from "./util.tsx";
 
-// Settings → Agents, as boards Agents and R4-AgentSettings draw it, limited to what contract 0.2
-// has a command for. Left out because no command backs them: per-app Pause and Resume, the
-// revoked list's Remove, "Copy setup" for agent apps, the MCP server status and Recent activity
-// (another lane). Every name an agent app chose is untrusted: cleaned, capped and shown as text.
+// Settings → Agents, as boards Agents and R4-AgentSettings draw it, with round 8's choices: one app
+// paused from its menu with Resume on its row (R8-1 B), Remove on a revoked row (R8-2 A) and the
+// panel for a list that cannot be read (R8-5 A). Left out for now: "Copy setup" for agent apps,
+// the MCP server status and Recent activity (other lanes). Every name an agent app chose is untrusted: cleaned, capped and shown as text.
 //
 // This page never answers a pairing request: a waiting request offers one action, which brings
 // up the pairing panel (the asking file, Read preselected, the arming delay). And it never shows a
@@ -32,8 +33,15 @@ export interface AgentAppView {
   presence: "idle" | "connected" | "working";
   /** When it last made a request (ISO), if ever. */
   lastUsedAt?: string | undefined;
+  /** Paused on its own (R8-1), apart from the pause of every agent. */
+  paused?: boolean | undefined;
   /** A change sent and not answered yet: the row shows it as pending, not as done. */
-  change?: { kind: "level"; level: PairingLevel } | { kind: "revoke" } | undefined;
+  change?:
+    | { kind: "level"; level: PairingLevel }
+    | { kind: "revoke" }
+    | { kind: "pause"; paused: boolean }
+    | { kind: "remove" }
+    | undefined;
 }
 
 /** An error that stays on the page until the person dismisses it. */
@@ -57,12 +65,19 @@ export interface AgentsPageProps {
   errorMessage?: string | undefined;
   agentAccess: boolean;
   agentsPaused: boolean;
+  /** The core cannot read its list of paired apps: agents are off and nothing is listed (R8-5). */
+  registryUnavailable?: boolean | undefined;
   /** Active apps, oldest first. */
   apps: readonly AgentAppView[];
   revoked: readonly AgentAppView[];
   requests: readonly AgentRequestView[];
   /** Agent access or the pause is being changed to this; shown as pending until confirmed. */
-  changing?: { agentAccess?: boolean | undefined; agentsPaused?: boolean | undefined };
+  changing?: {
+    agentAccess?: boolean | undefined;
+    agentsPaused?: boolean | undefined;
+    /** The list of paired apps is being reset. */
+    resetRegistry?: boolean | undefined;
+  };
   /** Errors that stay until dismissed. */
   notices?: readonly AgentsNotice[];
   onDismissNotice?: (id: string) => void;
@@ -70,11 +85,21 @@ export interface AgentsPageProps {
   onResumeAll: () => void;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
+  /** Starts a new, empty list of paired apps, once the person confirmed it (R8-5). */
+  onResetRegistry?: () => void;
+  /** Removes a revoked app from the list, once the person confirmed it. */
+  onRemove?: (id: string) => void;
+  /** Pauses (true) or resumes (false) one app on its own. */
+  onPause?: (id: string, paused: boolean) => void;
   /** Brings up the pairing panel for a waiting request. Settings never answers one itself. */
   onReview: (id: string) => void;
   onRetry?: () => void;
   /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  /** An overlay open from the start: an app's ··· menu (stories hold it open). */
+  initialOpen?:
+    | { menu?: string | undefined; remove?: string | undefined; reset?: boolean | undefined }
+    | undefined;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
   timeZone?: string | undefined;
@@ -115,7 +140,9 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
             see every action while it happens, and you can undo it.
           </p>
         </div>
-        {status === "ready" && agentAccess ? (
+        {status === "ready" && props.registryUnavailable ? (
+          <MasterSwitch on={false} unavailable turningOff={false} onChange={() => {}} />
+        ) : status === "ready" && agentAccess ? (
           <MasterSwitch on turningOff={changingAccess === false} onChange={props.onAccessChange} />
         ) : null}
       </header>
@@ -129,7 +156,15 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
       ))}
       {status === "error" ? (
         <LoadFailed message={props.errorMessage} onRetry={props.onRetry} />
-      ) : status === "loading" ? null : agentAccess ? (
+      ) : status === "loading" ? null : props.registryUnavailable ? (
+        <RegistryUnreadable
+          resetting={props.changing?.resetRegistry === true}
+          initialOpen={props.initialOpen?.reset === true}
+          home={props.headingRef}
+          onRetry={props.onRetry}
+          onReset={props.onResetRegistry}
+        />
+      ) : agentAccess ? (
         <AgentsOn {...props} />
       ) : (
         <AgentsOff
@@ -143,10 +178,13 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
 
 function MasterSwitch({
   on,
+  unavailable = false,
   turningOff,
   onChange,
 }: {
   on: boolean;
+  /** R8-5: off and disabled while the list of paired apps cannot be read. */
+  unavailable?: boolean;
   /** Sent and not confirmed: the switch stays on (agents can still connect) and says so. */
   turningOff: boolean;
   onChange: (on: boolean) => void;
@@ -159,7 +197,11 @@ function MasterSwitch({
           Allow agents
         </span>
         <span id={`${id}-desc`} className="sq-agents-sub" aria-live="polite">
-          {turningOff ? "Turning off…" : "Off disconnects every app at once"}
+          {unavailable
+            ? "Can’t be turned on right now"
+            : turningOff
+              ? "Turning off…"
+              : "Off disconnects every app at once"}
         </span>
       </span>
       <BaseSwitch.Root
@@ -167,6 +209,7 @@ function MasterSwitch({
         render={<button type="button" />}
         nativeButton
         checked={on}
+        disabled={unavailable}
         readOnly={turningOff}
         aria-busy={turningOff || undefined}
         onCheckedChange={(next: boolean) => {
@@ -233,6 +276,11 @@ function AgentsOff({
 function AgentsOn(props: AgentsPageProps): ReactElement {
   const { apps, revoked, requests, agentsPaused } = props;
   const resuming = props.changing?.agentsPaused === false;
+  // The revoked app whose Remove asks for confirmation (R8-2 A): there is no undo.
+  const [removing, setRemoving] = useState<string | null>(props.initialOpen?.remove ?? null);
+  const asked = revoked.find((a) => a.id === removing);
+  // The Remove button that asked: Cancel returns focus there (WebKit does not focus a clicked button).
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <>
       {agentsPaused ? (
@@ -296,6 +344,8 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
                     timeZone={props.timeZone}
                     onLevelChange={props.onLevelChange}
                     onRevoke={props.onRevoke}
+                    onPause={props.onPause}
+                    menuOpen={props.initialOpen?.menu === a.id}
                   />
                 ))}
               </ul>
@@ -305,39 +355,158 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
             <Section title="Revoked">
               <ul className="sq-agents-panel sq-agents-list">
                 {revoked.map((a) => (
-                  <li key={a.id} className="sq-agents-row" data-dimmed="">
-                    <AppTile name={a.name} kind={a.kind} />
-                    <span className="sq-agents-stack sq-agents-grow">
-                      <AppName name={a.name} />
-                      <span className="sq-agents-sub">It must ask again to reconnect.</span>
-                    </span>
-                  </li>
+                  <RevokedRow
+                    key={a.id}
+                    app={a}
+                    onRemove={(button) => {
+                      opener.current = button;
+                      setRemoving(a.id);
+                    }}
+                  />
                 ))}
               </ul>
             </Section>
           ) : null}
-          <Section title="No agent can ever">
-            <ul className="sq-agents-panel sq-agents-list sq-agents-rules">
-              <li className="sq-agents-row">
-                <Icon icon={Trash2} />
-                <span className="sq-agents-grow">Delete anything permanently</span>
-                <span className="sq-agents-sub">At any level</span>
-              </li>
-              <li className="sq-agents-row">
-                <Icon icon={Lock} />
-                <span className="sq-agents-grow">Change their own access or another app’s</span>
-                <span className="sq-agents-sub">At any level</span>
-              </li>
-              <li className="sq-agents-row">
-                <Icon icon={Settings} />
-                <span className="sq-agents-grow">Change Squurl’s settings</span>
-                <span className="sq-agents-sub">At any level</span>
-              </li>
-            </ul>
-          </Section>
+          <RemoveConfirmation
+            app={asked}
+            home={props.headingRef}
+            opener={opener}
+            onCancel={() => setRemoving(null)}
+            onRemove={(id) => {
+              setRemoving(null);
+              props.onRemove?.(id);
+            }}
+          />
+          <NeverRules />
         </div>
       </div>
     </>
+  );
+}
+
+/** What no agent can do at any level: fixed, and shown in every state but "Agents are off". */
+function NeverRules(): ReactElement {
+  return (
+    <Section title="No agent can ever">
+      <ul className="sq-agents-panel sq-agents-list sq-agents-rules">
+        <li className="sq-agents-row">
+          <Icon icon={Trash2} />
+          <span className="sq-agents-grow">Delete anything permanently</span>
+          <span className="sq-agents-sub">At any level</span>
+        </li>
+        <li className="sq-agents-row">
+          <Icon icon={Lock} />
+          <span className="sq-agents-grow">Change their own access or another app’s</span>
+          <span className="sq-agents-sub">At any level</span>
+        </li>
+        <li className="sq-agents-row">
+          <Icon icon={Settings} />
+          <span className="sq-agents-grow">Change Squurl’s settings</span>
+          <span className="sq-agents-sub">At any level</span>
+        </li>
+      </ul>
+    </Section>
+  );
+}
+
+/**
+ * R8-5 A: one panel in place of the lists when the core cannot read its list of paired apps. Try
+ * again reads it again; Reset asks first (no undo; Cancel is the default button) and afterwards
+ * the page is the ordinary "Agents are off" state.
+ */
+function RegistryUnreadable({
+  resetting,
+  initialOpen,
+  home,
+  onRetry,
+  onReset,
+}: {
+  resetting: boolean;
+  initialOpen: boolean;
+  home: RefObject<HTMLHeadingElement | null> | undefined;
+  onRetry: (() => void) | undefined;
+  onReset: (() => void) | undefined;
+}): ReactElement {
+  const [asking, setAsking] = useState(initialOpen);
+  // Reset, the panel goes (its button with it), so focus goes to the heading; cancelled, back to
+  // the Reset button (WebKit does not focus a clicked button, so it is named here).
+  const reset = useRef(false);
+  const resetButton = useRef<HTMLButtonElement | null>(null);
+  const id = useId();
+  return (
+    <div className="sq-agents-columns">
+      <div className="sq-agents-column">
+        <section className="sq-agents-panel sq-agents-fault" role="status" aria-labelledby={id}>
+          <span className="sq-agents-fault-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+              <path d="M3 4h10M3 8h6M3 12h4" />
+              <path d="M11 10l3 3M14 10l-3 3" />
+            </svg>
+          </span>
+          <h2 id={id} className="sq-agents-fault-title">
+            Squurl can’t read its list of paired apps
+          </h2>
+          <p className="sq-agents-fault-text">
+            Agents are off until it can, and no app can connect or ask to. Your library and Inbox
+            aren’t affected.
+          </p>
+          <p className="sq-agents-fault-text">
+            If trying again doesn’t help, reset the list. Every app will need to ask again.
+          </p>
+          <span className="sq-agents-fault-actions">
+            <Button variant="ink" onClick={() => onRetry?.()}>
+              Try again
+            </Button>
+            {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
+            <Button
+              ref={resetButton}
+              variant="neutral"
+              aria-disabled={resetting || undefined}
+              aria-busy={resetting || undefined}
+              onClick={() => {
+                if (!resetting) setAsking(true);
+              }}
+            >
+              {resetting ? "Resetting…" : "Reset paired apps…"}
+            </Button>
+          </span>
+        </section>
+        <NeverRules />
+      </div>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent
+          nested
+          title="Reset paired apps?"
+          finalFocus={() => {
+            const gone = reset.current || !resetButton.current?.isConnected;
+            reset.current = false;
+            return gone ? (home?.current ?? true) : (resetButton.current ?? true);
+          }}
+          description="Every app is unpaired and any waiting request is cancelled. Agent access turns off; when you turn it back on, each app asks to connect again."
+          actions={
+            <>
+              <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+              <Button
+                variant="ink"
+                onClick={() => {
+                  // Once only: a second click while the dialog fades out sends nothing.
+                  if (!asking) return;
+                  reset.current = true;
+                  setAsking(false);
+                  onReset?.();
+                }}
+              >
+                Reset
+              </Button>
+            </>
+          }
+        >
+          <p className="sq-dialog-description">
+            The unreadable list is kept aside on this Mac, not deleted.
+          </p>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
@@ -382,42 +551,61 @@ function AppRow({
   timeZone,
   onLevelChange,
   onRevoke,
+  onPause,
+  menuOpen,
 }: {
   app: AgentAppView;
+  /** Every agent is paused. */
   paused: boolean;
   now: number | undefined;
   timeZone: string | undefined;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
+  onPause: ((id: string, paused: boolean) => void) | undefined;
+  menuOpen: boolean;
 }): ReactElement {
   const name = shownName(app.name);
   const used = app.lastUsedAt ? lastUsed(app.lastUsedAt, now ?? Date.now(), timeZone) : null;
   const change = app.change;
-  // R4: "Organise · last used 21:42"; while everything is paused, "Paused". A change on its way
-  // says what it will do; the level shown stays the one the core confirmed.
+  const own = app.paused === true;
+  const quiet = paused || own;
+  // R4: "Organise · last used 21:42"; while everything is paused, "Paused". R8-1: an app paused on
+  // its own says what it gets back, and that Resume all leaves it paused (the core keeps the two
+  // pauses apart). A change on its way says what it will do; the state shown stays the confirmed one.
   const sub = change
     ? change.kind === "revoke"
       ? "Revoking…"
-      : `Changing to ${levelName(change.level)}…`
-    : paused
-      ? "Paused"
-      : `${levelName(app.level)} · ${used ? `last used ${used}` : "not used yet"}`;
+      : change.kind === "pause"
+        ? change.paused
+          ? "Pausing…"
+          : "Resuming…"
+        : change.kind === "level"
+          ? `Changing to ${levelName(change.level)}…`
+          : "Removing…"
+    : own
+      ? paused
+        ? "Paused by you · stays paused after Resume all"
+        : `Paused by you · ${levelName(app.level)} when resumed`
+      : paused
+        ? "Paused"
+        : `${levelName(app.level)} · ${used ? `last used ${used}` : "not used yet"}`;
+  const resuming = change?.kind === "pause" && !change.paused;
   return (
     <li
       className="sq-agents-row sq-agents-app"
-      data-dimmed={paused ? "" : undefined}
+      data-dimmed={quiet ? "" : undefined}
       aria-busy={change ? true : undefined}
     >
       <AppTile name={app.name} kind={app.kind} />
       <span className="sq-agents-stack sq-agents-grow">
         <span className="sq-agents-name-line">
           <AppName name={app.name} />
-          {!paused && app.presence === "working" ? (
+          {!quiet && app.presence === "working" ? (
             <span className="sq-agents-presence" data-presence="working">
               <span className="sq-agents-dot" aria-hidden="true" />
               Working now
             </span>
-          ) : !paused && app.presence === "connected" ? (
+          ) : !quiet && app.presence === "connected" ? (
             <span className="sq-agents-presence">Connected</span>
           ) : null}
         </span>
@@ -425,16 +613,35 @@ function AppRow({
           {sub}
         </span>
       </span>
-      <SegmentedControl
-        className="sq-agents-levels"
-        label={`${name}’s access`}
-        options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
-        value={app.level}
-        onValueChange={(v) => {
-          if (!change) onLevelChange(app.id, v as PairingLevel);
-        }}
-      />
-      <MenuRoot>
+      {own ? (
+        // R8-1 B: on a paused row Resume takes the access control's place. aria-disabled, not
+        // disabled, while it is on its way, so keyboard focus stays on it.
+        <Button
+          variant="neutral"
+          size="sm"
+          className="sq-agents-resume"
+          icon={<PlayGlyph />}
+          aria-label={`Resume ${name}`}
+          aria-disabled={change ? true : undefined}
+          aria-busy={resuming || undefined}
+          onClick={() => {
+            if (!change) onPause?.(app.id, false);
+          }}
+        >
+          Resume
+        </Button>
+      ) : (
+        <SegmentedControl
+          className="sq-agents-levels"
+          label={`${name}’s access`}
+          options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
+          value={app.level}
+          onValueChange={(v) => {
+            if (!change) onLevelChange(app.id, v as PairingLevel);
+          }}
+        />
+      )}
+      <MenuRoot {...(menuOpen ? { defaultOpen: true } : {})}>
         <MenuTrigger
           render={
             <IconButton label={`More for ${name}`} size={28} tone="muted">
@@ -442,18 +649,142 @@ function AppRow({
             </IconButton>
           }
         />
-        <MenuContent align="end">
+        {/* R8-1 B draws "Revoke <app>…"; Revoke asks nothing, so no ellipsis. */}
+        <MenuContent align="end" className="sq-agents-menu">
+          {own ? null : (
+            <>
+              <MenuItem
+                disabled={!!change}
+                onClick={() => {
+                  if (!change) onPause?.(app.id, true);
+                }}
+              >
+                Pause <bdi>{name}</bdi>
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
           <MenuItem
             disabled={!!change}
             onClick={() => {
               if (!change) onRevoke(app.id);
             }}
           >
-            Revoke
+            Revoke <bdi>{name}</bdi>
           </MenuItem>
         </MenuContent>
       </MenuRoot>
     </li>
+  );
+}
+
+/**
+ * A revoked app (R4, R8-2 A): kept so a person sees what happened, with a neutral Remove. The
+ * board's "Revoked <date>" is left out: the contract does not record when an app was revoked.
+ */
+function RevokedRow({
+  app,
+  onRemove,
+}: {
+  app: AgentAppView;
+  onRemove: (button: HTMLElement) => void;
+}): ReactElement {
+  const name = shownName(app.name);
+  const removing = app.change?.kind === "remove";
+  return (
+    <li className="sq-agents-row" data-dimmed="" aria-busy={removing || undefined}>
+      <AppTile name={app.name} kind={app.kind} />
+      <span className="sq-agents-stack sq-agents-grow">
+        <AppName name={app.name} />
+        <span className="sq-agents-sub" aria-live="polite">
+          {removing ? "Removing…" : "It must ask again to reconnect."}
+        </span>
+      </span>
+      <Button
+        variant="neutral"
+        size="sm"
+        className="sq-agents-remove"
+        aria-label={`Remove ${name}`}
+        aria-disabled={removing || undefined}
+        onClick={(event) => {
+          if (!removing) onRemove(event.currentTarget);
+        }}
+      >
+        Remove
+      </Button>
+    </li>
+  );
+}
+
+/**
+ * R8-2 A: Remove asks first. Cancel is the default button (it takes focus, so Return cancels);
+ * Return removes only from the Remove button itself; Escape cancels.
+ */
+function RemoveConfirmation({
+  app,
+  home,
+  opener,
+  onCancel,
+  onRemove,
+}: {
+  app: AgentAppView | undefined;
+  home: RefObject<HTMLHeadingElement | null> | undefined;
+  opener: RefObject<HTMLElement | null>;
+  onCancel: () => void;
+  onRemove: (id: string) => void;
+}): ReactElement {
+  // Kept while the dialog fades out after the app went, so its title never reads "Remove ?".
+  const last = useRef<AgentAppView | undefined>(undefined);
+  if (app) last.current = app;
+  const name = last.current ? shownName(last.current.name) : "";
+  // Cancelled, focus goes back to the row's Remove; removed (here or elsewhere), the row goes, so
+  // to the heading.
+  const removed = useRef(false);
+  return (
+    <Dialog
+      open={app !== undefined}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      <DialogContent
+        nested
+        title={`Remove ${name}?`}
+        className="sq-agents-confirm"
+        finalFocus={() => {
+          const gone = removed.current || !opener.current?.isConnected;
+          removed.current = false;
+          return gone ? (home?.current ?? true) : (opener.current ?? true);
+        }}
+        description={`${name} leaves this list. What it did stays in Activity under its name. If it asks to connect again, you answer it as a new app.`}
+        actions={
+          <>
+            <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+            <Button
+              variant="ink"
+              onClick={() => {
+                if (!app) return;
+                removed.current = true;
+                onRemove(app.id);
+              }}
+            >
+              Remove
+            </Button>
+          </>
+        }
+      >
+        <p className="sq-agents-confirm-note">This can’t be undone.</p>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** R8-1: the play glyph on Resume. */
+function PlayGlyph(): ReactElement {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" focusable="false" aria-hidden="true">
+      <path d="M2.5 1.2v7.6L8.6 5z" fill="currentColor" />
+    </svg>
   );
 }
 
