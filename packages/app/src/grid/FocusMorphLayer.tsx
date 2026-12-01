@@ -2,6 +2,7 @@
 // morph through a ref. Focused-view chrome goes in `children`.
 import {
   type FocusEvent,
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -67,17 +68,33 @@ function wrapFocus(
   edge: "start" | "end",
 ): void {
   if (!box) return;
-  const controls = [...box.querySelectorAll<HTMLElement>(CONTROLS)].filter(
-    (c) =>
-      c.tabIndex >= 0 &&
-      !c.matches(":disabled, [data-focus-edge]") &&
-      c.checkVisibility({ visibilityProperty: true }),
-  );
+  const controls = controlsIn(box);
   const from = e.relatedTarget;
   // From a control inside, an edge is a wrap; from the layer itself or from outside, an entry.
   const within = from instanceof Node && from !== box && box.contains(from);
   const first = edge === "start" ? !within : within;
   (first ? controls[0] : controls.at(-1))?.focus();
+}
+
+function controlsIn(box: HTMLElement): HTMLElement[] {
+  return [...box.querySelectorAll<HTMLElement>(CONTROLS)].filter(
+    (c) =>
+      c.tabIndex >= 0 &&
+      !c.matches(":disabled, [data-focus-edge]") &&
+      c.checkVisibility({ visibilityProperty: true }),
+  );
+}
+
+/**
+ * Shift-Tab from the layer itself (where focus lands on open): nothing before it but the inert
+ * page, so the browser sent focus to the body. It goes to the last control instead.
+ */
+function backFromLayer(e: KeyboardEvent<HTMLDivElement>): void {
+  if (e.key !== "Tab" || !e.shiftKey || e.target !== e.currentTarget) return;
+  const last = controlsIn(e.currentTarget).at(-1);
+  if (!last) return;
+  e.preventDefault();
+  last.focus();
 }
 
 export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactElement {
@@ -142,7 +159,13 @@ export function FocusMorphLayer<Id>(props: FocusMorphLayerProps<Id>): ReactEleme
       style={{ visibility: "hidden", pointerEvents: "none" }}
       {...(!modal
         ? {}
-        : { role: "dialog", "aria-modal": true, "aria-label": props.label, tabIndex: -1 })}
+        : {
+            role: "dialog",
+            "aria-modal": true,
+            "aria-label": props.label,
+            tabIndex: -1,
+            onKeyDown: backFromLayer,
+          })}
     >
       <div
         ref={backdrop}
