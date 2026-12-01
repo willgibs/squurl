@@ -125,6 +125,13 @@ import Testing
         ["id": .string(SimilarToolTests.start), "limit": 101] as JSON,
         ["id": .string(SimilarToolTests.start), "limit": 0],
         ["id": .string(SimilarToolTests.start), "cursor": "q1"], [:],
+        // Values of the wrong kind, refused before the core is asked.
+        ["id": 5], ["id": .null], ["id": [.string(SimilarToolTests.start)]],
+        ["id": .string(SimilarToolTests.start), "limit": 1.5],
+        ["id": .string(SimilarToolTests.start), "limit": "24"],
+        ["id": .string(SimilarToolTests.start), "limit": -1],
+        ["id": .string(SimilarToolTests.start), "limit": .null],
+        ["id": .string(SimilarToolTests.start), "tag": 5],
     ])
     func argumentsOutsideTheToolAreInvalid(_ arguments: JSON) async {
         let link = Self.link([], [], state: "ready")
