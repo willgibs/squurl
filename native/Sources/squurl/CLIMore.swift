@@ -116,7 +116,9 @@ extension CLI {
                 }
                 return 0
             }
-            let result = try await call("tags.add", ["name": name, "itemIds": ids])
+            // As `add --tag` does: a tag's id stands for its name.
+            let named = try await tagNames([name])
+            let result = try await call("tags.add", ["name": named[0], "itemIds": ids])
             let missing = result["missing"] as? [String] ?? []
             let added = result["added"] as? Int ?? 0
             let already = result["alreadyTagged"] as? Int ?? 0

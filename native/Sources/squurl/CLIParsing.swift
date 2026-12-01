@@ -205,7 +205,7 @@ struct Tag: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Tag items, or with --remove take the tag off them. A new name makes the tag.")
 
-    @Argument(help: "The tag's name (or id with --remove).")
+    @Argument(help: "The tag's name or id.")
     var name: String
 
     @Argument(help: "Item ids.")

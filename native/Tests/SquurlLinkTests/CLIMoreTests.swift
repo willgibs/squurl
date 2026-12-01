@@ -139,6 +139,11 @@ final class Sent: @unchecked Sendable {
         let asked = sent.all
         #expect(asked[0].1["name"] as? String == "swiss")
         #expect(asked[2].1["id"] as? String == tag)
+
+        // A tag's id stands for its name, as for `add --tag`: no tag named like an id is made.
+        #expect(await cli.tag(name: tag, ids: [Self.a], remove: false) == 0)
+        #expect(sent.all.suffix(2).map(\.0) == ["tags.list", "tags.add"])
+        #expect(sent.all.last?.1["name"] as? String == "Swiss")
     }
 
     @Test func trashAndRestoreCountAndSayWhatIsMissing() async throws {
