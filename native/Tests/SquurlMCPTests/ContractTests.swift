@@ -109,6 +109,15 @@ import Testing
         ("get_items", "ids", "items.get", ["ids"]),
         ("view_image", "ids", "items.media", ["ids"]),
         ("view_image", "size", "items.media", ["variant"]),
+        ("find_similar", "id", "items.similar", ["id"]),
+        ("find_similar", "limit", "items.similar", ["limit"]),
+        ("find_similar", "text", "items.similar", ["filter", "text"]),
+        ("find_similar", "collectionId", "items.similar", ["filter", "collectionId"]),
+        ("find_similar", "kinds", "items.similar", ["filter", "kinds"]),
+        ("find_similar", "scope", "items.similar", ["filter", "scope"]),
+        ("find_similar", "untagged", "items.similar", ["filter", "untagged"]),
+        ("find_similar", "addedAfter", "items.similar", ["filter", "addedAfter"]),
+        ("find_similar", "addedBefore", "items.similar", ["filter", "addedBefore"]),
         ("add_items", "collectionId", "items.add", ["collectionId"]),
         ("add_items", "tags", "items.add", ["tags"]),
         ("update_item", "id", "items.update", ["id"]),
@@ -196,6 +205,7 @@ import Testing
             "library_info": (true, false, false, false),
             "search_items": (true, false, false, false),
             "get_items": (true, false, false, false), "view_image": (true, false, false, false),
+            "find_similar": (true, false, false, false),
             "list_collections": (true, false, false, false),
             "list_tags": (true, false, false, false),
             "add_items": (false, false, false, true), "update_item": (false, true, true, false),
@@ -234,7 +244,8 @@ import Testing
     /// Every core command a tool uses is in the contract and open to MCP.
     @Test func commandsAreMcpCommands() {
         for name in [
-            "library.info", "items.query", "items.get", "items.media", "collections.list",
+            "library.info", "items.query", "items.get", "items.media", "items.similar",
+            "collections.list",
             "tags.list",
             "items.add", "items.update", "collections.addItems", "collections.removeItems",
             "tags.add",

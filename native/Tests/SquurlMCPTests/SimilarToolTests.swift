@@ -1,0 +1,106 @@
+import Foundation
+import Testing
+
+@testable import SquurlMCP
+
+/// `find_similar`: what it asks the core for, and the items it answers with, in the core's
+/// order, each with its distance.
+@Suite struct SimilarToolTests {
+    static let start = "itm_01JD3V00000000000000000001"
+    static let near = "itm_01JD3V00000000000000000002"
+    static let far = "itm_01JD3V00000000000000000003"
+    static let gone = "itm_01JD3V00000000000000000004"
+    static let poster = "tag_01JD3T00000000000000000001"
+
+    static func record(_ id: String, _ title: String) -> JSON {
+        [
+            "id": .string(id), "kind": "image", "title": .string(title), "width": 40,
+            "height": 30, "addedAt": "2026-12-01T10:00:00.000Z",
+            "tags": [["id": .string(poster), "name": "Poster"]], "collectionIds": [],
+            "note": "not in a summary",
+        ]
+    }
+
+    /// A core that knows one tag and answers `items.similar` with `rows`, `distances`, `state`.
+    static func link(_ rows: [String], _ distances: [JSON], state: String) -> FakeLink {
+        FakeLink { command, params in
+            switch command {
+            case "tags.list": return ["tags": [["id": .string(poster), "name": "Poster"]]]
+            case "items.similar":
+                return [
+                    "rows": .array(rows.map { [.string($0), 40, 30, .null] }),
+                    "distances": .array(distances), "state": .string(state),
+                ]
+            case "items.get":
+                // Another order than asked, and one item gone since the core answered.
+                let asked = params["ids"]?.array?.compactMap(\.string) ?? []
+                return [
+                    "items": .array(asked.reversed().filter { $0 != gone }.map { record($0, "T") }),
+                    "missing": .array(asked.filter { $0 == gone }.map { .string($0) }),
+                ]
+            default: return ["$error": ["code": "UNKNOWN_COMMAND", "message": "No."]]
+            }
+        }
+    }
+
+    @Test func itemsComeNearestFirstWithTheirDistances() async throws {
+        let link = Self.link([Self.near, Self.gone, Self.far], [0.0076, 0.3, 0.5], state: "ready")
+        let h = Harness(link: { _ in link })
+        let result = await h.call(
+            "find_similar",
+            ["id": .string(Self.start), "tag": "poster", "kinds": ["image"], "scope": "all"])
+        #expect(!result.isError, "\(result.json.serialized())")
+        #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
+        #expect(result.parsedDataBlock == result.structured)
+        let sent = try #require(link.sent.withLock { $0 }.first { $0.command == "items.similar" })
+        #expect(
+            sent.params == [
+                "id": .string(Self.start), "limit": 24,
+                "filter": ["kinds": ["image"], "scope": "all", "tagId": .string(Self.poster)],
+            ])
+        let items = result.structured["items"]?.array ?? []
+        #expect(items.compactMap { $0["id"]?.string } == [Self.near, Self.far])
+        #expect(items.compactMap { $0["distance"] } == [0.0076, 0.5])
+        #expect(items.first?["tags"] == ["Poster"])
+        #expect(items.first?["note"] == nil)
+        #expect(result.summary == "Returning 2 items.")
+    }
+
+    /// The state the core gives is not put into words: no sentence for it is written yet.
+    @Test(arguments: ["pending", "none"])
+    func otherStatesAnswerWhatThereIs(_ state: String) async {
+        let rows = state == "none" ? [] : [Self.near]
+        let link = Self.link(rows, state == "none" ? [] : [0.25], state: state)
+        let h = Harness(link: { _ in link })
+        let result = await h.call("find_similar", ["id": .string(Self.start), "limit": 100])
+        #expect(!result.isError, "\(result.json.serialized())")
+        #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
+        let sent = link.sent.withLock { $0 }.first { $0.command == "items.similar" }
+        #expect(sent?.params == ["id": .string(Self.start), "limit": 100])
+        #expect(result.structured["items"]?.array?.count == rows.count)
+        #expect(result.summary == (state == "none" ? "Returning 0 items." : "Returning 1 item."))
+    }
+
+    @Test func anUnknownTagFindsNothingWithoutAskingForPictures() async {
+        let link = Self.link([Self.near], [0.1], state: "ready")
+        let h = Harness(link: { _ in link })
+        let result = await h.call("find_similar", ["id": .string(Self.start), "tag": "nope"])
+        #expect(result.structured == ["items": []])
+        #expect(result.summary == "No tag has that name; found 0 items.")
+        #expect(link.commands == ["tags.list"])
+    }
+
+    @Test(arguments: [
+        ["id": .string(SimilarToolTests.start), "limit": 101] as JSON,
+        ["id": .string(SimilarToolTests.start), "limit": 0],
+        ["id": .string(SimilarToolTests.start), "cursor": "q1"], [:],
+    ])
+    func argumentsOutsideTheToolAreInvalid(_ arguments: JSON) async {
+        let link = Self.link([], [], state: "ready")
+        let h = Harness(link: { _ in link })
+        let result = await h.call("find_similar", arguments)
+        #expect(result.isError)
+        #expect(result.errorCode == "INVALID", "\(result.json.serialized())")
+        #expect(link.commands.isEmpty)
+    }
+}
