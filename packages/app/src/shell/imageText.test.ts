@@ -144,3 +144,49 @@ describe("the section", () => {
     expect(html).not.toContain("<b>");
   });
 });
+
+// Text from outside, and tags from a core that does not keep to the contract (review of lane CB3).
+describe("hostile text and tags", () => {
+  const done = (text: string) => item({ analysis: "done", imageTextLength: text.length });
+  it("leaves the section out when nothing is left to show once cleaned", async () => {
+    for (const blank of ["   ", "\n\n \n", " ​\n\u0007\n‮⁦ ⁩", "\r\n\t"])
+      expect(await render(done(blank), blank)).toBe("");
+  });
+  it("keeps markup, scripts, addresses and Markdown as plain text", async () => {
+    const odd = [
+      "<script>alert(1)</script>",
+      "javascript:alert(1)",
+      "https://example.com/a?b=c",
+      "**bold** [link](https://example.com)",
+      '<img src=x onerror="alert(1)">',
+    ].join("\n");
+    expect(shownText(odd)).toBe(odd);
+    const html = await render(done(odd), odd);
+    expect(html).not.toMatch(/<(script|img|a|b|strong)[\s>]/);
+    expect(html).not.toContain("href");
+    expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+  });
+  it("drops direction controls and keeps right-to-left lines as they are", () => {
+    const controls = "‪‫‬‭‮⁦⁧⁨⁩‎‏؜";
+    expect(shownText(`${controls}Copy${controls}\nمرحبا بالعالم\nשלום עולם`)).toBe(
+      "Copy\nمرحبا بالعالم\nשלום עולם",
+    );
+  });
+  it("keeps a whole 20,000 code point text, and a 5,000 character word, on their lines", () => {
+    const long = Array.from({ length: 400 }, (_, i) => `line ${i} ${"word ".repeat(9)}`.trim());
+    const text = Array.from(long.join("\n")).slice(0, 20_000).join("");
+    expect(shownText(text).split("\n")).toHaveLength(text.split("\n").length);
+    const word = "W".repeat(5_000);
+    expect(shownText(word)).toBe(word);
+    expect(wordCount(word)).toBe(1);
+  });
+  it("names languages without throwing whatever the tags are", () => {
+    const odd = ["und", "x-private", "e", "en_US", "a".repeat(35), "a".repeat(5_000), "123"];
+    expect(() => languagesLine(odd)).not.toThrow();
+    const twenty = ["ja", "en", "fr", "de", "it", "es", "pt", "nl", "sv", "da"];
+    const line = languagesLine([...twenty, ...twenty]);
+    expect(line).toBe(
+      "Read as Japanese, English, French, German, Italian, Spanish, Portuguese, Dutch, Swedish, and Danish",
+    );
+  });
+});

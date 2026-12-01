@@ -44,7 +44,11 @@ export function InspectorText({
   }, [texts, item.id, read]);
   const known = () => texts?.get(item.id);
   const state = useSyncExternalStore(texts?.subscribe ?? unsubscribed, known, known);
-  if (read && state?.status === "text") return <TextSection key={item.id} value={state.value} />;
+  const value = read && state?.status === "text" ? state.value : null;
+  // A text with nothing left to show once cleaned (only spaces, breaks or invisible characters) is
+  // no text: no section.
+  const shown = useMemo(() => (value ? shownText(value.text) : ""), [value]);
+  if (value && shown) return <TextSection key={item.id} value={value} shown={shown} />;
   if (item.analysis === "pending" && item.kind === "image") {
     return (
       <section className="sq-sheet-section">
@@ -56,10 +60,9 @@ export function InspectorText({
   return null;
 }
 
-function TextSection({ value }: { value: ImageTextValue }): ReactElement {
+function TextSection({ value, shown }: { value: ImageTextValue; shown: string }): ReactElement {
   const toasts = useToast();
   const [seen, setSeen] = usePreference(PREFERENCES.imageTextSeen);
-  const shown = useMemo(() => shownText(value.text), [value.text]);
   const words = useMemo(() => wordCount(shown), [shown]);
   const languages = useMemo(() => languagesLine(value.languages), [value.languages]);
   const [open, setOpen] = useState(false);
