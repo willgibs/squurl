@@ -24,6 +24,8 @@ export interface DialogContentProps {
   /** Buttons at the bottom right; wrap the dismissing one in `<DialogClose render={…} />`. */
   actions?: ReactNode;
   className?: string;
+  /** Where focus goes on close (Base UI `finalFocus`); by default, back where it came from. */
+  finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
 }
 
 /**
@@ -36,13 +38,18 @@ export function DialogContent({
   children,
   actions,
   className,
+  finalFocus,
 }: DialogContentProps): ReactElement {
   return (
     <PopupLayer.Provider value="modal">
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="sq-scrim" />
         <BaseDialog.Viewport className="sq-dialog-viewport">
-          <BaseDialog.Popup className={cx("sq-glass sq-dialog", className)} data-material="overlay">
+          <BaseDialog.Popup
+            className={cx("sq-glass sq-dialog", className)}
+            data-material="overlay"
+            {...(finalFocus === undefined ? {} : { finalFocus })}
+          >
             <BaseDialog.Title className="sq-dialog-title">{title}</BaseDialog.Title>
             {description ? (
               <BaseDialog.Description className="sq-dialog-description">

@@ -1,6 +1,6 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Lock, MoreHorizontal, Settings, Terminal, Trash2 } from "lucide-react";
-import { type ReactElement, type RefObject, useId, useState } from "react";
+import { type ReactElement, type RefObject, useId, useRef, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
 import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
@@ -160,6 +160,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
         <RegistryUnreadable
           resetting={props.changing?.resetRegistry === true}
           initialOpen={props.initialOpen?.reset === true}
+          home={props.headingRef}
           onRetry={props.onRetry}
           onReset={props.onResetRegistry}
         />
@@ -359,6 +360,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
           ) : null}
           <RemoveConfirmation
             app={asked}
+            home={props.headingRef}
             onCancel={() => setRemoving(null)}
             onRemove={(id) => {
               setRemoving(null);
@@ -405,15 +407,19 @@ function NeverRules(): ReactElement {
 function RegistryUnreadable({
   resetting,
   initialOpen,
+  home,
   onRetry,
   onReset,
 }: {
   resetting: boolean;
   initialOpen: boolean;
+  home: RefObject<HTMLHeadingElement | null> | undefined;
   onRetry: (() => void) | undefined;
   onReset: (() => void) | undefined;
 }): ReactElement {
   const [asking, setAsking] = useState(initialOpen);
+  // Reset, the panel goes (its button with it), so focus goes to the heading.
+  const reset = useRef(false);
   const id = useId();
   return (
     <div className="sq-agents-columns">
@@ -457,6 +463,11 @@ function RegistryUnreadable({
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent
           title="Reset paired apps?"
+          finalFocus={() => {
+            const gone = reset.current;
+            reset.current = false;
+            return gone ? (home?.current ?? true) : true;
+          }}
           description="Every app is unpaired and any waiting request is cancelled. Agent access turns off; when you turn it back on, each app asks to connect again."
           actions={
             <>
@@ -464,6 +475,7 @@ function RegistryUnreadable({
               <Button
                 variant="ink"
                 onClick={() => {
+                  reset.current = true;
                   setAsking(false);
                   onReset?.();
                 }}
@@ -688,14 +700,18 @@ function RevokedRow({ app, onRemove }: { app: AgentAppView; onRemove: () => void
  */
 function RemoveConfirmation({
   app,
+  home,
   onCancel,
   onRemove,
 }: {
   app: AgentAppView | undefined;
+  home: RefObject<HTMLHeadingElement | null> | undefined;
   onCancel: () => void;
   onRemove: (id: string) => void;
 }): ReactElement {
   const name = app ? shownName(app.name) : "";
+  // Cancelled, focus goes back to the row's Remove; removed, the row goes, so to the heading.
+  const removed = useRef(false);
   return (
     <Dialog
       open={app !== undefined}
@@ -706,11 +722,23 @@ function RemoveConfirmation({
       <DialogContent
         title={`Remove ${name}?`}
         className="sq-agents-confirm"
+        finalFocus={() => {
+          const gone = removed.current;
+          removed.current = false;
+          return gone ? (home?.current ?? true) : true;
+        }}
         description={`${name} leaves this list. What it did stays in Activity under its name. If it asks to connect again, you answer it as a new app.`}
         actions={
           <>
             <DialogClose render={<Button variant="neutral">Cancel</Button>} />
-            <Button variant="ink" onClick={() => app && onRemove(app.id)}>
+            <Button
+              variant="ink"
+              onClick={() => {
+                if (!app) return;
+                removed.current = true;
+                onRemove(app.id);
+              }}
+            >
               Remove
             </Button>
           </>

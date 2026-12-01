@@ -244,7 +244,9 @@ test("keyboard only: a sensible order, and every action from the keys", async ({
   // Revoke from the menu with Return.
   await claudeMore.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("menuitem", { name: "Revoke" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Pause Claude Desktop" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Revoke Claude Desktop" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await list(page))?.clients.find((c) => c.name === "Claude Desktop")?.state)
@@ -462,4 +464,149 @@ test("hostile names are plain text and never break the layout", async ({ page })
       (panelBox?.x ?? 0) + (panelBox?.width ?? 0),
     );
   }
+});
+
+// Round 8 (boards R8-1 B, R8-2 A, R8-5 A): one app paused on its own, Remove on a revoked row,
+// and the list of paired apps that cannot be read.
+
+const service = (page: Page, set: { agentsPaused?: boolean; registryUnavailable?: boolean }) =>
+  page.evaluate((s) => {
+    const svc = window.__settingsMock?.library.service;
+    if (!svc) return;
+    if (s.agentsPaused !== undefined) svc.agentsPaused = s.agentsPaused;
+    if (s.registryUnavailable !== undefined) svc.registryUnavailable = s.registryUnavailable;
+  }, set);
+const cursor = async (page: Page) => (await list(page))?.clients.find((c) => c.name === "Cursor");
+
+test("pause one app from its menu and resume it from its row, by mouse", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  const s = settings(page);
+  await s.getByRole("button", { name: "More for Cursor" }).click();
+  await page.getByRole("menuitem", { name: "Pause Cursor" }).click();
+  await expect(s.getByText("Paused by you · Read when resumed")).toBeVisible();
+  await expect(group(page, "Cursor’s access")).toHaveCount(0);
+  expect((await cursor(page))?.paused).toBe(true);
+  await s.getByRole("button", { name: "More for Cursor" }).click();
+  await expect(page.getByRole("menuitem", { name: "Pause Cursor" })).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: "Revoke Cursor" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(s).toBeVisible();
+  await s.getByRole("button", { name: "Resume Cursor" }).click();
+  await expect(group(page, "Cursor’s access")).toBeVisible();
+  await expect.poll(async () => (await cursor(page))?.paused).toBeFalsy();
+});
+
+test("pause and resume one app by keyboard; pending until the core agrees", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  const s = settings(page);
+  await s.getByRole("button", { name: "More for Cursor" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Pause Cursor" })).toBeFocused();
+  await mock(page, "hold", "clients.setPaused");
+  await page.keyboard.press("Enter");
+  await expect(s.getByText("Pausing…")).toBeVisible();
+  expect((await cursor(page))?.paused).toBeFalsy();
+  await mock(page, "release", "clients.setPaused");
+  await expect(s.getByText("Paused by you · Read when resumed")).toBeVisible();
+  // WebKit does not Tab to buttons by default, so focus is put on Resume.
+  await s.getByRole("button", { name: "Resume Cursor" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(group(page, "Cursor’s access")).toBeVisible();
+  await expect.poll(async () => (await cursor(page))?.paused).toBeFalsy();
+});
+
+test("Resume all lifts only the global pause; an app paused on its own stays paused", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  const s = settings(page);
+  await s.getByRole("button", { name: "More for Cursor" }).click();
+  await page.getByRole("menuitem", { name: "Pause Cursor" }).click();
+  await expect(s.getByText("Paused by you · Read when resumed")).toBeVisible();
+  await service(page, { agentsPaused: true });
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(s.getByText("Paused by you · stays paused after Resume all")).toBeVisible();
+  await expect(s.getByText("Paused", { exact: true })).toBeVisible();
+  await s.getByRole("button", { name: "Resume all" }).click();
+  await expect(s.getByText("All agents are paused")).toHaveCount(0);
+  await expect(s.getByText("Paused by you · Read when resumed")).toBeVisible();
+  await expect(s.getByRole("button", { name: "Resume Cursor" })).toBeVisible();
+  const l = await list(page);
+  expect(l?.agentsPaused).toBe(false);
+  expect(l?.clients.find((c) => c.name === "Cursor")?.paused).toBe(true);
+});
+
+test("Remove asks first: Cancel is the default, Escape cancels; then a toast", async ({ page }) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  const s = settings(page);
+  await s.getByRole("button", { name: "More for Cursor" }).click();
+  await page.getByRole("menuitem", { name: "Revoke Cursor" }).click();
+  const remove = s.getByRole("button", { name: "Remove Cursor" });
+  await expect(remove).toBeVisible();
+  const confirm = page.getByRole("dialog", { name: "Remove Cursor?" });
+  // Escape cancels, and only the confirmation closes.
+  await remove.click();
+  await expect(confirm).toBeVisible();
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(confirm.getByText("This can’t be undone.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(s).toBeVisible();
+  // Return on the default button cancels.
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(confirm).toHaveCount(0);
+  expect((await cursor(page))?.state).toBe("revoked");
+  // Return on Remove removes.
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Remove" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Removed Cursor")).toBeVisible();
+  await expect(s.getByRole("heading", { name: "Revoked" })).toHaveCount(0);
+  await expect(s.getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  await expect.poll(async () => await cursor(page)).toBeUndefined();
+});
+
+test("an unreadable list: one panel, the switch disabled; Reset asks, then agents are off", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await service(page, { registryUnavailable: true });
+  await toggleKey(page);
+  const s = settings(page);
+  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await expect(s.getByRole("switch", { name: "Allow agents" })).toBeDisabled();
+  await expect(s.getByText("Can’t be turned on right now")).toBeVisible();
+  await expect(s.getByRole("heading", { name: "No agent can ever" })).toBeVisible();
+  await s.getByRole("button", { name: "Try again" }).click();
+  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  const reset = s.getByRole("button", { name: "Reset paired apps…" });
+  const confirm = page.getByRole("dialog", { name: "Reset paired apps?" });
+  await reset.click();
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(s).toBeVisible();
+  await reset.focus();
+  await page.keyboard.press("Enter");
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(confirm).toHaveCount(0);
+  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await reset.click();
+  await confirm.getByRole("button", { name: "Reset" }).click();
+  await expect(s.getByText("Agents are off")).toBeVisible();
+  await expect(s.getByRole("button", { name: "Turn on agents" })).toBeVisible();
+  await expect(s.getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  const l = await list(page);
+  expect(l?.agentAccess).toBe(false);
+  expect(l?.clients).toHaveLength(0);
 });
