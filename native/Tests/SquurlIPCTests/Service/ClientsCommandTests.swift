@@ -181,9 +181,12 @@ import Testing
 
     // MARK: clients.setupText
 
-    @Test func setupTextFillsInTheHelperPath() async throws {
+    /// The text each agent app's documentation asks for (`docs/protocols/mcp.md`), its JSON spread
+    /// over lines, for a path with a space, a double quote, a backslash and an apostrophe.
+    /// core-mock's `setup-text.test.ts` pins the same four texts for the same path.
+    @Test func setupTextIsWhatEachAppAsksFor() async throws {
         let f = Fixture()
-        f.helperPath = "/Apps/It's Squurl.app/Contents/Helpers/squurl"
+        f.helperPath = #"/Users/me/My "Apps" \ It's/Squurl.app/Contents/Helpers/squurl"#
         f.relaunch()
         let helper = try #require(f.helperPath)
         func text(_ setup: String) async throws -> String {
@@ -193,24 +196,46 @@ import Testing
             #expect(result["helperPath"] as? String == helper)
             return try #require(result["text"] as? String)
         }
-        let command = #""command":"/Apps/It's Squurl.app/Contents/Helpers/squurl""#
         #expect(
-            try await text("claude_desktop")
-                == #"{"mcpServers":{"squurl":{\#(command),"args":["mcp","--client","claude-desktop"]}}}"#
-        )
-        #expect(
-            try await text("cursor")
-                == #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),"args":["mcp","--client","cursor"]}}}"#
-        )
-        #expect(
-            try await text("vscode")
-                == #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),"args":["mcp","--client","vscode"],"tools":["*"]}}}"#
-        )
-        let quoted = command.replacingOccurrences(of: "'", with: #"'\''"#)
+            try await text("claude_desktop") == #"""
+                {
+                  "mcpServers": {
+                    "squurl": {
+                      "command": "/Users/me/My \"Apps\" \\ It's/Squurl.app/Contents/Helpers/squurl",
+                      "args": ["mcp", "--client", "claude-desktop"]
+                    }
+                  }
+                }
+                """#)
         #expect(
             try await text("claude_code")
-                == #"claude mcp add-json --scope user squurl '{"type":"stdio",\#(quoted),"args":["mcp","--client","claude-code"]}'"#
+                == #"claude mcp add-json --scope user squurl '{"type":"stdio","command":"/Users/me/My \"Apps\" \\ It'\''s/Squurl.app/Contents/Helpers/squurl","args":["mcp","--client","claude-code"]}'"#
         )
+        #expect(
+            try await text("cursor") == #"""
+                {
+                  "mcpServers": {
+                    "squurl": {
+                      "type": "stdio",
+                      "command": "/Users/me/My \"Apps\" \\ It's/Squurl.app/Contents/Helpers/squurl",
+                      "args": ["mcp", "--client", "cursor"]
+                    }
+                  }
+                }
+                """#)
+        #expect(
+            try await text("vscode") == #"""
+                {
+                  "mcpServers": {
+                    "squurl": {
+                      "type": "stdio",
+                      "command": "/Users/me/My \"Apps\" \\ It's/Squurl.app/Contents/Helpers/squurl",
+                      "args": ["mcp", "--client", "vscode"],
+                      "tools": ["*"]
+                    }
+                  }
+                }
+                """#)
         #expect((await f.call("clients.setupText", ["setup": "manual"])).code == "INVALID")
     }
 
@@ -221,6 +246,20 @@ import Testing
         let r = await f.call("clients.setupText", ["setup": "cursor"])
         #expect(r.code == "INTERNAL")
         #expect(r.reason == "helper_missing")
+    }
+
+    /// A `'` with a mark on it (`'` and U+0301 are one Character to Swift) is closed, escaped and
+    /// reopened like any other, so a shell reads one argument and runs nothing. Compared as UTF-8,
+    /// since `==` on String would let canonically equal texts pass. core-mock's
+    /// `setup-text.test.ts` pins the same text and runs it under /bin/sh and /bin/zsh.
+    @Test func setupTextClosesAnApostropheThatCarriesAMark() {
+        let helper = "/Users/x/It'\u{301}s $(printf PWNED) x'\u{301}/squurl"
+        let text = SetupText.text(for: .claudeCode, helper: helper)
+        let want =
+            #"claude mcp add-json --scope user squurl '{"type":"stdio","command":"/Users/x/It'\''"#
+            + "\u{301}" + #"s $(printf PWNED) x'\''"# + "\u{301}"
+            + #"/squurl","args":["mcp","--client","claude-code"]}'"#
+        #expect(Array(text.utf8) == Array(want.utf8), "\(text.debugDescription)")
     }
 
     // MARK: Pairing events

@@ -29,16 +29,33 @@ The shim connects lazily, on the first request that needs the core, and reconnec
 
 ## Setting up an agent app (the person pastes the text)
 
-Squurl never writes another app's settings. Settings › Agents › "Connect an app" shows, for the app the person picks, where the text goes and the exact text `clients.setupText` returns, with a Copy button; the person adds it to the app themselves (Flow A in `socket.md` still describes the app writing it, which is not what is built). `<squurl>` is the absolute path of the bundled helper; if Squurl moves, the person copies the text again. The text is for the setup that applies to the person's whole account, never a project folder.
+Squurl never writes another app's settings. Settings › Agents › "Connect an app" shows, for the app the person picks, where the text goes and the exact text `clients.setupText` returns, with a Copy button; the person adds it to the app themselves (Flow A in `socket.md`). `<squurl>` is the absolute path of the bundled helper; if Squurl moves, the person copies the text again. The text is for the setup that applies to the person's whole account, never a project folder.
 
-| Agent app | File or command | Shape | Source |
+| Agent app | File or command | Entry, keys in the order the source shows | Source |
 |---|---|---|---|
-| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | `{"mcpServers":{"squurl":{"command":"<squurl>","args":["mcp","--client","claude-desktop"]}}}`; the user must quit and reopen Claude | verified by the author: modelcontextprotocol.io, "Connect to local MCP servers" |
-| Claude Code | `claude mcp add-json --scope user squurl '<entry>'`, which the person runs. User scope lives in `~/.claude.json`, which the app does not edit. | `{"type":"stdio","command":"<squurl>","args":["mcp","--client","claude-code"]}` | verified by the author: code.claude.com/docs/en/mcp |
-| Cursor | `~/.cursor/mcp.json` | `{"mcpServers":{"squurl":{"type":"stdio","command":"<squurl>","args":["mcp","--client","cursor"]}}}` | verified by the author: cursor.com/docs/context/mcp |
-| VS Code (Copilot) | `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json` when set) | `{"mcpServers":{"squurl":{"type":"stdio","command":"<squurl>","args":["mcp","--client","vscode"],"tools":["*"]}}}` | verified by the author: code.visualstudio.com/docs/copilot/reference/mcp-configuration |
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json`, under `mcpServers`; the person quits and reopens Claude | `"squurl": {"command": "<squurl>", "args": ["mcp", "--client", "claude-desktop"]}` | modelcontextprotocol.io/docs/develop/connect-local-servers |
+| Claude Code | `claude mcp add-json --scope user squurl '<entry>'`, which the person runs. User scope lives in `~/.claude.json`, which the app does not edit. | `{"type":"stdio","command":"<squurl>","args":["mcp","--client","claude-code"]}` | code.claude.com/docs/en/mcp |
+| Cursor | `~/.cursor/mcp.json`, under `mcpServers` | `"squurl": {"type": "stdio", "command": "<squurl>", "args": ["mcp", "--client", "cursor"]}` | cursor.com/docs/context/mcp (now redirects to docs.grok.com/build/agents-window/mcp) |
+| VS Code (Copilot) | `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json` when set), under `mcpServers` | `"squurl": {"type": "stdio", "command": "<squurl>", "args": ["mcp", "--client", "vscode"], "tools": ["*"]}` | code.visualstudio.com/docs/copilot/reference/mcp-configuration |
 
-No entry carries a token or an `env` secret. The config rows were not re-checked in review; the shell lane re-reads each source before shipping its tick box.
+For a settings file the text is a whole file, `{"mcpServers": {"squurl": <entry>}}`, spread over lines: two spaces a level, a list of strings on one line. Above it the panel adds "If the file already lists servers, add only the “squurl” entry to its “mcpServers”." For Claude Code the text is one command, its JSON on one line in single quotes. With the bundled helper, Claude Desktop's text and Claude Code's:
+
+```json
+{
+  "mcpServers": {
+    "squurl": {
+      "command": "/Applications/Squurl.app/Contents/Helpers/squurl",
+      "args": ["mcp", "--client", "claude-desktop"]
+    }
+  }
+}
+```
+
+```sh
+claude mcp add-json --scope user squurl '{"type":"stdio","command":"/Applications/Squurl.app/Contents/Helpers/squurl","args":["mcp","--client","claude-code"]}'
+```
+
+The helper's path is written as a JSON string, so a space, a quote or a backslash in it still gives valid JSON, and each `'` in the command becomes `'\''`, so a shell reads the JSON as one argument. Both cores return the same text, character for character; conformance scenario 31 pins all four. No entry carries a token or an `env` secret. Each row was checked against its source on 30 November 2026.
 
 ## Tools
 

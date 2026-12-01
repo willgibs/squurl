@@ -123,7 +123,7 @@ Both flows end in the same state: an `active` record in `clients.json` and a tok
 
 A record's `state` is `active` or `revoked`; revoked records stay so old activity keeps its name. `setup` is `claude-desktop`, `claude-code`, `cursor`, `vscode`, `manual`, `prompt`, `extension` or `iphone`. `iphone` and watch-folder records have no token file: those sources never use the socket. The open library's `clients` table gets a copy of `id`, `name` and `kind` the first time a client writes (store change for the core lane: `registerClient` must take the registry's id).
 
-**Flow A, from Settings.** The user picks an agent app and its scopes. The app creates the record and token file, then writes that app's MCP entry pointing at `squurl mcp --client <label>` (`mcp.md`). The config carries only the label. Doing this turns agent access on.
+**Flow A, from Settings.** With agent access on, the person opens Settings → Agents → Connect an app and picks an agent app. The app shows the text `clients.setupText` returns for it, which starts `squurl mcp --client <label>` (`mcp.md`), and copies it; the person adds it to that app's settings themselves, or for Claude Code runs it in Terminal. Squurl never writes another app's settings, and this step creates no record and no token file: the first time the agent app starts the helper, the helper asks to connect as in Flow B and the person allows it there. The config carries only the label.
 
 **Flow B, asked by the client.** Only the `squurl mcp` shim (kind `agent`) and `squurl pair` (kind `cli`) send it. An unpaired client gets:
 

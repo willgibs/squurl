@@ -41,7 +41,8 @@ const APPS: readonly { value: ConnectApp; label: string; where: ReactNode; after
     where: (
       <>
         Add this to <Path>~/Library/Application Support/Claude/claude_desktop_config.json</Path>,
-        then quit and reopen Claude.
+        then quit and reopen Claude. If the file already lists servers, add only the “squurl” entry
+        to its “mcpServers”.
       </>
     ),
   },
@@ -60,7 +61,8 @@ const APPS: readonly { value: ConnectApp; label: string; where: ReactNode; after
     label: "Cursor",
     where: (
       <>
-        Add this to <Path>~/.cursor/mcp.json</Path>.
+        Add this to <Path>~/.cursor/mcp.json</Path>. If the file already lists servers, add only the
+        “squurl” entry to its “mcpServers”.
       </>
     ),
   },
@@ -69,7 +71,8 @@ const APPS: readonly { value: ConnectApp; label: string; where: ReactNode; after
     label: "VS Code",
     where: (
       <>
-        Add this to <Path>~/.copilot/mcp-config.json</Path>.
+        Add this to <Path>~/.copilot/mcp-config.json</Path>. If the file already lists servers, add
+        only the “squurl” entry to its “mcpServers”.
       </>
     ),
   },
