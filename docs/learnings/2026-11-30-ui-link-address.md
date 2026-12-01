@@ -1,0 +1,4 @@
+- 2026-11-30 (ui link address): a link's display address is `shortAddress` in packages/app/src/shell/address.ts; `foundOnPage` (same href without the `#` part, after URL parsing) is the one "differs" rule; `openAddress` opens through a temporary `target="_blank"` link, the path the Mac app hands to the browser; `copyText` (shell/clipboard.ts) is the only clipboard writer.
+- The item menu reads the card's record when it opens: a story that right-clicks must wait for `controller.record(idx)`, or the link actions are missing.
+- A Base UI tooltip under the Inspector's address covers the lines below it; a Playwright `hover()` on them waits for the whole test timeout. Move the pointer away and expect the tooltip hidden first.
+- Playwright filters are regexes over the path: in this worktree `link-address` matched every spec; filter on `interaction/link-address`.
