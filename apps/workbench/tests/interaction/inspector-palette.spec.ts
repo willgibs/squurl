@@ -113,3 +113,37 @@ test("a collection's color is a small rounded square, in its chip and in the lis
   await expect(panel(page).getByRole("listbox")).toBeVisible();
   expect(await radius(".sq-shell-picklist-swatch")).toBe("3px");
 });
+
+test("a held Return copies once", async ({ page }) => {
+  await openStory(page, "app-inspector--edit");
+  await swatch(page, "#EDE6D8").focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => copied(page)).toEqual(["#EDE6D8"]);
+  await page.waitForTimeout(200);
+  expect(await copied(page)).toEqual(["#EDE6D8"]);
+});
+
+test("the menu's Copy gives the focus back to the swatch", async ({ page }) => {
+  await openStory(page, "app-inspector--edit");
+  await swatch(page, "#D9C7A3").focus();
+  await swatch(page, "#D9C7A3").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "#D9C7A3" });
+  await menu.getByRole("menuitem", { name: "Copy" }).press("Enter");
+  await expect(menu).toBeHidden();
+  await expect(swatch(page, "#D9C7A3")).toBeFocused();
+});
+
+// Shell.tsx takes Escape in the capture phase from any target that is not a text field while the
+// focused view is open, so Escape in this menu closes the whole view (outside this lane).
+test.fixme("Escape closes the menu and leaves the focused view open", async ({ page }) => {
+  await openStory(page, "app-inspector--edit");
+  await swatch(page, "#D9C7A3").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "#D9C7A3" });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(swatch(page, "#D9C7A3")).toBeFocused();
+});

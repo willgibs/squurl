@@ -24,7 +24,9 @@ export function InspectorPalette({
   const swatches = useRef<(HTMLButtonElement | null)[]>([]);
   // Which swatch says "Copied", by its place in the row.
   const [copied, setCopied] = useState<number | null>(null);
-  const [menu, setMenu] = useState<{ index: number; anchor: Anchor } | null>(null);
+  // The menu stays mounted while it closes, so it can give the focus back to its swatch.
+  const [menu, setMenu] = useState<{ index: number; anchor: Anchor; open: boolean } | null>(null);
+  const closeMenu = () => setMenu((m) => (m ? { ...m, open: false } : m));
 
   // Another item starts without a confirmation or a menu.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the item changes.
@@ -81,11 +83,15 @@ export function InspectorPalette({
               type="button"
               className="sq-unbutton sq-swatch sq-shell-palette-swatch"
               aria-label={paletteValue(entry.color)}
-              data-open={menu?.index === i ? "" : undefined}
+              data-open={menu?.open && menu.index === i ? "" : undefined}
               onClick={(e) => {
                 // A double click copies once: its second click is not another copy.
                 if (e.detail > 1) return;
                 copy(i);
+              }}
+              onKeyDown={(e) => {
+                // A held Return copies once: the keys it repeats are not more clicks.
+                if (e.key === "Enter" && e.repeat) e.preventDefault();
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -95,6 +101,7 @@ export function InspectorPalette({
                 // our own: in the focused view the arrow keys step items, so a menu opened from the
                 // keyboard could not be moved through; Return already copies.)
                 setMenu({
+                  open: true,
                   index: i,
                   anchor:
                     x === 0 && y === 0
@@ -120,9 +127,9 @@ export function InspectorPalette({
         {value ? `Copied ${paletteValue(value.color)}` : ""}
       </span>
       <Menu
-        open={menu !== null}
+        open={menu?.open ?? false}
         onOpenChange={(open) => {
-          if (!open) setMenu(null);
+          if (!open) closeMenu();
         }}
       >
         {menu ? (
@@ -134,7 +141,7 @@ export function InspectorPalette({
             <MenuItem
               onClick={() => {
                 const index = menu.index;
-                setMenu(null);
+                closeMenu();
                 copy(index);
               }}
             >
