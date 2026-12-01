@@ -38,6 +38,15 @@ const STATES: Record<string, { last?: LastSave; connection: string }> = {
   saving: { last: record({ phase: "saving" }), connection: "connected" },
   "saved-for-later": { last: record({ phase: "queued" }), connection: "closed" },
   failed: { last: record({ phase: "failed", reason: "fetch_failed" }), connection: "connected" },
+  "saved-link": {
+    last: record({
+      kind: "link",
+      name: "journal.example.org/harbor-posters",
+      address: IMAGE.pageUrl,
+      retry: { info: { linkUrl: IMAGE.pageUrl, pageUrl: IMAGE.pageUrl } },
+    }),
+    connection: "connected",
+  },
   "not-connected": { connection: "not_connected" },
   "nothing-yet": { connection: "connected" },
 };
