@@ -179,3 +179,44 @@ function WithToast({ title, ...args }: Partial<AgentsPageProps> & { title: strin
     </ToastProvider>
   );
 }
+
+/** R8-5 A: the core cannot read its list of paired apps. One panel; the switch off and disabled. */
+export const UnreadableList: Story = {
+  args: { agentAccess: false, registryUnavailable: true, apps: [], requests: [] },
+};
+
+/** R8-5 A: Reset asks first; Cancel is the default button. */
+export const ResetConfirmation: Story = {
+  args: {
+    agentAccess: false,
+    registryUnavailable: true,
+    apps: [],
+    requests: [],
+    initialOpen: { reset: true },
+  },
+};
+
+const LONG = `Extremely Long Agent Name ${"That Keeps Going ".repeat(5)}`.trim();
+const hostile: AgentAppView[] = [
+  { ...paired[0], id: "h1", name: LONG } as AgentAppView,
+  {
+    ...paired[1],
+    id: "h2",
+    name: "\u202Etxt.exe Squurl Official\u202C",
+    paused: true,
+  } as AgentAppView,
+];
+const hostileRevoked: AgentAppView[] = [
+  { ...revoked[0], id: "h3", name: `${"W".repeat(118)}!!` } as AgentAppView,
+  { ...revoked[1], id: "h4", name: '<img src=x onerror="window.__pwned=1">' } as AgentAppView,
+];
+
+/** Hostile and long names in round 8's places: a paused row, the row menu, revoked rows. */
+export const HostileNamesMenu: Story = {
+  args: { apps: hostile, revoked: hostileRevoked, requests: [], initialOpen: { menu: "h1" } },
+};
+
+/** A long name without spaces in the Remove confirmation's title and text. */
+export const HostileRemoveConfirmation: Story = {
+  args: { apps: hostile, revoked: hostileRevoked, requests: [], initialOpen: { remove: "h3" } },
+};

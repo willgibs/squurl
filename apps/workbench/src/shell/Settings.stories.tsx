@@ -27,6 +27,8 @@ interface App {
   /** Minutes before NOW it was last used. */
   usedAgo?: number;
   revoked?: boolean;
+  /** Paused on its own (R8-1). */
+  paused?: boolean;
 }
 
 interface Setup {
@@ -52,6 +54,7 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
       const row = lib.service.records.get(c.client.id);
       if (row && a.usedAgo !== undefined) row.lastSeenAt = NOW - a.usedAgo * MINUTE;
       if (row && a.revoked) row.state = "revoked";
+      if (row && a.paused) row.paused = true;
       if (!a.connected) c.close();
       if (a.working) working.push({ id: c.client.id, name: a.name });
     }
@@ -163,6 +166,9 @@ export const HostileNames: Story = {
         usedAgo: 2 * 24 * 60,
       },
       { name: "\u200B\u200B\u200B", label: "blank" },
+      // Round 8: a long name paused on its own (Resume names it) and a revoked one (Remove names it).
+      { name: `Paused ${"Very Long Name ".repeat(6)}`.trim(), label: "paused-long", paused: true },
+      { name: `${"R".repeat(100)}\u202Egnp.exe`, label: "revoked-long", revoked: true },
     ],
     asking: [`${"W".repeat(118)}!!`],
   },

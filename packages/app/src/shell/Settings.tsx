@@ -220,6 +220,7 @@ export function Settings({
         errorMessage={snap?.error ? message(snap.error) : undefined}
         agentAccess={snap?.agentAccess ?? false}
         agentsPaused={snap?.agentsPaused ?? false}
+        registryUnavailable={snap?.registryUnavailable ?? false}
         apps={agents.filter((c) => c.state === "active").map((c) => view(c, snap))}
         revoked={agents.filter((c) => c.state === "revoked").map((c) => view(c, snap))}
         requests={requests}
@@ -243,6 +244,9 @@ export function Settings({
         onRevoke={(id) => {
           const name = nameOf(id);
           store?.revoke(id as ClientRecord["id"]).catch(fail(`revoke ${name}`));
+        }}
+        onResetRegistry={() => {
+          store?.resetRegistry().catch(fail("reset paired apps"));
         }}
         onRemove={(id) => {
           const name = nameOf(id);

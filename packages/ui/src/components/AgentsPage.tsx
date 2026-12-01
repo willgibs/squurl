@@ -65,12 +65,19 @@ export interface AgentsPageProps {
   errorMessage?: string | undefined;
   agentAccess: boolean;
   agentsPaused: boolean;
+  /** The core cannot read its list of paired apps: agents are off and nothing is listed (R8-5). */
+  registryUnavailable?: boolean | undefined;
   /** Active apps, oldest first. */
   apps: readonly AgentAppView[];
   revoked: readonly AgentAppView[];
   requests: readonly AgentRequestView[];
   /** Agent access or the pause is being changed to this; shown as pending until confirmed. */
-  changing?: { agentAccess?: boolean | undefined; agentsPaused?: boolean | undefined };
+  changing?: {
+    agentAccess?: boolean | undefined;
+    agentsPaused?: boolean | undefined;
+    /** The list of paired apps is being reset. */
+    resetRegistry?: boolean | undefined;
+  };
   /** Errors that stay until dismissed. */
   notices?: readonly AgentsNotice[];
   onDismissNotice?: (id: string) => void;
@@ -78,6 +85,8 @@ export interface AgentsPageProps {
   onResumeAll: () => void;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
+  /** Starts a new, empty list of paired apps, once the person confirmed it (R8-5). */
+  onResetRegistry?: () => void;
   /** Removes a revoked app from the list, once the person confirmed it. */
   onRemove?: (id: string) => void;
   /** Pauses (true) or resumes (false) one app on its own. */
@@ -88,7 +97,9 @@ export interface AgentsPageProps {
   /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
   /** An overlay open from the start: an app's ··· menu (stories hold it open). */
-  initialOpen?: { menu?: string | undefined; remove?: string | undefined } | undefined;
+  initialOpen?:
+    | { menu?: string | undefined; remove?: string | undefined; reset?: boolean | undefined }
+    | undefined;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
   timeZone?: string | undefined;
@@ -129,7 +140,9 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
             see every action while it happens, and you can undo it.
           </p>
         </div>
-        {status === "ready" && agentAccess ? (
+        {status === "ready" && props.registryUnavailable ? (
+          <MasterSwitch on={false} unavailable turningOff={false} onChange={() => {}} />
+        ) : status === "ready" && agentAccess ? (
           <MasterSwitch on turningOff={changingAccess === false} onChange={props.onAccessChange} />
         ) : null}
       </header>
@@ -143,7 +156,14 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
       ))}
       {status === "error" ? (
         <LoadFailed message={props.errorMessage} onRetry={props.onRetry} />
-      ) : status === "loading" ? null : agentAccess ? (
+      ) : status === "loading" ? null : props.registryUnavailable ? (
+        <RegistryUnreadable
+          resetting={props.changing?.resetRegistry === true}
+          initialOpen={props.initialOpen?.reset === true}
+          onRetry={props.onRetry}
+          onReset={props.onResetRegistry}
+        />
+      ) : agentAccess ? (
         <AgentsOn {...props} />
       ) : (
         <AgentsOff
@@ -157,10 +177,13 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
 
 function MasterSwitch({
   on,
+  unavailable = false,
   turningOff,
   onChange,
 }: {
   on: boolean;
+  /** R8-5: off and disabled while the list of paired apps cannot be read. */
+  unavailable?: boolean;
   /** Sent and not confirmed: the switch stays on (agents can still connect) and says so. */
   turningOff: boolean;
   onChange: (on: boolean) => void;
@@ -173,7 +196,11 @@ function MasterSwitch({
           Allow agents
         </span>
         <span id={`${id}-desc`} className="sq-agents-sub" aria-live="polite">
-          {turningOff ? "Turning off…" : "Off disconnects every app at once"}
+          {unavailable
+            ? "Can’t be turned on right now"
+            : turningOff
+              ? "Turning off…"
+              : "Off disconnects every app at once"}
         </span>
       </span>
       <BaseSwitch.Root
@@ -181,6 +208,7 @@ function MasterSwitch({
         render={<button type="button" />}
         nativeButton
         checked={on}
+        disabled={unavailable}
         readOnly={turningOff}
         aria-busy={turningOff || undefined}
         onCheckedChange={(next: boolean) => {
@@ -337,28 +365,120 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
               props.onRemove?.(id);
             }}
           />
-          <Section title="No agent can ever">
-            <ul className="sq-agents-panel sq-agents-list sq-agents-rules">
-              <li className="sq-agents-row">
-                <Icon icon={Trash2} />
-                <span className="sq-agents-grow">Delete anything permanently</span>
-                <span className="sq-agents-sub">At any level</span>
-              </li>
-              <li className="sq-agents-row">
-                <Icon icon={Lock} />
-                <span className="sq-agents-grow">Change their own access or another app’s</span>
-                <span className="sq-agents-sub">At any level</span>
-              </li>
-              <li className="sq-agents-row">
-                <Icon icon={Settings} />
-                <span className="sq-agents-grow">Change Squurl’s settings</span>
-                <span className="sq-agents-sub">At any level</span>
-              </li>
-            </ul>
-          </Section>
+          <NeverRules />
         </div>
       </div>
     </>
+  );
+}
+
+/** What no agent can do at any level: fixed, and shown in every state but "Agents are off". */
+function NeverRules(): ReactElement {
+  return (
+    <Section title="No agent can ever">
+      <ul className="sq-agents-panel sq-agents-list sq-agents-rules">
+        <li className="sq-agents-row">
+          <Icon icon={Trash2} />
+          <span className="sq-agents-grow">Delete anything permanently</span>
+          <span className="sq-agents-sub">At any level</span>
+        </li>
+        <li className="sq-agents-row">
+          <Icon icon={Lock} />
+          <span className="sq-agents-grow">Change their own access or another app’s</span>
+          <span className="sq-agents-sub">At any level</span>
+        </li>
+        <li className="sq-agents-row">
+          <Icon icon={Settings} />
+          <span className="sq-agents-grow">Change Squurl’s settings</span>
+          <span className="sq-agents-sub">At any level</span>
+        </li>
+      </ul>
+    </Section>
+  );
+}
+
+/**
+ * R8-5 A: one panel in place of the lists when the core cannot read its list of paired apps. Try
+ * again reads it again; Reset asks first (no undo; Cancel is the default button) and afterwards
+ * the page is the ordinary "Agents are off" state.
+ */
+function RegistryUnreadable({
+  resetting,
+  initialOpen,
+  onRetry,
+  onReset,
+}: {
+  resetting: boolean;
+  initialOpen: boolean;
+  onRetry: (() => void) | undefined;
+  onReset: (() => void) | undefined;
+}): ReactElement {
+  const [asking, setAsking] = useState(initialOpen);
+  const id = useId();
+  return (
+    <div className="sq-agents-columns">
+      <div className="sq-agents-column">
+        <section className="sq-agents-panel sq-agents-fault" role="status" aria-labelledby={id}>
+          <span className="sq-agents-fault-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" focusable="false" aria-hidden="true">
+              <path d="M3 4h10M3 8h6M3 12h4" />
+              <path d="M11 10l3 3M14 10l-3 3" />
+            </svg>
+          </span>
+          <h2 id={id} className="sq-agents-fault-title">
+            Squurl can’t read its list of paired apps
+          </h2>
+          <p className="sq-agents-fault-text">
+            Agents are off until it can, and no app can connect or ask to. Your library and Inbox
+            aren’t affected.
+          </p>
+          <p className="sq-agents-fault-text">
+            If trying again doesn’t help, reset the list. Every app will need to ask again.
+          </p>
+          <span className="sq-agents-fault-actions">
+            <Button variant="ink" onClick={() => onRetry?.()}>
+              Try again
+            </Button>
+            {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
+            <Button
+              variant="neutral"
+              aria-disabled={resetting || undefined}
+              aria-busy={resetting || undefined}
+              onClick={() => {
+                if (!resetting) setAsking(true);
+              }}
+            >
+              {resetting ? "Resetting…" : "Reset paired apps…"}
+            </Button>
+          </span>
+        </section>
+        <NeverRules />
+      </div>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent
+          title="Reset paired apps?"
+          description="Every app is unpaired and any waiting request is cancelled. Agent access turns off; when you turn it back on, each app asks to connect again."
+          actions={
+            <>
+              <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+              <Button
+                variant="ink"
+                onClick={() => {
+                  setAsking(false);
+                  onReset?.();
+                }}
+              >
+                Reset
+              </Button>
+            </>
+          }
+        >
+          <p className="sq-dialog-description">
+            The unreadable list is kept aside on this Mac, not deleted.
+          </p>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
