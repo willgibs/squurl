@@ -41,6 +41,12 @@ targets:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app.debug
           INFOPLIST_KEY_CFBundleDisplayName: Squurl Debug
+          # The menu bar shows CFBundleName, which Xcode generates from PRODUCT_NAME; the bundle,
+          # the executable and the module keep the names every script and check uses.
+          PRODUCT_NAME: Squurl Debug
+          WRAPPER_NAME: Squurl.app
+          EXECUTABLE_NAME: Squurl
+          PRODUCT_MODULE_NAME: Squurl
     postBuildScripts:
       - name: Copy interface and helpers
         basedOnDependencyAnalysis: false

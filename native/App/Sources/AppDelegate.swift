@@ -77,8 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             (smoke ? nil : standardPaths) ?? ServicePaths.temporary(in: smokeServiceFolder)
         smokeSocket = paths.socket.primarySocket
         if !smoke {
-            handOvers = SingleInstance.listen(paths.socket) {
-                Task { @MainActor [weak self] in self?.host?.showWindow() }
+            handOvers = SingleInstance.listen(paths.socket) { [weak self] in
+                MainActor.assumeIsolated { self?.host?.showWindow() }
             }
         }
 
