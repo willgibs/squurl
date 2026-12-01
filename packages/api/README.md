@@ -417,8 +417,9 @@ gets ACCESS_DENIED `registry_unavailable`, no pairing request is taken, and of t
 commands only `clients.list`, `clients.setupText` and `clients.resetRegistry` run (the rest are
 CONFLICT `registry_unavailable`); the app's library and Inbox commands are unaffected.
 `clients.resetRegistry` starts an empty registry with agent access off. `clients.setupText` returns
-the text "Copy setup" copies for an agent app (`docs/protocols/mcp.md`) with the bundled helper's
-path. Tokens and their hashes never appear in any result.
+the text "Connect an app" shows and copies for an agent app (`docs/protocols/mcp.md`), with the
+bundled helper's path: a settings file's JSON spread over lines, or for Claude Code one command.
+Tokens and their hashes never appear in any result.
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
