@@ -47,10 +47,10 @@ struct AgentCollectionsBinaryTests {
         #expect(all.count == 250 && Set(all).count == 250, "\(all.count) ids in \(pages) pages")
         #expect(pages == 9)
         let summaries = try await curator.summaries(all)
-        try await withKnownIssue(Self.heicIssue) {
-            let look = try await curator.view(Array(all.prefix(8)), "thumbnail")
-            #expect(look.images.count == 8)
-        }
+        // The curator looks at what it picks, eight thumbnails a call, each a JPEG.
+        let look = try await curator.view(Array(all.prefix(8)), "thumbnail")
+        #expect(look.images.count == 8)
+        #expect(look.meta.allSatisfy { $0["mime"] as? String == "image/jpeg" })
         let original = try await curator.view([all[0]], "original")
         #expect(original.images.count == 1)
 
@@ -97,10 +97,8 @@ struct AgentCollectionsBinaryTests {
         #expect(items.count == 20)
         #expect(
             items.allSatisfy { ($0["collectionIds"] as? [String])?.contains(collectionID) == true })
-        try await withKnownIssue(Self.heicIssue) {
-            let large = try await reader.view([chosen[0]], "large")
-            #expect(large.images.count == 1)
-        }
+        let large = try await reader.view(Array(chosen.prefix(8)), "large")
+        #expect(large.images.count == 8)
         let resource = try await reader.request(
             "resources/read", ["uri": "squurl://collections/\(collectionID)"])
         let text = ((resource["contents"] as? [[String: Any]])?.first)?["text"] as? String ?? ""
@@ -293,16 +291,14 @@ struct AgentCollectionsBinaryTests {
         }
         let id = try #require(client["id"] as? String)
         var stale = 0
-        for _ in 0..<40 {
+        for _ in 0..<200 {
             _ = try await rig.app("clients.setPaused", ["id": id, "paused": true])
             let paused = try await agent.call("library_info")
             #expect(paused.isError)
             _ = try await rig.app("clients.setPaused", ["id": id, "paused": false])
             if try await agent.call("library_info").isError { stale += 1 }
         }
-        withKnownIssue("the shim answers paused just after a resume", isIntermittent: true) {
-            #expect(stale == 0, "refused as paused just after a resume: \(stale) of 40")
-        }
+        #expect(stale == 0, "refused as paused just after a resume: \(stale) of 200")
     }
 
     /// What a refused call could have changed: one item's record, every collection, every item.
@@ -321,38 +317,29 @@ struct AgentCollectionsBinaryTests {
             (listed.structured["collections"] as? [Any])?.isEmpty == true, "\(listed.structured)")
     }
 
-    /// The cost of looking: every picture at thumbnail and at large, eight per call.
-    /// The core writes thumbnails and large variants as HEIC wherever the Mac can encode it, and
-    /// the shim sends only JPEG and PNG (mcp.md, "Images without megabytes on the socket"), so an
-    /// agent sees no picture at thumbnail or large. A core gap: the core names no JPEG variant.
-    static let heicIssue: Comment =
-        "view_image: derived variants are HEIC, listed as unavailable format_not_supported_yet"
-
     /// The cost of looking. What `view_image` sends per picture at each size, eight per call
     /// (original takes one id); and, for thumbnail and large, what the core holds (its own
-    /// `items.media` answer to the app: pixels and file bytes), since the shim sends none of it.
+    /// `items.media` answer to the app: pixels and file bytes) beside the JPEG the shim sends.
     static func measure(_ rig: ServiceRig, _ agent: CollectionAgent, _ ids: [String]) async throws {
         for size in ["thumbnail", "large", "original"] {
             let step = size == "original" ? 1 : 8
             var calls = 0
             var bytes: [Int] = []
             var edges: [Int] = []
-            try await withKnownIssue(heicIssue) {
-                for start in stride(from: 0, to: ids.count, by: step) {
-                    let page = Array(ids[start..<min(start + step, ids.count)])
-                    let result = try await agent.view(page, size)
-                    calls += result.calls
-                    bytes += result.images.map(\.count)
-                    edges += result.meta.map {
-                        max($0["width"] as? Int ?? 0, $0["height"] as? Int ?? 0)
-                    }
+            let limitedBefore = agent.rateLimited.withLock { $0 }
+            for start in stride(from: 0, to: ids.count, by: step) {
+                let page = Array(ids[start..<min(start + step, ids.count)])
+                let result = try await agent.view(page, size)
+                calls += result.calls
+                bytes += result.images.map(\.count)
+                edges += result.meta.map {
+                    max($0["width"] as? Int ?? 0, $0["height"] as? Int ?? 0)
                 }
-                #expect(bytes.count == ids.count)
-            } when: {
-                size != "original"
             }
+            #expect(bytes.count == ids.count, "\(size)")
+            let limited = agent.rateLimited.withLock { $0 } - limitedBefore
             print(
-                "LOOK view_image \(size): rate limited so far \(agent.rateLimited.withLock { $0 }), calls \(calls), images \(bytes.count), base64 bytes \(Self.spread(bytes)), long edge \(Self.spread(edges))"
+                "LOOK view_image \(size): rate limited \(limited), calls \(calls), images \(bytes.count), base64 bytes \(Self.spread(bytes)), long edge \(Self.spread(edges))"
             )
             guard size != "original" else { continue }
             var held: [Int] = []
