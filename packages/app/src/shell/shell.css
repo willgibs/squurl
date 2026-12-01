@@ -26,6 +26,25 @@
   flex: 1;
   align-self: stretch;
 }
+/* Board R11-2: the list scrolls when collections are many and Hidden and Trash stay at the foot.
+   The list keeps 4 px of room on each side for a row's focus halo. */
+.sq-shell-rail > .sq-rail-nav {
+  flex: 1;
+  min-height: 0;
+}
+.sq-shell-rail-list {
+  flex: 1;
+  min-height: 0;
+  margin: -4px -4px 0;
+  padding: 4px;
+  overflow-y: auto;
+}
+.sq-shell-rail-views,
+.sq-shell-rail-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 /* DERIVED: the sample-library marker, quiet text at the rail's foot. */
 .sq-shell-sample {
   margin: auto 0 0;
@@ -73,6 +92,20 @@
 }
 .sq-shell-tag-token > .sq-tag-remove {
   flex: none;
+}
+/* Board R11-2, w3: a view's line under the toolbar, in the room above the grid's first cards. */
+.sq-shell-view-line {
+  position: absolute;
+  top: 64px;
+  left: calc(var(--sq-grid-gutter) + 4px);
+  right: var(--sq-grid-gutter);
+  display: flex;
+  align-items: center;
+  height: 40px;
+  margin: 0;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+  pointer-events: none;
 }
 
 /* ------------------------------------------------------------------ cards */
