@@ -3,6 +3,7 @@
 // or from the invented texts of a few sample items. Nothing here looks at pixels.
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import type { AnalysisState, ImageText, ItemID, ItemKind, PaletteEntry } from "@squurl/api/types";
+import { contentHash, textBytes } from "./ids.ts";
 import type { ItemRow, Tables } from "./store.ts";
 
 /** The tEXt keyword the mock reads a picture's text from. */
@@ -134,15 +135,20 @@ export class MockAnalysis {
     private readonly emit: (itemIds: ItemID[]) => void,
   ) {}
 
-  /** Seeded items are read already; the newest sample images carry the invented texts. */
+  /** Seeded items are read already; the newest sample images in the library carry the texts. */
   seed(): void {
     const pictures = [...this.tables.item.values()]
       .filter((row) => PICTURE_KINDS.has(row.kind))
       .sort((a, b) => b.addedAt - a.addedAt);
-    pictures.forEach((row, i) => {
-      const sample = row.kind === "image" && i < SAMPLE_TEXTS.length ? SAMPLE_TEXTS[i] : undefined;
-      this.readings.set(row.id, sample ?? { state: "done", text: "", languages: [] });
-    });
+    let images = 0;
+    for (const row of pictures) {
+      const shown = row.trashedAt === undefined && row.hiddenAt === undefined;
+      const sample = row.kind === "image" && shown ? SAMPLE_TEXTS[images++] : undefined;
+      this.readings.set(
+        row.id,
+        sample ? { ...sample } : { state: "done", text: "", languages: [] },
+      );
+    }
   }
 
   /** A new item: pending when it has a picture (failed when the mock could not measure it). */
@@ -186,7 +192,10 @@ export class MockAnalysis {
     if (!reading) return {};
     if (reading.state !== "done") return { analysis: reading.state };
     return {
-      ...(row.color !== undefined ? { palette: mockPalette(row.color) } : {}),
+      // An item the mock gave no colour gets one from its content, the same on every run.
+      palette: mockPalette(
+        row.color ?? Number.parseInt(contentHash(textBytes(row.contentKey)).slice(0, 6), 16),
+      ),
       analysis: "done",
       imageTextLength: Array.from(reading.text).length,
     };

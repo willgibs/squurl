@@ -8,7 +8,7 @@ Scenarios are YAML files in `scenarios/` that every core must answer the same wa
 name: text           # required; run.ts filters on a substring of it
 description: text    # optional
 layer: core          # core (default) or service
-mockOnly: true       # optional: skipped over the socket (the Swift service does not answer it yet)
+mockOnly: true       # optional: skipped over stdio and the socket (the Swift core or service does not answer it yet)
 clients: { ... }     # optional: clients besides "app"
 covers: [items.add]  # optional: commands covered; the mock's coverage test needs each command
                      # to be both listed here and called in some step
