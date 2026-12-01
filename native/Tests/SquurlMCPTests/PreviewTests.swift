@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SquurlIngest
+import Synchronization
 import Testing
 
 @testable import SquurlMCP
@@ -96,6 +97,92 @@ import Testing
         #expect(result == .failure(.timedOut))
         #expect(ContinuousClock.now - started < .seconds(2))
     }
+
+    /// A Display P3 picture comes out converted (not just relabeled): tagged sRGB, and a color
+    /// inside sRGB keeps its sRGB values.
+    @Test func wideGamutColorsKeepTheirLookInSRGB() throws {
+        let p3 = CGColorSpace(name: CGColorSpace.displayP3)!
+        let green = CGColor(srgbRed: 0.2, green: 0.6, blue: 0.3, alpha: 1)
+        let inP3 = try #require(green.converted(to: p3, intent: .defaultIntent, options: nil))
+        let png = Self.picture(width: 16, height: 16, space: p3) {
+            $0.setFillColor(inP3)
+            $0.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        }
+        let jpeg = try PreviewJPEG.encode(png).get()
+        let source = try #require(CGImageSourceCreateWithData(jpeg.data as CFData, nil))
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let profile = properties?[kCGImagePropertyProfileName] as? String ?? ""
+        #expect(profile.contains("sRGB"), "\(profile)")
+        let pixel = try #require(Self.pixel(jpeg.data, 8, 8)).map(Int.init)
+        for (got, want) in zip(pixel, [51, 153, 77]) { #expect(abs(got - want) <= 4, "\(pixel)") }
+    }
+
+    /// Over 1 MB at quality 0.8 but not at 0.6: sent, at 0.6.
+    @Test func aJPEGOverOneMegabyteIsMadeAgainAtTheLowerQuality() throws {
+        var found: (Data, CGImage)?
+        for edge in stride(from: 560, through: 1400, by: 40) {
+            let png = Self.noise(width: edge, height: edge, type: "public.png")
+            let flat = try #require(Self.decoded(png).flatMap(PreviewJPEG.flattened))
+            let high = try #require(PreviewJPEG.jpeg(flat, quality: PreviewJPEG.quality))
+            let low = try #require(PreviewJPEG.jpeg(flat, quality: PreviewJPEG.lowerQuality))
+            if high.count > PreviewJPEG.maxJPEGBytes, low.count <= PreviewJPEG.maxJPEGBytes {
+                found = (png, flat)
+                break
+            }
+        }
+        let (png, flat) = try #require(found)
+        let sent = try PreviewJPEG.encode(png).get()
+        #expect(sent.data.count <= PreviewJPEG.maxJPEGBytes)
+        #expect(sent.data == PreviewJPEG.jpeg(flat, quality: PreviewJPEG.lowerQuality))
+    }
+
+    /// Hostile files end as a failure or a picture, quickly, never a crash.
+    @Test func hostileFilesEndCleanly() {
+        let ihdr = Self.chunk("IHDR", Self.be(4) + Self.be(4) + [8, 2, 0, 0, 0])
+        let idat = Self.chunk(
+            "IDAT", [0x78, 0x9C, 0x63, 0x60, 0x80, 0x01, 0x46, 0x06, 0x00, 0x00, 0x40, 0x00, 0x05])
+        let signature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        // A malformed ICC profile, and an 6 MB text block standing in for a huge metadata block.
+        let badICC = Self.chunk("iCCP", Array("p3\0".utf8) + [0] + [0x78, 0x9C, 0xFF, 0xFF, 0x00])
+        let huge = Self.chunk(
+            "tEXt", Array("Comment\0".utf8) + [UInt8](repeating: 0x41, count: 6 << 20))
+        var plainJPEG = Self.noise(width: 32, height: 32, type: "public.jpeg")
+        plainJPEG.replaceSubrange(
+            2..<2, with: [0xFF, 0xE1, 0xFF, 0xFF] + [UInt8](repeating: 0, count: 65_533))
+        let files: [Data] = [
+            signature + ihdr + badICC + idat + Self.chunk("IEND", []),
+            signature + ihdr + huge + idat + Self.chunk("IEND", []),
+            plainJPEG, Data(), Data([0xFF, 0xD8, 0xFF, 0xD9]),
+        ]
+        for file in files {
+            let started = ContinuousClock.now
+            _ = PreviewJPEG.encode(file)
+            #expect(ContinuousClock.now - started < .seconds(2))
+        }
+        #expect(PreviewJPEG.encode(Data()) == .failure(.undecodable))
+        #expect(PreviewJPEG.encode(Data([0xFF, 0xD8, 0xFF, 0xD9])) == .failure(.undecodable))
+    }
+
+    /// Work still waiting for a thread when its deadline passes is never started, so many slow
+    /// pictures leave no backlog of abandoned decodes.
+    @Test func workPastItsDeadlineIsNeverStarted() async {
+        let started = Counter()
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<64 {
+                group.addTask {
+                    _ = await PreviewJPEG.race(within: .milliseconds(5)) {
+                        started.count.withLock { $0 += 1 }
+                        let until = ContinuousClock.now + .milliseconds(40)
+                        while ContinuousClock.now < until {}
+                        return .failure(.undecodable)
+                    }
+                }
+            }
+        }
+        #expect(started.count.withLock { $0 } < 64)
+    }
+
+    final class Counter: Sendable { let count = Mutex(0) }
 
     // MARK: Pictures made here
 

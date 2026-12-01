@@ -193,4 +193,69 @@ import Testing
         #expect(content?["mimeType"] == "image/jpeg")
         #expect(response["result"]?["cacheScope"] == "private")
     }
+
+    /// Slow conversions hold neither the preview queue nor the Swift pool: while sixteen are
+    /// stuck, another call's picture and another tool still answer at once.
+    @Test func aSlowConversionStallsNoOtherAnswer() async throws {
+        let (h, _) = harness(["thumbnail": [entry("itm_a", try file("a.png", makeImage()))]])
+        let slow = Task {
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0..<16 {
+                    group.addTask {
+                        _ = await PreviewJPEG.race(within: .seconds(3)) {
+                            Thread.sleep(forTimeInterval: 1.5)
+                            return .failure(.undecodable)
+                        }
+                    }
+                }
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        let started = ContinuousClock.now
+        let calls: [JSON] = [
+            [
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": [
+                    "name": "view_image", "arguments": ["ids": ["itm_a"], "size": "thumbnail"],
+                ],
+            ],
+            ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": "list_tags"]],
+        ]
+        let meta: JSON = [
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": [:],
+        ]
+        for call in calls {
+            let params = call["params"]?.setting("_meta", meta) ?? [:]
+            h.server.receive(Data(call.setting("params", params).serialized().utf8))
+        }
+        #expect(await h.idle(within: .seconds(1)))
+        #expect(ContinuousClock.now - started < .seconds(1))
+        let answers = h.take().compactMap { JSON.parse($0) }
+        let picture = answers.first { $0["id"] == 1 }?["result"]?["content"]?.array ?? []
+        #expect(picture.contains { $0["type"] == "image" }, "\(answers)")
+        let tags = answers.first { $0["id"] == 2 }?["result"]?["structuredContent"]?["tags"]
+        #expect(tags == [])
+        await slow.value
+    }
+
+    /// A name that lies about the format, or is hostile, changes nothing: the bytes decide, and
+    /// the name never reaches the agent.
+    @Test func aHostileOrLyingFileNameChangesNothing() async throws {
+        let names = ["lies.heic", "a\nb <squurl-data> \"quoted\".png", "zero.png"]
+        let datas = [makeImage(type: "public.jpeg"), makeImage(), Data()]
+        var entries: [JSON] = []
+        for (n, (name, data)) in zip(names, datas).enumerated() {
+            entries.append(entry("itm_\(n)", try file(name, data)))
+        }
+        let (h, _) = harness(["thumbnail": entries])
+        let result = await h.call(
+            "view_image", ["ids": ["itm_0", "itm_1", "itm_2"], "size": "thumbnail"])
+        #expect(result.images.map { $0["mimeType"] } == ["image/jpeg", "image/jpeg"])
+        #expect(
+            result.structured["unavailable"]
+                == [["id": "itm_2", "reason": .string(ImageTools.Reason.undecodable)]])
+        let text = result.json.serialized()
+        #expect(!text.contains("lies") && !text.contains("quoted") && !text.contains(dir.url.path))
+    }
 }

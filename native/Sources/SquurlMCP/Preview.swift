@@ -49,10 +49,14 @@ enum PreviewJPEG {
     ) async -> Result<JPEG, Failure> {
         await withCheckedContinuation { continuation in
             let once = Once(continuation)
-            queue.async { once.finish(work()) }
+            // Work that waited past its deadline for a thread is dropped unstarted, so slow
+            // pictures cannot leave a backlog of abandoned decodes behind them.
+            queue.async { if once.isPending { once.finish(work()) } }
             let (seconds, attoseconds) = limit.components
             let nanos = Int(seconds) * 1_000_000_000 + Int(attoseconds / 1_000_000_000)
-            queue.asyncAfter(deadline: .now() + .nanoseconds(nanos)) {
+            // The deadline fires on a queue of its own: on the work queue it would wait behind
+            // the very conversions it is meant to cut off.
+            deadlines.asyncAfter(deadline: .now() + .nanoseconds(nanos)) {
                 once.finish(.failure(.timedOut))
             }
         }
@@ -61,11 +65,14 @@ enum PreviewJPEG {
     static let queue = DispatchQueue(
         label: "squurl.mcp.preview", qos: .userInitiated, attributes: .concurrent)
 
+    static let deadlines = DispatchQueue(label: "squurl.mcp.preview.deadline", qos: .userInitiated)
+
     private final class Once: Sendable {
         let continuation: Mutex<CheckedContinuation<Result<JPEG, Failure>, Never>?>
         init(_ continuation: CheckedContinuation<Result<JPEG, Failure>, Never>) {
             self.continuation = Mutex(continuation)
         }
+        var isPending: Bool { continuation.withLock { $0 != nil } }
         func finish(_ result: Result<JPEG, Failure>) {
             continuation.withLock { held in
                 held?.resume(returning: result)
