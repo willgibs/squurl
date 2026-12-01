@@ -1008,6 +1008,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         data-window-controls={host.windowControls ? "" : undefined}
       >
         <main ref={area} className="sq-shell-grid-area">
+          {/* Before the grid, so a screen reader meets the line before the cards it describes. */}
+          {line ? <ViewLine key={view} text={line} area={area} /> : null}
           {mode === "library" ? (
             <MasonryGrid<ItemID, Item>
               // The line's room is the grid's top inset, which is set when the grid is made.
@@ -1027,7 +1029,6 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               onItemDragStart={itemDrag.onItemDragStart}
             />
           ) : null}
-          {line ? <ViewLine key={view} text={line} area={area} /> : null}
           {overlay}
         </main>
         <Rail
