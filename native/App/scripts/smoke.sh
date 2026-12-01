@@ -9,19 +9,25 @@
 # service, adds a file over the socket, and an Inbox entry is imported; the development extension's
 # token, origin list and Chrome manifest are checked. Prints a report and exits non-zero on any
 # failure. Leaves nothing running and removes the temporary folders.
-# Usage: native/App/scripts/smoke.sh [path/to/Squurl.app]
+# Then the Debug app, launched as a person launches it but on a temporary support folder
+# (SQUURL_SUPPORT): its name, one copy per folder, a signal during launch, and the window's frame
+# across quits (smoke-debug.sh).
+# Usage: native/App/scripts/smoke.sh [path/to/Squurl.app] [path/to/Debug/Squurl.app]
 set -euo pipefail
 
 app="${1:-native/.build/xcode/Build/Products/Release/Squurl.app}"
 bin="$app/Contents/MacOS/Squurl"
-if [ ! -x "$bin" ]; then
-  echo "error: $bin is missing; run 'just build' first" >&2
-  exit 1
-fi
+debug_app="${2:-native/.build/xcode/Build/Products/Debug/Squurl.app}"
+for need in "$bin" "$debug_app/Contents/MacOS/Squurl"; do
+  if [ ! -x "$need" ]; then
+    echo "error: $need is missing; run 'just build' and 'just build-debug' first" >&2
+    exit 1
+  fi
+done
 
 # The real folders the app serves from: the run must leave each exactly as it found it.
 support="$HOME/Library/Application Support"
-real=("$support/Squurl" "$(getconf DARWIN_USER_TEMP_DIR)com.squurl.app")
+real=("$support/Squurl" "$support/Squurl Debug" "$(getconf DARWIN_USER_TEMP_DIR)com.squurl.app")
 for browser in "Google/Chrome" "Google/Chrome Beta" "Google/Chrome Canary" "Chromium" \
   "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
   real+=("$support/$browser/NativeMessagingHosts")
@@ -61,6 +67,9 @@ if [ -e "$service_folder" ]; then
   echo "smoke: FAIL the temporary service folder was left behind"
   status=1
 fi
+
+source "$(dirname "$0")/smoke-debug.sh"
+debug_checks "$debug_app" "$app" || status=1
 
 if [ "$(snapshot)" = "$before" ]; then
   echo "smoke: real support and browser manifest folders unchanged (${#real[@]} checked)"

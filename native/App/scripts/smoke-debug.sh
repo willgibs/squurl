@@ -1,0 +1,135 @@
+# Sourced by smoke.sh. The built Debug app, started as a person starts it (no --smoke), always on a
+# temporary support folder of its own (SQUURL_SUPPORT): never the person's folders, socket or
+# browsers. Every process it starts it stops by its own id. Each window it opens shows briefly.
+
+debug_checks() {
+  local app="$1" release="$2" ok=0
+  local bin="$app/Contents/MacOS/Squurl" cli="$app/Contents/Helpers/squurl"
+  local plist="$app/Contents/Info.plist" sandbox first second t frame want got
+  pass() { echo "smoke: ok   $1"; }
+  fail() { echo "smoke: FAIL $1"; ok=1; }
+
+  # The name a person sees; the release build's is unchanged.
+  got="$(plutil -extract CFBundleDisplayName raw "$plist")/$(plutil -extract CFBundleName raw "$plist")"
+  [ "$got" = "Squurl Debug/Squurl Debug" ] && pass "the Debug app is named Squurl Debug" ||
+    fail "the Debug app's names are $got"
+  got="$(plutil -extract CFBundleName raw "$release/Contents/Info.plist")"
+  [ "$got" = "Squurl" ] && pass "the release app is named Squurl" || fail "the release app is named $got"
+
+  # Short, so the socket path fits sun_path.
+  sandbox="$(mktemp -d "${TMPDIR:-/tmp}/sqd.XXXXXX")"
+  # Starts the app on the sandbox; sets `pid`.
+  start() {
+    SQUURL_SUPPORT="$sandbox" "$bin" >>"$sandbox.log" 2>&1 &
+    pid=$!
+  }
+  serving() {
+    local i
+    for i in $(seq 1 240); do
+      [ -S "$sandbox/run/core.sock" ] && return 0
+      kill -0 "$1" 2>/dev/null || return 1
+      sleep 0.5
+    done
+    return 1
+  }
+  # Waits up to $2 seconds for process $1 to end; sets `code`; kills it (ours) on timeout.
+  ended() {
+    local i
+    for i in $(seq 1 $(($2 * 10))); do
+      kill -0 "$1" 2>/dev/null || {
+        code=0
+        wait "$1" || code=$?
+        return 0
+      }
+      sleep 0.1
+    done
+    kill -9 "$1" 2>/dev/null || true
+    wait "$1" 2>/dev/null || true
+    code=timeout
+    return 1
+  }
+  # A quit as a logout or `kill` sends it; the app must end on its own and remove its socket.
+  quit() {
+    kill -TERM "$1"
+    ended "$1" 60 || true
+    [ "$code" = 0 ] && [ ! -e "$sandbox/run/core.sock" ]
+  }
+  field() { plutil -extract "$1" raw "$sandbox/window.json" 2>/dev/null | cut -d. -f1; }
+  placement() { echo "$(field x),$(field y),$(field width),$(field height),$(field zoomed)"; }
+  write_placement() {
+    printf '{"x":%s,"y":%s,"width":%s,"height":%s,"zoomed":%s}' "$@" >"$sandbox/window.json"
+  }
+
+  # One copy per folder: a second copy hands over to the first and exits 0 at once.
+  start
+  first=$pid
+  if serving "$first"; then
+    t=$SECONDS
+    start
+    second=$pid
+    if ended "$second" 30 && [ "$code" = 0 ]; then
+      pass "a second copy exits 0 in $((SECONDS - t)) s"
+    else
+      fail "a second copy did not exit 0 within 30 s (exit $code)"
+    fi
+    kill -0 "$first" 2>/dev/null && pass "the first copy is still running" || fail "the first copy ended"
+    got="$(SQUURL_SUPPORT="$sandbox" "$cli" status 2>&1 | head -1)"
+    [ "$got" = "Squurl: open" ] && pass "the first copy still answers on its socket" ||
+      fail "the first copy's socket: $got"
+    got="$(pgrep -f "$app/Contents/" | grep -vx "$first" || true)"
+    [ -z "$got" ] && pass "the second copy left no process behind" || fail "processes left: $got"
+    got="$(ls "$sandbox/run" | tr '\n' ' ')"
+    [ "$got" = "app.lock core.sock " ] && pass "the run folder holds only the first copy's lock and socket" ||
+      fail "the run folder holds $got"
+    quit "$first" && pass "the first copy quits on SIGTERM" || fail "the first copy's quit: exit $code"
+  else
+    fail "the Debug app never served on its sandbox"
+    kill -9 "$first" 2>/dev/null || true
+  fi
+
+  # A SIGTERM as soon as the app has taken its instance lock (main.swift, after it starts
+  # watching signals and before it has finished launching) quits as Quit does. The lock file is
+  # removed first (nothing holds it), so its return marks that moment.
+  rm -f "$sandbox/run/app.lock"
+  start
+  first=$pid
+  for t in $(seq 1 3000); do
+    [ -e "$sandbox/run/app.lock" ] && break
+    sleep 0.01
+  done
+  if quit "$first"; then pass "a SIGTERM during launch quits as Quit does"; else
+    fail "a SIGTERM during launch: exit $code, socket left: $([ -e "$sandbox/run/core.sock" ] && echo yes || echo no)"
+  fi
+
+  # The window comes back where it was, zoomed or not, and onto a screen when it was off every one.
+  frame="$(placement)"
+  if [ -n "$(field width)" ]; then
+    want="$(($(field x) + 31)),$(($(field y) - 23)),$(($(field width) - 64)),$(($(field height) - 48))"
+    for zoomed in false true; do
+      IFS=, read -r -a parts <<<"$want"
+      write_placement "${parts[@]}" "$zoomed"
+      start
+      first=$pid
+      serving "$first" || true
+      quit "$first" || fail "a quit with the window restored: exit $code"
+      got="$(placement)"
+      [ "$got" = "$want,$zoomed" ] && pass "the window's frame survives a quit (zoomed $zoomed)" ||
+        fail "the window's frame: saved $want,$zoomed, came back $got"
+    done
+    write_placement -100000 400 "$(echo "$want" | cut -d, -f3)" 700 false
+    start
+    first=$pid
+    serving "$first" || true
+    quit "$first" || fail "a quit with the window off screen: exit $code"
+    if [ "$(field x)" -gt -10000 ] && [ "$(field width)" = "$(echo "$want" | cut -d, -f3)" ]; then
+      pass "a window off every screen comes back onto one ($(placement))"
+    else
+      fail "a window off every screen came back at $(placement)"
+    fi
+  else
+    fail "the first launch saved no window frame ($frame)"
+  fi
+
+  rm -rf "$sandbox" "$sandbox.log"
+  return "$ok"
+}
