@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import {
+  clampView,
+  fitScale,
+  fitView,
+  isTall,
+  MAX_ZOOM,
+  movable,
+  moveBy,
+  moveByOverview,
+  openingView,
+  overflows,
+  overviewFrame,
+  overviewSize,
+  readout,
+  type Size,
+  type Stage,
+  zoomAbout,
+  zoomName,
+  zoomStep,
+} from "./zoom.ts";
+
+// The boards' window: 1200 by 750, the Inspector's 368 px plus its 12 px insets on each side.
+const S: Stage = { w: 1200, h: 750, inspector: 392 };
+const POSTER: Size = { w: 1600, h: 2000 };
+const TALLPAGE: Size = { w: 1170, h: 7800 };
+const ICON: Size = { w: 32, h: 32 };
+const WIDE: Size = { w: 6000, h: 1000 };
+const SMALL: Size = { w: 500, h: 400 };
+
+const round = (v: { k: number; x: number; y: number }) => ({
+  k: Math.round(v.k * 10000) / 10000,
+  x: Math.round(v.x * 10) / 10,
+  y: Math.round(v.y * 10) / 10,
+});
+
+describe("opening view", () => {
+  it.each([
+    // name, size, scale, x, y
+    [
+      "a poster at Fit, centred in the stage (as drawn: 142 from the left)",
+      POSTER,
+      0.327,
+      142.4,
+      48,
+    ],
+    ["a tall page at the width that fits, from its top", TALLPAGE, 0.6085, 48, 48],
+    ["a 32 px icon at 800%, centred (as drawn: 276, 247)", ICON, 8, 276, 247],
+    ["a wide panorama at Fit", WIDE, 0.1187, 48, 315.7],
+    ["a small item at the largest whole-number zoom that fits: 100%", SMALL, 1, 154, 175],
+    ["an unsized item as a square", { w: 0, h: 0 }, 8, 400, 371],
+  ] as const)("%s", (_name, n, k, x, y) => {
+    expect(round(openingView(n, S))).toEqual({ k, x, y });
+  });
+
+  it("a tall item whose width is above the stage's opens at the width that fits, never above 100%", () => {
+    expect(openingView({ w: 300, h: 1200 }, S).k).toBe(1);
+    expect(isTall({ w: 300, h: 1200 })).toBe(true);
+    expect(isTall({ w: 300, h: 900 })).toBe(false);
+  });
+
+  it("Fit never enlarges", () => {
+    expect(fitScale(ICON, S)).toBe(1);
+    expect(fitScale(POSTER, S)).toBeCloseTo(0.327, 4);
+  });
+});
+
+describe("zoom steps", () => {
+  it.each([
+    ["in from Fit skips a stop too close to it", POSTER, 0.327, 1, 0.5],
+    ["out from 50% goes to Fit", POSTER, 0.5, -1, 0.327],
+    ["in from 100%", POSTER, 1, 1, 1.5],
+    ["out from 150%", POSTER, 1.5, -1, 1],
+    ["in at 800% stays", POSTER, 8, 1, 8],
+    ["out at Fit stays", POSTER, 0.327, -1, 0.327],
+    ["in between stops goes to the next", POSTER, 0.8, 1, 1],
+    ["a tall page steps through Fit width", TALLPAGE, 0.5, 1, 0.6085],
+  ] as const)("%s", (_name, n, k, dir, want) => {
+    expect(zoomStep(k, dir, n, S)).toBeCloseTo(want, 3);
+  });
+});
+
+describe("zoom about a point", () => {
+  it("keeps the picture's point under the pointer", () => {
+    const v = fitView(POSTER, S);
+    const p = { x: 300, y: 300 };
+    const z = zoomAbout(v, 1, p, POSTER, S);
+    // The file pixel under p before and after.
+    const before = { x: (p.x - v.x) / v.k, y: (p.y - v.y) / v.k };
+    const after = { x: (p.x - z.x) / z.k, y: (p.y - z.y) / z.k };
+    expect(after.x).toBeCloseTo(before.x, 6);
+    expect(after.y).toBeCloseTo(before.y, 6);
+  });
+
+  it("clamps the scale to Fit and 800%", () => {
+    const v = fitView(POSTER, S);
+    expect(zoomAbout(v, 50, { x: 0, y: 0 }, POSTER, S).k).toBe(MAX_ZOOM);
+    expect(zoomAbout(v, 0.01, { x: 0, y: 0 }, POSTER, S).k).toBeCloseTo(0.327, 4);
+  });
+});
+
+describe("the limits of moving", () => {
+  const at100 = clampView({ k: 1, x: -400, y: -500 }, POSTER, S);
+  it.each([
+    ["left until the right edge is 48 inside the stage", -9999, 0, -840, -500],
+    ["right until the left edge is 48 inside", 9999, 0, 48, -500],
+    ["up until the bottom edge is 48 inside", 0, -9999, -400, -1298],
+    ["down until the top edge is 48 inside", 0, 9999, -400, 48],
+  ] as const)("%s", (_name, dx, dy, x, y) => {
+    const v = moveBy(at100, dx, dy, POSTER, S);
+    expect([v.x, v.y]).toEqual([x, y]);
+  });
+
+  it("an axis that fits is centred and does not move", () => {
+    const v = moveBy(fitView(POSTER, S), 100, 100, POSTER, S);
+    expect(round(v)).toEqual(round(fitView(POSTER, S)));
+    expect(movable(v, POSTER, S)).toBe(false);
+    expect(movable(at100, POSTER, S)).toBe(true);
+  });
+
+  it("an 800% icon fits the stage: it neither moves nor shows the overview", () => {
+    const v = openingView(ICON, S);
+    expect(movable(v, ICON, S)).toBe(false);
+    expect(overflows(v, ICON, S)).toBe(false);
+  });
+
+  it("the tall page at Fit width overflows: the overview shows", () => {
+    expect(overflows(openingView(TALLPAGE, S), TALLPAGE, S)).toBe(true);
+    expect(overflows(fitView(TALLPAGE, S), TALLPAGE, S)).toBe(false);
+  });
+});
+
+describe("the capsule's readout", () => {
+  it.each([
+    ["Fit", POSTER, 0.327, { on: "fit" }],
+    ["100%", POSTER, 1, { on: "100" }],
+    ["between Fit and 100%", POSTER, 0.5, { on: "readout", text: "50%", after: false }],
+    ["after 100%", POSTER, 2, { on: "readout", text: "200%", after: true }],
+    [
+      "a tall page at Fit width",
+      TALLPAGE,
+      0.6085,
+      { on: "readout", text: "Fit width", after: false },
+    ],
+    ["an icon at 800%", ICON, 8, { on: "readout", text: "800%", after: true }],
+    ["an icon at Fit, which is 100%", ICON, 1, { on: "fit" }],
+  ] as const)("%s", (_name, n, k, want) => {
+    expect(readout(k, n, S)).toEqual(want);
+  });
+
+  it("names the zoom for the announcer", () => {
+    expect(zoomName(fitScale(POSTER, S), POSTER, S)).toBe("Fit");
+    expect(zoomName(2.5, POSTER, S)).toBe("250%");
+  });
+});
+
+describe("the overview", () => {
+  it.each([
+    ["a poster fills the 96 px width", POSTER, { w: 96, h: 120 }],
+    ["a tall page fills the 200 px height", TALLPAGE, { w: 30, h: 200 }],
+    ["a wide panorama", WIDE, { w: 96, h: 16 }],
+  ] as const)("%s", (_name, n, want) => {
+    expect(overviewSize(n)).toEqual(want);
+  });
+
+  it("frames the part in view, left of the Inspector", () => {
+    const f = overviewFrame({ k: 1, x: -400, y: -500 }, POSTER, S);
+    expect(f.x).toBeCloseTo(24, 6);
+    expect(f.y).toBeCloseTo(30, 6);
+    expect(f.w).toBeCloseTo(48.48, 6);
+    expect(f.h).toBeCloseTo(45, 6);
+  });
+
+  it("dragging the frame moves the picture the other way, within the limits", () => {
+    const v = { k: 1, x: -400, y: -500 };
+    const m = moveByOverview(v, 6, 3, POSTER, S);
+    expect(m.x).toBeCloseTo(-500, 6);
+    expect(m.y).toBeCloseTo(-550, 6);
+    const f = overviewFrame(m, POSTER, S);
+    expect(f.x).toBeCloseTo(30, 6);
+    expect(moveByOverview(v, 999, 999, POSTER, S)).toEqual({ k: 1, x: -840, y: -1298 });
+  });
+});
