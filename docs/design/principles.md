@@ -115,7 +115,7 @@ Video and animated items (board R10-2), decided the same way on 30 November:
 
 ## The library's views and order, round 11 (2026-11-30)
 
-Board R11-2, options A and A, as the orchestrator chose them. The rail adds Unsorted (a box icon) after Inbox; Hidden and Trash are pinned to the rail's foot, and the list above them scrolls when collections are many. Unsorted says "Saves that are in no collection yet." under the toolbar, and "Everything is in a collection." when it is empty, in the built empty state's form.
+Board R11-2, the rail of option A, as the orchestrator chose it. The rail adds Unsorted (a box icon) after Inbox; Hidden and Trash are pinned to the rail's foot, and the list above them scrolls when collections are many. Unsorted says "Saves that are in no collection yet." under the toolbar, and "Everything is in a collection." when it is empty, in the built empty state's form.
 
 ## Where the mockups live
 
