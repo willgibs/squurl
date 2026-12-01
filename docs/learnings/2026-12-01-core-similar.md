@@ -1,0 +1,5 @@
+- 2026-12-01 (core similar): walking 50,000 stored vectors with raw `sqlite3_step` on GRDB's statement handle took 85 ms in a debug build; GRDB's `Row` cursor over the same statement took 150 ms. Measure the walk before reaching for an in-memory index.
+- A conformance `await` step consumes the event it matched: add pictures one at a time, each followed by its own `await: analysis.ready`, or a second await on the same event hangs.
+- `vDSP_vflt8` then `vDSP_dotpr` over two 768-byte int8 vectors is exact (no partial sum passes 2^24), so it equals the whole-number dot product.
+- SquurlMCP's `ContractSchemas.swift` is a hand copy of the contract's `$defs`: a changed description in the contract (here `MediaVariant`) fails `ContractTests.embeddedDefinitionsMatchTheContract` until the copy is updated by hand.
+- A tool's input check does not test id patterns (`itm_1` reaches the core, which answers INVALID); `MCPBinaryTests` reads mcp.md's tool table at run time, so edit it before starting the run.
