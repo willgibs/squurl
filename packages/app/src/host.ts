@@ -1,8 +1,9 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
 import type { Item, ItemID } from "@squurl/api/types";
-/** What an image is for: a card in the grid, or the focused view. */
-export type MediaUse = "card" | "focus";
+/** What an image is for: a card in the grid, the focused view, or what plays there (a video's
+ * or an animated picture's file, served so the web view can seek it by byte ranges). */
+export type MediaUse = "card" | "focus" | "play";
 
 export interface HostServices {
   /**

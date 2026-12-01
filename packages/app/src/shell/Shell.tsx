@@ -54,7 +54,7 @@ import {
 } from "../host.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
-import { PLAY, playerOf } from "./FocusPlayer.tsx";
+import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
@@ -653,8 +653,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         // A menu, list or dialog opened inside the focused view keeps its keys: the arrows move
         // in it, Return chooses, and Escape closes it before the view.
         if (t.closest?.("[role='menu'], [role='listbox'], [role='dialog']:not(.sq-morph)")) return;
-        // A slider (the video's time and volume) moves with the arrows, Home, End and the pages.
-        if (t.closest?.("[role='slider']") && /^(Arrow|Page|Home$|End$)/.test(e.key)) return;
+        // An open menu has the keys even before focus has moved into it (it moves a frame late).
+        if (document.querySelector("[role='menu']:not([hidden])")) return;
+        // A slider (the video's time and volume) moves with ↑ and ↓, Home, End and the pages;
+        // ← and → still step items there, and Shift-← and Shift-→ move the video 5 seconds.
+        if (t.closest?.("[role='slider']") && /^(ArrowUp|ArrowDown|Page|Home$|End$)/.test(e.key))
+          return;
         // Delete and Select All would act on the grid's selection, which is out of sight here.
         if (e.key === "Backspace" || e.key === "Delete" || (isMeta(e) && e.key === "a")) {
           e.preventDefault();
@@ -1087,7 +1091,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               picture={() => morph.current}
               onStep={step}
               onDismiss={closeFocus}
-              player={focusItem ? playerOf(focusItem, mediaOf(focusItem, PLAY)) : undefined}
+              player={focusItem ? playerOf(focusItem, mediaOf(focusItem, "play")) : undefined}
               announce={announce}
             />
           ) : null}

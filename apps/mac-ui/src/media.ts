@@ -36,8 +36,11 @@ export function macMediaUrl(item: Item, use: MediaUse): string | undefined {
   // Text items (notes, links without a preview) have no media; their colour stands in.
   if (!item.mime) return undefined;
   const mime = item.mime.toLowerCase();
+  // A video plays from its original (the scheme answers byte ranges); everywhere else its poster.
   const variant = mime.startsWith("video/")
-    ? "poster"
+    ? use === "play"
+      ? "original"
+      : "poster"
     : mime === SVG
       ? "original"
       : use === "card"

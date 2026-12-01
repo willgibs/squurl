@@ -20,19 +20,10 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import type { MediaUse } from "../host.ts";
 import { clock, clockOf, playbackKey, SEEK_STEP, seekTo } from "./playback.ts";
 import type { Rect } from "./zoom.ts";
 
 export type PlayerKind = "video" | "animated";
-
-/**
- * The media use for an address the web view plays and seeks by byte ranges (the original).
- * STAND-IN: `MediaUse` in host.ts and the Mac host's `macMediaUrl` do not name it yet (outside
- * this lane); until they do, the Mac host answers a video with its poster, the video fails to
- * load and the poster stays, and an animated picture gets its original as before.
- */
-export const PLAY = "play" as unknown as MediaUse;
 
 /** What plays for an item, if anything: a video, or an animated picture (kind gif). The address is
  * the one the host gives for the focused view. */
@@ -422,9 +413,8 @@ function Track(p: TrackProps): ReactElement {
     const v = p.video.current;
     if (!v) return;
     const to: Record<string, number> = {
-      ArrowLeft: v.currentTime - SEEK_STEP,
+      // ← and → step items, as everywhere in the view (Shift-← and Shift-→ move 5 seconds).
       ArrowDown: v.currentTime - SEEK_STEP,
-      ArrowRight: v.currentTime + SEEK_STEP,
       ArrowUp: v.currentTime + SEEK_STEP,
       PageDown: v.currentTime - p.length / 10,
       PageUp: v.currentTime + p.length / 10,
@@ -524,9 +514,7 @@ function Sound(p: {
           onKeyDown={(e) => {
             const by: Record<string, number> = {
               ArrowUp: 0.1,
-              ArrowRight: 0.1,
               ArrowDown: -0.1,
-              ArrowLeft: -0.1,
               Home: -1,
               End: 1,
             };
