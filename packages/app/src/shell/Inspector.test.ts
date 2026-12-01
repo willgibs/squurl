@@ -24,7 +24,21 @@ const collections = [{ id: "col_01", name: HOSTILE }] as unknown as Collection[]
 
 const render = (it: Item = item) =>
   renderToStaticMarkup(
-    createElement(Inspector, { item: it, collections, onRename: () => {}, onClose: () => {} }),
+    createElement(Inspector, {
+      item: it,
+      collections,
+      onRename: async () => {},
+      onNote: async () => {},
+      tags: [],
+      edits: {
+        addTag: async () => {},
+        removeTag: async () => {},
+        addToCollection: async () => {},
+        removeFromCollection: async () => {},
+        newCollection: () => {},
+      },
+      onClose: () => {},
+    }),
   );
 
 describe("tag names", () => {
@@ -58,11 +72,10 @@ describe("tag names", () => {
 });
 
 describe("the source", () => {
-  it("shows a file name only cleaned, and a blank one as added in Squurl", () => {
-    const html = render({ ...item, fileName: HOSTILE } as Item);
-    expect(html).not.toMatch(/[\u202E\u200B]/u);
-    expect(html).not.toContain("x".repeat(250));
-    expect(render({ ...item, fileName: "\u200B " } as Item)).toContain("Added in Squurl");
+  it("is left out when the item has no source link", () => {
+    const html = render({ ...item, fileName: "poster.png" } as Item);
+    expect(html).not.toContain("Source");
+    expect(html).not.toContain("Added in Squurl");
   });
 
   it("shows a source title only cleaned, and the host when nothing is left", () => {

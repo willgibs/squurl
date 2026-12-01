@@ -300,7 +300,7 @@
   box-sizing: border-box;
   width: var(--sq-inspector-width);
   padding: 20px 20px 0;
-  overflow: auto;
+  overflow: hidden;
   border-radius: var(--sq-radius-float);
   animation: sq-panel-in var(--sq-dur-focus-open) var(--sq-ease-travel);
 }
@@ -310,10 +310,37 @@
     transform: translateX(var(--sq-shift-panel));
   }
 }
+/* The title row stays; once the panel has scrolled it takes a hairline (round 10). */
+.sq-shell-inspector-head {
+  flex: none;
+  margin: -20px -20px 0;
+  padding: 20px 20px 14px;
+  border-bottom: 0.5px solid transparent;
+}
+.sq-shell-inspector[data-scrolled] .sq-shell-inspector-head {
+  border-bottom-color: var(--sq-line-divider);
+}
+/* One scroll for the whole panel; nothing scrolls inside a section. */
+.sq-shell-inspector-body {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sq-shell-inspector[data-scrolled] .sq-shell-inspector-body > .sq-sheet-section:first-child {
+  border-top-color: transparent;
+}
 .sq-shell-inspector-title {
   flex: 1;
   min-width: 0;
   margin: 0;
+  display: block;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   padding: 2px 4px;
   margin-left: -4px;
   border: 0;
@@ -352,9 +379,15 @@
   font: inherit;
   color: inherit;
 }
-/* A whole address in a tooltip: wider than a label's, as the board draws it (round 9). */
+/* A whole address in a tooltip: 320 px wide, as round 9 draws it; a found-on page's tooltip is
+   as wide as its text, up to the same. Both open below the Link section. */
 .sq-tooltip:has(> .sq-shell-address-tip) {
-  max-width: 328px;
+  box-sizing: border-box;
+  width: 320px;
+}
+.sq-tooltip:has(> .sq-shell-address-tip),
+.sq-tooltip:has(> .sq-shell-site-tip) {
+  max-width: 320px;
   max-height: var(--available-height, 100vh);
   overflow: hidden;
   padding: 6px 10px;
@@ -364,6 +397,155 @@
   outline: none;
   border-radius: 4px;
   box-shadow: var(--sq-focus-ring);
+}
+/* The note (round 10): reads as text, edited in place, growing with its text. */
+.sq-shell-inspector-note {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 16px);
+  /* The field reaches past the text, so the text sits where the board puts it. */
+  margin: -6px -8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--sq-radius-row);
+  background: transparent;
+  color: var(--sq-text-on-glass);
+  font: var(--sq-type-body);
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-inspector-note::placeholder {
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-inspector-note:hover {
+  background: var(--sq-fill-control-on-glass);
+}
+.sq-shell-inspector-note:focus {
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-focus-ring);
+}
+/* Tags and collections (round 10): a chip's × shows on hover or keyboard focus. Hidden, it
+   takes no room and the chip keeps its 10 px sides; it stays reachable by Tab. */
+.sq-shell-chip[data-removable] {
+  padding-right: 10px;
+}
+.sq-shell-chip .sq-tag-remove {
+  width: 0;
+  margin: 0 -6px 0 -6px;
+  overflow: hidden;
+  opacity: 0;
+}
+.sq-shell-chip:hover,
+.sq-shell-chip:focus-within {
+  padding-right: 4px;
+  background: var(--sq-button-neutral-hover);
+}
+.sq-shell-chip:hover .sq-tag-remove,
+.sq-shell-chip:focus-within .sq-tag-remove {
+  width: 16px;
+  margin: 0 0 0 -2px;
+  opacity: 1;
+}
+/* The 24 px outlined add button at the end of a row of chips. */
+.sq-shell-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sq-control-sm);
+  height: var(--sq-control-sm);
+  border-radius: var(--sq-radius-capsule);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-outline);
+  color: var(--sq-icon-default);
+}
+.sq-shell-add:hover {
+  background: var(--sq-fill-control-on-glass);
+}
+.sq-shell-add:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+/* The tag field in the row of tags: a chip-sized field, focused while it shows. */
+.sq-shell-chip-field {
+  flex: 0 1 128px;
+  min-width: 128px;
+  height: var(--sq-control-sm);
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--sq-radius-capsule);
+  background: var(--sq-surface-raised);
+  box-shadow: var(--sq-focus-ring);
+  color: var(--sq-text-on-glass);
+  font: var(--sq-type-caption);
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-picker-section {
+  position: relative;
+}
+/* The list a tag field or the collections button opens: the menu recipe, over the sections. */
+.sq-shell-picklist {
+  position: absolute;
+  left: 0;
+  z-index: 1;
+  width: 232px;
+  max-height: 320px;
+  min-width: 0;
+}
+.sq-shell-picklist-collections {
+  width: 252px;
+}
+.sq-shell-picklist b {
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-shell-picklist-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--sq-fill-control);
+}
+.sq-shell-picklist-find {
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-picklist-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sq-text-on-glass);
+  font: inherit;
+  outline: none;
+  caret-color: var(--sq-accent);
+}
+.sq-shell-picklist-find input::placeholder {
+  color: var(--sq-text-on-glass-muted);
+}
+/* Details (round 10): a 72 px column of names, the values beside them; long values wrap anywhere. */
+.sq-shell-details {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 6px;
+  align-items: baseline;
+  margin: 0;
+  font: var(--sq-type-caption);
+}
+.sq-shell-details > div {
+  display: contents;
+}
+.sq-shell-details dt {
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-details dd {
+  margin: 0;
+  color: var(--sq-text-on-glass);
+  overflow-wrap: anywhere;
 }
 .sq-shell-chips {
   display: flex;

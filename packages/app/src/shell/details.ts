@@ -1,0 +1,95 @@
+// The words of the Inspector's Details section (round 10): Kind, Size, Length, Added and File.
+// The type and the file name are untrusted text: cleaned and capped like any name.
+import type { Item } from "@squurl/api/types";
+import { cleanName } from "./labels.ts";
+
+const KIND: Record<Item["kind"], string> = {
+  image: "Image",
+  gif: "Animated image",
+  video: "Video",
+  url: "Link",
+  post: "Post",
+  note: "Note",
+  file: "File",
+};
+
+/** A type's usual short name, where its subtype alone reads badly. */
+const TYPE: Record<string, string> = {
+  "image/jpeg": "JPEG",
+  "image/svg+xml": "SVG",
+  "image/vnd.microsoft.icon": "ICO",
+  "video/quicktime": "MOV",
+  "video/x-matroska": "MKV",
+  "text/plain": "Text",
+  "text/markdown": "Markdown",
+};
+
+/** The file's type in a word: "PNG" from image/png, else from the file name's extension. */
+export function typeWord(item: Pick<Item, "mime" | "fileName">): string {
+  const mime = item.mime?.trim().toLowerCase();
+  if (mime) {
+    const known = TYPE[mime.split(";")[0] ?? ""];
+    if (known) return known;
+    const sub = /^[a-z0-9.+-]+\/(?:x-|vnd\.)?([a-z0-9.-]+)/.exec(mime)?.[1];
+    if (sub) return cleanName(sub.toUpperCase(), 12);
+  }
+  const ext = /\.([A-Za-z0-9]{1,8})$/.exec(item.fileName ?? "")?.[1];
+  return ext ? ext.toUpperCase() : "";
+}
+
+/** "Image · PNG": the item's kind, then its type when there is one. */
+export function kindWords(item: Pick<Item, "kind" | "mime" | "fileName">): string {
+  const type = typeWord(item);
+  return type ? `${KIND[item.kind]} · ${type}` : KIND[item.kind];
+}
+
+const decimal = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
+
+/** A byte count the way Finder gives it (1 KB is 1,000 bytes): "2.1 MB". */
+export function byteWords(bytes: number): string {
+  if (bytes < 1000) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let n = bytes / 1000;
+  let unit = 0;
+  while (n >= 999.95 && unit < units.length - 1) {
+    n /= 1000;
+    unit += 1;
+  }
+  return `${unit === 0 ? Math.round(n) : decimal.format(n)} ${units[unit]}`;
+}
+
+/** "1600 × 2000 · 2.1 MB": the pixel size when known, then the file's size when known. */
+export function sizeWords(item: Pick<Item, "width" | "height" | "byteSize">): string {
+  const parts: string[] = [];
+  if (item.width > 0 && item.height > 0) parts.push(`${item.width} × ${item.height}`);
+  if (item.byteSize !== undefined) parts.push(byteWords(item.byteSize));
+  return parts.join(" · ");
+}
+
+/** A length in seconds as a clock: "0:12", "4:05", "1:02:03". */
+export function lengthWords(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** Whether the item plays: a video, or an animated item with a length. */
+export function hasLength(item: Pick<Item, "kind" | "duration">): boolean {
+  return (item.kind === "video" || item.kind === "gif") && (item.duration ?? 0) > 0;
+}
+
+const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+
+/** "30 Nov 2026 at 14:12", in the person's own date and time style. */
+export function addedWords(at: string): string {
+  const d = new Date(at);
+  return `${day.format(d)} at ${time.format(d)}`;
+}
+
+/** The file's name, cleaned, whole up to the schema's 255 characters. */
+export function fileWords(item: Pick<Item, "fileName">): string {
+  return cleanName(item.fileName, 255);
+}

@@ -14,6 +14,7 @@ import {
   type LibraryStoreOptions,
   PartialChangeError,
   removeFromCollection,
+  removeTag,
   undo,
   updateCollection,
   withOptimisticRemoval,
@@ -35,6 +36,7 @@ import {
   useCollections,
   useItemDrag,
 } from "../collections/index.ts";
+import { displayName } from "../collections/names.ts";
 import {
   type FocusMorphHandle,
   FocusMorphLayer,
@@ -310,10 +312,11 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     return ctl.selection.toArray(ctl.rows.rows.map((r) => r[0]));
   }, []);
 
-  const runAction = useCallback(
-    async (action: BarAction) => {
-      const ids = selectedIds();
-      if (ids.length === 0) return;
+  // One action on some items, said in a toast with its Undo (also Cmd+Z). Resolves true once the
+  // core has made the change, false when it was refused (the toast says why).
+  const act = useCallback(
+    async (action: BarAction, ids: ItemID[]): Promise<boolean> => {
+      if (ids.length === 0) return false;
       const done = (k: number) => {
         const n = plural(k, "item");
         switch (action.kind) {
@@ -356,11 +359,11 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
                   ? `Already in ${action.name}`
                   : `${plural(ids.length, "item")} are already in ${action.name}`,
               );
-              return;
+              return true;
             }
             r = added;
             toast(done(added.changed), r.activityIds);
-            return;
+            return true;
           }
           case "uncollect":
             r = await withOptimisticRemoval(query, ids, () =>
@@ -375,6 +378,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             break;
         }
         toast(done(ids.length), r.activityIds);
+        return true;
       } catch (e) {
         if (e instanceof PartialChangeError) {
           // Part of a large selection went through: say how much, and offer to undo that part.
@@ -383,9 +387,14 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             ...e.done.activityIds,
           ]);
         } else toast(`Could not change ${plural(ids.length, "item")}: ${message(e)}`);
+        return false;
       }
     },
-    [client, query, selectedIds, toast],
+    [client, query, toast],
+  );
+  const runAction = useCallback(
+    async (action: BarAction) => void (await act(action, selectedIds())),
+    [act, selectedIds],
   );
 
   const clearSelection = useCallback(() => grid.current?.controller.clearSelection(), []);
@@ -780,18 +789,82 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   }, []);
 
   const onRename = useCallback(
-    (title: string) => {
+    async (title: string) => {
       if (!focusId) return;
-      client
-        .call("items.update", { id: focusId, title: title === "" ? null : title })
-        .then((r) => {
-          takeFocusItem(r.item.id, r.item);
-          toast("Renamed", r.activityId ? [r.activityId] : []);
-        })
-        .catch((e: unknown) => toast(`Could not rename: ${message(e)}`));
+      try {
+        const r = await client.call("items.update", {
+          id: focusId,
+          title: title === "" ? null : title,
+        });
+        takeFocusItem(r.item.id, r.item);
+        toast("Renamed", r.activityId ? [r.activityId] : []);
+      } catch (e) {
+        toast(`Could not rename: ${message(e)}`);
+        throw e;
+      }
     },
     [client, focusId, toast, takeFocusItem],
   );
+  // The note is saved the way the title is: shown once the core has it, undoable from its toast.
+  const onNote = useCallback(
+    async (note: string | null) => {
+      if (!focusId) return;
+      try {
+        const r = await client.call("items.update", { id: focusId, note });
+        takeFocusItem(r.item.id, r.item);
+        toast(
+          note === null ? "Removed the note" : "Saved the note",
+          r.activityId ? [r.activityId] : [],
+        );
+      } catch (e) {
+        toast(`Could not save the note: ${message(e)}`);
+        throw e;
+      }
+    },
+    [client, focusId, toast, takeFocusItem],
+  );
+
+  // The Inspector's tag and collection edits: the same commands, toasts and Undo as the selection
+  // bar's, for the one item in view. The Inspector shows a change once the record is read again.
+  const inspectorEdits = useMemo(() => {
+    const run = async (action: BarAction, after?: () => Promise<unknown>) => {
+      const id = focusId;
+      if (!id) return;
+      let ok: boolean;
+      if (after) {
+        try {
+          await after();
+          ok = true;
+        } catch {
+          ok = false;
+        }
+      } else ok = await act(action, [id]);
+      const r = await client.call("items.get", { ids: [id] }).catch(() => null);
+      if (r) takeFocusItem(id, r.items[0] ?? null);
+      if (!ok) throw new Error("refused");
+    };
+    return {
+      addTag: (name: string) => run({ kind: "tag", name }),
+      removeTag: (tag: Item["tags"][number]) =>
+        run({ kind: "tag", name: tag.name }, async () => {
+          if (!focusId) return;
+          try {
+            const r = await removeTag(client, tag.id, [focusId]);
+            toast(`Removed the tag “${cleanTagName(tag)}”`, r.activityIds);
+          } catch (e) {
+            toast(`Could not remove the tag “${cleanTagName(tag)}”: ${message(e)}`);
+            throw e;
+          }
+        }),
+      addToCollection: (c: Collection) =>
+        run({ kind: "collection", id: c.id, name: displayName(c) }),
+      removeFromCollection: (c: Collection) =>
+        run({ kind: "uncollect", id: c.id, name: displayName(c) }),
+      newCollection: () => {
+        if (focusId) setNewFor([focusId]);
+      },
+    };
+  }, [act, client, focusId, takeFocusItem, toast]);
 
   const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
   const morphOptions = useMemo(
@@ -957,6 +1030,9 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               item={focusItem}
               collections={snap?.collections ?? []}
               onRename={onRename}
+              onNote={onNote}
+              tags={snap?.tags ?? []}
+              edits={inspectorEdits}
               onClose={closeFocus}
             />
           ) : null}
