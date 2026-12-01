@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIntelligence
 import SquurlModels
 import SquurlStore
 
@@ -34,6 +35,7 @@ enum Routes {
             Route.make(C.TagsUpdate.self, Handlers.tagsUpdate),
             Route.make(C.ItemsMedia.self, Handlers.itemsMedia),
             Route.make(C.ItemsImageText.self, Handlers.itemsImageText),
+            Route.make(C.ItemsSimilar.self, Handlers.itemsSimilar),
             Route.make(C.TagsDelete.self, Handlers.tagsDelete),
             Route.make(C.HistoryList.self, Handlers.historyList),
             Route.make(C.HistoryUndo.self, Handlers.historyUndo),
@@ -44,7 +46,7 @@ enum Routes {
     /// Core commands in the contract that this core does not answer yet. They get UNKNOWN_COMMAND
     /// "unknown command <name>", as the service answers a service command it does not route yet
     /// (contract 0.4.0). None today.
-    static let notYet: Set<String> = ["items.similar"]
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -119,6 +121,42 @@ enum Handlers {
             }
         }
         return result
+    }
+
+    /// The contract's SIMILAR_LIMIT_DEFAULT.
+    static let similarDefault = 50
+
+    /// The items whose pictures look most like the item's, nearest first. The item's own vector
+    /// is read first; then one statement walks the stored vectors of the same method among the
+    /// items the filter admits (`LibraryStore.nearest`), measuring each where SQLite holds it.
+    static func itemsSimilar(_ call: Call, _ params: API.ItemsSimilarParams) async throws
+        -> API.ItemsSimilarResult
+    {
+        let nothing = API.ItemsSimilarResult(rows: [], distances: [], state: .none)
+        switch try await call.store.similarStart(params.id) {
+        case nil: throw CoreError.notFound("item", params.id.rawValue)
+        case .noPicture?: return nothing
+        case .unread?: return API.ItemsSimilarResult(rows: [], distances: [], state: .pending)
+        case .vector(let method, let bytes)?:
+            guard let vector = ImageVector(method: method, bytes: bytes) else { return nothing }
+            let measure = ImageVector.Measure(vector)
+            let found = try await call.store.nearest(
+                to: params.id, method: method,
+                filter: ItemFilter(params.filter ?? API.ItemFilter()),
+                limit: params.limit ?? similarDefault, distance: measure.distance(toStored:))
+            return API.ItemsSimilarResult(
+                rows: found.rows.map {
+                    API.LayoutRow(
+                        id: $0.id, width: $0.width, height: $0.height,
+                        color: $0.placeholder.map(Int.init))
+                },
+                // Four decimal places, inside 0...2 (a vector against its own copy can come out
+                // a hair below 0 in Float).
+                distances: found.distances.map {
+                    min(2, max(0, (Double($0) * 10_000).rounded() / 10_000))
+                },
+                state: found.pending ? .pending : .ready)
+        }
     }
 
     static func itemsGet(_ call: Call, _ params: API.ItemsGetParams) async throws

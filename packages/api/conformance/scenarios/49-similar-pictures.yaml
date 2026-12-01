@@ -1,7 +1,6 @@
 name: similar-pictures
 description: items.similar compares an item's picture with the pictures the filter admits, nearest first with a distance each, and never returns the item itself. A note has nothing to compare (none); a picture not read yet makes the answer pending. Whether the nearest really look alike is proven in the Swift core's own tests; this checks the shape and the rules on every core.
 layer: core
-mockOnly: true
 covers: [items.similar]
 steps:
   - call: items.add
