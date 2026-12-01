@@ -146,8 +146,36 @@ import Testing
                 db, sql: "SELECT count(*) FROM item_search WHERE item_search MATCH 'renamed'")
         }
         #expect(after == 5000)
-        print("v8_tag_search 50,000 items: fill \(fill), search \(search), rename \(rename)")
+        // One tag on every item: renaming it rewrites all 50,000 rows of the index.
+        try queue.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO tags (id, name, created_at, rev) VALUES ('tag_all', 'everywhere', 0, 1);
+                    INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT id, 'tag_all', 'user', 0, 1 FROM items;
+                    """)
+        }
+        let renameAll = try clock.measure {
+            try queue.write { db in
+                try db.execute(sql: "UPDATE tags SET name = 'anywhere' WHERE id = 'tag_all'")
+            }
+        }
+        let (renamedAll, oldName) = try queue.read { db in
+            (
+                try Int.fetchOne(
+                    db, sql: "SELECT count(*) FROM item_search WHERE item_search MATCH 'anywhere'"),
+                try Int.fetchOne(
+                    db, sql: "SELECT count(*) FROM item_search WHERE item_search MATCH 'everywhere'"
+                )
+            )
+        }
+        #expect(renamedAll == 50000)
+        #expect(oldName == 0)
+        print(
+            "v8_tag_search 50,000 items: fill \(fill), search \(search), rename \(rename),",
+            "rename on every item \(renameAll)")
         #expect(search < .seconds(1))
         #expect(rename < .seconds(10))
+        #expect(renameAll < .seconds(30))
     }
 }
