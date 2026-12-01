@@ -390,7 +390,8 @@ a preview picture. Notes, files and links without a picture are never analysed. 
 on this Mac only: no network, no account, no cost. It gives the item two things, derived like
 `color` (not in the change feed; never changing `rev` or `updatedAt`): `palette`, up to 6
 `{ color, share }` entries, the largest share first, `share` in thousandths of the picture (1 to
-1000); and the text in the picture. `analysis` is `pending`, `done` or `failed` on an item that is
+1000), never the same colour twice (equal colours are merged and their shares added, so a pure
+black picture has one entry); and the text in the picture. `analysis` is `pending`, `done` or `failed` on an item that is
 analysed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
 with `done`. The text is not on the item: `items.imageText` takes up to 20 ids and returns each
 text (lines joined by `\n`, at most 20,000 code points, cut at the end of the last whole line that
@@ -398,8 +399,9 @@ fits, or at 20,000 when the first line is longer, with `truncated`) with the BCP
 languages, and lists apart ids still `pending`, ids with no text (`none`: none found, failed or
 never analysed) and ids that do not exist (`missing`). `analysis.ready` names items as they leave
 pending; refetch their records. `library.info` counts items still pending in
-`analysisPendingCount`. The Swift core answers `items.imageText` with UNKNOWN_COMMAND, and reports
-no analysis, until lane BE2 builds the analyser (the scenarios are `mockOnly` until then).
+`analysisPendingCount`. The Swift core reads images, GIFs and videos (it makes no link previews
+yet), newest first and one at a time, after their thumbnails; its palette is the one ingest
+works out for the thumbnail.
 
 **Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
 A record is `active` or `revoked`; the person may delete a revoked one (`clients.remove`, CONFLICT

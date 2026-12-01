@@ -231,7 +231,9 @@ rows:
       - packages/core-mock/src/text-search.test.ts
       - native/Tests/SquurlCoreTests/TextSearchTests.swift
       - native/Tests/SquurlStoreTests/TagSearchTests.swift
+      - native/Tests/SquurlStoreTests/AnalysisStoreTests.swift
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
+      - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
   - id: search.color
     area: search
     title: "Color search by Delta-E in LAB against stored palettes"
@@ -296,6 +298,9 @@ rows:
       - native/Tests/SquurlIntelligenceTests/ItemAnalyzerTests.swift
       - native/Tests/SquurlIntelligenceTests/TaggingTests.swift
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
+      - native/Tests/SquurlIntelligenceTests/VisionLaneTests.swift
+      - native/Tests/SquurlCoreTests/AnalysisQueueTests.swift
+      - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
   - id: ai.variations
     area: ai

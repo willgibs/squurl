@@ -53,7 +53,7 @@ const mix = (c: number, to: number, t: number): number => {
 /**
  * The palette rule: the item's colour first, then a darker shade, a lighter tint, its channels
  * turned (r, g, b to g, b, r) and greyed, and a neutral of its lightness; 3 to 5 entries
- * (3 plus the colour modulo 3).
+ * (3 plus the colour modulo 3), fewer when two of them are the same colour.
  */
 export function mockPalette(color: number): PaletteEntry[] {
   const [r, g, b] = channels(color);
@@ -66,7 +66,15 @@ export function mockPalette(color: number): PaletteEntry[] {
     rgb([grey, grey, grey]),
   ];
   const shares = SHARES[3 + (color % 3)] as number[];
-  return shares.map((share, i) => ({ color: colors[i] as number, share }));
+  // A palette never holds the same colour twice: equal colours (a pure black or white item's
+  // shade or tint) are merged and their shares added, the largest first.
+  const merged: PaletteEntry[] = [];
+  for (const [i, share] of shares.entries()) {
+    const entry = merged.find((e) => e.color === colors[i]);
+    if (entry) entry.share += share;
+    else merged.push({ color: colors[i] as number, share });
+  }
+  return merged.sort((a, b) => b.share - a.share);
 }
 
 /** At most IMAGE_TEXT_MAX code points, cut at the end of the last whole line that fits. */
