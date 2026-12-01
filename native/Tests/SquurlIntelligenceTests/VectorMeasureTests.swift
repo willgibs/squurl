@@ -33,6 +33,45 @@ import Testing
         #expect(abs(Self.measured(measure, opposite.bytes)! - 2) < 1e-5)
     }
 
+    /// The Float sum is the whole-number dot product, also at the extremes a stored byte can
+    /// hold: with scales of 1 the distance is 1 minus the dot product, so any rounding in the sum
+    /// would show. 767 products of -128 × -128 and one of 127 × 127 make 12,582,657, an odd sum
+    /// past 2^23, where Float has no room left for a lost unit.
+    @Test func theSumIsTheWholeNumberDotProductAtTheExtremes() {
+        func dot(_ a: [Int8], _ b: [Int8]) -> Int {
+            var sum = 0
+            for (x, y) in zip(a, b) { sum += Int(x) * Int(y) }
+            return sum
+        }
+        var rng = SplitMix64(seed: 11)
+        let lowest = [Int8](repeating: -128, count: 768)
+        let pairs: [([Int8], [Int8])] = [
+            (lowest, lowest),
+            (lowest, [Int8](repeating: 127, count: 768)),
+            (
+                lowest.enumerated().map { $0.offset == 0 ? 127 : $0.element },
+                lowest.enumerated().map { $0.offset == 0 ? 127 : $0.element }
+            ),
+            (
+                (0..<768).map { $0.isMultiple(of: 2) ? -128 : 127 },
+                (0..<768).map { $0.isMultiple(of: 3) ? 127 : -128 }
+            ),
+            (
+                (0..<768).map { _ in Int8.random(in: .min ... .max, using: &rng) },
+                (0..<768).map { _ in Int8.random(in: .min ... .max, using: &rng) }
+            ),
+        ]
+        for (a, b) in pairs {
+            let query = ImageVector(method: "m1", scale: 1, components: a)
+            let other = ImageVector(method: "m1", scale: 1, components: b)
+            let measured = Self.measured(ImageVector.Measure(query), other.bytes)
+            #expect(measured == 1 - Float(dot(a, b)), "\(dot(a, b))")
+            #expect(measured == query.distance(to: other))
+        }
+        #expect(dot(pairs[0].0, pairs[0].1) == 12_582_912)
+        #expect(dot(pairs[2].0, pairs[2].1) == 12_582_657)
+    }
+
     @Test func bytesOfAnotherMethodOrLengthOrDamagedAreNotMeasured() {
         let measure = ImageVector.Measure(Self.random(1))
         #expect(Self.measured(measure, Self.random(2, method: "m2").bytes) == nil)

@@ -6,7 +6,8 @@ extension ImageVector {
     /// they lie: `items.similar` runs it over every candidate's stored bytes, so nothing is
     /// decoded or copied per candidate. The dot product is of whole numbers (bytes times bytes);
     /// Accelerate sums it in Float, which is exact here because no partial sum can pass 2^24
-    /// (768 × 127 × 127 is about 12.4 million), so the distance is exactly `distance(to:)`'s.
+    /// (768 × 128 × 128 is 12,582,912, below 16,777,216, whatever order the products are added
+    /// in), so the distance is exactly `distance(to:)`'s.
     public struct Measure: Sendable {
         public let method: String
         /// The stored form up to the scale: format, method and dimension. A stored vector that
