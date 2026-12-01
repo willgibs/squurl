@@ -58,18 +58,40 @@ struct PreferenceRig {
         for (key, value) in [
             (String(repeating: "k", count: 81), "v"), ("a/b", "v"), ("a/b", nil), ("", "v"),
             ("Upper", "v"), ("1st", "v"), (".a", "v"), ("a b", "v"), ("café", "v"), ("a\n", "v"),
+            ("a\r\n", "v"), ("a\t", "v"), ("a\u{0}b", "v"), ("a\u{200B}b", "v"),
+            ("a\u{202E}b", "v"), ("\u{430}b", "v"), ("grid.cardSiz\u{435}", "v"), ("\u{FF41}", "v"),
+            (String(repeating: "k", count: 100_000), "v"),
             ("kept", String(repeating: "x", count: 16_385)),
             ("kept", String(repeating: "é", count: 8_193)),
+            ("kept", "x" + String(repeating: "é", count: 8_192)),
+            ("kept", String(repeating: "😀", count: 4_096) + "x"),
         ] as [(String, String?)] {
             #expect(
                 rig.refusal(key, value) == "bad_request", "\(key.prefix(9)) \(value?.count ?? 0)")
             #expect(rig.bytes == before)
         }
-        // At the bounds.
-        let longest = String(repeating: "k", count: 80)
-        try rig.store.set(longest, to: String(repeating: "x", count: 16_384))
-        try rig.store.set("a.B_9:-z", to: String(repeating: "é", count: 8_192))
-        #expect(rig.store.load().count == 3)
+        // At the bounds, kept whole: a key of 1 and of 80 characters, 16,384 bytes in 1, 2 and 4.
+        let edges = [
+            "k": "", String(repeating: "k", count: 80): String(repeating: "x", count: 16_384),
+            "a.B_9:-z": String(repeating: "é", count: 8_192),
+            "emoji": String(repeating: "😀", count: 4_096),
+        ]
+        for (key, value) in edges { try rig.store.set(key, to: value) }
+        #expect(rig.store.load() == edges.merging(["kept": "1"]) { $1 })
+    }
+
+    /// Values are text the host never looks inside: control, direction and invisible characters
+    /// and a value made only of characters JSON escapes come back as they were sent.
+    @Test func hostileValuesComeBackWhole() throws {
+        let rig = try PreferenceRig()
+        let values = [
+            "a": "\u{0}\u{1}\u{1F}\u{7F}\r\n\t\u{202E}\u{200B}\u{2028}\u{FEFF}\"\\/",
+            "escaped": String(repeating: "\u{1}", count: 16_384),
+            "constructor": "{}",
+        ]
+        for (key, value) in values { try rig.store.set(key, to: value) }
+        #expect(rig.store.load() == values)
+        #expect((rig.bytes?.count ?? 0) > 6 * 16_384)
     }
 
     @Test func the129thKeyIsRefused() throws {
@@ -102,6 +124,8 @@ struct PreferenceRig {
         "not json", #"["a","b"]"#, #"{"a":1}"#, #"{"Bad":"v"}"#, #"{"a":null}"#, "\"text\"", "",
         "{" + (0..<129).map { #""k\#($0)":"v""# }.joined(separator: ",") + "}",
         #"{"a":""# + String(repeating: "x", count: 1 << 20) + #""}"#,
+        #"{"a":""# + String(repeating: "x", count: 16_385) + #""}"#, #"{"a":"\ud800"}"#,
+        #"{"a":"1","b":2}"#,
     ]
 
     @Test(arguments: damaged.indices)
@@ -109,6 +133,25 @@ struct PreferenceRig {
         let rig = try PreferenceRig()
         try Data(Self.damaged[index].utf8).write(to: rig.store.url)
         #expect(rig.store.load() == [:])
+        try rig.store.set("fresh", to: "1")
+        #expect(rig.store.load() == ["fresh": "1"])
+    }
+
+    /// A hand-edited file that names a key twice: the first value is the one read.
+    @Test func aKeyNamedTwiceReadsAsItsFirstValue() throws {
+        let rig = try PreferenceRig()
+        try Data(#"{"a":"1","a":"2"}"#.utf8).write(to: rig.store.url)
+        #expect(rig.store.load() == ["a": "1"])
+    }
+
+    @Test func anUnreadableFileReadsAsEmptyAndTheNextWriteReplacesIt() throws {
+        let rig = try PreferenceRig()
+        try rig.store.set("a", to: "1")
+        let path = rig.store.url.path(percentEncoded: false)
+        for mode in [0o000, 0o222, 0o622] {
+            #expect(chmod(path, mode_t(mode)) == 0)
+            #expect(rig.store.load() == [:])
+        }
         try rig.store.set("fresh", to: "1")
         #expect(rig.store.load() == ["fresh": "1"])
     }
@@ -187,10 +230,16 @@ struct PreferenceRig {
             [String: [String: String]].self, from: Data(loaded.utf8))
         #expect(values == ["values": ["grid.cardSize": #""small""#]])
 
+        // Fields beyond the two are not looked at.
+        #expect(await ask("shell.setPreference", #"{"key":"c","value":"1","more":2}"#).0 == "{}")
+        #expect(rig.store.load()["c"] == "1")
+
         let before = rig.bytes
         for payload in [
             #"{"key":"a/b","value":"v"}"#, #"{"key":"a"}"#, #"{"key":"a","value":5}"#,
             #"{"value":"v"}"#, #"{"key":"a","value":["v"]}"#, "[]", "nope",
+            #"{"key":"a","value":"\ud800"}"#, #"{"key":5,"value":"v"}"#,
+            #"{"key":null,"value":null}"#,
         ] {
             let refused = await ask("shell.setPreference", payload)
             #expect(refused.0 == nil)
