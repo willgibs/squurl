@@ -16,6 +16,9 @@ declare global {
       /** The item the story opens. */
       id: ItemID | null;
       refuse: string | null;
+      /** A command whose calls wait until `release()` (a slow core). */
+      hold: string | null;
+      release(): void;
       calls: string[];
     };
   }
@@ -228,6 +231,12 @@ function InspectorStory(setup: Setup): ReactElement {
       other: real,
       id: null as ItemID | null,
       refuse: null as string | null,
+      hold: null as string | null,
+      held: [] as (() => void)[],
+      release() {
+        hooks.hold = null;
+        for (const go of hooks.held.splice(0)) go();
+      },
       calls: [] as string[],
     };
     window.__inspectorMock = hooks;
@@ -235,7 +244,11 @@ function InspectorStory(setup: Setup): ReactElement {
       call: ((command: string, ...args: unknown[]) => {
         hooks.calls.push(command);
         if (hooks.refuse === command) return Promise.reject(new Error("The library is busy"));
-        return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+        const go = () =>
+          (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+        if (hooks.hold === command)
+          return new Promise((done, fail) => hooks.held.push(() => void go().then(done, fail)));
+        return go();
       }) as CoreClient["call"],
       subscribe: (h) => real.subscribe(h),
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),

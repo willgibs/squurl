@@ -77,7 +77,12 @@ test("a tag is removed by its ×, once on a double click; Cmd+Z puts it back", a
   // The × shows on keyboard focus (and on hover), and a double click sends one command.
   await remove.focus();
   await expect(remove).toHaveCSS("opacity", "1");
+  // Held by a slow core, a double click and a Return more still send one command.
+  await mock(page, { hold: "tags.remove" });
   await remove.dblclick();
+  await page.keyboard.press("Enter");
+  expect(await chipTexts(page, "Tags")).toEqual(["blue", "poster", "type"]);
+  await mock(page, { release: true });
   await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue", "poster"]);
   expect(
     await page.evaluate(
@@ -199,6 +204,85 @@ test("a note is written, saved, canceled, refused and undone", async ({ page }) 
   await undo(page);
   await expect.poll(async () => (await stored(page)).note).not.toContain("Kept.");
   await expect(note).not.toHaveValue(/Kept\./);
+});
+
+const mock = (page: Page, set: { refuse?: string | null; hold?: string | null; release?: true }) =>
+  page.evaluate((o) => {
+    const hooks = window.__inspectorMock;
+    if (!hooks) return;
+    if (o.refuse !== undefined) hooks.refuse = o.refuse;
+    if (o.hold !== undefined) hooks.hold = o.hold;
+    if (o.release) hooks.release();
+  }, set);
+
+test("a tag shows only once the core has it; a refused edit keeps the old value and says so", async ({
+  page,
+}) => {
+  const tags = chips(page, "Tags");
+  await tags.getByRole("button", { name: "Add a tag" }).click();
+  const field = tags.getByRole("combobox", { name: "Add a tag" });
+  // A slow core: nothing is shown until it answers.
+  await mock(page, { hold: "tags.add" });
+  await field.pressSequentially("early");
+  await field.press("Enter");
+  await page.waitForTimeout(300);
+  expect(await chipTexts(page, "Tags")).toEqual(["blue", "poster", "type"]);
+  await mock(page, { release: true });
+  await expect.poll(() => chipTexts(page, "Tags")).toContain("early");
+  // Refused: the chips stay as they were, and the toast says why, as the selection bar's does.
+  await mock(page, { refuse: "tags.add" });
+  await field.pressSequentially("nope");
+  await field.press("Enter");
+  await expect(
+    page.locator(".sq-toast", { hasText: "Could not change 1 item: The library is busy" }),
+  ).toBeVisible();
+  expect(await chipTexts(page, "Tags")).not.toContain("nope");
+  await mock(page, { refuse: "tags.remove" });
+  const remove = tags.getByRole("button", { name: "Remove the tag poster" });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.locator(".sq-toast", { hasText: "Could not remove the tag “poster”" }),
+  ).toBeVisible();
+  expect(await chipTexts(page, "Tags")).toContain("poster");
+  await expect(remove).toBeFocused();
+  await mock(page, { refuse: null });
+});
+
+test("a slow save keeps the text; another item never takes a draft", async ({ page }) => {
+  const note = panel(page).getByRole("textbox", { name: "Note" });
+  const title = panel(page).getByRole("textbox", { name: "Title" });
+  const details = panel(page).getByRole("heading", { name: "Details" });
+  // A slow save: the text stays while it is on its way, even when the record changes meanwhile.
+  await mock(page, { hold: "items.update" });
+  await note.click();
+  await note.press("ControlOrMeta+End");
+  await note.pressSequentially(" Slow.");
+  await details.click();
+  await page.evaluate(async () => {
+    const hooks = window.__inspectorMock;
+    if (!hooks?.id) return;
+    await hooks.other.call("tags.add", { name: "agent", itemIds: [hooks.id] });
+    await hooks.other.call("items.update", { id: hooks.id, note: "Written elsewhere." });
+  });
+  await expect.poll(() => chipTexts(page, "Tags")).toContain("agent");
+  await expect.poll(async () => (await stored(page)).note).toBe("Written elsewhere.");
+  await expect(note).toHaveValue(/Slow\.$/);
+  await mock(page, { release: true });
+  await expect.poll(async () => (await stored(page)).note).toContain("Slow.");
+  await expect(note).toHaveValue(/Slow\.$/);
+  // A refused save keeps its text in the field, but never on the next item.
+  await mock(page, { refuse: "items.update" });
+  await note.click();
+  await note.press("ControlOrMeta+End");
+  await note.pressSequentially(" Unsaved.");
+  await details.click();
+  await expect(page.locator(".sq-toast", { hasText: "Could not save the note" })).toBeVisible();
+  await expect(note).toHaveValue(/Unsaved\.$/);
+  await mock(page, { refuse: null });
+  await page.keyboard.press("j");
+  await expect(title).not.toHaveValue("Harbor Festival poster");
+  await expect(note).not.toHaveValue(/Unsaved/);
 });
 
 test("text being written survives a change made elsewhere", async ({ page }) => {
