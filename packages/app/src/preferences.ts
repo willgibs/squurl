@@ -1,0 +1,117 @@
+// The person's choices about how the window shows things, kept by the host
+// (HostServices.preferences): one table of every preference the interface knows, and one hook.
+// Nothing in the interface reads or writes a preference any other way.
+import {
+  createContext,
+  createElement,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
+import * as z from "zod/mini";
+import type { HostPreferences } from "./host.ts";
+import { CARD_SIZES, type CardSize } from "./shell/views.ts";
+
+/** One known preference: its key, what a stored value must be, and what shows without one. */
+export interface Preference<T> {
+  /** 1 to 80 characters, `^[a-z][A-Za-z0-9._:-]*$`: the Mac app refuses any other. */
+  readonly key: string;
+  /** Stored as JSON text; text that does not parse, or that this refuses, counts as absent. */
+  readonly schema: z.ZodMiniType<T>;
+  readonly fallback: T;
+}
+
+function entry<T>(key: string, schema: z.ZodMiniType<T>, fallback: NoInfer<T>): Preference<T> {
+  return { key, schema, fallback };
+}
+
+/** Every preference the interface keeps. A lane that needs another adds its entry here. */
+export const PREFERENCES = {
+  /** The card size, as the View button and the command palette offer it. */
+  cardSize: entry<CardSize>("grid.cardSize", z.enum(CARD_SIZES), "medium"),
+} as const;
+
+/** Stored text as the entry's value: the fallback when absent, not JSON, or refused. */
+export function readPreference<T>(preference: Preference<T>, stored: string | undefined): T {
+  if (stored === undefined) return preference.fallback;
+  let value: unknown;
+  try {
+    value = JSON.parse(stored);
+  } catch {
+    return preference.fallback;
+  }
+  const parsed = preference.schema.safeParse(value);
+  return parsed.success ? parsed.data : preference.fallback;
+}
+
+/** The preferences of one mounted app: the host's at the start, every change since. */
+export interface PreferenceStore {
+  get(key: string): string | undefined;
+  /** Holds for the run whatever the host does with it. */
+  set(key: string, value: string): void;
+  subscribe(listener: () => void): () => void;
+}
+
+export function createPreferenceStore(host?: HostPreferences): PreferenceStore {
+  const values = new Map<string, string>();
+  try {
+    for (const [key, value] of Object.entries(host?.initial ?? {})) {
+      if (typeof value === "string") values.set(key, value);
+    }
+  } catch {
+    // Nothing usable from the host: the app starts with none.
+  }
+  const listeners = new Set<() => void>();
+  return {
+    get: (key) => values.get(key),
+    set(key, value) {
+      if (values.get(key) === value) return;
+      values.set(key, value);
+      for (const listener of [...listeners]) listener();
+      try {
+        host?.set(key, value);
+      } catch {
+        // Not remembered; it still holds for the run.
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+const StoreContext = createContext<PreferenceStore | null>(null);
+/** Outside an app (a lone component): one store for the run, kept nowhere. */
+let loose: PreferenceStore | undefined;
+function looseStore(): PreferenceStore {
+  loose ??= createPreferenceStore();
+  return loose;
+}
+
+/** Puts the host's preferences under everything inside it; App does this at its root. */
+export function PreferencesProvider(props: {
+  host: HostPreferences | undefined;
+  children?: ReactNode;
+}): ReactElement {
+  const store = useMemo(() => createPreferenceStore(props.host), [props.host]);
+  return createElement(StoreContext.Provider, { value: store }, props.children);
+}
+
+/** An entry's value (its fallback when nothing usable is stored), and a setter that keeps one. */
+export function usePreference<T>(preference: Preference<T>): [T, (value: T) => void] {
+  const store = useContext(StoreContext) ?? looseStore();
+  const read = () => store.get(preference.key);
+  const stored = useSyncExternalStore(store.subscribe, read, read);
+  const value = useMemo(() => readPreference(preference, stored), [preference, stored]);
+  const set = useCallback(
+    (next: T) => store.set(preference.key, JSON.stringify(next)),
+    [store, preference],
+  );
+  return [value, set];
+}

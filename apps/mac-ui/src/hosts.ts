@@ -3,8 +3,14 @@
 // window.squurlBridge.
 
 import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
-import type { HostFiles, HostIntake, HostServices, SettingsControls } from "@squurl/app";
-import { sampleHost } from "@squurl/app/sample";
+import type {
+  HostFiles,
+  HostIntake,
+  HostPreferences,
+  HostServices,
+  SettingsControls,
+} from "@squurl/app";
+import { browserPreferences, sampleHost } from "@squurl/app/sample";
 import {
   bridgeTransport,
   type CoreClient,
@@ -80,6 +86,38 @@ export function macCommands(
 }
 
 /**
+ * The preferences the shell keeps in `preferences.json` (BRIDGE.md, "Preferences"), read once
+ * before the first render. None when the shell has none to give or refuses.
+ */
+export async function loadPreferences(bridge: SquurlBridge): Promise<Record<string, string>> {
+  try {
+    const { values } = JSON.parse(await bridge.request("shell.loadPreferences", "{}")) as {
+      values?: unknown;
+    };
+    return values && typeof values === "object" ? (values as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Each change goes to the shell; one it refuses is simply not remembered. */
+export function macPreferences(
+  bridge: SquurlBridge,
+  initial: Readonly<Record<string, string>>,
+): HostPreferences {
+  return {
+    initial,
+    set: (key, value) => {
+      try {
+        bridge.request("shell.setPreference", JSON.stringify({ key, value })).catch(() => {});
+      } catch {
+        // The bridge is gone: the choice lasts for the run.
+      }
+    },
+  };
+}
+
+/**
  * Media, Quick Look, file intake, the Settings menu item, opening addresses, copying and "Show in
  * Finder" through the shell (BRIDGE.md).
  */
@@ -131,8 +169,11 @@ function workerTransport(worker: Worker): Transport {
   };
 }
 
-/** The sample library; in the Mac app (`bridge` given) the menu's Settings… still reaches it. */
-function sampleBoot(bridge?: SquurlBridge): Boot {
+/**
+ * The sample library. In the Mac app (`bridge` given) the menu's Settings… still reaches it and
+ * the shell keeps the preferences; in a browser, the page's localStorage does.
+ */
+function sampleBoot(bridge?: SquurlBridge, preferences?: HostPreferences): Boot {
   const params = new URLSearchParams(location.search);
   const items = Number(params.get("items") ?? "") || 200;
   const latency = Number(params.get("latency") ?? "") || 0;
@@ -147,8 +188,9 @@ function sampleBoot(bridge?: SquurlBridge): Boot {
           windowControls: true,
           connectSettings: macSettings(bridge),
           ...macCommands(bridge),
+          ...(preferences ? { preferences } : {}),
         }
-      : { ...host, windowControls: false },
+      : { ...host, windowControls: false, preferences: browserPreferences() },
     items,
     agentAdd: (text) => worker.postMessage({ type: "agent-add", text } satisfies ToWorker),
   };
@@ -174,7 +216,10 @@ export async function sampleRequested(bridge: SquurlBridge): Promise<boolean> {
 export async function boot(): Promise<Boot> {
   const bridge = window.squurlBridge;
   if (!bridge) return sampleBoot();
-  if (await sampleRequested(bridge)) return sampleBoot(bridge);
+  // The stored preferences are read beside the switch, so the first render already shows them.
+  const [sample, stored] = await Promise.all([sampleRequested(bridge), loadPreferences(bridge)]);
+  const preferences = macPreferences(bridge, stored);
+  if (sample) return sampleBoot(bridge, preferences);
   const client = createCoreClient(bridgeTransport(bridge));
-  return { client, host: macHost(bridge) };
+  return { client, host: { ...macHost(bridge), preferences } };
 }

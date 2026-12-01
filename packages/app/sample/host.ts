@@ -3,7 +3,7 @@
 // creates a transport, so the host app decides where the mock runs.
 import type { AddDataInput, Item, ItemID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
-import type { HostServices } from "../src/host.ts";
+import type { HostPreferences, HostServices } from "../src/host.ts";
 import { POOL } from "./art.ts";
 
 const hash = (s: string): number => {
@@ -67,4 +67,58 @@ export function sampleHost(
     },
   };
   return { client: wrapped, host };
+}
+
+/** The one item of the page's localStorage that holds a browser's preferences. */
+export const PREFERENCES_ITEM = "squurl.preferences";
+
+/**
+ * Preferences in a browser (`just dev`): the page's localStorage, under one item. Every access is
+ * guarded: a browser that refuses storage gives a store that forgets.
+ */
+export function browserPreferences(): HostPreferences {
+  const read = (): Map<string, string> => {
+    const values = new Map<string, string>();
+    try {
+      const stored: unknown = JSON.parse(window.localStorage.getItem(PREFERENCES_ITEM) ?? "{}");
+      if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+        for (const [key, value] of Object.entries(stored)) {
+          if (typeof value === "string") values.set(key, value);
+        }
+      }
+    } catch {
+      // Refused or damaged: none, and the next change replaces it.
+    }
+    return values;
+  };
+  return {
+    initial: Object.fromEntries(read()),
+    set(key, value) {
+      const values = read();
+      if (value === null) values.delete(key);
+      else values.set(key, value);
+      try {
+        window.localStorage.setItem(PREFERENCES_ITEM, JSON.stringify(Object.fromEntries(values)));
+      } catch {
+        // Refused (no storage, a full quota): the choice lasts for the run.
+      }
+    },
+  };
+}
+
+/**
+ * Preferences in memory only (the workbench), empty unless given starting values. `initial` is
+ * what it holds when read, so an app mounted again on it starts as after a restart.
+ */
+export function memoryPreferences(start: Readonly<Record<string, string>> = {}): HostPreferences {
+  const values = new Map(Object.entries(start));
+  return {
+    get initial() {
+      return Object.fromEntries(values);
+    },
+    set(key, value) {
+      if (value === null) values.delete(key);
+      else values.set(key, value);
+    },
+  };
 }

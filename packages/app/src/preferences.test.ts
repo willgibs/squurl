@@ -1,0 +1,177 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { browserPreferences, memoryPreferences, PREFERENCES_ITEM } from "../sample/host.ts";
+import type { HostPreferences } from "./host.ts";
+import {
+  createPreferenceStore,
+  PREFERENCES,
+  PreferencesProvider,
+  readPreference,
+  usePreference,
+} from "./preferences.ts";
+import { CARD_SIZES } from "./shell/views.ts";
+
+const SIZE = PREFERENCES.cardSize;
+
+function Probe() {
+  return usePreference(SIZE)[0];
+}
+
+/** The card size a fresh app shows on `host`. */
+function shown(host: HostPreferences | undefined): string {
+  return renderToStaticMarkup(createElement(PreferencesProvider, { host }, createElement(Probe)));
+}
+
+describe("the table", () => {
+  it("holds exactly the card size, whose fallback is today's default", () => {
+    expect(Object.values(PREFERENCES).map((p) => p.key)).toEqual(["grid.cardSize"]);
+    expect(SIZE.fallback).toBe("medium");
+    for (const size of CARD_SIZES) expect(readPreference(SIZE, JSON.stringify(size))).toBe(size);
+  });
+
+  it("uses only keys the Mac app accepts", () => {
+    for (const p of Object.values(PREFERENCES)) {
+      expect(p.key).toMatch(/^[a-z][A-Za-z0-9._:-]*$/);
+      expect(p.key.length).toBeLessThanOrEqual(80);
+    }
+  });
+});
+
+describe("a stored value", () => {
+  it.each([
+    ["missing", undefined],
+    ["not JSON", "large"],
+    ["refused by its schema", '"huge"'],
+    ["of another type", "3"],
+    ["JSON null", "null"],
+  ])("%s counts as absent: the fallback shows", (_, stored) => {
+    expect(readPreference(SIZE, stored)).toBe("medium");
+    expect(shown(memoryPreferences(stored === undefined ? {} : { [SIZE.key]: stored }))).toBe(
+      "medium",
+    );
+  });
+
+  it("that parses shows, from the host's values at the start", () => {
+    expect(shown(memoryPreferences({ [SIZE.key]: '"large"' }))).toBe("large");
+    expect(shown(undefined)).toBe("medium");
+  });
+});
+
+describe("the store", () => {
+  it("keeps a change as JSON, tells its listeners and hands it to the host", () => {
+    const host = memoryPreferences({ [SIZE.key]: "not json", other: "1" });
+    const store = createPreferenceStore(host);
+    const heard = vi.fn();
+    store.subscribe(heard);
+    store.set(SIZE.key, '"small"');
+    expect(store.get(SIZE.key)).toBe('"small"');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(host.initial).toEqual({ [SIZE.key]: '"small"', other: "1" });
+    store.set(SIZE.key, '"small"');
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a choice for the run when the host refuses it", () => {
+    const set = vi.fn(() => {
+      throw new Error("refused");
+    });
+    const store = createPreferenceStore({ initial: {}, set });
+    expect(() => store.set(SIZE.key, '"large"')).not.toThrow();
+    expect(set).toHaveBeenCalledWith(SIZE.key, '"large"');
+    expect(readPreference(SIZE, store.get(SIZE.key))).toBe("large");
+    // A host without preferences: a store for the run.
+    const none = createPreferenceStore(undefined);
+    none.set(SIZE.key, '"small"');
+    expect(none.get(SIZE.key)).toBe('"small"');
+  });
+
+  it("takes only text from the host, and nothing when its values cannot be read", () => {
+    const odd = { initial: { a: 1, b: "2" } as unknown as Record<string, string>, set() {} };
+    expect(createPreferenceStore(odd).get("a")).toBeUndefined();
+    expect(createPreferenceStore(odd).get("b")).toBe("2");
+    const broken = {
+      get initial(): Record<string, string> {
+        throw new Error("gone");
+      },
+      set() {},
+    };
+    expect(createPreferenceStore(broken).get("b")).toBeUndefined();
+  });
+});
+
+describe("the browser's store", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function storage(item: string | null, refuse = false) {
+    const items = new Map<string, string>(item === null ? [] : [[PREFERENCES_ITEM, item]]);
+    const deny = () => {
+      if (refuse) throw new DOMException("denied", "SecurityError");
+    };
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem(k: string) {
+          deny();
+          return items.get(k) ?? null;
+        },
+        setItem(k: string, v: string) {
+          deny();
+          items.set(k, v);
+        },
+      },
+    });
+    return items;
+  }
+
+  it("keeps every value in one localStorage item", () => {
+    const items = storage(JSON.stringify({ a: "1", b: 2 }));
+    const prefs = browserPreferences();
+    expect(prefs.initial).toEqual({ a: "1" });
+    prefs.set("c", '"x"');
+    prefs.set("a", null);
+    expect(JSON.parse(items.get(PREFERENCES_ITEM) ?? "")).toEqual({ c: '"x"' });
+  });
+
+  it("starts with none from a damaged item, and the next change replaces it", () => {
+    for (const damaged of ["not json", "[1]", '"text"', "null"]) {
+      const items = storage(damaged);
+      const prefs = browserPreferences();
+      expect(prefs.initial).toEqual({});
+      prefs.set("a", "1");
+      expect(items.get(PREFERENCES_ITEM)).toBe('{"a":"1"}');
+    }
+  });
+
+  it("forgets, and never throws, where the browser refuses storage", () => {
+    storage(JSON.stringify({ a: "1" }), true);
+    const prefs = browserPreferences();
+    expect(prefs.initial).toEqual({});
+    expect(() => prefs.set("a", "2")).not.toThrow();
+    vi.stubGlobal("window", undefined);
+    expect(browserPreferences().initial).toEqual({});
+    expect(() => browserPreferences().set("a", "2")).not.toThrow();
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("denied", "SecurityError");
+      },
+    });
+    expect(browserPreferences().initial).toEqual({});
+    expect(() => browserPreferences().set("a", "2")).not.toThrow();
+  });
+
+  it("keeps what it has when the browser only refuses to write (a full quota)", () => {
+    const items = new Map([[PREFERENCES_ITEM, '{"a":"1"}']]);
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => items.get(k) ?? null,
+        setItem() {
+          throw new DOMException("full", "QuotaExceededError");
+        },
+      },
+    });
+    const prefs = browserPreferences();
+    expect(prefs.initial).toEqual({ a: "1" });
+    expect(() => prefs.set("a", "2")).not.toThrow();
+    expect(items.get(PREFERENCES_ITEM)).toBe('{"a":"1"}');
+  });
+});

@@ -6,7 +6,9 @@ export type FixedView = "all" | "inbox" | "rediscover" | "hidden" | "trash";
 /** `tag:` is the library narrowed to one tag (opened from the command palette). */
 export type ViewId = FixedView | `collection:${CollectionID}` | `tag:${TagID}`;
 export type Mode = "library" | "collections" | "boards";
-export type CardSize = "small" | "medium" | "large";
+/** The card sizes the View button and the command palette offer. */
+export const CARD_SIZES = ["small", "medium", "large"] as const;
+export type CardSize = (typeof CARD_SIZES)[number];
 
 export const FIXED_VIEWS: { id: FixedView; label: string }[] = [
   { id: "all", label: "All" },

@@ -1,6 +1,14 @@
 import type { SquurlBridge } from "@squurl/core-client";
 import { expect, test, vi } from "vitest";
-import { macHost, macIntake, macSettings, sampleRequested } from "./hosts.ts";
+import {
+  boot,
+  loadPreferences,
+  macHost,
+  macIntake,
+  macPreferences,
+  macSettings,
+  sampleRequested,
+} from "./hosts.ts";
 
 function fakeBridge(reply: (command: string, payload: string) => Promise<string>) {
   const listeners = new Map<string, Set<(p: string) => void>>();
@@ -86,4 +94,55 @@ test("opening, copying and Show in Finder are shell commands that reject when re
   ]);
   await expect(host.openExternal?.("https://refuse.example")).rejects.toThrow();
   await expect(host.copyText?.("refuse")).rejects.toThrow();
+});
+
+test("preferences: read from the shell before the first render, each change sent to it", async () => {
+  const { bridge, seen } = fakeBridge(async (command) => {
+    if (command === "shell.loadPreferences") {
+      return JSON.stringify({ values: { "grid.cardSize": '"large"' } });
+    }
+    throw new Error("bad_request");
+  });
+  expect(await loadPreferences(bridge)).toEqual({ "grid.cardSize": '"large"' });
+  const preferences = macPreferences(bridge, { a: "1" });
+  expect(preferences.initial).toEqual({ a: "1" });
+  // A change the shell refuses is not remembered, and nothing throws or rejects.
+  expect(() => preferences.set("grid.cardSize", '"small"')).not.toThrow();
+  preferences.set("a", null);
+  await new Promise((done) => setTimeout(done, 0));
+  expect(seen.slice(1)).toEqual([
+    ["shell.setPreference", '{"key":"grid.cardSize","value":"\\"small\\""}'],
+    ["shell.setPreference", '{"key":"a","value":null}'],
+  ]);
+});
+
+test("preferences: none when the shell refuses or answers oddly; a gone bridge never throws", async () => {
+  const refused = fakeBridge(() => Promise.reject(new Error("unknown_command")));
+  expect(await loadPreferences(refused.bridge)).toEqual({});
+  for (const answer of ["[]", "null", "{}", '{"values":"x"}', "not json"]) {
+    expect(await loadPreferences(fakeBridge(async () => answer).bridge)).toEqual({});
+  }
+  const gone = fakeBridge(() => {
+    throw new Error("gone");
+  });
+  expect(() => macPreferences(gone.bridge, {}).set("a", "1")).not.toThrow();
+});
+
+test("boot: the stored preferences are there when it resolves, none when the shell refuses", async () => {
+  const stored = { "grid.cardSize": '"large"' };
+  for (const [load, want] of [
+    [async () => JSON.stringify({ values: stored }), stored],
+    [() => Promise.reject(new Error("unknown_command")), {}],
+    [() => Promise.resolve("not json"), {}],
+  ] as const) {
+    const { bridge, seen } = fakeBridge((command) => {
+      if (command === "shell.info") return Promise.resolve('{"sampleLibrary":false}');
+      return command === "shell.loadPreferences" ? load() : Promise.reject(new Error("no"));
+    });
+    vi.stubGlobal("window", { squurlBridge: bridge });
+    const { host } = await boot();
+    expect(host.preferences?.initial).toEqual(want);
+    expect(seen.map(([command]) => command)).toEqual(["shell.info", "shell.loadPreferences"]);
+  }
+  vi.unstubAllGlobals();
 });

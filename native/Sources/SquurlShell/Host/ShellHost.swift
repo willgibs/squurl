@@ -83,6 +83,9 @@ public final class ShellHost: NSObject {
         intake.register(on: bridge)
         self.intake = intake
         registerShellCommands()
+        if let file = configuration.preferencesFile {
+            PreferenceFile(url: file).register(on: bridge)
+        }
 
         if configuration.frameProbe {
             let probe = FrameProbe()
