@@ -1,0 +1,5 @@
+- 2026-11-30 (agents rows): a Base UI dialog inside another (a confirmation over Settings) draws no backdrop unless forced; `DialogContent nested` sets `forceRender` on it.
+- 2026-11-30 (agents rows): a confirmation whose action removes its own trigger (Remove, Reset) must send focus somewhere on close: Base UI restores focus after the core has already removed the row, so it lands on the body. `DialogContent finalFocus` takes the page heading.
+- 2026-11-30 (agents rows): Settings now calls `useToast()`, so anything rendering `Settings` needs a `ToastProvider` around it (the shell has one; the App/Settings story adds one).
+- 2026-11-30 (agents rows): `CoreError` keeps the reason under `error.details.reason`, not `details.reason`; match `{ code, error: { details: { reason } } }` in tests.
+- 2026-11-30 (agents rows): the contract records no revoke time, so a "Revoked <date>" line cannot be shown truthfully; it needs a `revokedAt` in packages/api first.
