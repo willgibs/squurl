@@ -1,0 +1,175 @@
+name: activity-counts-and-names
+description: A sentence and what it touched count only the items that really changed, hiding touches no collection, and a name is kept as stored and cut to 60 without splitting a code point.
+covers: [history.list]
+steps:
+  - call: collections.create
+    params: { name: Posters }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }, { kind: note, text: two }] }
+    save: { one: result.outcomes.0.id, two: result.outcomes.1.id }
+  - call: items.trash
+    params: { ids: ["${one}"] }
+  - call: items.trash
+    note: one is in the Trash already and the last id names nothing
+    params: { ids: ["${one}", "${two}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: items.trash
+            summary: Moved 1 item to Trash
+            touched: { items: 1, collectionIds: [], tagIds: [], truncated: false }
+  - call: items.restore
+    params: { ids: ["${one}", "${two}"] }
+  - call: collections.create
+    params: { name: Drafts }
+    save: { drafts: result.collection.id }
+  - call: collections.addItems
+    params: { id: "${drafts}", itemIds: ["${one}"] }
+  - call: collections.addItems
+    params: { id: "${drafts}", itemIds: ["${one}", "${two}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: collections.addItems
+            summary: Added 1 item to Drafts
+            touched: { items: 1, collectionIds: ["${drafts}"], tagIds: [], truncated: false }
+  - call: items.hide
+    note: both are in Drafts; hiding them does not touch it
+    params: { ids: ["${one}", "${two}"] }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: items.hide
+            summary: Hid 2 items
+            touched: { items: 2, collectionIds: [], tagIds: [], truncated: false }
+  - call: items.unhide
+    params: { ids: ["${one}", "${two}"] }
+  - call: collections.removeItems
+    params: { id: "${drafts}", itemIds: ["${one}"] }
+  - call: collections.removeItems
+    params: { id: "${drafts}", itemIds: ["${one}", "${two}"] }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: collections.removeItems
+            summary: Removed 1 item from Drafts
+            touched: { items: 1, collectionIds: ["${drafts}"], tagIds: [], truncated: false }
+  - call: tags.add
+    params: { name: wayfinding, itemIds: ["${one}"] }
+    save: { tag: result.tag.id }
+  - call: tags.add
+    params: { name: wayfinding, itemIds: ["${one}", "${two}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E] }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: tags.add
+            summary: Tagged 1 item with wayfinding
+            touched: { items: 1, collectionIds: [], tagIds: ["${tag}"], truncated: false }
+  - call: tags.remove
+    params: { id: "${tag}", itemIds: ["${one}"] }
+  - call: tags.remove
+    params: { id: "${tag}", itemIds: ["${one}", "${two}"] }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: tags.remove
+            summary: Removed wayfinding from 1 item
+            touched: { items: 1, collectionIds: [], tagIds: ["${tag}"], truncated: false }
+  - call: collections.create
+    note: control, direction, invisible and look-alike characters stay as stored, trimmed
+    params: { name: "  A\u0007B\u202EC\u200BD\u0430  " }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      { result: { activities: [{ summary: "Created collection A\u0007B\u202EC\u200BD\u0430" }] } }
+  - call: collections.create
+    note: a combining accent at the cut
+    params: { name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301xyz" }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      {
+        result:
+          {
+            activities:
+              [
+                {
+                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u2026",
+                },
+              ],
+          },
+      }
+  - call: collections.create
+    note: a joined emoji at the cut
+    params:
+      {
+        name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F468\u200D\U0001F469\u200D\U0001F467",
+      }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      {
+        result:
+          {
+            activities:
+              [
+                {
+                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F468\u200D\u2026",
+                },
+              ],
+          },
+      }
+  - call: collections.create
+    note: a surrogate pair at the cut stays whole
+    params:
+      {
+        name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F3A8\U0001F3A8\U0001F3A8",
+      }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      {
+        result:
+          {
+            activities:
+              [
+                {
+                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F3A8\u2026",
+                },
+              ],
+          },
+      }
+  - call: collections.create
+    note: sixty characters, emoji included, are not cut
+    params:
+      { name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F3A8\U0001F3A8" }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      {
+        result:
+          {
+            activities:
+              [
+                {
+                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F3A8\U0001F3A8",
+                },
+              ],
+          },
+      }
+  - call: collections.create
+    note: an empty name is refused, so no sentence holds one
+    params: { name: "   " }
+    expect: { error: { code: INVALID } }
