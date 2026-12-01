@@ -1,9 +1,11 @@
 // The focused view's inspector (recipes §6): title (editable), source, tags and collections.
+// Link and post items show their own address under "Link" instead of "Source" (round 9, A).
 import type { Collection, Item } from "@squurl/api/types";
-import { Icon, IconButton, Tag } from "@squurl/ui";
+import { Icon, IconButton, Tag, Tooltip } from "@squurl/ui";
 import { X } from "lucide-react";
 import { type ReactElement, useEffect, useState } from "react";
 import { displayName } from "../collections/names.ts";
+import { foundOnPage, httpAddress, linkAddress, shortAddress, siteOf } from "./address.ts";
 import { cleanName, tagName } from "./labels.ts";
 
 export interface InspectorProps {
@@ -21,6 +23,22 @@ const host = (url: string): string => {
   }
 };
 
+/** The longest address a tooltip shows whole (HttpUrl allows far more; the rest is cut). */
+const TIP_MAX = 2048;
+
+/** An address as a link that opens it, with `tip` on hover and focus; plain text if not http(s). */
+function AddressLink({ url, tip, children }: { url: string; tip: string; children: string }) {
+  const href = httpAddress(url);
+  if (!href) return <span>{children}</span>;
+  return (
+    <Tooltip content={<span className="sq-shell-address-tip">{tip}</span>}>
+      <a className="sq-shell-link" href={href} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    </Tooltip>
+  );
+}
+
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "short",
@@ -37,6 +55,13 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
     const next = title.trim();
     if (next !== (item.title ?? "")) onRename(next);
   };
+  const link = linkAddress(item);
+  const page = foundOnPage(item);
+  const added = item ? (
+    <p className="sq-shell-inspector-text sq-numeric">
+      Added {dateFormat.format(new Date(item.addedAt))}
+    </p>
+  ) : null;
   const inCollections = item ? collections.filter((c) => item.collectionIds.includes(c.id)) : [];
   return (
     <aside className="sq-glass sq-shell-inspector" data-shape="float" aria-label="Inspector">
@@ -66,23 +91,40 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
           <Icon icon={X} />
         </IconButton>
       </div>
-      <section className="sq-sheet-section">
-        <h3>Source</h3>
-        {item?.sourceUrl ? (
-          <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
-            {cleanName(item.sourceTitle) || host(item.sourceUrl)}
-          </a>
-        ) : (
-          <p className="sq-shell-inspector-text">
-            {cleanName(item?.fileName) || "Added in Squurl"}
-          </p>
-        )}
-        {item ? (
-          <p className="sq-shell-inspector-text sq-numeric">
-            Added {dateFormat.format(new Date(item.addedAt))}
-          </p>
-        ) : null}
-      </section>
+      {link ? (
+        <section className="sq-sheet-section">
+          <h3>Link</h3>
+          <AddressLink url={link} tip={cleanName(link, TIP_MAX)}>
+            {shortAddress(link)}
+          </AddressLink>
+          {page ? (
+            <p className="sq-shell-inspector-text">
+              Found on{" "}
+              <AddressLink
+                url={page}
+                tip={cleanName(item?.sourceTitle) || cleanName(page, TIP_MAX)}
+              >
+                {siteOf(page)}
+              </AddressLink>
+            </p>
+          ) : null}
+          {added}
+        </section>
+      ) : (
+        <section className="sq-sheet-section">
+          <h3>Source</h3>
+          {item?.sourceUrl ? (
+            <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
+              {cleanName(item.sourceTitle) || host(item.sourceUrl)}
+            </a>
+          ) : (
+            <p className="sq-shell-inspector-text">
+              {cleanName(item?.fileName) || "Added in Squurl"}
+            </p>
+          )}
+          {added}
+        </section>
+      )}
       <section className="sq-sheet-section">
         <h3>Tags</h3>
         {item && item.tags.length > 0 ? (

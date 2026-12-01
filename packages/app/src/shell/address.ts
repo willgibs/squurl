@@ -145,3 +145,22 @@ export function shortAddress(url: string, max = ADDRESS_MAX): string {
   if (length(site) > max / 2) return middle(full, max);
   return lead + middle(last, Math.max(8, max - length(lead)));
 }
+
+/**
+ * Opens an http or https address in the browser the way the Inspector's links do: a click on a
+ * `target="_blank"` link, which the Mac app hands to the default browser and a browser opens in a
+ * new tab. Anything else is refused. Returns whether it asked.
+ */
+export function openAddress(url: string | undefined): boolean {
+  const href = httpAddress(url);
+  if (!href) return false;
+  const a = document.createElement("a");
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noreferrer";
+  a.hidden = true;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  return true;
+}

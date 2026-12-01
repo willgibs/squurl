@@ -347,6 +347,17 @@
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
 }
+/* The found-on site is a link inside a muted line: it takes the line's size and colour. */
+.sq-shell-inspector-text .sq-shell-link {
+  font: inherit;
+  color: inherit;
+}
+/* A whole address in a tooltip: wider than a label's, as the board draws it (round 9). */
+.sq-tooltip:has(> .sq-shell-address-tip) {
+  max-width: 328px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+}
 .sq-shell-link:focus-visible {
   outline: none;
   border-radius: 4px;
