@@ -2,4 +2,4 @@
 - A layer with `will-change: transform` keeps the scale it was first drawn at (Chromium): a zoomed picture was blurry until the stage dropped the hint while the picture rests (`[data-held]:not([data-moving])`).
 - Zooming about a point off the picture's centre runs into the limits of moving at once (each wheel step is clamped), so a test of "the point under the pointer stays" must zoom about the horizontal middle.
 - The shell's announcer is `[data-announcer]`; the first `[aria-live='polite']` in the page is the grid's own.
-- Headless WebKit draws no `backdrop-filter`, so the glass-over-picture contrast is measured in Chromium (hide the Inspector's text, screenshot, compare its colour with the pixels under each line).
+- Headless WebKit draws no `backdrop-filter`, so the glass-over-picture contrast is measured in Chromium (hide the Inspector's text, screenshot, compare its color with the pixels under each line).

@@ -330,3 +330,99 @@ test("a 32 px icon opens at 800%, sharp, and Escape goes to Fit before closing",
   await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
   expect(Math.round((await box(page)).width)).toBe(32);
 });
+
+// Review (lane CA): next and previous, focus when a control goes, a double click, odd sizes.
+
+const titleField = (p: Page) =>
+  p.getByRole("complementary", { name: "Inspector" }).getByLabel("Title");
+const focusedText = (p: Page) =>
+  p.evaluate(() =>
+    document.activeElement === document.body
+      ? "(body)"
+      : (document.activeElement?.textContent ?? ""),
+  );
+
+test("next and previous keep the Inspector open, on the new item", async ({ page }) => {
+  await open(page);
+  await expect(titleField(page)).toHaveValue("Harbor poster");
+  await page.keyboard.press("k");
+  await expect(count(page)).toHaveText("4 of 5");
+  await expect(titleField(page)).toBeVisible();
+  await expect(titleField(page)).not.toHaveValue("Harbor poster");
+  await page.locator(".sq-focus-counter").getByRole("button", { name: "Next" }).click();
+  await expect(count(page)).toHaveText("5 of 5");
+  await expect(titleField(page)).toHaveValue("Harbor poster");
+});
+
+test("focus moves on, not to the page, when the readout goes", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Meta+Equal");
+  await page.keyboard.press("Meta+Equal");
+  await expect(readout(page)).toHaveText("67%");
+  await readout(page).focus();
+  await page.keyboard.press("Meta+Equal");
+  await expect(seg(page, "100%")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => focusedText(page)).toBe("100%");
+  await page.keyboard.press("Meta+Equal");
+  await expect(readout(page)).toHaveText("150%");
+  await readout(page).focus();
+  await page.keyboard.press("Meta+0");
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => focusedText(page)).toBe("Fit");
+});
+
+test("an edge arrow that goes away at the first item hands focus to the counter", async ({
+  page,
+}) => {
+  await open(page);
+  for (const n of [4, 3, 2]) {
+    await page.keyboard.press("k");
+    await expect(count(page)).toHaveText(`${n} of 5`);
+  }
+  await page.mouse.move(40, 400);
+  const arrow = page.locator(".sq-focus-edge[data-side='previous']");
+  await expect(arrow).toHaveAttribute("data-shown");
+  await arrow.focus();
+  await arrow.click();
+  await expect(count(page)).toHaveText("1 of 5");
+  await expect(arrow).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "(none)"))
+    .toBe("Previous");
+});
+
+test("a double click on Fit acts once: the view stays at Fit and open", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Meta+1");
+  await seg(page, "Fit").dblclick();
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+});
+
+test("an item with no stated size fills the stage at Fit rather than opening as a dot", async ({
+  page,
+}) => {
+  await openStory(page, "app-focused-view--unsized");
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => Math.round((await box(page)).height)).toBe(H - 2 * MARGIN);
+  await page.keyboard.press("Meta+1");
+  await expect(seg(page, "100%")).toHaveAttribute("aria-pressed", "true");
+  await expect(overview(page)).toBeVisible();
+});
+
+test("a resized window keeps the zoomed picture and its overview in step", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Meta+1");
+  await page.setViewportSize({ width: 1000, height: 700 });
+  // At 100% the poster is 1600 wide; centered on an x-axis it cannot fit, it is held within its
+  // limits of moving for the new stage: its right edge no further left than 48 px inside it.
+  await expect
+    .poll(async () => {
+      const b = await box(page);
+      return b.x + b.width >= 1000 - 392 - MARGIN - 1 && b.x <= MARGIN + 1;
+    })
+    .toBe(true);
+  await page.keyboard.press("Meta+0");
+  await expect.poll(async () => Math.round((await box(page)).height)).toBe(700 - 2 * MARGIN);
+});

@@ -42,11 +42,11 @@ function busy(): string {
   let body = `<rect width="1600" height="1200" fill="#FFFFFF"/>`;
   for (let i = -1200; i < 1600; i += 40)
     body += `<path d="M${i} 0l1200 1200h20L${i + 20} 0z" fill="#0B0B0B"/>`;
-  const colours = ["#E8202A", "#1D4ED8", "#FACC15", "#16A34A", "#0B0B0B", "#FFFFFF"];
+  const colors = ["#E8202A", "#1D4ED8", "#FACC15", "#16A34A", "#0B0B0B", "#FFFFFF"];
   for (let y = 0; y < 6; y++)
     for (let x = 0; x < 8; x++)
       if ((x + y) % 2 === 0)
-        body += `<rect x="${x * 200 + 40}" y="${y * 200 + 40}" width="120" height="120" fill="${colours[(x * 3 + y) % 6]}"/>`;
+        body += `<rect x="${x * 200 + 40}" y="${y * 200 + 40}" width="120" height="120" fill="${colors[(x * 3 + y) % 6]}"/>`;
   return svg(1600, 1200, body);
 }
 
@@ -139,13 +139,17 @@ function sized(w: number, h: number): string {
 }
 
 const PICTURES = {
-  "Harbour poster": { w: 1600, h: 2000, draw: poster },
+  "Harbor poster": { w: 1600, h: 2000, draw: poster },
   "Stripes and squares": { w: 1600, h: 1200, draw: busy },
   "Shop home, full page": { w: 1170, h: 7800, draw: page },
   "Valley panorama": { w: 6000, h: 1000, draw: panorama },
   "Tree icon": { w: 32, h: 32, draw: icon },
 } as const;
-type Title = keyof typeof PICTURES;
+/** Only in the Unsized story: an item whose size the library does not know (0 by 0). */
+const UNSIZED = { "No stated size": { w: 0, h: 0, draw: poster } } as const;
+type Title = keyof typeof PICTURES | keyof typeof UNSIZED;
+const picture = (t: Title) =>
+  t in PICTURES ? PICTURES[t as keyof typeof PICTURES] : UNSIZED["No stated size"];
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -180,6 +184,7 @@ export type Show = "fit" | "rest" | "zoomed" | "between" | "edge" | "open" | "pl
 interface Setup {
   item: Title;
   show: Show;
+  unsized?: boolean;
 }
 
 // The pointer keeps moving where the story says (the controls stay), as a hand on a trackpad would.
@@ -221,8 +226,8 @@ function FocusStory(setup: Setup): ReactElement {
     const host: HostServices = {
       mediaUrl: (it: Item) => {
         const title = (it.title ?? "") as Title;
-        const p = PICTURES[title];
-        if (!p) return undefined;
+        if (!(title in PICTURES) && !(title in UNSIZED)) return undefined;
+        const p = picture(title);
         if (!urls.has(title)) urls.set(title, p.draw());
         return urls.get(title);
       },
@@ -234,15 +239,18 @@ function FocusStory(setup: Setup): ReactElement {
   useEffect(() => {
     void client
       .call("items.add", {
-        inputs: (Object.keys(PICTURES) as Title[]).map((title) => ({
+        inputs: [
+          ...(Object.keys(PICTURES) as Title[]),
+          ...(setup.unsized ? (Object.keys(UNSIZED) as Title[]) : []),
+        ].map((title) => ({
           kind: "data" as const,
           mime: "image/png",
-          base64: sized(PICTURES[title].w, PICTURES[title].h),
+          base64: sized(picture(title).w, picture(title).h),
           title,
         })),
       })
       .then(() => setReady(true));
-  }, [client]);
+  }, [client, setup.unsized]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
     if (ready)
@@ -269,15 +277,15 @@ export default {
 type Story = StoryObj<typeof FocusStory>;
 
 /** At Fit, with the counter and the zoom capsule (R10-1 w1). */
-export const AtFit: Story = { args: { item: "Harbour poster", show: "fit" } };
+export const AtFit: Story = { args: { item: "Harbor poster", show: "fit" } };
 /** Two seconds after the pointer stops: only the item and the Inspector (R10-1 w3). */
-export const AtRest: Story = { args: { item: "Harbour poster", show: "rest" } };
+export const AtRest: Story = { args: { item: "Harbor poster", show: "rest" } };
 /** 100%, edge to edge under the Inspector, with the corner overview (R10-1 w4). */
-export const Zoomed: Story = { args: { item: "Harbour poster", show: "zoomed" } };
+export const Zoomed: Story = { args: { item: "Harbor poster", show: "zoomed" } };
 /** In between: the readout and its menu (R10-1 w6). */
-export const InBetween: Story = { args: { item: "Harbour poster", show: "between" } };
+export const InBetween: Story = { args: { item: "Harbor poster", show: "between" } };
 /** The pointer near the stage's left edge: the previous arrow (R10-1 w1 draws the next one). */
-export const EdgeArrow: Story = { args: { item: "Harbour poster", show: "edge" } };
+export const EdgeArrow: Story = { args: { item: "Harbor poster", show: "edge" } };
 /** A tall page opens at the width that fits, from its top (R10-4 w2). */
 export const Tall: Story = { args: { item: "Shop home, full page", show: "open" } };
 /** A 32 px icon at 800%, sharp pixels and a hairline (R10-4 w4). */
@@ -286,8 +294,13 @@ export const Tiny: Story = { args: { item: "Tree icon", show: "open" } };
 export const Wide: Story = { args: { item: "Valley panorama", show: "open" } };
 /** A busy, high-contrast picture at 100% under the Inspector's glass (the glass check). */
 export const BusyUnderGlass: Story = { args: { item: "Stripes and squares", show: "zoomed" } };
+/** For interaction tests: an item with no stated size fills the stage at Fit, as before. */
+export const Unsized: Story = {
+  args: { item: "No stated size", show: "plain", unsized: true },
+  tags: ["no-snap"],
+};
 /** For interaction tests: open, controls awake, nothing else. */
 export const Playground: Story = {
-  args: { item: "Harbour poster", show: "plain" },
+  args: { item: "Harbor poster", show: "plain" },
   tags: ["no-snap"],
 };
