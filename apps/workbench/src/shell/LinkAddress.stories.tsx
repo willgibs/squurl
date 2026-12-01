@@ -23,6 +23,9 @@ const PAGE = "https://journal.example.org/2026/11/notes-on-poster-type";
 // The board's window 5 address, as stored.
 const LONG =
   "https://www.archive.example.co.uk/collections/2026/posters/swiss-style/plakat-f%C3%BCr-die-ausstellung-%E2%80%9Eform%E2%80%9C-z%C3%BCrich?ref=feed&page=2#detail";
+// A hostile address: a user part dressed as a site, right-to-left segments, a query thousands
+// of characters long.
+const ODD = `https://good.example@evil.example/%D7%A9%D7%9C%D7%95%D7%9D/%D7%A2%D7%95%D7%9C%D7%9D/123?q=${"z".repeat(3600)}`;
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
 
@@ -42,6 +45,13 @@ const INPUTS = {
     sourceUrl: "https://forum.example.net/t/swiss-posters/88",
     sourceTitle: "Swiss posters, a thread",
   },
+  odd: {
+    kind: "url",
+    url: ODD,
+    title: "An odd address",
+    sourceUrl: "https://forum.example.net/t/odd",
+    sourceTitle: "An odd thread",
+  },
   image: {
     kind: "data",
     mime: "image/png",
@@ -55,7 +65,8 @@ const INPUTS = {
 type Show = "inspector" | "tooltip" | "menu";
 
 interface Setup {
-  item: keyof typeof INPUTS;
+  /** One item, or "pair": two links (different addresses), for a menu on several items. */
+  item: keyof typeof INPUTS | "pair";
   show: Show;
   /** A record from before contract 0.5.0: a link with no address of its own. */
   legacy?: boolean;
@@ -123,10 +134,14 @@ function LinkStory({ item, show, legacy = false }: Setup): ReactElement {
   const [driving, setDriving] = useState(true);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
-    void client.call("items.add", { inputs: [INPUTS[item]] }).then(() => {
-      if (legacy) for (const row of library.tables.item.values()) delete row.url;
-      setReady(true);
-    });
+    void client
+      .call("items.add", {
+        inputs: item === "pair" ? [INPUTS.own, INPUTS.long] : [INPUTS[item]],
+      })
+      .then(() => {
+        if (legacy) for (const row of library.tables.item.values()) delete row.url;
+        setReady(true);
+      });
   }, []);
   useEffect(() => {
     if (ready)
@@ -163,6 +178,10 @@ export const MenuFoundOnAPage: Story = { args: { item: "found", show: "menu" } }
 export const MenuSavedOnItsOwn: Story = { args: { item: "own", show: "menu" } };
 /** An image keeps today's Source section. */
 export const ImageSource: Story = { args: { item: "image", show: "inspector" } };
+/** For the interaction tests: a hostile address and its tooltip. */
+export const OddAddress: Story = { args: { item: "odd", show: "tooltip" }, tags: ["no-snap"] };
+/** For the interaction tests: two links, for a menu on both. */
+export const Pair: Story = { args: { item: "pair", show: "inspector" }, tags: ["no-snap"] };
 /** For the interaction tests: a link from before 0.5.0 falls back to the Source section. */
 export const Legacy: Story = {
   args: { item: "found", show: "inspector", legacy: true },
