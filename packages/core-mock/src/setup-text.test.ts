@@ -42,10 +42,21 @@ test("each app gets the text its documentation asks for, JSON spread over lines"
 }`);
 });
 
+/** A `'` with a mark on it (U+0301): one character to Swift, still a `'` to a shell. */
+const marked = "/Users/x/It'\u0301s $(printf PWNED) x'\u0301/squurl";
+
+test("an apostrophe that carries a mark is escaped like any other", () => {
+  // ClientsCommandTests.setupTextClosesAnApostropheThatCarriesAMark pins the same text.
+  expect(setupText("claude_code", marked)).toBe(
+    `claude mcp add-json --scope user squurl '{"type":"stdio","command":"/Users/x/It'\\''\u0301s $(printf PWNED) x'\\''\u0301/squurl","args":["mcp","--client","claude-code"]}'`,
+  );
+});
+
 const paths = [
   odd,
   "/Applications/Squurl.app/Contents/Helpers/squurl",
   `/Users/x/My "Apps" $HOME \`id\` \\ it's\n\t\u0001\u007f é/Squurl.app/Contents/Helpers/squurl`,
+  marked,
 ];
 
 test("a settings file's text is valid JSON that names the helper exactly", () => {

@@ -582,7 +582,11 @@ enum SetupText {
         case .claudeCode:
             let compact = args.map(quoted).joined(separator: ",")
             let entry = #"{"type":"stdio","command":\#(quoted(helper)),"args":[\#(compact)]}"#
-            let shell = entry.replacingOccurrences(of: "'", with: #"'\''"#)
+            // Scalar by scalar: a `'` with a mark on it is one Character to Swift, which
+            // `replacingOccurrences` passes over, leaving the quote open for the shell.
+            let shell = entry.unicodeScalars.reduce(into: "") {
+                if $1 == "'" { $0 += #"'\''"# } else { $0.unicodeScalars.append($1) }
+            }
             return "claude mcp add-json --scope user squurl '\(shell)'"
         case .cursor:
             return servers([#""type": "stdio""#, command, #""args": \#(list(args))"#])

@@ -248,6 +248,20 @@ import Testing
         #expect(r.reason == "helper_missing")
     }
 
+    /// A `'` with a mark on it (`'` and U+0301 are one Character to Swift) is closed, escaped and
+    /// reopened like any other, so a shell reads one argument and runs nothing. Compared as UTF-8,
+    /// since `==` on String would let canonically equal texts pass. core-mock's
+    /// `setup-text.test.ts` pins the same text and runs it under /bin/sh and /bin/zsh.
+    @Test func setupTextClosesAnApostropheThatCarriesAMark() {
+        let helper = "/Users/x/It'\u{301}s $(printf PWNED) x'\u{301}/squurl"
+        let text = SetupText.text(for: .claudeCode, helper: helper)
+        let want =
+            #"claude mcp add-json --scope user squurl '{"type":"stdio","command":"/Users/x/It'\''"#
+            + "\u{301}" + #"s $(printf PWNED) x'\''"# + "\u{301}"
+            + #"/squurl","args":["mcp","--client","claude-code"]}'"#
+        #expect(Array(text.utf8) == Array(want.utf8), "\(text.debugDescription)")
+    }
+
     // MARK: Pairing events
 
     @Test func pairingEventsFollowEachRequestFromArrivalToAnswer() async throws {
