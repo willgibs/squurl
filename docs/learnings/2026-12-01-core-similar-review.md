@@ -1,0 +1,5 @@
+- 2026-12-01 (core similar review): count a lane's lines with `git diff --numstat main...HEAD` (three dots, from the merge base); once main moves, `main..HEAD` also counts the lane that just landed, reversed.
+- Both cores ignore a params field a command does not know (`{ id, cursor }` to `items.similar` answers NOT_FOUND, not INVALID) and both refuse `null` for an optional field (INVALID); a scenario cannot expect INVALID for an extra key.
+- `items.get` refuses an empty `ids` list (INVALID): a test that fetches "the rest" must skip the call when nothing is left.
+- To prove a tool is refused "exactly as" another, call both through one `FakeLink` and compare `errorCode`, `summary` and `structured`; without the scope the shim refuses before the core is asked (`link.commands` stays empty).
+- `items.similar` checks the method twice, in the walk's SQL (`e.model_id = ?`) and in `ImageVector.Measure`'s header compare, so dropping the SQL condition alone should fail no Swift test (the compare still refuses; `VectorMeasureTests` covers the compare alone): break both to see `SimilarTests` fail.
