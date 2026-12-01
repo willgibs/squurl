@@ -33,6 +33,7 @@ import {
   movable,
   moveBy,
   moveByOverview,
+  openingRect,
   openingView,
   overflows,
   overviewFrame,
@@ -87,6 +88,14 @@ export interface FocusStageProps {
   ref?: Ref<FocusStageHandle>;
 }
 
+/** Where the picture is drawn for a view (null: where it opens), on whole pixels so a picture
+ * at a whole-number zoom stays sharp. */
+function placed(held: View | null, n: Size, s: Stage): Rect {
+  if (!held) return openingRect(n, s);
+  const r = viewRect(clampView(held, n, s), n);
+  return { ...r, x: Math.round(r.x), y: Math.round(r.y) };
+}
+
 const windowSize = (): Size => ({ w: window.innerWidth, h: window.innerHeight });
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-3 * b;
 const inside = (p: Point, r: Rect) =>
@@ -116,9 +125,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     L.held = next;
     const pic = L.props.picture();
     if (pic) {
-      // Whole pixels, so a picture at a whole-number zoom stays sharp.
-      const r = viewRect(at, L.n);
-      pic.setView(next ? { ...r, x: Math.round(r.x), y: Math.round(r.y) } : null);
+      pic.setView(placed(next, L.n, L.s));
       const img = pic.image;
       img?.setAttribute("data-moving", "");
       clearTimeout(moving.current);
@@ -126,6 +133,17 @@ export function FocusStage(props: FocusStageProps): ReactElement {
     }
     setHeld(next);
   }, []);
+
+  // The window or the item's size changed (a size that arrives late): the picture follows the
+  // view as it is now, not where the morph placed it at open.
+  const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h });
+  useLayoutEffect(() => {
+    const was = placedFor.current;
+    placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h };
+    if (was.key !== props.itemKey) return;
+    if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h) return;
+    props.picture()?.setView(placed(held, n, s));
+  });
 
   // A new item opens where it opens (the morph has already placed it there).
   // biome-ignore lint/correctness/useExhaustiveDependencies: the item is what resets the view.
@@ -464,6 +482,33 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         </MenuContent>
       </Menu>
     ) : null;
+
+  // A control that goes away with focus in it (the readout at 100%, or moving to the other side
+  // of 100%; an edge arrow at the first or last item) hands focus on rather than to the page.
+  const lastFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const c = controls.current;
+    if (!c) return;
+    const onFocusIn = (e: FocusEvent) => {
+      lastFocus.current = e.target instanceof HTMLElement ? e.target : null;
+    };
+    c.addEventListener("focusin", onFocusIn);
+    return () => c.removeEventListener("focusin", onFocusIn);
+  }, []);
+  useLayoutEffect(() => {
+    const was = lastFocus.current;
+    if (!was || was.isConnected) return;
+    lastFocus.current = null;
+    const a = document.activeElement;
+    if (a && a !== document.body) return;
+    const side = was.dataset.side;
+    const to = side
+      ? controls.current?.querySelectorAll<HTMLElement>(".sq-focus-counter button")[
+          side === "previous" ? 0 : 1
+        ]
+      : capsule.current?.querySelector<HTMLElement>("[aria-pressed='true'], [data-on]");
+    to?.focus({ preventScroll: true });
+  });
 
   const o = overviewSize(n);
   const f = overviewFrame(v, n, s);
