@@ -68,6 +68,22 @@ Approved by Will with "Yes, build it." Still open with him: light only or follow
 
 Will chose **A, one Link section**, and accepted the rest on the designer's recommendation ("I'm just going to blindly accept the rest"). For link and post items the Inspector's first section is labelled "Link": the link's own address, then a muted line "Found on <site>" (the host only, the page's title as its hover text) only when the page it was found on differs, then "Added <date>". A link saved on its own shows one address. Images, files and notes keep "Source". The address is shortened for display only: no scheme, no leading `www.`, no query and no `#` part, %-codes shown as letters, the host as stored (punycode stays punycode); past two lines the middle of the path becomes "…", keeping the site and the last segment; hover shows the whole address. The item menu gains "Open link", "Open page it was found on" (only when the two differ) and "Copy link address" at its top. Double-click and Return still open the focused view; the card is unchanged.
 
+## The Inspector, round 10 (2026-11-30)
+
+Decided by the orchestrator from the round 10 boards (R10-3) under the owner's delegation of 30 November; the inventions of the chosen option are accepted as drawn.
+
+1. Order A, by use: Source or Link; Tags; Collections; Note; (Palette, later); Details.
+2. Tags are edited in place: the + becomes a field in the row; typing lists matching tags with counts (those on the item left out); Return takes the highlighted one; "New tag “…”" makes one; × on hover or keyboard focus removes; Backspace in an empty field removes the last. Same matching and look-alike rule as the selection bar's picker.
+3. Collections are edited in place: the + opens the list with "Find a collection" on top; the item's collections are ticked and choosing one again takes the item out; "New collection…" is the built dialog; × on hover or keyboard focus removes.
+4. A note: "Add a note", edited in place, growing with its text, saved like the title (on leaving the field and on Cmd+Return; Escape puts the stored text back); a refused save keeps the text and says so.
+5. The title wraps but stays one value: Return commits.
+6. Details: Kind ("Image · PNG"), Size ("1600 × 2000 · 2.1 MB"), Length for a video or animated item, Added (date and time), File (the name).
+7. No Source section when the item has no source link: Details names the file.
+8. The whole panel scrolls as one; the title row stays, with a hairline once scrolled; nothing scrolls inside a section; tags wrap, never "+12 more".
+9. The Link section: the site in the URL parser's form (punycode for letters outside ASCII); every tooltip in it opens below the section; the address tooltip is 14 px below it and 320 px wide.
+
+Palette and "Show in Finder" wait for the contract (one dominant colour today; no reveal command).
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.

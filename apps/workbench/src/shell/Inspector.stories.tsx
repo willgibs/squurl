@@ -1,0 +1,298 @@
+import type { AddInput, CollectionID, ItemID } from "@squurl/api/types";
+import { App, type HostServices } from "@squurl/app";
+import "@squurl/app/styles.css";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ReactElement, useEffect, useState } from "react";
+
+declare global {
+  interface Window {
+    /** Test hooks: the story's mock library, and a command the next calls of are refused. */
+    __inspectorMock?: {
+      library: MockLibrary;
+      /** Another client of the same library (an agent, another window). */
+      other: CoreClient;
+      /** The item the story opens. */
+      id: ItemID | null;
+      refuse: string | null;
+      calls: string[];
+    };
+  }
+}
+
+const plainHost: HostServices = { mediaUrl: () => undefined };
+
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+const PAGE = "https://journal.example.org/2026/11/notes-on-poster-type";
+const NOTE = "Reuse the quarter-circle rhythm for the spring identity grid.";
+const WRITING = `${NOTE.slice(0, -1)}: 64 px modules, the circle always cut by the column edge.
+
+Ask the printer whether the cobalt can be matched on uncoated stock, the reprint looks flatter than the 1957 original, especially in the large field behind the circle. Compare with the two scans in Swiss before deciding.
+
+Also`;
+const LONG_TAGS = [
+  "poster",
+  "type",
+  "blue",
+  "swiss style",
+  "grid",
+  "quarter circles",
+  "1957",
+  "offset print",
+  "cobalt",
+  "vermilion",
+  "cream",
+  "exhibition",
+  "museum",
+  "reprint",
+  "geometric",
+  "kunstgewerbe",
+  "zürich",
+  "sans serif",
+  "two colour",
+  "à revoir",
+  "spring identity",
+  "reference",
+  ...Array.from({ length: 38 }, (_, i) => `study ${i + 1}`),
+];
+
+type Kind = "image" | "link" | "video" | "long" | "plain";
+type Show = "inspector" | "tags" | "collections" | "note";
+
+interface Setup {
+  item: Kind;
+  show: Show;
+  /** Scroll the panel this far once it shows (the long values). */
+  scroll?: number;
+}
+
+const image = (extra: Partial<AddInput> = {}): AddInput =>
+  ({
+    kind: "data",
+    mime: "image/png",
+    base64: PNG,
+    title: "Harbour Festival poster",
+    sourceUrl: PAGE,
+    sourceTitle: "Notes on poster type",
+    note: NOTE,
+    ...extra,
+  }) as AddInput;
+
+const MAIN: Record<Kind, AddInput> = {
+  image: image(),
+  video: image({ title: "Harbour Festival trailer" }),
+  plain: image({ sourceUrl: undefined, sourceTitle: undefined } as Partial<AddInput>),
+  long: image({
+    title: "Plakat für die Ausstellung „Form“, Zürich 1957 (reprint)",
+    note: `${WRITING}\n\n${"Notes on the grid, the colour and the stock. ".repeat(600)}`.slice(
+      0,
+      20000,
+    ),
+  }),
+  link: {
+    kind: "url",
+    url: "https://studio.example.com/work/harbour-festival-posters",
+    title: "Harbour Festival posters",
+    sourceUrl: PAGE,
+    sourceTitle: "Notes on poster type",
+    note: NOTE,
+  },
+};
+
+/** The file each item is, as an import would give it (the 2 px sample stands in for it). */
+const FILE: Record<Kind, Record<string, unknown>> = {
+  image: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbour-poster-final.png" },
+  plain: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbour-poster-final.png" },
+  long: {
+    width: 1600,
+    height: 2000,
+    byteSize: 2_100_000,
+    fileName: `plakat-${"ausstellung-form-zuerich-1957-".repeat(8)}`.slice(0, 251).concat(".png"),
+  },
+  video: {
+    kind: "video",
+    mime: "video/mp4",
+    width: 1920,
+    height: 1080,
+    duration: 12.4,
+    byteSize: 48_400_000,
+    fileName: "harbour-festival-trailer.mp4",
+  },
+  link: {},
+};
+
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+async function until<T>(get: () => T | null | undefined | false): Promise<T> {
+  for (;;) {
+    const v = get();
+    if (v) return v;
+    await frame();
+  }
+}
+
+const settled = () =>
+  !document.querySelector(".sq-shell [data-settling]:not([data-story-driving])") &&
+  !document.querySelector(".sq-shell[data-settling]");
+
+const card = () => document.querySelector<HTMLElement>(".sq-grid [role='option']");
+
+/** Types into a React field the way a person does (the value setter, then an input event). */
+function type(field: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+  const proto = Object.getPrototypeOf(field) as object;
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(field, text);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+async function drive({ show, scroll }: Setup): Promise<void> {
+  await until(settled);
+  const c = await until(card);
+  await until(() => window.__squurlShell?.grid?.controller.record(0));
+  c.focus();
+  c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  const panel = await until(() => document.querySelector<HTMLElement>(".sq-shell-inspector"));
+  await until(() => panel.querySelector(".sq-shell-details"));
+  if (show === "tags") {
+    panel.querySelector<HTMLElement>("[aria-label='Add a tag']")?.click();
+    const field = await until(() => panel.querySelector<HTMLInputElement>("input[role=combobox]"));
+    field.focus();
+    type(field, "pos");
+    await until(() => panel.querySelector("[role=listbox]"));
+  } else if (show === "collections") {
+    panel.querySelector<HTMLElement>("[aria-label='Add to a collection']")?.click();
+    await until(() => panel.querySelector("[role=listbox]"));
+  } else if (show === "note") {
+    const note = await until(() =>
+      panel.querySelector<HTMLTextAreaElement>("textarea[placeholder='Add a note']"),
+    );
+    const body = panel.querySelector<HTMLElement>(".sq-shell-inspector-body");
+    note.focus();
+    type(note, WRITING);
+    await frame();
+    if (body) body.scrollTop = note.offsetTop - 140;
+  }
+  if (scroll) {
+    const body = panel.querySelector<HTMLElement>(".sq-shell-inspector-body");
+    if (body) body.scrollTop = scroll;
+  }
+}
+
+async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
+  // Other saves give the tags their counts (round 10 draws postcard 3, post-war 7, positive space 2).
+  const others = await client.call("items.add", {
+    inputs: Array.from({ length: 7 }, (_, i) => ({ kind: "note", text: `Sample note ${i + 1}` })),
+  });
+  const otherIds = others.outcomes.flatMap((r) => ("id" in r ? [r.id] : []));
+  for (const [name, n] of [
+    ["post-war", 7],
+    ["postcard", 3],
+    ["positive space", 2],
+  ] as const) {
+    await client.call("tags.add", { name, itemIds: otherIds.slice(0, n) });
+  }
+  const added = await client.call("items.add", { inputs: [MAIN[kind]] });
+  const first = added.outcomes[0];
+  const id = (first && "id" in first ? first.id : "") as ItemID;
+  for (const name of kind === "long" ? LONG_TAGS : ["poster", "type", "blue"]) {
+    await client.call("tags.add", { name, itemIds: [id] });
+  }
+  // The collections round 10 draws, with its colours (the sample library has none without items).
+  const made: Record<string, CollectionID> = {};
+  for (const [name, color] of [
+    ["Typography", "#2f6b3a"],
+    ["Interiors", "#c2456b"],
+    ["Motion", "#bfe3d0"],
+    ["Posters", "#d8d8d6"],
+    ["Swiss", "#1fb04a"],
+    ...(kind === "long" ? [["Spring identity: references", "#c2456b"]] : []),
+  ] as const) {
+    made[name] = (await client.call("collections.create", { name, color })).collection.id;
+  }
+  const into = [
+    "Posters",
+    "Swiss",
+    ...(kind === "long" ? ["Typography", "Spring identity: references"] : []),
+  ].map((n) => made[n]);
+  for (const c of into) if (c) await client.call("collections.addItems", { id: c, itemIds: [id] });
+  return id;
+}
+
+function InspectorStory(setup: Setup): ReactElement {
+  const [{ client, library }] = useState(() => {
+    const library = new MockLibrary({ items: 0, seed: 3 });
+    const real = createCoreClient(inProcessTransport(library.connect()));
+    const hooks = {
+      library,
+      other: real,
+      id: null as ItemID | null,
+      refuse: null as string | null,
+      calls: [] as string[],
+    };
+    window.__inspectorMock = hooks;
+    const client: CoreClient = {
+      call: ((command: string, ...args: unknown[]) => {
+        hooks.calls.push(command);
+        if (hooks.refuse === command) return Promise.reject(new Error("The library is busy"));
+        return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+      }) as CoreClient["call"],
+      subscribe: (h) => real.subscribe(h),
+      onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
+    };
+    return { library, client };
+  });
+  const [ready, setReady] = useState(false);
+  const [driving, setDriving] = useState(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
+  useEffect(() => {
+    void seed(client, setup.item).then((id) => {
+      const row = library.tables.item.get(id);
+      if (row) Object.assign(row, FILE[setup.item]);
+      if (window.__inspectorMock) window.__inspectorMock.id = id;
+      setReady(true);
+    });
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the library is ready.
+  useEffect(() => {
+    if (ready)
+      void drive(setup)
+        .then(frame)
+        .then(frame)
+        .then(() => setDriving(false));
+  }, [ready]);
+  if (!ready) return <div data-settling="" />;
+  return (
+    <div style={{ display: "contents" }}>
+      <App client={client} host={plainHost} initial={{ view: "all" }} />
+      {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
+    </div>
+  );
+}
+
+export default {
+  title: "App/Inspector",
+  component: InspectorStory,
+  parameters: { layout: "fullscreen" },
+  tags: ["snap-wide"],
+} satisfies Meta<typeof InspectorStory>;
+type Story = StoryObj<typeof InspectorStory>;
+
+/** An image: Source, Tags, Collections, Note, Details (round 10, order A). */
+export const Image: Story = { args: { item: "image", show: "inspector" } };
+/** A link: the Link section first. */
+export const Link: Story = { args: { item: "link", show: "inspector" } };
+/** A video: Details gives its Length. */
+export const Video: Story = { args: { item: "video", show: "inspector" } };
+/** The tag field open, its list matching what was typed. */
+export const TagField: Story = { args: { item: "image", show: "tags" } };
+/** The collections list open, the item's collections ticked. */
+export const CollectionsList: Story = { args: { item: "image", show: "collections" } };
+/** A note being written: the field grows with its text. */
+export const NoteWriting: Story = { args: { item: "image", show: "note" } };
+/** Long values: a wrapping title, 60 tags, a 20,000-character note, a 255-character file name. */
+export const LongValues: Story = { args: { item: "long", show: "inspector", scroll: 150 } };
+/** No source link: no Source section; Details names the file. */
+export const NoSourceLink: Story = { args: { item: "plain", show: "inspector" } };
+/** For the interaction tests: an image, nothing opened. */
+export const Edit: Story = { args: { item: "image", show: "inspector" }, tags: ["no-snap"] };

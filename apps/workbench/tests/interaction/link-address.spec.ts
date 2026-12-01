@@ -191,7 +191,16 @@ test("the address's tooltip sits below the whole Link section", async ({ page })
   await expect(tip).toBeVisible();
   const s = await section.boundingBox();
   const t = await tip.boundingBox();
-  expect(s && t && t.y >= s.y + s.height).toBe(true);
+  // 14 px below the section and 320 px wide, as round 9 draws it.
+  expect((t?.y ?? 0) - ((s?.y ?? 0) + (s?.height ?? 0))).toBeCloseTo(14, 0);
+  expect(t?.width).toBeCloseTo(320, 0);
+  // The found-on line's tooltip opens below the whole section too.
+  await section.getByRole("link", { name: "forum.example.net" }).focus();
+  const open = page.locator(".sq-tooltip[data-open]");
+  await expect(open).toContainText("Swiss posters, a thread");
+  const f = await open.boundingBox();
+  expect((f?.y ?? 0) - ((s?.y ?? 0) + (s?.height ?? 0))).toBeCloseTo(14, 0);
+  expect(f?.width ?? 999).toBeLessThanOrEqual(320);
 });
 
 test("a hostile address: the real site, read left to right, its tooltip inside the window", async ({
