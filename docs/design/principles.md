@@ -117,6 +117,11 @@ Video and animated items (board R10-2), decided the same way on 30 November:
 
 Board R11-2, the rail of option A, as the orchestrator chose it. The rail adds Unsorted (a box icon) after Inbox; Hidden and Trash are pinned to the rail's foot, and the list above them scrolls when collections are many. Unsorted says "Saves that are in no collection yet." under the toolbar, and "Everything is in a collection." when it is empty, in the built empty state's form.
 
+## The Trash, round 11 (2026-11-30)
+
+Board R11-1, option A, as the orchestrator chose it. One quiet line under the toolbar says the rule once ("Items in the Trash are deleted after 30 days.") and holds "Empty Trash…"; the empty Trash has no line, and its empty state says items wait there for 30 days. The number is always the contract's constant. A card shows its days left only on hover or keyboard focus, in the card recipe's caption chip with a clock.
+The Empty Trash question ends "This can’t be undone." with Cancel focused and the action in ink; a double click or a held Return acts once. Nothing leaves the grid until the core has deleted it, and the toast that says so ("Deleted 13 items forever") has no Undo. Items the thirty-day rule deletes leave quietly.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
