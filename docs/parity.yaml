@@ -227,6 +227,7 @@ rows:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
       - packages/api/conformance/scenarios/40-text-search-history.yaml
+      - packages/api/conformance/scenarios/43-image-text-search.yaml
       - packages/core-mock/src/text-search.test.ts
       - native/Tests/SquurlCoreTests/TextSearchTests.swift
       - native/Tests/SquurlStoreTests/TagSearchTests.swift
@@ -288,6 +289,10 @@ rows:
     lane: intelligence
     status: in-progress
     tests:
+      - packages/api/conformance/scenarios/41-picture-analysis.yaml
+      - packages/api/conformance/scenarios/42-image-text-cut.yaml
+      - packages/core-mock/src/analysis.test.ts
+      - native/Tests/SquurlMCPTests/ImageTextTests.swift
       - native/Tests/SquurlIntelligenceTests/ItemAnalyzerTests.swift
       - native/Tests/SquurlIntelligenceTests/TaggingTests.swift
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift

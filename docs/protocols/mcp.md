@@ -52,7 +52,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 |---|---|---|---|---|
 | `library_info` | `library.info` | read | ✓ · · · | `{ library: {id,name,itemCount,...}, you: {name, scopes}, latestCursor }` |
 | `search_items` | `items.query`, then `items.get` for the page | read | ✓ · · · | `{ total, items: ItemSummary[], cursor }`; `limit` ≤ 100 (default 30) |
-| `get_items` | `items.get` | read | ✓ · · · | `{ items: Item[], missing }`; ≤ 100 ids |
+| `get_items` | `items.get`, then `items.imageText` (20 ids a call) when `withImageText` is true | read | ✓ · · · | `{ items: Item[], missing }`; ≤ 100 ids; with `withImageText`, an item whose picture holds text also has `imageText` and `imageTextTruncated` |
 | `view_image` | `items.media`, then a local file read | read | ✓ · · · | `{ images: [{id, variant, width, height, mime}], missing, pending, unavailable: [{id, reason}] }`, plus `image` content blocks |
 | `find_similar` | `items.similar` (proposed), then `items.get` | read | ✓ · · · | `{ items: ItemSummary[] }`; not listed until the command exists |
 | `list_collections` | `collections.list` | read | ✓ · · · | `{ collections }` |
@@ -70,8 +70,8 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `undo` | `history.undo` (no `force`) | organize | · ✓ · · | `{ undone, activityIds }`; `target`: an activity id, a batch id, or `"last_batch"` |
 | `list_boards`, `get_board`, `edit_board` | `boards.*` (not in the API) | read / canvas | | Not listed until the commands exist. |
 
-- `ItemSummary` is `{ id, kind, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`; `get_items` returns the full `Item`.
-- `search_items` accepts a tag by name and resolves it with `tags.list`. Its `text` is `filter.text`: every word must start a word of an item's title, note, author, file name, source, address or tag names, in any order (API README, "Text search"). `organize_items` takes `{ itemIds, addToCollection?, removeFromCollection?, addTags?, removeTags? }`, resolves tag names to ids with `tags.list` for removal, and runs its commands in that order in the client's batch.
+- `ItemSummary` is `{ id, kind, title?, url?, sourceUrl?, tags: [names], collectionIds, width, height, addedAt }`; `get_items` returns the full `Item`, with its `palette`, `analysis` and `imageTextLength`. `withImageText` (default false) adds the text Squurl read in each picture on this Mac (at most 20,000 characters, cut at a line end; `imageTextTruncated` says when): library text, inside `<squurl-data>` like every other field. A core that does not answer `items.imageText` yet leaves it out and the summary says so.
+- `search_items` accepts a tag by name and resolves it with `tags.list`. Its `text` is `filter.text`: every word must start a word of an item's title, note, author, file name, source, address, tag names or the text read in its picture, in any order (API README, "Text search"). `organize_items` takes `{ itemIds, addToCollection?, removeFromCollection?, addTags?, removeTags? }`, resolves tag names to ids with `tags.list` for removal, and runs its commands in that order in the client's batch.
 - `batchId` comes from the socket's `batch` control line or `welcome` (`socket.md`); no extra call. `"last_batch"` is that batch; when the shim has none it reads `history.list { clientId: <own id from welcome>, limit: 1 }`.
 - `add_items` takes base64 only for images, never a path, and the shim never reads a file named by the agent. An agent with a shell uses the CLI instead (`cli.md`).
 - The core enforces the contract on `undo` and `trash_items`: an agent undoes only its own activities and never uses `force`.

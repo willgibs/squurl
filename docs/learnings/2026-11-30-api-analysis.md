@@ -1,0 +1,5 @@
+- 2026-11-30 (api analysis, contract 0.7.0): `mockOnly` used to skip only the socket; `run.ts` now skips it over stdio too, so a core-layer command the Swift core lacks can be mock-only. Its Swift answer is `Routes.notYet` in SquurlCore/Handlers.swift (UNKNOWN_COMMAND); empty that set when the route lands.
+- The mock's picture analysis lives in `core-mock/src/analysis.ts`, outside the tables (derived, no rev, untouched by undo). `new MockLibrary({ analysis: "manual" })` plus `finishAnalysis()` makes pending observable; the default finishes on a timer right after the add.
+- The mock reads a picture's text from a PNG `tEXt` chunk keyed `Squurl text`; scenario 41's fixture also renders QUOKKA / LANTERN, which Vision reads back exactly.
+- Mock events arrive in a microtask: `await Promise.resolve()` before asserting on what a listener got.
+- A new event name also goes in core-client's `EVENTS` table (compile error otherwise), and later in SquurlIPC `Control.clientEvents` and the socket adapter's subscribe list for socket clients to hear it.

@@ -55,7 +55,7 @@ enum ReadTools {
         inputSchema: Schema.object([
             "text": Schema.described(
                 Schema.string(max: 500),
-                "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address or tag names. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
+                "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names or the text read in its picture. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
             ),
             "tag": Schema.described(
                 Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
@@ -112,18 +112,33 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, a link's own url, the source it was found on, author, tags, collections, size, dates) for up to 100 items by id. \(dataNotice)",
+            "Fetch full records (title, note, a link's own url, the source it was found on, author, tags, collections, size, dates, the picture's palette and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. \(dataNotice)",
         inputSchema: Schema.object(
-            ["ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100)], required: ["ids"]),
+            [
+                "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100),
+                "withImageText": Schema.described(
+                    Schema.boolean,
+                    "Also return the text read in each item's picture as imageText (at most 20,000 characters, cut at a line end; imageTextTruncated says when it was cut). Default false."
+                ),
+            ], required: ["ids"]),
         outputSchema: Schema.object(
             ["items": Schema.objects, "missing": Schema.ids], required: ["items", "missing"]),
         annotations: .read, scope: .read
     ) { context, args in
         let result = try await context.call("items.get", ["ids": args["ids"] ?? []])
-        let items = result["items"]?.array ?? []
+        var items = result["items"]?.array ?? []
         let missing = result["missing"]?.array ?? []
+        var note = ""
+        if args.bool("withImageText") == true, !items.isEmpty {
+            do {
+                items = try await ImageTexts.add(to: items, context)
+            } catch let error as ToolError where error.code == "UNKNOWN_COMMAND" {
+                note = " Text in pictures is not available from this version of Squurl."
+            }
+        }
         return ToolOutput(
-            summary: "Returning \(counted(items.count, "item")); \(missing.count) not found.",
+            summary:
+                "Returning \(counted(items.count, "item")); \(missing.count) not found.\(note)",
             structured: ["items": .array(items), "missing": .array(missing)])
     }
 
@@ -261,5 +276,32 @@ enum ItemRecords {
         out["tags"] = .array((item["tags"]?.array ?? []).compactMap { $0["name"] })
         out["collectionIds"] = item["collectionIds"] ?? []
         return .object(out)
+    }
+}
+
+/// The text read in items' pictures, for `get_items` with `withImageText`. The text is library
+/// content and travels inside `<squurl-data>` like every other field.
+enum ImageTexts {
+    /// The most ids one `items.imageText` call takes.
+    static let batch = 20
+
+    static func add(to items: [JSON], _ context: Context) async throws -> [JSON] {
+        let ids = items.compactMap { $0["id"] }
+        var texts: [String: JSON] = [:]
+        for start in stride(from: 0, to: ids.count, by: batch) {
+            let chunk = Array(ids[start..<min(start + batch, ids.count)])
+            let result = try await context.call("items.imageText", ["ids": .array(chunk)])
+            for entry in result["texts"]?.array ?? [] {
+                if let id = entry["id"]?.string { texts[id] = entry }
+            }
+        }
+        return items.map { item in
+            guard var fields = item.object, let id = item["id"]?.string,
+                let entry = texts[id], let text = entry["text"]
+            else { return item }
+            fields["imageText"] = text
+            fields["imageTextTruncated"] = entry["truncated"] ?? false
+            return .object(fields)
+        }
     }
 }

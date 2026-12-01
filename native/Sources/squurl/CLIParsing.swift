@@ -95,7 +95,7 @@ struct Search: AsyncParsableCommand {
         help: ArgumentHelp(
             "Words to find, in any order.",
             discussion:
-                "Each word must start a word of an item's title, note, author, file name, source, address or tag names. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing."
+                "Each word must start a word of an item's title, note, author, file name, source, address, tag names or the text read in its picture. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing."
         ))
     var text: String?
 
