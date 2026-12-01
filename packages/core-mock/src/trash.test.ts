@@ -113,3 +113,49 @@ test("a tag the item lost before the trash still marks the activities that named
     });
   }
 });
+
+test("a younger undo of a removed activity stays listed and cannot be undone", async () => {
+  const { lib, api } = open();
+  const id = await note(api, "trashed, then brought back late");
+  const trashed = must((await api.items.trash({ ids: [id] })).activityId);
+  lib.advanceClock(29 * DAY_MS);
+  const undo = must(
+    (await api.history.undo({ target: { kind: "activity", id: trashed } })).activityIds[0],
+  );
+  lib.advanceClock(2 * DAY_MS);
+  const { activities } = await api.history.list({});
+  expect(activities).toEqual([expect.objectContaining({ id: undo, undoes: trashed })]);
+  await expect(api.history.undo({ target: { kind: "activity", id: undo } })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+    message: expect.stringContaining(trashed),
+  });
+  await expect(
+    api.history.undo({ target: { kind: "batch", id: must(activities[0]).batchId } }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND", message: expect.stringContaining(trashed) });
+});
+
+test("trash.expire has a batch of its own that no undo of a person's batch meets", async () => {
+  const { lib, api } = open();
+  const old = await note(api, "old in the trash");
+  const kept = await note(api, "kept");
+  await api.items.trash({ ids: [old] });
+  lib.advanceClock((TRASH_DAYS_BEFORE_DELETION - 1) * DAY_MS);
+  await api.library.info(); // the day's check, with nothing due yet
+  lib.advanceClock(DAY_MS - 1000);
+  const batchId = `bat_${"0".repeat(25)}1` as never;
+  await api.tags.add({ name: "before", itemIds: [kept] }, { batchId });
+  lib.advanceClock(2000);
+  // The first request of the new day runs the check, then this change joins the batch.
+  await api.tags.add({ name: "after", itemIds: [kept] }, { batchId });
+  const { activities } = await api.history.list({});
+  const expiry = must(activities.find((a) => a.command === "trash.expire"));
+  expect(expiry.batchId).not.toBe(batchId);
+  expect(activities.filter((a) => a.batchId === batchId)).toHaveLength(2);
+  const undone = await api.history.undo({ target: { kind: "batch", id: batchId } });
+  expect(undone.undone).toHaveLength(2);
+  expect(undone.undone).not.toContain(expiry.id);
+  const after = (await api.history.list({})).activities.find((a) => a.id === expiry.id);
+  expect(after).toMatchObject({ batchId: expiry.batchId });
+  expect(after?.undoneBy).toBeUndefined();
+  expect((await api.items.get({ ids: [old, kept] })).missing).toEqual([old]);
+});

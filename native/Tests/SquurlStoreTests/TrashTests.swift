@@ -321,4 +321,58 @@ import Testing
         #expect(store.retryPendingRemovals() == 0)
         #expect(try await store.originalFileURL(for: other) != nil)
     }
+
+    @Test func aYoungerUndoOfARemovedActivityStaysAndCannotBeUndone() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let id = try await picture(store, dir, seed: 1)
+        clock.advance(day)
+        try await store.trash([id])
+        let trashed = try #require(try await store.activity(limit: 1).first?.id)
+        clock.advance(29 * day)
+        let undo = try #require(try await store.undo(trashed))
+        clock.advance(2 * day)
+        #expect(try store.expire().activitiesRemoved == 2)  // the add and the trash, not the undo
+        let left = try await store.activity()
+        #expect(left.map(\.id) == [undo])
+        #expect(left.first?.undoes == trashed)
+        await #expect(throws: StoreError.notFound(trashed.rawValue)) { try await store.undo(undo) }
+        await #expect(throws: StoreError.notFound(trashed.rawValue)) {
+            try await store.undo(batch: try #require(left.first?.batchID))
+        }
+        // The library still opens and lists, and no row points at a missing one.
+        try store.close()
+        let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(try await reopened.activity().map(\.id) == [undo])
+        let broken = try await reopened.pool.read { db in
+            try Row.fetchAll(db, sql: "PRAGMA foreign_key_check").count
+        }
+        #expect(broken == 0)
+    }
+
+    @Test func theExpiryHasABatchOfItsOwnThatNoUndoOfAPersonsBatchMeets() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let old = try await picture(store, dir, seed: 1)
+        let kept = try await picture(store, dir, seed: 2)
+        try await store.trash([old])
+        clock.advance(30 * day)
+        let person = MutationContext(client: store.appClientID)
+        _ = try await store.addTag(named: "before", to: [kept], context: person)
+        #expect(try store.expire().deleted == 1)
+        _ = try await store.addTag(named: "after", to: [kept], context: person)
+        let expiry = try #require(try await store.activity().first { $0.kind == "trash.expire" })
+        #expect(expiry.batchID != person.batch && expiry.clientID == store.appClientID)
+        #expect(try await store.activity(batch: person.batch).count == 2)
+        let undone = try await store.undo(batch: person.batch, context: person)
+        #expect(undone.count == 2)
+        let after = try #require(try await store.activity().first { $0.id == expiry.id })
+        #expect(after.undoneBy == nil && after.batchID == expiry.batchID)
+        let ids = try await store.pool.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM items")
+        }
+        #expect(ids == [kept.rawValue])
+    }
 }
