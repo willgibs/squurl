@@ -55,7 +55,7 @@ enum ReadTools {
         inputSchema: Schema.object([
             "text": Schema.described(
                 Schema.string(max: 500),
-                "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address or tag names. Case and accents are ignored; nothing is query syntax."
+                "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address or tag names. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
             ),
             "tag": Schema.described(
                 Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
