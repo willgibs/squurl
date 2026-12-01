@@ -22,6 +22,7 @@ import type {
   Scope,
 } from "@squurl/api/types";
 import type { CoreHandler } from "@squurl/core-client";
+import { MockAnalysis } from "./analysis.ts";
 import { seedLibrary } from "./fixtures.ts";
 import { handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
@@ -46,6 +47,11 @@ export interface MockOptions {
    * nothing a client does turns it on; only the app's `clients.setAccess` changes it.
    */
   agentAccess?: boolean;
+  /**
+   * Picture analysis (palette and text). "auto" (default): a new picture is pending and is read
+   * on a timer right after its add. "manual": it stays pending until `finishAnalysis()`.
+   */
+  analysis?: "auto" | "manual";
 }
 
 export interface MockClientSpec {
@@ -134,6 +140,8 @@ export interface Context {
 
 export class MockLibrary {
   readonly tables = new Tables();
+  /** The stand-in for picture analysis; derived data, outside the tables and the feed. */
+  readonly analysis: MockAnalysis;
   /** The app-level service: client registry, pairing and the Inbox. */
   readonly service: MockService;
   /** Where the library package would be; only `items.media` paths use it. */
@@ -163,6 +171,20 @@ export class MockLibrary {
     this.root = `/mock/${this.id}.squurllibrary`;
     this.service = new MockService(this, { agentAccess: options.agentAccess ?? false });
     seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
+    this.analysis = new MockAnalysis(this.tables, options.analysis === "manual", (itemIds) =>
+      this.emit({
+        event: "analysis.ready",
+        at: this.iso(this.now()),
+        itemIds: itemIds.slice(0, 1000),
+        truncated: itemIds.length > 1000,
+      }),
+    );
+    this.analysis.seed();
+  }
+
+  /** Finishes every pending picture analysis now (and emits analysis.ready); returns the ids. */
+  finishAnalysis(): ItemID[] {
+    return this.analysis.finish();
   }
 
   /** The mock clock: every read advances it by 1 ms, so timestamps are distinct and ordered. */

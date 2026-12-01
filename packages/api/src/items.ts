@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "./envelope.ts";
+import { IMAGE_TEXT_MAX } from "./limits.ts";
 import {
   ActivityID,
   CollectionID,
@@ -433,9 +434,6 @@ export const ItemsMediaResult = named(
 );
 
 // items.imageText ----------------------------------------------------------
-
-/** The most text items.imageText returns for one item, in code points. */
-export const IMAGE_TEXT_MAX = 20_000;
 
 export const ItemsImageTextParams = named(
   "ItemsImageTextParams",

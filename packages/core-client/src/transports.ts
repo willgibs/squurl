@@ -58,6 +58,7 @@ const EVENTS = {
   "job.progress": true,
   "agent.activity": true,
   "media.ready": true,
+  "analysis.ready": true,
   "client.presence": true,
   "client.pairingRequested": true,
   "client.pairingResolved": true,
