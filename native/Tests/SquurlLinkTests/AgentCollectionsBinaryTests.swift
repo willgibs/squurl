@@ -469,7 +469,14 @@ final class CollectionAgent: Sendable {
         process.send(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
     }
 
+    /// Whether `initialize` has answered: an agent app sends nothing else before it does.
+    private let ready = Mutex(false)
+
     func request(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+        if !ready.withLock({ $0 }) {
+            _ = try await process.line { $0.utf8.prefix(16).starts(with: #"{"id":0,"#.utf8) }
+            ready.withLock { $0 = true }
+        }
         let id = nextID.withLock { id in
             defer { id += 1 }
             return id
@@ -480,7 +487,11 @@ final class CollectionAgent: Sendable {
         let data = try JSONSerialization.data(withJSONObject: message)
         process.send(String(decoding: data, as: UTF8.self))
         let head = "{\"id\":\(id),"
-        let line = try await process.line { $0.utf8.prefix(16).starts(with: head.utf8) }
+        // A JSON-RPC error sorts "error" before "id": match it too, so it fails at once.
+        let line = try await process.line {
+            $0.utf8.prefix(16).starts(with: head.utf8)
+                || ($0.hasPrefix(#"{"error":"#) && $0.contains("},\"id\":\(id),\"jsonrpc\""))
+        }
         let answer = try #require(jsonObject(line))
         return try #require(answer["result"] as? [String: Any], "\(line.prefix(400))")
     }
