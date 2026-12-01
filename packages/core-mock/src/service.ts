@@ -40,23 +40,48 @@ const SETUP_CLIENT = {
   vscode: "vscode",
 } as const;
 
-/** The setup text for an agent app (docs/protocols/mcp.md, "Writing the agent app's config"). */
+/**
+ * The setup text for an agent app (docs/protocols/mcp.md, "Setting up an agent app"), as the
+ * Swift service's `SetupText` writes it, character for character. A settings file gets its whole
+ * JSON spread over lines, two spaces a level, keys in the order the app's documentation shows and
+ * a list of strings on one line; Claude Code gets one command, its JSON on one line in single
+ * quotes. The helper's path is a JSON string, so a space, a quote or a backslash stays valid JSON,
+ * and every `'` in the command is closed, escaped and reopened, so a shell reads one argument.
+ */
 export function setupText(setup: keyof typeof SETUP_CLIENT, helper: string): string {
   const args = ["mcp", "--client", SETUP_CLIENT[setup]];
+  const list = (items: readonly string[]) => `[${items.map((s) => JSON.stringify(s)).join(", ")}]`;
+  const command = `"command": ${JSON.stringify(helper)}`;
   switch (setup) {
     case "claude_desktop":
-      return JSON.stringify({ mcpServers: { squurl: { command: helper, args } } });
+      return servers([command, `"args": ${list(args)}`]);
     case "claude_code": {
       const entry = JSON.stringify({ type: "stdio", command: helper, args });
       return `claude mcp add-json --scope user squurl '${entry.replaceAll("'", "'\\''")}'`;
     }
     case "cursor":
-      return JSON.stringify({ mcpServers: { squurl: { type: "stdio", command: helper, args } } });
+      return servers(['"type": "stdio"', command, `"args": ${list(args)}`]);
     case "vscode":
-      return JSON.stringify({
-        mcpServers: { squurl: { type: "stdio", command: helper, args, tools: ["*"] } },
-      });
+      return servers([
+        '"type": "stdio"',
+        command,
+        `"args": ${list(args)}`,
+        `"tools": ${list(["*"])}`,
+      ]);
   }
+}
+
+/** `{"mcpServers": {"squurl": {…}}}` over lines, the entry's members given one per line. */
+function servers(members: readonly string[]): string {
+  return [
+    "{",
+    '  "mcpServers": {',
+    '    "squurl": {',
+    members.map((m) => `      ${m}`).join(",\n"),
+    "    }",
+    "  }",
+    "}",
+  ].join("\n");
 }
 
 const PAIRING_BUSY =

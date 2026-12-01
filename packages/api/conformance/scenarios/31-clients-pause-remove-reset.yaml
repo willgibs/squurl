@@ -74,6 +74,64 @@ steps:
   - call: clients.setupText
     params: { setup: cursor }
     expect: { result: { setup: cursor, text: { $type: string }, helperPath: { $type: string } } }
+    save: { helper: result.helperPath }
+  - call: clients.setupText
+    params: { setup: claude_desktop }
+    note: each app's text as its documentation asks, JSON over lines (this helper path needs no escaping)
+    expect:
+      result:
+        setup: claude_desktop
+        helperPath: "${helper}"
+        text: |-
+          {
+            "mcpServers": {
+              "squurl": {
+                "command": "${helper}",
+                "args": ["mcp", "--client", "claude-desktop"]
+              }
+            }
+          }
+  - call: clients.setupText
+    params: { setup: claude_code }
+    note: a command stays one line
+    expect:
+      result:
+        setup: claude_code
+        helperPath: "${helper}"
+        text: 'claude mcp add-json --scope user squurl ''{"type":"stdio","command":"${helper}","args":["mcp","--client","claude-code"]}'''
+  - call: clients.setupText
+    params: { setup: cursor }
+    expect:
+      result:
+        setup: cursor
+        helperPath: "${helper}"
+        text: |-
+          {
+            "mcpServers": {
+              "squurl": {
+                "type": "stdio",
+                "command": "${helper}",
+                "args": ["mcp", "--client", "cursor"]
+              }
+            }
+          }
+  - call: clients.setupText
+    params: { setup: vscode }
+    expect:
+      result:
+        setup: vscode
+        helperPath: "${helper}"
+        text: |-
+          {
+            "mcpServers": {
+              "squurl": {
+                "type": "stdio",
+                "command": "${helper}",
+                "args": ["mcp", "--client", "vscode"],
+                "tools": ["*"]
+              }
+            }
+          }
   - call: clients.setupText
     params: { setup: manual }
     expect: { error: { code: INVALID } }

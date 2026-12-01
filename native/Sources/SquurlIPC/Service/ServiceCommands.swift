@@ -558,8 +558,13 @@ extension ClientService {
     }
 }
 
-/// The text "Copy setup" copies for an agent app (`docs/protocols/mcp.md`, "Writing the agent
-/// app's config"), keys in the order that table writes them.
+/// The text "Connect an app" shows and copies for an agent app (`docs/protocols/mcp.md`,
+/// "Setting up an agent app"), as core-mock's `setupText` writes it, character for character. A
+/// settings file gets its whole JSON spread over lines, two spaces a level, keys in the order the
+/// app's documentation shows and a list of strings on one line; Claude Code gets one command, its
+/// JSON on one line in single quotes. The helper's path is a JSON string, so a space, a quote or a
+/// backslash stays valid JSON, and every `'` in the command is closed, escaped and reopened, so a
+/// shell reads one argument.
 enum SetupText {
     static func text(for setup: API.AgentAppSetup, helper: String) -> String {
         let client: String
@@ -569,21 +574,36 @@ enum SetupText {
         case .cursor: client = "cursor"
         case .vscode: client = "vscode"
         }
-        let command = #""command":\#(quoted(helper))"#
-        let args = #""args":["mcp","--client",\#(quoted(client))]"#
+        let args = ["mcp", "--client", client]
+        let command = #""command": \#(quoted(helper))"#
         switch setup {
         case .claudeDesktop:
-            return #"{"mcpServers":{"squurl":{\#(command),\#(args)}}}"#
+            return servers([command, #""args": \#(list(args))"#])
         case .claudeCode:
-            let entry = #"{"type":"stdio",\#(command),\#(args)}"#
+            let compact = args.map(quoted).joined(separator: ",")
+            let entry = #"{"type":"stdio","command":\#(quoted(helper)),"args":[\#(compact)]}"#
             let shell = entry.replacingOccurrences(of: "'", with: #"'\''"#)
             return "claude mcp add-json --scope user squurl '\(shell)'"
         case .cursor:
-            return #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),\#(args)}}}"#
+            return servers([#""type": "stdio""#, command, #""args": \#(list(args))"#])
         case .vscode:
-            return
-                #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),\#(args),"tools":["*"]}}}"#
+            return servers([
+                #""type": "stdio""#, command, #""args": \#(list(args))"#,
+                #""tools": \#(list(["*"]))"#,
+            ])
         }
+    }
+
+    /// `{"mcpServers": {"squurl": {…}}}` over lines, the entry's members given one per line.
+    static func servers(_ members: [String]) -> String {
+        let entry = members.map { "      " + $0 }.joined(separator: ",\n")
+        return ["{", #"  "mcpServers": {"#, #"    "squurl": {"#, entry, "    }", "  }", "}"]
+            .joined(separator: "\n")
+    }
+
+    /// A list of strings on one line, as `["a", "b"]`.
+    static func list(_ items: [String]) -> String {
+        "[" + items.map(quoted).joined(separator: ", ") + "]"
     }
 
     /// A JSON string literal, slashes left as they are (as `JSON.stringify` writes them).

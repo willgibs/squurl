@@ -47,20 +47,20 @@ import Testing
         let literal =
             #""/Users/x/My \"Apps\" $HOME `id` \\ it's\n\t\u0001"# + "\u{7F}\u{2028}é"
             + #"/Squurl.app/Contents/Helpers/squurl""#
-        let command = #""command":"# + literal
-        let entry = #"{"type":"stdio",\#(command),"args":["mcp","--client","claude-code"]}"#
-        #expect(
-            try await text("claude_desktop")
-                == #"{"mcpServers":{"squurl":{\#(command),"args":["mcp","--client","claude-desktop"]}}}"#
-        )
-        #expect(
-            try await text("cursor")
-                == #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),"args":["mcp","--client","cursor"]}}}"#
-        )
-        #expect(
-            try await text("vscode")
-                == #"{"mcpServers":{"squurl":{"type":"stdio",\#(command),"args":["mcp","--client","vscode"],"tools":["*"]}}}"#
-        )
+        let entry =
+            #"{"type":"stdio","command":\#(literal),"args":["mcp","--client","claude-code"]}"#
+        for (setup, client) in [
+            ("claude_desktop", "claude-desktop"), ("cursor", "cursor"), ("vscode", "vscode"),
+        ] {
+            let json = try await text(setup)
+            #expect(json.contains("\n      " + #""command": "# + literal + ",\n"), "\(setup)")
+            // Valid JSON that names the helper exactly.
+            let root = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+            let servers = try #require(root?["mcpServers"] as? [String: Any], "\(setup)")
+            let squurl = try #require(servers["squurl"] as? [String: Any], "\(setup)")
+            #expect(squurl["command"] as? String == helper, "\(setup)")
+            #expect(squurl["args"] as? [String] == ["mcp", "--client", client], "\(setup)")
+        }
         let shell = try await text("claude_code")
         #expect(
             shell
