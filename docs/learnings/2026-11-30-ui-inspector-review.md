@@ -1,0 +1,5 @@
+- The Inspector story has `window.__inspectorMock.hold = "<command>"` and `release()`: a slow core on demand. A test that a double click "sends one command" proves nothing unless the command is held; the mock answers between the two clicks.
+- A chip that moves focus on removal must not be armed from a text field: Backspace in the tag field moved focus to a chip, which blurred and closed the field.
+- Snap and film projects pin `locale: "en-US"` and `timezoneId: "America/New_York"`; any date in a picture follows those, not the machine.
+- WebKit tabs to buttons and links with Alt+Tab, not Tab: a tab-order test needs `browserName === "webkit" ? "Alt+Tab" : "Tab"`.
+- A menu measured or scrolled before its place and height settle can end half a pixel out (ratio 0.983): wait for its animations and two equal frames of its box first.
