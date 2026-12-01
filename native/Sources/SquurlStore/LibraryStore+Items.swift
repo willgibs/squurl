@@ -402,9 +402,10 @@ extension LibraryStore {
             if let match = Self.ftsQuery(text) {
                 parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
                 arguments += [match]
-            } else if !text.allSatisfy(\.isWhitespace) {
+            } else if !text.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
                 // Only punctuation: nothing can contain it as a word. Matching everything
-                // instead would turn a search into no filter at all.
+                // instead would turn a search into no filter at all. White space is judged per
+                // scalar: a Character is white space when only its first scalar is.
                 parts.append("0")
             }
         }

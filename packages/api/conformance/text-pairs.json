@@ -25,7 +25,40 @@
         ["brutalist OR grid", false],
         ["?!.", false],
         ["", true],
-        ["   ", true]
+        ["   ", true],
+        ["\"brutalist posters\"", true],
+        ["\"brutalist", true],
+        ["brut*", true],
+        ["*", false],
+        ["(brutalist)", true],
+        ["^brutalist", true],
+        ["-posters brutalist", true],
+        ["+posters", true],
+        ["brutalist NEAR posters", false],
+        ["brutalist AND posters", false],
+        ["brutalist OR posters", false],
+        ["NOT posters", false],
+        ["posters NOT grid", false],
+        ["note:concrete", false],
+        ["brutalist\u0000posters", true],
+        ["brutalist\nposters", true],
+        ["brutalist\r\nposters", true],
+        ["-_/:", false],
+        ["　\n ", true],
+        [" ̅", false],
+        ["́", false],
+        [
+          "b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p",
+          true
+        ],
+        [
+          "b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b z",
+          false
+        ],
+        [
+          "posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters brut",
+          true
+        ]
       ]
     },
     {
@@ -167,6 +200,94 @@
         ["poster_v2-final.png", true],
         ["inal", false]
       ]
+    },
+    {
+      "item": { "note": "Near and or not: a poster" },
+      "queries": [
+        ["NEAR poster", true],
+        ["poster AND", true],
+        ["or", true],
+        ["poster NOT near", true],
+        ["poster OR grid", false],
+        ["-near", true],
+        ["near*", true]
+      ]
+    },
+    {
+      "item": { "note": "Model 3x5 cards, A4paper and 2024Q1" },
+      "queries": [
+        ["3x5", true],
+        ["3", true],
+        ["x5", false],
+        ["a4", true],
+        ["A4PAPER", true],
+        ["paper", false],
+        ["2024q1", true],
+        ["2024", true],
+        ["q1", false]
+      ]
+    },
+    {
+      "item": { "note": "Rock’n’roll" },
+      "queries": [
+        ["rock", true],
+        ["n", true],
+        ["roll", true],
+        ["rocknroll", false],
+        ["rock’n’roll", true],
+        ["rock'n'roll", true]
+      ]
+    },
+    {
+      "item": { "title": "كِتَاب مدرسة", "note": "नमस्ते दुनिया שָׁלוֹם" },
+      "queries": [
+        ["مدرسة", true],
+        ["مدر", true],
+        ["درسة", false],
+        ["كِتَاب", true],
+        ["كتاب", false],
+        ["اب", true],
+        ["नमस्ते", true],
+        ["नमस", true],
+        ["मस", false],
+        ["ते", true],
+        ["दुनिया", true],
+        ["שָׁלוֹם", true],
+        ["שלום", false]
+      ]
+    },
+    {
+      "item": { "note": "Straße İstanbul" },
+      "queries": [
+        ["straße", true],
+        ["STRASSE", false],
+        ["strasse", false],
+        ["STRAẞE", true],
+        ["istanbul", true],
+        ["İSTANBUL", true],
+        ["ISTANBUL", true],
+        ["ıstanbul", false]
+      ]
+    },
+    {
+      "item": { "note": "Phở Việt Lǚ Ǣsir ǿ" },
+      "queries": [
+        ["pho", true],
+        ["viet", true],
+        ["VIỆT", true],
+        ["lu", true],
+        ["ǣsir", true],
+        ["Ǣ", true],
+        ["æsir", false],
+        ["aesir", false],
+        ["ǿ", true],
+        ["ø", false],
+        ["o", false]
+      ]
+    },
+    {
+      "item": { "note": "Café Crème" },
+      "queries": [["café", true], ["cafe", true], ["Café", true], ["crème", true], ["creme", true]]
     }
   ]
 }

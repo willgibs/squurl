@@ -11,6 +11,8 @@ const DIACRITIC = new RegExp(
   "u",
 );
 const LATIN = /\p{Script=Latin}/u;
+/** Latin letters with two marks that the index's tables keep whole (README, "Text search"). */
+const KEPT_WHOLE = new Set(["\u01e1", "\u01e3", "\u01ef", "\u01fd", "\u01ff"]);
 const SPACE_ONLY = /^\p{White_Space}*$/u;
 
 /** Folds case (simple case folding) and strips a Latin letter's diacritics. */
@@ -19,6 +21,7 @@ function fold(c: string): string {
   const upper = c.toUpperCase();
   let lower = Array.from(upper).length === 1 ? upper.toLowerCase() : c.toLowerCase();
   if (Array.from(lower).length !== 1) lower = (c.normalize("NFD")[0] ?? c).toLowerCase();
+  if (KEPT_WHOLE.has(lower)) return lower;
   const parts = Array.from(lower.normalize("NFD"));
   const [base, ...marks] = parts;
   if (base && marks.length > 0 && LATIN.test(base) && marks.every((m) => DIACRITIC.test(m))) {

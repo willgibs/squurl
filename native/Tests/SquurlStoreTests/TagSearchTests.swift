@@ -74,6 +74,12 @@ import Testing
         #expect(LibraryStore.ftsQuery("a\u{305}b ≈ π") == "\"a\"* \"b\"* \"π\"*")
         #expect(LibraryStore.ftsQuery("title:x OR \"y\"*") == "\"title\"* \"x\"* \"OR\"* \"y\"*")
         #expect(LibraryStore.ftsQuery("?!. \u{3000}") == nil)
+        // Query syntax never survives: every character is part of a word or a separator.
+        #expect(
+            LibraryStore.ftsQuery("(a) ^b -c +d NEAR(e, 2) f AND g NOT h note:i\u{0}j\nk*")
+                == "\"a\"* \"b\"* \"c\"* \"d\"* \"NEAR\"* \"e\"* \"2\"* \"f\"* \"AND\"* \"g\"* \"NOT\"* \"h\"* \"note\"* \"i\"* \"j\"* \"k\"*"
+        )
+        #expect(LibraryStore.ftsQuery("\"\"*:") == nil)
         // The longest text a filter takes, 500 characters, is 250 words: every one is kept.
         let long = String(repeating: "a ", count: 249) + "b"
         #expect(LibraryStore.ftsQuery(long)?.split(separator: " ").count == 250)
