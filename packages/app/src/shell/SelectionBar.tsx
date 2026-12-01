@@ -27,6 +27,7 @@ import {
 import { type FormEvent, memo, type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { displayName } from "../collections/names.ts";
 import { tagName } from "./labels.ts";
+import { tagMatches, typedTagTarget } from "./tagPicking.ts";
 
 export type BarAction =
   | { kind: "trash" }
@@ -54,40 +55,6 @@ export interface SelectionBarProps {
   onFocusLeaving?(): void;
   /** A modal (the focused view) is open over the bar: it stays as it is but cannot be reached. */
   blocked?: boolean;
-}
-
-/**
- * A tag name typed in the tag picker, as sent to the core: trimmed and at most 100 UTF-16 units
- * (the schema's limit), cut between code points so no half of a surrogate pair is sent.
- */
-export function typedTagName(text: string): string {
-  let out = "";
-  for (const ch of text.trim()) {
-    if (out.length + ch.length > 100) break;
-    out += ch;
-  }
-  return out.trimEnd();
-}
-
-/** The tags whose shown (cleaned) name holds what was typed; the same text the list displays. */
-export function tagMatches<T extends { readonly name: string }>(
-  tags: readonly T[],
-  text: string,
-): T[] {
-  const t = text.trim().toLowerCase();
-  return tags.filter((tag) => !t || tagName(tag).toLowerCase().includes(t));
-}
-
-/**
- * The name to send for what was typed. The core finds an existing tag by its name, case-folded; a
- * name that only looks like an existing tag (it holds characters the list never shows) would
- * become a second tag that looks the same, so that tag's stored name is sent instead.
- */
-export function typedTagTarget(tags: readonly { readonly name: string }[], text: string): string {
-  const name = typedTagName(text);
-  const key = name.toLowerCase();
-  if (!name || tags.some((tag) => tag.name.toLowerCase() === key)) return name;
-  return tags.find((tag) => tagName(tag).toLowerCase() === key)?.name ?? name;
 }
 
 function TagPopover({

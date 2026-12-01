@@ -3,7 +3,7 @@
 // reverses all of them. (A shared batchId would make them one activity, but the Mac bridge does
 // not carry batch ids yet.) When a later call fails, the earlier ones have still happened: the
 // error says which ids changed and carries their activities, so they can be shown and undone.
-import type { ActivityID, CollectionID, ItemID } from "@squurl/api/types";
+import type { ActivityID, CollectionID, ItemID, TagID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { chunk, LIMITS } from "./limits.ts";
 
@@ -100,6 +100,18 @@ export function addTag(
   return inRuns(ids, async (part) => {
     const res = await client.call("tags.add", { name, itemIds: part });
     return { changed: res.added, activityId: res.activityId };
+  });
+}
+
+/** Takes a tag off items; the tag itself stays (with its other items). */
+export function removeTag(
+  client: CoreClient,
+  id: TagID,
+  ids: readonly ItemID[],
+): Promise<ActionResult> {
+  return inRuns(ids, async (part) => {
+    const res = await client.call("tags.remove", { id, itemIds: part });
+    return { changed: res.removed, activityId: res.activityId };
   });
 }
 

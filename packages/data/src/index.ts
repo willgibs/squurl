@@ -9,6 +9,7 @@ export {
   changeState,
   PartialChangeError,
   removeFromCollection,
+  removeTag,
   type StateChange,
   undo,
 } from "./actions.ts";

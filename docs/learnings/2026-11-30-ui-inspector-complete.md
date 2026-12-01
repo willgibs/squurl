@@ -1,0 +1,5 @@
+- 2026-11-30 (ui inspector complete): a chip's × that is width 0 until hover is "not visible" to Playwright: hover the chip (or focus the ×) before clicking it.
+- A field's Escape followed by its blur commits the field's render-time text: `useDraft.cancel` (shell/draft.ts) writes the restored text into its ref before the blur runs.
+- The Base UI Tooltip's offset is fixed at 8 px; the Link section's tooltips sit 14 px below by anchoring to a virtual rect 6 px taller than the section.
+- Focus moved to a sibling chip after a removal is taken back by the focused view's dialog (open: `useChipFocus`, test.fixme in inspector.spec.ts); Backspace in the empty tag field removed two tags in both engines (open, test.fixme).
+- Playwright servers of a killed run keep the worktree's port: `lsof -iTCP:<port>` and kill your own `serve.mjs` before the next run.

@@ -11,6 +11,7 @@ import { describe, expect, it, test, vi } from "vitest";
 import {
   addFiles,
   addPaths,
+  addTag,
   affectsQuery,
   changeState,
   type ItemChange,
@@ -19,6 +20,7 @@ import {
   LibraryStore,
   PartialChangeError,
   queryKey,
+  removeTag,
   undo,
   withOptimisticRemoval,
 } from "./index.ts";
@@ -419,6 +421,33 @@ describe("actions", () => {
     } finally {
       (LIMITS as { ids: number }).ids = original;
     }
+  });
+
+  it("removeTag takes a tag off items through tags.remove, and one undo puts it back", async () => {
+    const lib = new MockLibrary({ items: 0 });
+    const client = connect(lib);
+    const res = await client.call("items.add", {
+      inputs: [
+        { kind: "note" as const, text: "a" },
+        { kind: "note" as const, text: "b" },
+      ],
+    });
+    const ids = res.outcomes.flatMap((o) => (o.status === "added" ? [o.id] : []));
+    const added = await addTag(client, "poster", ids);
+    const tagsOf = async () =>
+      (await client.call("items.get", { ids })).items.map((i) => i?.tags.map((t) => t.name));
+    const tag = (await client.call("items.get", { ids })).items[0]?.tags[0];
+    if (!tag) throw new Error("no tag");
+    expect(tag.name).toBe("poster");
+    const spy = vi.spyOn(client, "call");
+    const r = await removeTag(client, tag.id, [ids[0] as ItemID]);
+    expect(spy.mock.calls.map(([c]) => c)).toEqual(["tags.remove"]);
+    expect(r.changed).toBe(1);
+    expect(r.activityIds).toHaveLength(1);
+    expect(await tagsOf()).toEqual([[], ["poster"]]);
+    await undo(client, r.activityIds);
+    expect(await tagsOf()).toEqual([["poster"], ["poster"]]);
+    expect(added.changed).toBe(2);
   });
 });
 

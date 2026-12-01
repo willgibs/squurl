@@ -1,24 +1,45 @@
-// The focused view's inspector (recipes §6): title (editable), source, tags and collections.
-// Link and post items show their own address under "Link" instead of "Source" (round 9, A).
-import type { Collection, Item } from "@squurl/api/types";
-import { Icon, IconButton, Tag, Tooltip } from "@squurl/ui";
+// The focused view's inspector (recipes §6, round 10 order A): the title (editable, wrapping),
+// Link or Source, Tags, Collections, Note and Details. The title row stays; the rest scrolls as
+// one. Link and post items show their own address under "Link" (round 9, A).
+import type { Collection, Item, Tag as TagRecord } from "@squurl/api/types";
+import { Icon, IconButton, Tooltip } from "@squurl/ui";
 import { X } from "lucide-react";
 import {
   type ComponentProps,
   Fragment,
   type ReactElement,
-  useEffect,
+  type RefObject,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { displayName } from "../collections/names.ts";
 import { addressParts, foundOnPage, httpAddress, linkAddress, siteOf } from "./address.ts";
-import { cleanName, tagName } from "./labels.ts";
+import { addedWords, fileWords, hasLength, kindWords, lengthWords, sizeWords } from "./details.ts";
+import { useDraft, useGrow } from "./draft.ts";
+import { InspectorCollections } from "./InspectorCollections.tsx";
+import { InspectorTags } from "./InspectorTags.tsx";
+import { cleanName } from "./labels.ts";
+
+export interface InspectorEdits {
+  addTag(name: string): Promise<void>;
+  removeTag(tag: Item["tags"][number]): Promise<void>;
+  addToCollection(c: Collection): Promise<void>;
+  removeFromCollection(c: Collection): Promise<void>;
+  /** Names a new collection for the item. */
+  newCollection(): void;
+}
 
 export interface InspectorProps {
   item: Item | null;
   collections: readonly Collection[];
-  onRename(title: string): void;
+  /** Saves a new title; resolves once the core has it, rejects when it was refused. */
+  onRename(title: string): Promise<void>;
+  /** Saves the note (null clears it); resolves once the core has it, rejects when refused. */
+  onNote(note: string | null): Promise<void>;
+  /** Every tag in the library, for the tag field's list. */
+  tags: readonly TagRecord[];
+  /** Tag and collection edits: each resolves once the core has it, rejects when refused. */
+  edits: InspectorEdits;
   onClose(): void;
 }
 
@@ -26,7 +47,7 @@ const host = (url: string): string => {
   try {
     return new URL(url).host.replace(/^www\./, "");
   } catch {
-    return url;
+    return cleanName(url);
   }
 };
 
@@ -45,7 +66,9 @@ function AddressLink(p: {
   url: string;
   tip: string;
   parts: string[];
-  anchor?: ComponentProps<typeof Tooltip>["anchor"];
+  anchor: ComponentProps<typeof Tooltip>["anchor"];
+  /** The whole address (320 px wide, as round 9 draws it), or a page's title or site. */
+  wide?: boolean;
 }): ReactElement {
   const href = httpAddress(p.url);
   const text = p.parts.map((part, i) => (
@@ -59,11 +82,11 @@ function AddressLink(p: {
   return (
     <Tooltip
       content={
-        <span className="sq-shell-address-tip" dir="ltr">
+        <span className={p.wide ? "sq-shell-address-tip" : "sq-shell-site-tip"} dir="ltr">
           {p.tip}
         </span>
       }
-      {...(p.anchor ? { anchor: p.anchor } : {})}
+      anchor={p.anchor}
     >
       <a className="sq-shell-link" dir="ltr" href={href} target="_blank" rel="noreferrer">
         {text}
@@ -72,51 +95,141 @@ function AddressLink(p: {
   );
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-});
-
-export function Inspector({ item, collections, onRename, onClose }: InspectorProps): ReactElement {
-  const [title, setTitle] = useState(item?.title ?? "");
-  // A new item (J/K) or a change from elsewhere resets the field.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the item and its title.
-  useEffect(() => setTitle(item?.title ?? ""), [item?.id, item?.title]);
-  const commit = () => {
-    if (!item) return;
-    const next = title.trim();
-    if (next !== (item.title ?? "")) onRename(next);
+/**
+ * Places a tooltip below a whole section, 14 px under it (round 9): the tooltip's own offset is
+ * 8 px, so the anchor reaches 6 px past the section's bottom.
+ */
+function belowSection(section: RefObject<HTMLElement | null>) {
+  return {
+    getBoundingClientRect: () => {
+      const r = section.current?.getBoundingClientRect() ?? new DOMRect();
+      return new DOMRect(r.x, r.y, r.width, r.height + 6);
+    },
   };
+}
+
+/**
+ * The note (round 10): "Add a note" when there is none, edited in place, growing with its text.
+ * Saved on leaving the field and on Cmd+Return; Escape puts back the text it opened with. A
+ * refused save keeps the person's text in the field (the shell says why).
+ */
+function Note({
+  item,
+  onSave,
+}: {
+  item: Item;
+  onSave(note: string | null): Promise<void>;
+}): ReactElement {
+  const stored = item.note ?? "";
+  const note = useDraft(stored, item.id, (text) => {
+    const next = text.trim() === "" ? null : text;
+    return (next ?? "") === stored ? Promise.resolve() : onSave(next);
+  });
+  const grow = useGrow(note.text);
+  return (
+    <section className="sq-sheet-section">
+      <h3 id="sq-inspector-note">Note</h3>
+      <textarea
+        ref={grow}
+        className="sq-shell-inspector-note"
+        aria-labelledby="sq-inspector-note"
+        placeholder="Add a note"
+        rows={1}
+        value={note.text}
+        maxLength={20000}
+        onChange={(e) => note.set(e.target.value)}
+        onFocus={note.begin}
+        onBlur={() => void note.commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            note.cancel();
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    </section>
+  );
+}
+
+/** Details (round 10): Kind, Size, Length for what plays, Added with its time, File. */
+function Details({ item }: { item: Item }): ReactElement {
+  const size = sizeWords(item);
+  const file = fileWords(item);
+  const added = addedWords(item.addedAt);
+  const rows: [string, string][] = [
+    ["Kind", kindWords(item)],
+    ...(size ? [["Size", size] as [string, string]] : []),
+    ...(hasLength(item) ? [["Length", lengthWords(item.duration ?? 0)] as [string, string]] : []),
+    ...(added ? [["Added", added] as [string, string]] : []),
+    ...(file ? [["File", file] as [string, string]] : []),
+  ];
+  return (
+    <section className="sq-sheet-section">
+      <h3>Details</h3>
+      <dl className="sq-shell-details">
+        {rows.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd className="sq-numeric">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export function Inspector({
+  item,
+  collections,
+  onRename,
+  onNote,
+  tags,
+  edits,
+  onClose,
+}: InspectorProps): ReactElement {
+  const title = useDraft(item?.title ?? "", item?.id, (text) => {
+    const next = text.trim();
+    return next === (item?.title ?? "") ? Promise.resolve() : onRename(next);
+  });
+  const growTitle = useGrow(title.text);
+  const [scrolled, setScrolled] = useState(false);
   const linkSection = useRef<HTMLElement>(null);
+  const below = useMemo(() => belowSection(linkSection), []);
   const link = linkAddress(item);
   const page = foundOnPage(item);
-  const added = item ? (
-    <p className="sq-shell-inspector-text sq-numeric">
-      Added {dateFormat.format(new Date(item.addedAt))}
-    </p>
-  ) : null;
-  const inCollections = item ? collections.filter((c) => item.collectionIds.includes(c.id)) : [];
   return (
-    <aside className="sq-glass sq-shell-inspector" data-shape="float" aria-label="Inspector">
-      <div className="sq-sheet-header">
-        {/* DERIVED: the title edits in place, as an input styled like the title. */}
-        <input
+    <aside
+      className="sq-glass sq-shell-inspector"
+      data-shape="float"
+      data-scrolled={scrolled ? "" : undefined}
+      aria-label="Inspector"
+    >
+      <div className="sq-sheet-header sq-shell-inspector-head">
+        {/* DERIVED: the title edits in place, as a field styled like the title. It wraps but
+            stays one value: a line break typed or pasted becomes a space, and Return commits. */}
+        <textarea
+          ref={growTitle}
           className="sq-shell-inspector-title"
           aria-label="Title"
           placeholder="Untitled"
-          value={title}
+          rows={1}
+          value={title.text}
           maxLength={500}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={commit}
+          spellCheck={false}
+          onChange={(e) => title.set(e.target.value.replace(/[\r\n]+/g, " "))}
+          onFocus={title.begin}
+          onBlur={() => void title.commit()}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              commit();
               e.currentTarget.blur();
             } else if (e.key === "Escape") {
               e.stopPropagation();
-              setTitle(item?.title ?? "");
+              title.cancel();
               e.currentTarget.blur();
             }
           }}
@@ -125,66 +238,69 @@ export function Inspector({ item, collections, onRename, onClose }: InspectorPro
           <Icon icon={X} />
         </IconButton>
       </div>
-      {link ? (
-        <section className="sq-sheet-section" ref={linkSection}>
-          <h3>Link</h3>
-          <AddressLink
-            url={link}
-            tip={cleanName(link, TIP_MAX)}
-            parts={addressParts(link)}
-            anchor={linkSection}
-          />
-          {page ? (
-            <p className="sq-shell-inspector-text">
-              Found on{" "}
-              <AddressLink
-                url={page}
-                tip={cleanName(item?.sourceTitle) || cleanName(page, TIP_MAX)}
-                parts={[siteOf(page)]}
-              />
-            </p>
-          ) : null}
-          {added}
-        </section>
-      ) : (
-        <section className="sq-sheet-section">
-          <h3>Source</h3>
-          {item?.sourceUrl ? (
-            <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
-              {cleanName(item.sourceTitle) || host(item.sourceUrl)}
-            </a>
-          ) : (
-            <p className="sq-shell-inspector-text">
-              {cleanName(item?.fileName) || "Added in Squurl"}
-            </p>
-          )}
-          {added}
-        </section>
-      )}
-      <section className="sq-sheet-section">
-        <h3>Tags</h3>
-        {item && item.tags.length > 0 ? (
-          <div className="sq-shell-chips">
-            {item.tags.map((t) => (
-              <Tag key={t.id}>{tagName(t)}</Tag>
-            ))}
-          </div>
-        ) : (
-          <p className="sq-shell-inspector-text">None</p>
-        )}
-      </section>
-      <section className="sq-sheet-section">
-        <h3>Collections</h3>
-        {inCollections.length > 0 ? (
-          <div className="sq-shell-chips">
-            {inCollections.map((c) => (
-              <Tag key={c.id}>{displayName(c)}</Tag>
-            ))}
-          </div>
-        ) : (
-          <p className="sq-shell-inspector-text">None</p>
-        )}
-      </section>
+      <div
+        className="sq-shell-inspector-body"
+        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+      >
+        {link ? (
+          <section className="sq-sheet-section" ref={linkSection}>
+            <h3>Link</h3>
+            <AddressLink
+              url={link}
+              tip={cleanName(link, TIP_MAX)}
+              parts={addressParts(link)}
+              anchor={below}
+              wide
+            />
+            {page ? (
+              <p className="sq-shell-inspector-text">
+                Found on{" "}
+                <AddressLink
+                  url={page}
+                  tip={cleanName(item?.sourceTitle) || cleanName(page, TIP_MAX)}
+                  parts={[siteOf(page)]}
+                  anchor={below}
+                />
+              </p>
+            ) : null}
+          </section>
+        ) : item?.sourceUrl ? (
+          <section className="sq-sheet-section">
+            <h3>Source</h3>
+            {/* Only an http(s) address is a link: anything else is shown as cleaned text. */}
+            {httpAddress(item.sourceUrl) ? (
+              <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
+                {cleanName(item.sourceTitle) || host(item.sourceUrl)}
+              </a>
+            ) : (
+              <p className="sq-shell-inspector-text">
+                <bdi>{cleanName(item.sourceTitle) || host(item.sourceUrl)}</bdi>
+              </p>
+            )}
+          </section>
+        ) : null}
+        {item ? (
+          <>
+            <InspectorTags
+              itemId={item.id}
+              tags={item.tags}
+              all={tags}
+              onAdd={edits.addTag}
+              onRemove={edits.removeTag}
+            />
+            <InspectorCollections
+              itemId={item.id}
+              all={collections}
+              ids={item.collectionIds}
+              onAdd={edits.addToCollection}
+              onRemove={edits.removeFromCollection}
+              onNew={edits.newCollection}
+            />
+          </>
+        ) : null}
+        {item ? <Note item={item} onSave={onNote} /> : null}
+        {item ? <Details item={item} /> : null}
+      </div>
     </aside>
   );
 }
