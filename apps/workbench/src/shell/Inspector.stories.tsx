@@ -85,7 +85,7 @@ interface Setup {
   scroll?: number;
   /** A host that can show the file in Finder (the Mac app), faked. */
   host?: boolean;
-  /** The picture's palette, largest share first, in place of the mock's own rule. */
+  /** The picture's palette, largest share first, in place of the mock's own rule (board 3's). */
   palette?: readonly number[];
   /** The picture stays unread (pending) until a test calls `library.finishAnalysis()`. */
   pending?: boolean;
@@ -285,13 +285,13 @@ function InspectorStory(setup: Setup): ReactElement {
       seed: 3,
       analysis: setup.pending ? "manual" : "auto",
     });
-    // The story's picture gets the palette it asks for once it has been read.
+    // The story's picture gets board 3's palette (or the one it asks for) once it has been read.
     const fields = library.analysis.fields.bind(library.analysis);
     library.analysis.fields = (row) => {
       const f = fields(row);
-      if (f.analysis !== "done" || !setup.palette || row.id !== window.__inspectorMock?.id)
-        return f;
-      return { ...f, palette: setup.palette.map((color, i) => ({ color, share: SHARES[i] ?? 1 })) };
+      if (f.analysis !== "done" || row.id !== window.__inspectorMock?.id) return f;
+      const palette = setup.palette ?? BOARD;
+      return { ...f, palette: palette.map((color, i) => ({ color, share: SHARES[i] ?? 1 })) };
     };
     const real = createCoreClient(inProcessTransport(library.connect()));
     const hooks = {
