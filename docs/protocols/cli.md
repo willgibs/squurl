@@ -14,7 +14,7 @@ The `cli` kind may add files by path (the contract allows `app` and `cli`). Scop
 
 ## Subcommands
 
-All of these are built, and `rpc --stdio --library` for tests (below). Deleting for ever and emptying Trash are not among them: they need the scope `destroy`, which a command line never holds, so they are done in the app's window only; `squurl rpc items.deleteForever` and `squurl rpc items.emptyTrash` print the core's refusal and exit 5. Trash empties itself after `TRASH_DAYS_BEFORE_DELETION` days (`packages/api/src/limits.ts`; `squurl trash --help` says the number).
+All of these are built, and `rpc --stdio --library` for tests (below). Deleting for ever and emptying Trash are not among them: they need the scope `destroy`, which a command line never holds, so they are done in the app's window only; `squurl rpc items.emptyTrash`, and `squurl rpc items.deleteForever` with its `ids`, print the core's refusal and exit 5. Trash empties itself after `TRASH_DAYS_BEFORE_DELETION` days (`packages/api/src/limits.ts`; `squurl trash --help` says the number).
 
 | Subcommand | Core commands | Prints (human) |
 |---|---|---|
@@ -34,7 +34,7 @@ All of these are built, and `rpc --stdio --library` for tests (below). Deleting 
 
 - **Inputs to `add`.** An argument starting with `http://` or `https://` is a URL input; anything else is a path and sent as a `file` input (the core resolves links and accepts only regular files). A relative path is joined to the working folder and never tidied as text, so `link/..` means what the file system says. `-` and a `~` that the shell did not expand are taken as literal paths: there is no stdin input and no home expansion. `--text` adds a note item and may be repeated. `--title` applies only when there is exactly one input. At most 200 inputs per call; more are sent in calls of 200 in one batch. With `--json`, a multi-call `add` adds `activityIds` (every call's activity) and `batchId` (the one batch; undoing it undoes all of it). If a later call fails after earlier ones added items, the exit code is 11 and `--json` prints the partial result plus `error`.
 - **Names, not ids, where people type.** `--collection`, `--tag` and the `<name>` of `squurl tag` take names (case-insensitive) or ids. An unknown collection name is an error (exit 6); an unknown tag name on `add` or `tag` creates the tag, as the core does; an unknown `--tag` on `search` is an error (exit 6). When every input of an `add` fails, the exit code is the first failure's. Each `failed <input>: …` line goes to stderr.
-- **Ids that are missing.** `show`, `tag`, `trash` and `restore` list each missing id on stderr (not with `--json`). When every id is missing the exit code is 6; when only some are, 11, as for `add`.
+- **Ids that are missing.** `show`, `tag`, `trash` and `restore` list each missing id on stderr (not with `--json`). When every id is missing the exit code is 6; when only some are, 11, as for `add`. Two exceptions come from the core: when none of `tag`'s ids exists, the core's NOT_FOUND message is printed instead (exit 6), and `tag --remove` counts a missing id as not tagged.
 - **No interactive prompts.** Nothing asks a question on the terminal, so scripts and agents never hang.
 
 ## Global options
