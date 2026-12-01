@@ -284,7 +284,9 @@
 
 .sq-shell .sq-morph {
   /* DERIVED: the focused view sits on the neutral ground, so the image reads true. */
-  --sq-morph-backdrop: color-mix(in srgb, var(--sq-ground) 96%, transparent);
+  /* Opaque once open (decision 9 of lane CD): nothing behind the stage takes attention from the
+     item. The fade while the view opens and closes is the backdrop's opacity, as before. */
+  --sq-morph-backdrop: var(--sq-ground);
   z-index: var(--sq-layer-modal);
 }
 .sq-shell .sq-morph-image {
@@ -778,6 +780,175 @@
     inset 0 0 0 0.5px color-mix(in srgb, var(--sq-ref-grey-950) 60%, transparent);
   cursor: grab;
 }
+/* A video or an animated picture (board R10-2, option A): the media lies over the poster where
+   the picture is drawn, and shows once the opening flight has landed. */
+.sq-focus-media-layer {
+  display: contents;
+}
+.sq-focus-media {
+  position: absolute;
+  box-sizing: border-box;
+  transform-origin: 0 0;
+  border-radius: var(--sq-radius-card);
+  object-fit: fill;
+  opacity: 0;
+  pointer-events: none;
+}
+.sq-focus-media[data-shown] {
+  opacity: 1;
+}
+.sq-focus-media[data-pixels] {
+  image-rendering: pixelated;
+}
+.sq-shell .sq-focus-video {
+  gap: 10px;
+  padding: 0 6px 0 4px;
+}
+.sq-focus-time {
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-focus-track {
+  position: relative;
+  flex: 1;
+  align-self: stretch;
+  min-width: 40px;
+  outline: none;
+  touch-action: none;
+}
+.sq-focus-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 2px);
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sq-line-in-capsule);
+  transition: transform var(--sq-dur-hover-out) var(--sq-ease-standard);
+}
+/* Over the track it grows from 4 to 6 px: a transform, so nothing is laid out again. */
+.sq-focus-track:is(:hover, [data-scrubbing]) .sq-focus-rail {
+  transform: scaleY(1.5);
+  transition-duration: var(--sq-dur-hover-in);
+}
+.sq-focus-loaded,
+.sq-focus-played {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  transform: scaleX(0);
+}
+.sq-focus-loaded {
+  background: var(--sq-line-outline);
+}
+.sq-focus-played {
+  background: var(--sq-text-on-glass);
+}
+/* Moves by a share of the track's own width (translateX in % of a full-width layer). */
+.sq-focus-at {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sq-focus-knob {
+  position: absolute;
+  top: calc(50% - 6px);
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sq-ref-white);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--sq-ref-grey-950) 30%, transparent),
+    0 1px 3px color-mix(in srgb, var(--sq-ref-grey-950) 35%, transparent);
+  opacity: 0;
+}
+.sq-focus-track:is(:hover, :focus-visible, [data-scrubbing]) .sq-focus-knob {
+  opacity: 1;
+}
+.sq-focus-track:focus-visible .sq-focus-knob {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell .sq-focus-tip {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  translate: -50% 0;
+  padding: 4px 8px;
+  border-radius: var(--sq-radius-row);
+  font: var(--sq-type-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--sq-text-on-glass);
+}
+.sq-focus-sound {
+  position: relative;
+  display: flex;
+}
+/* The volume slider rises over the sound button while it is hovered or holds focus. */
+.sq-shell .sq-focus-volume {
+  position: absolute;
+  left: calc(50% - 20px);
+  bottom: calc(100% + 12px);
+  box-sizing: border-box;
+  width: 40px;
+  height: 120px;
+  padding: 14px 18px;
+  border-radius: 20px;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--sq-dur-hover-out) var(--sq-ease-standard),
+    visibility 0s linear var(--sq-dur-hover-out);
+}
+.sq-focus-volume::after {
+  /* A bridge over the gap, so the pointer can travel from the button to the slider. */
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 12px;
+}
+.sq-shell .sq-focus-sound:is(:hover, :focus-within) .sq-focus-volume {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity var(--sq-dur-hover-in) var(--sq-ease-standard),
+    visibility 0s;
+}
+.sq-focus-volume-track {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sq-line-in-capsule);
+  outline: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.sq-focus-volume-track:focus-visible {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-focus-volume-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  background: var(--sq-text-on-glass);
+}
+.sq-shell .sq-focus-loop {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  border-radius: var(--sq-radius-capsule);
+}
 /* At rest only the item and the Inspector stay. */
 .sq-shell .sq-focus-controls[data-idle] > * {
   opacity: 0;
@@ -788,7 +959,10 @@
   }
   .sq-shell .sq-focus-controls > *,
   .sq-shell .sq-focus-edge,
-  .sq-shell .sq-focus-edge[data-shown] {
+  .sq-shell .sq-focus-edge[data-shown],
+  .sq-shell .sq-focus-rail,
+  .sq-shell .sq-focus-volume,
+  .sq-shell .sq-focus-sound:is(:hover, :focus-within) .sq-focus-volume {
     transition: none;
   }
 }
