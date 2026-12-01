@@ -1,0 +1,5 @@
+- 2026-12-01 (agents activity): `history.list` holds only changes on both cores (mock: `write` with ops; Swift: `recordActivity` returns on an empty tx), so reads have no rows. `Activity` carries no client kind: the feed keeps only clients `clients.list` names as agent or cli, so a removed app's activity leaves the feed with it.
+- 2026-12-01 (agents activity): the mock's sample library already has a "Posters" collection; a test that finds a collection by name must pick a name the sample does not use ("Picks").
+- 2026-12-01 (agents activity): a Base UI single-select ToggleGroup with an option value of "" never reports it; use a sentinel such as "all".
+- 2026-12-01 (agents activity): Settings' rail lists Activity when the host passes `onPage`; Shift+Tab from the Agents heading now reaches Activity, then Agents, then Close.
+- 2026-12-01 (agents activity): vitest in this repo swallows console output from passing tests; throw the values to see them in a probe.
