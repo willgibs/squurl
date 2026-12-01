@@ -267,7 +267,8 @@ public enum ShellSmoke {
             let file = host.configuration.preferencesFile?.resolvingSymlinksInPath()
             let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
             check(
-                "shell.setPreference then shell.loadPreferences, in the temporary support folder",
+                "shell.setPreference twice at once keeps the later; shell.loadPreferences reads it,"
+                    + " in the temporary support folder",
                 commands["preference"] as? String == copied
                     && file.map { PreferenceFile(url: $0).load()["smoke.check"] } == copied
                     && file.map { AppPath.contains($0, in: temporary) } == true,
@@ -420,8 +421,12 @@ public enum ShellSmoke {
         out.reveal = JSON.stringify(
           await ask("shell.reveal", { itemId: window.__squurlSmokeIds?.good ?? "none" }));
         out.revealRefused = (await ask("shell.reveal", { itemId: "../../etc/hosts" })).error ?? "shown";
-        out.preferenceSet = JSON.stringify(
-          await ask("shell.setPreference", { key: "smoke.check", value: copied }));
+        // Two changes sent at once, as quick choices are: the later one is the one kept.
+        const [, kept] = await Promise.all([
+          ask("shell.setPreference", { key: "smoke.check", value: "first" }),
+          ask("shell.setPreference", { key: "smoke.check", value: copied }),
+        ]);
+        out.preferenceSet = JSON.stringify(kept);
         out.preference = (await ask("shell.loadPreferences", {})).values?.["smoke.check"] ?? "missing";
         return JSON.stringify(out);
         """#
