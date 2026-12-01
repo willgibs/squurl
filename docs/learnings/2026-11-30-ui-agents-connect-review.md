@@ -1,0 +1,5 @@
+- A dialog whose content can grow without bound (pasted text, paths) needs one scroll region and a footer outside it; `max-height: 100%` on the popup works because the dialog viewport is fixed with a definite height.
+- `page.clock.install()` also freezes `requestAnimationFrame`: an effect that "fixes" focus a few frames after mount runs only at the next `runFor`, after the test's keys. Stop such an effect at the person's first key or press.
+- WebKit in Playwright does not Tab to buttons, and Base UI's focus guards then move focus in ways that differ run to run: check Tab order in Chromium only (as settings.spec does).
+- In Chromium, Tab past the last button of a nested Base UI dialog can reach `body` and then the page behind (seen in Connect an app; the Remove dialog reaches `body`). Not fixed: it lives in Dialog.tsx or Base UI.
+- Without PIL, a 20-line Swift script (`NSBitmapImageRep`) tiles baselines and finds the box where two baselines differ: a cheap proof that an old baseline moved only where it should.
