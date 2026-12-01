@@ -87,6 +87,88 @@ import Testing
 
     /// 50,000 items with two tags each: a search reads the index, not every item, and stays
     /// quick; renaming a tag held by 5,000 items re-indexes only those.
+    private func schema(_ db: Database) throws -> [String] {
+        try String.fetchAll(
+            db,
+            sql: """
+                SELECT type || ' ' || name || ' ' || tbl_name || ' ' || ifnull(sql, '')
+                FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name <> 'grdb_migrations'
+                ORDER BY type, name
+                """)
+    }
+
+    /// A library left at v7 with no tags, one whose v8 fails halfway, and one of 50,000 items:
+    /// each ends with the schema a new library gets, and a failed v8 leaves v7 as it was.
+    @Test func migrationOfOldLibraries() throws {
+        let dir = try TempDir()
+        let fresh = try DatabaseQueue(path: dir.url.appending(path: "new.db").path)
+        try Schema.migrator().migrate(fresh)
+        let newSchema = try fresh.read(schema)
+
+        let untagged = try DatabaseQueue(path: dir.url.appending(path: "untagged.db").path)
+        try Schema.migrator().migrate(untagged, upTo: "v7_source_search")
+        try untagged.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO items (id, kind, title, sha256, width, height, added_at, updated_at, rev)
+                    VALUES ('\(a)', 'image', 'Poster', 'abc', 1, 1, 0, 0, 1)
+                    """)
+        }
+        try Schema.migrator().migrate(untagged)
+        #expect(try untagged.read(schema) == newSchema)
+        #expect(try untagged.read { db in try ids(db, matching: "poster") } == [a])
+
+        let broken = try DatabaseQueue(path: dir.url.appending(path: "broken.db").path)
+        try Schema.migrator().migrate(broken, upTo: "v7_source_search")
+        try broken.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO items (id, kind, title, sha256, width, height, added_at, updated_at, rev)
+                    VALUES ('\(a)', 'image', 'Poster', 'abc', 1, 1, 0, 0, 1);
+                    CREATE TRIGGER item_tags_insert AFTER INSERT ON item_tags BEGIN SELECT 1; END;
+                    """)
+        }
+        let before = try broken.read(schema)
+        #expect(throws: (any Error).self) { try Schema.migrator().migrate(broken) }
+        #expect(try broken.read(schema) == before)
+        #expect(
+            try broken.read { db in try Schema.migrator().appliedIdentifiers(db) }
+                .contains("v8_tag_search") == false)
+        #expect(try broken.read { db in try ids(db, matching: "poster") } == [a])
+        try broken.write { db in try db.execute(sql: "DROP TRIGGER item_tags_insert") }
+        try Schema.migrator().migrate(broken)
+        #expect(try broken.read(schema) == newSchema)
+
+        let big = try DatabaseQueue(path: dir.url.appending(path: "big.db").path)
+        try Schema.migrator().migrate(big, upTo: "v7_source_search")
+        try big.write { db in
+            try db.execute(
+                sql: """
+                    WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 49999)
+                    INSERT INTO items (id, kind, title, sha256, width, height, added_at,
+                                       updated_at, rev)
+                    SELECT printf('itm_%026d', i), 'image', 'Sample ' || i, printf('%064d', i),
+                           1, 1, i, i, 1 FROM n;
+                    WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 19)
+                    INSERT INTO tags (id, name, created_at, rev)
+                    SELECT 'tag_' || i, 'kind' || i, 0, 1 FROM n;
+                    INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT id, 'tag_' || (rid % 10), 'user', 0, 1 FROM items;
+                    INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT id, 'tag_' || (10 + rid % 10), 'user', 0, 1 FROM items;
+                    """)
+        }
+        let took = try ContinuousClock().measure { try Schema.migrator().migrate(big) }
+        #expect(try big.read(schema) == newSchema)
+        let tagged = try big.read { db in
+            try Int.fetchOne(
+                db, sql: "SELECT count(*) FROM item_search WHERE item_search MATCH 'kind3'")
+        }
+        #expect(tagged == 5000)
+        print("v8_tag_search migration of 50,000 items with two tags each: \(took)")
+        #expect(took < .seconds(60))
+    }
+
     @Test func fiftyThousandItems() throws {
         let dir = try TempDir()
         let queue = try DatabaseQueue(path: dir.url.appending(path: "big.db").path)
