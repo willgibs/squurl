@@ -413,11 +413,25 @@
     width: 620px;
     padding: 24px;
     gap: 16px;
+    /* The panel never grows past the window: its body scrolls, its title and buttons stay. */
+    max-height: 100%;
   }
   .sq-connect-body {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-height: 0;
+  }
+  /* One scroll per panel. The 4 px inset keeps focus rings at its edges unclipped. */
+  .sq-connect-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+    margin: -4px;
+    padding: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
   }
   .sq-connect .sq-dialog-description {
     margin-top: -12px;
@@ -445,6 +459,10 @@
   .sq-connect-ink {
     color: var(--sq-text-primary);
   }
+  /* A path breaks anywhere, never cut. */
+  bdi.sq-connect-mono {
+    word-break: break-all;
+  }
   /* The core's text, whole and selectable; three lines tall while it is on its way. */
   .sq-connect-code {
     box-sizing: border-box;
@@ -458,10 +476,7 @@
     color: var(--sq-text-primary);
     white-space: pre-wrap;
     word-break: break-all;
-    /* A long text scrolls inside the block; the panel keeps its place. */
-    max-height: calc(12 * 18px + 28px);
-    overflow: auto;
-    overscroll-behavior: contain;
+    flex-shrink: 0;
     user-select: text;
     -webkit-user-select: text;
   }

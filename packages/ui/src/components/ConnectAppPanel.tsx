@@ -198,44 +198,47 @@ function ConnectBody({
   const entry = APPS.find((a) => a.value === app) ?? APPS[0];
   return (
     <div ref={apps} className="sq-connect-body">
-      <SegmentedControl
-        label="App"
-        className="sq-connect-apps"
-        options={APPS.map((a) => ({ value: a.value, label: a.label }))}
-        value={app}
-        onValueChange={(next) => {
-          setApp(next as ConnectApp);
-          setCopied("idle");
-          // A failed read is asked again when its app is picked again.
-          setTexts((t) =>
-            Object.fromEntries(Object.entries(t).filter(([, v]) => v?.state === "ready")),
-          );
-        }}
-      />
-      <p className="sq-connect-where">{entry?.where}</p>
-      {shown?.state === "failed" ? (
-        <div className="sq-agents-panel sq-agents-banner sq-connect-fault" role="alert">
-          <span className="sq-agents-grow">
-            Could not get the text for {entry?.label}. {shown.message}
-          </span>
-        </div>
-      ) : (
-        <pre className="sq-connect-code" data-loading={ready ? undefined : ""}>
-          {ready?.text ?? ""}
-        </pre>
-      )}
-      <p className="sq-connect-where" data-pending={helperPath ? undefined : ""}>
-        It starts Squurl’s helper at{" "}
-        <bdi className="sq-connect-mono sq-connect-ink">{helperPath}</bdi>. If you move Squurl, copy
-        this again.
-      </p>
-      {copied === "refused" ? (
-        <div className="sq-agents-panel sq-agents-banner sq-connect-fault" role="alert">
-          <span className="sq-agents-grow">
-            Could not copy. Select the text above and copy it yourself.
-          </span>
-        </div>
-      ) : null}
+      {/* One scroll for the panel: a long text or path scrolls here; Done and Copy stay in view. */}
+      <div className="sq-connect-scroll">
+        <SegmentedControl
+          label="App"
+          className="sq-connect-apps"
+          options={APPS.map((a) => ({ value: a.value, label: a.label }))}
+          value={app}
+          onValueChange={(next) => {
+            setApp(next as ConnectApp);
+            setCopied("idle");
+            // A failed read is asked again when its app is picked again.
+            setTexts((t) =>
+              Object.fromEntries(Object.entries(t).filter(([, v]) => v?.state === "ready")),
+            );
+          }}
+        />
+        <p className="sq-connect-where">{entry?.where}</p>
+        {shown?.state === "failed" ? (
+          <div className="sq-agents-panel sq-agents-banner sq-connect-fault" role="alert">
+            <span className="sq-agents-grow">
+              Could not get the text for {entry?.label}. {shown.message}
+            </span>
+          </div>
+        ) : (
+          <pre className="sq-connect-code" data-loading={ready ? undefined : ""}>
+            {ready?.text ?? ""}
+          </pre>
+        )}
+        <p className="sq-connect-where" data-pending={helperPath ? undefined : ""}>
+          It starts Squurl’s helper at{" "}
+          <bdi className="sq-connect-mono sq-connect-ink">{helperPath}</bdi>. If you move Squurl,
+          copy this again.
+        </p>
+        {copied === "refused" ? (
+          <div className="sq-agents-panel sq-agents-banner sq-connect-fault" role="alert">
+            <span className="sq-agents-grow">
+              Could not copy. Select the text above and copy it yourself.
+            </span>
+          </div>
+        ) : null}
+      </div>
       <div className="sq-connect-foot">
         <span className="sq-agents-sub" role="status">
           {copied === "copied" ? (entry?.after ?? "") : ""}

@@ -241,6 +241,14 @@ export const ConnectLongPath: Story = {
     helperPath: `/Users/you/${"Very Long Folder Name/".repeat(8)}Squurl.app/Contents/Helpers/squurl`,
   },
 };
+/** The longest path a Mac allows (1,024 characters): it breaks anywhere; the panel's body scrolls. */
+export const ConnectLongestPath: Story = {
+  args: {
+    ...one,
+    connect: { app: "claude_desktop" },
+    helperPath: `/Users/you/${"Design Library Folder/".repeat(44)}Moodboards/Squurl.app/Contents/Helpers/squurl`,
+  },
+};
 /** For the interaction tests: a text of about 100,000 characters with a direction override in it. */
 export const ConnectHostileText: Story = {
   args: {

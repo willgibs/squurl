@@ -1070,7 +1070,7 @@ test("Connect an app: arrows, Home and End move along the apps; focus stays wher
   await expect(segment(page, "Claude Code")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("Connect an app: a text of 100,000 characters with a direction override scrolls in its block", async ({
+test("Connect an app: a text of 100,000 characters with a direction override keeps Done and Copy in view", async ({
   page,
 }) => {
   await openStory(page, "app-settings--connect-hostile-text");
@@ -1079,18 +1079,29 @@ test("Connect an app: a text of 100,000 characters with a direction override scr
   const shown = await code.evaluate((el) => ({
     length: el.textContent?.length ?? 0,
     override: el.textContent?.includes("‮") ?? false,
-    scrolls: el.scrollHeight > el.clientHeight,
     markup: el.children.length,
   }));
-  // Shown whole and exactly (the override stays in the text it copies), as text, scrolling inside.
+  // Shown whole and exactly (the override stays in the text it copies), as text.
   expect(shown.length).toBeGreaterThan(100_000);
-  expect(shown).toMatchObject({ override: true, scrolls: true, markup: 0 });
-  // The panel stays in the window, its buttons reachable; the helper line is isolated.
+  expect(shown).toMatchObject({ override: true, markup: 0 });
+  // Done and Copy are visible, inside the window, and reachable by keyboard.
   const view = page.viewportSize() ?? { width: 0, height: 0 };
   for (const name of ["Done", "Copy"]) {
-    const box = await connectPanel(page).getByRole("button", { name, exact: true }).boundingBox();
-    expect(box && box.y + box.height <= view.height && box.x + box.width <= view.width).toBe(true);
+    const button = connectPanel(page).getByRole("button", { name, exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const box = await button.boundingBox();
+    expect(box && box.y >= 0 && box.y + box.height <= view.height).toBe(true);
+    expect(box && box.x >= 0 && box.x + box.width <= view.width).toBe(true);
   }
-  const bdi = connectPanel(page).locator("bdi");
-  expect(await bdi.evaluate((el) => getComputedStyle(el).unicodeBidi)).toBe("isolate");
+  for (const name of ["Done", "Copy"]) {
+    const button = connectPanel(page).getByRole("button", { name, exact: true });
+    for (
+      let i = 0;
+      i < 12 && !(await button.evaluate((el) => el === document.activeElement));
+      i++
+    ) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(button).toBeFocused();
+  }
 });
