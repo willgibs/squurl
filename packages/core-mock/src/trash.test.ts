@@ -56,7 +56,7 @@ test("an item in the trash for thirty days is deleted forever by Squurl at the d
   expect(lib.tables.activities.length).toBe(count);
 });
 
-test("activity older than thirty days is removed, with any undo of it, and cannot be undone", async () => {
+test("activity older than thirty days is removed, as is an undo of it just as old, and neither can be undone", async () => {
   const { lib, api } = open();
   const id = await note(api, "an old note");
   const trashed = await api.items.trash({ ids: [id] });

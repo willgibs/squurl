@@ -565,7 +565,7 @@ kind's grantable scopes are dropped. A step has `call`, `as` (client), `params`,
 `"${var}"` substitutes a saved value (keeping its type); `{ $repeat: n, each: ... }` repeats with
 `${i}`; `{ $nest: n, objects?: true, value?: v }` puts `v` (default 0) inside n arrays, or n objects
 keyed `a`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
-`$type`, `$len`, `$gte`, `$lte`, `$contains`, `$not`, `$eq`. Each scenario starts from an empty
+`$type`, `$len`, `$gte`, `$lte`, `$contains`, `$includes`, `$not`, `$eq`. Each scenario starts from an empty
 library and stops at its first failing step.
 
 Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:

@@ -1,0 +1,34 @@
+name: activity-no-title
+description: No summary ever holds an item's title, address, note or file name, whatever the change and its undo.
+covers: [history.list]
+steps:
+  - call: collections.create
+    params: { name: Plain }
+    save: { plain: result.collection.id }
+  - call: items.add
+    params:
+      inputs: [{ kind: note, text: QXMARK in the note, title: QXMARK in the title }]
+      collectionId: "${plain}"
+    save: { id: result.outcomes.0.id }
+  - call: items.update
+    params: { id: "${id}", title: Another QXMARK title, note: A QXMARK note }
+    save: { edited: result.activityId }
+  - call: tags.add
+    params: { name: plain, itemIds: ["${id}"] }
+  - call: collections.removeItems
+    params: { id: "${plain}", itemIds: ["${id}"] }
+  - call: items.hide
+    params: { ids: ["${id}"] }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${edited}" } }
+  - call: history.list
+    expect:
+      result:
+        activities:
+          {
+            $len: 8,
+            $contains: { command: items.update, summary: Edited 1 item },
+            $not: { $contains: { summary: { $includes: QXMARK } } },
+          }

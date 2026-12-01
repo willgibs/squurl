@@ -1,0 +1,46 @@
+name: activity-who
+description: Every activity keeps the kind and name its client had when it was written; agent.activity says the kind and what the change touched.
+covers: [history.list]
+clients:
+  bot: { kind: agent, name: Helper bot, scopes: [read, add, organize] }
+  term: { kind: cli, name: Terminal tool, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: from the app }] }
+  - call: items.add
+    as: bot
+    params: { inputs: [{ kind: note, text: from an agent }] }
+    save: { botNote: result.outcomes.0.id }
+  - call: items.add
+    as: term
+    params: { inputs: [{ kind: note, text: from the command line }] }
+  - call: history.list
+    params: { limit: 3 }
+    expect:
+      result:
+        activities:
+          - { command: items.add, clientKind: cli, clientName: Terminal tool }
+          - { command: items.add, clientKind: agent, clientName: Helper bot }
+          - { command: items.add, clientKind: app, clientName: { $type: string } }
+  - call: tags.add
+    as: bot
+    params: { name: wayfinding, itemIds: ["${botNote}"] }
+    save: { tag: result.tag.id, tagged: result.activityId }
+  - await: agent.activity
+    expect:
+      event:
+        clientKind: agent
+        clientName: Helper bot
+        command: tags.add
+        activityId: "${tagged}"
+        touched: { items: 1, collectionIds: [], tagIds: ["${tag}"], truncated: false }
+  - call: history.list
+    as: bot
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - id: "${tagged}"
+            clientKind: agent
+            clientName: Helper bot
+            touched: { items: 1, collectionIds: [], tagIds: ["${tag}"], truncated: false }

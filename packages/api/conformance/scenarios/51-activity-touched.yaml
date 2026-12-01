@@ -1,0 +1,58 @@
+name: activity-touched
+description: An activity says what it touched, as ids, at most 20 to a list; trashing an item does not touch the collections it is in.
+covers: [history.list]
+steps:
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: items.add
+    params:
+      inputs: [{ kind: note, text: one }, { kind: note, text: two }]
+      collectionId: "${posters}"
+    save: { one: result.outcomes.0.id, two: result.outcomes.1.id }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: items.add
+            touched: { items: 2, collectionIds: ["${posters}"], tagIds: [], truncated: false }
+  - call: tags.add
+    params: { name: wayfinding, itemIds: ["${one}", "${two}"] }
+    save: { tag: result.tag.id }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: tags.add
+            touched: { items: 2, collectionIds: [], tagIds: ["${tag}"], truncated: false }
+  - call: collections.update
+    params: { id: "${posters}", name: Prints }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: collections.update
+            touched: { items: 0, collectionIds: ["${posters}"], tagIds: [], truncated: false }
+  - call: items.trash
+    params: { ids: ["${one}"] }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: items.trash
+            touched: { items: 1, collectionIds: [], tagIds: [], truncated: false }
+  - call: items.add
+    params:
+      inputs: [{ kind: note, text: many tags }]
+      tags: { $repeat: 21, each: "t${i}" }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          - command: items.add
+            touched: { items: 1, collectionIds: [], tagIds: { $len: 20 }, truncated: true }
