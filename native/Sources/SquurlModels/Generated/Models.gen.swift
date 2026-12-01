@@ -8,21 +8,25 @@ extension API {
         public var batchId: BatchID
         public var clientId: ClientID
         public var clientName: String?
+        public var clientKind: ClientKind?
         public var command: String
         public var summary: String?
+        public var touched: ActivityTouched?
         public var at: Date
         public var undoes: ActivityID?
         public var undoneBy: ActivityID?
         public var deleted: Int?
         public var cannotUndo: ActivityCannotUndo?
 
-        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, command: String, summary: String? = nil, at: Date, undoes: ActivityID? = nil, undoneBy: ActivityID? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
+        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil, command: String, summary: String? = nil, touched: ActivityTouched? = nil, at: Date, undoes: ActivityID? = nil, undoneBy: ActivityID? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
             self.id = id
             self.batchId = batchId
             self.clientId = clientId
             self.clientName = clientName
+            self.clientKind = clientKind
             self.command = command
             self.summary = summary
+            self.touched = touched
             self.at = at
             self.undoes = undoes
             self.undoneBy = undoneBy
@@ -35,8 +39,10 @@ extension API {
             case batchId
             case clientId
             case clientName
+            case clientKind
             case command
             case summary
+            case touched
             case at
             case undoes
             case undoneBy
@@ -50,8 +56,10 @@ extension API {
             self.batchId = try c.decode(BatchID.self, forKey: .batchId)
             self.clientId = try c.decode(ClientID.self, forKey: .clientId)
             self.clientName = try c.decodeAbsentOrValue(String.self, forKey: .clientName)
+            self.clientKind = try c.decodeAbsentOrValue(ClientKind.self, forKey: .clientKind)
             self.command = try c.decode(String.self, forKey: .command)
             self.summary = try c.decodeAbsentOrValue(String.self, forKey: .summary)
+            self.touched = try c.decodeAbsentOrValue(ActivityTouched.self, forKey: .touched)
             self.at = try c.decode(Date.self, forKey: .at)
             self.undoes = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoes)
             self.undoneBy = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoneBy)
@@ -65,8 +73,10 @@ extension API {
             try c.encode(batchId, forKey: .batchId)
             try c.encode(clientId, forKey: .clientId)
             try c.encodeIfPresent(clientName, forKey: .clientName)
+            try c.encodeIfPresent(clientKind, forKey: .clientKind)
             try c.encode(command, forKey: .command)
             try c.encodeIfPresent(summary, forKey: .summary)
+            try c.encodeIfPresent(touched, forKey: .touched)
             try c.encode(at, forKey: .at)
             try c.encodeIfPresent(undoes, forKey: .undoes)
             try c.encodeIfPresent(undoneBy, forKey: .undoneBy)
@@ -82,6 +92,9 @@ extension API {
             if let v = self.summary {
                 APICheck.string(v, at: path + ".summary", max: 500, into: &issues)
             }
+            if let v = self.touched {
+                v.validate(at: path + ".touched", into: &issues)
+            }
             if let v = self.deleted {
                 APICheck.number(Double(v), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
             }
@@ -91,6 +104,27 @@ extension API {
     public enum ActivityCannotUndo: String, Codable, Hashable, Sendable, CaseIterable {
         case deletedForever = "deleted_forever"
         case needsDeletedItem = "needs_deleted_item"
+    }
+
+    /// What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.
+    public struct ActivityTouched: APIPayload {
+        public var items: Int
+        public var collectionIds: [CollectionID]
+        public var tagIds: [TagID]
+        public var truncated: Bool
+
+        public init(items: Int, collectionIds: [CollectionID], tagIds: [TagID], truncated: Bool) {
+            self.items = items
+            self.collectionIds = collectionIds
+            self.tagIds = tagIds
+            self.truncated = truncated
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.count(self.collectionIds.count, at: path + ".collectionIds", max: 20, into: &issues)
+            APICheck.count(self.tagIds.count, at: path + ".tagIds", max: 20, into: &issues)
+        }
     }
 
     /// A case of `AddOutcome` (status = "added").
@@ -561,29 +595,35 @@ extension API {
         public var at: Date
         public var clientId: ClientID
         public var clientName: String
+        public var clientKind: ClientKind
         public var command: String
         public var summary: String?
         public var activityId: ActivityID?
         public var batchId: BatchID?
+        public var touched: ActivityTouched?
 
-        public init(at: Date, clientId: ClientID, clientName: String, command: String, summary: String? = nil, activityId: ActivityID? = nil, batchId: BatchID? = nil) {
+        public init(at: Date, clientId: ClientID, clientName: String, clientKind: ClientKind, command: String, summary: String? = nil, activityId: ActivityID? = nil, batchId: BatchID? = nil, touched: ActivityTouched? = nil) {
             self.at = at
             self.clientId = clientId
             self.clientName = clientName
+            self.clientKind = clientKind
             self.command = command
             self.summary = summary
             self.activityId = activityId
             self.batchId = batchId
+            self.touched = touched
         }
 
         private enum CodingKeys: String, CodingKey {
             case at
             case clientId
             case clientName
+            case clientKind
             case command
             case summary
             case activityId
             case batchId
+            case touched
         }
 
         public init(from decoder: any Decoder) throws {
@@ -591,10 +631,12 @@ extension API {
             self.at = try c.decode(Date.self, forKey: .at)
             self.clientId = try c.decode(ClientID.self, forKey: .clientId)
             self.clientName = try c.decode(String.self, forKey: .clientName)
+            self.clientKind = try c.decode(ClientKind.self, forKey: .clientKind)
             self.command = try c.decode(String.self, forKey: .command)
             self.summary = try c.decodeAbsentOrValue(String.self, forKey: .summary)
             self.activityId = try c.decodeAbsentOrValue(ActivityID.self, forKey: .activityId)
             self.batchId = try c.decodeAbsentOrValue(BatchID.self, forKey: .batchId)
+            self.touched = try c.decodeAbsentOrValue(ActivityTouched.self, forKey: .touched)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -602,10 +644,12 @@ extension API {
             try c.encode(at, forKey: .at)
             try c.encode(clientId, forKey: .clientId)
             try c.encode(clientName, forKey: .clientName)
+            try c.encode(clientKind, forKey: .clientKind)
             try c.encode(command, forKey: .command)
             try c.encodeIfPresent(summary, forKey: .summary)
             try c.encodeIfPresent(activityId, forKey: .activityId)
             try c.encodeIfPresent(batchId, forKey: .batchId)
+            try c.encodeIfPresent(touched, forKey: .touched)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -613,6 +657,9 @@ extension API {
             APICheck.string(self.command, at: path + ".command", max: 64, into: &issues)
             if let v = self.summary {
                 APICheck.string(v, at: path + ".summary", max: 500, into: &issues)
+            }
+            if let v = self.touched {
+                v.validate(at: path + ".touched", into: &issues)
             }
         }
     }

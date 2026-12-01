@@ -8,6 +8,7 @@ import SquurlModels
 func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> R) throws -> R? {
     switch name {
     case "Activity": return try body(API.Activity.self)
+    case "ActivityTouched": return try body(API.ActivityTouched.self)
     case "AddInput": return try body(API.AddInput.self)
     case "AddOutcome": return try body(API.AddOutcome.self)
     case "ApiError": return try body(API.ApiError.self)

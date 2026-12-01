@@ -133,7 +133,8 @@ extension Core {
             .agentActivity(
                 API.AgentActivityEvent(
                     at: Date(), clientId: call.caller.id, clientName: call.caller.name,
-                    command: call.command, activityId: call.activities.last,
+                    clientKind: call.caller.kind, command: call.command,
+                    activityId: call.activities.last,
                     batchId: call.activities.isEmpty ? nil : call.batch)))
     }
 }
