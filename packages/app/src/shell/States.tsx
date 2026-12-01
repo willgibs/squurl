@@ -1,8 +1,9 @@
-// The grid's empty, loading, no-results and error states, and the placeholder screens.
-// DERIVED: none of these is drawn on a board; they use the quietest form the system allows
-// (title type, secondary text, a neutral button), centred in the grid area.
+// The grid's empty, loading, no-results and error states, the placeholder screens, and a view's
+// line under the toolbar.
+// DERIVED: the states before board R11-2 are not drawn; they use the quietest form the system
+// allows (title type, secondary text, a neutral button), centred in the grid area.
 import { Button } from "@squurl/ui";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import type { FixedView } from "./views.ts";
 
 function Message({
@@ -29,6 +30,8 @@ const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: str
   all: { title: "Your library is empty", text: "Drop images here, paste one, or choose Add." },
   rediscover: { title: "Nothing to rediscover yet", text: "Saved items come back here over time." },
   inbox: { title: "Inbox is empty", text: "Items that are in no collection show here." },
+  // Board R11-2: in the built form, with no button.
+  unsorted: { title: "Everything is in a collection.", text: "" },
   hidden: {
     title: "Nothing is hidden",
     text: "Hidden items stay out of the library until you show them.",
@@ -64,6 +67,36 @@ export function NoResults({ text, onClear }: { text: string; onClear(): void }):
     >
       Try fewer words, or search another view.
     </Message>
+  );
+}
+
+/**
+ * The line under the toolbar that says what a view holds (board R11-2, w3). It sits in the
+ * grid's top inset and moves with the grid's scroll, so the cards never run under its words.
+ */
+export function ViewLine({
+  text,
+  area,
+}: {
+  text: string;
+  area: RefObject<HTMLElement | null>;
+}): ReactElement {
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const scroller = area.current?.querySelector<HTMLElement>(".sq-shell-grid");
+    const el = line.current;
+    if (!scroller || !el) return;
+    const follow = () => {
+      el.style.transform = `translateY(${-Math.min(scroller.scrollTop, 120)}px)`;
+    };
+    follow();
+    scroller.addEventListener("scroll", follow, { passive: true });
+    return () => scroller.removeEventListener("scroll", follow);
+  }, [area]);
+  return (
+    <p ref={line} className="sq-shell-view-line">
+      {text}
+    </p>
   );
 }
 

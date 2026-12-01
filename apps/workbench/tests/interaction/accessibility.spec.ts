@@ -49,7 +49,9 @@ test("the rail is navigation with the current destination marked", async ({ page
     - navigation "Library views":
       - link "All"
       - link /^Inbox(, \\d+)?$/
+      - link "Unsorted"
       - link "Rediscover"
+      - navigation "Collections"
       - link "Hidden"
       - link "Trash"
   `);

@@ -66,7 +66,14 @@ import { Rail } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import { Settings } from "./Settings.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
-import { EmptyState, ErrorState, LoadingState, NoResults, PlaceholderScreen } from "./States.tsx";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  NoResults,
+  PlaceholderScreen,
+  ViewLine,
+} from "./States.tsx";
 import {
   collectionOf,
   collectionView,
@@ -77,6 +84,7 @@ import {
   tagOf,
   tagView,
   type ViewId,
+  viewLine,
 } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
 
@@ -112,6 +120,8 @@ const PAD = 16;
 const PAD_TOP = 64;
 const INSPECTOR = 368 + 24; // --sq-inspector-width plus its 12 px insets
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
+// A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
+const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
 
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
@@ -987,6 +997,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
       <EmptyState view={emptyKind} />
     );
   }
+  const line = mode === "library" ? viewLine(view) : null;
 
   return (
     <ToastProvider toastManager={toasts} aboveSelectionBar={selected > 0}>
@@ -999,11 +1010,13 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
         <main ref={area} className="sq-shell-grid-area">
           {mode === "library" ? (
             <MasonryGrid<ItemID, Item>
+              // The line's room is the grid's top inset, which is set when the grid is made.
+              key={line ? "lined" : "plain"}
               ref={grid}
               className="sq-shell-grid"
               source={query}
               columns={columns}
-              options={GRID_OPTIONS}
+              options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
               imageOf={imageOf}
               labelOf={itemLabel}
               aria-label={collection ? "Collection" : "Library"}
@@ -1014,6 +1027,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               onItemDragStart={itemDrag.onItemDragStart}
             />
           ) : null}
+          {line ? <ViewLine key={view} text={line} area={area} /> : null}
           {overlay}
         </main>
         <Rail
