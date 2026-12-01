@@ -159,11 +159,12 @@ function Note({
 function Details({ item }: { item: Item }): ReactElement {
   const size = sizeWords(item);
   const file = fileWords(item);
+  const added = addedWords(item.addedAt);
   const rows: [string, string][] = [
     ["Kind", kindWords(item)],
     ...(size ? [["Size", size] as [string, string]] : []),
     ...(hasLength(item) ? [["Length", lengthWords(item.duration ?? 0)] as [string, string]] : []),
-    ["Added", addedWords(item.addedAt)],
+    ...(added ? [["Added", added] as [string, string]] : []),
     ...(file ? [["File", file] as [string, string]] : []),
   ];
   return (

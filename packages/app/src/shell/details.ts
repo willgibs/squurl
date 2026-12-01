@@ -58,8 +58,12 @@ export function byteWords(bytes: number): string {
   return `${unit === 0 ? Math.round(n) : decimal.format(n)} ${units[unit]}`;
 }
 
-/** "1600 × 2000 · 2.1 MB": the pixel size when known, then the file's size when known. */
-export function sizeWords(item: Pick<Item, "width" | "height" | "byteSize">): string {
+/**
+ * "1600 × 2000 · 2.1 MB": the pixel size when known, then the file's size when known. A link has
+ * none: its width and height are its preview's, not its own (board R10-3 draws no size for one).
+ */
+export function sizeWords(item: Pick<Item, "kind" | "width" | "height" | "byteSize">): string {
+  if (item.kind === "url") return "";
   const parts: string[] = [];
   if (item.width > 0 && item.height > 0) parts.push(`${item.width} × ${item.height}`);
   if (item.byteSize !== undefined) parts.push(byteWords(item.byteSize));
@@ -80,13 +84,12 @@ export function hasLength(item: Pick<Item, "kind" | "duration">): boolean {
   return (item.kind === "video" || item.kind === "gif") && (item.duration ?? 0) > 0;
 }
 
-const day = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
-const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const added = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** "30 Nov 2026 at 14:12", in the person's own date and time style. */
+/** When the item was added, in the person's own locale and time zone; empty when unreadable. */
 export function addedWords(at: string): string {
   const d = new Date(at);
-  return `${day.format(d)} at ${time.format(d)}`;
+  return Number.isNaN(d.getTime()) ? "" : added.format(d);
 }
 
 /** The file's name, cleaned, whole up to the schema's 255 characters. */

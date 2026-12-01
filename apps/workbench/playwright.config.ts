@@ -44,6 +44,10 @@ export default defineConfig({
               ...devices["Desktop Safari"],
               viewport: { width: 400, height: 300 },
               deviceScaleFactor: 2,
+              // Dates and numbers follow the person's locale and time zone: pinned so a picture
+              // does not depend on the machine that takes it.
+              locale: "en-US",
+              timezoneId: "America/New_York",
             },
           },
           {
@@ -53,6 +57,10 @@ export default defineConfig({
               ...devices["Desktop Safari"],
               viewport: { width: 400, height: 300 },
               deviceScaleFactor: 2,
+              // Dates and numbers follow the person's locale and time zone: pinned so a picture
+              // does not depend on the machine that takes it.
+              locale: "en-US",
+              timezoneId: "America/New_York",
             },
           },
         ]

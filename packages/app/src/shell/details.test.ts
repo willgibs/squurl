@@ -1,6 +1,14 @@
 import type { Item } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
-import { byteWords, fileWords, hasLength, kindWords, lengthWords, sizeWords } from "./details.ts";
+import {
+  addedWords,
+  byteWords,
+  fileWords,
+  hasLength,
+  kindWords,
+  lengthWords,
+  sizeWords,
+} from "./details.ts";
 
 const of = (fields: Partial<Item>) => ({ kind: "image", width: 0, height: 0, ...fields }) as Item;
 
@@ -31,6 +39,8 @@ describe("Size", () => {
     expect(sizeWords(of({ byteSize: 512 }))).toBe("512 bytes");
     expect(sizeWords(of({ width: 10, height: 10 }))).toBe("10 × 10");
     expect(sizeWords(of({}))).toBe("");
+    // A link's width and height are its preview's: no size.
+    expect(sizeWords(of({ kind: "url", width: 1200, height: 630, byteSize: 9000 }))).toBe("");
   });
 
   it("counts bytes the way Finder does", () => {
@@ -60,5 +70,14 @@ describe("File", () => {
     const long = `${"a".repeat(251)}.png`;
     expect(fileWords(of({ fileName: long }))).toBe(long);
     expect(fileWords(of({ fileName: "\u200Bposter\u202E.png" }))).not.toMatch(/[\u200B\u202E]/u);
+  });
+});
+
+describe("Added", () => {
+  it("is the platform's medium date and short time, nothing hand-made", () => {
+    const at = "2026-11-13T04:00:00Z";
+    const want = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+    expect(addedWords(at)).toBe(want.format(new Date(at)));
+    expect(addedWords("not a date")).toBe("");
   });
 });
