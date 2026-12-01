@@ -1,0 +1,4 @@
+- 2026-12-01 (api analysis review): never spread a byte array into `String.fromCharCode(...bytes)` on input from outside; past about 100k elements it throws RangeError. Decode in a loop.
+- Zod 4 `.max()` on a string counts code points, like JSON Schema and the generated Swift (`unicodeScalars`); a code-point limit in the contract needs no refinement.
+- The mock dedupes identical bytes on `items.add`: a test that needs many new pictures must make each one distinct (a private PNG chunk with a number does it).
+- The Swift socket drops event names it does not offer (`SocketProtocol.clientEvents`) without an error, so a socket client that subscribes to a new event too early hears nothing.
