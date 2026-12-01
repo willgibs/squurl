@@ -199,6 +199,7 @@ const setOrigins = (ids: string[]) =>
 type Item = {
   id: string;
   kind: string;
+  url?: string;
   sourceUrl?: string;
   mime?: string;
   width: number;
@@ -322,7 +323,8 @@ test("(a) an image, a page and a link saved while the service runs are in the li
   ).toEqual(saved);
 
   // Each save is its own item: the image is the fetched 4x2 PNG with its page as the source; the
-  // page and the link are link items, each with its own address as the source.
+  // page and the link are link items, each with its own address as `url`; the page is its own
+  // source, the link's source is the page it was found on.
   const library = await items();
   expect(library).toHaveLength(3);
   const image = library.filter((item) => item.kind === "image");
@@ -337,18 +339,22 @@ test("(a) an image, a page and a link saved while the service runs are in the li
   expect(
     library
       .filter((item) => item.kind === "url")
-      .map((item) => item.sourceUrl)
+      .map((item) => [item.url, item.sourceUrl])
       .sort(),
-  ).toEqual(["https://example.com/linked", "https://example.com/page"]);
+  ).toEqual([
+    ["https://example.com/linked", "https://example.com/work"],
+    ["https://example.com/page", "https://example.com/page"],
+  ]);
   expect(spooled()).toEqual([]);
 });
 
-// The store keeps a link item's address only as its `sourceUrl`, and only when none is given: a
-// link save sends no page as its source, or the link's own address would be lost. The page it was
-// found on waits for a contract field of its own.
-test("a saved link's own address can be read back from the library", async () => {
-  const links = (await items()).filter((item) => item.sourceUrl === "https://example.com/linked");
-  expect(links).toEqual([expect.objectContaining({ kind: "url" })]);
+// A link saved from a page keeps both addresses: its own as `url`, the page it was found on as
+// `sourceUrl` (contract 0.5.0).
+test("a saved link's own address and its found-on page can be read back from the library", async () => {
+  const links = (await items()).filter((item) => item.url === "https://example.com/linked");
+  expect(links).toEqual([
+    expect.objectContaining({ kind: "url", sourceUrl: "https://example.com/work" }),
+  ]);
 });
 
 test("(c) an extension that is not on the origin list is refused and nothing is written", async () => {
