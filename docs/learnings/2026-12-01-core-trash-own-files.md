@@ -1,0 +1,4 @@
+- SquurlStore had no logger: `retryPendingRemovals(log:)` (internal) takes the sink so a test can read the one refusal line; the public one logs through os.Logger (subsystem com.squurl.app, category store).
+- The only writer of `original_path` is `originalPath(for:slug:ext:date:)` (`originals/YYYY/MM/<slug>--<id>[.ext]`); no older shape exists, so the own-file check needs no migration.
+- A type named `Removal` already exists in BusRecords.swift; the file-removal result is `FileRemoval`.
+- Pending paths of living items, other shapes and folders-where-files-belong are forgotten, never removed; an unreadable database removes nothing.
