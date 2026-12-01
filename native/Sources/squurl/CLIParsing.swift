@@ -183,3 +183,142 @@ struct Similar: AsyncParsableCommand {
         throw ExitCode(await global.cli().similar(request))
     }
 }
+
+struct Show: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Print items as key: value lines, with the path of the file when there is one.")
+
+    @Argument(help: "Item ids.")
+    var ids: [String]
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        guard !ids.isEmpty else { throw ValidationError("give at least one item id") }
+        guard ids.count <= 5000 else { throw ValidationError("at most 5000 ids") }
+    }
+
+    func run() async throws { throw ExitCode(await global.cli().show(ids: ids)) }
+}
+
+struct Tag: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Tag items, or with --remove take the tag off them. A new name makes the tag.")
+
+    @Argument(help: "The tag's name or id.")
+    var name: String
+
+    @Argument(help: "Item ids.")
+    var ids: [String]
+
+    @Flag(name: .long, help: "Take the tag off instead of putting it on.")
+    var remove = false
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        guard !ids.isEmpty else { throw ValidationError("give at least one item id") }
+        guard ids.count <= 5000 else { throw ValidationError("at most 5000 ids") }
+    }
+
+    func run() async throws {
+        throw ExitCode(await global.cli().tag(name: name, ids: ids, remove: remove))
+    }
+}
+
+struct Trash: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract:
+            "Move items to Trash. Squurl empties Trash itself after \(API.Limits.trashDaysBeforeDeletion) days.",
+        discussion: "Deleting for ever is done in Squurl's window only.")
+
+    @Argument(help: "Item ids.")
+    var ids: [String]
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        guard !ids.isEmpty else { throw ValidationError("give at least one item id") }
+        guard ids.count <= 5000 else { throw ValidationError("at most 5000 ids") }
+    }
+
+    func run() async throws {
+        throw ExitCode(await global.cli().move(ids: ids, restore: false))
+    }
+}
+
+struct Restore: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(abstract: "Bring items back from Trash.")
+
+    @Argument(help: "Item ids.")
+    var ids: [String]
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        guard !ids.isEmpty else { throw ValidationError("give at least one item id") }
+        guard ids.count <= 5000 else { throw ValidationError("at most 5000 ids") }
+    }
+
+    func run() async throws {
+        throw ExitCode(await global.cli().move(ids: ids, restore: true))
+    }
+}
+
+struct History: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract:
+            "List recent changes, newest first: time, client, command, summary and id, tab-separated."
+    )
+
+    @Option(name: .long, help: "At most this many activities (1 to 500). Default 50.")
+    var limit = 50
+
+    @Flag(name: .long, help: "Only the changes this command line made.")
+    var mine = false
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        guard (1...500).contains(limit) else { throw ValidationError("--limit must be 1 to 500") }
+    }
+
+    func run() async throws {
+        let request = CLI.HistoryRequest(limit: limit, mine: mine)
+        throw ExitCode(await global.cli().history(request))
+    }
+}
+
+struct Undo: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Undo one change, a batch of changes, or the command line's newest batch.")
+
+    @Argument(help: "An activity id (act_…).")
+    var activity: String?
+
+    @Option(name: .long, help: "A batch id (bat_…): every change in it.")
+    var batch: String?
+
+    @Flag(name: .long, help: "The newest batch this command line made.")
+    var last = false
+
+    @Flag(
+        name: .long,
+        help: "Also remove what other clients added later on top of the undone change.")
+    var force = false
+
+    @OptionGroup var global: GlobalOptions
+
+    func validate() throws {
+        let given = [activity != nil, batch != nil, last].filter { $0 }.count
+        guard given == 1 else {
+            throw ValidationError("give exactly one of an activity id, --batch or --last")
+        }
+    }
+
+    func run() async throws {
+        let target: CLI.UndoTarget =
+            last ? .last : batch.map { .batch($0) } ?? .activity(activity ?? "")
+        throw ExitCode(await global.cli().undo(target, force: force))
+    }
+}

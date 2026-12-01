@@ -1,0 +1,284 @@
+import Foundation
+import SquurlMCP
+import SquurlModels
+
+/// `show`, `tag`, `trash`, `restore`, `history`, `undo` and `rpc` (`docs/protocols/cli.md`).
+/// Like `add`, they reach only what the paired command line's scopes allow: the core decides.
+extension CLI {
+    // MARK: Ids that are missing
+
+    /// Lists each missing id on stderr (not with `--json`) and gives the exit code: 0 when none
+    /// is missing, 6 when every id was, 11 when only some were (as `add` does).
+    func missingExit(_ missing: [String], found: Int) -> Int32 {
+        guard !missing.isEmpty else { return 0 }
+        if !output.json {
+            for id in missing { output.err("No item \(Terminal.clean(id)).") }
+        }
+        return found == 0 ? 6 : 11
+    }
+
+    // MARK: show
+
+    /// `items.get`, then the file's path from `items.media`: `key: value` lines per record, a
+    /// blank line between records. With `--json`, the core's result (`items`, `missing`).
+    func show(ids: [String]) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            var ordered: [String] = []
+            for id in ids where !ordered.contains(id) { ordered.append(id) }
+            var items: [[String: Any]] = []
+            var missing: [String] = []
+            for start in stride(from: 0, to: ordered.count, by: 500) {
+                let chunk = Array(ordered[start..<min(start + 500, ordered.count)])
+                let got = try await call("items.get", ["ids": chunk])
+                items += got["items"] as? [[String: Any]] ?? []
+                missing += got["missing"] as? [String] ?? []
+            }
+            if output.json {
+                printJSON(["items": items, "missing": missing])
+                return missingExit(missing, found: items.count)
+            }
+            let paths = try await originals(of: items.compactMap { $0["id"] as? String })
+            for (index, item) in items.enumerated() {
+                if index > 0 { say("") }
+                for line in Self.recordLines(item) { say(line) }
+                if let path = paths[item["id"] as? String ?? ""] {
+                    say("file: \(Terminal.clean(path))")
+                }
+            }
+            return missingExit(missing, found: items.count)
+        }
+    }
+
+    /// The absolute path of each item's original inside the library, for items that have one.
+    func originals(of ids: [String]) async throws(Failure) -> [String: String] {
+        var paths: [String: String] = [:]
+        for start in stride(from: 0, to: ids.count, by: 50) {
+            let chunk = Array(ids[start..<min(start + 50, ids.count)])
+            let got = try await call("items.media", ["ids": chunk, "variant": "original"])
+            for file in got["media"] as? [[String: Any]] ?? [] {
+                if let id = file["id"] as? String, let path = file["path"] as? String {
+                    paths[id] = path
+                }
+            }
+        }
+        return paths
+    }
+
+    static let recordKeys = [
+        "id", "kind", "title", "note", "url", "sourceUrl", "sourceTitle", "author", "fileName",
+        "mime", "byteSize", "width", "height", "duration", "color", "palette", "analysis",
+        "imageTextLength", "capturedAt", "addedAt", "updatedAt", "viewCount", "hiddenAt",
+        "trashedAt", "rev", "tags", "collectionIds",
+    ]
+
+    /// One `key: value` line per field the record has: the known fields in the contract's
+    /// order, then any other, by name. Every value is one inert line.
+    static func recordLines(_ item: [String: Any]) -> [String] {
+        let extra = item.keys.filter { !recordKeys.contains($0) }.sorted()
+        return (recordKeys + extra).compactMap { key in
+            guard let value = item[key], !(value is NSNull) else { return nil }
+            return "\(key): \(Terminal.clean(text(of: value)))"
+        }
+    }
+
+    private static func text(of value: Any) -> String {
+        if let string = value as? String { return string }
+        if let number = value as? NSNumber {
+            return CFGetTypeID(number) == CFBooleanGetTypeID()
+                ? (number.boolValue ? "true" : "false") : number.stringValue
+        }
+        if let list = value as? [Any], list.allSatisfy({ !($0 is [String: Any]) }) {
+            return list.map { text(of: $0) }.joined(separator: ", ")
+        }
+        if let list = value as? [[String: Any]], list.allSatisfy({ $0["name"] is String }) {
+            return list.compactMap { $0["name"] as? String }.joined(separator: ", ")
+        }
+        let data = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    // MARK: tag
+
+    /// `tags.add`, or `tags.list` and `tags.remove`.
+    func tag(name: String, ids: [String], remove: Bool) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            if remove {
+                let id = try await tagID(name)
+                let result = try await call("tags.remove", ["id": id, "itemIds": ids])
+                if output.json {
+                    printJSON(result)
+                } else {
+                    say(
+                        "removed \(result["removed"] as? Int ?? 0), not tagged \(result["notTagged"] as? Int ?? 0)"
+                    )
+                }
+                return 0
+            }
+            // As `add --tag` does: a tag's id stands for its name.
+            let named = try await tagNames([name])
+            let result = try await call("tags.add", ["name": named[0], "itemIds": ids])
+            let missing = result["missing"] as? [String] ?? []
+            let added = result["added"] as? Int ?? 0
+            let already = result["alreadyTagged"] as? Int ?? 0
+            if output.json {
+                printJSON(result)
+            } else {
+                say("tagged \(added), already \(already), missing \(missing.count)")
+            }
+            return missingExit(missing, found: added + already)
+        }
+    }
+
+    // MARK: trash and restore
+
+    /// `items.trash` or `items.restore`.
+    func move(ids: [String], restore: Bool) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            let result = try await call(restore ? "items.restore" : "items.trash", ["ids": ids])
+            let changed = result["changed"] as? Int ?? 0
+            let unchanged = (result["unchanged"] as? [Any])?.count ?? 0
+            let missing = result["missing"] as? [String] ?? []
+            if output.json {
+                printJSON(result)
+            } else {
+                say(
+                    "\(restore ? "restored" : "trashed") \(changed), unchanged \(unchanged), missing \(missing.count)"
+                )
+            }
+            return missingExit(missing, found: changed + unchanged)
+        }
+    }
+
+    // MARK: history
+
+    struct HistoryRequest: Sendable {
+        var limit = 50
+        var mine = false
+    }
+
+    /// `history.list`: one line per activity, newest first, five tab-separated fields: time,
+    /// client, command, summary, id.
+    func history(_ request: HistoryRequest) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            var params: [String: Any] = ["limit": request.limit]
+            if request.mine { params["clientId"] = try await ownID() }
+            let result = try await call("history.list", params)
+            if output.json {
+                printJSON(result)
+                return 0
+            }
+            for activity in result["activities"] as? [[String: Any]] ?? [] {
+                let client = activity["clientName"] ?? activity["clientId"]
+                let fields = [
+                    activity["at"], client, activity["command"], activity["summary"],
+                    activity["id"],
+                ]
+                say(fields.map { Terminal.clean($0 as? String ?? "") }.joined(separator: "\t"))
+            }
+            return 0
+        }
+    }
+
+    /// This client's id, from `library.info`.
+    func ownID() async throws(Failure) -> String {
+        let info = try await call("library.info")
+        guard let id = (info["caller"] as? [String: Any])?["id"] as? String else {
+            let message = "Squurl did not say which client this is."
+            throw Failure(code: 1, message: message, error: Self.apiError("INTERNAL", message))
+        }
+        return id
+    }
+
+    // MARK: undo
+
+    enum UndoTarget: Sendable, Equatable {
+        case activity(String)
+        case batch(String)
+        /// The command line's newest batch.
+        case last
+    }
+
+    /// `history.undo`; `--last` first finds this client's newest activity's batch.
+    func undo(_ target: UndoTarget, force: Bool) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            let named: [String: Any]
+            switch target {
+            case .activity(let id): named = ["kind": "activity", "id": id]
+            case .batch(let id): named = ["kind": "batch", "id": id]
+            case .last:
+                let page = try await call(
+                    "history.list", ["clientId": try await ownID(), "limit": 1])
+                guard
+                    let batch = (page["activities"] as? [[String: Any]])?.first?["batchId"]
+                        as? String
+                else {
+                    let message = "The command line has nothing to undo."
+                    throw Failure(
+                        code: 6, message: message, error: Self.apiError("NOT_FOUND", message))
+                }
+                named = ["kind": "batch", "id": batch]
+            }
+            var params: [String: Any] = ["target": named]
+            if force { params["force"] = true }
+            let result = try await call("history.undo", params)
+            if output.json {
+                printJSON(result)
+            } else {
+                let count = (result["undone"] as? [Any])?.count ?? 0
+                say("undone \(count) \(count == 1 ? "activity" : "activities")")
+            }
+            return 0
+        }
+    }
+
+    // MARK: rpc
+
+    /// One command with JSON params; prints the result as JSON. Errors end as everywhere.
+    func rpc(command: String, params: [String: Any]) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            let result = try await call(command, params)
+            if !output.quiet { printJSON(result) }
+            return 0
+        }
+    }
+
+    /// The parameters of `rpc`: JSON text that is an object.
+    static func rpcParams(_ text: String?) throws(Failure) -> [String: Any] {
+        guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return [:]
+        }
+        let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8))
+        guard let object = parsed as? [String: Any] else {
+            let message = "The parameters must be one JSON object."
+            throw Failure(code: 64, message: message, error: apiError("INVALID", message))
+        }
+        return object
+    }
+
+    /// Newline-delimited request envelopes in, response envelopes out, one line each and in
+    /// order, on one connection (one batch). Ends when `next` returns nil.
+    func rpcStream(next: () -> String?) async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            while let line = next() {
+                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty { continue }
+                let response = await link.send(Data(trimmed.utf8))
+                let text = String(decoding: response, as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                output.out(Terminal.escapeJSON(text))
+                let object = (try? JSONSerialization.jsonObject(with: response)) as? [String: Any]
+                if (object?["error"] as? [String: Any])?["code"] as? String == "APP_NOT_RUNNING" {
+                    return 3
+                }
+            }
+            return 0
+        }
+    }
+}

@@ -70,4 +70,82 @@ struct CLIBinaryTests {
         }
         #expect(repaired.code == 0, "\(repaired.err)")
     }
+
+    /// `show`, `tag`, `history`, `undo`, `trash`, `restore` and `rpc` with the built tool.
+    @Test func showTagHistoryUndoAndRpcWithTheBuiltTool() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        let (paired, _) = try await rig.pair(label: "cli", kind: "cli", scopes: nil) {
+            try await rig.run(["pair"])
+        }
+        #expect(paired.code == 0, "\(paired.err)")
+
+        let png = try #require(Data(base64Encoded: MCPBinaryTests.png))
+        try png.write(to: URL(fileURLWithPath: rig.base + "/poster.png"))
+        let added = try await rig.run(["add", "poster.png", "--title", "Kunsthalle"])
+        #expect(added.code == 0, "\(added.err)")
+        let id = String(added.out.dropFirst("added ".count).prefix { $0 != "\n" })
+
+        let shown = try await rig.run(["show", id])
+        #expect(shown.code == 0, "\(shown.err)")
+        let lines = shown.out.split(separator: "\n").map(String.init)
+        #expect(lines.contains("id: \(id)") && lines.contains("title: Kunsthalle"))
+        let file = try #require(lines.first { $0.hasPrefix("file: /") }).dropFirst(6)
+        #expect(FileManager.default.fileExists(atPath: String(file)))
+        let unknown = try await rig.run(["show", "itm_01JD3V00000000000000000009"])
+        #expect(unknown.code == 6 && unknown.out.isEmpty)
+
+        let tagged = try await rig.run(["tag", "Swiss", id])
+        #expect(tagged.out == "tagged 1, already 0, missing 0\n", "\(tagged)")
+        #expect(try await rig.run(["tag", "Swiss", id]).out == "tagged 0, already 1, missing 0\n")
+        let tagLine = try await rig.run(["show", id]).out
+        #expect(tagLine.contains("tags: Swiss\n"))
+
+        // The second `tag` changed nothing and so recorded no activity: the newest is the first.
+        let history = try await rig.run(["history", "--mine", "--limit", "5"])
+        #expect(history.code == 0, "\(history.err)")
+        let rows = history.out.split(separator: "\n").map {
+            $0.split(separator: "\t", omittingEmptySubsequences: false)
+        }
+        #expect(rows.allSatisfy { $0.count == 5 })
+        #expect(rows.first?[2] == "tags.add")
+        let undone = try await rig.run(["undo", "--last"])
+        #expect(undone.code == 0 && undone.out == "undone 1 activity\n", "\(undone)")
+        #expect(try await rig.run(["show", id]).out.contains("tags: \n"))
+        #expect(try await rig.run(["undo"]).code == 64)
+
+        let trashed = try await rig.run(["trash", id])
+        #expect(trashed.out == "trashed 1, unchanged 0, missing 0\n", "\(trashed)")
+        #expect(try await rig.run(["show", id]).out.contains("trashedAt: "))
+        let restored = try await rig.run(["restore", id])
+        #expect(restored.out == "restored 1, unchanged 0, missing 0\n", "\(restored)")
+
+        let info = try await rig.run(["rpc", "library.info"])
+        #expect(info.code == 0)
+        let caller = object(Data(info.out.utf8))["caller"] as? [String: Any]
+        #expect(caller?["kind"] as? String == "cli")
+        let query = try await rig.run(["rpc", "items.get", "{\"ids\":[\"\(id)\"]}"])
+        #expect((object(Data(query.out.utf8))["items"] as? [Any])?.count == 1)
+        // Deleting for ever and emptying Trash need a scope no command line holds.
+        for name in ["items.deleteForever", "items.emptyTrash"] {
+            let refused = try await rig.run(["rpc", name, "{\"ids\":[\"\(id)\"]}"])
+            #expect(refused.code == 5, "\(name): \(refused)")
+            #expect(refused.out.isEmpty)
+        }
+        let badParams = try await rig.run(["rpc", "library.info", "[1]"])
+        #expect(badParams.code == 64)
+
+        let stream = try rig.launch(["rpc", "--stdio"])
+        defer { stream.stop() }
+        stream.send(#"{"v":1,"id":"one","command":"library.info","params":{}}"#)
+        // Each answer reaches the pipe before the next request is sent (stdout is flushed).
+        _ = try await stream.line(within: .seconds(30)) { $0.contains(#""id":"one""#) }
+        stream.send(#"{"v":1,"id":"two","command":"items.get","params":{"ids":["\#(id)"]}}"#)
+        let code = await stream.finish()
+        #expect(code == 0)
+        let out = String(decoding: stream.stdout, as: UTF8.self).split(separator: "\n")
+        #expect(out.count == 2)
+        #expect(object(Data(out[0].utf8))["id"] as? String == "one")
+        #expect(object(Data(out[1].utf8))["status"] as? String == "ok")
+    }
 }
