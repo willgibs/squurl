@@ -86,7 +86,7 @@ public struct VisionTextRecognizer: TextRecognizing {
         request.usesLanguageCorrection = true
         request.minimumTextHeightFraction = 0
         request.customWords = []
-        let observations = try await request.perform(on: image)
+        let observations = try await VisionLane.run { try await request.perform(on: image) }
         try Task.checkCancellation()
 
         var lines: [ImageText.Line] = []

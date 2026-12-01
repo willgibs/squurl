@@ -42,7 +42,9 @@ public struct VisionImageClassifier: ImageClassifying {
 
     public func classify(_ image: CGImage) async throws -> [ClassifierLabel] {
         let image = try ImageInput.bounded(image)
-        let observations = try await ClassifyImageRequest(.revision2).perform(on: image)
+        let observations = try await VisionLane.run {
+            try await ClassifyImageRequest(.revision2).perform(on: image)
+        }
         return observations.map { ClassifierLabel($0.identifier, $0.confidence) }
     }
 }

@@ -26,8 +26,8 @@ public struct AnalysisFailure: Error, Sendable, Equatable, CustomStringConvertib
 /// Runs async work with a time limit. A Vision request may not stop when asked, so the caller is
 /// resumed once (by the work, the timer or cancellation, whichever comes first) and a stalled
 /// request is cancelled and left behind rather than waited on.
-enum Bounded {
-    static func run<T: Sendable>(
+public enum Bounded {
+    public static func run<T: Sendable>(
         within seconds: Double, _ work: @escaping @Sendable () async throws -> T
     ) async throws -> T {
         try Task.checkCancellation()

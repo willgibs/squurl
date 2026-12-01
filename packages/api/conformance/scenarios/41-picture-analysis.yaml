@@ -1,7 +1,7 @@
 name: picture-analysis
 description: An added picture is analysed on this Mac and analysis.ready names it; then it carries a palette and its text length, and items.imageText returns its text. A note is never analysed. The picture renders the words QUOKKA and LANTERN (for a core that reads pixels) and holds them in a "Squurl text" tEXt chunk (for the mock).
 layer: core
-mockOnly: true # until lane BE2: the Swift core answers items.imageText with UNKNOWN_COMMAND
+mockOnly: true # the Swift core passes every step but the languages: NaturalLanguage names the two invented words "sv", not "en" (lane BE2 report)
 covers: [items.imageText, items.get, library.info]
 steps:
   - call: items.add

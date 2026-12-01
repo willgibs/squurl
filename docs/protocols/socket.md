@@ -66,7 +66,7 @@ The client's first line must be `hello`; anything else gets `bye` reason `hello_
 | `client.name` | Up to 120 characters, self-declared, used only as a suggestion when pairing. |
 | `client.token` | Optional. Absent or unknown starts the unpaired path. |
 | `client.origin` | Extension only: Chrome's caller origin (`native-host.md`). |
-| `events` | Event names wanted: `changes`, `job.progress`, `media.ready`. `analysis.ready` (contract 0.7.0) joins them when the Swift core analyses pictures (lane BE2); until then the service drops it from the list, as it drops any name it does not offer. `agent.activity` and `client.presence` are for the interface only. Default none. |
+| `events` | Event names wanted: `changes`, `job.progress`, `media.ready`, `analysis.ready` (contract 0.7.0). The service drops any other name from the list without an error. `agent.activity` and `client.presence` are for the interface only. Default none. |
 | `library` | Optional library id the client expects. |
 
 Unknown keys are ignored. Nothing in `hello`, `pair` or any envelope can set the host-only session options (below).

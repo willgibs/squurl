@@ -28,7 +28,12 @@ extension API.Item {
             sourceTitle: record.sourceTitle, author: record.author, fileName: record.originalName,
             mime: record.mimeType, byteSize: record.byteSize.map(Int.init),
             width: record.width, height: record.height, duration: record.duration,
-            color: record.placeholder.map(Int.init), capturedAt: record.capturedAt,
+            color: record.placeholder.map(Int.init),
+            palette: record.analysis.flatMap {
+                $0.state == .done ? Palette.entries($0.palette) : nil
+            },
+            analysis: record.analysis.flatMap { API.AnalysisState(rawValue: $0.state.rawValue) },
+            imageTextLength: record.analysis?.textLength, capturedAt: record.capturedAt,
             addedAt: record.addedAt,
             updatedAt: record.updatedAt, viewCount: record.viewCount, hiddenAt: record.hiddenAt,
             trashedAt: record.trashedAt, rev: Int(record.rev),
@@ -39,6 +44,42 @@ extension API.Item {
                     confidence: $0.confidence)
             },
             collectionIds: record.collectionIDs)
+    }
+}
+
+/// Ingest's palette as the contract has it: at most 6 colours, never the same colour twice
+/// (equal colours are merged and their shares added), shares in thousandths that add up to
+/// 1000 (largest remainders), the largest first.
+enum Palette {
+    static func entries(_ colors: [PaletteColor]) -> [API.PaletteEntry] {
+        var weights: [(color: Int, weight: Double)] = []
+        for color in colors {
+            guard let value = Int(color.hex.trimmingCharacters(in: ["#"]), radix: 16),
+                (0...0xFF_FFFF).contains(value), color.weight.isFinite, color.weight > 0
+            else { continue }
+            if let index = weights.firstIndex(where: { $0.color == value }) {
+                weights[index].weight += color.weight
+            } else {
+                weights.append((value, color.weight))
+            }
+        }
+        // Stable: equal weights keep ingest's order.
+        let kept = weights.enumerated().sorted {
+            $0.element.weight != $1.element.weight
+                ? $0.element.weight > $1.element.weight : $0.offset < $1.offset
+        }.prefix(6).map(\.element)
+        let total = kept.reduce(0) { $0 + $1.weight }
+        guard total > 0 else { return [] }
+        let exact = kept.map { $0.weight / total * 1000 }
+        var shares = exact.map { Int($0.rounded(.down)) }
+        let order = exact.indices.sorted {
+            let (a, b) = (exact[$0] - Double(shares[$0]), exact[$1] - Double(shares[$1]))
+            return a != b ? a > b : $0 < $1
+        }
+        for index in order.prefix(1000 - shares.reduce(0, +)) { shares[index] += 1 }
+        return zip(kept, shares).filter { $0.1 > 0 }.map {
+            API.PaletteEntry(color: $0.0.color, share: $0.1)
+        }.sorted { $0.share > $1.share }
     }
 }
 

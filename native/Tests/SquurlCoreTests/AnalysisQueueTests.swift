@@ -1,0 +1,238 @@
+import Foundation
+import SquurlIngest
+import SquurlModels
+import SquurlStore
+import Synchronization
+import Testing
+
+@testable import SquurlCore
+
+/// A stand-in analyser that records what it was asked, how many ran at once, and answers by
+/// the item id in the picture's file name.
+final class RecordingAnalyzer: PictureAnalyzing {
+    struct State {
+        var order: [String] = []
+        var running = 0
+        var peak = 0
+    }
+
+    let state = Mutex(State())
+    let delay: Duration
+    let answer: @Sendable (String) async throws -> PictureOutcome
+
+    init(
+        delay: Duration = .milliseconds(20),
+        answer: @escaping @Sendable (String) async throws -> PictureOutcome = { _ in
+            .done(AnalysisResult(text: "QUOKKA\nlantern", textMethod: "fake/v1", languages: ["en"]))
+        }
+    ) {
+        self.delay = delay
+        self.answer = answer
+    }
+
+    var method: String { "fake/v1" }
+
+    func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
+        let name = pictures.first?.lastPathComponent ?? ""
+        let id = String(name.split(separator: "--").last?.split(separator: ".").first ?? "")
+        state.withLock {
+            $0.order.append(id)
+            $0.running += 1
+            $0.peak = max($0.peak, $0.running)
+        }
+        defer { state.withLock { $0.running -= 1 } }
+        try await Task.sleep(for: delay)
+        return try await answer(id)
+    }
+
+    var order: [String] { state.withLock { $0.order } }
+    var peak: Int { state.withLock { $0.peak } }
+}
+
+/// A switch the tests flip to pause the queue as Low Power Mode would.
+final class PauseSwitch: Sendable {
+    let on = Mutex(false)
+    var reason: @Sendable () -> IngestPauseReason? {
+        { [self] in on.withLock { $0 } ? .lowPower : nil }
+    }
+}
+
+func analysisConfiguration(
+    _ analyzer: any PictureAnalyzing, limit: Double = 30, pause: PauseSwitch = PauseSwitch()
+) -> AnalysisConfiguration {
+    AnalysisConfiguration(
+        analyzer: analyzer, itemLimit: limit, idlePoll: .milliseconds(50),
+        pausedPoll: .milliseconds(20), pauseReason: pause.reason)
+}
+
+extension Harness {
+    /// Adds distinct generated pictures in one request; their ids in input order.
+    func addPictures(_ count: Int, _ session: Session, words: [String] = []) async throws
+        -> [String]
+    {
+        let inputs = (0..<count).map { n -> [String: Any] in
+            let data = Pictures.png(
+                width: 40 + n, height: 30, bands: [(UInt32(0x204060 + n * 3), 1)], words: words,
+                fontSize: 8)
+            return ["kind": "data", "mime": "image/png", "base64": data.base64EncodedString()]
+        }
+        let reply = try await session.send("items.add", ["inputs": inputs])
+        return (reply.result["outcomes"] as? [[String: Any]] ?? []).compactMap {
+            $0["id"] as? String
+        }
+    }
+
+    /// Waits until nothing waits for analysis; false after `seconds`.
+    func waitUntilAnalysed(_ seconds: Double = 120, core: Core? = nil) async throws -> Bool {
+        let store = (core ?? self.core).store
+        let end = ContinuousClock.now + .seconds(seconds)
+        while ContinuousClock.now < end {
+            if try await store.analysisPendingCount() == 0 { return true }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return false
+    }
+}
+
+@Suite struct AnalysisQueueTests {
+    @Test func oneAtATimeNewestFirstAndPausedUntilTheMachineAllows() async throws {
+        let analyzer = RecordingAnalyzer()
+        let pause = PauseSwitch()
+        pause.on.withLock { $0 = true }
+        let h = try Harness(analysis: analysisConfiguration(analyzer, pause: pause))
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(6, app)
+        #expect(ids.count == 6)
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(300)))
+        try await Task.sleep(for: .milliseconds(200))
+        // Paused: nothing read, all pending, and an add answered without waiting for it.
+        #expect(analyzer.order.isEmpty)
+        #expect(h.core.analysis.pauseReason == .lowPower)
+        let info = try await app.send("library.info")
+        #expect(info.result["analysisPendingCount"] as? Int == 6)
+        let pending = try await app.send("items.get", ["ids": ids])
+        let items = try #require(pending.result["items"] as? [[String: Any]])
+        #expect(items.allSatisfy { $0["analysis"] as? String == "pending" && $0["palette"] == nil })
+
+        pause.on.withLock { $0 = false }
+        #expect(try await h.waitUntilAnalysed())
+        #expect(analyzer.order == ids.reversed())
+        #expect(analyzer.peak == 1)
+        await h.core.stop()
+    }
+
+    @Test func aStalledOrFailedReadingFailsOnceAndIsNotTriedAgain() async throws {
+        let stall = Mutex<String?>(nil)
+        let analyzer = RecordingAnalyzer { id in
+            if stall.withLock({ $0 }) == id {
+                try await Task.sleep(for: .seconds(30))
+            }
+            return .failed("unreadable")
+        }
+        let pause = PauseSwitch()
+        pause.on.withLock { $0 = true }
+        let h = try Harness(analysis: analysisConfiguration(analyzer, limit: 0.3, pause: pause))
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(2, app)
+        stall.withLock { $0 = ids[1] }
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(300)))
+        pause.on.withLock { $0 = false }
+        #expect(try await h.waitUntilAnalysed())
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(analyzer.order == ids.reversed())
+        let got = try await app.send("items.get", ["ids": ids])
+        let items = try #require(got.result["items"] as? [[String: Any]])
+        #expect(items.map { $0["analysis"] as? String } == ["failed", "failed"])
+        #expect(items.allSatisfy { $0["imageTextLength"] == nil && $0["palette"] == nil })
+        let text = try await app.send("items.imageText", ["ids": ids])
+        #expect(text.result["none"] as? [String] == ids)
+        await h.core.stop()
+    }
+
+    @Test func quittingMidQueueResumesWhenTheLibraryOpensAgain() async throws {
+        let analyzer = RecordingAnalyzer(delay: .milliseconds(150))
+        let pause = PauseSwitch()
+        pause.on.withLock { $0 = true }
+        let h = try Harness(analysis: analysisConfiguration(analyzer, pause: pause))
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(8, app)
+        #expect(await h.core.waitUntilIngestIdle(timeout: .seconds(300)))
+        pause.on.withLock { $0 = false }
+        while analyzer.order.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        await h.core.stop()
+        let left = try await h.core.store.analysisPendingCount()
+        #expect(left > 0 && left < 8)
+
+        let again = Core(store: h.core.store, analysis: analysisConfiguration(analyzer))
+        try await again.start()
+        #expect(try await h.waitUntilAnalysed(core: again))
+        // Each picture read once, apart from the one in hand when the core stopped.
+        #expect(Set(analyzer.order) == Set(ids))
+        #expect(analyzer.order.count <= 9)
+        #expect(analyzer.peak == 1)
+        await again.stop()
+    }
+
+    @Test func fieldsTheReadCommandAndTheEvent() async throws {
+        let analyzer = RecordingAnalyzer()
+        let h = try Harness(analysis: analysisConfiguration(analyzer))
+        try await h.core.start()
+        let app = try await h.session()
+        let agent = try await h.session(.agent, scopes: [.read, .add])
+        var events = agent.events.makeAsyncIterator()
+        let ids = try await h.addPictures(1, app)
+        let note = try await app.notes(["never analysed"])
+        var announced = false
+        while !announced, let data = await events.next() {
+            let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            if event["event"] as? String == "analysis.ready" {
+                #expect(event["itemIds"] as? [String] == ids)
+                #expect(event["truncated"] as? Bool == false)
+                announced = true
+            }
+        }
+        let got = try await agent.send("items.get", ["ids": ids + note])
+        let items = try #require(got.result["items"] as? [[String: Any]])
+        #expect(items[0]["analysis"] as? String == "done")
+        #expect(items[0]["imageTextLength"] as? Int == 14)
+        let palette = try #require(items[0]["palette"] as? [[String: Any]])
+        #expect(palette.count == 1 && palette[0]["share"] as? Int == 1000)
+        #expect(palette[0]["color"] as? Int == 0x204060)
+        #expect(items[1]["analysis"] == nil && items[1]["palette"] == nil)
+
+        let read = try await agent.send(
+            "items.imageText", ["ids": ids + note + ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4Z"]])
+        #expect(read.ok)
+        let texts = try #require(read.result["texts"] as? [[String: Any]])
+        #expect(texts.first?["text"] as? String == "QUOKKA\nlantern")
+        #expect(texts.first?["languages"] as? [String] == ["en"])
+        #expect(read.result["none"] as? [String] == note)
+        #expect(read.result["missing"] as? [String] == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4Z"])
+        let search = try await agent.send("items.query", ["filter": ["text": "quokka"]])
+        #expect((search.result["rows"] as? [[Any]])?.compactMap { $0.first as? String } == ids)
+        let info = try await agent.send("library.info")
+        #expect(info.result["analysisPendingCount"] as? Int == 0)
+        await h.core.stop()
+    }
+
+    @Test func paletteMergesEqualColorsAndSharesAddUpTo1000() {
+        func color(_ hex: String, _ weight: Double) -> PaletteColor {
+            PaletteColor(hex: hex, l: 0, a: 0, b: 0, weight: weight)
+        }
+        #expect(
+            Palette.entries([color("#000000", 0.5), color("#000000", 0.5)])
+                == [API.PaletteEntry(color: 0, share: 1000)])
+        let seven = (0..<8).map { color(String(format: "#0000%02X", $0), 1.0 / 8) }
+        let entries = Palette.entries(seven)
+        #expect(entries.count == 6)
+        #expect(entries.reduce(0) { $0 + $1.share } == 1000)
+        let thirds = Palette.entries([
+            color("#FF0000", 1), color("#00FF00", 1), color("#0000FF", 1),
+        ])
+        #expect(thirds.map(\.share) == [334, 333, 333])
+        #expect(Palette.entries([color("#zz", 1)]).isEmpty)
+    }
+}

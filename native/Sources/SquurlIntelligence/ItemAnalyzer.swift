@@ -36,7 +36,7 @@ public struct AnalysisParts: OptionSet, Sendable, Hashable {
     public static let all: AnalysisParts = [.text, .vector, .tags]
 }
 
-/// One call per item: given a thumbnail, runs the parts asked for, side by side, each under its
+/// One call per item: given a thumbnail, runs the parts asked for, one after another, each under its
 /// own time limit. This code opens no connection, loads no model of its own and writes nothing; the
 /// system frameworks it calls were seen to give the same results with the process's network
 /// denied, which does not cover what system services do on their own.
@@ -103,18 +103,22 @@ public struct ItemAnalyzer: Sendable {
         let classifier = self.classifier
         let tagger = self.tagger
 
-        async let text: PartOutcome<ImageText> = Self.part(parts.contains(.text), limits.text) {
+        // One part after another: Vision runs one request at a time in the process
+        // (`VisionLane`), so side by side the later parts' limits would run out while waiting.
+        let text: PartOutcome<ImageText> = await Self.part(parts.contains(.text), limits.text) {
             try await textRecognizer.recognize(image)
         }
-        async let vector: PartOutcome<ImageVector> = Self.part(
+        let vector: PartOutcome<ImageVector> = await Self.part(
             parts.contains(.vector), limits.vector
         ) {
             try await vectorizer.vector(for: image)
         }
-        async let tags: PartOutcome<SuggestedTags> = Self.part(parts.contains(.tags), limits.tags) {
+        let tags: PartOutcome<SuggestedTags> = await Self.part(
+            parts.contains(.tags), limits.tags
+        ) {
             tagger.tags(from: try await classifier.classify(image), classifier: classifier.method)
         }
-        let result = ItemAnalysis(text: await text, vector: await vector, tags: await tags)
+        let result = ItemAnalysis(text: text, vector: vector, tags: tags)
         try Task.checkCancellation()
         return result
     }
