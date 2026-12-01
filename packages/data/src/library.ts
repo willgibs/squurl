@@ -3,6 +3,7 @@
 // so a change made anywhere (this window, an agent, the extension) shows up here, and it tells
 // item listeners which items changed so open views refresh.
 import type {
+  AnalysisReadyEvent,
   ChangeEntity,
   ChangesEvent,
   Collection,
@@ -154,6 +155,7 @@ export class LibraryStore {
     this.unsubscribe = this.client.subscribe((event) => {
       if (event.event === "changes") this.onChanges(event);
       else if (event.event === "media.ready") this.onMediaReady(event);
+      else if (event.event === "analysis.ready") this.onAnalysisReady(event);
     });
     this.offReconnect = this.client.onReconnect?.(() => this.onReconnect()) ?? null;
     try {
@@ -227,6 +229,22 @@ export class LibraryStore {
     };
     for (const l of this.itemListeners) l(change);
     this.dirty.add("collections");
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flush(), this.debounceMs);
+  }
+
+  private onAnalysisReady(event: AnalysisReadyEvent): void {
+    // Analysis (palette, text in a picture) is derived and not in the change feed, as media is:
+    // these records are refetched as for a change to them. A search by text may now match them;
+    // the row itself (size, colour, image) is unchanged, so no image or mosaic reloads.
+    const change: ItemChange = {
+      itemIds: event.itemIds,
+      truncated: event.truncated,
+      entities: ["item_text"],
+      own: false,
+    };
+    for (const l of this.itemListeners) l(change);
+    this.dirty.add("info");
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), this.debounceMs);
   }
