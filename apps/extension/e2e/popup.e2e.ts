@@ -64,7 +64,7 @@ for (const [name, state] of Object.entries(STATES)) {
   for (const scheme of ["light", "dark"] as const) {
     test(`the popup: ${name}, ${scheme}`, async () => {
       await worker.evaluate(
-        async (items) => {
+        async (items: Record<string, unknown>) => {
           await chrome.storage.session.clear();
           await chrome.storage.session.set(items);
         },
