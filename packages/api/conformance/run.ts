@@ -22,7 +22,8 @@ if (!command) {
 }
 const filter = process.argv[at + 2] ?? "";
 const matching = loadScenarios().filter((s) => s.name.includes(filter));
-const selected = matching.filter((s) => scenarioLayer(s) === "core");
+// mockOnly: neither the Swift core nor its service answers it yet, so it is skipped on both.
+const selected = matching.filter((s) => scenarioLayer(s) === "core" && !s.mockOnly);
 const skipped = matching.filter((s) => scenarioLayer(s) !== "core");
 // A run that plays nothing must not pass (a moved folder or a filter that matches nothing).
 if (matching.length === 0) {
@@ -48,8 +49,12 @@ const stdioFailed = await play(selected, stdioAdapter({ command }));
 for (const scenario of skipped) {
   console.log(`skip  stdio  ${scenario.name} (needs the ${scenarioLayer(scenario)} layer)`);
 }
+const coreMockOnly = matching.filter((s) => scenarioLayer(s) === "core" && s.mockOnly);
+for (const scenario of coreMockOnly) {
+  console.log(`skip  stdio  ${scenario.name} (mockOnly: the Swift core does not answer it yet)`);
+}
 console.log(
-  `stdio: ${selected.length - stdioFailed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios skipped`,
+  `stdio: ${selected.length - stdioFailed} of ${selected.length} core scenarios passed; ${skipped.length} service scenarios and ${coreMockOnly.length} mock-only skipped`,
 );
 const onSocket = matching.filter((s) => !s.mockOnly);
 const socketFailed = await play(onSocket, socketAdapter({ command }));

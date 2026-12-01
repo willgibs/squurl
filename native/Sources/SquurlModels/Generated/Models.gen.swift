@@ -607,6 +607,30 @@ extension API {
         case vscode = "vscode"
     }
 
+    /// A case of `Event` (event = "analysis.ready").
+    public struct AnalysisReadyEvent: APIPayload {
+        public var at: Date
+        public var itemIds: [ItemID]
+        public var truncated: Bool
+
+        public init(at: Date, itemIds: [ItemID], truncated: Bool) {
+            self.at = at
+            self.itemIds = itemIds
+            self.truncated = truncated
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.itemIds.count, at: path + ".itemIds", max: 1000, into: &issues)
+        }
+    }
+
+    /// Where reading an item's picture on this Mac stands: pending (not read yet), done (palette and text read), failed (the picture could not be read).
+    public enum AnalysisState: String, Codable, Hashable, Sendable, CaseIterable {
+        case pending = "pending"
+        case done = "done"
+        case failed = "failed"
+    }
+
     public struct ApiError: APIPayload {
         public var code: ErrorCode
         public var message: String
@@ -1760,13 +1784,14 @@ extension API {
         case fetchFailed = "FETCH_FAILED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
         case jobProgress(JobProgressEvent)
         case agentActivity(AgentActivityEvent)
         case mediaReady(MediaReadyEvent)
+        case analysisReady(AnalysisReadyEvent)
         case clientPresence(ClientPresenceEvent)
         case clientPairingRequested(ClientPairingRequestedEvent)
         case clientPairingResolved(ClientPairingResolvedEvent)
@@ -1780,6 +1805,7 @@ extension API {
             case .jobProgress: "job.progress"
             case .agentActivity: "agent.activity"
             case .mediaReady: "media.ready"
+            case .analysisReady: "analysis.ready"
             case .clientPresence: "client.presence"
             case .clientPairingRequested: "client.pairingRequested"
             case .clientPairingResolved: "client.pairingResolved"
@@ -1794,13 +1820,14 @@ extension API {
             case "job.progress": self = .jobProgress(try JobProgressEvent(from: decoder))
             case "agent.activity": self = .agentActivity(try AgentActivityEvent(from: decoder))
             case "media.ready": self = .mediaReady(try MediaReadyEvent(from: decoder))
+            case "analysis.ready": self = .analysisReady(try AnalysisReadyEvent(from: decoder))
             case "client.presence": self = .clientPresence(try ClientPresenceEvent(from: decoder))
             case "client.pairingRequested": self = .clientPairingRequested(try ClientPairingRequestedEvent(from: decoder))
             case "client.pairingResolved": self = .clientPairingResolved(try ClientPairingResolvedEvent(from: decoder))
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .event, in: c,
-                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, client.presence, client.pairingRequested, client.pairingResolved")
+                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved")
             }
         }
 
@@ -1812,6 +1839,7 @@ extension API {
             case .jobProgress(let v): try v.encode(to: encoder)
             case .agentActivity(let v): try v.encode(to: encoder)
             case .mediaReady(let v): try v.encode(to: encoder)
+            case .analysisReady(let v): try v.encode(to: encoder)
             case .clientPresence(let v): try v.encode(to: encoder)
             case .clientPairingRequested(let v): try v.encode(to: encoder)
             case .clientPairingResolved(let v): try v.encode(to: encoder)
@@ -1824,6 +1852,7 @@ extension API {
             case .jobProgress(let v): v.validate(at: path, into: &issues)
             case .agentActivity(let v): v.validate(at: path, into: &issues)
             case .mediaReady(let v): v.validate(at: path, into: &issues)
+            case .analysisReady(let v): v.validate(at: path, into: &issues)
             case .clientPresence(let v): v.validate(at: path, into: &issues)
             case .clientPairingRequested(let v): v.validate(at: path, into: &issues)
             case .clientPairingResolved(let v): v.validate(at: path, into: &issues)
@@ -1939,6 +1968,28 @@ extension API {
 
     /// An http or https URL with a host.
     public typealias HttpUrl = String
+
+    public struct ImageText: APIPayload {
+        public var id: ItemID
+        public var text: String
+        public var truncated: Bool
+        public var languages: [String]
+
+        public init(id: ItemID, text: String, truncated: Bool, languages: [String]) {
+            self.id = id
+            self.text = text
+            self.truncated = truncated
+            self.languages = languages
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.text, at: path + ".text", min: 1, max: 20000, into: &issues)
+            APICheck.count(self.languages.count, at: path + ".languages", max: 10, into: &issues)
+            for (i0, e0) in self.languages.enumerated() {
+                APICheck.string(e0, at: path + ".languages" + "[\(i0)]", min: 2, max: 35, into: &issues)
+            }
+        }
+    }
 
     public struct InboxDiscardResult: APIPayload {
 
@@ -2109,6 +2160,9 @@ extension API {
         public var height: Int
         public var duration: Double?
         public var color: RGB24?
+        public var palette: [PaletteEntry]?
+        public var analysis: AnalysisState?
+        public var imageTextLength: Int?
         public var capturedAt: Date?
         public var addedAt: Date
         public var updatedAt: Date
@@ -2119,7 +2173,7 @@ extension API {
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -2135,6 +2189,9 @@ extension API {
             self.height = height
             self.duration = duration
             self.color = color
+            self.palette = palette
+            self.analysis = analysis
+            self.imageTextLength = imageTextLength
             self.capturedAt = capturedAt
             self.addedAt = addedAt
             self.updatedAt = updatedAt
@@ -2162,6 +2219,9 @@ extension API {
             case height
             case duration
             case color
+            case palette
+            case analysis
+            case imageTextLength
             case capturedAt
             case addedAt
             case updatedAt
@@ -2190,6 +2250,9 @@ extension API {
             self.height = try c.decode(Int.self, forKey: .height)
             self.duration = try c.decodeAbsentOrValue(Double.self, forKey: .duration)
             self.color = try c.decodeAbsentOrValue(RGB24.self, forKey: .color)
+            self.palette = try c.decodeAbsentOrValue([PaletteEntry].self, forKey: .palette)
+            self.analysis = try c.decodeAbsentOrValue(AnalysisState.self, forKey: .analysis)
+            self.imageTextLength = try c.decodeAbsentOrValue(Int.self, forKey: .imageTextLength)
             self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
             self.addedAt = try c.decode(Date.self, forKey: .addedAt)
             self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
@@ -2218,6 +2281,9 @@ extension API {
             try c.encode(height, forKey: .height)
             try c.encodeIfPresent(duration, forKey: .duration)
             try c.encodeIfPresent(color, forKey: .color)
+            try c.encodeIfPresent(palette, forKey: .palette)
+            try c.encodeIfPresent(analysis, forKey: .analysis)
+            try c.encodeIfPresent(imageTextLength, forKey: .imageTextLength)
             try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
             try c.encode(addedAt, forKey: .addedAt)
             try c.encode(updatedAt, forKey: .updatedAt)
@@ -2264,6 +2330,15 @@ extension API {
             }
             if let v = self.color {
                 APICheck.number(Double(v), at: path + ".color", min: 0, max: 16777215, into: &issues)
+            }
+            if let v = self.palette {
+                APICheck.count(v.count, at: path + ".palette", max: 6, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    e0.validate(at: path + ".palette" + "[\(i0)]", into: &issues)
+                }
+            }
+            if let v = self.imageTextLength {
+                APICheck.number(Double(v), at: path + ".imageTextLength", min: 0, max: 9007199254740991, into: &issues)
             }
             APICheck.number(Double(self.viewCount), at: path + ".viewCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
@@ -2522,6 +2597,38 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             for (i0, e0) in self.items.enumerated() {
                 e0.validate(at: path + ".items" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsImageTextParams: APIPayload {
+        public var ids: [ItemID]
+
+        public init(ids: [ItemID]) {
+            self.ids = ids
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 20, into: &issues)
+        }
+    }
+
+    public struct ItemsImageTextResult: APIPayload {
+        public var texts: [ImageText]
+        public var pending: [ItemID]
+        public var none: [ItemID]
+        public var missing: [ItemID]
+
+        public init(texts: [ImageText], pending: [ItemID], none: [ItemID], missing: [ItemID]) {
+            self.texts = texts
+            self.pending = pending
+            self.none = none
+            self.missing = missing
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.texts.enumerated() {
+                e0.validate(at: path + ".texts" + "[\(i0)]", into: &issues)
             }
         }
     }
@@ -2933,10 +3040,11 @@ extension API {
         public var trashCount: Int
         public var collectionCount: Int
         public var tagCount: Int
+        public var analysisPendingCount: Int
         public var latestCursor: SyncCursor
         public var caller: CallerInfo
 
-        public init(id: LibraryID, name: String, createdAt: Date, apiVersion: String, itemCount: Int, hiddenCount: Int, trashCount: Int, collectionCount: Int, tagCount: Int, latestCursor: SyncCursor, caller: CallerInfo) {
+        public init(id: LibraryID, name: String, createdAt: Date, apiVersion: String, itemCount: Int, hiddenCount: Int, trashCount: Int, collectionCount: Int, tagCount: Int, analysisPendingCount: Int, latestCursor: SyncCursor, caller: CallerInfo) {
             self.id = id
             self.name = name
             self.createdAt = createdAt
@@ -2946,6 +3054,7 @@ extension API {
             self.trashCount = trashCount
             self.collectionCount = collectionCount
             self.tagCount = tagCount
+            self.analysisPendingCount = analysisPendingCount
             self.latestCursor = latestCursor
             self.caller = caller
         }
@@ -2958,6 +3067,7 @@ extension API {
             APICheck.number(Double(self.trashCount), at: path + ".trashCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.collectionCount), at: path + ".collectionCount", min: 0, max: 9007199254740991, into: &issues)
             APICheck.number(Double(self.tagCount), at: path + ".tagCount", min: 0, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.analysisPendingCount), at: path + ".analysisPendingCount", min: 0, max: 9007199254740991, into: &issues)
             self.latestCursor.validate(at: path + ".latestCursor", into: &issues)
             self.caller.validate(at: path + ".caller", into: &issues)
         }
@@ -3129,6 +3239,22 @@ extension API {
 
     /// Opaque id of a pending pairing request.
     public typealias PairingRequestID = String
+
+    /// One colour of an item's palette and the share of the picture it covers.
+    public struct PaletteEntry: APIPayload {
+        public var color: RGB24
+        public var share: Int
+
+        public init(color: RGB24, share: Int) {
+            self.color = color
+            self.share = share
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.color), at: path + ".color", min: 0, max: 16777215, into: &issues)
+            APICheck.number(Double(self.share), at: path + ".share", min: 1, max: 1000, into: &issues)
+        }
+    }
 
     /// A colour as a 24-bit integer, 0xRRGGBB.
     public typealias RGB24 = Int

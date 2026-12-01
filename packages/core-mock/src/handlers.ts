@@ -72,6 +72,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     updatedAt: iso(updatedAt),
     ...(hiddenAt !== undefined ? { hiddenAt: iso(hiddenAt) } : {}),
     ...(trashedAt !== undefined ? { trashedAt: iso(trashedAt) } : {}),
+    ...lib.analysis.fields(row),
     tags,
     collectionIds,
   };
@@ -161,7 +162,8 @@ function matches(
       .forItem(row.id)
       .map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name);
     const own = [row.title, row.note, row.sourceTitle, row.sourceUrl, row.url, row.author];
-    if (!textMatches(text, [...own, row.fileName, ...tagNames])) return false;
+    const read = lib.analysis.searchText(row.id);
+    if (!textMatches(text, [...own, row.fileName, ...tagNames, read])) return false;
   }
   return true;
 }
@@ -415,7 +417,15 @@ function addToCollection(
 
 function insertItem(ctx: Context, tx: Tx, input: AddInput): ItemRow {
   const id = ctx.lib.makeId<ItemID>("itm");
-  return tx.put("item", id, { id, ...describe(input), addedAt: tx.now, updatedAt: tx.now, rev: 0 });
+  const row = tx.put("item", id, {
+    id,
+    ...describe(input),
+    addedAt: tx.now,
+    updatedAt: tx.now,
+    rev: 0,
+  });
+  ctx.lib.analysis.begin(row, input.kind === "data" ? base64Bytes(input.base64) : undefined);
+  return row;
 }
 
 function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add"> {
@@ -861,6 +871,7 @@ export const handlers: Handlers = {
       trashCount,
       collectionCount: lib.tables.collection.size,
       tagCount: lib.tables.tag.size,
+      analysisPendingCount: lib.analysis.pendingCount(),
       latestCursor: { epoch: lib.epoch, seq: lib.tables.seq },
       caller: {
         id: ctx.client.id,
@@ -886,6 +897,20 @@ export const handlers: Handlers = {
 
   "items.add": itemsAdd,
   "items.media": itemsMedia,
+  "items.imageText": (ctx, p) => {
+    const result: ResultOf<"items.imageText"> = { texts: [], pending: [], none: [], missing: [] };
+    for (const id of p.ids) {
+      if (!ctx.lib.tables.item.has(id)) {
+        result.missing.push(id);
+        continue;
+      }
+      const answer = ctx.lib.analysis.answer(id);
+      if (answer === "pending") result.pending.push(id);
+      else if (answer === "none") result.none.push(id);
+      else result.texts.push(answer);
+    }
+    return result;
+  },
 
   "items.update": (ctx, p) => {
     const lib = ctx.lib;

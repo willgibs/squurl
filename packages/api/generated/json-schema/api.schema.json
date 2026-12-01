@@ -376,6 +376,43 @@
       ],
       "type": "string"
     },
+    "AnalysisReadyEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "const": "analysis.ready",
+          "type": "string"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "itemIds",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "AnalysisState": {
+      "description": "Where reading an item's picture on this Mac stands: pending (not read yet), done (palette and text read), failed (the picture could not be read).",
+      "enum": [
+        "pending",
+        "done",
+        "failed"
+      ],
+      "type": "string"
+    },
     "ApiError": {
       "properties": {
         "code": {
@@ -1395,7 +1432,7 @@
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -1408,6 +1445,9 @@
         },
         {
           "$ref": "#/$defs/MediaReadyEvent"
+        },
+        {
+          "$ref": "#/$defs/AnalysisReadyEvent"
         },
         {
           "$ref": "#/$defs/ClientPresenceEvent"
@@ -1502,6 +1542,37 @@
       "maxLength": 4096,
       "pattern": "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
       "type": "string"
+    },
+    "ImageText": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "languages": {
+          "items": {
+            "maxLength": 35,
+            "minLength": 2,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "truncated",
+        "languages"
+      ],
+      "type": "object"
     },
     "InboxDiscardResult": {
       "properties": {},
@@ -1631,6 +1702,9 @@
         "addedAt": {
           "$ref": "#/$defs/Timestamp"
         },
+        "analysis": {
+          "$ref": "#/$defs/AnalysisState"
+        },
         "author": {
           "maxLength": 200,
           "type": "string"
@@ -1671,6 +1745,11 @@
         "id": {
           "$ref": "#/$defs/ItemID"
         },
+        "imageTextLength": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "kind": {
           "$ref": "#/$defs/ItemKind"
         },
@@ -1681,6 +1760,13 @@
         "note": {
           "maxLength": 20000,
           "type": "string"
+        },
+        "palette": {
+          "items": {
+            "$ref": "#/$defs/PaletteEntry"
+          },
+          "maxItems": 6,
+          "type": "array"
         },
         "rev": {
           "maximum": 9007199254740991,
@@ -1937,6 +2023,57 @@
       },
       "required": [
         "items",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsImageTextParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsImageTextResult": {
+      "properties": {
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "none": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "texts": {
+          "items": {
+            "$ref": "#/$defs/ImageText"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "texts",
+        "pending",
+        "none",
         "missing"
       ],
       "type": "object"
@@ -2318,6 +2455,11 @@
     },
     "LibraryInfoResult": {
       "properties": {
+        "analysisPendingCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "apiVersion": {
           "maxLength": 32,
           "type": "string"
@@ -2375,6 +2517,7 @@
         "trashCount",
         "collectionCount",
         "tagCount",
+        "analysisPendingCount",
         "latestCursor",
         "caller"
       ],
@@ -2530,6 +2673,24 @@
       "description": "Opaque id of a pending pairing request.",
       "pattern": "^[A-Za-z0-9_-]{1,64}$",
       "type": "string"
+    },
+    "PaletteEntry": {
+      "description": "One colour of an item's palette and the share of the picture it covers.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "share": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "share"
+      ],
+      "type": "object"
     },
     "Params": {
       "x-generic": "Params"

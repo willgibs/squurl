@@ -48,6 +48,14 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "items.imageText": {
+    name: "items.imageText",
+    summary: "Get the text read from the pictures of up to 20 items (at most 20,000 characters each, cut at a line end) and the languages it was read in. Read on this Mac; lists apart items still pending, items with no text and ids that do not exist.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
   "items.add": {
     name: "items.add",
     summary: "Add items from files, URLs, inline data or notes. An exact duplicate reports the existing item.",
@@ -346,6 +354,7 @@ export interface CommandMap {
   "items.query": { params: T.ItemsQueryParams; result: T.ItemsQueryResult };
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
   "items.media": { params: T.ItemsMediaParams; result: T.ItemsMediaResult };
+  "items.imageText": { params: T.ItemsImageTextParams; result: T.ItemsImageTextResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };
   "items.trash": { params: T.ItemIDsParams; result: T.ItemsStateResult };

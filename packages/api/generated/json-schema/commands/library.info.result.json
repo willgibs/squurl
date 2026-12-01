@@ -92,6 +92,11 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "analysisPendingCount": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
     "apiVersion": {
       "maxLength": 32,
       "type": "string"
@@ -149,6 +154,7 @@
     "trashCount",
     "collectionCount",
     "tagCount",
+    "analysisPendingCount",
     "latestCursor",
     "caller"
   ],

@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.6.0"
+    public static let version = "0.7.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -48,6 +48,13 @@ extension API {
             public typealias Params = API.ItemsMediaParams
             public typealias Result = API.ItemsMediaResult
             public static let info = CommandInfo(name: "items.media", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Get the text read from the pictures of up to 20 items (at most 20,000 characters each, cut at a line end) and the languages it was read in. Read on this Mac; lists apart items still pending, items with no text and ids that do not exist.
+        public enum ItemsImageText: APICommand {
+            public typealias Params = API.ItemsImageTextParams
+            public typealias Result = API.ItemsImageTextResult
+            public static let info = CommandInfo(name: "items.imageText", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Add items from files, URLs, inline data or notes. An exact duplicate reports the existing item.
@@ -308,6 +315,7 @@ extension API {
             ItemsQuery.info,
             ItemsGet.info,
             ItemsMedia.info,
+            ItemsImageText.info,
             ItemsAdd.info,
             ItemsUpdate.info,
             ItemsTrash.info,

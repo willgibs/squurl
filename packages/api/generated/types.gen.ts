@@ -103,6 +103,17 @@ export interface AgentActivityEvent {
 export type AgentAppSetup = "claude_desktop" | "claude_code" | "cursor" | "vscode";
 export const AgentAppSetupValues = ["claude_desktop", "claude_code", "cursor", "vscode"] as const;
 
+export interface AnalysisReadyEvent {
+  event: "analysis.ready";
+  at: Timestamp;
+  itemIds: ItemID[];
+  truncated: boolean;
+}
+
+/** Where reading an item's picture on this Mac stands: pending (not read yet), done (palette and text read), failed (the picture could not be read). */
+export type AnalysisState = "pending" | "done" | "failed";
+export const AnalysisStateValues = ["pending", "done", "failed"] as const;
+
 export interface ApiError {
   code: ErrorCode;
   message: string;
@@ -391,8 +402,8 @@ export type Cursor = string;
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one. */
-export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent;
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one. */
+export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent;
 
 /** Lowercase #rrggbb. */
 export type HexColor = string;
@@ -421,6 +432,13 @@ export interface HistoryUndoResult {
 
 /** An http or https URL with a host. */
 export type HttpUrl = string;
+
+export interface ImageText {
+  id: ItemID;
+  text: string;
+  truncated: boolean;
+  languages: string[];
+}
 
 export type InboxDiscardResult = Record<string, never>;
 
@@ -479,6 +497,9 @@ export interface Item {
   height: number;
   duration?: number | undefined;
   color?: RGB24 | undefined;
+  palette?: PaletteEntry[] | undefined;
+  analysis?: AnalysisState | undefined;
+  imageTextLength?: number | undefined;
   capturedAt?: Timestamp | undefined;
   addedAt: Timestamp;
   updatedAt: Timestamp;
@@ -542,6 +563,17 @@ export interface ItemsGetParams {
 
 export interface ItemsGetResult {
   items: Item[];
+  missing: ItemID[];
+}
+
+export interface ItemsImageTextParams {
+  ids: ItemID[];
+}
+
+export interface ItemsImageTextResult {
+  texts: ImageText[];
+  pending: ItemID[];
+  none: ItemID[];
   missing: ItemID[];
 }
 
@@ -633,6 +665,7 @@ export interface LibraryInfoResult {
   trashCount: number;
   collectionCount: number;
   tagCount: number;
+  analysisPendingCount: number;
   latestCursor: SyncCursor;
   caller: CallerInfo;
 }
@@ -676,6 +709,12 @@ export interface PairingRequest {
 
 /** Opaque id of a pending pairing request. */
 export type PairingRequestID = string;
+
+/** One colour of an item's palette and the share of the picture it covers. */
+export interface PaletteEntry {
+  color: RGB24;
+  share: number;
+}
 
 /** A colour as a 24-bit integer, 0xRRGGBB. */
 export type RGB24 = number;

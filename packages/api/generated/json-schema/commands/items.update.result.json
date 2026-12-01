@@ -6,6 +6,15 @@
       "type": "string",
       "x-id-prefix": "act"
     },
+    "AnalysisState": {
+      "description": "Where reading an item's picture on this Mac stands: pending (not read yet), done (palette and text read), failed (the picture could not be read).",
+      "enum": [
+        "pending",
+        "done",
+        "failed"
+      ],
+      "type": "string"
+    },
     "CollectionID": {
       "description": "A collection: \"col_\" and a 26-character ULID.",
       "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -22,6 +31,9 @@
       "properties": {
         "addedAt": {
           "$ref": "#/$defs/Timestamp"
+        },
+        "analysis": {
+          "$ref": "#/$defs/AnalysisState"
         },
         "author": {
           "maxLength": 200,
@@ -63,6 +75,11 @@
         "id": {
           "$ref": "#/$defs/ItemID"
         },
+        "imageTextLength": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
         "kind": {
           "$ref": "#/$defs/ItemKind"
         },
@@ -73,6 +90,13 @@
         "note": {
           "maxLength": 20000,
           "type": "string"
+        },
+        "palette": {
+          "items": {
+            "$ref": "#/$defs/PaletteEntry"
+          },
+          "maxItems": 6,
+          "type": "array"
         },
         "rev": {
           "maximum": 9007199254740991,
@@ -171,6 +195,24 @@
         "id",
         "name",
         "origin"
+      ],
+      "type": "object"
+    },
+    "PaletteEntry": {
+      "description": "One colour of an item's palette and the share of the picture it covers.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "share": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "share"
       ],
       "type": "object"
     },

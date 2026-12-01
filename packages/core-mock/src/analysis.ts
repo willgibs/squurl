@@ -1,0 +1,231 @@
+// The mock's stand-in for picture analysis (contract 0.7.0, "Picture analysis"): a palette worked
+// out from the item's colour by a fixed rule, and text taken from a PNG's "Squurl text" tEXt chunk
+// or from the invented texts of a few sample items. Nothing here looks at pixels.
+import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
+import type { AnalysisState, ImageText, ItemID, ItemKind, PaletteEntry } from "@squurl/api/types";
+import { contentHash, textBytes } from "./ids.ts";
+import type { ItemRow, Tables } from "./store.ts";
+
+/** The tEXt keyword the mock reads a picture's text from. */
+export const MOCK_TEXT_KEYWORD = "Squurl text";
+
+/** Kinds with a still picture of their own in the mock (it makes no link previews). */
+const PICTURE_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
+
+interface Reading {
+  state: AnalysisState;
+  /**
+   * Revealed when the reading is done; empty when the picture holds no text. Already cut to
+   * IMAGE_TEXT_MAX code points, so the mock never holds more text than the contract returns.
+   */
+  text: string;
+  truncated: boolean;
+  /** Code points of the whole text before the cut (imageTextLength). */
+  length: number;
+  languages: string[];
+}
+
+/** A reading of `text` in `languages`, cut once to the contract's limit. */
+function reading(state: AnalysisState, text: string, languages: string[]): Reading {
+  return { state, ...cutText(text), length: Array.from(text).length, languages };
+}
+
+/** Shares for 3, 4 and 5 colours; each adds up to 1000, the largest first. */
+const SHARES: Record<number, number[]> = {
+  3: [560, 290, 150],
+  4: [480, 260, 160, 100],
+  5: [420, 240, 160, 110, 70],
+};
+
+const channels = (c: number): [number, number, number] => [
+  (c >> 16) & 255,
+  (c >> 8) & 255,
+  c & 255,
+];
+const rgb = ([r, g, b]: number[]): number =>
+  (Math.round(r as number) << 16) | (Math.round(g as number) << 8) | Math.round(b as number);
+const mix = (c: number, to: number, t: number): number => {
+  const a = channels(c);
+  const b = channels(to);
+  return rgb(a.map((v, i) => v + ((b[i] as number) - v) * t));
+};
+
+/**
+ * The palette rule: the item's colour first, then a darker shade, a lighter tint, its channels
+ * turned (r, g, b to g, b, r) and greyed, and a neutral of its lightness; 3 to 5 entries
+ * (3 plus the colour modulo 3).
+ */
+export function mockPalette(color: number): PaletteEntry[] {
+  const [r, g, b] = channels(color);
+  const grey = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+  const colors = [
+    color,
+    mix(color, 0x000000, 0.45),
+    mix(color, 0xffffff, 0.5),
+    mix(rgb([g, b, r]), 0x808080, 0.4),
+    rgb([grey, grey, grey]),
+  ];
+  const shares = SHARES[3 + (color % 3)] as number[];
+  return shares.map((share, i) => ({ color: colors[i] as number, share }));
+}
+
+/** At most IMAGE_TEXT_MAX code points, cut at the end of the last whole line that fits. */
+export function cutText(text: string): { text: string; truncated: boolean } {
+  const points = Array.from(text);
+  if (points.length <= IMAGE_TEXT_MAX) return { text, truncated: false };
+  const head = points.slice(0, IMAGE_TEXT_MAX).join("");
+  if (points[IMAGE_TEXT_MAX] === "\n") return { text: head, truncated: true };
+  const end = head.lastIndexOf("\n");
+  return { text: end > 0 ? head.slice(0, end) : head, truncated: true };
+}
+
+/** Latin-1 bytes as a string, one byte at a time (no spread, so any length is safe). */
+function latin1(bytes: Uint8Array): string {
+  let out = "";
+  for (const byte of bytes) out += String.fromCharCode(byte);
+  return out;
+}
+
+/**
+ * The text of a PNG's `Squurl text` tEXt chunk (Latin-1), or "" when it has none. A test
+ * affordance of the mock only: the Swift core reads pixels. It reads only inside `bytes` (a chunk
+ * whose length runs past the end is cut there), always moves forward, and stops at IEND.
+ */
+export function pngText(bytes: Uint8Array): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let at = 8;
+  while (at + 12 <= bytes.length) {
+    const length = view.getUint32(at);
+    const type = latin1(bytes.subarray(at + 4, at + 8));
+    if (type === "IEND") break;
+    if (type === "tEXt") {
+      const data = bytes.subarray(at + 8, Math.min(at + 8 + length, bytes.length));
+      const zero = data.indexOf(0);
+      // A tEXt keyword is 1 to 79 bytes.
+      if (zero >= 1 && zero <= 79 && latin1(data.subarray(0, zero)) === MOCK_TEXT_KEYWORD) {
+        return latin1(data.subarray(zero + 1))
+          .replace(/\r\n?/g, "\n")
+          .trim();
+      }
+    }
+    at += 12 + length;
+  }
+  return "";
+}
+
+/** Invented texts for the newest sample images (original words, written for Squurl). */
+const SAMPLE_TEXTS: { text: string; languages: string[] }[] = [
+  {
+    text: "OPEN STUDIO\nSaturday the fourteenth\nKiln yard, north gate\nDoors at ten",
+    languages: ["en"],
+  },
+  {
+    text: "Marché du soir\nfruits, fleurs, pain chaud\njusqu'à vingt et une heures",
+    languages: ["fr"],
+  },
+  {
+    text: "LINEN & OCHRE\nA small catalogue of quiet colours\nVolume three",
+    languages: ["en"],
+  },
+  {
+    text: "SIGNAL/NOISE\nposter series one to twelve\nprinted in two inks",
+    languages: ["en"],
+  },
+  {
+    text: "Lantern Ferry\nboats leave every hour\nlast crossing 23:40",
+    languages: ["en"],
+  },
+];
+
+export class MockAnalysis {
+  private readonly readings = new Map<ItemID, Reading>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * @param manual true: pending readings finish only when `finish` is called (tests drive the
+   * tick); false: they finish on a timer right after the add, as the mock's other derived data.
+   * @param emit announces items that left pending.
+   */
+  constructor(
+    private readonly tables: Tables,
+    private readonly manual: boolean,
+    private readonly emit: (itemIds: ItemID[]) => void,
+  ) {}
+
+  /** Seeded items are read already; the newest sample images in the library carry the texts. */
+  seed(): void {
+    const pictures = [...this.tables.item.values()]
+      .filter((row) => PICTURE_KINDS.has(row.kind))
+      .sort((a, b) => b.addedAt - a.addedAt);
+    let images = 0;
+    for (const row of pictures) {
+      const shown = row.trashedAt === undefined && row.hiddenAt === undefined;
+      const sample = row.kind === "image" && shown ? SAMPLE_TEXTS[images++] : undefined;
+      this.readings.set(row.id, reading("done", sample?.text ?? "", sample?.languages ?? []));
+    }
+  }
+
+  /** A new item: pending when it has a picture (failed when the mock could not measure it). */
+  begin(row: ItemRow, bytes?: Uint8Array): void {
+    if (!PICTURE_KINDS.has(row.kind)) return;
+    const text = bytes ? pngText(bytes) : "";
+    const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
+    this.readings.set(row.id, reading(state, text, text ? ["en"] : []));
+    if (state === "pending" && !this.manual && this.timer === undefined) {
+      this.timer = setTimeout(() => this.finish(), 0);
+    }
+  }
+
+  /** Finishes every pending reading of an item that still exists; returns their ids. */
+  finish(): ItemID[] {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    const done: ItemID[] = [];
+    for (const [id, reading] of this.readings) {
+      if (reading.state !== "pending" || !this.tables.item.has(id)) continue;
+      reading.state = "done";
+      done.push(id);
+    }
+    if (done.length) this.emit(done);
+    return done;
+  }
+
+  pendingCount(): number {
+    let n = 0;
+    for (const [id, r] of this.readings) if (r.state === "pending" && this.tables.item.has(id)) n++;
+    return n;
+  }
+
+  /** The derived fields `Item` carries. */
+  fields(row: ItemRow): {
+    palette?: PaletteEntry[];
+    analysis?: AnalysisState;
+    imageTextLength?: number;
+  } {
+    const reading = this.readings.get(row.id);
+    if (!reading) return {};
+    if (reading.state !== "done") return { analysis: reading.state };
+    return {
+      // An item the mock gave no colour gets one from its content, the same on every run.
+      palette: mockPalette(
+        row.color ?? Number.parseInt(contentHash(textBytes(row.contentKey)).slice(0, 6), 16),
+      ),
+      analysis: "done",
+      imageTextLength: reading.length,
+    };
+  }
+
+  /** The text a search reads, once the reading is done. */
+  searchText(id: ItemID): string | undefined {
+    const reading = this.readings.get(id);
+    return reading?.state === "done" && reading.text ? reading.text : undefined;
+  }
+
+  /** One id's answer for items.imageText. */
+  answer(id: ItemID): ImageText | "pending" | "none" {
+    const reading = this.readings.get(id);
+    if (reading?.state === "pending") return "pending";
+    if (reading?.state !== "done" || !reading.text) return "none";
+    return { id, text: reading.text, truncated: reading.truncated, languages: reading.languages };
+  }
+}

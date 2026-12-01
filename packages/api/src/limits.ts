@@ -147,3 +147,6 @@ function requestOfBytesTooLarge(bytes: number): ApiError | null {
   const message = `the request is ${bytes} bytes; the limit is ${MAX_REQUEST_BYTES} (send bulk adds in several calls)`;
   return { code: "INVALID", message, issues: [{ path: "$", message }] };
 }
+
+/** The most text `items.imageText` returns for one item, in code points (cut at a line end). */
+export const IMAGE_TEXT_MAX = 20_000;
