@@ -395,14 +395,15 @@ extension LibraryStore {
     /// it leads outside the library); `.waits` when it is still there and worth another try;
     /// `.refused` when what sits there is not of the kind `accepts` names (an original is a file
     /// or a link, a derived folder is a folder), which is left alone. The path is split byte by
-    /// byte, as the file system splits it. The folder holding it is resolved and must lie inside
-    /// the library; the last component is removed as it is, so a link there is removed and never
-    /// followed.
+    /// byte, as the file system splits it, and one holding a NUL is never passed on. The folder
+    /// holding it is resolved and must lie inside the library; the last component is removed as
+    /// it is, so a link there is removed and never followed.
     static func removeInsideLibrary(
         _ relative: String, _ package: LibraryPackage, accepts: OwnFile
     ) -> FileRemoval {
         let parts = relative.utf8.split(separator: UInt8(ascii: "/"))
-        guard relative.utf8.first != UInt8(ascii: "/"), let name = parts.last,
+        guard relative.utf8.first != UInt8(ascii: "/"), !relative.utf8.contains(0),
+            let name = parts.last,
             !parts.contains(where: { $0.elementsEqual("..".utf8) || $0.elementsEqual(".".utf8) })
         else { return .gone }
         let url = package.url(forRelativePath: relative)
