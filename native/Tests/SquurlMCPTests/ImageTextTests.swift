@@ -67,4 +67,30 @@ import Testing
         #expect(result.structured["items"]?.array?.count == 1)
         #expect(result.summary.contains("not available"))
     }
+
+    /// The real Swift core answers `items.imageText` with UNKNOWN_COMMAND until lane BE2.
+    @Test func theRealCoreStillReturnsTheRecordsAndSaysSo() async throws {
+        let fixture = try CoreFixture()
+        let (h, _) = try await fixture.harness()
+        let added = await h.call(
+            "add_items",
+            [
+                "inputs": [
+                    [
+                        "kind": "image", "mime": "image/png",
+                        "base64": .string(makeImage().base64EncodedString()),
+                    ]
+                ]
+            ])
+        #expect(!added.isError, "\(added.json.serialized())")
+        let id = try #require(added.structured["outcomes"]?.array?.first?["id"])
+        let result = await h.call("get_items", ["ids": [id], "withImageText": true])
+        #expect(!result.isError, "\(result.json.serialized())")
+        #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
+        #expect(try #require(result.parsedDataBlock) == result.structured)
+        let items = result.structured["items"]?.array ?? []
+        #expect(items.count == 1)
+        #expect(items.first?["imageText"] == nil)
+        #expect(result.summary.contains("not available"))
+    }
 }
