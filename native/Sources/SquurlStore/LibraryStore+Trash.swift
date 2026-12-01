@@ -164,6 +164,7 @@ extension LibraryStore {
                     deleted: 0, notInTrash: notInTrash, missing: missing, activity: nil)
             }
             try Self.markEarlierActivity(db, deletion: tx.activityID)
+            tx.summary = ActivitySentence.deleted(kind, ids.count)
             try Self.recordActivity(
                 db, tx: tx, kind: kind, context: context, undoes: nil, deletedForever: ids.count)
             return DeletionOutcome(

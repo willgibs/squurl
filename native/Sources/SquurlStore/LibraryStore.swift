@@ -268,22 +268,24 @@ public final class LibraryStore: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         // A deletion forever keeps no journal: it cannot be undone, and the rows it removed
-        // (titles, addresses, file names) must not outlive them.
+        // (titles, addresses, file names) must not outlive them. Its sentence holds a count only.
         let forward = deletedForever == nil ? try encoder.encode(tx.forward) : Data("[]".utf8)
         let inverse = deletedForever == nil ? try encoder.encode(tx.inverse) : Data("[]".utf8)
+        // Who wrote it and what it touched, as they were now (contract 0.10.0).
+        let writer = try writer(db, context)
         try db.execute(
             sql: """
                 INSERT INTO activity
                     (id, batch_id, client_id, kind, summary, at, forward, inverse, undoes, rev,
-                     deleted, cannot_undo)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     deleted, cannot_undo, client_kind, client_name, touched)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 tx.activityID.rawValue, context.batch.rawValue, context.client.rawValue, kind,
-                deletedForever == nil ? context.summary : nil, tx.now,
-                String(decoding: forward, as: UTF8.self),
+                context.summary ?? tx.summary, tx.now, String(decoding: forward, as: UTF8.self),
                 String(decoding: inverse, as: UTF8.self), undoes?.rawValue, tx.lastSeq,
-                deletedForever, deletedForever == nil ? nil : "deleted_forever",
+                deletedForever, deletedForever == nil ? nil : "deleted_forever", writer.kind,
+                writer.name, try encodeTouched(touched(tx.forward)),
             ])
     }
 

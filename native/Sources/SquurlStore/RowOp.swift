@@ -90,6 +90,8 @@ struct WriteTx {
     private(set) var forward: [RowOp] = []
     private(set) var inverse: [RowOp] = []
     private(set) var lastSeq: Int64 = 0
+    /// The activity's sentence (`ActivitySentence`), set by the body that makes the change.
+    var summary: String?
 
     init(db: Database, activityID: ActivityID, client: ClientID, now: Int64) {
         self.db = db

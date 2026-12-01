@@ -73,19 +73,15 @@ extension LibraryStore {
         for item in items { prepared.append(await prepare(item, measure: measure)) }
         let ready = prepared
         do {
-            let summarize: @Sendable ([ItemAddOutcome]) -> String? = { outcomes in
-                let n = outcomes.filter { if case .added = $0 { true } else { false } }.count
-                return "Added \(n) item\(n == 1 ? "" : "s")"
-            }
-            let (outcomes, activity) = try await recordedWrite(
-                "items.add", context,
-                summary: summarize
-            ) { tx -> [ItemAddOutcome] in
+            let (outcomes, activity) = try await recordedWrite("items.add", context) {
+                tx -> [ItemAddOutcome] in
+                var into: String?
                 if let collection {
                     guard
-                        try tx.fetchRow("collections", key: ["id": .text(collection.rawValue)])
-                            != nil
+                        let row = try tx.fetchRow(
+                            "collections", key: ["id": .text(collection.rawValue)])
                     else { throw StoreError.notFound(collection.rawValue) }
+                    if case .text(let name)? = row["name"] { into = name }
                 }
                 var outcomes: [ItemAddOutcome] = []
                 for entry in ready {
@@ -108,6 +104,8 @@ extension LibraryStore {
                         outcomes.append(.added(item.id))
                     }
                 }
+                let added = outcomes.filter { if case .added = $0 { true } else { false } }.count
+                tx.summary = ActivitySentence.added(added, to: into)
                 return outcomes
             }
             // Copies made for inputs that turned out to be duplicates go again.
@@ -312,6 +310,7 @@ extension LibraryStore {
         if case .set(let date) = patch.capturedAt { values["captured_at"] = .of(date?.millis) }
         let set = values
         return try await recordedWrite("items.update", context) { tx in
+            tx.summary = ActivitySentence.editedItem
             let key: SQLRow = ["id": .text(id.rawValue)]
             guard let row = try tx.fetchRow("items", key: key) else {
                 throw StoreError.notFound(id.rawValue)
@@ -343,15 +342,8 @@ extension LibraryStore {
             }
         var seen = Set<ItemID>()
         let unique = ids.filter { seen.insert($0).inserted }
-        let verb =
-            switch kind {
-            case "items.trash": "Trashed"
-            case "items.restore": "Restored"
-            case "items.hide": "Hid"
-            default: "Unhid"
-            }
         let summarize: @Sendable (ItemStateChange) -> String? = { change in
-            "\(verb) \(change.changed.count) item\(change.changed.count == 1 ? "" : "s")"
+            ActivitySentence.itemState(kind, change.changed.count)
         }
         let (result, activity) = try await recordedWrite(
             kind, context,

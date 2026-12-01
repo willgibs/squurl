@@ -494,15 +494,21 @@ enum Handlers {
         let page = try await call.store.activities(
             batch: params.batchId, client: params.clientId, before: params.before,
             limit: params.limit ?? 50)
-        let names = try await call.store.clientNames(Set(page.activities.map(\.clientID)))
+        // An activity keeps its client's name; one written before 0.10.0 takes the name now.
+        let names = try await call.store.clientNames(
+            Set(page.activities.filter { $0.clientName == nil }.map(\.clientID)))
         return API.HistoryListResult(
             activities: page.activities.map { a in
                 API.Activity(
                     id: a.id, batchId: a.batchID, clientId: a.clientID,
-                    clientName: names[a.clientID].map { String($0.unicodeScalars.prefix(120)) },
+                    clientName: (a.clientName ?? names[a.clientID]).map {
+                        String($0.unicodeScalars.prefix(120))
+                    },
+                    clientKind: a.clientKind.flatMap(API.ClientKind.init(rawValue:)),
                     command: a.kind,
                     summary: a.summary.map { String($0.unicodeScalars.prefix(500)) },
-                    at: a.at, undoes: a.undoes, undoneBy: a.undoneBy, deleted: a.deleted,
+                    touched: a.touched, at: a.at, undoes: a.undoes, undoneBy: a.undoneBy,
+                    deleted: a.deleted,
                     cannotUndo: a.cannotUndo.flatMap(API.ActivityCannotUndo.init(rawValue:)))
             }, hasMore: page.hasMore)
     }

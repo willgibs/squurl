@@ -120,8 +120,9 @@ extension LibraryStore {
     static func activityRecord(_ row: Row) -> ActivityRecord {
         ActivityRecord(
             id: ActivityID(unchecked: row["id"]), batchID: BatchID(unchecked: row["batch_id"]),
-            clientID: ClientID(unchecked: row["client_id"]), kind: row["kind"],
-            summary: row["summary"], at: Date(millis: row["at"]),
+            clientID: ClientID(unchecked: row["client_id"]), clientKind: row["client_kind"],
+            clientName: row["client_name"], kind: row["kind"], summary: row["summary"],
+            touched: decodeTouched(row["touched"]), at: Date(millis: row["at"]),
             undoes: (row["undoes"] as String?).map(ActivityID.init(unchecked:)),
             undoneBy: (row["undone_by"] as String?).map(ActivityID.init(unchecked:)),
             deleted: row["deleted"], cannotUndo: row["cannot_undo"])
@@ -232,6 +233,7 @@ extension LibraryStore {
                     try tx.update(
                         "activity", key: ["id": .text(target.rawValue)],
                         set: ["undone_by": .text(tx.activityID.rawValue)])
+                    tx.summary = ActivitySentence.undid(row["summary"])
                     try Self.recordActivity(
                         db, tx: tx, kind: "history.undo", context: context, undoes: target)
                     created.append(UndoStep(undone: target, activity: tx.activityID))
