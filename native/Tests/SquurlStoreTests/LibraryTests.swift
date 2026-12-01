@@ -39,6 +39,7 @@ import Testing
         #expect(
             migrations == [
                 "v1", "v2", "v3", "v4_ingest", "v5_bus", "v6_link_url", "v7_source_search",
+                "v8_tag_search",
             ])
         #expect(appKind == "app")
         let expected: Set<String> = [

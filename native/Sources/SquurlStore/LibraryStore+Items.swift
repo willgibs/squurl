@@ -420,12 +420,41 @@ extension LibraryStore {
         return (parts.joined(separator: " AND "), arguments)
     }
 
-    /// Turns user text into a safe FTS5 query: every word must match, as a prefix.
+    /// Turns user text into a safe FTS5 query: every word must start a word of the item, in
+    /// any order. Words are split as the index's tokenizer splits them (packages/api/README.md,
+    /// "Text search"): letters, numbers and private-use characters make words, the Latin
+    /// diacritics (U+0300 to U+0331, those `remove_diacritics 2` drops) join them, and every
+    /// other character separates them. Quoting each word keeps query syntax out.
     static func ftsQuery(_ text: String) -> String? {
-        let words = text.split { !$0.isLetter && !$0.isNumber }
+        var words: [String] = []
+        var word = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if isWordScalar(scalar) {
+                word.append(scalar)
+            } else if !word.isEmpty {
+                words.append(String(word))
+                word = String.UnicodeScalarView()
+            }
+        }
+        if !word.isEmpty { words.append(String(word)) }
         guard !words.isEmpty else { return nil }
         return words.map { "\"\($0)\"*" }.joined(separator: " ")
     }
+
+    static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+            .decimalNumber, .letterNumber, .otherNumber, .privateUse:
+            return true
+        default:
+            return diacritics.contains(scalar.value)
+        }
+    }
+
+    /// The combining marks SQLite's `remove_diacritics 2` folds away inside a word.
+    static let diacritics: Set<UInt32> = Set(
+        [0x300...0x304, 0x306...0x30C, 0x323...0x328, 0x330...0x331].flatMap { $0 }
+            + [0x30F, 0x311, 0x31B, 0x32D, 0x32E])
 
     // MARK: Records
 
