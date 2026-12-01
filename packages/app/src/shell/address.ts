@@ -113,37 +113,61 @@ export function decodeCodes(text: string): string {
   });
 }
 
-// A path segment with its %-codes as letters, unless cleaning would remove or change any of
-// them: then it is shown as stored (cleaned), so nothing hidden is ever decoded into view.
-function segment(raw: string): string {
-  const decoded = decodeCodes(raw);
-  if (decoded !== raw && cleanUntrustedText(decoded, NO_CAP) === decoded) return decoded;
-  return cleanUntrustedText(raw, NO_CAP);
+const bytes = new TextEncoder();
+
+/** Every character outside printable ASCII as its %-codes (a lone surrogate as U+FFFD's). */
+function encodeOdd(text: string): string {
+  return text.replace(/[^\x21-\x7e]/gu, (ch) =>
+    Array.from(bytes.encode(ch), (b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`).join(
+      "",
+    ),
+  );
 }
 
-/** The site of an address as stored (never decoded from punycode), without user info or www. */
-export function siteOf(url: string): string {
-  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(url)?.[1] ?? url;
-  const host = authority.slice(authority.lastIndexOf("@") + 1).replace(/^www\./i, "");
-  return cleanUntrustedText(host, NO_CAP);
+// A path segment with its %-codes as letters, unless cleaning would remove or change anything in
+// it: then the segment is shown with every character beyond printable ASCII as its %-code, so
+// nothing hidden (a direction override, a zero-width character, a control) is decoded into view
+// or silently dropped.
+function segment(raw: string): string {
+  const decoded = decodeCodes(raw);
+  if (cleanUntrustedText(decoded, NO_CAP) === decoded) return decoded;
+  return encodeOdd(raw);
 }
 
 /**
- * An address shortened for display: no scheme, no leading www., no query and no `#` part,
- * %-codes as letters. Past `max` characters the middle of the path becomes "…", keeping the
- * site and the last segment (each cut in its middle if it alone is too long).
+ * The site of an address as stored (never decoded from punycode): the host and port after any
+ * user part, without a leading www. Past `max` characters its middle becomes "…", so its end
+ * (the part that says whose site it is) always shows.
  */
-export function shortAddress(url: string, max = ADDRESS_MAX): string {
-  const site = siteOf(url);
-  const rest = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]*(.*)$/is.exec(url)?.[1] ?? "";
+export function siteOf(url: string, max = ADDRESS_MAX): string {
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#\\]*)/i.exec(url)?.[1] ?? url;
+  const host = authority.slice(authority.lastIndexOf("@") + 1);
+  const site = cleanUntrustedText(/^www\.[^.:]/i.test(host) ? host.slice(4) : host, NO_CAP);
+  return middle(site, max);
+}
+
+/**
+ * An address shortened for display, as its parts: the site, then each path segment (the cut
+ * middle of the path as one "…" part). No scheme, no leading www., no query and no `#` part,
+ * %-codes as letters. Past `max` characters the middle of the path becomes "…", keeping the
+ * whole site and the last segment (cut in its middle if it alone is too long). The site is never
+ * cut to make room for the path.
+ */
+export function addressParts(url: string, max = ADDRESS_MAX): string[] {
+  const site = siteOf(url, max);
+  const rest = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\\]*(.*)$/is.exec(url)?.[1] ?? "";
   const path = rest.split(/[?#]/, 1)[0] ?? "";
-  const parts = path === "/" ? [] : path.split("/").slice(1).map(segment);
-  const full = [site, ...parts].join("/");
-  if (length(full) <= max) return full;
+  const parts = path === "/" ? [] : path.split(/[/\\]/).slice(1).map(segment);
+  if (length([site, ...parts].join("/")) <= max) return [site, ...parts];
   const last = [...parts].reverse().find((p) => p !== "") ?? "";
-  const lead = parts.length > 1 ? `${site}/…/` : `${site}/`;
-  if (length(site) > max / 2) return middle(full, max);
-  return lead + middle(last, Math.max(8, max - length(lead)));
+  const lead = parts.length > 1 ? [site, "…"] : [site];
+  const room = max - length(lead.join("/")) - 1;
+  return [...lead, middle(last, Math.max(8, room))];
+}
+
+/** The address shortened for display, as one string (see `addressParts`). */
+export function shortAddress(url: string, max = ADDRESS_MAX): string {
+  return addressParts(url, max).join("/");
 }
 
 /**
@@ -157,7 +181,7 @@ export function openAddress(url: string | undefined): boolean {
   const a = document.createElement("a");
   a.href = href;
   a.target = "_blank";
-  a.rel = "noreferrer";
+  a.rel = "noreferrer"; // the same rel as the Inspector's links
   a.hidden = true;
   document.body.append(a);
   a.click();
