@@ -443,6 +443,15 @@ extension LibraryStore {
     }
 
     static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
+        // The tokenizer's tables are Unicode 6.1: a character added since, or not assigned yet,
+        // is part of a word there, and a few older characters had another category then.
+        guard let age = scalar.properties.age, age.major < 6 || (age.major == 6 && age.minor <= 1)
+        else { return true }
+        switch scalar.value {
+        case 0x1885, 0x1886: return true
+        case 0x19B0...0x19C0, 0x19C8, 0x19C9, 0x1CF2, 0x1CF3: return false
+        default: break
+        }
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
             .decimalNumber, .letterNumber, .otherNumber, .privateUse:

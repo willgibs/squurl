@@ -14,10 +14,18 @@ const LATIN = /\p{Script=Latin}/u;
 /** Latin letters with two marks that the index's tables keep whole (README, "Text search"). */
 const KEPT_WHOLE = new Set(["\u01e1", "\u01e3", "\u01ef", "\u01fd", "\u01ff"]);
 const SPACE_ONLY = /^\p{White_Space}*$/u;
+/**
+ * Where the index's tables (Unicode 6.1) differ from today's Unicode on characters 6.1 already had:
+ * Cherokee capitals have no small letters there; two Mongolian letters were still letters; New Tai
+ * Lue vowel signs and tone marks and two Vedic signs were still marks.
+ */
+const CHEROKEE_CAPITAL = /[\u13a0-\u13f4]/u;
+const WORD_IN_6_1 = /[\u1885\u1886]/u;
+const MARK_IN_6_1 = /[\u19b0-\u19c0\u19c8\u19c9\u1cf2\u1cf3]/u;
 
 /** Folds case (simple case folding) and strips a Latin letter's diacritics. */
 function fold(c: string): string {
-  if (c === "ı") return c;
+  if (c === "ı" || CHEROKEE_CAPITAL.test(c)) return c;
   const upper = c.toUpperCase();
   let lower = Array.from(upper).length === 1 ? upper.toLowerCase() : c.toLowerCase();
   if (Array.from(lower).length !== 1) lower = (c.normalize("NFD")[0] ?? c).toLowerCase();
@@ -36,7 +44,7 @@ export function words(text: string): string[] {
   let word = "";
   for (const c of text) {
     if (DIACRITIC.test(c)) continue;
-    if (WORD.test(c)) {
+    if (WORD_IN_6_1.test(c) || (WORD.test(c) && !MARK_IN_6_1.test(c))) {
       word += fold(c);
     } else if (word) {
       out.push(word);

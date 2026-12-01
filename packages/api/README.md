@@ -219,21 +219,30 @@ cores' unit tests) is the reference; what a word is:
   and `png`, an address `https://www.example.org/a` is `https`, `www`, `example`, `org` and `a`,
   and `3.14` is `3` and `14`. Digits and letters together are one word (`v2`).
 - Case is folded (simple case folding: `Σ`, `ς` and `σ` are one letter). Diacritics are folded
-  on Latin letters only: a Latin letter whose canonical decomposition is a base letter plus marks
-  from U+0300 to U+0331 is its base letter (`é`, `ñ`, `ǖ` and `İ` read `e`, `n`, `u`, `i`); those
-  marks, written separately, are dropped without ending the word (`Cafe` plus U+0301 is `cafe`).
-  Letters without a decomposition keep their identity (`ø`, `æ`, `ł`, `ß`), and so do letters
-  of other scripts with their marks (`ё` is not `е`, `ά` is not `α`).
+  on Latin letters only. The dropped marks are exactly U+0300 to U+0304, U+0306 to U+030C,
+  U+030F, U+0311, U+031B, U+0323 to U+0328, U+032D, U+032E, U+0330 and U+0331. A Latin letter
+  whose canonical decomposition is a base letter plus only those marks is its base letter (`é`,
+  `ñ`, `ǖ` and `İ` read `e`, `n`, `u`, `i`); written separately, those marks are dropped without
+  ending the word (`Cafe` plus U+0301 is `cafe`). Exceptions: `ǡ ǣ ǯ ǽ ǿ` and their capitals
+  are kept whole. Letters without a decomposition keep their identity (`ø`, `æ`, `ł`, `ß`), and
+  so do letters of other scripts with their marks (`ё` is not `е`, `ά` is not `α`).
 - Scripts written without spaces are one word per run: `東京タワー` is a single word, so `東京`
   finds it and `タワー` does not. Marks in other scripts separate words, so a Devanagari, Arabic
   or Hebrew word written with vowel marks is several words.
+- Characters older than Unicode 6.1 (the version of the index's tables) are judged as 6.1 judged
+  them, in both cores: Cherokee capitals (U+13A0 to U+13F4) are not folded to the small letters
+  added later; the Mongolian letters U+1885 and U+1886 make words; the New Tai Lue signs U+19B0
+  to U+19C0, U+19C8 and U+19C9 and the Vedic signs U+1CF2 and U+1CF3 separate them. A character
+  added since, or not yet assigned, is part of a word in the Swift core (`salsa🥑toast` is one
+  word there) and is judged by today's categories in the mock (there `🥑` separates).
 - The Swift core gets this rule from SQLite FTS5's `unicode61` tokenizer with
   `remove_diacritics 2`; the mock writes it out (`packages/core-mock/src/text-search.ts`).
-  Checked over every code point, they disagree on about a thousand rare ones: characters added
-  to Unicode after 6.1, the version of the tokenizer's tables (it reads them all as word
-  characters), characters whose category or case changed since (Cherokee small letters, New Tai
-  Lue vowel signs), and the Latin letters with two marks `ǡ ǣ ǯ ǽ ǿ` (and capitals), which the
-  tokenizer keeps whole.
+  Checked over every code point assigned in Unicode 16.0, the two cores disagree on 4,464, and
+  every one of them was added to Unicode after 6.1.
+
+Known limits (a later lane, search in every script, will change them): Greek and Cyrillic keep
+their accents (`ё` does not find `е`); Chinese and Japanese text without spaces is one word, so only
+its beginning can be found; text with vowel marks (Hindi, Arabic, Hebrew) splits at the marks.
 
 **Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
 (release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about

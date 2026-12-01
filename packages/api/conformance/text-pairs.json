@@ -288,6 +288,23 @@
     {
       "item": { "note": "Café Crème" },
       "queries": [["café", true], ["cafe", true], ["Café", true], ["crème", true], ["creme", true]]
+    },
+    {
+      "item": { "note": "\u13a0\u13cd\u13a6\u13ef sa\u1885ga ta\u19b1ba va\u1cf2ka" },
+      "queries": [
+        ["\u13a0\u13cd", true],
+        ["\uab70\uabdd", false],
+        ["sa\u1885g", true],
+        ["ga", false],
+        ["ba", true],
+        ["ta", true],
+        ["va", true],
+        ["ka", true]
+      ]
+    },
+    {
+      "item": { "note": "Salsa\ud83e\udd51toast" },
+      "queries": [["salsa\ud83e\udd51toast", true], ["Salsa\ud83e\udd51", true], ["salsa", true]]
     }
   ]
 }
