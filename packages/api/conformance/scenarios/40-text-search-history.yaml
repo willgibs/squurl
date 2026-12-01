@@ -1,0 +1,139 @@
+name: text search through tag changes and undo
+description: The names of an item's tags are searchable the moment a tag is added, renamed, removed or deleted, and again after each of those is undone or redone. A renamed tag is found only under its current name. Trashed and hidden items are found only where the filter's scope says.
+covers:
+  [
+    items.query,
+    tags.add,
+    tags.rename,
+    tags.remove,
+    tags.delete,
+    items.trash,
+    items.restore,
+    items.hide,
+    history.undo,
+  ]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: Grid study }] }
+    save: { id: result.outcomes.0.id }
+  - call: tags.add
+    params: { name: Poster, itemIds: ["${id}"] }
+    save: { added: result.activityId }
+  - call: items.query
+    params: { filter: { text: poster } }
+    expect: { result: { total: 1 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${added}" } }
+    save: { unadded: result.activityIds.0 }
+  - call: items.query
+    note: an undone tag is no longer searchable
+    params: { filter: { text: poster, scope: all } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    note: redo
+    params: { target: { kind: activity, id: "${unadded}" } }
+  - call: items.query
+    params: { filter: { text: grid poster } }
+    expect: { result: { total: 1 } }
+  - call: tags.add
+    note: the tag again, by name, to learn its id after the redo
+    params: { name: Poster, itemIds: ["${id}"] }
+    save: { tag: result.tag.id }
+  - call: tags.rename
+    params: { id: "${tag}", name: Handbill }
+    save: { renamed: result.activityId }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    note: the old name is gone at once
+    params: { filter: { text: poster, scope: all } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${renamed}" } }
+    save: { unrenamed: result.activityIds.0 }
+  - call: items.query
+    params: { filter: { text: poster } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { text: handbill, scope: all } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    note: redo the rename
+    params: { target: { kind: activity, id: "${unrenamed}" } }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { text: poster, scope: all } }
+    expect: { result: { total: 0 } }
+  - call: tags.remove
+    params: { id: "${tag}", itemIds: ["${id}"] }
+    save: { removed: result.activityId }
+  - call: items.query
+    params: { filter: { text: handbill, scope: all } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${removed}" } }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 1 } }
+  - call: tags.delete
+    params: { id: "${tag}" }
+    save: { deleted: result.activityId }
+  - call: items.query
+    params: { filter: { text: handbill, scope: all } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    note: undoing the delete brings the tag back on the item, and its name into the index
+    params: { target: { kind: activity, id: "${deleted}" } }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 1 } }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+    save: { trashed: result.activityId }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    params: { filter: { text: handbill, scope: all } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    params: { filter: { text: handbill, scope: trash } }
+    expect: { result: { total: 1 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trashed}" } }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 1 } }
+  - call: items.trash
+    params: { ids: ["${id}"] }
+  - call: items.restore
+    params: { ids: ["${id}"] }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 1 } }
+  - call: items.hide
+    params: { ids: ["${id}"] }
+    save: { hidden: result.activityId }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    params: { filter: { text: handbill, scope: hidden } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { text: handbill, scope: all } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { text: handbill, scope: trash } }
+    expect: { result: { total: 0 } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${hidden}" } }
+  - call: items.query
+    params: { filter: { text: handbill } }
+    expect: { result: { total: 1 } }
+  - call: items.query
+    params: { filter: { text: handbill, scope: hidden } }
+    expect: { result: { total: 0 } }

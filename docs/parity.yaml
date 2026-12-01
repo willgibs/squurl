@@ -226,6 +226,7 @@ rows:
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
+      - packages/api/conformance/scenarios/40-text-search-history.yaml
       - packages/core-mock/src/text-search.test.ts
       - native/Tests/SquurlCoreTests/TextSearchTests.swift
       - native/Tests/SquurlStoreTests/TagSearchTests.swift
