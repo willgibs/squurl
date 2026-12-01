@@ -2,6 +2,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import Testing
+import WebKit
 
 @testable import SquurlShell
 
@@ -147,5 +148,38 @@ import Testing
         }
         // A write that cannot happen (the folder is gone) costs nothing.
         good.save(to: folder.appending(path: "gone/window.json"))
+    }
+
+    /// Full screen: the frames the window passes through on the way in and while there are never
+    /// saved; a quit in full screen saves the frame and zoomed state from before, so the app comes
+    /// back as a window. The window is never shown (AppKit's own transition needs a screen and a
+    /// person: by hand), so the delegate calls are made as AppKit makes them.
+    @MainActor @Test func aQuitInFullScreenSavesTheFrameFromBefore() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "wp-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = WindowPlacement.file(in: folder)
+        let before = CGRect(x: 120, y: 90, width: 1000, height: 700)
+        WindowPlacement(frame: before, zoomed: false).save(to: file)
+        let controller = ShellWindowController(
+            configuration: WKWebViewConfiguration(), title: "t", vibrancy: false,
+            placementFile: file)
+        let window = controller.window
+        let note = Notification(name: NSWindow.willEnterFullScreenNotification, object: window)
+        controller.windowWillEnterFullScreen(note)
+        window.setFrame(CGRect(x: 0, y: 0, width: 1512, height: 982), display: false)
+        controller.windowDidMove(note)
+        controller.windowDidResize(note)
+        controller.savePlacement()
+        #expect(WindowPlacement.load(from: file) == WindowPlacement(frame: before, zoomed: false))
+        #expect(!window.isRestorable)
+        // Out again: the window is back at its frame, and a move after that is the person's.
+        window.setFrame(before, display: false)
+        controller.windowDidExitFullScreen(note)
+        let moved = before.offsetBy(dx: 30, dy: 0)
+        window.setFrame(moved, display: false)
+        controller.windowDidMove(note)
+        #expect(WindowPlacement.load(from: file) == WindowPlacement(frame: moved, zoomed: false))
     }
 }
