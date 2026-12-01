@@ -13,6 +13,7 @@ clients: { ... }     # optional: clients besides "app"
 covers: [items.add]  # optional: commands covered; the mock's coverage test needs each command
                      # to be both listed here and called in some step
 steps: [ ... ]       # required, played in order
+textPairs: true      # optional: the steps text-pairs.ts makes from text-pairs.json follow
 ```
 
 Every scenario opens one fresh, empty library. The client `app` always exists (kind `app`, every scope) and is the default sender.

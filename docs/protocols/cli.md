@@ -1,6 +1,6 @@
 # The `squurl` command line, version 0
 
-Status: accepted (2026-11-13). Contract: Core API 0.5.0. Depends on `socket.md`.
+Status: accepted (2026-11-13). Contract: Core API 0.6.0. Depends on `socket.md`.
 
 `squurl` is the helper at `Squurl.app/Contents/Helpers/squurl`, built with swift-argument-parser. Every subcommand except `mcp` and the test-only `rpc --library` is a thin client of the running app's socket, as kind `cli`. It never opens the database and never launches the app. Settings can offer to link it as `~/.local/bin/squurl` (owner's call whether and where; the CLI works from its bundle path either way).
 
@@ -21,7 +21,7 @@ Built today: `pair`, `status`, `add`, `search` and `mcp`, plus `rpc --stdio --li
 | `squurl status` | none, or `library.info` when connected | App open or closed, library name, paired or not, granted scopes. Exits 0 in every state it can describe; when no socket path can be used it prints only that line (exit code 3 below). |
 | `squurl pair` | (socket `pair`) | "Waiting for you to allow the command line in Squurl…", then the result. |
 | `squurl add <path-or-url>... [--text TEXT] [--title T] [--collection NAME] [--tag NAME]...` | `collections.list` (to resolve a name), `tags.list` (only when a tag is given by id), `items.add` | One line per input: `added itm_…`, `duplicate itm_… (in trash)`, or `failed <input>: <message>`. |
-| `squurl search [TEXT] [--collection NAME] [--tag NAME] [--kind K]... [--in library\|unsorted\|hidden\|trash\|all] [--limit N]` | `items.query` (rows of id, size and colour), `items.get` for those ids in chunks of 500, and `tags.list` when `--tag` is used | One line per item, four tab-separated fields on every line: id, kind, title, and a link's own address (empty for the other kinds). Default limit 50. |
+| `squurl search [TEXT] [--collection NAME] [--tag NAME] [--kind K]... [--in library\|unsorted\|hidden\|trash\|all] [--limit N]` | `items.query` (rows of id, size and colour), `items.get` for those ids in chunks of 500, and `tags.list` when `--tag` is used | One line per item, four tab-separated fields on every line: id, kind, title, and a link's own address (empty for the other kinds). Default limit 50. TEXT is `filter.text`: every word must start a word of an item's title, note, author, file name, source, address or tag names, in any order (API README, "Text search"). |
 | `squurl show <id>...` (planned) | `items.get` | The record as `key: value` lines. |
 | `squurl tag <name> <id>... [--remove]` (planned) | `tags.add` or `tags.list` + `tags.remove` | `tagged 3, already 1, missing 0`. |
 | `squurl trash <id>...`, `squurl restore <id>...` (planned) | `items.trash`, `items.restore` | `trashed 3, unchanged 0, missing 0`. |
@@ -42,7 +42,7 @@ Built today: `pair`, `status`, `add`, `search` and `mcp`, plus `rpc --stdio --li
 | `--json` | Print the core result object exactly as the API returns it, one JSON document on stdout. On error, print `{"error": ApiError}` on stdout and the human sentence on stderr. For `status` and `pair` it is `library.info`. For `search`, the result is `{ total, items, cursor }` with full `Item` records. |
 | `--quiet` | Print nothing on success; errors still go to stderr. |
 | `--client <label>` | Use another `cli` credential label (for tests and scripts with their own pairing; `squurl pair --client <label>` creates it). Default `cli`. A label paired as another kind is refused (`client_mismatch`, exit 4). |
-| `--version` | `squurl <app version> (api <API version>)`, for example `squurl 0.0.0 (api 0.5.0)`. The app version is `AppVersion.current` (`native/Sources/SquurlModels/AppVersion.swift`), which `MARKETING_VERSION` in `native/App/project.yml` must match. |
+| `--version` | `squurl <app version> (api <API version>)`, for example `squurl 0.0.0 (api 0.6.0)`. The app version is `AppVersion.current` (`native/Sources/SquurlModels/AppVersion.swift`), which `MARKETING_VERSION` in `native/App/project.yml` must match. |
 
 Human output goes to stdout; diagnostics and errors to stderr. Colour and `→` arrows appear only when stdout is a terminal and `NO_COLOR` is unset.
 
@@ -101,7 +101,7 @@ $ echo $?
 
 ```
 $ squurl rpc library.info
-{"id":"lib_01JD3R...","name":"Main","apiVersion":"0.5.0","itemCount":3120,"...":"...","caller":{"id":"cli_01JD3S...","name":"Command line","kind":"cli","scopes":["read","add","organize"]}}
+{"id":"lib_01JD3R...","name":"Main","apiVersion":"0.6.0","itemCount":3120,"...":"...","caller":{"id":"cli_01JD3S...","name":"Command line","kind":"cli","scopes":["read","add","organize"]}}
 ```
 
 ## `rpc --stdio --library` (tests only)

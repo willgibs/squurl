@@ -54,7 +54,9 @@ enum ReadTools {
             "Find saved items by words, tag name, collection, kind, date or place (scope: library, unsorted, hidden, trash, all). Returns one page of short summaries, newest first by default; pass the returned cursor (alone) for the next page. Use get_items for full records and view_image to look at them. \(dataNotice)",
         inputSchema: Schema.object([
             "text": Schema.described(
-                Schema.string(max: 500), "Words to search for in titles, notes and text."),
+                Schema.string(max: 500),
+                "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address or tag names. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
+            ),
             "tag": Schema.described(
                 Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
             "collectionId": Schema.contract("CollectionID"),

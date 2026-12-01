@@ -17,3 +17,4 @@ export {
   type Step,
   scenarioLayer,
 } from "./runner.ts";
+export { loadTextPairs, type TextPairTable, textPairSteps } from "./text-pairs.ts";

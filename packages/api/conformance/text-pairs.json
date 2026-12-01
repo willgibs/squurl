@@ -1,0 +1,310 @@
+{
+  "about": "How filter.text finds items (README, Text search). Each case adds one item (a link when it has url, an image with a file name when it has fileName, otherwise a note whose text is note), tags it, applies then (rename a tag, remove a tag, delete a tag), and checks each query: true when the item is found. Scenario 39 plays the table against any core; both cores' unit tests read it too.",
+  "cases": [
+    {
+      "item": { "title": "Brutalist posters", "note": "Concrete studies 1970" },
+      "queries": [
+        ["posters brutalist", true],
+        ["brutalist posters", true],
+        ["brut post", true],
+        ["post", true],
+        ["alist", false],
+        ["osters", false],
+        ["BRUTALIST", true],
+        ["PoStErS", true],
+        ["  brutalist \t posters  ", true],
+        ["brutalist, posters!", true],
+        ["brutalist grid", false],
+        ["posters posters", true],
+        ["concrete brutalist", true],
+        ["1970", true],
+        ["197", true],
+        ["970", false],
+        ["concrete-studies", true],
+        ["title:brutalist", false],
+        ["brutalist OR grid", false],
+        ["?!.", false],
+        ["", true],
+        ["   ", true],
+        ["\"brutalist posters\"", true],
+        ["\"brutalist", true],
+        ["brut*", true],
+        ["*", false],
+        ["(brutalist)", true],
+        ["^brutalist", true],
+        ["-posters brutalist", true],
+        ["+posters", true],
+        ["brutalist NEAR posters", false],
+        ["brutalist AND posters", false],
+        ["brutalist OR posters", false],
+        ["NOT posters", false],
+        ["posters NOT grid", false],
+        ["note:concrete", false],
+        ["brutalist\u0000posters", true],
+        ["brutalist\nposters", true],
+        ["brutalist\r\nposters", true],
+        ["-_/:", false],
+        ["　\n ", true],
+        [" ̅", false],
+        ["́", false],
+        [
+          "b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p b p",
+          true
+        ],
+        [
+          "b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b b z",
+          false
+        ],
+        [
+          "posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters posters brut",
+          true
+        ]
+      ]
+    },
+    {
+      "item": { "title": "Café Müller", "note": "Crème brûlée, façade" },
+      "queries": [
+        ["cafe", true],
+        ["café", true],
+        ["CAFÉ", true],
+        ["Cafe\u0301", true],
+        ["muller", true],
+        ["MÜLLER", true],
+        ["mueller", false],
+        ["creme brulee", true],
+        ["facade", true],
+        ["afe", false]
+      ]
+    },
+    {
+      "item": { "title": "Resume template", "note": "Naive cover letter" },
+      "queries": [["résumé", true], ["RÉSUMÉ", true], ["naïve", true], ["re\u0301sume\u0301", true]]
+    },
+    {
+      "item": {
+        "title": "Don't panic: mid-century e-mail_v2",
+        "note": "Issue 42, 2024-03 edition, π ≈ 3.14"
+      },
+      "queries": [
+        ["don't", true],
+        ["don", true],
+        ["dont", false],
+        ["mid-century", true],
+        ["century mid", true],
+        ["midcentury", false],
+        ["e_mail", true],
+        ["mail", true],
+        ["v2", true],
+        ["v", true],
+        ["2", true],
+        ["42", true],
+        ["2024", true],
+        ["03", true],
+        ["024", false],
+        ["3.14", true],
+        ["314", false],
+        ["π", true],
+        ["≈", false]
+      ]
+    },
+    {
+      "item": { "title": "Москва Ёлка", "note": "Αθήνα 東京タワー ΟΔΟΣ" },
+      "queries": [
+        ["москва", true],
+        ["МОСКВА", true],
+        ["моск", true],
+        ["ёлка", true],
+        ["елка", false],
+        ["αθήνα", true],
+        ["ΑΘΉΝΑ", true],
+        ["αθηνα", false],
+        ["οδος", true],
+        ["東京", true],
+        ["東京タワー", true],
+        ["タワー", false],
+        ["сква", false]
+      ]
+    },
+    {
+      "item": { "note": "Grid study one" },
+      "tags": ["poster", "mid century"],
+      "queries": [
+        ["poster", true],
+        ["post", true],
+        ["POSTER", true],
+        ["posters", false],
+        ["oster", false],
+        ["century", true],
+        ["mid century", true],
+        ["century mid", true],
+        ["grid poster", true],
+        ["tag:poster", false]
+      ]
+    },
+    {
+      "item": { "note": "Grid study two" },
+      "tags": ["flyer"],
+      "then": { "rename": ["flyer", "Handbill"] },
+      "queries": [["flyer", false], ["handbill", true], ["grid handbill", true]]
+    },
+    {
+      "item": { "note": "Grid study three" },
+      "tags": ["leaflet", "zine"],
+      "then": { "remove": "leaflet" },
+      "queries": [["leaflet", false], ["zine", true], ["grid", true]]
+    },
+    {
+      "item": { "note": "Grid study four" },
+      "tags": ["pamphlet"],
+      "then": { "delete": "pamphlet" },
+      "queries": [["pamphlet", false], ["grid four", true]]
+    },
+    {
+      "item": { "url": "https://www.Example.org/work/swiss-grid?page=2", "title": "Link" },
+      "queries": [
+        ["example", true],
+        ["swiss grid", true],
+        ["example.org", true],
+        ["www", true],
+        ["https", true],
+        ["org/work", true],
+        ["page 2", true],
+        ["xample", false],
+        ["https://www.example.org/work", true]
+      ]
+    },
+    {
+      "item": {
+        "note": "Saved from a page",
+        "sourceUrl": "https://gallery.example.net/brutalism",
+        "sourceTitle": "Gallery Archive",
+        "author": "Josef Müller-Brockmann"
+      },
+      "queries": [
+        ["gallery archive", true],
+        ["brutalism", true],
+        ["net", true],
+        ["brockmann", true],
+        ["josef muller", true],
+        ["rockmann", false]
+      ]
+    },
+    {
+      "item": { "fileName": "poster_v2-final.PNG" },
+      "queries": [
+        ["poster", true],
+        ["v2", true],
+        ["final", true],
+        ["png", true],
+        ["poster_v2", true],
+        ["poster_v2-final.png", true],
+        ["inal", false]
+      ]
+    },
+    {
+      "item": { "note": "Near and or not: a poster" },
+      "queries": [
+        ["NEAR poster", true],
+        ["poster AND", true],
+        ["or", true],
+        ["poster NOT near", true],
+        ["poster OR grid", false],
+        ["-near", true],
+        ["near*", true]
+      ]
+    },
+    {
+      "item": { "note": "Model 3x5 cards, A4paper and 2024Q1" },
+      "queries": [
+        ["3x5", true],
+        ["3", true],
+        ["x5", false],
+        ["a4", true],
+        ["A4PAPER", true],
+        ["paper", false],
+        ["2024q1", true],
+        ["2024", true],
+        ["q1", false]
+      ]
+    },
+    {
+      "item": { "note": "Rock’n’roll" },
+      "queries": [
+        ["rock", true],
+        ["n", true],
+        ["roll", true],
+        ["rocknroll", false],
+        ["rock’n’roll", true],
+        ["rock'n'roll", true]
+      ]
+    },
+    {
+      "item": { "title": "كِتَاب مدرسة", "note": "नमस्ते दुनिया שָׁלוֹם" },
+      "queries": [
+        ["مدرسة", true],
+        ["مدر", true],
+        ["درسة", false],
+        ["كِتَاب", true],
+        ["كتاب", false],
+        ["اب", true],
+        ["नमस्ते", true],
+        ["नमस", true],
+        ["मस", false],
+        ["ते", true],
+        ["दुनिया", true],
+        ["שָׁלוֹם", true],
+        ["שלום", false]
+      ]
+    },
+    {
+      "item": { "note": "Straße İstanbul" },
+      "queries": [
+        ["straße", true],
+        ["STRASSE", false],
+        ["strasse", false],
+        ["STRAẞE", true],
+        ["istanbul", true],
+        ["İSTANBUL", true],
+        ["ISTANBUL", true],
+        ["ıstanbul", false]
+      ]
+    },
+    {
+      "item": { "note": "Phở Việt Lǚ Ǣsir ǿ" },
+      "queries": [
+        ["pho", true],
+        ["viet", true],
+        ["VIỆT", true],
+        ["lu", true],
+        ["ǣsir", true],
+        ["Ǣ", true],
+        ["æsir", false],
+        ["aesir", false],
+        ["ǿ", true],
+        ["ø", false],
+        ["o", false]
+      ]
+    },
+    {
+      "item": { "note": "Café Crème" },
+      "queries": [["café", true], ["cafe", true], ["Café", true], ["crème", true], ["creme", true]]
+    },
+    {
+      "item": { "note": "\u13a0\u13cd\u13a6\u13ef sa\u1885ga ta\u19b1ba va\u1cf2ka" },
+      "queries": [
+        ["\u13a0\u13cd", true],
+        ["\uab70\uabdd", false],
+        ["sa\u1885g", true],
+        ["ga", false],
+        ["ba", true],
+        ["ta", true],
+        ["va", true],
+        ["ka", true]
+      ]
+    },
+    {
+      "item": { "note": "Salsa\ud83e\udd51toast" },
+      "queries": [["salsa\ud83e\udd51toast", true], ["Salsa\ud83e\udd51", true], ["salsa", true]]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import type {
 import { commandsByName } from "../src/commands.ts";
 import { ApiError } from "../src/envelope.ts";
 import { Event } from "../src/events.ts";
+import { loadTextPairs, textPairSteps } from "./text-pairs.ts";
 
 export interface ClientSpec {
   name?: string;
@@ -90,6 +91,8 @@ export interface Scenario {
   /** Clients besides "app" (the app itself, every scope). */
   clients?: Record<string, ClientSpec>;
   steps: Step[];
+  /** `true`: the steps of text-pairs.json (see text-pairs.ts) follow `steps`. */
+  textPairs?: boolean;
   /** Commands the scenario covers, checked against the command table by the coverage test. */
   covers?: string[];
 }
@@ -126,6 +129,7 @@ export function loadScenarios(dir = SCENARIO_DIR): Scenario[] {
     .map((f) => {
       const s = parse(readFileSync(join(dir, f), "utf8")) as Scenario;
       if (!s?.name || !Array.isArray(s.steps)) throw new Error(`${f}: needs name and steps`);
+      if (s.textPairs === true) s.steps = [...s.steps, ...textPairSteps(loadTextPairs())];
       if (s.layer !== undefined && s.layer !== "core" && s.layer !== "service") {
         throw new Error(`${f}: layer must be core or service`);
       }

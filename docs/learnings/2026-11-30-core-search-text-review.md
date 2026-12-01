@@ -1,0 +1,4 @@
+- SQLite's unicode61 tables are Unicode 6.1: any character added since, or unassigned, is a word character there (`🥑` included). Split query text by the same tables (scalar age), not by Swift's current Unicode, or an item's own text can fail to find it.
+- Undoing a `tags.add` that created the tag deletes the tag; adding the same name again makes a new tag id. Tests that undo and then reuse a tag must read the id again.
+- SQLite keeps triggers and tables in separate namespaces: to make a migration fail halfway in a test, create a clashing trigger, not a table.
+- Node 22 runs the mock's TypeScript only with `--experimental-transform-types` (parameter properties); `--experimental-strip-types` is not enough.

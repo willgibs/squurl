@@ -402,9 +402,10 @@ extension LibraryStore {
             if let match = Self.ftsQuery(text) {
                 parts.append("rid IN (SELECT rowid FROM item_search WHERE item_search MATCH ?)")
                 arguments += [match]
-            } else if !text.allSatisfy(\.isWhitespace) {
+            } else if !text.unicodeScalars.allSatisfy(\.properties.isWhitespace) {
                 // Only punctuation: nothing can contain it as a word. Matching everything
-                // instead would turn a search into no filter at all.
+                // instead would turn a search into no filter at all. White space is judged per
+                // scalar: a Character is white space when only its first scalar is.
                 parts.append("0")
             }
         }
@@ -420,12 +421,50 @@ extension LibraryStore {
         return (parts.joined(separator: " AND "), arguments)
     }
 
-    /// Turns user text into a safe FTS5 query: every word must match, as a prefix.
+    /// Turns user text into a safe FTS5 query: every word must start a word of the item, in
+    /// any order. Words are split as the index's tokenizer splits them (packages/api/README.md,
+    /// "Text search"): letters, numbers and private-use characters make words, the Latin
+    /// diacritics (U+0300 to U+0331, those `remove_diacritics 2` drops) join them, and every
+    /// other character separates them. Quoting each word keeps query syntax out.
     static func ftsQuery(_ text: String) -> String? {
-        let words = text.split { !$0.isLetter && !$0.isNumber }
+        var words: [String] = []
+        var word = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if isWordScalar(scalar) {
+                word.append(scalar)
+            } else if !word.isEmpty {
+                words.append(String(word))
+                word = String.UnicodeScalarView()
+            }
+        }
+        if !word.isEmpty { words.append(String(word)) }
         guard !words.isEmpty else { return nil }
         return words.map { "\"\($0)\"*" }.joined(separator: " ")
     }
+
+    static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {
+        // The tokenizer's tables are Unicode 6.1: a character added since, or not assigned yet,
+        // is part of a word there, and a few older characters had another category then.
+        guard let age = scalar.properties.age, age.major < 6 || (age.major == 6 && age.minor <= 1)
+        else { return true }
+        switch scalar.value {
+        case 0x1885, 0x1886: return true
+        case 0x19B0...0x19C0, 0x19C8, 0x19C9, 0x1CF2, 0x1CF3: return false
+        default: break
+        }
+        switch scalar.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+            .decimalNumber, .letterNumber, .otherNumber, .privateUse:
+            return true
+        default:
+            return diacritics.contains(scalar.value)
+        }
+    }
+
+    /// The combining marks SQLite's `remove_diacritics 2` folds away inside a word.
+    static let diacritics: Set<UInt32> = Set(
+        [0x300...0x304, 0x306...0x30C, 0x323...0x328, 0x330...0x331].flatMap { $0 }
+            + [0x30F, 0x311, 0x31B, 0x32D, 0x32E])
 
     // MARK: Records
 
