@@ -87,7 +87,9 @@ public final class ShellHost: NSObject {
             log.notice("loading the interface from the dev server \(dev, privacy: .public)")
         }
         webView.load(URLRequest(url: startURL))
-        if activate {
+        if configuration.windowOffScreen {
+            log.notice("the window stays off screen")
+        } else if activate {
             controller.window.makeKeyAndOrderFront(nil)
             NSApplication.shared.activate()
         } else {
@@ -98,7 +100,7 @@ public final class ShellHost: NSObject {
     /// Brings the main window back after Close Window (the Dock icon, `applicationShouldHandleReopen`).
     /// The window is kept when closed, so the page and its state are still there.
     public func showWindow() {
-        guard let window = windowController?.window else { return }
+        guard let window = windowController?.window, !configuration.windowOffScreen else { return }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate()

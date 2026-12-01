@@ -27,6 +27,10 @@ public struct ShellConfiguration: Sendable {
     /// Where the window's frame and zoomed state are kept (`WindowPlacement.file(in:)`); nil
     /// keeps none and opens at the default.
     public var windowPlacementFile: URL?
+    /// The window is made (it has a frame and a zoomed state) but never put on screen, and the app
+    /// never takes the focus: the Debug app's checks in `just smoke`, which run while a person
+    /// works.
+    public var windowOffScreen = false
 
     public init(
         interfaceRoot: URL, devServerURL: URL? = nil, mediaResolver: any MediaResolver,

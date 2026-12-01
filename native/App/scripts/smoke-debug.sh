@@ -1,6 +1,8 @@
 # Sourced by smoke.sh. The built Debug app, started as a person starts it (no --smoke), always on a
 # temporary support folder of its own (SQUURL_SUPPORT): never the person's folders, socket or
-# browsers. Every process it starts it stops by its own id. Each window it opens shows briefly.
+# browsers. Every process it starts it stops by its own id. Each copy runs with --off-screen (a
+# debug-build flag): its window is made, with its frame and zoomed state, but never shown, and the
+# app never takes the focus or a Dock icon, so the person at the Mac is not disturbed.
 
 debug_checks() {
   local app="$1" release="$2" ok=0
@@ -20,7 +22,7 @@ debug_checks() {
   sandbox="$(mktemp -d "${TMPDIR:-/tmp}/sqd.XXXXXX")"
   # Starts the app on the sandbox; sets `pid`.
   start() {
-    SQUURL_SUPPORT="$sandbox" "$bin" >>"$sandbox.log" 2>&1 &
+    SQUURL_SUPPORT="$sandbox" "$bin" --off-screen >>"$sandbox.log" 2>&1 &
     pid=$!
   }
   serving() {
@@ -73,6 +75,12 @@ debug_checks() {
       fail "a second copy did not exit 0 within 30 s (exit $code)"
     fi
     kill -0 "$first" 2>/dev/null && pass "the first copy is still running" || fail "the first copy ended"
+    for t in $(seq 1 50); do grep -q "asked to show the window" "$sandbox.log" && break; sleep 0.1; done
+    grep -q "asked to show the window" "$sandbox.log" && pass "the first copy heard the hand-over" ||
+      fail "the first copy never heard the hand-over"
+    got="$(lsappinfo info -only applicationtype "$(lsappinfo find pid="$first")" | tr -d '"')"
+    case "$got" in *UIElement*) pass "the checked copy has no Dock icon and never took the focus" ;;
+    *) fail "the checked copy is $got" ;; esac
     got="$(SQUURL_SUPPORT="$sandbox" "$cli" status 2>&1 | head -1)"
     [ "$got" = "Squurl: open" ] && pass "the first copy still answers on its socket" ||
       fail "the first copy's socket: $got"
@@ -86,6 +94,26 @@ debug_checks() {
     fail "the Debug app never served on its sandbox"
     kill -9 "$first" 2>/dev/null || true
   fi
+
+  # Two copies started at the same instant: exactly one serves, the other exits 0.
+  start
+  first=$pid
+  start
+  second=$pid
+  for t in $(seq 1 300); do
+    kill -0 "$first" 2>/dev/null || { t="$first"; first=$second; second=$t; break; }
+    kill -0 "$second" 2>/dev/null || break
+    sleep 0.1
+  done
+  # `second` is now the one that ended, if one did.
+  if ! kill -0 "$second" 2>/dev/null && ended "$second" 1 && [ "$code" = 0 ] &&
+    serving "$first"; then
+    pass "two copies at once: one serves, the other exits 0"
+    quit "$first" || fail "the copy serving after two at once: exit $code"
+  else
+    fail "two copies at once: the second's exit $code, the first $(kill -0 "$first" 2>/dev/null && echo running || echo gone)"
+  fi
+  kill -9 "$first" "$second" 2>/dev/null || true
 
   # A SIGTERM as soon as the app has taken its instance lock (main.swift, after it starts
   # watching signals and before it has finished launching) quits as Quit does. The lock file is

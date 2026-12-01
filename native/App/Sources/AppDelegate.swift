@@ -23,8 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Another copy started on the same support folder asks this one to show its window.
     private var handOvers: (any NSObjectProtocol)?
 
-    init(smoke: Bool, paths: ServicePaths?, claim: SingleInstance.Claim?) {
+    /// `--off-screen` (debug build only): the window is made but never shown and the app never
+    /// takes the focus, for the Debug app's checks in `just smoke`.
+    private let offScreen: Bool
+
+    init(smoke: Bool, offScreen: Bool, paths: ServicePaths?, claim: SingleInstance.Claim?) {
         self.smoke = smoke
+        self.offScreen = offScreen
         standardPaths = paths
         self.claim = claim
     }
@@ -78,7 +83,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         smokeSocket = paths.socket.primarySocket
         if !smoke {
             handOvers = SingleInstance.listen(paths.socket) { [weak self] in
-                MainActor.assumeIsolated { self?.host?.showWindow() }
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    // The check sees that the request arrived, on the app's own output.
+                    if self.offScreen {
+                        FileHandle.standardError.write(Data("asked to show the window\n".utf8))
+                    }
+                    self.host?.showWindow()
+                }
             }
         }
 
@@ -117,6 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.ephemeralDataStore = smoke || sessionLibrary != nil
         configuration.windowTitle = Self.appName
         configuration.windowPlacementFile = WindowPlacement.file(in: paths.supportFolder)
+        configuration.windowOffScreen = offScreen
 
         let host = ShellHost(configuration: configuration)
         self.host = host
@@ -128,7 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
-        host.start(activate: !smoke)
+        host.start(activate: !smoke && !offScreen)
         if smoke { runSmoke(host) }
     }
 
