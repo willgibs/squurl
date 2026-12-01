@@ -1,0 +1,5 @@
+- 2026-12-01 (core cli rest, review): the pre-commit hook formats and re-adds every staged Swift file whole, so a Swift file staged in part is committed whole; to split one file over two commits, make the file on disk match the first commit before committing.
+- The core checks a command's params before its scope: `squurl rpc items.deleteForever` without `ids` is INVALID (exit 8); only with valid params is it SCOPE_DENIED (exit 5).
+- `tags.add` fails NOT_FOUND with its own sentence when none of the items exists, and `tags.remove` reports no `missing`: a missing id counts as not tagged.
+- `Terminal.clean` keeps invisible characters such as U+200B (zero-width space): `search`, `show` and `history` print them.
+- A test of a tool that streams on stdout must wait for an answer before it closes stdin; otherwise a stdout left unflushed in a pipe passes unseen.
