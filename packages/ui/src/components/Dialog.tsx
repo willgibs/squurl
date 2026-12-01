@@ -125,7 +125,11 @@ export function SheetContent({ title, children, className }: SheetContentProps):
     <PopupLayer.Provider value="modal">
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="sq-scrim" />
-        <BaseDialog.Popup className={cx("sq-glass sq-sheet", className)} data-shape="float">
+        <BaseDialog.Popup
+          className={cx("sq-glass sq-sheet", className)}
+          data-shape="float"
+          ref={holdTabInside}
+        >
           <div className="sq-sheet-header">
             <BaseDialog.Title className="sq-sheet-title">{title}</BaseDialog.Title>
             <BaseDialog.Close
