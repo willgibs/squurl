@@ -1,6 +1,7 @@
 import type { SquurlBridge } from "@squurl/core-client";
 import { expect, test, vi } from "vitest";
 import {
+  boot,
   loadPreferences,
   macHost,
   macIntake,
@@ -125,4 +126,23 @@ test("preferences: none when the shell refuses or answers oddly; a gone bridge n
     throw new Error("gone");
   });
   expect(() => macPreferences(gone.bridge, {}).set("a", "1")).not.toThrow();
+});
+
+test("boot: the stored preferences are there when it resolves, none when the shell refuses", async () => {
+  const stored = { "grid.cardSize": '"large"' };
+  for (const [load, want] of [
+    [async () => JSON.stringify({ values: stored }), stored],
+    [() => Promise.reject(new Error("unknown_command")), {}],
+    [() => Promise.resolve("not json"), {}],
+  ] as const) {
+    const { bridge, seen } = fakeBridge((command) => {
+      if (command === "shell.info") return Promise.resolve('{"sampleLibrary":false}');
+      return command === "shell.loadPreferences" ? load() : Promise.reject(new Error("no"));
+    });
+    vi.stubGlobal("window", { squurlBridge: bridge });
+    const { host } = await boot();
+    expect(host.preferences?.initial).toEqual(want);
+    expect(seen.map(([command]) => command)).toEqual(["shell.info", "shell.loadPreferences"]);
+  }
+  vi.unstubAllGlobals();
 });

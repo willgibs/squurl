@@ -80,6 +80,10 @@ describe("the store", () => {
     expect(() => store.set(SIZE.key, '"large"')).not.toThrow();
     expect(set).toHaveBeenCalledWith(SIZE.key, '"large"');
     expect(readPreference(SIZE, store.get(SIZE.key))).toBe("large");
+    // A host without preferences: a store for the run.
+    const none = createPreferenceStore(undefined);
+    none.set(SIZE.key, '"small"');
+    expect(none.get(SIZE.key)).toBe('"small"');
   });
 
   it("takes only text from the host, and nothing when its values cannot be read", () => {
@@ -146,5 +150,28 @@ describe("the browser's store", () => {
     vi.stubGlobal("window", undefined);
     expect(browserPreferences().initial).toEqual({});
     expect(() => browserPreferences().set("a", "2")).not.toThrow();
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("denied", "SecurityError");
+      },
+    });
+    expect(browserPreferences().initial).toEqual({});
+    expect(() => browserPreferences().set("a", "2")).not.toThrow();
+  });
+
+  it("keeps what it has when the browser only refuses to write (a full quota)", () => {
+    const items = new Map([[PREFERENCES_ITEM, '{"a":"1"}']]);
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => items.get(k) ?? null,
+        setItem() {
+          throw new DOMException("full", "QuotaExceededError");
+        },
+      },
+    });
+    const prefs = browserPreferences();
+    expect(prefs.initial).toEqual({ a: "1" });
+    expect(() => prefs.set("a", "2")).not.toThrow();
+    expect(items.get(PREFERENCES_ITEM)).toBe('{"a":"1"}');
   });
 });
