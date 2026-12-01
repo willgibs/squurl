@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "./envelope.ts";
-import { IMAGE_TEXT_MAX } from "./limits.ts";
+import { IMAGE_TEXT_MAX, SIMILAR_LIMIT_MAX } from "./limits.ts";
 import {
   ActivityID,
   CollectionID,
@@ -413,7 +413,7 @@ export const ItemsEmptyTrashResult = named(
 
 export const MediaVariant = named("MediaVariant", z.enum(["thumbnail", "large", "original"]), {
   description:
-    "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
+    "thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes.",
 });
 
 export const ItemsMediaParams = named(
@@ -494,5 +494,42 @@ export const ItemsImageTextResult = named(
     none: z.array(ItemID),
     /** Ids that do not exist. Trashed and hidden items are answered like any other. */
     missing: z.array(ItemID),
+  }),
+);
+
+// items.similar ------------------------------------------------------------
+
+export const ItemsSimilarParams = named(
+  "ItemsSimilarParams",
+  z.object({
+    /** The item whose picture the others are compared with. */
+    id: ItemID,
+    /** At most this many rows, nearest first; default 50. */
+    limit: z.int().min(1).max(SIMILAR_LIMIT_MAX).optional(),
+    /**
+     * Which items are compared: every condition must hold, as in items.query; with no scope,
+     * the library (not hidden, not trashed).
+     */
+    filter: ItemFilter.optional(),
+  }),
+);
+
+export const SimilarState = named("SimilarState", z.enum(["ready", "pending", "none"]), {
+  description:
+    "ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.",
+});
+
+export const ItemsSimilarResult = named(
+  "ItemsSimilarResult",
+  z.object({
+    /** The items whose pictures look most like the item's, nearest first; never the item itself. */
+    rows: z.array(LayoutRow).max(SIMILAR_LIMIT_MAX),
+    /**
+     * One per row, in the same order: the cosine distance between the two pictures' vectors, 0
+     * for the same direction up to 2 for the opposite, to four decimal places. No cutoff: judging
+     * what is close enough is the caller's.
+     */
+    distances: z.array(z.number().min(0).max(2)).max(SIMILAR_LIMIT_MAX),
+    state: SimilarState,
   }),
 );

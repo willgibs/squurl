@@ -1,0 +1,151 @@
+name: similar-pictures
+description: items.similar compares an item's picture with the pictures the filter admits, nearest first with a distance each, and never returns the item itself. A note has nothing to compare (none); a picture not read yet makes the answer pending. Whether the nearest really look alike is proven in the Swift core's own tests; this checks the shape and the rules on every core.
+layer: core
+mockOnly: true
+covers: [items.similar]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mO4o6EBR7+QAC5xhlENoxqGrwYALeENHxeDRN4AAAAASUVORK5CYII=
+    save: { a: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    note: the pictures are added and read one at a time, so each event names one of them
+    expect: { event: { itemIds: { $contains: "${a}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mO4rqsBRz+QAC5xhlENoxqGrwYApRYKH10zFtIAAAAASUVORK5CYII=
+    save: { b: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${b}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/gif
+          base64: R0lGODdhEAAQAJEAAAAAABQUFCigPP///yH5BAQAAAAALAAAAAAQABAAAAIdjI+py90CoYuU0auuThqjXn2gJI4ZaG1P6LSuUQAAOw==
+    save: { g: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${g}" } } }
+  - call: items.add
+    params: { inputs: [{ kind: note, text: A note has no picture to compare. }] }
+    save: { note: result.outcomes.0.id }
+  - call: collections.create
+    params: { name: Picks }
+    save: { picks: result.collection.id }
+  - call: collections.addItems
+    params: { id: "${picks}", itemIds: ["${b}"] }
+  - call: items.similar
+    note: every other picture; the note is not compared and leaves it ready
+    params: { id: "${a}" }
+    expect:
+      result:
+        rows: { $len: 2, $contains: ["${b}", { $type: number }, { $type: number }, { $any: true }] }
+        distances: [{ $gte: 0, $lte: 2 }, { $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.similar
+    note: never the item itself
+    params: { id: "${a}" }
+    expect:
+      result:
+        rows:
+          { $not: { $contains: ["${a}", { $type: number }, { $type: number }, { $any: true }] } }
+        distances: [{ $gte: 0, $lte: 2 }, { $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.similar
+    params: { id: "${a}", limit: 1 }
+    expect:
+      result:
+        rows: { $len: 1 }
+        distances: [{ $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.similar
+    note: the filter narrows to a collection
+    params: { id: "${a}", filter: { collectionId: "${picks}" } }
+    expect:
+      result:
+        rows: [["${b}", { $type: number }, { $type: number }, { $any: true }]]
+        distances: [{ $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.similar
+    note: and to a kind
+    params: { id: "${a}", filter: { kinds: [gif] } }
+    expect:
+      result:
+        rows: [["${g}", { $type: number }, { $type: number }, { $any: true }]]
+        distances: [{ $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.similar
+    params: { id: "${note}" }
+    expect:
+      result:
+        rows: []
+        distances: []
+        state: none
+  - call: items.similar
+    params: { id: itm_00000000000000000000000000 }
+    expect: { error: { code: NOT_FOUND } }
+  - call: items.similar
+    params: { id: "${a}", limit: 0 }
+    expect: { error: { code: INVALID } }
+  - call: items.similar
+    params: { id: "${a}", limit: 201 }
+    expect: { error: { code: INVALID } }
+  - call: items.trash
+    params: { ids: ["${b}"] }
+  - call: items.similar
+    note: a trashed item follows the scope, as in items.query
+    params: { id: "${a}" }
+    expect:
+      result:
+        rows: [["${g}", { $type: number }, { $type: number }, { $any: true }]]
+        distances: [{ $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.similar
+    params: { id: "${a}", filter: { scope: trash } }
+    expect:
+      result:
+        rows: [["${b}", { $type: number }, { $type: number }, { $any: true }]]
+        distances: [{ $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAJElEQVR42mOQszkBRx8uycERLnGGQaiBGEXI4oNRw2g8DAoNAMGTgRCtQlhfAAAAAElFTkSuQmCC
+    save: { c: result.outcomes.0.id }
+  - call: items.similar
+    note: a picture just added is not read yet, so nothing can be said about it
+    params: { id: "${c}" }
+    expect:
+      result:
+        rows: []
+        distances: []
+        state: pending
+  - call: items.similar
+    note: the rows are what can be said now, and the state says more may come
+    params: { id: "${a}" }
+    expect:
+      result:
+        rows: [["${g}", { $type: number }, { $type: number }, { $any: true }]]
+        distances: [{ $gte: 0, $lte: 2 }]
+        state: pending
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${c}" } } }
+  - call: items.similar
+    params: { id: "${a}" }
+    expect:
+      result:
+        rows: { $len: 2, $contains: ["${c}", { $type: number }, { $type: number }, { $any: true }] }
+        distances: [{ $gte: 0, $lte: 2 }, { $gte: 0, $lte: 2 }]
+        state: ready

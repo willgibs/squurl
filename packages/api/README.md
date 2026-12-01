@@ -15,7 +15,8 @@ which reads tag names; see "Text search"; in 0.7.0 `palette`, `analysis` and `im
 on `Item`, `items.imageText`, the `analysis.ready` event and `analysisPendingCount` in
 `library.info`; see "Picture analysis"; in 0.8.0 `items.deleteForever`, `items.emptyTrash`,
 `TRASH_DAYS_BEFORE_DELETION`, `ACTIVITY_KEEP_DAYS`, `deleted` and `cannotUndo` on `Activity`
-and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash").
+and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash"; in 0.9.0
+`items.similar` and `SIMILAR_LIMIT_DEFAULT` and `SIMILAR_LIMIT_MAX`; see "Similar pictures").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -404,6 +405,23 @@ pending; refetch their records. `library.info` counts items still pending in
 `analysisPendingCount`. The Swift core reads images, GIFs and videos (it makes no link previews
 yet), newest first and one at a time, after their thumbnails; its palette is the one ingest
 works out for the thumbnail.
+
+**Similar pictures.** `items.similar` takes an item and answers the items whose pictures look
+most like its picture, nearest first: `rows` (layout rows as `items.query` returns them, never the
+item itself, at most `limit`: default 50, up to 200) and `distances` (one per row, in the same
+order: the cosine distance between the two pictures' vectors, 0 for the same direction up to 2 for
+the opposite, to four decimal places). There is no cutoff: the nearest come back however far they
+are, and judging what is close enough is the caller's. The optional `filter` says which items are
+compared, exactly as in `items.query` (every condition must hold; with no `scope`, the library, so
+hidden and trashed items only when the scope names them). Only vectors made by the same method as
+the item's are compared, and every candidate is measured exactly (no approximate index). `state`
+is `ready` when the item and every picture the filter admits have been analyzed; `pending` when
+the item, or a picture the filter admits, has not been read yet: the rows are what can be said now
+(none while the item itself waits), and `analysis.ready` names items as they are read; `none` when
+the item has no picture to compare (a note, a link without a picture, or a picture that could not
+be read): no rows. An id that does not exist is NOT_FOUND; a hidden or trashed item can be the
+start. The Swift core compares the vectors it keeps from Vision's feature print; the mock stands in
+with the distance between the items' palettes.
 
 **Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
 A record is `active` or `revoked`; the person may delete a revoked one (`clients.remove`, CONFLICT

@@ -2257,6 +2257,54 @@
       ],
       "type": "object"
     },
+    "ItemsSimilarParams": {
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ItemsSimilarResult": {
+      "properties": {
+        "distances": {
+          "items": {
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/LayoutRow"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/SimilarState"
+        }
+      },
+      "required": [
+        "rows",
+        "distances",
+        "state"
+      ],
+      "type": "object"
+    },
     "ItemsStateResult": {
       "properties": {
         "activityId": {
@@ -2686,7 +2734,7 @@
       "type": "object"
     },
     "MediaVariant": {
-      "description": "thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.",
+      "description": "thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes.",
       "enum": [
         "thumbnail",
         "large",
@@ -2884,6 +2932,15 @@
         "canvas",
         "settings",
         "destroy"
+      ],
+      "type": "string"
+    },
+    "SimilarState": {
+      "description": "ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.",
+      "enum": [
+        "ready",
+        "pending",
+        "none"
       ],
       "type": "string"
     },

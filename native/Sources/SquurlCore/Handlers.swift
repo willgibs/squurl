@@ -44,7 +44,7 @@ enum Routes {
     /// Core commands in the contract that this core does not answer yet. They get UNKNOWN_COMMAND
     /// "unknown command <name>", as the service answers a service command it does not route yet
     /// (contract 0.4.0). None today.
-    static let notYet: Set<String> = []
+    static let notYet: Set<String> = ["items.similar"]
 }
 
 enum Handlers {

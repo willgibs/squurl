@@ -620,6 +620,18 @@ export interface ItemsQueryResult {
   cursor: Cursor | null;
 }
 
+export interface ItemsSimilarParams {
+  id: ItemID;
+  limit?: number | undefined;
+  filter?: ItemFilter | undefined;
+}
+
+export interface ItemsSimilarResult {
+  rows: LayoutRow[];
+  distances: number[];
+  state: SimilarState;
+}
+
 export interface ItemsStateResult {
   changed: number;
   unchanged: ItemID[];
@@ -707,7 +719,7 @@ export interface MediaReadyEvent {
   variants: MediaVariant[];
 }
 
-/** thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime. */
+/** thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes. */
 export type MediaVariant = "thumbnail" | "large" | "original";
 export const MediaVariantValues = ["thumbnail", "large", "original"] as const;
 
@@ -765,6 +777,10 @@ export interface ResponseOk<Result = unknown> {
 /** What a client may do. Agents never get settings or destroy (docs/adr/0005-agent-consent-model.md). */
 export type Scope = "read" | "add" | "organize" | "canvas" | "settings" | "destroy";
 export const ScopeValues = ["read", "add", "organize", "canvas", "settings", "destroy"] as const;
+
+/** ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows. */
+export type SimilarState = "ready" | "pending" | "none";
+export const SimilarStateValues = ["ready", "pending", "none"] as const;
 
 export interface SyncChangesParams {
   cursor?: SyncCursor | undefined;

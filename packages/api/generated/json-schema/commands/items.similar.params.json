@@ -1,0 +1,105 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "ItemFilter": {
+      "properties": {
+        "addedAfter": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "addedBefore": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "collectionId": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "maxItems": 7,
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/ItemScope"
+        },
+        "tagId": {
+          "$ref": "#/$defs/TagID"
+        },
+        "text": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "untagged": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "gif",
+        "video",
+        "url",
+        "post",
+        "note",
+        "file"
+      ],
+      "type": "string"
+    },
+    "ItemScope": {
+      "description": "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
+      "enum": [
+        "library",
+        "unsorted",
+        "hidden",
+        "trash",
+        "all"
+      ],
+      "type": "string"
+    },
+    "TagID": {
+      "description": "A tag: \"tag_\" and a 26-character ULID.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.",
+  "properties": {
+    "filter": {
+      "$ref": "#/$defs/ItemFilter"
+    },
+    "id": {
+      "$ref": "#/$defs/ItemID"
+    },
+    "limit": {
+      "maximum": 200,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "items.similar",
+  "type": "object"
+}

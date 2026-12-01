@@ -2855,6 +2855,70 @@ extension API {
         }
     }
 
+    public struct ItemsSimilarParams: APIPayload {
+        public var id: ItemID
+        public var limit: Int?
+        public var filter: ItemFilter?
+
+        public init(id: ItemID, limit: Int? = nil, filter: ItemFilter? = nil) {
+            self.id = id
+            self.limit = limit
+            self.filter = filter
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case limit
+            case filter
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+            self.filter = try c.decodeAbsentOrValue(ItemFilter.self, forKey: .filter)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(limit, forKey: .limit)
+            try c.encodeIfPresent(filter, forKey: .filter)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.limit {
+                APICheck.number(Double(v), at: path + ".limit", min: 1, max: 200, into: &issues)
+            }
+            if let v = self.filter {
+                v.validate(at: path + ".filter", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsSimilarResult: APIPayload {
+        public var rows: [LayoutRow]
+        public var distances: [Double]
+        public var state: SimilarState
+
+        public init(rows: [LayoutRow], distances: [Double], state: SimilarState) {
+            self.rows = rows
+            self.distances = distances
+            self.state = state
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.rows.count, at: path + ".rows", max: 200, into: &issues)
+            for (i0, e0) in self.rows.enumerated() {
+                e0.validate(at: path + ".rows" + "[\(i0)]", into: &issues)
+            }
+            APICheck.count(self.distances.count, at: path + ".distances", max: 200, into: &issues)
+            for (i0, e0) in self.distances.enumerated() {
+                APICheck.number(Double(e0), at: path + ".distances" + "[\(i0)]", min: 0, max: 2, into: &issues)
+            }
+        }
+    }
+
     public struct ItemsStateResult: APIPayload {
         public var changed: Int
         public var unchanged: [ItemID]
@@ -3254,7 +3318,7 @@ extension API {
         }
     }
 
-    /// thumbnail: long edge at most 512 px (the core's 256 px file). large: long edge at most 1568 px (its 1536 px file). original: the stored file. Video and documents get a still image for thumbnail and large. Derived files may be HEIC; read mime.
+    /// thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes.
     public enum MediaVariant: String, Codable, Hashable, Sendable, CaseIterable {
         case thumbnail = "thumbnail"
         case large = "large"
@@ -3513,6 +3577,13 @@ extension API {
         case canvas = "canvas"
         case settings = "settings"
         case destroy = "destroy"
+    }
+
+    /// ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.
+    public enum SimilarState: String, Codable, Hashable, Sendable, CaseIterable {
+        case ready = "ready"
+        case pending = "pending"
+        case none = "none"
     }
 
     public struct SyncChangesParams: APIPayload {

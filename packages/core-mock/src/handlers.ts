@@ -1,5 +1,6 @@
 // Every version 0 command against the in-memory tables.
 import type { CommandName, ParamsOf, ResultOf } from "@squurl/api/commands";
+import { SIMILAR_LIMIT_DEFAULT } from "@squurl/api/limits";
 import type {
   ActivityID,
   AddInput,
@@ -22,6 +23,7 @@ import type {
   TagOrigin,
   UpsertOutcome,
 } from "@squurl/api/types";
+import { paletteDistance } from "./analysis.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
@@ -965,6 +967,33 @@ export const handlers: Handlers = {
       else result.texts.push(answer);
     }
     return result;
+  },
+
+  "items.similar": (ctx, p) => {
+    const lib = ctx.lib;
+    const start = mustGet(lib.tables.item.get(p.id), "item", p.id);
+    const own = lib.analysis.fields(start);
+    if (own.analysis === "pending") return { rows: [], distances: [], state: "pending" };
+    if (!own.palette) return { rows: [], distances: [], state: "none" };
+    const filter = p.filter ?? {};
+    const text = queryWords(filter.text);
+    let pending = false;
+    const found: { row: ItemRow; distance: number }[] = [];
+    for (const row of lib.tables.item.values()) {
+      if (row.id === start.id || !matches(lib, row, filter, text)) continue;
+      const theirs = lib.analysis.fields(row);
+      if (theirs.analysis === "pending") pending = true;
+      if (theirs.palette) {
+        found.push({ row, distance: paletteDistance(own.palette, theirs.palette) });
+      }
+    }
+    found.sort((a, b) => a.distance - b.distance || (a.row.id < b.row.id ? -1 : 1));
+    const nearest = found.slice(0, p.limit ?? SIMILAR_LIMIT_DEFAULT);
+    return {
+      rows: nearest.map(({ row }): LayoutRow => [row.id, row.width, row.height, row.color ?? null]),
+      distances: nearest.map((n) => n.distance),
+      state: pending ? "pending" : "ready",
+    };
   },
 
   "items.update": (ctx, p) => {
