@@ -34,6 +34,11 @@ public enum MainMenu {
         func validateMenuItem(_ item: NSMenuItem) -> Bool { openSettings != nil && !sheetUp() }
     }
 
+    /// Keys the focused view takes in the page (zoom to fit, actual size, zoom in and out). No
+    /// menu item may have them, or the menu would take them before the page sees them; a View
+    /// menu added later needs other keys for its own zoom items.
+    static let pageKeys: Set<String> = ["0", "1", "=", "+", "-"]
+
     public static func make(appName: String = "Squurl") -> NSMenu {
         let main = NSMenu()
 

@@ -93,6 +93,11 @@ public enum ShellSmoke {
             checks.append((name, ok, detail))
         }
         func text(_ value: Any?) -> String { value.map { "\($0)" } ?? "?" }
+        // First of all: the page's host commands reach fakes, never the browser, the general
+        // pasteboard or Finder.
+        let effects = SmokeHostEffects()
+        host.hostEffects = effects
+        defer { effects.board.releaseGlobally() }
 
         check(
             "frame-rate override", host.frameRateStatus.isApplied, host.frameRateStatus.rawValue)
@@ -226,6 +231,30 @@ public enum ShellSmoke {
             let violations = media["csp"] as? [String] ?? ["?"]
             check("no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
 
+            begin("running the host commands")
+            let copied = "Squurl smoke \(UUID().uuidString)"
+            let commands = try await evaluate(webView, hostChecks, ["copied": copied])
+            check(
+                "shell.openExternal opens an https address",
+                effects.opened.map(\.absoluteString) == ["https://example.com/smoke"],
+                "\(effects.opened.map(\.absoluteString)) \(text(commands["open"]))")
+            check(
+                "shell.openExternal refuses a file address",
+                commands["openRefused"] as? String == "bad_request", text(commands["openRefused"]))
+            check(
+                "shell.copyText writes the private pasteboard",
+                effects.board.string(forType: .string) == copied, text(commands["copy"]))
+            let folder = library.url.standardizedFileURL.resolvingSymlinksInPath()
+            check(
+                "shell.reveal shows an original inside the library",
+                effects.revealed.count == 1
+                    && effects.revealed.allSatisfy { AppPath.contains($0, in: folder) },
+                "\(effects.revealed.map(\.lastPathComponent)) \(text(commands["reveal"]))")
+            check(
+                "shell.reveal refuses a path for an id",
+                commands["revealRefused"] as? String == "bad_request",
+                text(commands["revealRefused"]))
+
             let nonce = UUID().uuidString
             host.bridge.emit("shell.smoke", payload: #"{"nonce":"\#(nonce)"}"#)
             begin("waiting for the native-to-page event")
@@ -355,6 +384,26 @@ public enum ShellSmoke {
         return JSON.stringify(out);
         """#
 
+    /// The three host commands through the bridge, as the page sends them.
+    private static let hostChecks = #"""
+        const bridge = window.squurlBridge;
+        const ask = async (command, params) => {
+          try {
+            return JSON.parse(await bridge.request(command, JSON.stringify(params)));
+          } catch (e) {
+            return { error: e?.code ?? String(e) };
+          }
+        };
+        const out = {};
+        out.open = JSON.stringify(await ask("shell.openExternal", { url: "https://example.com/smoke" }));
+        out.openRefused = (await ask("shell.openExternal", { url: "file:///etc/hosts" })).error ?? "opened";
+        out.copy = JSON.stringify(await ask("shell.copyText", { text: copied }));
+        out.reveal = JSON.stringify(
+          await ask("shell.reveal", { itemId: window.__squurlSmokeIds?.good ?? "none" }));
+        out.revealRefused = (await ask("shell.reveal", { itemId: "../../etc/hosts" })).error ?? "shown";
+        return JSON.stringify(out);
+        """#
+
     /// Runs right after `emit("shell.smoke")`: the event is due from this moment, and arrives on
     /// the next display frame. The ceiling is a failure bound only; it resolves on the event.
     private static let awaitSmokeEvent = #"""
@@ -443,4 +492,25 @@ public enum ShellSmoke {
         out.csp = (window.__squurlCSPViolations || []).filter((_, i) => i < from || i >= to);
         return JSON.stringify(out);
         """#
+}
+
+/// The smoke run's host effects: addresses and files are only recorded, and copies go to a
+/// private pasteboard with a unique name, released when the run ends.
+@MainActor
+final class SmokeHostEffects: HostEffects {
+    let board = NSPasteboard(name: NSPasteboard.Name("com.squurl.smoke.\(UUID().uuidString)"))
+    private(set) var opened: [URL] = []
+    private(set) var revealed: [URL] = []
+
+    func open(_ url: URL) -> Bool {
+        opened.append(url)
+        return true
+    }
+
+    func copy(_ text: String) -> Bool {
+        board.clearContents()
+        return board.setString(text, forType: .string)
+    }
+
+    func reveal(_ file: URL) { revealed.append(file) }
 }

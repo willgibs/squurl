@@ -59,7 +59,10 @@ final class NativeCommands {
     static let dragEventMaxAge: TimeInterval = 2
 
     private weak var webView: ShellWebView?
-    private let resolver: any MediaResolver
+    let resolver: any MediaResolver
+    /// Opening an address, copying and showing a file in Finder; a fake in every test and the
+    /// smoke run.
+    var effects: any HostEffects
     private let log = Logger(subsystem: "com.squurl.app", category: "native")
 
     private var menuOpen = false
@@ -68,9 +71,10 @@ final class NativeCommands {
     /// Called once the colour sampler has closed, so a deferred quit can go ahead.
     var onSamplingEnded: (() -> Void)?
 
-    init(webView: ShellWebView, resolver: any MediaResolver) {
+    init(webView: ShellWebView, resolver: any MediaResolver, effects: any HostEffects) {
         self.webView = webView
         self.resolver = resolver
+        self.effects = effects
     }
 
     func register(on bridge: ShellBridge) {
@@ -84,6 +88,7 @@ final class NativeCommands {
             try await self?.sampleColor() ?? "null"
         }
         bridge.register("shell.share") { [weak self] in try await self?.share($0) ?? "null" }
+        registerHostCommands(on: bridge)
     }
 
     private func requireWebView() throws -> ShellWebView {

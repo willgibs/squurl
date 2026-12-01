@@ -109,4 +109,16 @@ import Testing
         target.showSettings(item)
         #expect(opened == 0)
     }
+
+    /// ⌘0, ⌘1, ⌘= (⌘⇧= types "+") and ⌘- reach the focused view in the page: the web view offers
+    /// a key to the page before the main menu, and no menu item claims these keys, with or
+    /// without other modifiers.
+    @Test func noItemTakesTheFocusedViewsKeys() {
+        func all(_ menu: NSMenu) -> [NSMenuItem] {
+            menu.items.flatMap { [$0] + ($0.submenu.map(all) ?? []) }
+        }
+        let taken = all(MainMenu.make()).filter { MainMenu.pageKeys.contains($0.keyEquivalent) }
+        #expect(taken.map(\.title) == [])
+        #expect(MainMenu.pageKeys == ["0", "1", "=", "+", "-"])
+    }
 }

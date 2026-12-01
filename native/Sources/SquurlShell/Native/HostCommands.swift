@@ -1,0 +1,154 @@
+import AppKit
+
+/// The three effects on the Mac the page may ask for. The app uses `SystemHostEffects`; every
+/// test and the smoke run hand `NativeCommands` a fake instead, so no gate opens a browser,
+/// writes the general pasteboard or opens a Finder window.
+@MainActor
+public protocol HostEffects: AnyObject {
+    /// Opens an http(s) address in the default browser. False when the system refused.
+    func open(_ url: URL) -> Bool
+    /// Makes `text` the one entry on the pasteboard. False when it was not written.
+    func copy(_ text: String) -> Bool
+    /// Selects `file` in a Finder window.
+    func reveal(_ file: URL)
+}
+
+/// The real effects, through the system's own calls.
+@MainActor
+public final class SystemHostEffects: HostEffects {
+    public init() {}
+
+    public func open(_ url: URL) -> Bool { NSWorkspace.shared.open(url) }
+
+    public func copy(_ text: String) -> Bool {
+        let board = NSPasteboard.general
+        board.clearContents()
+        return board.setString(text, forType: .string)
+    }
+
+    public func reveal(_ file: URL) { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+}
+
+/// What the page sends to `shell.openExternal`, `shell.copyText` and `shell.reveal`, checked
+/// here: the page's own checks are never trusted.
+enum HostInput {
+    /// The contract's limit on an address (`HttpUrl`), in UTF-16 code units as the page counts.
+    static let maxAddress = 4096
+    /// The most text one copy may carry, in UTF-16 code units.
+    static let maxText = 100_000
+
+    struct Open: Decodable { var url: String }
+    struct Copy: Decodable { var text: String }
+    struct Reveal: Decodable { var itemId: String }
+
+    /// An http or https address with a host, as the contract's `HttpUrl` has it, and stricter
+    /// where a person could be misled: no user name or password, nothing invisible in the host.
+    static func address(_ text: String) throws -> URL {
+        guard (1...maxAddress).contains(text.utf16.count) else {
+            throw BridgeError.badRequest("an address is 1 to \(maxAddress) characters")
+        }
+        guard text.hasPrefix("http://") || text.hasPrefix("https://") else {
+            throw BridgeError.badRequest("only http and https addresses open")
+        }
+        // Control characters, spaces and line breaks end an address (the contract's pattern).
+        if text.unicodeScalars.contains(where: { scalar in
+            scalar.value <= 0x20 || (0x7F...0x9F).contains(scalar.value)
+                || scalar == "\u{2028}" || scalar == "\u{2029}"
+        }) {
+            throw BridgeError.badRequest("the address holds a space or a control character")
+        }
+        let authority = text.drop(while: { $0 != "/" }).dropFirst(2).prefix(while: {
+            !"/?#".contains($0)
+        })
+        guard !authority.contains("\\"), !authority.contains("@") else {
+            throw BridgeError.badRequest("the address names a user or holds a backslash")
+        }
+        guard let url = URL(string: text), let scheme = url.scheme,
+            scheme == "http" || scheme == "https",
+            let host = url.host(percentEncoded: false), !host.isEmpty,
+            (0...65_535).contains(url.port ?? 0)
+        else { throw BridgeError.badRequest("the address does not parse") }
+        // As written, with its escapes decoded, and as parsed: the parser may drop a character
+        // (a zero-width space) that the person would never see either.
+        let written = String(authority)
+        let forms = [written, written.removingPercentEncoding ?? "\u{0}", host]
+        if forms.joined().unicodeScalars.contains(where: { scalar in
+            switch scalar.properties.generalCategory {
+            case .format, .control, .spaceSeparator, .lineSeparator, .paragraphSeparator,
+                .unassigned, .privateUse, .surrogate:
+                true
+            default: false
+            }
+        }) {
+            throw BridgeError.badRequest("the address's host holds an invisible character")
+        }
+        return url
+    }
+
+    static func text(_ text: String) throws -> String {
+        guard (1...maxText).contains(text.utf16.count) else {
+            throw BridgeError.badRequest("copy 1 to \(maxText) characters")
+        }
+        return text
+    }
+
+    /// An item id is a token, never a path.
+    static func itemID(_ id: String) throws -> String {
+        guard MediaRef.isValidToken(id) else {
+            throw BridgeError.badRequest("an item id is a short token, not a path")
+        }
+        return id
+    }
+
+    /// The file only when it is a regular file inside `library` once links are resolved.
+    static func fileInside(_ file: URL, library: URL) -> URL? {
+        let resolved = file.standardizedFileURL.resolvingSymlinksInPath()
+        let root = library.standardizedFileURL.resolvingSymlinksInPath()
+        guard AppPath.contains(resolved, in: root),
+            let values = try? resolved.resourceValues(forKeys: [.isRegularFileKey]),
+            values.isRegularFile == true
+        else { return nil }
+        return resolved
+    }
+}
+
+extension NativeCommands {
+    func registerHostCommands(on bridge: ShellBridge) {
+        bridge.register("shell.openExternal") { [weak self] in try self?.openExternal($0) ?? "null"
+        }
+        bridge.register("shell.copyText") { [weak self] in try self?.copyText($0) ?? "null" }
+        bridge.register("shell.reveal") { [weak self] in try await self?.reveal($0) ?? "null" }
+    }
+
+    // MARK: shell.openExternal
+
+    /// Opens an http(s) address in the person's default browser.
+    func openExternal(_ payload: String) throws -> String {
+        let url = try HostInput.address(ShellPayload.decode(HostInput.Open.self, payload).url)
+        guard effects.open(url) else { throw BridgeError.failed("the address did not open") }
+        return ShellPayload.encode(["opened": true])
+    }
+
+    // MARK: shell.copyText
+
+    /// Makes plain text the one entry on the general pasteboard.
+    func copyText(_ payload: String) throws -> String {
+        let text = try HostInput.text(ShellPayload.decode(HostInput.Copy.self, payload).text)
+        guard effects.copy(text) else { throw BridgeError.failed("the text was not copied") }
+        return ShellPayload.encode(["copied": true])
+    }
+
+    // MARK: shell.reveal
+
+    /// Shows an item's original file in Finder. The page names the item, never a path.
+    func reveal(_ payload: String) async throws -> String {
+        let id = try HostInput.itemID(ShellPayload.decode(HostInput.Reveal.self, payload).itemId)
+        guard let library = await resolver.libraryFolder(),
+            let found = await resolver.resolve(MediaRef(id: id, variant: "original")),
+            found.isFileURL,
+            let file = HostInput.fileInside(found, library: library)
+        else { throw BridgeError.unavailable("no file to show for \(id)") }
+        effects.reveal(file)
+        return ShellPayload.encode(["shown": true])
+    }
+}

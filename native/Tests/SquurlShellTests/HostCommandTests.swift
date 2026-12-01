@@ -1,0 +1,243 @@
+import AppKit
+import Foundation
+import Testing
+import WebKit
+
+@testable import SquurlShell
+
+/// Records what the page asked for; nothing reaches the browser, the pasteboard or Finder.
+@MainActor
+final class FakeHostEffects: HostEffects {
+    var opened: [URL] = []
+    var copied: [String] = []
+    var revealed: [URL] = []
+    var refuse = false
+
+    func open(_ url: URL) -> Bool {
+        opened.append(url)
+        return !refuse
+    }
+
+    func copy(_ text: String) -> Bool {
+        copied.append(text)
+        return !refuse
+    }
+
+    func reveal(_ file: URL) { revealed.append(file) }
+}
+
+/// Answers every item with one fixed file, inside a fixed library folder.
+struct FixedResolver: MediaResolver {
+    let file: URL?
+    let library: URL?
+
+    func resolve(_ ref: MediaRef) async -> URL? { file }
+    func libraryFolder() async -> URL? { library }
+}
+
+@MainActor
+func hostCommands(_ resolver: any MediaResolver = NoMediaResolver()) -> (
+    NativeCommands, FakeHostEffects
+) {
+    let effects = FakeHostEffects()
+    let native = NativeCommands(
+        webView: ShellWebView(frame: .zero, configuration: WKWebViewConfiguration()),
+        resolver: resolver, effects: effects)
+    return (native, effects)
+}
+
+func json(_ object: [String: Any]) -> String {
+    String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+}
+
+@MainActor @Suite struct OpenExternalTests {
+    @Test(arguments: [
+        "https://example.com", "http://example.com/a?b=c#d", "https://example.com:8443/x",
+        "https://xn--bcher-kva.example/", "https://example.com/caf%C3%A9",
+        "https://example.com/über", "https://[2001:db8::1]/",
+        "https://example.com/" + String(repeating: "a", count: HostInput.maxAddress - 20),
+    ])
+    func opensHTTPAddresses(_ address: String) throws {
+        let (native, effects) = hostCommands()
+        _ = try native.openExternal(json(["url": address]))
+        #expect(effects.opened.count == 1)
+        #expect(effects.opened.first?.scheme?.hasPrefix("http") == true)
+    }
+
+    @Test(arguments: [
+        "", "file:///etc/hosts", "javascript:alert(1)", "squurl-app://app/index.html",
+        "mailto:a@example.com", "ftp://example.com/", "data:text/html,x", "HTTPS://example.com",
+        " https://example.com", "https://example.com\n", "https://exa mple.com",
+        "https://example.com/a\u{2028}", "https://example.com/\u{0}", "https://example.com/\u{85}",
+        "https://bank.example@evil.example/", "https://user:pw@example.com/",
+        "https://example.com\\@evil.example/", "https:///path", "https://", "https://:80/",
+        "https://example.com:99999/", "https://exa\u{200B}mple.com/",
+        "https://exa%E2%80%8Bmple.com/", "https://exa%00mple.com/",
+        "https://exa\u{202E}mple.com/",
+        "https://example.com/" + String(repeating: "a", count: HostInput.maxAddress),
+        "not an address", "//example.com",
+    ])
+    func refusesAnythingElse(_ address: String) {
+        let (native, effects) = hostCommands()
+        #expect(throws: BridgeError.self) { try native.openExternal(json(["url": address])) }
+        #expect(effects.opened.isEmpty)
+    }
+
+    @Test(arguments: [#"{}"#, #"{"url":5}"#, #"{"url":null}"#, #"[]"#, "nope"])
+    func refusesPayloadsOfTheWrongShape(_ payload: String) {
+        let (native, effects) = hostCommands()
+        #expect(throws: BridgeError.self) { try native.openExternal(payload) }
+        #expect(effects.opened.isEmpty)
+    }
+
+    @Test func aSystemRefusalIsAnError() {
+        let (native, effects) = hostCommands()
+        effects.refuse = true
+        #expect(throws: BridgeError.failed("the address did not open")) {
+            try native.openExternal(json(["url": "https://example.com"]))
+        }
+    }
+}
+
+@MainActor @Suite struct CopyTextTests {
+    @Test(arguments: [
+        "a", "https://example.com/a", "line one\nline two", "tab\there", "zero\u{200B}width",
+        "right\u{202E}left", "emoji 👩‍👩‍👧", String(repeating: "x", count: HostInput.maxText),
+        String(repeating: "é", count: HostInput.maxText),
+    ])
+    func copiesPlainTextAsGiven(_ text: String) throws {
+        let (native, effects) = hostCommands()
+        _ = try native.copyText(json(["text": text]))
+        #expect(effects.copied == [text])
+    }
+
+    @Test(arguments: [
+        "", String(repeating: "x", count: HostInput.maxText + 1),
+        // Counted in UTF-16 units, as the page counts: 50,001 two-unit characters is too long.
+        String(repeating: "😀", count: HostInput.maxText / 2 + 1),
+    ])
+    func refusesEmptyOrTooLong(_ text: String) {
+        let (native, effects) = hostCommands()
+        #expect(throws: BridgeError.self) { try native.copyText(json(["text": text])) }
+        #expect(effects.copied.isEmpty)
+    }
+
+    @Test(arguments: [#"{}"#, #"{"text":5}"#, #"{"text":["a"]}"#, #"{"text":null}"#])
+    func refusesPayloadsOfTheWrongShape(_ payload: String) {
+        let (native, effects) = hostCommands()
+        #expect(throws: BridgeError.self) { try native.copyText(payload) }
+        #expect(effects.copied.isEmpty)
+    }
+
+    @Test func aRefusedWriteIsAnError() {
+        let (native, effects) = hostCommands()
+        effects.refuse = true
+        #expect(throws: BridgeError.failed("the text was not copied")) {
+            try native.copyText(json(["text": "a"]))
+        }
+    }
+}
+
+@MainActor @Suite struct RevealTests {
+    @Test func showsTheOriginalInsideTheLibrary() async throws {
+        let dir = try TempDir()
+        try dir.write("itm_1/original.png", Data([1]))
+        let (native, effects) = hostCommands(DirectoryMediaResolver(root: dir.url))
+        _ = try await native.reveal(json(["itemId": "itm_1"]))
+        #expect(effects.revealed.map(\.lastPathComponent) == ["original.png"])
+    }
+
+    @Test(arguments: [
+        "", "../itm_1", "itm_1/original.png", "/etc/hosts", "~/Pictures", ".hidden",
+        "file:///etc/hosts", "itm 1", "itm\u{200B}1", String(repeating: "a", count: 129),
+    ])
+    func anIdThatIsAPathIsRefused(_ id: String) async throws {
+        let dir = try TempDir()
+        try dir.write("itm_1/original.png", Data([1]))
+        let (native, effects) = hostCommands(DirectoryMediaResolver(root: dir.url))
+        await #expect(throws: BridgeError.badRequest("an item id is a short token, not a path")) {
+            _ = try await native.reveal(json(["itemId": id]))
+        }
+        #expect(effects.revealed.isEmpty)
+    }
+
+    @Test func aMissingFileIsAnError() async throws {
+        let dir = try TempDir()
+        let (native, effects) = hostCommands(DirectoryMediaResolver(root: dir.url))
+        await #expect(throws: BridgeError.unavailable("no file to show for itm_2")) {
+            _ = try await native.reveal(json(["itemId": "itm_2"]))
+        }
+        #expect(effects.revealed.isEmpty)
+    }
+
+    /// The resolver is checked, not trusted: a link inside the library that leads out of it, a
+    /// folder, a file outside the library and a library with no folder are all refused.
+    @Test func onlyARegularFileInsideTheLibraryIsShown() async throws {
+        let library = try TempDir()
+        let outside = try TempDir()
+        try outside.write("secret.txt", Data([1]))
+        try library.write("itm_1/folder/x", Data([1]))
+        let link = library.url.appending(path: "itm_1/original.png")
+        try FileManager.default.createSymbolicLink(
+            at: link, withDestinationURL: outside.url.appending(path: "secret.txt"))
+        for (file, folder) in [
+            (link, library.url),
+            (library.url.appending(path: "itm_1/folder"), library.url),
+            (outside.url.appending(path: "secret.txt"), library.url),
+            (library.url.appending(path: "itm_1/folder/x"), nil),
+            (URL(string: "https://example.com/x.png")!, library.url),
+        ] as [(URL, URL?)] {
+            let (native, effects) = hostCommands(FixedResolver(file: file, library: folder))
+            await #expect(throws: BridgeError.self) {
+                _ = try await native.reveal(json(["itemId": "itm_1"]))
+            }
+            #expect(effects.revealed.isEmpty)
+        }
+        // A link that stays inside the library is followed to its file.
+        let inside = library.url.appending(path: "itm_1/inside.png")
+        try FileManager.default.createSymbolicLink(
+            at: inside, withDestinationURL: library.url.appending(path: "itm_1/folder/x"))
+        let (native, effects) = hostCommands(FixedResolver(file: inside, library: library.url))
+        _ = try await native.reveal(json(["itemId": "itm_1"]))
+        #expect(effects.revealed.map(\.lastPathComponent) == ["x"])
+    }
+}
+
+/// The three commands through the bridge, as the page reaches them.
+@MainActor @Suite struct HostCommandBridgeTests {
+    func body(_ command: String, _ payload: [String: Any]) -> [String: Any] {
+        ["v": 1, "cmd": command, "payload": json(payload)]
+    }
+
+    @Test func answersThroughTheBridge() async throws {
+        let dir = try TempDir()
+        try dir.write("itm_1/original.png", Data([1]))
+        let (native, effects) = hostCommands(DirectoryMediaResolver(root: dir.url))
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        native.register(on: bridge)
+
+        let open = await bridge.handle(body("shell.openExternal", ["url": "https://example.com"]))
+        #expect(open.0 as? String == #"{"opened":true}"#)
+        let copy = await bridge.handle(body("shell.copyText", ["text": "hello"]))
+        #expect(copy.0 as? String == #"{"copied":true}"#)
+        let reveal = await bridge.handle(body("shell.reveal", ["itemId": "itm_1"]))
+        #expect(reveal.0 as? String == #"{"shown":true}"#)
+        #expect(effects.opened.count == 1 && effects.copied == ["hello"])
+        #expect(effects.revealed.count == 1)
+
+        for (command, payload, code) in [
+            ("shell.openExternal", ["url": "javascript:alert(1)"], "bad_request"),
+            ("shell.copyText", ["text": ""], "bad_request"),
+            ("shell.reveal", ["itemId": "../x"], "bad_request"),
+            ("shell.reveal", ["itemId": "itm_9"], "unavailable"),
+        ] as [(String, [String: Any], String)] {
+            let refused = await bridge.handle(body(command, payload))
+            #expect(refused.0 == nil)
+            let error = try JSONDecoder().decode(
+                BridgeError.self, from: Data(try #require(refused.1).utf8))
+            #expect(error.code == code, "\(command) \(payload)")
+        }
+        #expect(effects.opened.count == 1 && effects.copied.count == 1)
+        #expect(effects.revealed.count == 1)
+    }
+}
