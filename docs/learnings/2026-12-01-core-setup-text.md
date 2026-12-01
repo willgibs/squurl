@@ -2,3 +2,4 @@
 - A conformance step can pin text holding a core's own value: `save` it in an earlier step (the runner interpolates `expect` before the step's own `save`) and write `${name}` inside a YAML block scalar (`|-`). The substitution is raw text, so it only holds for values JSON does not escape.
 - To prove a shell reads a command as the arguments you mean, run it under /bin/sh and /bin/zsh after `claude() { printf '%s\0' "$@"; };` and split the output on NUL.
 - The snap matrix's full and reduced pictures of a still story are byte-identical (compare with `md5 -q`), so one look covers both.
+- Swift's `replacingOccurrences` compares Characters, so a `'` with a mark on it (U+0301, U+FE0F, U+200D, or U+0600 before it) is passed over: escape for a shell scalar by scalar, and compare Swift texts as UTF-8 (`String ==` is canonical equivalence). Feeding both cores' builders the same odd paths found it; the review kept no harness, only the pinned path.
