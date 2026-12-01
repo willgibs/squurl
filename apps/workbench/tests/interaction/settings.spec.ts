@@ -1,6 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
+// TEMPORARY (1 December 2026). Under load the "Connect an app" tests in this file fail about once in
+// three full runs, a different one each time (a press on an app's segment seems to be lost or taken
+// back). Lane DG finds the cause and removes this line. Until then a test in this file fails the gate
+// only when it fails three times in a row; a test that needed a second try is reported as flaky.
+test.describe.configure({ retries: 2 });
+
 // Settings → Agents in the whole app on the mock core (App/Settings in app), in WebKit and
 // Chromium, with real keys and pointer. The mock's registry is the truth checked after each change.
 
