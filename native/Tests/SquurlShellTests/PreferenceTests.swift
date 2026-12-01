@@ -85,15 +85,17 @@ struct PreferenceRig {
         #expect(rig.store.load().count == 128)
     }
 
-    /// 64 values of 16 KB are in bounds one by one, but the file would no longer read.
-    @Test func aFileThatWouldPassItsCapIsRefused() throws {
+    /// Nothing but decision 1's bounds is refused: in-bounds values that make the file pass
+    /// 1 MiB are kept, and the file then reads as any file over 1 MiB does (as empty, and the next
+    /// write replaces it).
+    @Test func onlyTheBoundsAreRefused() throws {
         let rig = try PreferenceRig()
-        let value = String(repeating: "x", count: 16_384)
-        var refused: String?
-        for i in 0..<64 where refused == nil { refused = rig.refusal("k\(i)", value) }
-        #expect(refused == "bad_request")
-        let kept = rig.store.load()
-        #expect(kept.count == 63 && (rig.bytes?.count ?? .max) <= PreferenceFile.maxFileBytes)
+        let value = String(repeating: "\u{1}", count: 16_384)  // 98,304 bytes in the file
+        for i in 0..<11 { #expect(rig.refusal("k\(i)", value) == nil) }
+        #expect((rig.bytes?.count ?? 0) > PreferenceFile.maxFileBytes)
+        #expect(rig.store.load() == [:])
+        try rig.store.set("fresh", to: "1")
+        #expect(rig.store.load() == ["fresh": "1"])
     }
 
     static let damaged: [String] = [

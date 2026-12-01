@@ -14,7 +14,7 @@ public struct PreferenceFile: Sendable {
     /// A value is text of at most this many bytes of UTF-8.
     static let maxValueBytes = 16_384
     static let maxKeys = 128
-    /// A larger file reads as empty, so no change may make the file larger than this.
+    /// A larger file reads as empty.
     static let maxFileBytes = 1 << 20
 
     public let url: URL
@@ -44,8 +44,8 @@ public struct PreferenceFile: Sendable {
     }
 
     /// Stores `value` under `key`, or removes the key when `value` is nil, and writes the file
-    /// whole. A key or a value out of bounds, a 129th key, or a change that would make the file
-    /// larger than it may be read is refused (`bad_request`), never cut short, and changes nothing.
+    /// whole. A key or a value out of bounds, or a 129th key, is refused (`bad_request`), never
+    /// cut short, and changes nothing.
     public func set(_ key: String, to value: String?) throws {
         guard Self.isKey(key) else {
             throw BridgeError.badRequest(
@@ -67,9 +67,6 @@ public struct PreferenceFile: Sendable {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let data = try? encoder.encode(values) else {
             throw BridgeError.failed("the preferences could not be written")
-        }
-        guard data.count <= Self.maxFileBytes else {
-            throw BridgeError.badRequest("the preferences would pass \(Self.maxFileBytes) bytes")
         }
         // Atomic, as `window.json`: a new file renamed over the old one (or over a link in its
         // place, never through it). Only this user may write it, as `load` asks.
