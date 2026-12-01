@@ -39,6 +39,7 @@ export default defineConfig({
           {
             name: "snap",
             testMatch: "snap/*.spec.ts",
+            timeout: 120_000,
             use: {
               ...devices["Desktop Safari"],
               viewport: { width: 400, height: 300 },

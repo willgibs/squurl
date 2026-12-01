@@ -29,6 +29,8 @@ declare global {
       /** Calls of a command wait (a slow core) until released. */
       hold(command: string): void;
       release(command: string): void;
+      /** The core's setup text for an app, as clients.setupText gives it. */
+      setupText(app: "claude_desktop" | "claude_code" | "cursor" | "vscode"): Promise<string>;
     };
   }
 }
@@ -106,6 +108,7 @@ function SettingsInAppStory({
       hold: (command) => {
         if (!holding.has(command)) holding.set(command, []);
       },
+      setupText: async (setup) => (await real.call("clients.setupText", { setup })).text,
       release: (command) => {
         const waiting = holding.get(command) ?? [];
         holding.delete(command);

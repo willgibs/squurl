@@ -12,7 +12,13 @@
 // the last one the service gave; the answer then becomes the state, and a refusal leaves the old
 // state in place and rethrows. Pairing requests are answered only in the pairing panel
 // (PairingStore), never here.
-import type { ClientID, ClientRecord, PairingRequest } from "@squurl/api/types";
+import type {
+  AgentAppSetup,
+  ClientID,
+  ClientRecord,
+  ClientsSetupTextResult,
+  PairingRequest,
+} from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type PairingLevel, type PairingRequestView, requestView, scopesFor } from "./pairing.ts";
 
@@ -369,4 +375,18 @@ export class ClientsStore {
 function oldestFirst(list: readonly PairingRequest[]): PairingRequest[] {
   const at = (r: PairingRequest) => Date.parse(r.requestedAt) || 0;
   return [...list].sort((a, b) => at(a) - at(b));
+}
+
+/**
+ * What "Connect an app" shows and copies for one agent app: the core's text and helper path,
+ * exactly as `clients.setupText` gives them. An answer for another app than the one asked is
+ * refused rather than shown.
+ */
+export async function setupText(
+  client: CoreClient,
+  setup: AgentAppSetup,
+): Promise<Pick<ClientsSetupTextResult, "text" | "helperPath">> {
+  const r = await client.call("clients.setupText", { setup });
+  if (r.setup !== setup) throw new Error("The answer was for another app.");
+  return { text: r.text, helperPath: r.helperPath };
 }

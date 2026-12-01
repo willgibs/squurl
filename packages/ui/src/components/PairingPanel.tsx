@@ -1,5 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { Terminal } from "lucide-react";
+import { Info, Terminal } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -38,6 +38,11 @@ export interface PairingPanelProps {
    * Untrusted like the name. Missing or unusable: "Unknown file" is shown in its place.
    */
   path?: string | null;
+  /**
+   * An active app already has a name that reads the same (the request's `nameInUse`): one ink
+   * line under the caption says so (board R8-4 A).
+   */
+  nameInUse?: boolean;
   level: PairingLevel;
   onLevelChange: (level: PairingLevel) => void;
   /** An answer is being sent: the buttons and rows take no input. */
@@ -96,6 +101,7 @@ export function PairingPanel({
   appName,
   kind = "agent",
   path,
+  nameInUse = false,
   level,
   onLevelChange,
   busy = false,
@@ -251,7 +257,7 @@ export function PairingPanel({
                   </p>
                 </div>
               </div>
-              <PairingOrigin id={`${id}-origin`} path={path} />
+              <PairingOrigin id={`${id}-origin`} path={path} inUseName={nameInUse ? name : null} />
             </div>
             <div role="radiogroup" aria-label="What it can do" className="sq-pairing-levels">
               {LEVELS.map((l, i) => {
@@ -337,7 +343,16 @@ export const PAIRING_UNKNOWN_FILE = "Unknown file";
  * fixed caption. The path is plain, selectable text; the full path is its tooltip and what
  * assistive technology reads.
  */
-function PairingOrigin({ id, path }: { id: string; path: string | null | undefined }) {
+function PairingOrigin({
+  id,
+  path,
+  inUseName,
+}: {
+  id: string;
+  path: string | null | undefined;
+  /** The cleaned name, when an active app already has it; null draws no line. */
+  inUseName: string | null;
+}) {
   const full = displayPath(path);
   const ref = useRef<HTMLParagraphElement | null>(null);
   const [shown, setShown] = useState(full);
@@ -386,6 +401,21 @@ function PairingOrigin({ id, path }: { id: string; path: string | null | undefin
       <p className="sq-pairing-origin-note">
         Apps choose their own names. This is the file asking.
       </p>
+      {inUseName !== null ? (
+        <p className="sq-pairing-in-use" role="note">
+          <Info
+            size={14}
+            strokeWidth={1.3}
+            absoluteStrokeWidth
+            focusable="false"
+            aria-hidden="true"
+          />
+          <span>
+            An app named <bdi>{inUseName}</bdi> is already paired. If you didn’t just add it again,
+            choose Don’t Allow.
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }

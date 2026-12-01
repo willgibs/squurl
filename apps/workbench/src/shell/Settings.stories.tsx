@@ -6,7 +6,7 @@ import { Settings } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import { ToastProvider } from "@squurl/ui";
+import { type ConnectApp, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 
@@ -37,9 +37,25 @@ interface Setup {
   apps?: App[];
   /** Names of apps asking to connect. */
   asking?: string[];
+  /** The Connect an app panel held open (R8-3 B): the app picked and a copy state. */
+  connect?: { app: ConnectApp; copy?: "copied" | "refused" };
+  /** clients.setupText never answers (the text on its way) or fails. */
+  setupText?: "hold" | "fail";
+  /** The helper somewhere with a long path: the core's text names it. */
+  helperPath?: string;
 }
 
-function SettingsStory({ access = true, paused = false, apps = [], asking = [] }: Setup) {
+const noCopy = () => Promise.resolve(true);
+
+function SettingsStory({
+  access = true,
+  paused = false,
+  apps = [],
+  asking = [],
+  connect,
+  setupText,
+  helperPath,
+}: Setup) {
   const [client] = useState(() => {
     // Requests are made "a moment ago": the mock clock starts just before NOW.
     const lib = new MockLibrary({ items: 0, seed: 9, agentAccess: true, startTime: NOW - MINUTE });
@@ -64,7 +80,23 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
     const real = createCoreClient(inProcessTransport(lib.connect()));
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
-      call: real.call,
+      call: ((command: string, ...args: unknown[]) => {
+        const result = (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+          command,
+          ...args,
+        );
+        if (command !== "clients.setupText") return result;
+        if (setupText === "hold") return new Promise(() => {});
+        if (setupText === "fail") {
+          return Promise.reject(new Error("The helper is missing from the app bundle."));
+        }
+        if (!helperPath) return result;
+        // The real core fills in wherever the helper is; the mock always names one place.
+        return result.then((r) => {
+          const t = r as { text: string; helperPath: string };
+          return { ...t, text: t.text.replaceAll(t.helperPath, helperPath), helperPath };
+        });
+      }) as CoreClient["call"],
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       subscribe: (fn) => {
         const off = real.subscribe(fn);
@@ -94,6 +126,8 @@ function SettingsStory({ access = true, paused = false, apps = [], asking = [] }
           now={NOW}
           timeZone="UTC"
           workingMs={DAY}
+          copyText={noCopy}
+          {...(connect ? { initialPanel: { connect } } : {})}
         />
       </ToastProvider>
     </div>
@@ -172,4 +206,55 @@ export const HostileNames: Story = {
     ],
     asking: [`${"W".repeat(118)}!!`],
   },
+};
+
+/** R8-3 B: "Connect an app" beside Paired apps, with one app paired as the board draws. */
+const one = { apps: [{ ...claude, working: false }] };
+/** R8-3 B: the panel, Claude Desktop picked. */
+export const ConnectClaudeDesktop: Story = {
+  args: { ...one, connect: { app: "claude_desktop" } },
+};
+export const ConnectClaudeCode: Story = { args: { ...one, connect: { app: "claude_code" } } };
+export const ConnectCursor: Story = { args: { ...one, connect: { app: "cursor" } } };
+export const ConnectVSCode: Story = { args: { ...one, connect: { app: "vscode" } } };
+/** R8-3 B after copying: Copy reads Copied (2 s in the app; held here) and says what is next. */
+export const ConnectCopied: Story = {
+  args: { ...one, connect: { app: "claude_code", copy: "copied" } },
+};
+/** NOT DRAWN: the text is on its way; the block keeps its size. */
+export const ConnectLoading: Story = {
+  args: { ...one, connect: { app: "claude_desktop" }, setupText: "hold" },
+};
+/** NOT DRAWN: clients.setupText failed. */
+export const ConnectFailed: Story = {
+  args: { ...one, connect: { app: "claude_desktop" }, setupText: "fail" },
+};
+/** NOT DRAWN: the system refused the copy; the text stays selectable. */
+export const ConnectCopyRefused: Story = {
+  args: { ...one, connect: { app: "cursor", copy: "refused" } },
+};
+/** Squurl in a deep folder: the text and the helper line wrap inside the panel. */
+export const ConnectLongPath: Story = {
+  args: {
+    ...one,
+    connect: { app: "claude_code" },
+    helperPath: `/Users/you/${"Very Long Folder Name/".repeat(8)}Squurl.app/Contents/Helpers/squurl`,
+  },
+};
+/** The longest path a Mac allows (1,024 characters): it breaks anywhere; the panel's body scrolls. */
+export const ConnectLongestPath: Story = {
+  args: {
+    ...one,
+    connect: { app: "claude_desktop" },
+    helperPath: `/Users/you/${"Design Library Folder/".repeat(44)}Moodboards/Squurl.app/Contents/Helpers/squurl`,
+  },
+};
+/** For the interaction tests: a text of about 100,000 characters with a direction override in it. */
+export const ConnectHostileText: Story = {
+  args: {
+    ...one,
+    connect: { app: "claude_desktop" },
+    helperPath: `/Applications/‮${"Folder ".repeat(14_300)}/squurl`,
+  },
+  tags: ["no-snap"],
 };

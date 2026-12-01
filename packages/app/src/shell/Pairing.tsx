@@ -1,11 +1,11 @@
 // The pairing panel over the window: one pending request at a time, oldest first. A later
 // request waits until the one shown is answered or closed. Escape closes without answering; the
 // request stays pending and comes back when the window next becomes active.
-import type { PairingRequest } from "@squurl/api/types";
+import type { PairingRequest, PairingRequestID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type PairingLevel, type PairingSnapshot, PairingStore } from "@squurl/data";
 import { cleanUntrustedText, PairingPanel } from "@squurl/ui";
-import { type ReactElement, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const noop = () => () => {};
 
@@ -116,8 +116,33 @@ export function PairingPrompt({
     return () => clearInterval(timer);
   }, [store, showing]);
 
+  // What Escape dismisses, kept current on every render for the listener below.
+  const open = !!shown && current?.requestId === shown.requestId;
+  const busy = !!shown && snap?.answering === shown.requestId;
+  const dismissable = useRef<{ id: PairingRequestID; busy: boolean } | null>(null);
+  dismissable.current = store && shown && open ? { id: shown.requestId, busy } : null;
+
+  // Escape always reaches a panel that is on screen. For a frame or two after it appears, focus is
+  // still where it was (Settings' heading), and Settings' dialog stops the key before the panel's
+  // own listener hears it. So while the panel is up and focus has not reached it yet, the key is
+  // the panel's here, first, at the window: it dismisses (never answers), and nothing else sees it.
+  useEffect(() => {
+    if (!store) return;
+    const onKey = (e: KeyboardEvent) => {
+      const at = dismissable.current;
+      if (e.key !== "Escape" || e.isComposing || e.keyCode === 229 || !at) return;
+      const popup = document.querySelector(".sq-pairing");
+      if (!popup?.isConnected) return;
+      if (e.target instanceof Node && popup.contains(e.target)) return; // the panel's own path
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!at.busy) store.dismiss(at.id);
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [store]);
+
   if (!store || !shown) return null;
-  const open = current?.requestId === shown.requestId;
   const name = cleanUntrustedText(shown.name) || shown.label;
   const id = shown.requestId;
 
@@ -127,9 +152,10 @@ export function PairingPrompt({
       appName={shown.name}
       kind={shown.kind}
       path={shown.executablePath ?? null}
+      nameInUse={shown.nameInUse === true}
       level={level}
       onLevelChange={setLevel}
-      busy={snap?.answering === id}
+      busy={busy}
       requestKey={id}
       {...(now ? { now } : {})}
       onAllow={(l) => {

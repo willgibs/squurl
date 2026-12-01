@@ -140,6 +140,20 @@
     font: var(--sq-type-caption);
     color: var(--sq-text-secondary);
   }
+  /* A paired app already has this name (board R8-4 A): ink, 12/16 medium, an info glyph. */
+  .sq-pairing-in-use {
+    display: flex;
+    gap: 6px;
+    margin: 6px 0 0;
+    font: var(--sq-type-caption);
+    font-weight: var(--sq-weight-medium);
+    color: var(--sq-text-primary);
+    overflow-wrap: anywhere;
+  }
+  .sq-pairing-in-use svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 
   /* Access levels: a radio group */
   .sq-pairing-levels {
