@@ -9,6 +9,7 @@ export type Assert<X extends true> = X;
 
 export type ActivityOk = Assert<Same<T.Activity, z.infer<typeof S.Activity>>>;
 export type ActivityIDOk = Assert<Same<T.ActivityID, z.infer<typeof S.ActivityID>>>;
+export type ActivityTouchedOk = Assert<Same<T.ActivityTouched, z.infer<typeof S.ActivityTouched>>>;
 export type AddInputOk = Assert<Same<T.AddInput, z.infer<typeof S.AddInput>>>;
 export type AddOutcomeOk = Assert<Same<T.AddOutcome, z.infer<typeof S.AddOutcome>>>;
 export type AgentAppSetupOk = Assert<Same<T.AgentAppSetup, z.infer<typeof S.AgentAppSetup>>>;

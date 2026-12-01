@@ -2,9 +2,11 @@
 // entries keep before and after images so any activity can be undone (and the undo undone).
 import type {
   ActivityID,
+  ActivityTouched,
   BatchID,
   ChangeEntity,
   ClientID,
+  ClientKind,
   CollectionID,
   ItemID,
   ItemKind,
@@ -121,9 +123,12 @@ export interface ActivityRow {
   id: ActivityID;
   batchId: BatchID;
   clientId: ClientID;
+  /** The client's name and kind when the activity was written. */
   clientName: string;
+  clientKind: ClientKind;
   command: string;
   summary?: string;
+  touched: ActivityTouched;
   at: number;
   ops: RowOp[];
   undoes?: ActivityID;

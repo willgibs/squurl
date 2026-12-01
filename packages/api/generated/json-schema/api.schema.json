@@ -14,6 +14,9 @@
         "clientId": {
           "$ref": "#/$defs/ClientID"
         },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
         "clientName": {
           "maxLength": 120,
           "type": "string"
@@ -33,6 +36,9 @@
         "summary": {
           "maxLength": 500,
           "type": "string"
+        },
+        "touched": {
+          "$ref": "#/$defs/ActivityTouched"
         },
         "undoes": {
           "$ref": "#/$defs/ActivityID"
@@ -62,6 +68,40 @@
       "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "type": "string",
       "x-id-prefix": "act"
+    },
+    "ActivityTouched": {
+      "description": "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.",
+      "properties": {
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "collectionIds",
+        "tagIds",
+        "truncated"
+      ],
+      "type": "object"
     },
     "AddAdded": {
       "properties": {
@@ -355,6 +395,9 @@
         "clientId": {
           "$ref": "#/$defs/ClientID"
         },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
         "clientName": {
           "maxLength": 120,
           "type": "string"
@@ -370,6 +413,9 @@
         "summary": {
           "maxLength": 500,
           "type": "string"
+        },
+        "touched": {
+          "$ref": "#/$defs/ActivityTouched"
         }
       },
       "required": [
@@ -377,6 +423,7 @@
         "at",
         "clientId",
         "clientName",
+        "clientKind",
         "command"
       ],
       "type": "object"

@@ -1,6 +1,6 @@
 # The Inbox spool
 
-Status: accepted (2026-11-13). Contract: Core API 0.9.0. Depends on `socket.md`. Decision record: `docs/adr/0009`.
+Status: accepted (2026-11-13). Contract: Core API 0.10.0. Depends on `socket.md`. Decision record: `docs/adr/0009`.
 
 Anything that arrives while Squurl is closed, or from outside the app, goes through one intake: the spool. It has one entry format, one importer inside the app, and one working folder the app owns. Three kinds of writer feed it:
 
@@ -100,7 +100,7 @@ The importer runs inside the app, only while a library is open. It scans at laun
 4. **Finish.** If no input failed, append the id to `imported.log` (flushed to disk) and then delete `processing/<id>`: a crash in between finds the id in the log at the next start and deletes the folder unread, so an entry is never imported twice and never lost. `duplicate` outcomes count as success. If any input `failed`, the whole entry moves to `failed/<id>/` with a `failure.json` listing the failed indexes and errors, and its id is not logged; a retry runs every input again and the ones already added come back `duplicate` (files by content hash, URLs and notes by content key), so nothing is lost silently and nothing is added twice. A new failure with the same id replaces the older one.
 5. **Retry.** A retryable error (LIBRARY_LOCKED) leaves the entry in `processing/` and retries with backoff up to an hour. At launch, everything still in `processing/` is run again: a crash mid-import is safe because adds de-duplicate by content and upserts by external id.
 
-**Clients.** Each source imports as its own client, so the activity reads "Added from iPhone" and undoes as one batch per entry:
+**Clients.** Each source imports as its own client, so its activity names that client (`clientName`, with its `clientKind`) and undoes as one batch per entry:
 
 | Source | Client | Kind | Scopes |
 |---|---|---|---|

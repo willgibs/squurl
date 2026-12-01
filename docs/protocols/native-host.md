@@ -1,6 +1,6 @@
 # The Chrome native-messaging host
 
-Status: accepted (2026-11-13); implemented in `native/Sources/SquurlNativeHost` (2026-11-26). Contract: Core API 0.9.0. Depends on `socket.md` and `inbox-spool.md`.
+Status: accepted (2026-11-13); implemented in `native/Sources/SquurlNativeHost` (2026-11-26). Contract: Core API 0.10.0. Depends on `socket.md` and `inbox-spool.md`.
 
 `SquurlNativeHost` lives at `Squurl.app/Contents/Helpers/SquurlNativeHost`. Chrome starts it when the Squurl extension calls `chrome.runtime.connectNative` or `sendNativeMessage`. It relays Core API envelopes between the extension and the app's socket as a client of kind `extension`, and when the app is closed it writes captures to the Inbox spool. It never opens the database and never launches the app.
 

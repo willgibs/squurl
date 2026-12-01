@@ -29,7 +29,7 @@ extension LibraryStore {
                     default: false
                     }
                 }.count
-                return "Synced \(n) item\(n == 1 ? "" : "s") from \(system)"
+                return ActivitySentence.imported(n)
             }
             let (outcomes, activity) = try await recordedWrite(
                 "sync.upsert", context,

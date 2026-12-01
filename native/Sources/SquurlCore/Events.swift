@@ -15,6 +15,8 @@ final class Announcer: Sendable {
         var command: String
         var activities: [ActivityID]
         var batch: BatchID
+        /// What the newest of `activities` touched.
+        var touched: API.ActivityTouched?
     }
 
     enum Job: Sendable {
@@ -133,7 +135,8 @@ extension Core {
             .agentActivity(
                 API.AgentActivityEvent(
                     at: Date(), clientId: call.caller.id, clientName: call.caller.name,
-                    command: call.command, activityId: call.activities.last,
-                    batchId: call.activities.isEmpty ? nil : call.batch)))
+                    clientKind: call.caller.kind, command: call.command,
+                    activityId: call.activities.last,
+                    batchId: call.activities.isEmpty ? nil : call.batch, touched: call.touched)))
     }
 }

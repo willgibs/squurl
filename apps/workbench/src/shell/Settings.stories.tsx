@@ -106,6 +106,7 @@ function SettingsStory({
             at: new Date(NOW).toISOString(),
             clientId: w.id,
             clientName: w.name,
+            clientKind: "agent",
             command: "items.update",
           };
           queueMicrotask(() => fn(event));

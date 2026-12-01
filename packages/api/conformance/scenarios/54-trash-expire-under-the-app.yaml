@@ -1,0 +1,47 @@
+name: trash-expire-under-the-app
+description: The thirty-day deletion is recorded under the app's own client, with its kind and name, in a batch no other activity has, and offers no undo.
+covers: [history.list, history.undo]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: old in the trash }] }
+    save: { old: result.outcomes.0.id }
+  - call: items.trash
+    params: { ids: ["${old}"] }
+  - advanceDays: 29
+  - call: library.info
+    note: the day's check, with nothing due yet
+  - advanceDays: 0.5
+  - call: items.add
+    params: { inputs: [{ kind: note, text: younger }] }
+  - call: history.list
+    params: { limit: 1 }
+    expect: { result: { activities: [{ command: items.add, clientKind: app }] } }
+    save:
+      app: result.activities.0.clientId
+      appName: result.activities.0.clientName
+      younger: result.activities.0.batchId
+  - advanceDays: 0.6
+  - call: library.info
+    note: the day's check deletes the old item, and the activity older than thirty days goes
+  - call: history.list
+    expect:
+      result:
+        hasMore: false
+        activities:
+          - command: trash.expire
+            clientId: "${app}"
+            clientKind: app
+            clientName: "${appName}"
+            batchId: { $not: "${younger}" }
+            deleted: 1
+            cannotUndo: deleted_forever
+            summary: Deleted 1 item that was in the Trash for 30 days
+            touched: { items: 1, collectionIds: [], tagIds: [], truncated: false }
+          - { command: items.add, batchId: "${younger}" }
+    save: { expiry: result.activities.0.id, expiryBatch: result.activities.0.batchId }
+  - call: history.list
+    params: { batchId: "${expiryBatch}" }
+    expect: { result: { activities: [{ id: "${expiry}" }] } }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${expiry}" } }
+    expect: { error: { code: CONFLICT, details: { reason: deleted_forever } } }

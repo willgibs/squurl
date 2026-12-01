@@ -1,0 +1,156 @@
+import Foundation
+import GRDB
+import SquurlModels
+
+/// The activity log's sentences, one per command (packages/api/README.md, "Activity"). The mock
+/// writes the same ones (packages/core-mock/src/sentences.ts); a conformance scenario walks the
+/// table on every core. Names are as they are at that moment; never an item's title, address,
+/// note or file name.
+enum ActivitySentence {
+    /// A collection or tag name keeps at most this many characters (Unicode scalars), "…" included.
+    static let nameLimit = 60
+    /// The contract's limit on `summary`.
+    static let summaryLimit = 500
+
+    /// Cuts text to `limit` Unicode scalars, the last one "…", when it is longer.
+    static func cut(_ text: String, _ limit: Int) -> String {
+        guard text.unicodeScalars.count > limit else { return text }
+        var scalars = String.UnicodeScalarView(text.unicodeScalars.prefix(limit - 1))
+        scalars.append("…")
+        return String(scalars)
+    }
+
+    static func name(_ text: String) -> String { cut(text, nameLimit) }
+    static func items(_ n: Int) -> String { "\(n) item\(n == 1 ? "" : "s")" }
+
+    static func added(_ n: Int, to collection: String?) -> String {
+        guard let collection else { return "Added \(items(n))" }
+        return "Added \(items(n)) to \(name(collection))"
+    }
+    static let editedItem = "Edited 1 item"
+    static func itemState(_ command: String, _ n: Int) -> String {
+        switch command {
+        case "items.trash": "Moved \(items(n)) to Trash"
+        case "items.restore": "Restored \(items(n))"
+        case "items.hide": "Hid \(items(n))"
+        default: "Unhid \(items(n))"
+        }
+    }
+    static func createdCollection(_ collection: String) -> String {
+        "Created collection \(name(collection))"
+    }
+    static func editedCollection(_ collection: String) -> String {
+        "Edited collection \(name(collection))"
+    }
+    static func deletedCollection(_ collection: String) -> String {
+        "Deleted collection \(name(collection))"
+    }
+    static let reorderedCollections = "Reordered collections"
+    static func removed(_ n: Int, from collection: String) -> String {
+        "Removed \(items(n)) from \(name(collection))"
+    }
+    static func tagged(_ n: Int, with tag: String) -> String {
+        "Tagged \(items(n)) with \(name(tag))"
+    }
+    static func untagged(_ n: Int, _ tag: String) -> String {
+        "Removed \(name(tag)) from \(items(n))"
+    }
+    static func renamedTag(_ from: String, to: String) -> String {
+        "Renamed tag \(name(from)) to \(name(to))"
+    }
+    static func editedTag(_ tag: String) -> String { "Edited tag \(name(tag))" }
+    static func deletedTag(_ tag: String) -> String { "Deleted tag \(name(tag))" }
+    /// An undo: none when the undone activity has no sentence (one written before 0.10.0).
+    static func undid(_ undone: String?) -> String? {
+        undone.map { cut("Undid: \($0)", summaryLimit) }
+    }
+    static func imported(_ n: Int) -> String { "Imported \(items(n))" }
+    static func deleted(_ command: String, _ n: Int) -> String {
+        switch command {
+        case "items.emptyTrash":
+            return "Emptied the Trash (\(items(n)))"
+        case "trash.expire":
+            let days = API.Limits.trashDaysBeforeDeletion
+            return
+                "Deleted \(items(n)) that \(n == 1 ? "was" : "were") in the Trash for \(days) days"
+        default:
+            return "Deleted \(items(n)) forever"
+        }
+    }
+}
+
+extension LibraryStore {
+    /// `touched` lists at most this many ids each.
+    static let touchedLimit = 20
+
+    /// What a change's row operations touched: items through their own rows, their tags and
+    /// their memberships; collections through their rows and memberships; tags through their rows
+    /// and their items. Ids are sorted and cut at 20.
+    static func touched(_ ops: [RowOp]) -> API.ActivityTouched {
+        var items = Set<String>()
+        var collections = Set<String>()
+        var tags = Set<String>()
+        for op in ops {
+            let (table, key): (String, SQLRow) =
+                switch op {
+                case .insert(let table, let row): (table, row)
+                case .update(let table, let key, _, _): (table, key)
+                case .delete(let table, let key): (table, key)
+                }
+            func id(_ column: String) -> String? {
+                if case .text(let id)? = key[column] { id } else { nil }
+            }
+            switch table {
+            case "items": items.formUnion([id("id")].compactMap { $0 })
+            case "collections": collections.formUnion([id("id")].compactMap { $0 })
+            case "tags": tags.formUnion([id("id")].compactMap { $0 })
+            case "collection_items":
+                items.formUnion([id("item_id")].compactMap { $0 })
+                collections.formUnion([id("collection_id")].compactMap { $0 })
+            case "item_tags":
+                items.formUnion([id("item_id")].compactMap { $0 })
+                tags.formUnion([id("tag_id")].compactMap { $0 })
+            default: break
+            }
+        }
+        return API.ActivityTouched(
+            items: items.count,
+            collectionIds: collections.sorted().prefix(touchedLimit).map(
+                CollectionID.init(unchecked:)),
+            tagIds: tags.sorted().prefix(touchedLimit).map(TagID.init(unchecked:)),
+            truncated: collections.count > touchedLimit || tags.count > touchedLimit)
+    }
+
+    /// Who wrote an activity, as it was then: the session's kind and name when the context
+    /// carries them, else the library's own row for the client (the app's, for what the core
+    /// does itself).
+    static func writer(_ db: Database, _ context: MutationContext) throws -> (
+        kind: String?, name: String?
+    ) {
+        if let kind = context.clientKind, let name = context.clientName {
+            return (kind.rawValue, name)
+        }
+        let row = try Row.fetchOne(
+            db, sql: "SELECT kind, name FROM clients WHERE id = ?",
+            arguments: [context.client.rawValue])
+        return (
+            context.clientKind?.rawValue ?? row?["kind"], context.clientName ?? row?["name"]
+        )
+    }
+
+    /// A row's `name`, for a sentence.
+    static func nameColumn(_ row: SQLRow?) -> String {
+        if case .text(let name)? = row?["name"] { name } else { "" }
+    }
+
+    /// `touched` as stored: the contract's object as JSON text.
+    static func encodeTouched(_ touched: API.ActivityTouched) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return String(decoding: try encoder.encode(touched), as: UTF8.self)
+    }
+
+    static func decodeTouched(_ text: String?) -> API.ActivityTouched? {
+        text.flatMap { try? JSONDecoder().decode(API.ActivityTouched.self, from: Data($0.utf8)) }
+    }
+}

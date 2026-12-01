@@ -1,0 +1,40 @@
+name: activity-who-stays
+description: An activity keeps the name and kind its client had when it was written, after the client is renamed and after its record is removed.
+layer: service
+covers: [history.list, clients.update, clients.remove]
+clients:
+  bot: { kind: agent, name: Helper bot, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    as: bot
+    params: { inputs: [{ kind: note, text: before the rename }] }
+  - call: history.list
+    params: { limit: 1 }
+    expect: { result: { activities: [{ clientKind: agent, clientName: Helper bot }] } }
+    save: { bot: result.activities.0.clientId }
+  - call: clients.update
+    params: { id: "${bot}", name: Renamed bot }
+  - call: items.add
+    as: bot
+    note: written after the rename, under the name the client has now
+    params: { inputs: [{ kind: note, text: after the rename }] }
+  - call: history.list
+    params: { limit: 2 }
+    expect:
+      result:
+        activities:
+          - { clientId: "${bot}", clientKind: agent, clientName: Renamed bot }
+          - { clientId: "${bot}", clientKind: agent, clientName: Helper bot }
+  - call: clients.revoke
+    params: { id: "${bot}" }
+  - call: clients.remove
+    params: { id: "${bot}" }
+    expect: { result: {} }
+  - call: history.list
+    note: the removed client's activity still says its name and kind as they were
+    params: { limit: 2 }
+    expect:
+      result:
+        activities:
+          - { clientId: "${bot}", clientKind: agent, clientName: Renamed bot }
+          - { clientId: "${bot}", clientKind: agent, clientName: Helper bot }

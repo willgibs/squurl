@@ -89,7 +89,8 @@ import Testing
         let log = try await store.activity(limit: 20)
         let deletion = try #require(log.first)
         #expect(deletion.kind == "items.deleteForever" && deletion.deleted == 1)
-        #expect(deletion.cannotUndo == "deleted_forever" && deletion.summary == nil)
+        #expect(deletion.cannotUndo == "deleted_forever")
+        #expect(deletion.summary == "Deleted 1 item forever")
         let journal = try await store.pool.read { db in
             try String.fetchAll(db, sql: "SELECT forward || inverse FROM activity")
         }
@@ -209,7 +210,7 @@ import Testing
         #expect(record.kind == "trash.expire" && record.clientID == store.appClientID)
     }
 
-    @Test func activityOlderThanThirtyDaysIsRemovedWithItsUndo() async throws {
+    @Test func anActivityAndAnUndoOfItAsOldAreBothRemovedAfterThirtyDays() async throws {
         let dir = try TempDir()
         let clock = TestClock()
         let store = try makeStore(dir, clock: clock)

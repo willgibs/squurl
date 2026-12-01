@@ -239,8 +239,8 @@ export function interpolate(value: unknown, vars: Vars): unknown {
 /**
  * Checks `actual` against a pattern. Objects match when every listed key matches (other keys are
  * ignored); arrays must match element by element; `$`-operators: $any, $absent, $type, $len,
- * $gte, $lte, $contains (an array element matches), $not (the pattern does not match), $eq (deep
- * equality, no subset).
+ * $gte, $lte, $contains (an array element matches), $includes (text that holds this text), $not
+ * (the pattern does not match), $eq (deep equality, no subset).
  */
 export function match(actual: unknown, pattern: unknown, path = "$"): string[] {
   if (pattern && typeof pattern === "object" && !Array.isArray(pattern)) {
@@ -280,6 +280,11 @@ export function match(actual: unknown, pattern: unknown, path = "$"): string[] {
           case "$contains":
             if (!Array.isArray(actual) || !actual.some((a) => match(a, arg).length === 0)) {
               out.push(`${path}: no element matches ${show(arg)}`);
+            }
+            break;
+          case "$includes":
+            if (typeof actual !== "string" || !actual.includes(String(arg))) {
+              out.push(`${path}: expected text holding ${show(arg)}, got ${show(actual)}`);
             }
             break;
           case "$not":

@@ -1,6 +1,32 @@
 import { z } from "zod";
-import { ActivityID, BatchID, ClientID, Timestamp } from "./primitives.ts";
+import {
+  ActivityID,
+  BatchID,
+  ClientID,
+  ClientKind,
+  CollectionID,
+  TagID,
+  Timestamp,
+} from "./primitives.ts";
 import { named } from "./registry.ts";
+
+export const ActivityTouched = named(
+  "ActivityTouched",
+  z.object({
+    /** How many items the change added, edited, moved, tagged or took out of a collection. */
+    items: z.int().nonnegative(),
+    /** The collections it created, edited, deleted or changed the membership of. */
+    collectionIds: z.array(CollectionID).max(20),
+    /** The tags it attached, detached, created, edited, renamed or deleted. */
+    tagIds: z.array(TagID).max(20),
+    /** True when a list was cut at 20. */
+    truncated: z.boolean(),
+  }),
+  {
+    description:
+      "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.",
+  },
+);
 
 export const Activity = named(
   "Activity",
@@ -8,10 +34,22 @@ export const Activity = named(
     id: ActivityID,
     batchId: BatchID,
     clientId: ClientID,
+    /**
+     * The name the client had when the activity was written, kept with it. On an activity written
+     * before contract 0.10.0 it is the client's name now, as far as the library knows it.
+     */
     clientName: z.string().max(120).optional(),
+    /**
+     * The kind of the client when the activity was written, kept with it (so it stays after the
+     * client is removed). Absent only on activities written before contract 0.10.0.
+     */
+    clientKind: ClientKind.optional(),
     /** The command that made the change, such as items.trash or history.undo. */
     command: z.string().max(64),
+    /** One sentence per command, the same on every core (README, "Activity"). */
     summary: z.string().max(500).optional(),
+    /** What the change touched. Absent only on activities written before contract 0.10.0. */
+    touched: ActivityTouched.optional(),
     at: Timestamp,
     /** Set when this activity is an undo. */
     undoes: ActivityID.optional(),

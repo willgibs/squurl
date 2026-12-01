@@ -131,7 +131,13 @@ final class Call: Sendable {
     var core: Core { session.core }
     var store: LibraryStore { session.core.store }
     var caller: API.CallerInfo { session.caller }
-    var context: MutationContext { MutationContext(client: caller.id, batch: batch) }
+    /// Carries the caller's kind and name, which each activity keeps as they were.
+    var context: MutationContext {
+        MutationContext(
+            client: caller.id, batch: batch,
+            clientKind: SquurlStore.ClientKind(rawValue: caller.kind.rawValue),
+            clientName: caller.name)
+    }
     /// The app and the CLI may undo anyone's work and force; other clients may not.
     var isPrivileged: Bool { caller.kind == .app || caller.kind == .cli }
     var tagOrigin: TagOrigin { caller.kind == .agent ? .agent : .user }
@@ -201,13 +207,19 @@ struct Route: Sendable {
                 }
                 let activities = call.activities
                 if !activities.isEmpty || session.caller.kind == .agent {
+                    // What the newest activity touched, for the agent's event.
+                    var touched: API.ActivityTouched?
+                    if session.caller.kind == .agent, let last = activities.last {
+                        touched = try? await session.core.store.activityRecord(last)?.touched
+                    }
                     // Queued after the commit, in this request's task, so one session's
                     // events follow the order of its requests.
                     session.core.announcer.requestFinished(
                         session.caller.kind == .agent
                             ? Announcer.AgentCall(
                                 caller: session.caller, command: info.name,
-                                activities: activities, batch: call.batch) : nil)
+                                activities: activities, batch: call.batch, touched: touched)
+                            : nil)
                 }
                 return response
             }

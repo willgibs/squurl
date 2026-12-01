@@ -54,7 +54,9 @@ extension LibraryStore {
             throw StoreError.invalid("collection name is empty")
         }
         let id = CollectionID.generate(at: clock())
-        let summarize: @Sendable (()) -> String? = { _ in "Created collection \(name)" }
+        let summarize: @Sendable (()) -> String? = { _ in
+            ActivitySentence.createdCollection(name)
+        }
         let activity = try await recordedWrite(
             "collections.create", context, summary: summarize
         ) { tx in
@@ -125,6 +127,8 @@ extension LibraryStore {
             var update = changed
             update["updated_at"] = .int(tx.now)
             try tx.update("collections", key: key, set: update)
+            tx.summary = ActivitySentence.editedCollection(
+                Self.nameColumn(try tx.fetchRow("collections", key: key)))
         }.1
     }
 
@@ -134,6 +138,7 @@ extension LibraryStore {
         under parent: CollectionID?, _ ids: [CollectionID], context: MutationContext? = nil
     ) async throws -> ActivityID? {
         try await recordedWrite("collections.reorder", context) { tx in
+            tx.summary = ActivitySentence.reorderedCollections
             if let parent,
                 try tx.fetchRow("collections", key: ["id": .text(parent.rawValue)]) == nil
             {
@@ -164,9 +169,10 @@ extension LibraryStore {
         -> ([CollectionID], ActivityID?)
     {
         try await recordedWrite("collections.delete", context) { tx -> [CollectionID] in
-            guard try tx.fetchRow("collections", key: ["id": .text(id.rawValue)]) != nil else {
+            guard let row = try tx.fetchRow("collections", key: ["id": .text(id.rawValue)]) else {
                 throw StoreError.notFound(id.rawValue)
             }
+            tx.summary = ActivitySentence.deletedCollection(Self.nameColumn(row))
             let children = try String.fetchAll(
                 tx.db, sql: "SELECT id FROM collections WHERE parent_id = ? ORDER BY position",
                 arguments: [id.rawValue])
@@ -181,14 +187,11 @@ extension LibraryStore {
     ) async throws -> CollectionAddition {
         var seen = Set<ItemID>()
         let unique = ids.filter { seen.insert($0).inserted }
-        let summarize: @Sendable (CollectionAddition) -> String? = { r in
-            "Added \(r.added) item\(r.added == 1 ? "" : "s") to a collection"
-        }
-        let (result, activity) = try await recordedWrite(
-            "collections.addItems", context,
-            summary: summarize
-        ) { tx -> CollectionAddition in
-            guard try tx.fetchRow("collections", key: ["id": .text(collection.rawValue)]) != nil
+        let (result, activity) = try await recordedWrite("collections.addItems", context) {
+            tx -> CollectionAddition in
+            guard
+                let row = try tx.fetchRow(
+                    "collections", key: ["id": .text(collection.rawValue)])
             else { throw StoreError.notFound(collection.rawValue) }
             var result = CollectionAddition(
                 added: 0, alreadyPresent: 0, missing: [], activity: nil)
@@ -203,6 +206,7 @@ extension LibraryStore {
                     result.alreadyPresent += 1
                 }
             }
+            tx.summary = ActivitySentence.added(result.added, to: Self.nameColumn(row))
             return result
         }
         var addition = result
@@ -237,7 +241,9 @@ extension LibraryStore {
         let unique = ids.filter { seen.insert($0).inserted }
         let (result, activity) = try await recordedWrite("collections.removeItems", context) {
             tx -> Removal in
-            guard try tx.fetchRow("collections", key: ["id": .text(collection.rawValue)]) != nil
+            guard
+                let row = try tx.fetchRow(
+                    "collections", key: ["id": .text(collection.rawValue)])
             else { throw StoreError.notFound(collection.rawValue) }
             var result = Removal(removed: 0, absent: 0, activity: nil)
             for id in unique {
@@ -251,6 +257,7 @@ extension LibraryStore {
                     result.absent += 1
                 }
             }
+            tx.summary = ActivitySentence.removed(result.removed, from: Self.nameColumn(row))
             return result
         }
         var removal = result
@@ -298,13 +305,7 @@ extension LibraryStore {
         guard let name = Self.clean(name) else { throw StoreError.invalid("tag name is empty") }
         var seen = Set<ItemID>()
         let unique = ids.filter { seen.insert($0).inserted }
-        let summarize: @Sendable (Tagging) -> String? = { r in
-            "Tagged \(r.added) item\(r.added == 1 ? "" : "s") \(name)"
-        }
-        let (result, activity) = try await recordedWrite(
-            "tags.add", context,
-            summary: summarize
-        ) { tx -> Tagging in
+        let (result, activity) = try await recordedWrite("tags.add", context) { tx -> Tagging in
             var missing: [ItemID] = []
             var present: [ItemID] = []
             for id in unique {
@@ -326,6 +327,9 @@ extension LibraryStore {
                     result.alreadyTagged += 1
                 }
             }
+            // The tag's name as stored, which may differ in case from the one asked for.
+            let row = try tx.fetchRow("tags", key: ["id": .text(tag.rawValue)])
+            tx.summary = ActivitySentence.tagged(result.added, with: Self.nameColumn(row))
             return result
         }
         var tagging = result
@@ -378,7 +382,7 @@ extension LibraryStore {
         var seen = Set<ItemID>()
         let unique = ids.filter { seen.insert($0).inserted }
         let (result, activity) = try await recordedWrite("tags.remove", context) { tx -> Removal in
-            guard try tx.fetchRow("tags", key: ["id": .text(tag.rawValue)]) != nil else {
+            guard let row = try tx.fetchRow("tags", key: ["id": .text(tag.rawValue)]) else {
                 throw StoreError.notFound(tag.rawValue)
             }
             var result = Removal(removed: 0, absent: 0, activity: nil)
@@ -391,6 +395,7 @@ extension LibraryStore {
                     result.absent += 1
                 }
             }
+            tx.summary = ActivitySentence.untagged(result.removed, Self.nameColumn(row))
             return result
         }
         var removal = result
@@ -405,13 +410,11 @@ extension LibraryStore {
     {
         guard let name = Self.clean(name) else { throw StoreError.invalid("tag name is empty") }
         let key = Self.tagKey(name)
-        let summarize: @Sendable (()) -> String? = { _ in "Renamed a tag to \(name)" }
-        return try await recordedWrite(
-            "tags.rename", context, summary: summarize
-        ) { tx in
-            guard try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) != nil else {
+        return try await recordedWrite("tags.rename", context) { tx in
+            guard let row = try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) else {
                 throw StoreError.notFound(id.rawValue)
             }
+            tx.summary = ActivitySentence.renamedTag(Self.nameColumn(row), to: name)
             if let other = try String.fetchOne(
                 tx.db, sql: "SELECT id FROM tags WHERE name_key = ? AND id != ?",
                 arguments: [key, id.rawValue])
@@ -430,10 +433,11 @@ extension LibraryStore {
         _ id: TagID, _ color: String?, expectedRev: Int64? = nil,
         context: MutationContext? = nil
     ) async throws -> ActivityID? {
-        try await recordedWrite("tags.color", context) { tx in
+        try await recordedWrite("tags.update", context) { tx in
             guard let row = try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) else {
                 throw StoreError.notFound(id.rawValue)
             }
+            tx.summary = ActivitySentence.editedTag(Self.nameColumn(row))
             if let expectedRev, case .int(let rev) = row["rev"] ?? .null, rev != expectedRev {
                 throw StoreError.staleRevision(rev)
             }
@@ -446,9 +450,10 @@ extension LibraryStore {
         -> (untagged: Int, activity: ActivityID?)
     {
         let (count, activity) = try await recordedWrite("tags.delete", context) { tx -> Int in
-            guard try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) != nil else {
+            guard let row = try tx.fetchRow("tags", key: ["id": .text(id.rawValue)]) else {
                 throw StoreError.notFound(id.rawValue)
             }
+            tx.summary = ActivitySentence.deletedTag(Self.nameColumn(row))
             let count =
                 try Int.fetchOne(
                     tx.db, sql: "SELECT COUNT(*) FROM item_tags WHERE tag_id = ?",

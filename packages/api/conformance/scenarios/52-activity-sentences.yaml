@@ -1,0 +1,159 @@
+name: activity-sentences
+description: Every command's activity has the one sentence the README's table gives, the same on every core, with names as they were at that moment and cut to 60 characters.
+covers:
+  [
+    items.add,
+    items.update,
+    items.trash,
+    items.restore,
+    items.hide,
+    items.unhide,
+    collections.create,
+    collections.update,
+    collections.delete,
+    collections.reorder,
+    collections.addItems,
+    collections.removeItems,
+    tags.add,
+    tags.remove,
+    tags.rename,
+    tags.update,
+    tags.delete,
+    history.undo,
+    history.list,
+    sync.upsert,
+    items.deleteForever,
+    items.emptyTrash,
+  ]
+steps:
+  - call: collections.create
+    params: { name: Posters }
+    save: { posters: result.collection.id }
+  - call: items.add
+    params:
+      inputs: [{ kind: note, text: a }, { kind: note, text: b }, { kind: note, text: c }]
+      collectionId: "${posters}"
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, c: result.outcomes.2.id }
+  - call: items.add
+    note: the duplicate is not counted
+    params: { inputs: [{ kind: note, text: a }, { kind: note, text: d }] }
+    save: { d: result.outcomes.1.id }
+  - call: items.update
+    params: { id: "${a}", title: A title }
+  - call: items.trash
+    params: { ids: ["${a}", "${b}"] }
+  - call: items.restore
+    params: { ids: ["${a}", "${b}"] }
+  - call: items.hide
+    params: { ids: ["${c}", "${d}"] }
+  - call: items.unhide
+    params: { ids: ["${c}"] }
+  - call: collections.update
+    params: { id: "${posters}", name: Prints }
+  - call: collections.create
+    params: { name: Drafts }
+    save: { drafts: result.collection.id }
+  - call: collections.reorder
+    params: { ids: ["${drafts}", "${posters}"] }
+  - call: collections.addItems
+    params: { id: "${drafts}", itemIds: ["${c}", "${d}"] }
+  - call: collections.removeItems
+    params: { id: "${drafts}", itemIds: ["${d}"] }
+  - call: tags.add
+    params: { name: wayfinding, itemIds: ["${c}", "${d}"] }
+    save: { tag: result.tag.id }
+  - call: tags.remove
+    params: { id: "${tag}", itemIds: ["${d}"] }
+  - call: tags.rename
+    params: { id: "${tag}", name: signage }
+  - call: tags.update
+    params: { id: "${tag}", color: "#336699" }
+    save: { colored: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${colored}" } }
+    save: { undo: result.activityIds.0 }
+  - call: history.undo
+    note: undoing an undo
+    params: { target: { kind: activity, id: "${undo}" } }
+  - call: tags.delete
+    params: { id: "${tag}" }
+  - call: collections.delete
+    params: { id: "${drafts}" }
+  - call: sync.upsert
+    params:
+      system: raindrop
+      records:
+        - { externalId: "1", input: { kind: note, text: synced one } }
+        - { externalId: "2", input: { kind: note, text: synced two } }
+  - call: items.add
+    note: items of their own, so the deletions empty no other activity
+    params: { inputs: [{ kind: note, text: x }, { kind: note, text: y }, { kind: note, text: z }] }
+    save: { x: result.outcomes.0.id, y: result.outcomes.1.id, z: result.outcomes.2.id }
+  - call: items.trash
+    params: { ids: ["${x}", "${y}", "${z}"] }
+  - call: items.deleteForever
+    params: { ids: ["${x}"] }
+  - call: items.emptyTrash
+    params: {}
+  - call: collections.create
+    params: { name: "Wayfinding systems for airports, stations and hospitals around the world" }
+  - call: tags.add
+    params:
+      {
+        name: "🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨",
+        itemIds: ["${c}"],
+      }
+  - call: history.list
+    params: { limit: 40 }
+    expect:
+      result:
+        hasMore: false
+        activities:
+          - {
+              command: tags.add,
+              summary: "Tagged 1 item with 🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨🎨…",
+            }
+          - {
+              command: collections.create,
+              summary: "Created collection Wayfinding systems for airports, stations and hospitals aro…",
+            }
+          - { command: items.emptyTrash, summary: "Emptied the Trash (2 items)" }
+          - { command: items.deleteForever, summary: "Deleted 1 item forever" }
+          - { command: items.trash, cannotUndo: needs_deleted_item, summary: { $absent: true } }
+          - { command: items.add, cannotUndo: needs_deleted_item, summary: { $absent: true } }
+          - { command: sync.upsert, summary: "Imported 2 items" }
+          - { command: collections.delete, summary: "Deleted collection Drafts" }
+          - { command: tags.delete, summary: "Deleted tag signage" }
+          - { command: history.undo, summary: "Undid: Undid: Edited tag signage" }
+          - { command: history.undo, summary: "Undid: Edited tag signage" }
+          - { command: tags.update, summary: "Edited tag signage" }
+          - { command: tags.rename, summary: "Renamed tag wayfinding to signage" }
+          - { command: tags.remove, summary: "Removed wayfinding from 1 item" }
+          - { command: tags.add, summary: "Tagged 2 items with wayfinding" }
+          - { command: collections.removeItems, summary: "Removed 1 item from Drafts" }
+          - { command: collections.addItems, summary: "Added 2 items to Drafts" }
+          - { command: collections.reorder, summary: "Reordered collections" }
+          - { command: collections.create, summary: "Created collection Drafts" }
+          - { command: collections.update, summary: "Edited collection Prints" }
+          - { command: items.unhide, summary: "Unhid 1 item" }
+          - { command: items.hide, summary: "Hid 2 items" }
+          - { command: items.restore, summary: "Restored 2 items" }
+          - { command: items.trash, summary: "Moved 2 items to Trash" }
+          - { command: items.update, summary: "Edited 1 item" }
+          - { command: items.add, summary: "Added 1 item" }
+          - { command: items.add, summary: "Added 3 items to Posters" }
+          - { command: collections.create, summary: "Created collection Posters" }
+  - call: items.trash
+    params: { ids: ["${c}", "${d}"] }
+  - advanceDays: 29
+  - call: library.info
+    note: the day's check, with nothing due yet
+  - advanceDays: 1.1
+  - call: library.info
+    note: the day's check deletes the item
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      result:
+        activities:
+          [{ command: trash.expire, summary: "Deleted 2 items that were in the Trash for 30 days" }]

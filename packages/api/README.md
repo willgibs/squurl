@@ -16,7 +16,9 @@ on `Item`, `items.imageText`, the `analysis.ready` event and `analysisPendingCou
 `library.info`; see "Picture analysis"; in 0.8.0 `items.deleteForever`, `items.emptyTrash`,
 `TRASH_DAYS_BEFORE_DELETION`, `ACTIVITY_KEEP_DAYS`, `deleted` and `cannotUndo` on `Activity`
 and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash"; in 0.9.0
-`items.similar` and `SIMILAR_LIMIT_DEFAULT` and `SIMILAR_LIMIT_MAX`; see "Similar pictures").
+`items.similar` and `SIMILAR_LIMIT_DEFAULT` and `SIMILAR_LIMIT_MAX`; see "Similar pictures"; in
+0.10.0 `clientKind` and `touched` on `Activity` and on `agent.activity`, `clientName` kept with
+each activity, and one sentence per command in `summary`; see "Activity").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -439,6 +441,48 @@ the text "Connect an app" shows and copies for an agent app (`docs/protocols/mcp
 bundled helper's path: a settings file's JSON spread over lines, or for Claude Code one command.
 Tokens and their hashes never appear in any result.
 
+**Activity.** Every change is one activity (`history.list`); reads are not recorded. Who made it
+is kept with it as it was then: `clientName` is the name the client had and `clientKind` its kind
+when the activity was written, so a later rename does not rewrite the history and a removed
+client's activity still says what kind of client it was. `touched` says what the change touched,
+as ids (a client resolves the names it shows): `items`, how many items it added, edited, moved,
+tagged or took out of a collection; `collectionIds`, the collections it created, edited, deleted
+or changed the membership of; `tagIds`, the tags it attached, detached, created, edited, renamed or
+deleted. Each list is sorted and holds at most 20 ids; `truncated` is true when one was cut.
+Trashing or hiding an item does not touch the collections it is in. An activity written before
+0.10.0 has no `clientKind` and no `touched`, and its `clientName` is the client's name now, as
+before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEEP_DAYS`).
+`agent.activity` carries the agent's `clientKind` and, when the command changed the library, the
+`touched` of the activity it names.
+
+`summary` is one sentence per command, the same on every core: sentence case, no full stop,
+American English; "item" or "items" with the number that really changed; a collection or a tag
+named as it was at that moment, each name cut to 60 characters (59 and "…"); at most three tag
+names, then "and 2 more"; never an item's title, address, note or file name.
+
+| Command | `summary` |
+|---|---|
+| `items.add` | Added 3 items; with a `collectionId`: Added 3 items to Posters |
+| `items.update` | Edited 1 item |
+| `items.trash`, `items.restore` | Moved 3 items to Trash; Restored 3 items |
+| `items.hide`, `items.unhide` | Hid 3 items; Unhid 3 items |
+| `collections.create` | Created collection Posters |
+| `collections.update` | Edited collection Posters (its name after the change) |
+| `collections.delete` | Deleted collection Posters |
+| `collections.reorder` | Reordered collections |
+| `collections.addItems` | Added 3 items to Posters |
+| `collections.removeItems` | Removed 3 items from Posters |
+| `tags.add` | Tagged 3 items with wayfinding |
+| `tags.remove` | Removed wayfinding from 3 items |
+| `tags.rename` | Renamed tag wayfinding to signage |
+| `tags.update` | Edited tag wayfinding |
+| `tags.delete` | Deleted tag wayfinding |
+| `history.undo` | Undid: and the undone activity's sentence (none when it has none), cut to 500 characters |
+| `sync.upsert` | Imported 3 items |
+| `items.deleteForever` | Deleted 3 items forever |
+| `items.emptyTrash` | Emptied the Trash (3 items) |
+| `trash.expire` | Deleted 3 items that were in the Trash for 30 days (1 item that was); the days are `TRASH_DAYS_BEFORE_DELETION` |
+
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
 records were edited afterwards; `force` never overrides that. It fails with CONFLICT
@@ -521,7 +565,7 @@ kind's grantable scopes are dropped. A step has `call`, `as` (client), `params`,
 `"${var}"` substitutes a saved value (keeping its type); `{ $repeat: n, each: ... }` repeats with
 `${i}`; `{ $nest: n, objects?: true, value?: v }` puts `v` (default 0) inside n arrays, or n objects
 keyed `a`. Expectations match subsets of objects and whole arrays, with operators `$any`, `$absent`,
-`$type`, `$len`, `$gte`, `$lte`, `$contains`, `$not`, `$eq`. Each scenario starts from an empty
+`$type`, `$len`, `$gte`, `$lte`, `$contains`, `$includes`, `$not`, `$eq`. Each scenario starts from an empty
 library and stops at its first failing step.
 
 Adapters: `inProcessAdapter` (any core with `connect(client)`, such as `new MockLibrary({ items:

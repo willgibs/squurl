@@ -6,8 +6,10 @@ export interface Activity {
   batchId: BatchID;
   clientId: ClientID;
   clientName?: string | undefined;
+  clientKind?: ClientKind | undefined;
   command: string;
   summary?: string | undefined;
+  touched?: ActivityTouched | undefined;
   at: Timestamp;
   undoes?: ActivityID | undefined;
   undoneBy?: ActivityID | undefined;
@@ -20,6 +22,14 @@ export const ActivityCannotUndoValues = ["deleted_forever", "needs_deleted_item"
 
 /** One entry in the activity log: "act_" and a 26-character ULID. */
 export type ActivityID = string & z.$brand<"ActivityID">;
+
+/** What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in. */
+export interface ActivityTouched {
+  items: number;
+  collectionIds: CollectionID[];
+  tagIds: TagID[];
+  truncated: boolean;
+}
 
 export interface AddAdded {
   status: "added";
@@ -98,10 +108,12 @@ export interface AgentActivityEvent {
   at: Timestamp;
   clientId: ClientID;
   clientName: string;
+  clientKind: ClientKind;
   command: string;
   summary?: string | undefined;
   activityId?: ActivityID | undefined;
   batchId?: BatchID | undefined;
+  touched?: ActivityTouched | undefined;
 }
 
 /** The agent apps Settings can set up (docs/protocols/mcp.md). */

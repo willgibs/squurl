@@ -1,0 +1,101 @@
+import GRDB
+import SquurlModels
+import Testing
+
+@testable import SquurlStore
+
+/// Who wrote an activity is kept with it; an activity from before contract 0.10.0 keeps none of
+/// it, and its name is looked up as before.
+@Suite struct ActivityRecordCoreTests {
+    @Test func anOlderActivityHasTheClientsNameNowAndNoKind() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let agent = try await h.session(.agent, name: "Helper")
+        _ = try await agent.notes(["a"])
+        _ = try await agent.notes(["b"])
+        // The older one as a library from before 0.10.0 holds it.
+        try await h.core.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE activity SET client_kind = NULL, client_name = NULL, touched = NULL
+                    WHERE id = (SELECT MIN(id) FROM activity WHERE client_id = ?)
+                    """, arguments: [agent.caller.id.rawValue])
+        }
+        try await h.core.store.registerClient(
+            id: agent.caller.id, name: "Renamed", kind: .agent, scopes: ["read"])
+        let list = try await app.send("history.list", ["clientId": agent.caller.id.rawValue])
+        let activities = try #require(list.result["activities"] as? [[String: Any]])
+        #expect(activities.count == 2)
+        let (newer, old) = (activities[0], activities[1])
+        #expect(newer["clientName"] as? String == "Helper")
+        #expect(newer["clientKind"] as? String == "agent")
+        #expect((newer["touched"] as? [String: Any])?["items"] as? Int == 1)
+        #expect(old["clientName"] as? String == "Renamed")
+        #expect(old["clientKind"] == nil && old["touched"] == nil)
+        #expect(old["summary"] as? String == "Added 1 item")
+    }
+
+    /// Before 0.10.0 this core recorded `tags.update` as "tags.color", with no sentence. Such an
+    /// activity still lists as it was and still undoes; its undo has no sentence either.
+    @Test func anOldTagsColorActivityListsAndUndoes() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let item = try #require(try await app.notes(["a"]).first)
+        let tagged = try await app.send("tags.add", ["name": "wayfinding", "itemIds": [item]])
+        let tag = try #require((tagged.result["tag"] as? [String: Any])?["id"] as? String)
+        func color() async throws -> String? {
+            let tags = try await app.send("tags.list").result["tags"] as? [[String: Any]]
+            return tags?.first { $0["id"] as? String == tag }?["color"] as? String
+        }
+        let before = try await color()
+        let colored = try await app.send("tags.update", ["id": tag, "color": "#336699"])
+        let activity = try #require(colored.result["activityId"] as? String)
+        #expect(try await color() == "#336699")
+        try await h.core.store.pool.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE activity SET kind = 'tags.color', summary = NULL, client_kind = NULL,
+                        client_name = NULL, touched = NULL
+                    WHERE id = ?
+                    """, arguments: [activity])
+        }
+        let listed = try await app.send("history.list", ["limit": 1])
+        let old = try #require((listed.result["activities"] as? [[String: Any]])?.first)
+        #expect(old["id"] as? String == activity && old["command"] as? String == "tags.color")
+        #expect(old["summary"] == nil && old["clientKind"] == nil && old["touched"] == nil)
+        let undo = try await app.send(
+            "history.undo", ["target": ["kind": "activity", "id": activity]])
+        #expect(undo.ok)
+        #expect(try await color() == before)
+        let after = try await app.send("history.list", ["limit": 1])
+        let undid = try #require((after.result["activities"] as? [[String: Any]])?.first)
+        #expect(undid["command"] as? String == "history.undo" && undid["summary"] == nil)
+    }
+
+    /// A stored `touched` that is not JSON or not the contract's shape, or a kind that is not a
+    /// `ClientKind`, leaves that field out of its activity; the history still lists every one.
+    @Test func aDamagedRowLeavesOnlyItsFieldOut() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        _ = try await app.notes(["a"])
+        _ = try await app.notes(["b"])
+        _ = try await app.notes(["c"])
+        try await h.core.store.pool.write { db in
+            let ids = try String.fetchAll(db, sql: "SELECT id FROM activity ORDER BY id")
+            try #require(ids.count == 3)
+            for (id, set) in zip(
+                ids,
+                ["touched = 'not json'", "touched = '{\"items\":\"x\"}'", "client_kind = 'robot'"])
+            {
+                try db.execute(sql: "UPDATE activity SET \(set) WHERE id = ?", arguments: [id])
+            }
+        }
+        let list = try await app.send("history.list")
+        let activities = try #require(list.result["activities"] as? [[String: Any]])
+        #expect(activities.count == 3)
+        let (kindless, wrongShape, notJSON) = (activities[0], activities[1], activities[2])
+        #expect(kindless["clientKind"] == nil && kindless["touched"] != nil)
+        #expect(wrongShape["touched"] == nil && wrongShape["clientKind"] as? String == "app")
+        #expect(notJSON["touched"] == nil && notJSON["summary"] as? String == "Added 1 item")
+    }
+}

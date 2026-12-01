@@ -2,6 +2,7 @@
 // clients refetch what they show.
 import { z } from "zod";
 import { PairingOutcome, PairingRequest, PairingRequestID } from "./clients.ts";
+import { ActivityTouched } from "./history.ts";
 import { MediaVariant } from "./items.ts";
 import { ActivityID, BatchID, ClientID, ClientKind, ItemID, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
@@ -48,11 +49,14 @@ export const Event = named(
         at: Timestamp,
         clientId: ClientID,
         clientName: z.string().max(120),
+        clientKind: ClientKind,
         command: z.string().max(64),
         summary: z.string().max(500).optional(),
         /** Set when the command changed the library. */
         activityId: ActivityID.optional(),
         batchId: BatchID.optional(),
+        /** Set when the command changed the library: what the activity `activityId` touched. */
+        touched: ActivityTouched.optional(),
       }),
     ),
     named(

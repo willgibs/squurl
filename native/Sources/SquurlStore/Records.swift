@@ -27,13 +27,22 @@ public enum ClientKind: String, Codable, Hashable, Sendable {
 public struct MutationContext: Hashable, Sendable {
     public var client: ClientID
     public var batch: BatchID
-    /// A short human description for the activity log, such as "Imported 12 bookmarks".
+    /// A short human description for the activity log; without one, the command's own sentence.
     public var summary: String?
+    /// The client's kind and name as its session has them, kept with the activity. Without them
+    /// the activity takes the library's own row for the client.
+    public var clientKind: ClientKind?
+    public var clientName: String?
 
-    public init(client: ClientID, batch: BatchID = .generate(), summary: String? = nil) {
+    public init(
+        client: ClientID, batch: BatchID = .generate(), summary: String? = nil,
+        clientKind: ClientKind? = nil, clientName: String? = nil
+    ) {
         self.client = client
         self.batch = batch
         self.summary = summary
+        self.clientKind = clientKind
+        self.clientName = clientName
     }
 }
 
@@ -305,8 +314,13 @@ public struct ActivityRecord: Hashable, Sendable, Identifiable {
     public var id: ActivityID
     public var batchID: BatchID
     public var clientID: ClientID
+    /// The client's kind and name when the activity was written; nil before contract 0.10.0.
+    public var clientKind: String? = nil
+    public var clientName: String? = nil
     public var kind: String
     public var summary: String?
+    /// What the change touched; nil before contract 0.10.0.
+    public var touched: API.ActivityTouched? = nil
     public var at: Date
     public var undoes: ActivityID?
     public var undoneBy: ActivityID?
