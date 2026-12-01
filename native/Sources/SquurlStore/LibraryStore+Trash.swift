@@ -251,23 +251,136 @@ extension LibraryStore {
 
     // MARK: Files
 
+    /// What a queued path may name: an item's own original, or its derived folder.
+    enum OwnFile: Equatable {
+        case original(id: String)
+        case derived(id: String)
+
+        var id: String {
+            switch self {
+            case .original(let id), .derived(let id): id
+            }
+        }
+    }
+
+    /// Reads a library-relative path as one of the two shapes that may be removed:
+    /// `originals/NNNN/NN/<name>`, where `<name>` before its extension (the text after its last
+    /// dot, if any) ends `--<item id>`, or `derived/<last two characters of the id>/<item id>`.
+    /// Read as the file system reads a path, byte by byte: every `/` separates, and a NUL (where
+    /// C stops reading) is refused. Anything else is nil.
+    static func ownFile(_ relative: String) -> OwnFile? {
+        let bytes = Array(relative.utf8)
+        guard !bytes.contains(0) else { return nil }
+        let parts = bytes.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false)
+        func digits(_ part: ArraySlice<UInt8>, _ count: Int) -> Bool {
+            part.count == count && part.allSatisfy { (48...57).contains($0) }
+        }
+        func id(_ part: ArraySlice<UInt8>) -> String? {
+            let text = String(decoding: part, as: UTF8.self)
+            return ItemID(text) == nil ? nil : text
+        }
+        if parts.count == 4, parts[0].elementsEqual("originals".utf8), digits(parts[1], 4),
+            digits(parts[2], 2)
+        {
+            let name = parts[3]
+            let dot = name.lastIndex(of: UInt8(ascii: "."))
+            let stem = name[..<(dot ?? name.endIndex)]
+            guard dot.map({ $0 + 1 < name.endIndex }) ?? true,
+                stem.dropLast(30).suffix(2).elementsEqual("--".utf8), let id = id(stem.suffix(30))
+            else { return nil }
+            return .original(id: id)
+        }
+        if parts.count == 3, parts[0].elementsEqual("derived".utf8), let id = id(parts[2]),
+            parts[1].elementsEqual(parts[2].suffix(2))
+        {
+            return .derived(id: id)
+        }
+        return nil
+    }
+
+    /// A library-relative path in the form the file system compares paths: APFS by default
+    /// ignores letter case and Unicode composition; an empty or `.` part names nothing and `..`
+    /// steps back. Links aside, paths of the same form name the same file.
+    static func comparable(_ path: String) -> String {
+        let folded =
+            path.utf8.allSatisfy { $0 < 0x80 }
+            ? path.lowercased()
+            : path.folding(options: .caseInsensitive, locale: nil)
+                .decomposedStringWithCanonicalMapping
+        var parts: [ArraySlice<UInt8>] = []
+        for part in Array(folded.utf8).split(separator: UInt8(ascii: "/")) {
+            if part.elementsEqual("..".utf8) {
+                _ = parts.popLast()
+            } else if !part.elementsEqual(".".utf8) {
+                parts.append(part)
+            }
+        }
+        return String(decoding: Array(parts.joined(separator: [UInt8(ascii: "/")])), as: UTF8.self)
+    }
+
     /// Tries to remove every file still waiting for it. A file already gone counts as removed;
     /// one that cannot be removed (in use, no permission) stays for the next try. A path that
-    /// leads outside the library is never touched and is forgotten. Returns how many wait on.
-    /// Errors are swallowed: a deletion has already committed, and the paths stay for the
-    /// next try.
+    /// leads outside the library is never touched and is forgotten. So is a path that is not an
+    /// item's own file, or whose item still exists: left on the disk, and counted. Returns how
+    /// many wait on. Errors are swallowed: a deletion has already committed, and the paths stay
+    /// for the next try; where the database cannot be read nothing is removed.
     @discardableResult
     public func retryPendingRemovals() -> Int {
+        // The store has no logger yet: the line about refused paths goes nowhere for now.
+        retryPendingRemovals(log: { _ in })
+    }
+
+    /// The pass, giving `log` its one line about refused paths.
+    @discardableResult
+    func retryPendingRemovals(log: (String) -> Void) -> Int {
         do {
-            let paths = try pool.read { db in
-                try String.fetchAll(db, sql: "SELECT path FROM pending_removals ORDER BY path")
+            // One read for the whole pass, so a check that cannot be made removes nothing. Each
+            // value is taken as its stored bytes: one that is not text is refused, and leaves.
+            let queued = try pool.read { db -> [(bytes: Data, path: String, own: OwnFile?)] in
+                let values = try Data.fetchAll(
+                    db, sql: "SELECT CAST(path AS BLOB) FROM pending_removals ORDER BY path")
+                guard !values.isEmpty else { return [] }
+                let named = try Set(
+                    String.fetchAll(
+                        db, sql: "SELECT original_path FROM items WHERE original_path IS NOT NULL"
+                    ).map(Self.comparable))
+                return try values.map { bytes in
+                    guard let path = String(validating: bytes, as: UTF8.self) else {
+                        return (bytes, "", nil)
+                    }
+                    guard let own = Self.ownFile(path), !named.contains(Self.comparable(path))
+                    else { return (bytes, path, nil) }
+                    let row = try Bool.fetchOne(
+                        db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)",
+                        arguments: [own.id])
+                    return (bytes, path, row == false ? own : nil)
+                }
             }
-            guard !paths.isEmpty else { return 0 }
-            let done = paths.filter { Self.removeInsideLibrary($0, package) }
+            guard !queued.isEmpty else { return 0 }
+            var done: [Data] = []
+            var refused = 0
+            for entry in queued {
+                let result = entry.own.map {
+                    Self.removeInsideLibrary(entry.path, package, accepts: $0)
+                }
+                switch result ?? .refused {
+                case .gone: done.append(entry.bytes)
+                case .refused:
+                    refused += 1
+                    done.append(entry.bytes)
+                case .waits: break
+                }
+            }
+            if refused > 0 {
+                log("Left \(refused) queued paths in place: not an item's own files.")
+            }
             return try pool.write { db in
-                for path in done {
+                for bytes in done {
+                    // The value as it is stored, text or not.
                     try db.execute(
-                        sql: "DELETE FROM pending_removals WHERE path = ?", arguments: [path])
+                        sql:
+                            "DELETE FROM pending_removals WHERE path = CAST(?1 AS TEXT) OR path = ?1",
+                        arguments: [bytes])
                 }
                 return try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM pending_removals") ?? 0
             }
@@ -276,27 +389,45 @@ extension LibraryStore {
         }
     }
 
-    /// Removes one library-relative path. True when it is gone (or must be forgotten because it
-    /// leads outside the library); false when it is still there and worth another try. The
-    /// folder holding it is resolved and must lie inside the library; the last component is
-    /// removed as it is, so a link there is removed and never followed.
-    static func removeInsideLibrary(_ relative: String, _ package: LibraryPackage) -> Bool {
-        let parts = relative.split(separator: "/", omittingEmptySubsequences: true)
-        guard !relative.hasPrefix("/"), !parts.isEmpty,
-            !parts.contains(where: { $0 == ".." || $0 == "." })
-        else { return true }
+    enum FileRemoval { case gone, waits, refused }
+
+    /// Removes one library-relative path. `.gone` when it is gone (or must be forgotten because
+    /// it leads outside the library); `.waits` when it is still there and worth another try;
+    /// `.refused` when what sits there is not of the kind `accepts` names (an original is a file
+    /// or a link, a derived folder is a folder), which is left alone. The path is split byte by
+    /// byte, as the file system splits it, and one holding a NUL is never passed on. The folder
+    /// holding it is resolved and must lie inside the library; the last component is removed as
+    /// it is, so a link there is removed and never followed.
+    static func removeInsideLibrary(
+        _ relative: String, _ package: LibraryPackage, accepts: OwnFile
+    ) -> FileRemoval {
+        let parts = relative.utf8.split(separator: UInt8(ascii: "/"))
+        guard relative.utf8.first != UInt8(ascii: "/"), !relative.utf8.contains(0),
+            let name = parts.last,
+            !parts.contains(where: { $0.elementsEqual("..".utf8) || $0.elementsEqual(".".utf8) })
+        else { return .gone }
         let url = package.url(forRelativePath: relative)
         let root = package.root.resolvingSymlinksInPath().path + "/"
         let folder = url.deletingLastPathComponent().resolvingSymlinksInPath().path + "/"
-        guard folder.hasPrefix(root) else { return true }
-        let target = URL(fileURLWithPath: folder).appending(path: String(parts.last!))
+        guard folder.hasPrefix(root) else { return .gone }
+        let target = URL(fileURLWithPath: folder).appending(
+            path: String(decoding: name, as: UTF8.self))
         var status = stat()
-        guard lstat(target.path, &status) == 0 else { return errno == ENOENT }
+        guard lstat(target.path, &status) == 0 else { return errno == ENOENT ? .gone : .waits }
+        let kind = status.st_mode & S_IFMT
+        switch accepts {
+        case .original:
+            guard kind == S_IFREG || kind == S_IFLNK else { return .refused }
+            // unlink never removes a folder, not even one put there since the look.
+            return unlink(target.path) == 0 || errno == ENOENT ? .gone : .waits
+        case .derived:
+            guard kind == S_IFDIR else { return .refused }
+        }
         do {
             try FileManager.default.removeItem(at: target)
-            return true
+            return .gone
         } catch {
-            return lstat(target.path, &status) != 0 && errno == ENOENT
+            return lstat(target.path, &status) != 0 && errno == ENOENT ? .gone : .waits
         }
     }
 }
