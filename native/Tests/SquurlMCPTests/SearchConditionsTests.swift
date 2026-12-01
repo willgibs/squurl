@@ -1,0 +1,76 @@
+import Foundation
+import Testing
+
+@testable import SquurlMCP
+
+/// The conditions `search_items` (and `find_similar`, which takes the same) send: `tag` as
+/// `tagId`, `tags` as `tagIds` from one `tags.list`, collection ids as they are.
+@Suite struct SearchConditionsTests {
+    static let poster = "tag_01JD3T00000000000000000001"
+    static let swiss = "tag_01JD3T00000000000000000002"
+    static let warm = "col_01JD3C00000000000000000001"
+    static let cool = "col_01JD3C00000000000000000002"
+
+    static func link() -> FakeLink {
+        FakeLink { command, _ in
+            switch command {
+            case "tags.list":
+                return [
+                    "tags": [
+                        ["id": .string(poster), "name": "Poster"],
+                        ["id": .string(swiss), "name": "Swiss"],
+                    ]
+                ]
+            case "items.query": return ["total": 0, "rows": [], "cursor": .null]
+            default: return ["$error": ["code": "UNKNOWN_COMMAND", "message": "No."]]
+            }
+        }
+    }
+
+    @Test func everyTagAndCollectionIsSent() async throws {
+        let link = Self.link()
+        let h = Harness(link: { _ in link })
+        let result = await h.call(
+            "search_items",
+            [
+                "tag": "poster", "tags": ["SWISS", "Poster"], "collectionId": .string(Self.warm),
+                "collectionIds": [.string(Self.cool)], "text": "grid",
+            ])
+        #expect(!result.isError, "\(result.json.serialized())")
+        #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
+        let sent = link.sent.withLock { $0 }
+        #expect(sent.filter { $0.command == "tags.list" }.count == 1)
+        let query = try #require(sent.first { $0.command == "items.query" })
+        #expect(
+            query.params["filter"]
+                == [
+                    "tagId": .string(Self.poster),
+                    "tagIds": [.string(Self.swiss), .string(Self.poster)],
+                    "collectionId": .string(Self.warm), "collectionIds": [.string(Self.cool)],
+                    "text": "grid",
+                ])
+    }
+
+    @Test func aNameThatNamesNoTagFindsNothing() async {
+        let link = Self.link()
+        let h = Harness(link: { _ in link })
+        let result = await h.call("search_items", ["tags": ["Swiss", "Bauhaus"]])
+        #expect(!result.isError)
+        #expect(result.summary == ReadTools.noSuchTag)
+        #expect(result.structured["total"] == 0)
+        #expect(!link.sent.withLock { $0 }.contains { $0.command == "items.query" })
+    }
+
+    @Test(
+        arguments: [
+            ["tags": []], ["tags": .array(Array(repeating: "Poster", count: 21))],
+            ["collectionIds": []],
+        ] as [[String: JSON]])
+    func listsHoldOneToTwenty(_ args: [String: JSON]) async {
+        let h = Harness(link: { _ in Self.link() })
+        #expect(await h.call("search_items", .object(args)).isError)
+        var similar = args
+        similar["id"] = "itm_01JD3V00000000000000000001"
+        #expect(await h.call("find_similar", .object(similar)).isError)
+    }
+}

@@ -99,11 +99,12 @@ struct Search: AsyncParsableCommand {
         ))
     var text: String?
 
-    @Option(name: .long, help: "A collection, by name or id.")
-    var collection: String?
+    @Option(
+        name: .long, help: "A collection, by name or id (repeatable: the item is in every one).")
+    var collection: [String] = []
 
-    @Option(name: .long, help: "A tag, by name or id.")
-    var tag: String?
+    @Option(name: .long, help: "A tag, by name or id (repeatable: the item has every one).")
+    var tag: [String] = []
 
     @Option(name: .long, help: "image, gif, video, url, post, note or file (repeatable).")
     var kind: [String] = []
@@ -135,7 +136,8 @@ struct Search: AsyncParsableCommand {
 
     func run() async throws {
         let request = CLI.SearchRequest(
-            text: text, collection: collection, tag: tag, kinds: kind, scope: scope, limit: limit)
+            text: text, collections: collection, tags: tag, kinds: kind, scope: scope,
+            limit: limit)
         throw ExitCode(await global.cli().search(request))
     }
 }

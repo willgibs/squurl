@@ -113,6 +113,8 @@ import Testing
         ("find_similar", "limit", "items.similar", ["limit"]),
         ("find_similar", "text", "items.similar", ["filter", "text"]),
         ("find_similar", "collectionId", "items.similar", ["filter", "collectionId"]),
+        ("find_similar", "collectionIds", "items.similar", ["filter", "collectionIds"]),
+        ("search_items", "collectionIds", "items.query", ["filter", "collectionIds"]),
         ("find_similar", "kinds", "items.similar", ["filter", "kinds"]),
         ("find_similar", "scope", "items.similar", ["filter", "scope"]),
         ("find_similar", "untagged", "items.similar", ["filter", "untagged"]),
