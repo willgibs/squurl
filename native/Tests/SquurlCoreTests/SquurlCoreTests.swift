@@ -10,8 +10,13 @@ import Testing
 @Suite struct DispatchTests {
     @Test func everyCoreLayerCommandHasARouteAndNothingElseDoes() {
         // Service-layer commands (clients, Inbox) belong to the app-level service, not the core.
-        #expect(Set(Routes.table.keys) == Set(API.Commands.all(in: .core).map(\.name)))
-        for info in API.Commands.all(in: .core) { #expect(Routes.table[info.name]?.info == info) }
+        #expect(
+            Set(Routes.table.keys).union(Routes.notYet)
+                == Set(API.Commands.all(in: .core).map(\.name)))
+        #expect(Set(Routes.table.keys).isDisjoint(with: Routes.notYet))
+        for info in API.Commands.all(in: .core) where !Routes.notYet.contains(info.name) {
+            #expect(Routes.table[info.name]?.info == info)
+        }
         #expect(!API.Commands.all(in: .service).isEmpty)
     }
 

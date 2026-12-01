@@ -37,6 +37,21 @@ export const RGB24 = named("RGB24", z.int().min(0).max(0xffffff), {
   description: "A colour as a 24-bit integer, 0xRRGGBB.",
 });
 
+export const PaletteEntry = named(
+  "PaletteEntry",
+  z.object({
+    color: RGB24,
+    /** Thousandths of the picture this colour covers, 1 to 1000. */
+    share: z.int().min(1).max(1000),
+  }),
+  { description: "One colour of an item's palette and the share of the picture it covers." },
+);
+
+export const AnalysisState = named("AnalysisState", z.enum(["pending", "done", "failed"]), {
+  description:
+    "Where reading an item's picture on this Mac stands: pending (not read yet), done (palette and text read), failed (the picture could not be read).",
+});
+
 export const Item = named(
   "Item",
   z.object({
@@ -64,6 +79,23 @@ export const Item = named(
     duration: z.number().nonnegative().optional(),
     /** Dominant colour, once computed. */
     color: RGB24.optional(),
+    /**
+     * The picture's main colours, up to 6, the largest share first, once analysis is done.
+     * Derived like color: not in the change feed, never changes rev or updatedAt.
+     */
+    palette: z.array(PaletteEntry).max(6).optional(),
+    /**
+     * Present on every item with a still picture of its own (an image, a GIF's first frame, a
+     * video's poster frame, a link or post with a preview picture); absent on items that are
+     * never analysed (notes, files, links without a picture). An analysis.ready event names the
+     * item when it leaves pending. Derived: not in the change feed, never changes rev.
+     */
+    analysis: AnalysisState.optional(),
+    /**
+     * Code points of the text read from the picture, present when analysis is done; 0 when it
+     * holds no text. items.imageText returns the text itself.
+     */
+    imageTextLength: z.int().nonnegative().optional(),
     capturedAt: Timestamp.optional(),
     addedAt: Timestamp,
     updatedAt: Timestamp,
@@ -397,5 +429,45 @@ export const ItemsMediaResult = named(
      * agent); the caller asks again after media.ready.
      */
     pending: z.array(ItemID),
+  }),
+);
+
+// items.imageText ----------------------------------------------------------
+
+/** The most text items.imageText returns for one item, in code points. */
+export const IMAGE_TEXT_MAX = 20_000;
+
+export const ItemsImageTextParams = named(
+  "ItemsImageTextParams",
+  z.object({ ids: z.array(ItemID).min(1).max(20) }),
+);
+
+export const ImageText = named(
+  "ImageText",
+  z.object({
+    id: ItemID,
+    /**
+     * The text read from the item's picture, lines joined by "\n". At most 20,000 code points:
+     * longer text is cut at the end of the last whole line that fits (or at 20,000 code points
+     * when its first line is longer), and truncated is true.
+     */
+    text: z.string().min(1).max(IMAGE_TEXT_MAX),
+    truncated: z.boolean(),
+    /** BCP 47 tags of the languages the text was read as ("en", "zh-Hans"), most text first. */
+    languages: z.array(z.string().min(2).max(35)).max(10),
+  }),
+);
+
+export const ItemsImageTextResult = named(
+  "ItemsImageTextResult",
+  z.object({
+    /** Items whose picture holds text, in the order asked for. */
+    texts: z.array(ImageText),
+    /** Analysis still to come; an analysis.ready event names each when it is done. */
+    pending: z.array(ItemID),
+    /** Analysed with no text found, failed, or never analysed (no picture of its own). */
+    none: z.array(ItemID),
+    /** Ids that do not exist. Trashed and hidden items are answered like any other. */
+    missing: z.array(ItemID),
   }),
 );

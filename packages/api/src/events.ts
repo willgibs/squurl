@@ -72,6 +72,20 @@ export const Event = named(
       }),
     ),
     named(
+      "AnalysisReadyEvent",
+      z.object({
+        event: z.literal("analysis.ready"),
+        at: Timestamp,
+        /**
+         * Items whose analysis (palette and the text read from the picture) left pending, done
+         * or failed, coalesced, up to 1000; truncated is true when there were more. Analysis is
+         * not in the change feed, so refetch these items' records.
+         */
+        itemIds: z.array(ItemID).max(1000),
+        truncated: z.boolean(),
+      }),
+    ),
+    named(
       "ClientPresenceEvent",
       z.object({
         event: z.literal("client.presence"),
@@ -108,6 +122,6 @@ export const Event = named(
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
   },
 );

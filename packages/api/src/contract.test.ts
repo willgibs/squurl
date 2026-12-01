@@ -286,6 +286,7 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
       "items.query",
       "items.get",
       "items.media",
+      "items.imageText",
       "items.add",
       "items.update",
       "items.trash",

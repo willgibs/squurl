@@ -37,6 +37,11 @@ enum Routes {
             Route.make(C.SyncChanges.self, Handlers.syncChanges),
             Route.make(C.SyncUpsert.self, Handlers.syncUpsert),
         ])
+
+    /// Core commands in the contract that this core does not answer yet. They get UNKNOWN_COMMAND
+    /// "unknown command <name>", as the service answers a service command it does not route yet
+    /// (contract 0.4.0). `items.imageText` waits for the picture analysis (lane BE2).
+    static let notYet: Set<String> = [C.ItemsImageText.info.name]
 }
 
 enum Handlers {
@@ -54,6 +59,8 @@ enum Handlers {
             id: manifest.id, name: manifest.name, createdAt: manifest.createdAt,
             apiVersion: API.version, itemCount: counts.library, hiddenCount: counts.hidden,
             trashCount: counts.trashed, collectionCount: counts.collections, tagCount: counts.tags,
+            // This core analyses no picture yet (lane BE2), so nothing waits for it.
+            analysisPendingCount: 0,
             latestCursor: API.SyncCursor(epoch: cursor.epoch, seq: Int(cursor.seq)),
             caller: call.caller)
     }

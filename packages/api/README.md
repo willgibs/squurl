@@ -11,7 +11,9 @@ never trimmed, and `clients.create` refusing kind `app`; see "Request depth" and
 `CoreClient.onReconnect`, `clients.setPaused`, `clients.remove`, `clients.resetRegistry`,
 `clients.setupText`, ACCESS_DENIED `registry_unavailable` and `collections.reorder`; in 0.5.0 `url`
 on `Item`, a link's own address; see "Links"; in 0.6.0 one rule for `filter.text` in every core,
-which reads tag names; see "Text search").
+which reads tag names; see "Text search"; in 0.7.0 `palette`, `analysis` and `imageTextLength`
+on `Item`, `items.imageText`, the `analysis.ready` event and `analysisPendingCount` in
+`library.info`; see "Picture analysis").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -116,11 +118,12 @@ its name, because each library keeps its own copy of the name of every client th
 SCOPE_DENIED is about one command; ACCESS_DENIED is about the client.
 
 **Events** are `{ event, at, ... }`: `changes`, `job.progress`, `agent.activity`, `media.ready`,
-`client.presence`, `client.pairingRequested` and `client.pairingResolved`. They carry positions
+`analysis.ready`, `client.presence`, `client.pairingRequested` and `client.pairingResolved`. They carry positions
 and ids, never records (the pairing request is the one exception). `media.ready` lists items
 whose derived media (thumbnails, placeholder colour, pixel size) became available, coalesced;
 derived media is made after an add and is not in the change feed, so this is how an interface
-learns to refetch rows, records and images. `client.presence` (from the service, to the interface
+learns to refetch rows, records and images. `analysis.ready` is shaped the same way (without
+`variants`) and names items whose analysis left pending (see "Picture analysis"). `client.presence` (from the service, to the interface
 only) says a client other than the app connected or disconnected; `agent.activity` says it acted.
 `client.pairingRequested` carries a new pending request as `clients.list` shows it (with the
 asking executable's path and `nameInUse` when an active client already has that name, ignoring
@@ -205,7 +208,8 @@ word of its searchable text, in any order (`posters brutalist` finds "Brutalist 
 does not: a fragment from inside a word never matches). An item's searchable text is its title,
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
 `url`, the names of its tags (a tag added, removed or renamed changes what a search finds at once)
-and, in the Swift core, text read from it (on-image and post text, when a later lane fills it).
+and the text read from its picture (see "Picture analysis"; an item whose analysis is pending is
+not found by that text yet).
 Nothing in the text is query syntax: `title:x`, `OR`, quotes and `*` are words or separators like
 any others. Text that is empty or only white space (Unicode White_Space) is no filter; other text
 with no words, such as `?!.`, matches nothing. The filter takes at most 500 characters, so at most
@@ -379,6 +383,23 @@ the agent image bytes, never the path. The extension never reaches `items.media`
 scheme. `clients.list` shows the pairing peer's `executablePath`, to the app only. `items.media`
 answers `missing` for ids that do not exist or have no media of that kind, and `pending` for a
 variant still being made (a `media.ready` event follows).
+
+**Picture analysis.** Squurl reads every item that has a still picture of its own, the one its
+thumbnail is made from: an image, a GIF's first frame, a video's poster frame, a link or post with
+a preview picture. Notes, files and links without a picture are never analysed. The reading runs
+on this Mac only: no network, no account, no cost. It gives the item two things, derived like
+`color` (not in the change feed; never changing `rev` or `updatedAt`): `palette`, up to 6
+`{ color, share }` entries, the largest share first, `share` in thousandths of the picture (1 to
+1000); and the text in the picture. `analysis` is `pending`, `done` or `failed` on an item that is
+analysed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
+with `done`. The text is not on the item: `items.imageText` takes up to 20 ids and returns each
+text (lines joined by `\n`, at most 20,000 code points, cut at the end of the last whole line that
+fits, or at 20,000 when the first line is longer, with `truncated`) with the BCP 47 tags of its
+languages, and lists apart ids still `pending`, ids with no text (`none`: none found, failed or
+never analysed) and ids that do not exist (`missing`). `analysis.ready` names items as they leave
+pending; refetch their records. `library.info` counts items still pending in
+`analysisPendingCount`. The Swift core answers `items.imageText` with UNKNOWN_COMMAND, and reports
+no analysis, until lane BE2 builds the analyser (the scenarios are `mockOnly` until then).
 
 **Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
 A record is `active` or `revoked`; the person may delete a revoked one (`clients.remove`, CONFLICT
