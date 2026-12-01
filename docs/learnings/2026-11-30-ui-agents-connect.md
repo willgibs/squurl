@@ -1,0 +1,4 @@
+- 2026-11-30 (agents connect): Escape lost in the pairing panel's first frame is fixed in packages/app/src/shell/Pairing.tsx: a window capture-phase keydown takes Escape while the panel is up and focus is still outside it. Base UI's useDismiss in Settings stops the key otherwise; `details.allowPropagation()` in SettingsSurface would be the other way.
+- 2026-11-30 (agents connect): Replacing `navigator.clipboard.writeText` from `page.evaluate` makes WebKit's pointer actions wait forever for "stable"; press controls from the keyboard (focus, Enter) in those tests.
+- 2026-11-30 (agents connect): a killed Playwright run can leave its Storybook server (scripts/serve.mjs, port 6515) orphaned; the next run fails "already used". Find it with `lsof -iTCP:6515` and end it if its cwd is your worktree.
+- 2026-11-30 (agents connect): `clients.setupText` returns compact JSON (the boards drew it pretty-printed); the panel shows the core's text as given.
