@@ -100,6 +100,19 @@ Decided by the orchestrator from the round 10 boards (R10-1, R10-4) under Will's
 6. Keys: Escape returns a zoomed picture to Fit, then closes; Space closes; J/K from a zoomed item opens the next at its opening view; while zoomed in the arrows and Page Up/Down move the picture.
 7. Tall, wide and tiny: taller than 3:1 opens at the width that fits (never above 100%) from its top, reading "Fit width"; wide opens at Fit; smaller than the stage opens at the largest whole-number zoom that fits, up to 800%, with sharp pixels and a hairline at the file's edge.
 
+Video and animated items (board R10-2), decided the same way on 30 November:
+
+8. Video: option A, one glass capsule inside the bottom of the video (play or pause, time, track, length, sound); it comes and goes with the other controls and stays while paused, hovered or holding focus.
+9. A video opens playing with sound off, plays once and stops on its last frame (play starts it again); a loop repeats as its file says; leaving the view or the item stops playback and frees it.
+10. Keys: P plays and pauses, M turns sound on and off, Shift-← and Shift-→ move 5 s; Space still closes, ← and → still step items.
+11. The track grows 4 → 6 px on hover with the time at the pointer, a knob at the playhead and the loaded part lighter; m:ss, h:mm:ss from an hour; the sound button raises a vertical volume slider on hover or focus.
+12. An animated picture gets one pause button and no track; paused, it shows the frame it stopped on.
+13. Zoom: a video is shown at Fit and at 100%; the zoom capsule works on it as on a picture, nothing more is promised.
+14. Reduced motion: a video does not start by itself, a loop opens paused, and the controls come and go without a fade.
+15. A video that cannot be played keeps its poster and has no capsule (a message for it is not drawn yet).
+16. The stage is opaque once the view has opened: nothing behind it shows through (1 December).
+17. A menu, list or dialog opened inside the focused view keeps its keys; Escape closes it before the view (1 December).
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.

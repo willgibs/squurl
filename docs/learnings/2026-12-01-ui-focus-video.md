@@ -1,0 +1,5 @@
+- 2026-12-01 (ui focus video): the media scheme already serves byte ranges; a video needs only an address for its original. `MediaUse` has no "play" yet, so `FocusPlayer.PLAY` is a cast stand-in and the Mac host still answers a video with its poster (the player fails quietly and the poster stays) until host.ts and apps/mac-ui/src/media.ts map "play" to `original`.
+- Both Playwright engines play H.264 MP4 (and VP8/VP9 WebM); serve story clips as blob: URLs, since WebKit's media loader wants range support from the server.
+- `drawImage` of an animated GIF draws its first frame in both engines (as the spec says), so a paused loop is drawn from `ImageDecoder` frames (secure contexts only: loopback and the app's scheme qualify).
+- The mock dedupes `items.add` data inputs by content: two stand-in PNGs of the same stated size become one item (a story hung waiting for the second card).
+- A picture of a playing video stays steady with `playbackRate = 0` after a seek: `paused` stays false, so the capsule still shows Pause.

@@ -141,8 +141,10 @@ async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void
       media.playbackRate = 0;
     } else media.pause();
     media.currentTime = at;
-    await once(media, "seeked");
-    await until(() => media.readyState >= 2);
+    // Waits on the state, not on an event that may have fired already.
+    await until(
+      () => !media.seeking && media.readyState >= 2 && Math.abs(media.currentTime - at) < 0.5,
+    );
   }
   const box = media.getBoundingClientRect();
   const p = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
