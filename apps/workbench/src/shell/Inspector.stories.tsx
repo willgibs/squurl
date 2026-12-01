@@ -342,6 +342,8 @@ function InspectorStory(setup: Setup): ReactElement {
       items: 0,
       seed: 3,
       analysis: setup.pending ? "manual" : "auto",
+      // The story's agent writes only where it adds a tag.
+      agentAccess: setup.agentTag !== undefined,
     });
     // The story's picture gets board 3's palette (or the one it asks for) once it has been read,
     // and the text the story gives (round 12, board 2).

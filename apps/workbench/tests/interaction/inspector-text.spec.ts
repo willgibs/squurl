@@ -102,7 +102,15 @@ test("a refused copy says so with the app's toast", async ({ page }) => {
 
 test("Show all and Show less work by keyboard and keep the focus", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text");
-  const more = section(page).getByRole("button", { name: "Show all · 28 words" });
+  // The whole text's words, as this engine's Intl.Segmenter counts them (28 in WebKit and Node).
+  const words = await page.evaluate(
+    (t) =>
+      Array.from(new Intl.Segmenter("en", { granularity: "word" }).segment(t)).filter(
+        (s) => s.isWordLike,
+      ).length,
+    SEVEN,
+  );
+  const more = section(page).getByRole("button", { name: `Show all · ${words} words` });
   const stopped = (await text(page).boundingBox())?.height ?? 0;
   // Five lines of the note's type (20 px each).
   expect(stopped).toBeCloseTo(100, 0);
