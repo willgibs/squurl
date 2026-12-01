@@ -1,6 +1,5 @@
 import Foundation
 import GRDB
-import OSLog
 import SquurlModels
 
 /// What a deletion forever did.
@@ -294,12 +293,13 @@ extension LibraryStore {
     /// Tries to remove every file still waiting for it. A file already gone counts as removed;
     /// one that cannot be removed (in use, no permission) stays for the next try. A path that
     /// leads outside the library is never touched and is forgotten. So is a path that is not an
-    /// item's own file, or whose item still exists: left on the disk, counted in one log line.
+    /// item's own file, or whose item still exists: left on the disk, and counted.
     /// Returns how many wait on. Errors are swallowed: a deletion has already committed, and the
     /// paths stay for the next try; where the database cannot be read nothing is removed.
     @discardableResult
     public func retryPendingRemovals() -> Int {
-        retryPendingRemovals(log: { Self.log.notice("\($0, privacy: .public)") })
+        // The store has no logger yet: the line about refused paths goes nowhere for now.
+        retryPendingRemovals(log: { _ in })
     }
 
     @discardableResult
@@ -350,8 +350,6 @@ extension LibraryStore {
             return -1
         }
     }
-
-    static let log = Logger(subsystem: "com.squurl.app", category: "store")
 
     enum FileRemoval { case gone, waits, refused }
 
