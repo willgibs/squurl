@@ -1,0 +1,5 @@
+- 2026-11-30 (shell basics): the menu bar's app name is CFBundleName. A GENERATED Info.plist always derives it from PRODUCT_NAME (`INFOPLIST_KEY_CFBundleName` and an `INFOPLIST_FILE` value are overridden), so the app now has a written `native/App/Info.plist` (GENERATE_INFOPLIST_FILE NO) whose names come from `SQUURL_APP_NAME` per configuration; PRODUCT_NAME and every path are untouched.
+- `lsappinfo info -only name <pid>` shows the name the Dock and app switcher use; `screencapture -x -R0,0,500,40` shows the menu bar's.
+- The first launch of a freshly built app waits on the system's scan of it, and LaunchServices may list the process before `main` runs: key a "signal during launch" check to something main.swift does (the instance lock file appearing), never to a sleep or to `lsappinfo`.
+- zsh does not split an unquoted `${var//,/ }`; run smoke helpers under bash, as smoke.sh does.
+- A window frame autosave writes the app's preferences domain even in the `--smoke` run; the frame now lives in `<support folder>/window.json`, per instance and sandboxable.

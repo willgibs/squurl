@@ -128,6 +128,7 @@ extension-real: resolve-native
     pnpm --filter @squurl/extension build:e2e
     pnpm --filter @squurl/extension exec playwright test e2e/real-host
 
-# Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override.
-smoke: build
+# Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override; then the
+# Debug app on a temporary folder: its name, one copy per folder, a signal during launch, the window.
+smoke: build build-debug
     native/App/scripts/smoke.sh

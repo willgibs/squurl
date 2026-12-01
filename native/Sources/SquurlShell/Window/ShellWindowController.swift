@@ -29,13 +29,25 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
     let webView: ShellWebView
     let vibrancy: Bool
     private let placement: TrafficLightPlacement
+    /// Where the frame and zoomed state are kept (`WindowPlacement`); nil keeps none.
+    private let placementFile: URL?
+    /// The frame the window had before it was zoomed or went full screen: what unzooming returns
+    /// to, and what is saved while it is zoomed.
+    private var normalFrame: NSRect = .zero
+    /// The zoomed state when the window went full screen, saved while it is there.
+    private var zoomedBeforeFullScreen = false
+    /// From the moment the window starts into full screen until it is fully out again, so the
+    /// frames it passes through on the way are never taken for the person's.
+    private var inFullScreen = false
+    private var lastSaved: WindowPlacement?
 
     init(
         configuration: WKWebViewConfiguration, title: String, vibrancy: Bool,
-        placement: TrafficLightPlacement = ShellChrome.trafficLights
+        placement: TrafficLightPlacement = ShellChrome.trafficLights, placementFile: URL? = nil
     ) {
         self.vibrancy = vibrancy
         self.placement = placement
+        self.placementFile = placementFile
         window = NSWindow(
             contentRect: NSRect(origin: .zero, size: ShellChrome.defaultContentSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -48,7 +60,9 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         window.tabbingMode = .disallowed
         window.contentMinSize = ShellChrome.minimumContentSize
         window.isReleasedWhenClosed = false
-        window.setFrameAutosaveName("SquurlMainWindow")
+        // The app keeps its window's place itself (window.json); the system's saved state would
+        // write under the person's Library, even in a check, and could bring back full screen.
+        window.isRestorable = false
 
         webView = ShellWebView(frame: .zero, configuration: configuration)
         webView.allowsMagnification = false
@@ -81,9 +95,84 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         } else {
             window.contentView = webView
         }
-        if !window.setFrameUsingName("SquurlMainWindow") { window.center() }
+        restorePlacement()
         positionTrafficLights()
     }
+
+    /// The saved frame, brought onto a screen when it is off every screen or too large, and the
+    /// zoomed state; the default size, centred, when nothing is saved.
+    private func restorePlacement() {
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        guard let file = placementFile, let saved = WindowPlacement.load(from: file),
+            let primary = screens.first
+        else {
+            window.center()
+            normalFrame = window.frame
+            return
+        }
+        let minimum = window.frameRect(
+            forContentRect: NSRect(origin: .zero, size: ShellChrome.minimumContentSize)
+        ).size
+        let frame = WindowPlacement.restore(
+            saved.frame, screens: screens, primary: primary, minimum: minimum)
+        window.setFrame(frame, display: false)
+        normalFrame = window.frame
+        if saved.zoomed, !window.isZoomed { window.zoom(nil) }
+        lastSaved = saved
+    }
+
+    /// The placement now: the unzoomed frame and whether the window is zoomed. Full screen keeps
+    /// what it had before, so a window that quits in full screen comes back as a window.
+    var currentPlacement: WindowPlacement {
+        if inFullScreen || window.styleMask.contains(.fullScreen) {
+            return WindowPlacement(frame: normalFrame, zoomed: zoomedBeforeFullScreen)
+        }
+        if window.isZoomed { return WindowPlacement(frame: normalFrame, zoomed: true) }
+        normalFrame = window.frame
+        return WindowPlacement(frame: normalFrame, zoomed: false)
+    }
+
+    /// Writes the placement when it changed: at quit, on Close Window, and after a move or resize.
+    func savePlacement() {
+        guard let file = placementFile else { return }
+        let now = currentPlacement
+        guard now != lastSaved else { return }
+        now.save(to: file)
+        lastSaved = now
+    }
+
+    func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool {
+        if !window.isZoomed { normalFrame = window.frame }
+        return true
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        guard !inFullScreen else { return }
+        zoomedBeforeFullScreen = window.isZoomed
+        if !window.isZoomed { normalFrame = window.frame }
+        inFullScreen = true
+        savePlacement()
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { inFullScreen = false }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        positionTrafficLights()
+        inFullScreen = false
+        savePlacement()
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) { savePlacement() }
+    func windowDidMove(_ notification: Notification) {
+        if !window.inLiveResize { savePlacement() }
+    }
+    /// A zoom, or a resize by a script: written as it happens, so a crash loses at most the last.
+    /// AppKit lays the title bar out again on a resize, so the traffic lights are placed again.
+    func windowDidResize(_ notification: Notification) {
+        positionTrafficLights()
+        if !window.inLiveResize { savePlacement() }
+    }
+    func windowWillClose(_ notification: Notification) { savePlacement() }
 
     /// Traffic-light frames in page coordinates (origin top-left), so the page can keep clear.
     func trafficLightFrames() -> [CGRect] {
@@ -130,9 +219,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    // AppKit lays the title bar out again on these, so a custom inset is reapplied each time.
-    func windowDidResize(_ notification: Notification) { positionTrafficLights() }
+    // AppKit lays the title bar out again on these (and on a resize and leaving full screen,
+    // above), so a custom inset is reapplied each time.
     func windowDidBecomeKey(_ notification: Notification) { positionTrafficLights() }
     func windowDidResignKey(_ notification: Notification) { positionTrafficLights() }
-    func windowDidExitFullScreen(_ notification: Notification) { positionTrafficLights() }
 }

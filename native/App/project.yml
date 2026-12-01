@@ -29,15 +29,19 @@ targets:
         PRODUCT_NAME: Squurl
         MARKETING_VERSION: "0.0.0"
         CURRENT_PROJECT_VERSION: "1"
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Squurl
-        INFOPLIST_KEY_NSPrincipalClass: NSApplication
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.graphics-design
+        # Info.plist, written out rather than generated: Xcode would derive CFBundleName from
+        # PRODUCT_NAME. The name a person sees (menu bar, Dock, app switcher, About) is
+        # SQUURL_APP_NAME, set per configuration, and nothing else follows it.
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+        SQUURL_APP_NAME: Squurl
       configs:
         # A debug build keeps its preferences, window state, web data and caches apart from
-        # the installed app's (docs/dev/debug-session.md).
+        # the installed app's (docs/dev/debug-session.md). Its name, wherever a person sees one,
+        # is "Squurl Debug" (Info.plist); the bundle, the executable and every path keep theirs.
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app.debug
+          SQUURL_APP_NAME: Squurl Debug
     postBuildScripts:
       - name: Copy interface and helpers
         basedOnDependencyAnalysis: false

@@ -117,9 +117,11 @@ public final class AppService: Sendable {
 
     /// Starts serving `library`. Throws when another copy of the app holds the socket
     /// (`SocketSetupError`), so a second copy never takes it. Interface-only events go to `events`.
-    public init(library: LibraryHost, paths: ServicePaths, developmentExtension: Bool)
-        async throws
-    {
+    /// `lock` is the instance lock the app took at launch (`SingleInstance`); nil takes it here.
+    public init(
+        library: LibraryHost, paths: ServicePaths, developmentExtension: Bool,
+        lock held: InstanceLock? = nil
+    ) async throws {
         self.paths = paths
         // Bounded like the bridge's own queue: the page re-reads `clients.list` (with the pending
         // requests) when it loads, so an event dropped while nothing drains is not lost state.
@@ -127,7 +129,7 @@ public final class AppService: Sendable {
             bufferingPolicy: .bufferingNewest(BridgeEventQueue.maxPending))
         self.events = events
         eventSink = sink
-        let lock = try InstanceLock.acquire(paths.socket)
+        let lock = try held ?? InstanceLock.acquire(paths.socket)
         self.lock = lock
         let browser = BrowserExtension(paths: paths)
         self.browser = browser
@@ -176,13 +178,15 @@ public final class AppService: Sendable {
     /// service cannot start (another copy of the app holds the socket): the app then runs without
     /// serving, and the page's `clients.*` go to its session, which refuses them.
     public static func start(
-        library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool
+        library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
+        lock: InstanceLock? = nil
     ) -> Task<AppService?, Never> {
         Task {
             guard let open = try? await library.value else { return nil }
             do {
                 return try await AppService(
-                    library: open, paths: paths, developmentExtension: developmentExtension)
+                    library: open, paths: paths, developmentExtension: developmentExtension,
+                    lock: lock)
             } catch {
                 log.error("not serving the socket: \(error, privacy: .public)")
                 return nil

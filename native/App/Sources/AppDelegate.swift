@@ -13,15 +13,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var service: Task<AppService?, Never>?
     private var events: Task<Void, Never>?
     private var smokeFolder: URL?
-    /// SIGTERM and SIGINT, turned into a normal quit.
-    private var signals: TerminationSignals?
     private var signalsHeard = 0
     /// The smoke run's checks, reported once the quit it ends with has stopped the service.
     private var smokeResult: ShellSmoke.Result?
     private var smokeSocket: String?
+    /// The real locations (nil in the smoke run) and the instance lock main.swift took for them.
+    private let standardPaths: ServicePaths?
+    private let claim: SingleInstance.Claim?
+    /// Another copy started on the same support folder asks this one to show its window.
+    private var handOvers: (any NSObjectProtocol)?
 
-    init(smoke: Bool) {
+    /// `--off-screen` (debug build only): the window is made but never shown and the app never
+    /// takes the focus, for the Debug app's checks in `just smoke`.
+    private let offScreen: Bool
+
+    init(smoke: Bool, offScreen: Bool, paths: ServicePaths?, claim: SingleInstance.Claim?) {
         self.smoke = smoke
+        self.offScreen = offScreen
+        standardPaths = paths
+        self.claim = claim
     }
 
     private static var isDebugBuild: Bool {
@@ -32,9 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    /// The name a person sees: "Squurl Debug" for the debug build (project.yml), so two builds
+    /// running side by side are never confused.
+    private static var appName: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Squurl"
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Before launch finishes, so the system never shows its fallback menu.
-        MainMenu.install()
+        MainMenu.install(appName: Self.appName)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -63,8 +79,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A folder left by a crashed run under the same process id would carry its clients over.
         if smoke { try? FileManager.default.removeItem(at: smokeServiceFolder) }
         let paths =
-            smoke ? ServicePaths.temporary(in: smokeServiceFolder) : ServicePaths.standard()
+            (smoke ? nil : standardPaths) ?? ServicePaths.temporary(in: smokeServiceFolder)
         smokeSocket = paths.socket.primarySocket
+        if !smoke {
+            handOvers = SingleInstance.listen(paths.socket) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    // The check sees that the request arrived, on the app's own output.
+                    if self.offScreen {
+                        FileHandle.standardError.write(Data("asked to show the window\n".utf8))
+                    }
+                    self.host?.showWindow()
+                }
+            }
+        }
 
         var connection: CoreConnection?
         var resolver: any MediaResolver = NoMediaResolver()
@@ -75,7 +103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let service = AppService.start(
                 library: library, paths: paths,
                 developmentExtension: smoke
-                    || environment[BrowserExtension.developmentEnvironment] == "1")
+                    || environment[BrowserExtension.developmentEnvironment] == "1",
+                lock: claim?.lock)
             self.service = service
             Task {
                 let started = await service.value
@@ -98,6 +127,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configuration.sampleLibrary = choice == .sample
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
         configuration.ephemeralDataStore = smoke || sessionLibrary != nil
+        configuration.windowTitle = Self.appName
+        configuration.windowPlacementFile = WindowPlacement.file(in: paths.supportFolder)
+        configuration.windowOffScreen = offScreen
 
         let host = ShellHost(configuration: configuration)
         self.host = host
@@ -109,15 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
-        host.start(activate: !smoke)
-        signals = TerminationSignals { [weak self] in self?.quit(on: $0) }
+        host.start(activate: !smoke && !offScreen)
         if smoke { runSmoke(host) }
     }
 
     /// A termination signal quits as the Quit command does, so the server stops and the socket
     /// file goes. A second signal, or a quit still running after `signalQuitSeconds`, stops
     /// serving at once and exits: the library's own journal covers what was not closed.
-    private func quit(on number: Int32) {
+    /// main.swift's `TerminationSignals` calls this from the first line of the app on.
+    func quit(on number: Int32) {
         signalsHeard += 1
         guard signalsHeard == 1 else { Self.quitNow(servingNow, smoke: smoke) }
         // Off the main queue: a quit that hangs may be holding it.

@@ -315,6 +315,9 @@ rows:
     status: in-progress
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
+      - native/Tests/SquurlShellTests/SingleInstanceTests.swift
+      - native/Tests/SquurlShellTests/WindowPlacementTests.swift
+      - native/App/scripts/smoke-debug.sh
   - id: keyboard.shortcuts
     area: keyboard
     title: "Keyboard map: Cmd+K, Cmd+F, Cmd+1/2/3, Cmd+N, Cmd+Shift+N, Cmd+Shift+S, Cmd+Shift+R, Cmd+, Cmd+V, Cmd+A, Delete, J/K, Esc, Space, canvas tool keys"
