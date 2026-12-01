@@ -55,6 +55,7 @@ import Testing
     @Test func pagingCollectionsAndLimitsAreStated() throws {
         let search = Self.words(try #require(Catalog.toolsByName["search_items"]))
         #expect(search.contains("cursor is null"), "the last page is not explained: \(search)")
+        #expect(search.contains("same limit"), "a page size is kept only if sent again: \(search)")
         #expect(search.contains("list_collections"), "where collectionId comes from: \(search)")
         let organize = Self.words(try #require(Catalog.toolsByName["organize_items"]))
         #expect(organize.contains("500 items"), "\(organize)")

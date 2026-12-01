@@ -51,7 +51,7 @@ enum ReadTools {
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
-            "Find saved items by words, tag name, collection, kind, date or place (scope: library, unsorted, hidden, trash, all). Returns one page of short summaries, newest first by default; pass the returned cursor (alone) for the next page, until the cursor is null on the last page. Use get_items for full records and view_image to look at them. \(dataNotice)",
+            "Find saved items by words, tag name, collection, kind, date or place (scope: library, unsorted, hidden, trash, all). Returns one page of short summaries, newest first by default; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null on the last page. Use get_items for full records and view_image to look at them. \(dataNotice)",
         inputSchema: Schema.object([
             "text": Schema.described(
                 Schema.string(max: 500),
