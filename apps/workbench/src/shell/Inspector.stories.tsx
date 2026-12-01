@@ -51,7 +51,7 @@ const LONG_TAGS = [
   "kunstgewerbe",
   "zürich",
   "sans serif",
-  "two colour",
+  "two color",
   "à revoir",
   "spring identity",
   "reference",
@@ -73,7 +73,7 @@ const image = (extra: Partial<AddInput> = {}): AddInput =>
     kind: "data",
     mime: "image/png",
     base64: PNG,
-    title: "Harbour Festival poster",
+    title: "Harbor Festival poster",
     sourceUrl: PAGE,
     sourceTitle: "Notes on poster type",
     note: NOTE,
@@ -82,19 +82,19 @@ const image = (extra: Partial<AddInput> = {}): AddInput =>
 
 const MAIN: Record<Kind, AddInput> = {
   image: image(),
-  video: image({ title: "Harbour Festival trailer" }),
+  video: image({ title: "Harbor Festival trailer" }),
   plain: image({ sourceUrl: undefined, sourceTitle: undefined } as Partial<AddInput>),
   long: image({
     title: "Plakat für die Ausstellung „Form“, Zürich 1957 (reprint)",
-    note: `${WRITING}\n\n${"Notes on the grid, the colour and the stock. ".repeat(600)}`.slice(
+    note: `${WRITING}\n\n${"Notes on the grid, the color and the stock. ".repeat(600)}`.slice(
       0,
       20000,
     ),
   }),
   link: {
     kind: "url",
-    url: "https://studio.example.com/work/harbour-festival-posters",
-    title: "Harbour Festival posters",
+    url: "https://studio.example.com/work/harbor-festival-posters",
+    title: "Harbor Festival posters",
     sourceUrl: PAGE,
     sourceTitle: "Notes on poster type",
     note: NOTE,
@@ -103,8 +103,8 @@ const MAIN: Record<Kind, AddInput> = {
 
 /** The file each item is, as an import would give it (the 2 px sample stands in for it). */
 const FILE: Record<Kind, Record<string, unknown>> = {
-  image: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbour-poster-final.png" },
-  plain: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbour-poster-final.png" },
+  image: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbor-poster-final.png" },
+  plain: { width: 1600, height: 2000, byteSize: 2_100_000, fileName: "harbor-poster-final.png" },
   long: {
     width: 1600,
     height: 2000,
@@ -118,7 +118,7 @@ const FILE: Record<Kind, Record<string, unknown>> = {
     height: 1080,
     duration: 12.4,
     byteSize: 48_400_000,
-    fileName: "harbour-festival-trailer.mp4",
+    fileName: "harbor-festival-trailer.mp4",
   },
   link: {},
 };
@@ -198,7 +198,7 @@ async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
   for (const name of kind === "long" ? LONG_TAGS : ["poster", "type", "blue"]) {
     await client.call("tags.add", { name, itemIds: [id] });
   }
-  // The collections round 10 draws, with its colours (the sample library has none without items).
+  // The collections round 10 draws, with its colors (the sample library has none without items).
   const made: Record<string, CollectionID> = {};
   for (const [name, color] of [
     ["Typography", "#2f6b3a"],

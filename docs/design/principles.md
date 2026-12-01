@@ -77,12 +77,12 @@ Decided by the orchestrator from the round 10 boards (R10-3) under the owner's d
 3. Collections are edited in place: the + opens the list with "Find a collection" on top; the item's collections are ticked and choosing one again takes the item out; "New collection…" is the built dialog; × on hover or keyboard focus removes.
 4. A note: "Add a note", edited in place, growing with its text, saved like the title (on leaving the field and on Cmd+Return; Escape puts the stored text back); a refused save keeps the text and says so.
 5. The title wraps but stays one value: Return commits.
-6. Details: Kind ("Image · PNG"), Size ("1600 × 2000 · 2.1 MB"), Length for a video or animated item, Added (date and time), File (the name).
+6. Details: Kind ("Image · PNG"), Size ("1600 × 2000 · 2.1 MB"; none for a link, whose dimensions are its preview's), Length for a video or animated item, Added (date and time in the person's locale and time zone), File (the name).
 7. No Source section when the item has no source link: Details names the file.
 8. The whole panel scrolls as one; the title row stays, with a hairline once scrolled; nothing scrolls inside a section; tags wrap, never "+12 more".
 9. The Link section: the site in the URL parser's form (punycode for letters outside ASCII); every tooltip in it opens below the section; the address tooltip is 14 px below it and 320 px wide.
 
-Palette and "Show in Finder" wait for the contract (one dominant colour today; no reveal command).
+Palette and "Show in Finder" wait for the contract (one dominant color today; no reveal command).
 
 ## Where the mockups live
 

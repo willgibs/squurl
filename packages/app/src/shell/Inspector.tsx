@@ -47,7 +47,7 @@ const host = (url: string): string => {
   try {
     return new URL(url).host.replace(/^www\./, "");
   } catch {
-    return url;
+    return cleanName(url);
   }
 };
 
@@ -267,9 +267,16 @@ export function Inspector({
         ) : item?.sourceUrl ? (
           <section className="sq-sheet-section">
             <h3>Source</h3>
-            <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
-              {cleanName(item.sourceTitle) || host(item.sourceUrl)}
-            </a>
+            {/* Only an http(s) address is a link: anything else is shown as cleaned text. */}
+            {httpAddress(item.sourceUrl) ? (
+              <a className="sq-shell-link" href={item.sourceUrl} target="_blank" rel="noreferrer">
+                {cleanName(item.sourceTitle) || host(item.sourceUrl)}
+              </a>
+            ) : (
+              <p className="sq-shell-inspector-text">
+                <bdi>{cleanName(item.sourceTitle) || host(item.sourceUrl)}</bdi>
+              </p>
+            )}
           </section>
         ) : null}
         {item ? (

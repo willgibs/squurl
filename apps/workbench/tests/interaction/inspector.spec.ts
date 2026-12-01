@@ -53,20 +53,20 @@ test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async (
   await expect.poll(() => chipTexts(page, "Tags")).toContain("post-war");
   await expect(field).toBeFocused();
   // A new tag.
-  await field.pressSequentially("harbour");
+  await field.pressSequentially("harbor");
   await field.press("ArrowDown");
-  await expect(list.getByRole("option", { name: "New tag “harbour”" })).toHaveAttribute(
+  await expect(list.getByRole("option", { name: "New tag “harbor”" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await field.press("Enter");
-  await expect.poll(() => chipTexts(page, "Tags")).toContain("harbour");
+  await expect.poll(() => chipTexts(page, "Tags")).toContain("harbor");
   await field.press("Escape");
   await expect(tags.getByRole("button", { name: "Add a tag" })).toBeFocused();
   // The focused view stays open; Cmd+Z undoes the newest first.
   await expect(panel(page)).toBeVisible();
   await undo(page);
-  await expect.poll(() => chipTexts(page, "Tags")).not.toContain("harbour");
+  await expect.poll(() => chipTexts(page, "Tags")).not.toContain("harbor");
   await undo(page);
   await expect.poll(() => chipTexts(page, "Tags")).not.toContain("post-war");
 });
@@ -153,12 +153,12 @@ test("New collection… names one for the item", async ({ page }) => {
   await chips(page, "Collections").getByRole("button", { name: "Add to a collection" }).click();
   await page.getByRole("option", { name: "New collection…" }).click();
   const name = page.getByRole("dialog").getByRole("textbox");
-  await name.fill("Harbour");
+  await name.fill("Harbor");
   await name.press("Enter");
-  await expect.poll(() => chipTexts(page, "Collections")).toContain("Harbour");
+  await expect.poll(() => chipTexts(page, "Collections")).toContain("Harbor");
 });
 
-test("a note is written, saved, cancelled, refused and undone", async ({ page }) => {
+test("a note is written, saved, canceled, refused and undone", async ({ page }) => {
   const note = panel(page).getByRole("textbox", { name: "Note" });
   const before = await note.evaluate((el) => el.getBoundingClientRect().height);
   // Saved with Cmd+Return; the field grows with its text.
@@ -235,7 +235,7 @@ test("text being written survives a change made elsewhere", async ({ page }) => 
   await title.pressSequentially(" draft");
   await elsewhere("items.update", { title: "Renamed elsewhere" });
   await expect.poll(async () => (await stored(page)).title).toBe("Renamed elsewhere");
-  await expect(title).toHaveValue("Harbour Festival poster draft");
+  await expect(title).toHaveValue("Harbor Festival poster draft");
   await title.press("Escape");
   await expect(title).toHaveValue("Renamed elsewhere");
   await title.click();
