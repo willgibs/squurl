@@ -87,6 +87,7 @@ enum Schema {
         migrator.registerMigration("v7_source_search", migrate: v7SourceSearch)
         migrator.registerMigration("v8_tag_search", migrate: v8TagSearch)
         migrator.registerMigration("v9_analysis", migrate: v9Analysis)
+        migrator.registerMigration("v10_trash", migrate: v10Trash)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

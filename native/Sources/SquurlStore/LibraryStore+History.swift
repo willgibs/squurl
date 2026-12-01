@@ -8,7 +8,8 @@ extension LibraryStore {
     /// Changes after `cursor` (nil for the beginning), oldest first. Pass `excluding` to skip a
     /// client's own writes (echo suppression) and `tables` to keep only those tables; the
     /// returned cursor still moves past what was left out. Throws `cursorExpired` for a cursor
-    /// from before a restore or past the end of the feed.
+    /// from before a restore, past the end of the feed, or older than a deletion marker the feed
+    /// no longer holds.
     public func changes(
         after cursor: FeedCursor? = nil, limit: Int = 500, excluding client: ClientID? = nil,
         tables: Set<String>? = nil
@@ -18,8 +19,10 @@ extension LibraryStore {
         let limit = max(1, min(limit, 10_000))
         return try await pool.read { db in
             let epoch = try Self.feedEpoch(db)
-            let latest = try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0
-            if let cursor, cursor.epoch != epoch || cursor.seq > latest {
+            let latest = try Self.latestSeq(db)
+            // A cursor before a removed deletion marker has missed that deletion.
+            let floor = try Self.feedFloor(db)
+            if let cursor, cursor.epoch != epoch || cursor.seq > latest || cursor.seq < floor {
                 throw StoreError.cursorExpired
             }
             let start = cursor?.seq ?? 0
@@ -61,8 +64,14 @@ extension LibraryStore {
         try await pool.read { db in
             FeedCursor(
                 epoch: try Self.feedEpoch(db),
-                seq: try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0)
+                seq: try Self.latestSeq(db))
         }
+    }
+
+    /// The feed's newest position. Removing a deletion's markers can take the newest rows away,
+    /// so it is never below the floor they leave.
+    static func latestSeq(_ db: Database) throws -> Int64 {
+        max(try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0, try feedFloor(db))
     }
 
     static func feedEpoch(_ db: Database) throws -> String {
@@ -84,7 +93,7 @@ extension LibraryStore {
     /// The newest change-feed sequence number (0 for an empty feed).
     public func latestChangeSeq() async throws -> Int64 {
         try await pool.read { db in
-            try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM changes") ?? 0
+            try Self.latestSeq(db)
         }
     }
 
@@ -114,7 +123,8 @@ extension LibraryStore {
             clientID: ClientID(unchecked: row["client_id"]), kind: row["kind"],
             summary: row["summary"], at: Date(millis: row["at"]),
             undoes: (row["undoes"] as String?).map(ActivityID.init(unchecked:)),
-            undoneBy: (row["undone_by"] as String?).map(ActivityID.init(unchecked:)))
+            undoneBy: (row["undone_by"] as String?).map(ActivityID.init(unchecked:)),
+            deleted: row["deleted"], cannotUndo: row["cannot_undo"])
     }
 
     /// Undoes one activity by replaying its inverse. The undo is itself an activity, so undoing
@@ -157,7 +167,9 @@ extension LibraryStore {
     }
 
     /// Undoes every not-yet-undone activity in a batch, newest first by change-feed order (ids
-    /// only follow commit order within one process), in one transaction.
+    /// only follow commit order within one process), in one transaction. An undo of another
+    /// activity in the same batch is skipped: the two cancel out (the undone one is skipped as
+    /// already undone), so undoing the batch never redoes what the batch itself took back.
     /// Returns the ids of the new activities (grouped in one new batch).
     @discardableResult
     public func undo(batch: BatchID, context: MutationContext? = nil, force: Bool = false)
@@ -174,6 +186,8 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT * FROM activity a WHERE batch_id = ? AND undone_by IS NULL
+                    AND (undoes IS NULL
+                        OR undoes NOT IN (SELECT id FROM activity WHERE batch_id = a.batch_id))
                     ORDER BY (SELECT MIN(seq) FROM changes c WHERE c.activity_id = a.id) DESC
                     """,
                 arguments: [batch.rawValue])
@@ -193,6 +207,9 @@ extension LibraryStore {
                 var created: [UndoStep] = []
                 for row in try targets(db) {
                     let target = ActivityID(unchecked: row["id"])
+                    if let reason = row["cannot_undo"] as String? {
+                        throw StoreError.cannotUndo(activity: target.rawValue, reason: reason)
+                    }
                     let forward = try JSONDecoder().decode(
                         [RowOp].self, from: Data((row["forward"] as String).utf8))
                     try Self.checkInsertedRowsUnchanged(db, forward: forward)

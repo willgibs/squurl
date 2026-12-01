@@ -249,13 +249,9 @@ struct AgentCollectionsBinaryTests {
         #expect(!restored.isError, "\(restored.structured)")
         let batch = try #require(added.structured["batchId"] as? String)
         let undone = try await agent.call("undo", ["target": batch])
-        withKnownIssue("core: undo of a batch after an undone delete is a CONFLICT") {
-            #expect(!undone.isError, "\(undone.structured)")
-        }
+        #expect(!undone.isError, "\(undone.structured)")
         let left = try await agent.call("list_collections")
-        withKnownIssue("core: the collection stays") {
-            #expect((left.structured["collections"] as? [Any])?.isEmpty == true)
-        }
+        #expect((left.structured["collections"] as? [Any])?.isEmpty == true)
         #expect(try await agent.everyID([:]).ids.count == 2)
     }
 

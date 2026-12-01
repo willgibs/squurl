@@ -1,0 +1,261 @@
+import Foundation
+import GRDB
+import SquurlModels
+import Testing
+
+@testable import SquurlStore
+
+/// v10_trash: deleting forever, emptying the trash, and the thirty-day rules, on a test clock.
+@Suite struct TrashTests {
+    private let day: TimeInterval = 86_400
+
+    private func picture(_ store: LibraryStore, _ dir: TempDir, seed: UInt8) async throws
+        -> ItemID
+    {
+        guard
+            case .added(let id) = try await store.addItem(
+                fromFile: try dir.png("p\(seed).png", seed: seed))
+        else { throw StoreError.invalid("no add") }
+        return id
+    }
+
+    /// Everything one analysed, tagged, collected picture has, as BE2 stores it.
+    private func furnish(_ store: LibraryStore, _ id: ItemID) async throws {
+        try await store.recordAnalysis(
+            id,
+            AnalysisResult(
+                text: "Quokka lantern", textMethod: "t1", tags: "[]", tagsMethod: "g1",
+                vector: Data(repeating: 1, count: 16), vectorMethod: "v1", vectorDimensions: 4))
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                    VALUES (?, 0, '#112233', 1, 2, 3, 1, 0)
+                    """, arguments: [id.rawValue])
+        }
+        try await store.addTag(named: "kept", to: [id])
+        let collection = try await store.createCollection(named: "Board")
+        try await store.addItems([id], to: collection)
+    }
+
+    private func rows(_ store: LibraryStore, _ id: ItemID) async throws -> [String: Int] {
+        try await store.pool.read { db in
+            var counts: [String: Int] = [:]
+            for table in [
+                "items", "item_tags", "collection_items", "item_colors", "item_text",
+                "item_analysis", "embeddings", "jobs",
+            ] {
+                let column = table == "items" ? "id" : "item_id"
+                counts[table] = try Int.fetchOne(
+                    db, sql: "SELECT COUNT(*) FROM \(table) WHERE \(column) = ?",
+                    arguments: [id.rawValue])
+            }
+            counts["search"] = try Int.fetchOne(
+                db, sql: "SELECT COUNT(*) FROM item_search WHERE item_search MATCH 'quokka'")
+            return counts
+        }
+    }
+
+    private func derived(_ store: LibraryStore, _ id: ItemID) throws -> URL {
+        let folder = store.package.root.appending(path: LibraryStore.derivedFolder(of: id.rawValue))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: folder.appending(path: "thumb256.heic"))
+        return folder
+    }
+
+    @Test func deletingForeverLeavesNothingBehindAndOnlyTakesTrashedItems() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let gone = try await picture(store, dir, seed: 1)
+        let kept = try await picture(store, dir, seed: 2)
+        try await furnish(store, gone)
+        let original = try #require(try await store.originalFileURL(for: gone))
+        let folder = try derived(store, gone)
+        try await store.trash([gone])
+
+        let missing = ItemID(unchecked: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E")
+        let outcome = try await store.deleteForever([gone, kept, missing])
+        #expect(outcome.deleted == 1)
+        #expect(outcome.notInTrash == [kept])
+        #expect(outcome.missing == [missing])
+        let after = try await rows(store, gone)
+        #expect(after.values.allSatisfy { $0 == 0 }, "\(after)")
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(try await store.originalFileURL(for: kept) != nil)
+        #expect(store.retryPendingRemovals() == 0)
+
+        // The record keeps counts only, and nothing before it can be undone.
+        let log = try await store.activity(limit: 20)
+        let deletion = try #require(log.first)
+        #expect(deletion.kind == "items.deleteForever" && deletion.deleted == 1)
+        #expect(deletion.cannotUndo == "deleted_forever" && deletion.summary == nil)
+        let journal = try await store.pool.read { db in
+            try String.fetchAll(db, sql: "SELECT forward || inverse FROM activity")
+        }
+        #expect(!journal.contains { $0.contains(gone.rawValue) || $0.contains("p1.png") })
+        let earlier = log.dropFirst().filter { $0.cannotUndo == "needs_deleted_item" }
+        #expect(earlier.count >= 4)  // the add, analysis aside, tag, membership, trash
+        for activity in log where activity.cannotUndo != nil {
+            await #expect(throws: StoreError.self) { try await store.undo(activity.id) }
+        }
+        do {
+            try await store.undo(deletion.id)
+        } catch StoreError.cannotUndo(_, let reason) {
+            #expect(reason == "deleted_forever")
+        }
+    }
+
+    @Test func emptyingTheTrashIsOneActivityAndTheFeedReportsEachDeletion() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let a = try await picture(store, dir, seed: 1)
+        let b = try await picture(store, dir, seed: 2)
+        try await store.trash([a, b])
+        let start = try await store.feedCursor()
+        let outcome = try await store.emptyTrash()
+        #expect(outcome.deleted == 2)
+        let feed = try await store.changes(after: start, tables: ["items"])
+        #expect(feed.changes.map(\.entityID) == [a.rawValue, b.rawValue])
+        #expect(feed.changes.allSatisfy { $0.op == .delete })
+        // The deleted items' earlier entries leave the feed.
+        let all = try await store.changes(tables: ["items"])
+        #expect(all.changes.count == 2)
+        #expect(try await store.emptyTrash().activity == nil)
+    }
+
+    @Test func thirtyDaysInTheTrashAreDeletedForeverBySquurl() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let old = try await picture(store, dir, seed: 1)
+        let young = try await picture(store, dir, seed: 2)
+        try await store.trash([old])
+        clock.advance(20 * day)
+        try await store.trash([young])
+        clock.advance(10 * day - 60)
+        #expect(try store.expire().deleted == 0)
+        clock.advance(120)
+        let outcome = try store.expire()
+        #expect(outcome.deleted == 1)
+        let ids = try await store.pool.read { db in
+            try String.fetchAll(db, sql: "SELECT id FROM items")
+        }
+        #expect(ids == [young.rawValue])
+        let record = try #require(try await store.activity(limit: 1).first)
+        #expect(record.kind == "trash.expire" && record.clientID == store.appClientID)
+    }
+
+    @Test func activityOlderThanThirtyDaysIsRemovedWithItsUndo() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let id = try await picture(store, dir, seed: 1)
+        try await store.trash([id])
+        let trashed = try #require(try await store.activity(limit: 1).first?.id)
+        let undo = try #require(try await store.undo(trashed))
+        clock.advance(5 * day)
+        try await store.addTag(named: "young", to: [id])
+        clock.advance(25 * day + 60)
+        let outcome = try store.expire()
+        #expect(outcome.activitiesRemoved == 3)  // the add, the trash and its undo
+        #expect(try await store.activity().map(\.kind) == ["tags.add"])
+        await #expect(throws: StoreError.notFound(trashed.rawValue)) {
+            try await store.undo(trashed)
+        }
+        await #expect(throws: StoreError.notFound(undo.rawValue)) { try await store.undo(undo) }
+    }
+
+    @Test func theMarkerStaysThirtyDaysThenAnOlderCursorExpires() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let id = try await picture(store, dir, seed: 1)
+        let start = try await store.feedCursor()
+        try await store.trash([id])
+        try await store.deleteForever([id])
+        clock.advance(30 * day - 60)
+        try store.expire()
+        let seen = try await store.changes(after: start, tables: ["items"])
+        #expect(seen.changes.map(\.op) == [.delete])
+        clock.advance(120)
+        try store.expire()
+        await #expect(throws: StoreError.cursorExpired) {
+            _ = try await store.changes(after: start)
+        }
+        _ = try await store.changes(after: seen.cursor)
+        #expect(try await store.changes(tables: ["items"]).changes.isEmpty)
+    }
+
+    @Test func theRulesRunWhenTheLibraryOpens() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        var store: LibraryStore? = try makeStore(dir, clock: clock)
+        let id = try await picture(try #require(store), dir, seed: 1)
+        try await store?.trash([id])
+        try store?.close()
+        store = nil
+        clock.advance(31 * day)
+        let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        let left = try await reopened.pool.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items")
+        }
+        #expect(left == 0)
+    }
+
+    @Test func aFileThatCannotBeRemovedIsRemovedAtTheNextOpen() async throws {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let id = try await picture(store, dir, seed: 1)
+        let original = try #require(try await store.originalFileURL(for: id))
+        let folder = original.deletingLastPathComponent()
+        try await store.trash([id])
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        }
+        #expect(try await store.deleteForever([id]).deleted == 1)
+        #expect(FileManager.default.fileExists(atPath: original.path))
+        #expect(store.retryPendingRemovals() == 1)
+        try store.close()
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+        let reopened = try LibraryStore.open(at: dir.libraryURL, options: clock.options)
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+        #expect(reopened.retryPendingRemovals() == 0)
+    }
+
+    @Test func aLinkThatPointsOutsideTheLibraryIsNeverFollowed() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let id = try await picture(store, dir, seed: 1)
+        let other = try await picture(store, dir, seed: 2)
+        // Outside the library: a file the original's link points at, and a folder a derived
+        // shard's link points at.
+        let outsideFile = dir.url.appending(path: "outside.png")
+        try Data("keep".utf8).write(to: outsideFile)
+        let outsideFolder = dir.url.appending(path: "outside-folder", directoryHint: .isDirectory)
+        let otherFolderName = id.rawValue
+        try FileManager.default.createDirectory(
+            at: outsideFolder.appending(path: otherFolderName), withIntermediateDirectories: true)
+        let keep = outsideFolder.appending(path: otherFolderName).appending(path: "thumb256.heic")
+        try Data("keep".utf8).write(to: keep)
+
+        let original = try #require(try await store.originalFileURL(for: id))
+        try FileManager.default.removeItem(at: original)
+        try FileManager.default.createSymbolicLink(at: original, withDestinationURL: outsideFile)
+        let shard = store.package.derivedURL.appending(path: String(id.rawValue.suffix(2)))
+        try? FileManager.default.removeItem(at: shard)
+        try FileManager.default.createSymbolicLink(at: shard, withDestinationURL: outsideFolder)
+
+        try await store.trash([id])
+        #expect(try await store.deleteForever([id]).deleted == 1)
+        // The link in the library went; what it pointed at did not.
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: original.path)) == nil)
+        #expect(FileManager.default.fileExists(atPath: outsideFile.path))
+        #expect(FileManager.default.fileExists(atPath: keep.path))
+        #expect(store.retryPendingRemovals() == 0)
+        #expect(try await store.originalFileURL(for: other) != nil)
+    }
+}

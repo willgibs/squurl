@@ -34,6 +34,10 @@ public final class Core: Sendable {
 
     /// Downloads url inputs that expect media.
     let fetcher: MediaFetcher
+    /// How often the thirty-day rules run while the library is open (a day; tests pass less).
+    let expiryInterval: Duration
+    /// The task that runs them; cancelled by `stop()`.
+    private let expiryTask = Mutex<Task<Void, Never>?>(nil)
     /// Downloads in flight by session, so closing a session or stopping the core cancels them.
     private let downloads = Mutex<Downloads>(Downloads())
     struct Downloads {
@@ -46,9 +50,11 @@ public final class Core: Sendable {
         store: LibraryStore, ingest configuration: IngestConfiguration = IngestConfiguration(),
         analysis: AnalysisConfiguration = AnalysisConfiguration(),
         fetcher: MediaFetcher = MediaFetcher(),
+        expiryInterval: Duration = .seconds(86_400),
         log: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.store = store
+        self.expiryInterval = expiryInterval
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.fetcher = fetcher
         self.log = log
@@ -78,6 +84,26 @@ public final class Core: Sendable {
         try? FileManager.default.removeItem(at: fetchDirectory)
         try await ingest.start()
         analysis.start()
+        // Opening the library ran the thirty-day rules once; from now on, once a day.
+        let interval = expiryInterval
+        let task = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled, let self else { return }
+                self.runExpiry()
+            }
+        }
+        expiryTask.withLock { $0 = task }
+    }
+
+    /// Runs the thirty-day rules now and tells subscribers what changed.
+    func runExpiry() {
+        do {
+            let outcome = try store.expire()
+            if outcome.deleted > 0 { announcer.requestFinished(nil) }
+        } catch {
+            log("thirty-day rules failed: \(error)")
+        }
     }
 
     /// The library's own temporary area for downloads (`tmp/fetch` in the package), 0700.
@@ -156,6 +182,7 @@ public final class Core: Sendable {
             return d.running.values.flatMap(\.values)
         }
         for task in tasks { task.cancel() }
+        expiryTask.withLock { $0?.cancel() }
         await analysis.stop()
         await ingest.stop()
         if let ready = mediaAnnouncer.flush() { announcer.mediaReady(ready) }
