@@ -18,7 +18,9 @@ on `Item`, `items.imageText`, the `analysis.ready` event and `analysisPendingCou
 and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash"; in 0.9.0
 `items.similar` and `SIMILAR_LIMIT_DEFAULT` and `SIMILAR_LIMIT_MAX`; see "Similar pictures"; in
 0.10.0 `clientKind` and `touched` on `Activity` and on `agent.activity`, `clientName` kept with
-each activity, and one sentence per command in `summary`; see "Activity").
+each activity, and one sentence per command in `summary`; see "Activity"; in 0.11.0 `tagIds` and
+`collectionIds` in `ItemFilter`, `items.matches`, and `truncated` on `items.imageText` for a
+reading that stopped early; see "Windowed queries", "Why an item matched" and "Picture analysis").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -205,8 +207,13 @@ null until known, so the first painted frame need not be grey. Continue with `{ 
 eagerly and in order (masonry placement depends on every earlier item), then records for what is
 on screen with `items.get` (500 at most). An item may be unsized, `0` by `0` in its row and its
 record, until ingest measures it (a `media.ready` event follows); lay it out at a placeholder
-aspect and refetch its row then. Filters: `addedAfter` and `addedBefore` are strict
-bounds (an item added at exactly that time is left out); `text` is described under "Text search".
+aspect and refetch its row then. Filters: every condition given must hold, and none is "not" or
+"or". `tagIds` admits only items that carry every one of its tags, and `collectionIds` only items
+in every one of its collections (at most 20 ids each); an id that names no tag or collection makes
+the result empty, it is not an error. `tagId` and `collectionId` are the older single forms of the
+two lists: each is one more that must hold. `kinds` admits any of its kinds. `addedAfter` and
+`addedBefore` are strict bounds (an item added at exactly that time is left out); `text` is
+described under "Text search".
 
 **Text search.** `filter.text` is split into words. An item matches when every word starts some
 word of its searchable text, in any order (`posters brutalist` finds "Brutalist posters"; `alist`
@@ -252,6 +259,24 @@ cores' unit tests) is the reference; what a word is:
 Known limits (a later lane, search in every script, will change them): Greek and Cyrillic keep
 their accents (`ё` does not find `е`); Chinese and Japanese text without spaces is one word, so only
 its beginning can be found; text with vowel marks (Hindi, Arabic, Hebrew) splits at the marks.
+
+**Why an item matched.** `items.matches` takes `text` (as `filter.text` takes it) and up to 200
+`ids`, and answers `matches`, one for each id that exists, in the order asked (trashed and hidden
+items too), and `missing`. Each match lists in `fields` the item's texts in which at least one of
+the words matched by the rule above, in this order: `title`, `note`, `author`, `fileName`,
+`source` (the source's title and address), `url` (a link's own address), `tag` (its tags' names)
+and `imageText` (the text read from its picture). An item none of whose texts match has empty
+`fields`, and so has every item when the text has no words (white space or punctuation only).
+With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
+matched, as the matched word (the whole word of the text) with up to 40 characters before and
+after it. Characters are code points. A word longer than 40 leaves less room around it, so that
+the snippet holds at most 120: each side gets the smaller of 40 and half of what the word leaves
+of 120, rounded down; a word of 120 or more is cut to its first 120. Each side is then cut at a
+word end, where a word is a run of characters that are not white space: a side that would begin
+or end inside such a run loses that part of the run (never the matched word). Line breaks become
+spaces, and white space at either end is dropped. The Swift core asks a full-text table of its own
+built with the index's tokenizer, with the same words the search asks; the mock runs its one
+matcher over each text, so the two cores agree as the search does (`text-pairs.json`).
 
 **Page size: 2,000 rows by default, 5,000 at most.** Measured on the generated Swift types
 (release build, `APICoders.encoder()`, whole response envelope, median of 15, load average about
@@ -400,9 +425,12 @@ black picture has one entry); and the text in the picture. `analysis` is `pendin
 analysed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
 with `done`. The text is not on the item: `items.imageText` takes up to 20 ids and returns each
 text (lines joined by `\n`, at most 20,000 code points, cut at the end of the last whole line that
-fits, or at 20,000 when the first line is longer, with `truncated`) with the BCP 47 tags of its
+fits, or at 20,000 when the first line is longer) with the BCP 47 tags of its
 languages, and lists apart ids still `pending`, ids with no text (`none`: none found, failed or
-never analysed) and ids that do not exist (`missing`). `languages` is the core's best guess from the words it read, most likely first; for a few words the guess can be wrong, and the list may be empty. `analysis.ready` names items as they leave
+never analysed) and ids that do not exist (`missing`). `truncated` is true whenever the core
+knows the picture held more text than it returns: when the text was cut at 20,000 code points,
+and when the reading itself stopped early (the Swift core keeps that from its recognizer; the
+mock's only reason is the cut). `languages` is the core's best guess from the words it read, most likely first; for a few words the guess can be wrong, and the list may be empty. `analysis.ready` names items as they leave
 pending; refetch their records. `library.info` counts items still pending in
 `analysisPendingCount`. The Swift core reads images, GIFs and videos (it makes no link previews
 yet), newest first and one at a time, after their thumbnails; its palette is the one ingest

@@ -56,6 +56,14 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "items.matches": {
+    name: "items.matches",
+    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
+    scope: "read",
+    mutates: false,
+    mcp: false,
+    layer: "core",
+  },
   "items.similar": {
     name: "items.similar",
     summary: "Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.",
@@ -379,6 +387,7 @@ export interface CommandMap {
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
   "items.media": { params: T.ItemsMediaParams; result: T.ItemsMediaResult };
   "items.imageText": { params: T.ItemsImageTextParams; result: T.ItemsImageTextResult };
+  "items.matches": { params: T.ItemsMatchesParams; result: T.ItemsMatchesResult };
   "items.similar": { params: T.ItemsSimilarParams; result: T.ItemsSimilarResult };
   "items.add": { params: T.ItemsAddParams; result: T.ItemsAddResult };
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };

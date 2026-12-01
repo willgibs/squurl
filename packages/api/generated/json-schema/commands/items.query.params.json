@@ -23,6 +23,13 @@
         "collectionId": {
           "$ref": "#/$defs/CollectionID"
         },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "kinds": {
           "items": {
             "$ref": "#/$defs/ItemKind"
@@ -35,6 +42,13 @@
         },
         "tagId": {
           "$ref": "#/$defs/TagID"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagID"
+          },
+          "maxItems": 20,
+          "type": "array"
         },
         "text": {
           "maxLength": 500,

@@ -531,7 +531,9 @@ export interface Item {
 export interface ItemFilter {
   scope?: ItemScope | undefined;
   collectionId?: CollectionID | undefined;
+  collectionIds?: CollectionID[] | undefined;
   tagId?: TagID | undefined;
+  tagIds?: TagID[] | undefined;
   kinds?: ItemKind[] | undefined;
   text?: string | undefined;
   untagged?: boolean | undefined;
@@ -548,6 +550,12 @@ export interface ItemIDsParams {
 
 export type ItemKind = "image" | "gif" | "video" | "url" | "post" | "note" | "file";
 export const ItemKindValues = ["image", "gif", "video", "url", "post", "note", "file"] as const;
+
+export interface ItemMatch {
+  id: ItemID;
+  fields: MatchField[];
+  imageTextSnippet?: string | undefined;
+}
 
 /** library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed. */
 export type ItemScope = "library" | "unsorted" | "hidden" | "trash" | "all";
@@ -605,6 +613,16 @@ export interface ItemsImageTextResult {
   texts: ImageText[];
   pending: ItemID[];
   none: ItemID[];
+  missing: ItemID[];
+}
+
+export interface ItemsMatchesParams {
+  text: string;
+  ids: ItemID[];
+}
+
+export interface ItemsMatchesResult {
+  matches: ItemMatch[];
   missing: ItemID[];
 }
 
@@ -712,6 +730,10 @@ export interface LibraryInfoResult {
   latestCursor: SyncCursor;
   caller: CallerInfo;
 }
+
+/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture. */
+export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText";
+export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText"] as const;
 
 export interface MediaFile {
   id: ItemID;
