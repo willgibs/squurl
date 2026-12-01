@@ -397,7 +397,7 @@ with `done`. The text is not on the item: `items.imageText` takes up to 20 ids a
 text (lines joined by `\n`, at most 20,000 code points, cut at the end of the last whole line that
 fits, or at 20,000 when the first line is longer, with `truncated`) with the BCP 47 tags of its
 languages, and lists apart ids still `pending`, ids with no text (`none`: none found, failed or
-never analysed) and ids that do not exist (`missing`). `analysis.ready` names items as they leave
+never analysed) and ids that do not exist (`missing`). `languages` is the core's best guess from the words it read, most likely first; for a few words the guess can be wrong, and the list may be empty. `analysis.ready` names items as they leave
 pending; refetch their records. `library.info` counts items still pending in
 `analysisPendingCount`. The Swift core reads images, GIFs and videos (it makes no link previews
 yet), newest first and one at a time, after their thumbnails; its palette is the one ingest
