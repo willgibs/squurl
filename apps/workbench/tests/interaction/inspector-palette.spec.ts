@@ -1,0 +1,115 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// The Inspector's Palette (round 10, board 3) in WebKit and Chromium: a swatch copies its value by
+// click, by keyboard and from its menu, once on a double click, and says so for 1.5 s; the
+// section arrives with `analysis.ready`. The page's clipboard is a recorder, set before the app.
+
+declare global {
+  interface Window {
+    __copied: string[];
+  }
+}
+
+const panel = (page: Page) => page.getByRole("complementary", { name: "Inspector" });
+const section = (page: Page) =>
+  panel(page)
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Palette" }) });
+const swatch = (page: Page, value: string) =>
+  section(page).getByRole("button", { name: value, exact: true });
+const copied = (page: Page) => page.evaluate(() => window.__copied);
+const BOARD = ["#2E3FA8", "#F05A28", "#EDE6D8", "#1F2A44", "#D9C7A3"];
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          window.__copied.push(text);
+        },
+      },
+    });
+  });
+});
+
+test("the swatches are buttons named by their values, in the palette's order", async ({ page }) => {
+  await openStory(page, "app-inspector--edit");
+  const buttons = section(page).getByRole("button");
+  await expect(buttons).toHaveCount(5);
+  for (const [i, value] of BOARD.entries()) {
+    await expect(buttons.nth(i)).toHaveAccessibleName(value);
+    await expect(buttons.nth(i)).toHaveText(value.slice(1));
+  }
+});
+
+test("a click copies the value and says so for 1.5 s; a double click copies once", async ({
+  page,
+}) => {
+  await openStory(page, "app-inspector--edit");
+  await swatch(page, "#F05A28").click();
+  await expect.poll(() => copied(page)).toEqual(["#F05A28"]);
+  const tip = page.locator(".sq-tooltip").filter({ hasText: "Copied #F05A28" });
+  await expect(tip).toBeVisible();
+  await expect(page.locator("[aria-live='polite']", { hasText: "Copied #F05A28" })).toHaveCount(1);
+  await expect(tip).toBeHidden({ timeout: 3000 });
+  await swatch(page, "#2E3FA8").dblclick();
+  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #2E3FA8" })).toBeVisible();
+  expect(await copied(page)).toEqual(["#F05A28", "#2E3FA8"]);
+});
+
+// Space is not tried: in the focused view it closes the view from any button (Shell's keys).
+test("Tab reaches the next swatch and Return copies it", async ({ page, browserName }) => {
+  await openStory(page, "app-inspector--edit");
+  await swatch(page, "#EDE6D8").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => copied(page)).toEqual(["#EDE6D8"]);
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(swatch(page, "#1F2A44")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => copied(page)).toEqual(["#EDE6D8", "#1F2A44"]);
+  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #1F2A44" })).toBeVisible();
+});
+
+test("the right-click menu has Copy, and only Copy", async ({ page }) => {
+  await openStory(page, "app-inspector--edit");
+  await swatch(page, "#D9C7A3").click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "#D9C7A3" });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Copy"]);
+  await menu.getByRole("menuitem", { name: "Copy" }).click();
+  await expect.poll(() => copied(page)).toEqual(["#D9C7A3"]);
+  await expect(menu).toBeHidden();
+  // Only "Copy": "Show items of this color" waits for a color search.
+  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #D9C7A3" })).toBeVisible();
+});
+
+test("an unread picture has no Palette; it arrives with analysis.ready", async ({ page }) => {
+  await openStory(page, "app-inspector--edit-pending");
+  await expect(panel(page).getByRole("heading", { name: "Details" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: "Palette" })).toHaveCount(0);
+  await page.evaluate(() => window.__inspectorMock?.library.finishAnalysis());
+  await expect(section(page).getByRole("button").first()).toBeVisible();
+  // The mock's rule gives 3 to 5 colors; the order is the palette's, not reloaded.
+  const count = await section(page).getByRole("button").count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  // The section sits after Note and before Details.
+  const headings = await panel(page).getByRole("heading").allInnerTexts();
+  expect(headings.slice(-3)).toEqual(["Note", "Palette", "Details"]);
+});
+
+test("a collection's color is a small rounded square, in its chip and in the list", async ({
+  page,
+}) => {
+  await openStory(page, "app-inspector--edit");
+  const radius = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).borderRadius);
+  expect(await radius(".sq-shell-chip-collection .sq-tag-swatch")).toBe("3px");
+  await panel(page).getByRole("button", { name: "Add to a collection" }).click();
+  await expect(panel(page).getByRole("listbox")).toBeVisible();
+  expect(await radius(".sq-shell-picklist-swatch")).toBe("3px");
+});

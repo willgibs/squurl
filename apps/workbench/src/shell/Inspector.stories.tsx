@@ -76,7 +76,7 @@ const HOSTILE_TAGS = [
   "x".repeat(100),
 ];
 const HOSTILE_COLLECTION = `${RLO}<b>Swiss</b>\u200B ${"y".repeat(150)}`;
-type Show = "inspector" | "tags" | "collections" | "note";
+type Show = "inspector" | "tags" | "collections" | "note" | "swatch";
 
 interface Setup {
   item: Kind;
@@ -85,7 +85,16 @@ interface Setup {
   scroll?: number;
   /** A host that can show the file in Finder (the Mac app), faked. */
   host?: boolean;
+  /** The picture's palette, largest share first, in place of the mock's own rule. */
+  palette?: readonly number[];
+  /** The picture stays unread (pending) until a test calls `library.finishAnalysis()`. */
+  pending?: boolean;
 }
+
+// Board 3's five colors, and a sixth from the same poster.
+const BOARD = [0x2e3fa8, 0xf05a28, 0xede6d8, 0x1f2a44, 0xd9c7a3];
+const SIX = [...BOARD, 0x8fa39a];
+const SHARES = [300, 220, 170, 140, 100, 70];
 
 const image = (extra: Partial<AddInput> = {}): AddInput =>
   ({
@@ -211,6 +220,10 @@ async function drive({ show, scroll }: Setup): Promise<void> {
     type(note, WRITING);
     await frame();
     if (body) body.scrollTop = note.offsetTop - 140;
+  } else if (show === "swatch") {
+    // Focused as by keyboard: nothing in the story has used the pointer.
+    const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
+    swatch.focus();
   }
   if (scroll) {
     const body = panel.querySelector<HTMLElement>(".sq-shell-inspector-body");
@@ -267,7 +280,19 @@ async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
 
 function InspectorStory(setup: Setup): ReactElement {
   const [{ client, library }] = useState(() => {
-    const library = new MockLibrary({ items: 0, seed: 3 });
+    const library = new MockLibrary({
+      items: 0,
+      seed: 3,
+      analysis: setup.pending ? "manual" : "auto",
+    });
+    // The story's picture gets the palette it asks for once it has been read.
+    const fields = library.analysis.fields.bind(library.analysis);
+    library.analysis.fields = (row) => {
+      const f = fields(row);
+      if (f.analysis !== "done" || !setup.palette || row.id !== window.__inspectorMock?.id)
+        return f;
+      return { ...f, palette: setup.palette.map((color, i) => ({ color, share: SHARES[i] ?? 1 })) };
+    };
     const real = createCoreClient(inProcessTransport(library.connect()));
     const hooks = {
       library,
@@ -337,8 +362,20 @@ export default {
 } satisfies Meta<typeof InspectorStory>;
 type Story = StoryObj<typeof InspectorStory>;
 
-/** An image: Source, Tags, Collections, Note, Details (round 10, order A). */
-export const Image: Story = { args: { item: "image", show: "inspector" } };
+/** An image: Source, Tags, Collections, Note, Palette, Details (round 10, order A). */
+export const Image: Story = { args: { item: "image", show: "inspector", palette: BOARD } };
+/** A palette of six colors, the most a palette holds. */
+export const PaletteSix: Story = { args: { item: "image", show: "inspector", palette: SIX } };
+/** A palette of one color (a plain white picture). */
+export const PaletteOne: Story = {
+  args: { item: "image", show: "inspector", palette: [0xffffff] },
+};
+/** A picture not read yet: no Palette section. */
+export const PalettePending: Story = { args: { item: "image", show: "inspector", pending: true } };
+/** A swatch focused by keyboard. */
+export const PaletteFocused: Story = {
+  args: { item: "image", show: "swatch", palette: BOARD },
+};
 /** A link: the Link section first. */
 export const Link: Story = { args: { item: "link", show: "inspector" } };
 /** In the Mac app: "Show in Finder" under the file name (round 10). */
@@ -356,7 +393,15 @@ export const LongValues: Story = { args: { item: "long", show: "inspector", scro
 /** No source link: no Source section; Details names the file. */
 export const NoSourceLink: Story = { args: { item: "plain", show: "inspector" } };
 /** For the interaction tests: an image, nothing opened. */
-export const Edit: Story = { args: { item: "image", show: "inspector" }, tags: ["no-snap"] };
+export const Edit: Story = {
+  args: { item: "image", show: "inspector", palette: BOARD },
+  tags: ["no-snap"],
+};
+/** For the interaction tests: an image whose palette arrives when the test says. */
+export const EditPending: Story = {
+  args: { item: "image", show: "inspector", pending: true },
+  tags: ["no-snap"],
+};
 
 /** Hostile text in every field of a link (tests only, no picture). */
 export const Hostile: Story = { args: { item: "hostile", show: "inspector" }, tags: ["no-snap"] };

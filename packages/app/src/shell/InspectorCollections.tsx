@@ -123,7 +123,7 @@ export function InspectorCollections({
         {inThem.map((c) => (
           <Tag
             key={c.id}
-            className="sq-shell-chip"
+            className="sq-shell-chip sq-shell-chip-collection"
             {...(c.color ? { swatch: c.color } : {})}
             onRemove={() => remove(c)}
             removeLabel={`Remove from ${displayName(c)}`}

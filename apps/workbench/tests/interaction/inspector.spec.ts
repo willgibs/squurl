@@ -412,7 +412,7 @@ test("every control has a name, and Tab reaches them in reading order", async ({
   const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   const names: string[] = [];
   await panel(page).getByRole("textbox", { name: "Title" }).focus();
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 20; i++) {
     const name = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement | null;
       if (!el?.closest("[aria-label='Inspector']")) return null;
@@ -440,6 +440,11 @@ test("every control has a name, and Tab reaches them in reading order", async ({
     "Remove from Swiss",
     "Add to a collection",
     "Note",
+    "#2E3FA8",
+    "#F05A28",
+    "#EDE6D8",
+    "#1F2A44",
+    "#D9C7A3",
   ]);
 });
 
