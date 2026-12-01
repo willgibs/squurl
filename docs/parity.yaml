@@ -120,6 +120,7 @@ rows:
       - packages/api/conformance/scenarios/44-delete-forever.yaml
       - packages/api/conformance/scenarios/45-empty-trash.yaml
       - packages/api/conformance/scenarios/46-undo-batch-after-undone.yaml
+      - packages/api/conformance/scenarios/54-trash-expire-under-the-app.yaml
       - packages/core-mock/src/trash.test.ts
       - native/Tests/SquurlStoreTests/TrashTests.swift
       - native/Tests/SquurlCoreTests/TrashCoreTests.swift
@@ -136,6 +137,12 @@ rows:
       - native/Tests/SquurlStoreTests/HistoryTests.swift
       - packages/api/conformance/scenarios/10-undo.yaml
       - packages/api/conformance/scenarios/11-undo-batch.yaml
+      - packages/api/conformance/scenarios/50-activity-who.yaml
+      - packages/api/conformance/scenarios/51-activity-touched.yaml
+      - packages/api/conformance/scenarios/52-activity-sentences.yaml
+      - packages/api/conformance/scenarios/53-activity-no-title.yaml
+      - native/Tests/SquurlStoreTests/ActivityRecordTests.swift
+      - native/Tests/SquurlCoreTests/ActivityRecordCoreTests.swift
   - id: organize.triage
     area: organize
     title: "Keyboard triage mode for unsorted items (press 1, 2, 3 to file)"
