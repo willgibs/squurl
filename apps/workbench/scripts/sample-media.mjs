@@ -132,7 +132,8 @@ encode("dusk.mp4", W, H, clip, 24, [
   "-shortest",
 ]);
 
-// One still frame a minute for an hour and five minutes: a long video in a few kilobytes.
+// One still drawn a minute for an hour and five minutes, written at a frame every 2 s with a
+// key frame every 4 minutes (an ordinary timebase, which WebKit seeks reliably): a long video in a few KB.
 const still = dusk(W, H, 0.5);
 encode(
   "dusk-long.mp4",
@@ -140,7 +141,7 @@ encode(
   H,
   Array.from({ length: 65 }, () => still),
   1 / 60,
-  [...h264, "-crf", "34", "-g", "65"],
+  [...h264, "-crf", "34", "-r", "0.5", "-g", "120"],
 );
 
 // A 2.4 s loop of 24 frames, repeating for ever.

@@ -69,6 +69,8 @@ async function until<T>(get: () => T | null | undefined | false): Promise<T> {
     await frame();
   }
 }
+/** Waits for a promise, but no longer than `ms`. */
+const within = (p: Promise<unknown>, ms: number) => Promise.race([p, wait(ms)]);
 const once = (el: EventTarget, name: string) =>
   new Promise<void>((r) => el.addEventListener(name, () => r(), { once: true }));
 const settled = () =>
@@ -121,9 +123,13 @@ interface Setup {
   hover?: number;
 }
 
+const realPlay = HTMLMediaElement.prototype.play;
 let keepAwake: ReturnType<typeof setInterval> | undefined;
 
 async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void> {
+  // The view's own start is held until the video stands at its time (released below).
+  if (show !== "plain" && show !== "loop")
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
   await until(settled);
   const c = await until(() => card(item));
   await until(() => window.__squurlShell?.grid?.controller.record(0));
@@ -136,15 +142,18 @@ async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void
     document.querySelector<HTMLElement>(".sq-focus-media[data-shown]"),
   );
   if (media instanceof HTMLVideoElement) {
-    if (show === "playing" || show === "rest") {
-      // Frozen but playing (reduced motion: it never started, so it stays paused).
-      media.playbackRate = 0;
-    } else media.pause();
+    // Seeks from a video that never moved: WebKit may keep showing the frame it was playing.
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const shown = new Promise<void>((r) => media.requestVideoFrameCallback(() => r()));
     media.currentTime = at;
-    // Waits on the state, not on an event that may have fired already.
-    await until(
-      () => !media.seeking && media.readyState >= 2 && Math.abs(media.currentTime - at) < 0.5,
-    );
+    await within(shown, 3000);
+    await until(() => !media.seeking && media.readyState >= 2);
+    HTMLMediaElement.prototype.play = realPlay;
+    // Playing, frozen at rate 0, so it still reads as playing (reduced motion: it stays paused).
+    if (!reduced && (show === "playing" || show === "rest")) {
+      media.playbackRate = 0;
+      await media.play();
+    }
   }
   const box = media.getBoundingClientRect();
   const p = { x: box.x + box.width / 2, y: box.y + box.height / 3 };
@@ -165,7 +174,8 @@ async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void
       }),
     );
   }
-  if (show === "sound") document.querySelector<HTMLElement>(".sq-focus-volume-track")?.focus();
+  // Focus on the sound button raises the slider (hidden, the slider itself cannot take focus).
+  if (show === "sound") document.querySelector<HTMLElement>(".sq-focus-sound button")?.focus();
   await frame();
   await animationsDone();
 }
