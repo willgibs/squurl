@@ -1,0 +1,96 @@
+name: item-matches
+description: items.matches says in which of an item's texts at least one word of a search matched (title, note, author, fileName, source, url, tag, imageText, in that order), with a snippet of the picture's text; ids that do not exist are missing; text with no words matches no text. The picture is scenario 43's (QUOKKA and LANTERN).
+layer: core
+covers: [items.matches]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: plain words, title: Obsidian study }
+        - { kind: note, text: Velvet curtain }
+        - { kind: note, text: A saved page, author: Josef Müller-Brockmann }
+        - { kind: data, mime: image/png, base64: "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==", fileName: quilted-sampler.png }
+        - { kind: note, text: From a page, sourceTitle: Gallery Archive, sourceUrl: "https://gallery.example.net/brutalism" }
+        - { kind: url, url: "https://example.com/zebra-shot", sourceUrl: "https://example.com/gallery" }
+        - { kind: note, text: Something else }
+        - { kind: note, text: Concrete brutalist studies, title: Brutalist posters }
+    save:
+      titled: result.outcomes.0.id
+      noted: result.outcomes.1.id
+      authored: result.outcomes.2.id
+      filed: result.outcomes.3.id
+      sourced: result.outcomes.4.id
+      linked: result.outcomes.5.id
+      tagged: result.outcomes.6.id
+      twice: result.outcomes.7.id
+  - call: tags.add
+    params: { name: Marigold, itemIds: ["${tagged}"] }
+  - call: items.matches
+    note: a match in each field alone, in the order of ids; ids that do not exist are missing
+    params:
+      text: obsidian velvet brockmann quilted archive zebra marigold
+      ids: ["${titled}", "${noted}", "${authored}", "${filed}", itm_00000000000000000000000000, "${sourced}", "${linked}", "${tagged}"]
+    expect:
+      result:
+        matches:
+          - { id: "${titled}", fields: [title], imageTextSnippet: { $absent: true } }
+          - { id: "${noted}", fields: [note] }
+          - { id: "${authored}", fields: [author] }
+          - { id: "${filed}", fields: [fileName] }
+          - { id: "${sourced}", fields: [source] }
+          - { id: "${linked}", fields: [url] }
+          - { id: "${tagged}", fields: [tag] }
+        missing: [itm_00000000000000000000000000]
+  - call: items.matches
+    note: the source's address is part of source; a word that starts no word matches nothing
+    params: { text: brutalism, ids: ["${sourced}", "${linked}"] }
+    expect: { result: { matches: [{ id: "${sourced}", fields: [source] }, { id: "${linked}", fields: [] }], missing: [] } }
+  - call: items.matches
+    note: one word in two fields, two words in two fields, and none at all; at least one word is enough
+    params: { text: brutal zebra, ids: ["${twice}", "${titled}"] }
+    expect: { result: { matches: [{ id: "${twice}", fields: [title, note] }, { id: "${titled}", fields: [] }] } }
+  - call: items.matches
+    params: { text: posters concrete, ids: ["${twice}"] }
+    expect: { result: { matches: [{ id: "${twice}", fields: [title, note] }] } }
+  - call: items.matches
+    note: white space only, and punctuation only, match no text
+    params: { text: "  ", ids: ["${titled}"] }
+    expect: { result: { matches: [{ id: "${titled}", fields: [] }] } }
+  - call: items.matches
+    params: { text: "?!.", ids: ["${titled}"] }
+    expect: { result: { matches: [{ id: "${titled}", fields: [] }] } }
+  - call: items.trash
+    params: { ids: ["${noted}"] }
+  - call: items.matches
+    note: a trashed item is answered like any other
+    params: { text: velvet, ids: ["${noted}"] }
+    expect: { result: { matches: [{ id: "${noted}", fields: [note] }], missing: [] } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: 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
+          title: Untitled scan
+    save: { picture: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    note: the picture's text is matched once it has been read
+    expect: { event: { itemIds: { $contains: "${picture}" } } }
+  - call: items.matches
+    note: the snippet holds the whole matched word, line breaks turned into spaces
+    params: { text: lant, ids: ["${picture}"] }
+    expect: { result: { matches: [{ id: "${picture}", fields: [imageText], imageTextSnippet: QUOKKA LANTERN }] } }
+  - call: items.matches
+    params: { text: untitled quokka, ids: ["${picture}"] }
+    expect: { result: { matches: [{ id: "${picture}", fields: [title, imageText], imageTextSnippet: QUOKKA LANTERN }] } }
+  - call: items.matches
+    params: { text: untitled, ids: ["${picture}"] }
+    expect: { result: { matches: [{ id: "${picture}", fields: [title], imageTextSnippet: { $absent: true } }] } }
+  - call: items.matches
+    note: 1 to 200 ids
+    params: { text: quokka, ids: { $repeat: 201, each: "${picture}" } }
+    expect: { error: { code: INVALID } }
+  - call: items.matches
+    params: { text: quokka, ids: [] }
+    expect: { error: { code: INVALID } }

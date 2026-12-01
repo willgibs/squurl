@@ -1,0 +1,31 @@
+name: item-matches-snippet
+description: The snippet of items.matches cut at the start, the middle and the end of a long text read from a picture (three lines, 296 code points), and around a long word.
+layer: core
+mockOnly: true # a core that reads pixels cannot read this text from a 4 by 2 picture; the Swift core proves the same cuts on a stored text in ItemMatchesTests
+covers: [items.matches]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAATR0RVh0U3F1dXJsIHRleHQASGFyYm9yIG5vdGVzIGZyb20gdGhlIG1vcm5pbmcgdGlkZSwgd2l0aCBndWxscyBjaXJjbGluZyBvdmVyIHRoZSBvbGQgcGllciBhbmQgaXRzIGxhbnRlcm5zClRoZSBtaWRkbGUgb2YgdGhlIHBhZ2UgbmFtZXMgYSBxdW9ra2Egc2l0dGluZyBxdWlldGx5IGJlc2lkZSBhIHN0YWNrIG9mIGZvbGRlZCBtYXBzIGFuZCBjaGFydHMKTmVhciB0aGUgZW5kIGEgd29yZCBhcyBsb25nIGFzIHBuZXVtb25vdWx0cmFtaWNyb3Njb3BpY3NpbGljb3ZvbGNhbm9jb25pb3NpcyBjb21lcywgdGhlbiBvbmUgbGFzdCB3b3JkOiB6ZW5pdGjKrZsJAAAAAElFTkSuQmCC
+    save: { id: result.outcomes.0.id }
+  - await: analysis.ready
+    expect: { event: { itemIds: { $contains: "${id}" } } }
+  - call: items.matches
+    note: "at the start: the text's first word, then the right side cut back to a word end"
+    params: { text: harbor, ids: ["${id}"] }
+    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "Harbor notes from the morning tide, with gulls" }] } }
+  - call: items.matches
+    note: "in the middle: both sides cut at word ends, the line break a space"
+    params: { text: quok, ids: ["${id}"] }
+    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "lanterns The middle of the page names a quokka sitting quietly beside a stack of" }] } }
+  - call: items.matches
+    note: "at the end: the left side began inside a word, so that word is left out"
+    params: { text: zenith, ids: ["${id}"] }
+    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "comes, then one last word: zenith" }] } }
+  - call: items.matches
+    note: "a word of 45 leaves 37 on each side"
+    params: { text: pneumono, ids: ["${id}"] }
+    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "Near the end a word as long as pneumonoultramicroscopicsilicovolcanoconiosis comes, then one last word: zenith" }] } }

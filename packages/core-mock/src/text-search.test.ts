@@ -36,6 +36,48 @@ test("text search finds what the shared table says", async () => {
   expect(wrong).toEqual([]);
 });
 
+test("items.matches lists a text exactly when the search finds the item by one of the words", async () => {
+  // fields hold the texts where at least one word matched, so the search is asked word by word.
+  const wrong: string[] = [];
+  let agreedFound = 0;
+  for (const [n, c] of table.cases.entries()) {
+    const app = new MockLibrary({ items: 0 }).connect();
+    const call = async (command: string, params: unknown) =>
+      (
+        (await app.handle({ v: 1, id: "t", command, params } as never)) as {
+          result: Record<string, unknown>;
+        }
+      ).result;
+    let id = "";
+    const tags: Record<string, string> = {};
+    const fill = (v: unknown): unknown =>
+      JSON.parse(JSON.stringify(v).replace(/\$\{(\w+)\}/g, (_, k: string) => tags[k] ?? id));
+    for (const step of textPairSteps({ about: "", cases: [c] })) {
+      if (step.call === "items.trash") continue;
+      if (step.call !== "items.query") {
+        const result = await call(step.call ?? "", fill(step.params));
+        if (step.call === "items.add") id = (result.outcomes as { id: string }[])[0]?.id ?? "";
+        for (const name of Object.keys(step.save ?? {}).filter((k) => k.startsWith("tag"))) {
+          tags[name] = (result.tag as { id: string }).id;
+        }
+        continue;
+      }
+      const text = (step.params as { filter: { text: string } }).filter.text;
+      let found = false;
+      for (const word of queryWords(text) ?? []) {
+        if ((await call("items.query", { filter: { text: word } })).total === 1) found = true;
+      }
+      const matched = (await call("items.matches", { text, ids: [id] })).matches as {
+        fields: string[];
+      }[];
+      if ((matched[0]?.fields.length ?? 0) > 0 !== found) wrong.push(`case ${n + 1}: ${text}`);
+      if (found) agreedFound++;
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(agreedFound).toBeGreaterThan(100);
+});
+
 test("edges of the word rule", () => {
   expect(words("Ærø Straße ΟΔΟΣ µ ſ İstanbul")).toEqual([
     "ærø",
