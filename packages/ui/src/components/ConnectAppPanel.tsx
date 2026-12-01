@@ -119,6 +119,11 @@ export function ConnectAppPanel({
         title="Connect an app"
         className="sq-connect"
         description="Squurl doesn’t change other apps’ settings. Copy this into the app yourself."
+        // Focus starts on the app picked, in the dialog's own first move: a focus moved later
+        // (a few frames on, by the panel itself) took a press meant for another app.
+        initialFocus={() =>
+          document.querySelector<HTMLElement>(".sq-connect-apps [aria-pressed='true']") ?? true
+        }
         finalFocus={() => (opener.current?.isConnected ? opener.current : (home?.current ?? true))}
       >
         <ConnectBody {...body} />
@@ -166,41 +171,6 @@ function ConnectBody({
     };
   }, [app, texts]);
 
-  // Focus starts on the app picked (the dialog puts it on the first segment): a few frames, as
-  // the dialog moves focus in after it mounts.
-  const apps = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let frames = 0;
-    let raf = 0;
-    // A key or a press in the panel before a frame comes is the person's own move: keep it.
-    let touched = false;
-    const touch = () => {
-      touched = true;
-    };
-    const body = apps.current;
-    body?.addEventListener("keydown", touch, { capture: true });
-    body?.addEventListener("pointerdown", touch, { capture: true });
-    const settle = () => {
-      if (touched) return;
-      const group = apps.current?.querySelector(".sq-connect-apps");
-      const at = document.activeElement;
-      // Once, when focus first lands in the group: later moves are the person's own.
-      if (group && at && group.contains(at)) {
-        if (at.getAttribute("aria-pressed") !== "true") {
-          group.querySelector<HTMLElement>("[aria-pressed='true']")?.focus();
-        }
-        return;
-      }
-      if (++frames < 4) raf = requestAnimationFrame(settle);
-    };
-    raf = requestAnimationFrame(settle);
-    return () => {
-      cancelAnimationFrame(raf);
-      body?.removeEventListener("keydown", touch, { capture: true });
-      body?.removeEventListener("pointerdown", touch, { capture: true });
-    };
-  }, []);
-
   // "Copied" for 2 s, then Copy again. A state held by a story stays.
   useEffect(() => {
     if (copied !== "copied" || initialCopy === "copied") return;
@@ -210,7 +180,7 @@ function ConnectBody({
 
   const entry = APPS.find((a) => a.value === app) ?? APPS[0];
   return (
-    <div ref={apps} className="sq-connect-body">
+    <div className="sq-connect-body">
       {/* One scroll for the panel: a long text or path scrolls here; Done and Copy stay in view. */}
       <div className="sq-connect-scroll">
         <SegmentedControl

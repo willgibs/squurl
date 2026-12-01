@@ -61,6 +61,8 @@ export interface DialogContentProps {
   /** Buttons at the bottom right; wrap the dismissing one in `<DialogClose render={…} />`. */
   actions?: ReactNode;
   className?: string;
+  /** Where focus goes on open (Base UI `initialFocus`); by default, the first control. */
+  initialFocus?: ComponentProps<typeof BaseDialog.Popup>["initialFocus"];
   /** Where focus goes on close (Base UI `finalFocus`); by default, back where it came from. */
   finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
   /** Opened over another dialog (Settings): Base UI draws no scrim for a nested dialog unless told. */
@@ -77,6 +79,7 @@ export function DialogContent({
   children,
   actions,
   className,
+  initialFocus,
   finalFocus,
   nested = false,
 }: DialogContentProps): ReactElement {
@@ -89,6 +92,7 @@ export function DialogContent({
             className={cx("sq-glass sq-dialog", className)}
             data-material="overlay"
             ref={holdTabInside}
+            {...(initialFocus === undefined ? {} : { initialFocus })}
             {...(finalFocus === undefined ? {} : { finalFocus })}
           >
             <BaseDialog.Title className="sq-dialog-title">{title}</BaseDialog.Title>
