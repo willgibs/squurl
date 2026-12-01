@@ -26,6 +26,47 @@ import Testing
         #expect(all.fastest < 2.0 && text.fastest < 2.0)
     }
 
+    /// Several tags at once (contract 0.10.0): three tags and a word, beside one tag and the same
+    /// word and one tag alone. Printed; the guard is on the fastest runs, as above: three tags
+    /// stay within twice one tag with the same word.
+    @Test func threeTagsAndWordsOnFiftyThousandItems() async throws {
+        let h = try Harness()
+        try await seed(h.core.store, count: Self.count)
+        let tags = try await tagEvery(h.core.store)
+        let app = try await h.session()
+
+        let one = try await measure(app, ["filter": ["tagIds": [tags[0]]]])
+        let oneWord = try await measure(app, ["filter": ["tagIds": [tags[0]], "text": "poster"]])
+        let three = try await measure(app, ["filter": ["tagIds": tags, "text": "poster"]])
+        print(
+            "items.query, \(Self.count) items: one tag p50 \(ms(one.p50)) p95 \(ms(one.p95)); "
+                + "one tag and a word p50 \(ms(oneWord.p50)) p95 \(ms(oneWord.p95)); "
+                + "three tags and a word p50 \(ms(three.p50)) p95 \(ms(three.p95)); "
+                + "fastest \(ms(one.fastest)) \(ms(oneWord.fastest)) \(ms(three.fastest)) "
+                + "(load \(load()))")
+        #expect(three.fastest <= 2 * oneWord.fastest)
+    }
+
+    /// Three tags, on every 2nd, 3rd and 5th item, written straight into the tables.
+    func tagEvery(_ store: LibraryStore) async throws -> [String] {
+        let ids = (1...3).map { "tag_01JD3T0000000000000000000\($0)" }
+        try await store.pool.write { db in
+            for (n, id) in ids.enumerated() {
+                try db.execute(
+                    sql: "INSERT INTO tags (id, name, created_at, rev) VALUES (?, ?, 0, 0)",
+                    arguments: [id, "t\(n)"])
+            }
+            try db.execute(
+                sql: """
+                    INSERT INTO item_tags (item_id, tag_id, origin, added_at, rev)
+                    SELECT i.id, t.id, 'user', 0, 0 FROM items i JOIN tags t
+                    ON (t.name = 't0' AND i.rid % 2 = 0) OR (t.name = 't1' AND i.rid % 3 = 0)
+                       OR (t.name = 't2' AND i.rid % 5 = 0)
+                    """)
+        }
+        return ids
+    }
+
     func measure(_ session: Session, _ params: [String: Any]) async throws -> (
         p50: Double, p95: Double, fastest: Double
     ) {

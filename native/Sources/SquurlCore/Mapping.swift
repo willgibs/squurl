@@ -153,7 +153,9 @@ extension ItemFilter {
             case .all: .all
             }
         self.init(
-            scope: scope, collection: filter.collectionId, tag: filter.tagId,
+            scope: scope, collection: filter.collectionId,
+            collections: Set(filter.collectionIds ?? []), tag: filter.tagId,
+            tags: Set(filter.tagIds ?? []),
             kinds: filter.kinds.map { Set($0.compactMap { ItemKind(rawValue: $0.rawValue) }) },
             text: filter.text, untagged: filter.untagged ?? false,
             addedAfter: filter.addedAfter, addedBefore: filter.addedBefore)

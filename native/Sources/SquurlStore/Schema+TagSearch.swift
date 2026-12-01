@@ -2,6 +2,10 @@ import Foundation
 import GRDB
 
 extension Schema {
+    /// How `item_search` splits and folds words: the one definition it and `items.matches`'s
+    /// scratch table are built from. Changing it needs a migration that rebuilds `item_search`.
+    static let searchTokenizer = "unicode61 remove_diacritics 2"
+
     /// A text search finds an item by the names of its tags (API 0.6.0).
     ///
     /// An FTS5 table cannot gain a column, so `item_search` is rebuilt with a fifth column,
@@ -27,7 +31,7 @@ extension Schema {
                 DROP TABLE item_search;
                 CREATE VIRTUAL TABLE item_search USING fts5(
                     title, note, body, source, tags,
-                    tokenize = 'unicode61 remove_diacritics 2'
+                    tokenize = '\(searchTokenizer)'
                 );
                 INSERT INTO item_search (rowid, title, note, body, source, tags)
                     SELECT rid, title, note, \(body), \(source), \(tags) FROM items;
