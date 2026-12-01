@@ -616,6 +616,85 @@
 .sq-shell-picklist-find input::placeholder {
   color: var(--sq-text-on-glass-muted);
 }
+/* Text in image (round 12, board 2): the title with Copy beside it, the text as read in the
+   note's type, stopped after five lines; the line said once in a quiet box over the text. */
+.sq-shell-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sq-space-2);
+}
+.sq-shell-section-head > h3 {
+  margin: 0;
+  font: var(--sq-type-label);
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-image-text {
+  margin: 0;
+  font: var(--sq-type-body);
+  color: var(--sq-text-on-glass);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* Each line takes its own direction, apart from the interface's. */
+  unicode-bidi: plaintext;
+}
+.sq-shell-image-text[data-stopped] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+/* Copy, "Show all · n words" and "Show less": text buttons in the text's color. */
+.sq-shell-text-action {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: var(--sq-space-1);
+  font: var(--sq-type-small-button);
+  color: var(--sq-text-on-glass);
+  cursor: pointer;
+}
+.sq-shell-text-copy {
+  font: var(--sq-type-label);
+  font-weight: 500;
+}
+.sq-shell-once {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-fill-control);
+  color: var(--sq-text-on-glass);
+  font: var(--sq-type-caption);
+}
+.sq-shell-once > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.sq-shell-once-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--sq-radius-capsule);
+  color: var(--sq-icon-default);
+}
+.sq-shell-once-close:hover {
+  background: var(--sq-fill-control);
+}
+.sq-shell-text-action:focus-visible,
+.sq-shell-once-close:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-once-close:focus-visible {
+  border-radius: var(--sq-radius-capsule);
+}
 /* Palette (round 10, board 3): five columns as drawn, six when the picture has six colors; a
    swatch rings on hover and while its menu is open, and takes the focus ring by keyboard. */
 .sq-shell-palette {

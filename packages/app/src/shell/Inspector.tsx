@@ -1,7 +1,9 @@
 // The focused view's inspector (recipes §6, round 10 order A): the title (editable, wrapping),
-// Link or Source, Tags, Collections, Note, Palette and Details. The title row stays; the rest scrolls as
-// one. Link and post items show their own address under "Link" (round 9, A).
+// Link or Source, Tags, Collections, Note, Text in image (round 12), Palette and Details. The title
+// row stays; the rest scrolls as one. Link and post items show their own address under "Link"
+// (round 9, A).
 import type { Collection, Item, ItemID, Tag as TagRecord } from "@squurl/api/types";
+import type { ImageTextStore } from "@squurl/data";
 import { Icon, IconButton, Tooltip } from "@squurl/ui";
 import { X } from "lucide-react";
 import {
@@ -29,6 +31,7 @@ import { useDraft, useGrow } from "./draft.ts";
 import { InspectorCollections } from "./InspectorCollections.tsx";
 import { InspectorPalette } from "./InspectorPalette.tsx";
 import { InspectorTags } from "./InspectorTags.tsx";
+import { InspectorText } from "./InspectorText.tsx";
 import { cleanName } from "./labels.ts";
 import { shownPalette } from "./paletteValue.ts";
 
@@ -54,6 +57,8 @@ export interface InspectorProps {
   edits: InspectorEdits;
   /** Shows the item's file in Finder; only where the host can (the Mac app). */
   onReveal?: ((id: ItemID) => Promise<void>) | undefined;
+  /** The text read in pictures, kept by the data layer (the shell's library). */
+  imageTexts?: ImageTextStore | null | undefined;
   onClose(): void;
 }
 
@@ -245,6 +250,7 @@ export function Inspector({
   tags,
   edits,
   onReveal,
+  imageTexts,
   onClose,
 }: InspectorProps): ReactElement {
   const title = useDraft(item?.title ?? "", item?.id, (text) => {
@@ -356,6 +362,7 @@ export function Inspector({
           </>
         ) : null}
         {item ? <Note item={item} onSave={onNote} /> : null}
+        {item ? <InspectorText item={item} texts={imageTexts} /> : null}
         {item && palette ? <InspectorPalette itemId={item.id} palette={palette} /> : null}
         {item ? <Details item={item} onReveal={onReveal} /> : null}
       </div>
