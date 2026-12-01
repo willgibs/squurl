@@ -137,10 +137,10 @@ Protocol errors are JSON-RPC errors: unknown tool or prompt, or arguments that a
 | NOT_FOUND, CONFLICT | "Squurl couldn't apply that; see the reason." (`changed_since`: refetch and retry; `depends_on_later`: tell the user, who can undo in Squurl.) | |
 | CURSOR_EXPIRED | "The search moved on; run it again without a cursor." | |
 | LIBRARY_LOCKED | "Squurl is busy; try again shortly." | Read tools retry twice (0.5 s, 2 s) first. |
-
-**Rate limit.** The shim allows a burst of 120 tool calls, refilling at 10 a second (so a sequential look-through of 250 calls one picture at a time is turned away 84 times; `AgentCollectionsBinaryTests`). A call over the limit is not sent; it fails as LIBRARY_LOCKED (retryable) with `details.reason: "rate_limited"` and `details.retryAfterMs`, and the sentence above.
 | UNKNOWN_COMMAND | "This version of Squurl doesn't support that yet; the user may need to update Squurl." | |
 | INTERNAL | "Something went wrong in Squurl." (`details.reason: "timeout"`: the app did not answer in time.) | Logs to stderr. |
+
+**Rate limit.** The shim allows a burst of 120 tool calls, refilling at 10 a second (so a look-through of 250 pictures one per call is turned away dozens of times: 84 and 121 in two runs of `AgentCollectionsBinaryTests`). A call over the limit is not sent; it fails as LIBRARY_LOCKED (retryable) with `details.reason: "rate_limited"` and `details.retryAfterMs`, and the sentence above.
 
 ## Worked example (modern era)
 

@@ -2,15 +2,15 @@
 
 You have a large library. You ask one agent to gather everything that could help a new project into a collection, and later an agent working on that project reads the collection for ideas. You can keep shaping the collection as the project goes, and delete it when you're done. Every step below is checked end to end against the real `squurl mcp` with a library of 250 pictures (`native/Tests/SquurlLinkTests/AgentCollectionsBinaryTests.swift`).
 
-## Pair each agent app
+## Connect each agent app
 
-1. In Squurl, open Settings, then Agents, and turn agents on.
-2. Add Squurl to the agent app's MCP servers: the command is the `squurl` helper inside `Squurl.app/Contents/Helpers/`, with the arguments `mcp --client <name>`, where the name is lowercase letters, digits and dashes, such as `claude-code` or `ring-site` (the exact entry for each app is in `docs/protocols/mcp.md`, "Writing the agent app's config").
+1. In Squurl, open Settings, then Agents, and choose "Turn on agents".
+2. Choose "Connect an app", pick your agent app (Claude Desktop, Claude Code, Cursor or VS Code) and copy the text. The panel says where it goes: Claude Code takes a command you run once in Terminal; the others take a few lines added to their settings file. Squurl doesn't change other apps' settings itself.
 3. The agent's first Squurl call shows a request in Squurl. Choose what it may do:
    - **The agent that builds the collection** needs Organize (it reads, makes the collection and files items into it). It does not need Add.
-   - **The agent that reads the collection** needs only Read. Give the other project its own name with `--client`, so you pair it on its own and can pause or revoke it separately. With Read it can search, open records and look at pictures; anything else it tries is refused with "Squurl hasn't given this agent permission for that."
+   - **The agent that reads the collection** needs only Read. With Read it can search, open records and look at pictures; anything else it tries is refused with "Squurl hasn't given this agent permission for that."
 
-Two windows of the same agent app (the same `--client` name) share one pairing; both work at the same time, and their changes land in the same session, so one undo takes back both.
+Squurl pairs an app by the name after `--client` in the copied text (`claude-code`, for example), and every window and project of that app shares that pairing and its permission. So when the builder and the reader run in the same agent app, the reader can do whatever the builder may. A reader with Read only needs a name of its own: its own Squurl entry in the other project, with another name after `--client`, such as `ring-site` (lowercase letters, digits and dashes). Squurl then asks about it separately, and you can pause or remove it on its own. Settings doesn't make that second entry for you yet.
 
 ## What to say
 
@@ -27,12 +27,12 @@ The first agent pages through the library with `search_items`, makes the collect
 ## Seeing and taking back
 
 - Every change shows in Squurl as it happens.
-- An agent's changes form one session, which undoes in one step. Undoing it takes the collection away and leaves every item in the library.
+- An agent app's changes form one session, which undoes in one step; a new session starts after 10 minutes without a change. Every window of the same app writes into the same session, so one undo takes back the changes of all of them. Undoing it takes the collection away and leaves every item in the library.
 - Deleting the collection never deletes the items in it. Undoing the delete brings the collection back with the same items.
 
 ## What doesn't work yet
 
-- Search reads an item's title, note, author, file name, source, address and tag names. It does not read what is in a picture: an agent finds a ring photo only by those words, not by what it shows. Text inside pictures becomes searchable later.
+- Search reads an item's title, note, author, file name, source, address and tag names. It does not read what is in a picture: an agent finds a ring photo only by those words, not by what it shows.
 - **Agents can't look at thumbnails yet.** Squurl stores its thumbnails (256 px) and large previews (1536 px) as HEIC, which agents can't be sent, so `view_image` at `thumbnail` or `large` returns no picture and lists each one as unavailable. At `original` it works, one picture per call.
 
 ## The cost of looking
@@ -45,4 +45,4 @@ Measured on 250 generated pictures from 1600 to 2400 px on the long edge (smooth
 | `large` | 8 | 32, more while previews are still being made | nothing today (the stored HEIC file is 1536 px, 31 KB on average) |
 | `original` | 1 | 250 | the full picture: 104 to 214 KB of base64, 152 KB on average, 38 MB in all |
 
-Looking at all 250 originals one per call runs into Squurl's limit of a burst of 120 calls, refilling at 10 a second: 84 calls were turned away and had to wait. A thumbnail is made a moment after a picture is saved, and a large preview after that, so a call just after saving can list pictures as `pending`; asking again shortly gets them.
+Looking at all 250 originals one per call runs into Squurl's limit of a burst of 120 calls, refilling at 10 a second: in two runs 84 and 121 of the 250 calls were turned away and had to wait (how many depends on how fast the calls come). A thumbnail is made a moment after a picture is saved, and a large preview after that, so a call just after saving can list pictures as `pending`; asking again shortly gets them.
