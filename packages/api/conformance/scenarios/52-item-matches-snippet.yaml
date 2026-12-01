@@ -16,16 +16,68 @@ steps:
   - call: items.matches
     note: "at the start: the text's first word, then the right side cut back to a word end"
     params: { text: harbor, ids: ["${id}"] }
-    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "Harbor notes from the morning tide, with gulls" }] } }
+    expect:
+      {
+        result:
+          {
+            matches:
+              [
+                {
+                  id: "${id}",
+                  fields: [imageText],
+                  imageTextSnippet: "Harbor notes from the morning tide, with gulls",
+                },
+              ],
+          },
+      }
   - call: items.matches
     note: "in the middle: both sides cut at word ends, the line break a space"
     params: { text: quok, ids: ["${id}"] }
-    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "lanterns The middle of the page names a quokka sitting quietly beside a stack of" }] } }
+    expect:
+      {
+        result:
+          {
+            matches:
+              [
+                {
+                  id: "${id}",
+                  fields: [imageText],
+                  imageTextSnippet: "lanterns The middle of the page names a quokka sitting quietly beside a stack of",
+                },
+              ],
+          },
+      }
   - call: items.matches
     note: "at the end: the left side began inside a word, so that word is left out"
     params: { text: zenith, ids: ["${id}"] }
-    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "comes, then one last word: zenith" }] } }
+    expect:
+      {
+        result:
+          {
+            matches:
+              [
+                {
+                  id: "${id}",
+                  fields: [imageText],
+                  imageTextSnippet: "comes, then one last word: zenith",
+                },
+              ],
+          },
+      }
   - call: items.matches
     note: "a word of 45 leaves 37 on each side"
     params: { text: pneumono, ids: ["${id}"] }
-    expect: { result: { matches: [{ id: "${id}", fields: [imageText], imageTextSnippet: "Near the end a word as long as pneumonoultramicroscopicsilicovolcanoconiosis comes, then one last word: zenith" }] } }
+    expect:
+      {
+        result:
+          {
+            matches:
+              [
+                {
+                  id: "${id}",
+                  fields: [imageText],
+                  imageTextSnippet: "Near the end a word as long as pneumonoultramicroscopicsilicovolcanoconiosis comes, then one last word: zenith",
+                },
+              ],
+          },
+      }

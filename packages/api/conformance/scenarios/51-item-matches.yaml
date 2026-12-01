@@ -9,9 +9,23 @@ steps:
         - { kind: note, text: plain words, title: Obsidian study }
         - { kind: note, text: Velvet curtain }
         - { kind: note, text: A saved page, author: Josef Müller-Brockmann }
-        - { kind: data, mime: image/png, base64: "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==", fileName: quilted-sampler.png }
-        - { kind: note, text: From a page, sourceTitle: Gallery Archive, sourceUrl: "https://gallery.example.net/brutalism" }
-        - { kind: url, url: "https://example.com/zebra-shot", sourceUrl: "https://example.com/gallery" }
+        - {
+            kind: data,
+            mime: image/png,
+            base64: "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==",
+            fileName: quilted-sampler.png,
+          }
+        - {
+            kind: note,
+            text: From a page,
+            sourceTitle: Gallery Archive,
+            sourceUrl: "https://gallery.example.net/brutalism",
+          }
+        - {
+            kind: url,
+            url: "https://example.com/zebra-shot",
+            sourceUrl: "https://example.com/gallery",
+          }
         - { kind: note, text: Something else }
         - { kind: note, text: Concrete brutalist studies, title: Brutalist posters }
     save:
@@ -29,7 +43,17 @@ steps:
     note: a match in each field alone, in the order of ids; ids that do not exist are missing
     params:
       text: obsidian velvet brockmann quilted archive zebra marigold
-      ids: ["${titled}", "${noted}", "${authored}", "${filed}", itm_00000000000000000000000000, "${sourced}", "${linked}", "${tagged}"]
+      ids:
+        [
+          "${titled}",
+          "${noted}",
+          "${authored}",
+          "${filed}",
+          itm_00000000000000000000000000,
+          "${sourced}",
+          "${linked}",
+          "${tagged}",
+        ]
     expect:
       result:
         matches:
@@ -44,11 +68,22 @@ steps:
   - call: items.matches
     note: the source's address is part of source; a word that starts no word matches nothing
     params: { text: brutalism, ids: ["${sourced}", "${linked}"] }
-    expect: { result: { matches: [{ id: "${sourced}", fields: [source] }, { id: "${linked}", fields: [] }], missing: [] } }
+    expect:
+      {
+        result:
+          {
+            matches: [{ id: "${sourced}", fields: [source] }, { id: "${linked}", fields: [] }],
+            missing: [],
+          },
+      }
   - call: items.matches
     note: one word in two fields, two words in two fields, and none at all; at least one word is enough
     params: { text: brutal zebra, ids: ["${twice}", "${titled}"] }
-    expect: { result: { matches: [{ id: "${twice}", fields: [title, note] }, { id: "${titled}", fields: [] }] } }
+    expect:
+      {
+        result:
+          { matches: [{ id: "${twice}", fields: [title, note] }, { id: "${titled}", fields: [] }] },
+      }
   - call: items.matches
     params: { text: posters concrete, ids: ["${twice}"] }
     expect: { result: { matches: [{ id: "${twice}", fields: [title, note] }] } }
@@ -80,13 +115,30 @@ steps:
   - call: items.matches
     note: the snippet holds the whole matched word, line breaks turned into spaces
     params: { text: lant, ids: ["${picture}"] }
-    expect: { result: { matches: [{ id: "${picture}", fields: [imageText], imageTextSnippet: QUOKKA LANTERN }] } }
+    expect:
+      {
+        result:
+          {
+            matches: [{ id: "${picture}", fields: [imageText], imageTextSnippet: QUOKKA LANTERN }],
+          },
+      }
   - call: items.matches
     params: { text: untitled quokka, ids: ["${picture}"] }
-    expect: { result: { matches: [{ id: "${picture}", fields: [title, imageText], imageTextSnippet: QUOKKA LANTERN }] } }
+    expect:
+      {
+        result:
+          {
+            matches:
+              [{ id: "${picture}", fields: [title, imageText], imageTextSnippet: QUOKKA LANTERN }],
+          },
+      }
   - call: items.matches
     params: { text: untitled, ids: ["${picture}"] }
-    expect: { result: { matches: [{ id: "${picture}", fields: [title], imageTextSnippet: { $absent: true } }] } }
+    expect:
+      {
+        result:
+          { matches: [{ id: "${picture}", fields: [title], imageTextSnippet: { $absent: true } }] },
+      }
   - call: items.matches
     note: 1 to 200 ids
     params: { text: quokka, ids: { $repeat: 201, each: "${picture}" } }

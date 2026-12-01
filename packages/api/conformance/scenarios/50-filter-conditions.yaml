@@ -18,14 +18,16 @@ steps:
   - call: items.query
     note: two tags; only the item that carries both
     params: { filter: { tagIds: ["${tagRed}", "${tagBlue}"] } }
-    expect: { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
+    expect:
+      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
   - call: items.query
     params: { filter: { tagIds: ["${tagBlue}"] } }
     expect: { result: { total: 2 } }
   - call: items.query
     note: tagId is one more tag that must be there
     params: { filter: { tagId: "${tagRed}", tagIds: ["${tagBlue}"] } }
-    expect: { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
+    expect:
+      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
   - call: items.query
     note: the same tag twice is one condition
     params: { filter: { tagId: "${tagRed}", tagIds: ["${tagRed}", "${tagRed}"] } }
@@ -51,11 +53,13 @@ steps:
   - call: items.query
     note: two collections; only the item in both
     params: { filter: { collectionIds: ["${warm}", "${cool}"] } }
-    expect: { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
+    expect:
+      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
   - call: items.query
     note: collectionId is one more collection the item must be in
     params: { filter: { collectionId: "${cool}", collectionIds: ["${warm}"] } }
-    expect: { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
+    expect:
+      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
   - call: items.query
     params: { filter: { collectionIds: ["${warm}", col_00000000000000000000000000] } }
     expect: { result: { total: 0 } }
@@ -68,10 +72,12 @@ steps:
         kinds: [note, image]
         addedAfter: "2000-01-01T00:00:00.000Z"
         text: blue
-    expect: { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
+    expect:
+      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
   - call: items.query
     note: each condition narrows; a kind no item has leaves none
-    params: { filter: { tagIds: ["${tagRed}"], collectionIds: ["${warm}"], kinds: [image], text: blue } }
+    params:
+      { filter: { tagIds: ["${tagRed}"], collectionIds: ["${warm}"], kinds: [image], text: blue } }
     expect: { result: { total: 0 } }
   - call: items.query
     params: { filter: { tagIds: ["${tagRed}"], untagged: true } }
