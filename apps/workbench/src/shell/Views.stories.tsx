@@ -1,5 +1,4 @@
-// The library's views and order (board R11-2, as chosen): Unsorted, the bins pinned to the rail's
-// foot, the View menu, the kind chip, the empty result and the view count under Most viewed.
+// The library's views (board R11-2, as chosen): Unsorted, and the bins pinned to the rail's foot.
 import type { CollectionID, ItemID, LayoutRow } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
