@@ -1,0 +1,2 @@
+- Base UI's useButton activates a menu item on keydown and skips it when the item's own onKeyDown called `preventDefault()`: refusing `e.repeat` there makes a held Return tick once.
+- In Chromium a double click on a menu item that closes its menu sends the second click to what lies under it (a card opens); WebKit does not. A menu with several groups of choices needs `getByRole("group", { name })` to find the checked one.
