@@ -11,7 +11,10 @@ struct CLI: Sendable {
     struct Output: Sendable {
         var json = false
         var quiet = false
-        var out: @Sendable (String) -> Void = { print($0) }
+        var out: @Sendable (String) -> Void = {
+            print($0)
+            fflush(stdout)
+        }
         var err: @Sendable (String) -> Void = {
             FileHandle.standardError.write(Data(($0 + "\n").utf8))
         }
