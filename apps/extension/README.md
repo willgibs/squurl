@@ -12,7 +12,7 @@ Nothing else: no `tabs`, `scripting` or host permissions, no content scripts, no
 
 ## Saving
 
-- Every save is a `url` input; the app fetches it. An image or a page save carries the page as its source (`sourceUrl`, `sourceTitle`); a link save carries no source, because the core keeps a link item's own address as its source only when none is sent. The extension fetches nothing. A page save also carries the title as its own title; an image or a link has no title of its own (Chrome gives no alt or link text).
+- Every save is a `url` input; the app fetches it. Every save carries the page it was made on as its source (`sourceUrl`, `sourceTitle`); a link item keeps its own address beside it, in `url` (contract 0.5.0). The extension fetches nothing. A page save also carries the title as its own title; an image or a link has no title of its own (Chrome gives no alt or link text).
 - The image "must be an image" marker, when the core adds it, goes in `imageInput` in `src/request.ts`.
 - The toolbar button: no badge at rest (app open or closed); a check mark for about two seconds after a save; `!` for a problem, until the next save or a click on the button. Every string is in `TITLES` in `src/state.ts`.
 - `src/request.ts` builds and limits requests, `src/state.ts` validates host replies and maps them to states, `src/indicator.ts` orders overlapping results, `src/save.ts` ties them to a send function (with a 30 s reply timeout), `src/entrypoints/background.ts` is the Chrome glue.

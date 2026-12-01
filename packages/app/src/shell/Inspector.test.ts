@@ -75,3 +75,39 @@ describe("the source", () => {
     );
   });
 });
+
+describe("a link's address", () => {
+  const url = "https://studio.example.com/work/harbour-festival-posters";
+  const link = { ...item, kind: "url", url, sourceUrl: url } as Item;
+
+  it("is shown once under Link when the link was saved on its own", () => {
+    const html = render(link);
+    expect(html).toContain("<h3>Link</h3>");
+    expect(html).not.toContain("Source");
+    expect(html).not.toContain("Found on");
+    const text = html.replace(/<[^>]+>/g, "|");
+    expect(text.split("studio.example.com|/|work|/|harbour-festival-posters").length).toBe(2);
+    // left to right, the site and each segment isolated
+    expect(html).toMatch(/dir="ltr"[^>]*><bdi>studio\.example\.com<\/bdi>\/<bdi>work<\/bdi>/);
+    expect(html).toContain(`href="${url}"`);
+  });
+
+  it("adds the found-on site, cleaned, when the page differs", () => {
+    const html = render({
+      ...link,
+      kind: "post",
+      sourceUrl: "https://www.journal.example.org/2026/11/notes",
+      sourceTitle: HOSTILE,
+    } as Item);
+    expect(html).toContain("Found on");
+    expect(html).toContain("><bdi>journal.example.org</bdi></a>");
+    expect(html).toContain('href="https://www.journal.example.org/2026/11/notes"');
+    expect(html).not.toMatch(/[‮​]/u);
+  });
+
+  it("falls back to Source for a link with no address of its own", () => {
+    const html = render({ ...link, url: undefined } as Item);
+    expect(html).toContain("<h3>Source</h3>");
+    expect(html).not.toContain("<h3>Link</h3>");
+  });
+});

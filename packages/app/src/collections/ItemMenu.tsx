@@ -26,6 +26,8 @@ import {
   useState,
 } from "react";
 import type { GridHandle, ItemDragSession, ItemDragStart } from "../grid/index.ts";
+import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
+import { copyText } from "../shell/clipboard.ts";
 import { plural } from "../shell/messages.ts";
 import { displayName, typedName } from "./names.ts";
 
@@ -39,12 +41,16 @@ type Grid = RefObject<GridHandle<ItemID, Item> | null>;
 
 const CARD = ".sq-shell-grid [role='option'][data-idx]";
 
-/** Makes sure the card the menu opens on is in the selection (it alone, if it was not). */
-function selectFor(grid: Grid, card: HTMLElement): void {
+/**
+ * Makes sure the card the menu opens on is in the selection (it alone, if it was not), and
+ * returns that card's item.
+ */
+function selectFor(grid: Grid, card: HTMLElement): Item | undefined {
   const ctl = grid.current?.controller;
   const idx = Number(card.dataset.idx);
-  if (!ctl || !(idx >= 0) || idx >= ctl.rows.count) return;
+  if (!ctl || !(idx >= 0) || idx >= ctl.rows.count) return undefined;
   if (!ctl.selection.has(ctl.rows.idAt(idx))) ctl.click(idx, { toggle: false, shift: false });
+  return ctl.record(idx);
 }
 
 export interface ItemMenuProps {
@@ -60,6 +66,8 @@ export interface ItemMenuProps {
 
 export function ItemMenu(p: ItemMenuProps): ReactElement {
   const [anchor, setAnchor] = useState<Element | { getBoundingClientRect(): DOMRect } | null>(null);
+  // The item the menu opened on: a link or post among one selected item gets the link's actions.
+  const [target, setTarget] = useState<Item | undefined>(undefined);
   const { grid } = p;
 
   useEffect(() => {
@@ -67,7 +75,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(CARD);
       if (!card) return;
       e.preventDefault();
-      selectFor(grid, card);
+      setTarget(selectFor(grid, card));
       const { clientX: x, clientY: y } = e;
       setAnchor({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) });
     };
@@ -76,7 +84,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(CARD);
       if (!card) return;
       e.preventDefault();
-      selectFor(grid, card);
+      setTarget(selectFor(grid, card));
       setAnchor(card);
     };
     document.addEventListener("contextmenu", onContext);
@@ -94,6 +102,8 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
     p.onAction(a);
   };
   const here = p.inCollection;
+  const link = p.selected === 1 ? linkAddress(target) : undefined;
+  const page = link ? foundOnPage(target) : undefined;
   return (
     <Menu
       open={anchor !== null}
@@ -110,6 +120,16 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
             return false;
           }}
         >
+          {link ? (
+            <>
+              <MenuItem onClick={() => openAddress(link)}>Open link</MenuItem>
+              {page ? (
+                <MenuItem onClick={() => openAddress(page)}>Open page it was found on</MenuItem>
+              ) : null}
+              <MenuItem onClick={() => void copyText(link)}>Copy link address</MenuItem>
+              <MenuSeparator />
+            </>
+          ) : null}
           <MenuGroup>
             <MenuGroupLabel>Add to collection</MenuGroupLabel>
             {others.map((c) => (

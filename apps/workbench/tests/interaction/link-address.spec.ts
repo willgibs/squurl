@@ -1,0 +1,261 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// A link's own address (round 9, option A) in WebKit and Chromium: the Inspector's Link
+// section, its tooltip, and the item menu's link actions. Opening and copying are recorded in the
+// page (a click on a new-window link, a clipboard write), not performed.
+
+const LINK = "https://studio.example.com/work/harbour-festival-posters";
+const PAGE = "https://journal.example.org/2026/11/notes-on-poster-type";
+const LONG =
+  "https://www.archive.example.co.uk/collections/2026/posters/swiss-style/plakat-f%C3%BCr-die-ausstellung-%E2%80%9Eform%E2%80%9C-z%C3%BCrich?ref=feed&page=2#detail";
+
+declare global {
+  interface Window {
+    __opened: string[];
+    __rels: string[];
+    __copied: string[];
+    __copyEvents: string[];
+  }
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__opened = [];
+    window.__rels = [];
+    window.__copied = [];
+    window.__copyEvents = [];
+    // The older copy command, seen from the page: what was selected when it ran.
+    document.addEventListener("copy", () => {
+      const el = document.activeElement;
+      window.__copyEvents.push(el instanceof HTMLTextAreaElement ? el.value : "");
+    });
+    window.addEventListener(
+      "click",
+      (e) => {
+        const a = (e.target as Element | null)?.closest?.("a[target='_blank']");
+        if (!a) return;
+        e.preventDefault();
+        window.__opened.push(a.getAttribute("href") ?? "");
+        window.__rels.push(a.getAttribute("rel") ?? "");
+      },
+      true,
+    );
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          window.__copied.push(text);
+        },
+      },
+    });
+  });
+});
+
+const opened = (page: Page) => page.evaluate(() => window.__opened);
+const copied = (page: Page) => page.evaluate(() => window.__copied);
+const inspector = (page: Page) => page.getByRole("complementary", { name: "Inspector" });
+const item = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+
+test("the menu on a link found on another page opens either address and copies the link", async ({
+  page,
+}) => {
+  await openStory(page, "app-link-address--menu-found-on-a-page");
+  await expect(item(page, "Open link")).toBeVisible();
+  await expect(item(page, "Open page it was found on")).toBeVisible();
+  await expect(item(page, "Copy link address")).toBeVisible();
+  await item(page, "Open page it was found on").click();
+  await expect(item(page, "Open link")).toBeHidden();
+  expect(await opened(page)).toEqual([PAGE]);
+
+  await page.getByRole("option").first().click({ button: "right" });
+  await item(page, "Open link").click();
+  expect(await opened(page)).toEqual([PAGE, LINK]);
+
+  await page.getByRole("option").first().click({ button: "right" });
+  await item(page, "Copy link address").click();
+  await expect.poll(() => copied(page)).toEqual([LINK]);
+  // The menu opens through the same kind of link as the Inspector's Source link.
+  expect(await page.evaluate(() => window.__rels)).toEqual(["noreferrer", "noreferrer"]);
+});
+
+for (const clipboard of ["missing", "refusing"] as const) {
+  test(`with the clipboard API ${clipboard}, copying uses the older command and leaves nothing behind`, async ({
+    page,
+  }) => {
+    await page.addInitScript((mode) => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value:
+          mode === "missing"
+            ? undefined
+            : { writeText: () => Promise.reject(new DOMException("no", "NotAllowedError")) },
+      });
+    }, clipboard);
+    await openStory(page, "app-link-address--menu-found-on-a-page");
+    const before = await page.evaluate(() => ({
+      x: window.scrollX,
+      y: window.scrollY,
+      fields: document.querySelectorAll("textarea").length,
+    }));
+    await item(page, "Copy link address").click();
+    await expect.poll(() => page.evaluate(() => window.__copyEvents)).toEqual([LINK]);
+    const after = await page.evaluate(() => ({
+      x: window.scrollX,
+      y: window.scrollY,
+      fields: document.querySelectorAll("textarea").length,
+    }));
+    expect(after).toEqual(before);
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("TEXTAREA");
+  });
+}
+
+test("the menu on a link saved on its own has no found-on page", async ({ page }) => {
+  await openStory(page, "app-link-address--menu-saved-on-its-own");
+  await expect(item(page, "Open link")).toBeVisible();
+  await expect(item(page, "Copy link address")).toBeVisible();
+  await expect(item(page, "Open page it was found on")).toHaveCount(0);
+});
+
+test("no link actions for several items, an image, or a link without its own address", async ({
+  page,
+}) => {
+  const linkItems = ["Open link", "Open page it was found on", "Copy link address"];
+  await openStory(page, "app-link-address--pair");
+  await page.keyboard.press("Escape");
+  const cards = page.getByRole("option");
+  await expect(cards).toHaveCount(2);
+  await cards.nth(0).click();
+  await cards.nth(1).click({ modifiers: ["Shift"] });
+  await cards.nth(1).click({ button: "right" });
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  for (const name of linkItems) await expect(item(page, name)).toHaveCount(0);
+  for (const story of ["app-link-address--image-source", "app-link-address--legacy"]) {
+    await openStory(page, story);
+    await page.keyboard.press("Escape");
+    await page.getByRole("option").first().click({ button: "right" });
+    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    for (const name of linkItems) await expect(item(page, name)).toHaveCount(0);
+  }
+});
+
+test("the address opens the link and the found-on site opens the page", async ({ page }) => {
+  await openStory(page, "app-link-address--found-on-a-page");
+  const panel = inspector(page);
+  await expect(panel.getByRole("heading", { name: "Link" })).toBeVisible();
+  await panel
+    .getByRole("link", { name: "studio.example.com/work/harbour-festival-posters" })
+    .click();
+  await panel.getByRole("link", { name: "journal.example.org" }).click();
+  expect(await opened(page)).toEqual([LINK, PAGE]);
+});
+
+test("a link saved on its own shows one address and no found-on line", async ({ page }) => {
+  await openStory(page, "app-link-address--saved-on-its-own");
+  const panel = inspector(page);
+  await expect(panel.getByRole("link")).toHaveCount(1);
+  await expect(panel.getByText("Found on")).toHaveCount(0);
+});
+
+test("the whole address shows on hover and on keyboard focus", async ({ page }) => {
+  await openStory(page, "app-link-address--long-address");
+  // The story leaves the pointer on the address, its tooltip open.
+  const tip = page.locator(".sq-tooltip");
+  await expect(tip).toHaveText(LONG);
+  const panel = inspector(page);
+  const link = panel.getByRole("link").first();
+  await expect(link).toHaveText("archive.example.co.uk/…/plakat-für-die-ausstellung-„form“-zürich");
+  const away = panel.getByRole("heading", { name: "Collections" });
+  await link.hover();
+  await away.hover();
+  await expect(tip).toBeHidden();
+  // Keyboard focus opens it at once; leaving closes it.
+  await link.focus();
+  await expect(tip).toHaveText(LONG);
+  await panel.getByRole("textbox", { name: "Title" }).focus();
+  await expect(tip).toBeHidden();
+  await link.hover();
+  await expect(tip).toHaveText(LONG);
+  // The found-on site's hover text is the page's title (the address's tooltip covers that line
+  // while it is open, so the pointer leaves first).
+  await away.hover();
+  await expect(tip).toBeHidden();
+  await panel.getByRole("link", { name: "forum.example.net" }).hover();
+  await expect(tip).toHaveText("Swiss posters, a thread");
+});
+
+test("the address's tooltip sits below the whole Link section", async ({ page }) => {
+  await openStory(page, "app-link-address--long-address");
+  const section = inspector(page).locator("section").filter({ hasText: "Found on" });
+  const tip = page.locator(".sq-tooltip");
+  await expect(tip).toBeVisible();
+  const s = await section.boundingBox();
+  const t = await tip.boundingBox();
+  expect(s && t && t.y >= s.y + s.height).toBe(true);
+});
+
+test("a hostile address: the real site, read left to right, its tooltip inside the window", async ({
+  page,
+}) => {
+  await openStory(page, "app-link-address--odd-address");
+  const link = inspector(page).getByRole("link").first();
+  await expect(link).toHaveText("evil.example/שלום/עולם/123");
+  // The site and each segment are isolated: on screen they run left to right, site first.
+  const lefts = await link
+    .locator(":scope > *")
+    .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+  expect(lefts).toHaveLength(4);
+  expect([...lefts].sort((a, b) => a - b)).toEqual(lefts);
+  const box = await link.boundingBox();
+  expect(lefts[0]).toBeCloseTo(box?.x ?? -1, 0);
+  // The tooltip holds the stored address from its start, wrapped and cut, inside the window.
+  const tip = page.locator(".sq-tooltip");
+  await expect(tip).toContainText("https://good.example@evil.example/%D7%A9");
+  const t = await tip.boundingBox();
+  const view = page.viewportSize();
+  expect(t && view && t.y >= 0 && t.y + t.height <= view.height).toBe(true);
+  expect(t && view && t.x >= 0 && t.x + t.width <= view.width).toBe(true);
+  // The page stays usable with it open.
+  const title = inspector(page).getByRole("textbox", { name: "Title" });
+  await title.click();
+  await expect(title).toBeFocused();
+  await inspector(page).getByRole("heading", { name: "Collections" }).hover();
+  await expect(tip).toBeHidden();
+});
+
+test("a link with no address of its own keeps the Source section", async ({ page }) => {
+  await openStory(page, "app-link-address--legacy");
+  const panel = inspector(page);
+  await expect(panel.getByRole("heading", { name: "Source" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Link" })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Notes on poster type" })).toBeVisible();
+});
+
+test("a menu taller than the window scrolls, and every item is reachable by key and pointer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 260 });
+  await openStory(page, "app-link-address--menu-found-on-a-page");
+  const menu = page.getByRole("menu");
+  const items = menu.getByRole("menuitem");
+  await expect(items.first()).toBeVisible();
+  const box = await menu.boundingBox();
+  expect(box && box.y >= 0 && box.y + box.height <= 260).toBe(true);
+  expect(await menu.evaluate((m) => m.scrollHeight > m.clientHeight)).toBe(true);
+  const last = items.last();
+  // By key: the highlighted item scrolls into view, down and back up.
+  await page.keyboard.press("End");
+  await expect(last).toHaveAttribute("data-highlighted", "");
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Home");
+  await expect(items.first()).toHaveAttribute("data-highlighted", "");
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  // By pointer: the wheel scrolls the menu, and the last item takes the pointer.
+  await menu.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await last.hover();
+  await expect(last).toHaveAttribute("data-highlighted", "");
+  // Its corners stay round.
+  expect(await menu.evaluate((m) => getComputedStyle(m).borderTopLeftRadius)).not.toBe("0px");
+});

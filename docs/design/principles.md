@@ -64,6 +64,10 @@ Will: "I think I like A's hero and end CTA with B's main body layout of headings
 
 Approved by Will with "Yes, build it." Still open with him: light only or following the system appearance (both are built; the choice is one constant), and the footer credit.
 
+## A link's address, round 9 (2026-11-30)
+
+Will chose **A, one Link section**, and accepted the rest on the designer's recommendation ("I'm just going to blindly accept the rest"). For link and post items the Inspector's first section is labelled "Link": the link's own address, then a muted line "Found on <site>" (the host only, the page's title as its hover text) only when the page it was found on differs, then "Added <date>". A link saved on its own shows one address. Images, files and notes keep "Source". The address is shortened for display only: no scheme, no leading `www.`, no query and no `#` part, %-codes shown as letters, the host as stored (punycode stays punycode); past two lines the middle of the path becomes "…", keeping the site and the last segment; hover shows the whole address. The item menu gains "Open link", "Open page it was found on" (only when the two differ) and "Copy link address" at its top. Double-click and Return still open the focused view; the card is unchanged.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
