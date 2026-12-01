@@ -1,0 +1,65 @@
+name: empty-trash
+description: Emptying the trash deletes everything in it forever in one activity and says how many; the feed reports each deletion by id.
+covers: [items.emptyTrash, sync.changes]
+clients:
+  agent: { kind: agent, scopes: [read, add, organize] }
+steps:
+  - call: items.add
+    params: { inputs: { $repeat: 3, each: { kind: note, text: "empty ${i}" } } }
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, c: result.outcomes.2.id }
+  - call: items.trash
+    params: { ids: ["${a}", "${b}"] }
+  - call: library.info
+    save: { before: result.latestCursor }
+  - call: items.emptyTrash
+    as: agent
+    params: {}
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: items.emptyTrash
+    params: {}
+    expect: { result: { deleted: 2, activityId: { $type: string } } }
+    save: { emptied: result.activityId }
+  - call: sync.changes
+    note: a deletion is op delete on the item, by id
+    params: { cursor: "${before}", entities: [item] }
+    expect:
+      result:
+        changes:
+          - { entity: item, key: "${a}", op: delete, activityId: "${emptied}" }
+          - { entity: item, key: "${b}", op: delete, activityId: "${emptied}" }
+  - call: sync.changes
+    note: the deleted items' earlier entries left the feed; the kept item's did not
+    params: { entities: [item] }
+    expect:
+      result:
+        changes:
+          - { key: "${c}", op: upsert }
+          - { key: "${a}", op: delete }
+          - { key: "${b}", op: delete }
+  - call: items.get
+    params: { ids: ["${a}", "${b}", "${c}"] }
+    expect: { result: { items: [{ id: "${c}" }], missing: ["${a}", "${b}"] } }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      {
+        result:
+          {
+            activities:
+              [
+                {
+                  id: "${emptied}",
+                  command: items.emptyTrash,
+                  deleted: 2,
+                  cannotUndo: deleted_forever,
+                },
+              ],
+          },
+      }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${emptied}" } }
+    expect: { error: { code: CONFLICT, details: { reason: deleted_forever } } }
+  - call: items.emptyTrash
+    note: an empty trash changes nothing
+    params: {}
+    expect: { result: { deleted: 0, activityId: null } }

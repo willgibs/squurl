@@ -11,7 +11,12 @@ export interface Activity {
   at: Timestamp;
   undoes?: ActivityID | undefined;
   undoneBy?: ActivityID | undefined;
+  deleted?: number | undefined;
+  cannotUndo?: ActivityCannotUndo | undefined;
 }
+
+export type ActivityCannotUndo = "deleted_forever" | "needs_deleted_item";
+export const ActivityCannotUndoValues = ["deleted_forever", "needs_deleted_item"] as const;
 
 /** One entry in the activity log: "act_" and a 26-character ULID. */
 export type ActivityID = string & z.$brand<"ActivityID">;
@@ -557,6 +562,20 @@ export interface ItemsAddResult {
   activityId: ActivityID | null;
 }
 
+export interface ItemsDeleteForeverResult {
+  deleted: number;
+  notInTrash: ItemID[];
+  missing: ItemID[];
+  activityId: ActivityID | null;
+}
+
+export type ItemsEmptyTrashParams = Record<string, never>;
+
+export interface ItemsEmptyTrashResult {
+  deleted: number;
+  activityId: ActivityID | null;
+}
+
 export interface ItemsGetParams {
   ids: ItemID[];
 }
@@ -875,7 +894,7 @@ export interface UndoBatch {
   id: BatchID;
 }
 
-/** One activity, or every not-yet-undone activity in a batch (newest first). A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes. */
+/** One activity, or every not-yet-undone activity in a batch (newest first); an undo in the batch of another activity in it is skipped too, since the two cancel out. A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason "not_own_activity") and nothing changes. */
 export type UndoTarget = UndoActivity | UndoBatch;
 
 export interface UpsertConflict {

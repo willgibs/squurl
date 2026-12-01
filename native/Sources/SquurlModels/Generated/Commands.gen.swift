@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.7.0"
+    public static let version = "0.8.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -18,6 +18,10 @@ extension API {
         public static let urlFetchTimeoutMs = 30000
         /// Redirects one url download may follow; one more fails.
         public static let urlFetchMaxRedirects = 5
+        /// Days an item stays in the trash before the core deletes it forever (TRASH_DAYS_BEFORE_DELETION).
+        public static let trashDaysBeforeDeletion = 30
+        /// Days the activity log keeps an activity and the feed a deletion marker (ACTIVITY_KEEP_DAYS).
+        public static let activityKeepDays = 30
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -71,7 +75,7 @@ extension API {
             public static let info = CommandInfo(name: "items.update", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
-        /// Move items to the trash. Undoable; nothing is deleted permanently.
+        /// Move items to the trash. Undoable. Items left in the trash for 30 days are deleted forever by Squurl.
         public enum ItemsTrash: APICommand {
             public typealias Params = API.ItemIDsParams
             public typealias Result = API.ItemsStateResult
@@ -83,6 +87,20 @@ extension API {
             public typealias Params = API.ItemIDsParams
             public typealias Result = API.ItemsStateResult
             public static let info = CommandInfo(name: "items.restore", scope: .organize, mutates: true, mcp: true, layer: .core)
+        }
+
+        /// Delete items in the trash forever: the record and its files. Ids not in the trash are left alone. Cannot be undone.
+        public enum ItemsDeleteForever: APICommand {
+            public typealias Params = API.ItemIDsParams
+            public typealias Result = API.ItemsDeleteForeverResult
+            public static let info = CommandInfo(name: "items.deleteForever", scope: .destroy, mutates: true, mcp: false, layer: .core)
+        }
+
+        /// Delete everything in the trash forever, in one activity. Cannot be undone.
+        public enum ItemsEmptyTrash: APICommand {
+            public typealias Params = API.ItemsEmptyTrashParams
+            public typealias Result = API.ItemsEmptyTrashResult
+            public static let info = CommandInfo(name: "items.emptyTrash", scope: .destroy, mutates: true, mcp: false, layer: .core)
         }
 
         /// Hide items from the library without trashing them.
@@ -320,6 +338,8 @@ extension API {
             ItemsUpdate.info,
             ItemsTrash.info,
             ItemsRestore.info,
+            ItemsDeleteForever.info,
+            ItemsEmptyTrash.info,
             ItemsHide.info,
             ItemsUnhide.info,
             CollectionsList.info,

@@ -281,7 +281,7 @@ enum WriteTools {
     static let trashItems = stateTool(
         name: "trash_items", title: "Trash items", command: "items.trash",
         description:
-            "Move up to 500 items to the trash. Nothing is deleted permanently; restore_items or undo brings them back. \(undoNotice)",
+            "Move up to 500 items to the trash; restore_items or undo brings them back. Squurl deletes items that stay in the trash for \(API.Limits.trashDaysBeforeDeletion) days, and then nothing brings them back. \(undoNotice)",
         destructive: true, verb: "Moved", rest: "to the trash")
 
     static let restoreItems = stateTool(
@@ -368,7 +368,7 @@ enum WriteTools {
     static let undo = Tool(
         name: "undo", title: "Undo",
         description:
-            "Undo this agent's own work: an activity id (act_...), a batch id (bat_...), or last_batch for everything in its current batch. Fails without changing anything if the user edited those records since, or if it is not this agent's work.",
+            "Undo this agent's own work: an activity id (act_...), a batch id (bat_...), or last_batch for everything in its current batch. Fails without changing anything if the user edited those records since, if one of them has since been deleted forever, or if it is not this agent's work.",
         inputSchema: Schema.object(
             [
                 "target": Schema.described(

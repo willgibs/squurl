@@ -13,7 +13,9 @@ never trimmed, and `clients.create` refusing kind `app`; see "Request depth" and
 on `Item`, a link's own address; see "Links"; in 0.6.0 one rule for `filter.text` in every core,
 which reads tag names; see "Text search"; in 0.7.0 `palette`, `analysis` and `imageTextLength`
 on `Item`, `items.imageText`, the `analysis.ready` event and `analysisPendingCount` in
-`library.info`; see "Picture analysis").
+`library.info`; see "Picture analysis"; in 0.8.0 `items.deleteForever`, `items.emptyTrash`,
+`TRASH_DAYS_BEFORE_DELETION`, `ACTIVITY_KEEP_DAYS`, `deleted` and `cannotUndo` on `Activity`
+and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -430,6 +432,27 @@ activities, and a batch only when every activity in it is theirs; otherwise SCOP
 Mutating results return `activityId` (null when nothing changed) so callers can undo exactly
 what they did.
 
+**Trash.** `items.trash` is undoable. `items.deleteForever` (ids) and `items.emptyTrash` (all)
+delete items that are in the trash forever: the record, its tags, collection memberships, search
+rows, recognized text, vectors and palette, and its files inside the library (the original and
+every derived file). An id not in the trash is answered in `notInTrash` and left alone. Both need
+`destroy`, which only the app holds: no agent, CLI, extension or phone can delete, and no MCP tool
+reaches them. Each call is one activity with `deleted` (how many) and `cannotUndo:
+"deleted_forever"`; it keeps no title, address or file name. Every earlier activity that changed a
+deleted item gets `cannotUndo: "needs_deleted_item"`. `history.undo` answers CONFLICT with that
+reason for either (a batch holding one changes nothing). The core itself deletes forever what has
+been in the trash for `TRASH_DAYS_BEFORE_DELETION` (30) days, as an activity of the app's client
+with command `trash.expire`, and removes activity older than `ACTIVITY_KEEP_DAYS` (30) days;
+both when the library opens and once a day while it is open. `trash.expire` is the one activity
+nobody started: it is recorded under the app's own client, is told apart by its command, and has
+a batch of its own (it never joins a person's batch). An activity is removed only when it is
+itself older than thirty days: a younger undo of a removed activity stays in `history.list`, so
+`undoes` and `undoneBy` may name an activity that is no longer kept. A removed activity is
+NOT_FOUND to `history.undo`, and so is an undo (or an undo of an undo) that names one. In the change feed a deletion is `op: "delete"` on
+entity `item` (and on its tags and memberships); the item's earlier rows leave the feed then, and
+the marker itself after `ACTIVITY_KEEP_DAYS`. A cursor older than a removed marker gets
+CURSOR_EXPIRED: resync from scratch.
+
 **Store errors to API codes** (for the core's command handler):
 
 | `StoreError` | API error |
@@ -440,6 +463,7 @@ what they did.
 | `siblingsChanged` | CONFLICT, `reason: "siblings_changed"` |
 | `alreadyUndone` | CONFLICT, `reason: "already_undone"` |
 | `undoConflict` | CONFLICT, `reason: "changed_since"` or `"depends_on_later"` |
+| `cannotUndo` | CONFLICT, `reason: "deleted_forever"` or `"needs_deleted_item"` |
 | `cursorExpired` | CURSOR_EXPIRED |
 | `libraryLocked`, `closed` | LIBRARY_LOCKED, retryable |
 | `newerFormat`, `notALibrary`, `integrityCheckFailed`, `alreadyExists`, `unknownTable` | INTERNAL (open-time problems the app shows itself) |

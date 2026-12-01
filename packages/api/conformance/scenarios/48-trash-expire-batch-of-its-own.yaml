@@ -1,0 +1,42 @@
+name: trash-expire-batch-of-its-own
+description: The thirty-day deletion runs between two changes a person groups in one batch; it has a batch of its own, so undoing the person's batch never meets it.
+covers: [history.undo, history.list]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: old in the trash }, { kind: note, text: kept }] }
+    save: { old: result.outcomes.0.id, kept: result.outcomes.1.id }
+  - call: items.trash
+    params: { ids: ["${old}"] }
+  - advanceDays: 29
+  - call: library.info
+    note: the day's check, with nothing due yet
+  - advanceDays: 0.99
+  - call: tags.add
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A
+    params: { name: before, itemIds: ["${kept}"] }
+  - advanceDays: 0.02
+  - call: tags.add
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A
+    params: { name: after, itemIds: ["${kept}"] }
+    note: the day's check runs first and deletes the old item
+  - call: history.list
+    params: { limit: 2 }
+    expect:
+      { result: { activities: [{ command: tags.add }, { command: trash.expire, deleted: 1 }] } }
+    save: { expiry: result.activities.1.id, expiryBatch: result.activities.1.batchId }
+  - call: history.list
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A }
+    expect: { result: { activities: [{ command: tags.add }, { command: tags.add }] } }
+  - call: history.undo
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3D6A } }
+    expect: { result: { undone: { $len: 2 } } }
+  - call: history.list
+    params: { batchId: "${expiryBatch}" }
+    expect:
+      {
+        result:
+          { activities: [{ id: "${expiry}", command: trash.expire, undoneBy: { $absent: true } }] },
+      }
+  - call: items.get
+    params: { ids: ["${old}", "${kept}"] }
+    expect: { result: { missing: ["${old}"] } }

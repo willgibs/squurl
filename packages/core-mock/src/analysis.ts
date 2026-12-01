@@ -160,6 +160,11 @@ export class MockAnalysis {
     private readonly emit: (itemIds: ItemID[]) => void,
   ) {}
 
+  /** Drops what was read from an item deleted forever. */
+  forget(id: ItemID): void {
+    this.readings.delete(id);
+  }
+
   /** Seeded items are read already; the newest sample images in the library carry the texts. */
   seed(): void {
     const pictures = [...this.tables.item.values()]

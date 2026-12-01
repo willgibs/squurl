@@ -382,6 +382,33 @@ export const ItemsStateResult = named(
   }),
 );
 
+// items.deleteForever, items.emptyTrash -------------------------------------
+
+export const ItemsDeleteForeverResult = named(
+  "ItemsDeleteForeverResult",
+  z.object({
+    /** How many items were deleted forever. */
+    deleted: z.int().nonnegative(),
+    /** Ids that are not in the trash: left alone (move them to the trash first). */
+    notInTrash: z.array(ItemID),
+    missing: z.array(ItemID),
+    /** The activity recording the deletion (it cannot be undone); null when nothing was deleted. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
+export const ItemsEmptyTrashParams = named("ItemsEmptyTrashParams", z.object({}));
+
+export const ItemsEmptyTrashResult = named(
+  "ItemsEmptyTrashResult",
+  z.object({
+    /** How many items were deleted forever. */
+    deleted: z.int().nonnegative(),
+    /** Null when the trash was already empty. */
+    activityId: ActivityID.nullable(),
+  }),
+);
+
 // items.media --------------------------------------------------------------
 
 export const MediaVariant = named("MediaVariant", z.enum(["thumbnail", "large", "original"]), {

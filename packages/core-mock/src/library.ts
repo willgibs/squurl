@@ -28,6 +28,14 @@ import { handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
 import { grantable, labelFrom, MockService, revokedMessage } from "./service.ts";
 import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
+import {
+  DAY_MS,
+  deleteItemRows,
+  pruneActivity,
+  sealDeletion,
+  trashCutoff,
+  trashedIds,
+} from "./trash.ts";
 
 export interface MockOptions {
   /** Fixture seed. The same seed gives the same library, ids included. Default 1. */
@@ -151,7 +159,13 @@ export class MockLibrary {
   readonly createdAt: number;
   epoch: string;
   locked = false;
+  /** The newest deletion marker removed from the feed: an older cursor has missed it. */
+  feedFloor = 0;
   private clock: number;
+  /** When the thirty-day rules last ran (mock clock). */
+  private lastExpiry = 0;
+  /** The client the core's own deletions are recorded under ("Squurl", kind app). */
+  private systemClient: MockClient | undefined;
   private readonly ids: UlidFactory;
   private latency: MockOptions["latency"];
   private readonly listeners = new Set<(event: Event) => void>();
@@ -180,6 +194,51 @@ export class MockLibrary {
       }),
     );
     this.analysis.seed();
+    // Opening the library runs the thirty-day rules.
+    this.expire();
+  }
+
+  /** Moves the mock clock forward (tests: thirty days pass without waiting). */
+  advanceClock(ms: number): void {
+    this.clock += ms;
+  }
+
+  /**
+   * The thirty-day rules (README "Trash"): deletes forever what has been in the trash for
+   * TRASH_DAYS_BEFORE_DELETION days, as Squurl (command trash.expire), and removes activity
+   * older than ACTIVITY_KEEP_DAYS with the feed markers of removed deletions. Runs when the
+   * library opens and, while it is open, before the first request of each new day.
+   */
+  expire(): void {
+    const now = this.now();
+    this.lastExpiry = now;
+    const ids = trashedIds(this, trashCutoff(now));
+    if (ids.length > 0) {
+      this.systemClient ??= {
+        id: this.makeId<ClientID>("cli"),
+        name: "Squurl",
+        kind: "app",
+        scopes: grantable("app", DEFAULT_SCOPES.app),
+        label: "squurl",
+        state: "paired",
+      };
+      const { activityId } = this.write(
+        this.systemClient,
+        "trash.expire",
+        this.makeId<BatchID>("bat"),
+        "",
+        (tx) => {
+          for (const id of ids) deleteItemRows(this, tx, id);
+        },
+      );
+      if (activityId) sealDeletion(this, activityId, ids.length);
+    }
+    this.feedFloor = Math.max(this.feedFloor, pruneActivity(this, now));
+  }
+
+  /** The daily check: runs `expire` once a day of mock clock has passed since the last run. */
+  private expireIfDue(): void {
+    if (this.clock - this.lastExpiry >= DAY_MS) this.expire();
   }
 
   /** Finishes every pending picture analysis now (and emits analysis.ready); returns the ids. */
@@ -363,6 +422,7 @@ export class MockLibrary {
     if (this.locked) {
       return fail("LIBRARY_LOCKED", "The library is busy; try again shortly.", { retryable: true });
     }
+    this.expireIfDue();
     const batchId = parsed.data.batchId ?? this.makeId<BatchID>("bat");
     let lastActivity: ActivityID | undefined;
     const ctx: Context = {

@@ -37,6 +37,7 @@ import {
   undoConflicts,
 } from "./store.ts";
 import { queryWords, textMatches } from "./text-search.ts";
+import { deleteItemRows, sealDeletion, sortIds, trashedIds } from "./trash.ts";
 
 type Handlers = { [K in CommandName]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K> };
 
@@ -584,6 +585,32 @@ function itemState(
   };
 }
 
+// Deleting forever ------------------------------------------------------------------
+
+function deleteForever(
+  ctx: Context,
+  ids: ItemID[],
+): { deleted: number; activityId: ActivityID | null } {
+  const { activityId } = ctx.write("", (tx) => {
+    for (const id of ids) deleteItemRows(ctx.lib, tx, id);
+  });
+  if (!activityId) return { deleted: 0, activityId: null };
+  sealDeletion(ctx.lib, activityId, ids.length);
+  return { deleted: ids.length, activityId };
+}
+
+function itemsDeleteForever(
+  ctx: Context,
+  p: ParamsOf<"items.deleteForever">,
+): ResultOf<"items.deleteForever"> {
+  const { trashed, notInTrash, missing } = sortIds(ctx.lib, p.ids);
+  return { ...deleteForever(ctx, trashed), notInTrash, missing };
+}
+
+function itemsEmptyTrash(ctx: Context): ResultOf<"items.emptyTrash"> {
+  return deleteForever(ctx, trashedIds(ctx.lib));
+}
+
 // History ------------------------------------------------------------------------
 
 /** Rows that refer to an item, collection or tag the undo of `target` would delete. */
@@ -647,7 +674,12 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     targets = [target];
   } else {
     const id = p.target.id;
-    targets = activities.filter((a) => a.batchId === id && !a.undoneBy).reverse();
+    const inBatch = new Set(activities.filter((a) => a.batchId === id).map((a) => a.id));
+    // An undo of another activity in the batch cancels out with it (that one is skipped as
+    // already undone), so undoing the batch never redoes what the batch itself took back.
+    targets = activities
+      .filter((a) => a.batchId === id && !a.undoneBy && !(a.undoes && inBatch.has(a.undoes)))
+      .reverse();
     if (targets.length === 0)
       throw new MockError("NOT_FOUND", `no undoable activity in batch ${id}`, { id });
   }
@@ -661,6 +693,28 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
         reason: "not_own_activity",
         activityId: foreign.id,
       });
+    }
+  }
+  const blocked = targets.find((a) => a.cannotUndo);
+  if (blocked?.cannotUndo) {
+    throw new MockError(
+      "CONFLICT",
+      blocked.cannotUndo === "deleted_forever"
+        ? `${blocked.id} deleted items forever; it cannot be undone`
+        : `${blocked.id} changed an item that has since been deleted forever`,
+      { reason: blocked.cannotUndo, activityId: blocked.id },
+    );
+  }
+  // An undo (or an undo of an undo) of an activity the thirty-day rules removed would undo or
+  // redo it: answered as for a missing activity.
+  for (const target of targets) {
+    for (let next = target.undoes; next; ) {
+      const id: ActivityID = next;
+      next = mustGet(
+        activities.find((a) => a.id === id),
+        "activity",
+        id,
+      ).undoes;
     }
   }
   const tx = new Tx(lib.tables, lib.now());
@@ -741,7 +795,8 @@ function syncChanges(ctx: Context, p: ParamsOf<"sync.changes">): ResultOf<"sync.
   const feed = lib.tables.feed;
   const latest = lib.tables.seq;
   const from = p.cursor?.seq ?? 0;
-  if (p.cursor && (p.cursor.epoch !== lib.epoch || from > latest)) {
+  // A cursor before a removed deletion marker has missed that deletion.
+  if (p.cursor && (p.cursor.epoch !== lib.epoch || from > latest || from < lib.feedFloor)) {
     throw new MockError("CURSOR_EXPIRED", "the change feed restarted; resync from scratch", {
       epoch: lib.epoch,
     });
@@ -937,6 +992,8 @@ export const handlers: Handlers = {
 
   "items.trash": itemState("Trashed", "trashedAt", true),
   "items.restore": itemState("Restored", "trashedAt", false),
+  "items.deleteForever": itemsDeleteForever,
+  "items.emptyTrash": itemsEmptyTrash,
   "items.hide": itemState("Hid", "hiddenAt", true),
   "items.unhide": itemState("Unhid", "hiddenAt", false),
 
@@ -1233,6 +1290,8 @@ export const handlers: Handlers = {
         at: iso(a.at),
         ...(a.undoes ? { undoes: a.undoes } : {}),
         ...(a.undoneBy ? { undoneBy: a.undoneBy } : {}),
+        ...(a.deleted !== undefined ? { deleted: a.deleted } : {}),
+        ...(a.cannotUndo ? { cannotUndo: a.cannotUndo } : {}),
       })),
       hasMore: rows.length > limit,
     };

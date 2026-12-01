@@ -74,7 +74,7 @@ export const commandTable = {
   },
   "items.trash": {
     name: "items.trash",
-    summary: "Move items to the trash. Undoable; nothing is deleted permanently.",
+    summary: "Move items to the trash. Undoable. Items left in the trash for 30 days are deleted forever by Squurl.",
     scope: "organize",
     mutates: true,
     mcp: true,
@@ -86,6 +86,22 @@ export const commandTable = {
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  },
+  "items.deleteForever": {
+    name: "items.deleteForever",
+    summary: "Delete items in the trash forever: the record and its files. Ids not in the trash are left alone. Cannot be undone.",
+    scope: "destroy",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  },
+  "items.emptyTrash": {
+    name: "items.emptyTrash",
+    summary: "Delete everything in the trash forever, in one activity. Cannot be undone.",
+    scope: "destroy",
+    mutates: true,
+    mcp: false,
     layer: "core",
   },
   "items.hide": {
@@ -359,6 +375,8 @@ export interface CommandMap {
   "items.update": { params: T.ItemsUpdateParams; result: T.ItemsUpdateResult };
   "items.trash": { params: T.ItemIDsParams; result: T.ItemsStateResult };
   "items.restore": { params: T.ItemIDsParams; result: T.ItemsStateResult };
+  "items.deleteForever": { params: T.ItemIDsParams; result: T.ItemsDeleteForeverResult };
+  "items.emptyTrash": { params: T.ItemsEmptyTrashParams; result: T.ItemsEmptyTrashResult };
   "items.hide": { params: T.ItemIDsParams; result: T.ItemsStateResult };
   "items.unhide": { params: T.ItemIDsParams; result: T.ItemsStateResult };
   "collections.list": { params: T.CollectionsListParams; result: T.CollectionsListResult };

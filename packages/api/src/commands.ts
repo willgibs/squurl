@@ -51,6 +51,9 @@ import {
   ItemIDsParams,
   ItemsAddParams,
   ItemsAddResult,
+  ItemsDeleteForeverResult,
+  ItemsEmptyTrashParams,
+  ItemsEmptyTrashResult,
   ItemsGetParams,
   ItemsGetResult,
   ItemsImageTextParams,
@@ -64,6 +67,7 @@ import {
   ItemsUpdateResult,
 } from "./items.ts";
 import { LibraryInfoParams, LibraryInfoResult } from "./library.ts";
+import { TRASH_DAYS_BEFORE_DELETION } from "./limits.ts";
 import type { CommandLayer, Scope } from "./primitives.ts";
 import {
   SyncChangesParams,
@@ -203,7 +207,7 @@ export const commands = [
   }),
   command({
     name: "items.trash",
-    summary: "Move items to the trash. Undoable; nothing is deleted permanently.",
+    summary: `Move items to the trash. Undoable. Items left in the trash for ${TRASH_DAYS_BEFORE_DELETION} days are deleted forever by Squurl.`,
     params: ItemIDsParams,
     result: ItemsStateResult,
     scope: "organize",
@@ -219,6 +223,27 @@ export const commands = [
     scope: "organize",
     mutates: true,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.deleteForever",
+    summary:
+      "Delete items in the trash forever: the record and its files. Ids not in the trash are left alone. Cannot be undone.",
+    params: ItemIDsParams,
+    result: ItemsDeleteForeverResult,
+    scope: "destroy",
+    mutates: true,
+    mcp: false,
+    layer: "core",
+  }),
+  command({
+    name: "items.emptyTrash",
+    summary: "Delete everything in the trash forever, in one activity. Cannot be undone.",
+    params: ItemsEmptyTrashParams,
+    result: ItemsEmptyTrashResult,
+    scope: "destroy",
+    mutates: true,
+    mcp: false,
     layer: "core",
   }),
   command({

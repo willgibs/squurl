@@ -150,3 +150,15 @@ function requestOfBytesTooLarge(bytes: number): ApiError | null {
 
 /** The most text `items.imageText` returns for one item, in code points (cut at a line end). */
 export const IMAGE_TEXT_MAX = 20_000;
+
+/**
+ * Days an item stays in the trash before the core deletes it forever. Fixed: there is no setting.
+ * A client works out the days left from `trashedAt` and this number; it never types 30 itself.
+ */
+export const TRASH_DAYS_BEFORE_DELETION = 30;
+
+/**
+ * Days the activity log keeps an activity (and the change feed a deletion's marker). Older ones
+ * are removed when the library opens and once a day while it is open.
+ */
+export const ACTIVITY_KEEP_DAYS = 30;

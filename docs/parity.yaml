@@ -117,6 +117,12 @@ rows:
     status: in-progress
     tests:
       - packages/api/conformance/scenarios/07-trash-hide.yaml
+      - packages/api/conformance/scenarios/44-delete-forever.yaml
+      - packages/api/conformance/scenarios/45-empty-trash.yaml
+      - packages/api/conformance/scenarios/46-undo-batch-after-undone.yaml
+      - packages/core-mock/src/trash.test.ts
+      - native/Tests/SquurlStoreTests/TrashTests.swift
+      - native/Tests/SquurlCoreTests/TrashCoreTests.swift
       - apps/workbench/tests/interaction/shell.spec.ts
   - id: organize.multi-select
     area: organize

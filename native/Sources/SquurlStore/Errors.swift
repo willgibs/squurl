@@ -28,6 +28,9 @@ public enum StoreError: Error, Hashable, Sendable {
     case siblingsChanged
     /// The activity has already been undone.
     case alreadyUndone(String)
+    /// The activity can never be undone: it deleted items forever (`deleted_forever`) or changed
+    /// an item deleted forever since (`needs_deleted_item`).
+    case cannotUndo(activity: String, reason: String)
     /// Invalid input, such as an empty name.
     case invalid(String)
     /// The batch already holds another client's activities; nothing was written.

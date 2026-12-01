@@ -41,6 +41,16 @@ test("the committed generated files match the schemas", () => {
   }
 });
 
+test("deleting forever needs destroy, which no agent can hold, and no MCP tool reaches it", () => {
+  for (const name of ["items.deleteForever", "items.emptyTrash"] as const) {
+    expect(commandTable[name].scope).toBe("destroy");
+    expect(commandTable[name].mcp).toBe(false);
+  }
+  for (const kind of ["agent", "cli", "extension", "phone"] as const) {
+    expect(GRANTABLE_SCOPES[kind] as readonly string[]).not.toContain("destroy");
+  }
+});
+
 test("every command declares scope, mutation and MCP exposure, in a known namespace", () => {
   expect(API_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
   for (const c of commands) {
@@ -74,7 +84,7 @@ test("every command declares scope, mutation and MCP exposure, in a known namesp
 test("the layer of the 0.1 commands is the core, and the service holds clients and inbox", () => {
   const service = commands.filter((c) => c.layer === "service").map((c) => c.name);
   expect(service.every((n) => n.startsWith("clients.") || n.startsWith("inbox."))).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(28);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(30);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {

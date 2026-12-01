@@ -16,6 +16,8 @@ enum Routes {
             Route.make(C.ItemsUpdate.self, Handlers.itemsUpdate),
             Route.make(C.ItemsTrash.self) { try await Handlers.state($0, $1, .trashed, true) },
             Route.make(C.ItemsRestore.self) { try await Handlers.state($0, $1, .trashed, false) },
+            Route.make(C.ItemsDeleteForever.self, Handlers.itemsDeleteForever),
+            Route.make(C.ItemsEmptyTrash.self, Handlers.itemsEmptyTrash),
             Route.make(C.ItemsHide.self) { try await Handlers.state($0, $1, .hidden, true) },
             Route.make(C.ItemsUnhide.self) { try await Handlers.state($0, $1, .hidden, false) },
             Route.make(C.CollectionsList.self, Handlers.collectionsList),
@@ -273,6 +275,24 @@ enum Handlers {
             activityId: change.activity)
     }
 
+    static func itemsDeleteForever(_ call: Call, _ params: API.ItemIDsParams) async throws
+        -> API.ItemsDeleteForeverResult
+    {
+        let outcome = try await call.store.deleteForever(params.ids, context: call.context)
+        call.wrote(outcome.activity)
+        return API.ItemsDeleteForeverResult(
+            deleted: outcome.deleted, notInTrash: outcome.notInTrash, missing: outcome.missing,
+            activityId: outcome.activity)
+    }
+
+    static func itemsEmptyTrash(_ call: Call, _: API.ItemsEmptyTrashParams) async throws
+        -> API.ItemsEmptyTrashResult
+    {
+        let outcome = try await call.store.emptyTrash(context: call.context)
+        call.wrote(outcome.activity)
+        return API.ItemsEmptyTrashResult(deleted: outcome.deleted, activityId: outcome.activity)
+    }
+
     // MARK: Collections
 
     static func collectionsList(_ call: Call, _: API.CollectionsListParams) async throws
@@ -444,7 +464,8 @@ enum Handlers {
                     clientName: names[a.clientID].map { String($0.unicodeScalars.prefix(120)) },
                     command: a.kind,
                     summary: a.summary.map { String($0.unicodeScalars.prefix(500)) },
-                    at: a.at, undoes: a.undoes, undoneBy: a.undoneBy)
+                    at: a.at, undoes: a.undoes, undoneBy: a.undoneBy, deleted: a.deleted,
+                    cannotUndo: a.cannotUndo.flatMap(API.ActivityCannotUndo.init(rawValue:)))
             }, hasMore: page.hasMore)
     }
 

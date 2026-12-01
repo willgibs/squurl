@@ -99,7 +99,8 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
       updatedAt: at,
       viewCount: Math.floor(r() * r() * 40),
       ...(r() < 0.01 ? { hiddenAt: at + 1000 } : {}),
-      ...(r() < 0.02 ? { trashedAt: at + 2000 } : {}),
+      // Trashed within the last ten days, so the thirty-day rule keeps the sample's trash.
+      ...(r() < 0.02 ? { trashedAt: Math.max(at + 2000, options.now - 10 * 86_400_000) } : {}),
       contentKey: `seed:${options.seed}:${i}`,
       rev: 0,
     });

@@ -179,6 +179,8 @@ public final class LibraryStore: Sendable {
                 package: package, manifest: manifest, pool: pool, appClientID: appClientID,
                 clock: options.clock, lock: lock, ranIntegrityCheck: checkDue)
             if options.dailySnapshot { _ = try store.snapshotIfDue() }
+            // The thirty-day rules, and files a deletion could not remove last time.
+            _ = try? store.expire()
             return store
         } catch {
             try? pool.close()
@@ -251,7 +253,7 @@ public final class LibraryStore: Sendable {
 
     static func recordActivity(
         _ db: Database, tx: WriteTx, kind: String, context: MutationContext,
-        undoes: ActivityID?
+        undoes: ActivityID?, deletedForever: Int? = nil
     ) throws {
         guard !tx.isEmpty else { return }
         // A batch belongs to the client that wrote in it first. Joining another client's batch
@@ -265,18 +267,23 @@ public final class LibraryStore: Sendable {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        // A deletion forever keeps no journal: it cannot be undone, and the rows it removed
+        // (titles, addresses, file names) must not outlive them.
+        let forward = deletedForever == nil ? try encoder.encode(tx.forward) : Data("[]".utf8)
+        let inverse = deletedForever == nil ? try encoder.encode(tx.inverse) : Data("[]".utf8)
         try db.execute(
             sql: """
                 INSERT INTO activity
-                    (id, batch_id, client_id, kind, summary, at, forward, inverse, undoes, rev)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, batch_id, client_id, kind, summary, at, forward, inverse, undoes, rev,
+                     deleted, cannot_undo)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
             arguments: [
                 tx.activityID.rawValue, context.batch.rawValue, context.client.rawValue, kind,
-                context.summary, tx.now,
-                String(decoding: try encoder.encode(tx.forward), as: UTF8.self),
-                String(decoding: try encoder.encode(tx.inverse), as: UTF8.self),
-                undoes?.rawValue, tx.lastSeq,
+                deletedForever == nil ? context.summary : nil, tx.now,
+                String(decoding: forward, as: UTF8.self),
+                String(decoding: inverse, as: UTF8.self), undoes?.rawValue, tx.lastSeq,
+                deletedForever, deletedForever == nil ? nil : "deleted_forever",
             ])
     }
 
