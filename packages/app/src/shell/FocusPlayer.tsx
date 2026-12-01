@@ -446,6 +446,7 @@ function Track(p: TrackProps): ReactElement {
       aria-valuemax={Math.floor(p.length)}
       aria-valuenow={p.second}
       aria-valuetext={clockOf(p.second, p.length)}
+      data-hover={hover === null ? undefined : ""}
       data-scrubbing={drag.current ? "" : undefined}
       onPointerDown={onDown}
       onPointerMove={onMove}

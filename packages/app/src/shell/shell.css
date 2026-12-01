@@ -830,7 +830,7 @@
   transition: transform var(--sq-dur-hover-out) var(--sq-ease-standard);
 }
 /* Over the track it grows from 4 to 6 px: a transform, so nothing is laid out again. */
-.sq-focus-track:is(:hover, [data-scrubbing]) .sq-focus-rail {
+.sq-focus-track:is(:hover, [data-hover], [data-scrubbing]) .sq-focus-rail {
   transform: scaleY(1.5);
   transition-duration: var(--sq-dur-hover-in);
 }
@@ -866,7 +866,7 @@
     0 1px 3px color-mix(in srgb, var(--sq-ref-grey-950) 35%, transparent);
   opacity: 0;
 }
-.sq-focus-track:is(:hover, :focus-visible, [data-scrubbing]) .sq-focus-knob {
+.sq-focus-track:is(:hover, [data-hover], :focus-visible, [data-scrubbing]) .sq-focus-knob {
   opacity: 1;
 }
 .sq-focus-track:focus-visible .sq-focus-knob {
