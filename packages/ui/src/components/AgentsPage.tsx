@@ -102,7 +102,10 @@ export interface AgentsPageProps {
    * to the clipboard. Without it there is no "Connect an app" button.
    */
   connect?:
-    | { load: (app: ConnectApp) => Promise<SetupTextView>; copy: (text: string) => Promise<void> }
+    | {
+        load: (app: ConnectApp) => Promise<SetupTextView>;
+        copy: (text: string) => Promise<boolean>;
+      }
     | undefined;
   /** An overlay open from the start: an app's ··· menu (stories hold it open). */
   initialOpen?:
@@ -309,6 +312,11 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
         onClick={(e) => {
           connectOpener.current = e.currentTarget;
           setConnecting(true);
+        }}
+        // A Return held on Done closes the panel and repeats here once focus is back: the repeats
+        // must not open it again.
+        onKeyDown={(e) => {
+          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
         }}
       >
         Connect an app

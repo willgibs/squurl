@@ -84,8 +84,8 @@ export interface ConnectAppPanelProps {
   onClose: () => void;
   /** The core's text for an app (`clients.setupText`), shown and copied exactly as given. */
   load: (app: ConnectApp) => Promise<SetupTextView>;
-  /** Puts text on the clipboard; rejects when the system refuses. */
-  copy: (text: string) => Promise<void>;
+  /** Puts text on the clipboard; resolves false when the system refuses. */
+  copy: (text: string) => Promise<boolean>;
   /** The button that opened the panel: focus goes back there. */
   opener: RefObject<HTMLElement | null>;
   /** Where focus goes when that button is gone (the page heading). */
@@ -226,8 +226,8 @@ function ConnectBody({
       )}
       <p className="sq-connect-where" data-pending={helperPath ? undefined : ""}>
         It starts Squurl’s helper at{" "}
-        <span className="sq-connect-mono sq-connect-ink">{helperPath}</span>. If you move Squurl,
-        copy this again.
+        <bdi className="sq-connect-mono sq-connect-ink">{helperPath}</bdi>. If you move Squurl, copy
+        this again.
       </p>
       {copied === "refused" ? (
         <div className="sq-agents-panel sq-agents-banner sq-connect-fault" role="alert">
@@ -247,11 +247,13 @@ function ConnectBody({
             className="sq-connect-copy"
             aria-disabled={ready ? undefined : true}
             onClick={() => {
-              if (!ready || copying.current) return;
+              // Once per press: not again while a copy is on its way or Copy reads "Copied" (a
+              // double click, a held Return).
+              if (!ready || copying.current || copied === "copied") return;
               copying.current = true;
               copy(ready.text)
                 .then(
-                  () => setCopied("copied"),
+                  (ok) => setCopied(ok ? "copied" : "refused"),
                   () => setCopied("refused"),
                 )
                 .finally(() => {

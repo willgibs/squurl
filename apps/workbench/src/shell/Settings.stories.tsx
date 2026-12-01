@@ -45,7 +45,7 @@ interface Setup {
   helperPath?: string;
 }
 
-const noCopy = () => Promise.resolve();
+const noCopy = () => Promise.resolve(true);
 
 function SettingsStory({
   access = true,
@@ -240,4 +240,13 @@ export const ConnectLongPath: Story = {
     connect: { app: "claude_code" },
     helperPath: `/Users/you/${"Very Long Folder Name/".repeat(8)}Squurl.app/Contents/Helpers/squurl`,
   },
+};
+/** For the interaction tests: a text of about 100,000 characters with a direction override in it. */
+export const ConnectHostileText: Story = {
+  args: {
+    ...one,
+    connect: { app: "claude_desktop" },
+    helperPath: `/Applications/‮${"Folder ".repeat(14_300)}/squurl`,
+  },
+  tags: ["no-snap"],
 };

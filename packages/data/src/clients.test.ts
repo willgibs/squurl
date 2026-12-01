@@ -485,7 +485,9 @@ describe("setupText", () => {
     const client = {
       call: async () => ({ setup: "cursor", text: "x", helperPath: "/h" }),
     } as unknown as CoreClient;
-    await expect(setupText(client, "claude_code")).rejects.toThrow(/cursor/);
+    await expect(setupText(client, "claude_code")).rejects.toThrow(
+      "The answer was for another app.",
+    );
   });
 
   it("passes a refusal on", async () => {

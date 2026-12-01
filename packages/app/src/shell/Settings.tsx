@@ -36,6 +36,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
+import { copyText as copyToClipboard } from "./clipboard.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 
 const noop = () => () => {};
@@ -115,13 +116,10 @@ export interface SettingsProps {
   /** How long an app shows as working after its last action (stories hold it). */
   workingMs?: number;
   /** Puts text on the clipboard (Connect an app's Copy); stories pass one that records or refuses. */
-  copyText?: (text: string) => Promise<void>;
+  copyText?: (text: string) => Promise<boolean>;
   /** A page overlay open from the start (stories hold it). */
   initialPanel?: AgentsPageProps["initialOpen"];
 }
-
-// TODO(lane AB): use `copyText` from ./clipboard.ts once it lands; until then the browser's own.
-const clipboardCopy = (text: string): Promise<void> => navigator.clipboard.writeText(text);
 
 export function Settings({
   client,
@@ -131,7 +129,7 @@ export function Settings({
   now,
   timeZone,
   workingMs,
-  copyText = clipboardCopy,
+  copyText = copyToClipboard,
   initialPanel,
 }: SettingsProps): ReactElement | null {
   const [open, setOpen] = useState(initialOpen);

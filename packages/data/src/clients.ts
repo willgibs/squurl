@@ -387,6 +387,6 @@ export async function setupText(
   setup: AgentAppSetup,
 ): Promise<Pick<ClientsSetupTextResult, "text" | "helperPath">> {
   const r = await client.call("clients.setupText", { setup });
-  if (r.setup !== setup) throw new Error(`The core answered for ${r.setup}, not ${setup}`);
+  if (r.setup !== setup) throw new Error("The answer was for another app.");
   return { text: r.text, helperPath: r.helperPath };
 }

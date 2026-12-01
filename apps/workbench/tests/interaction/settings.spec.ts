@@ -799,8 +799,9 @@ test("a reset from elsewhere closes an open pairing panel", async ({ page }) => 
   expect((await list(page))?.pending).toEqual([]);
 });
 
-// Connect an app (R8-3 B). The clipboard is the page's own `navigator.clipboard`, replaced by a
-// recorder (or a refusal) once the app has loaded, so what reaches it can be read back exactly.
+// Connect an app (R8-3 B). Copy goes through the app's copy helper (shell/clipboard.ts): the
+// page's `navigator.clipboard` is replaced before the app loads by a recorder or a refusal, and the
+// older copy command the helper falls back to is recorded (or refused) too.
 const connectPanel = (page: Page) => page.getByRole("dialog", { name: "Connect an app" });
 const segment = (page: Page, name: string) => connectPanel(page).getByRole("button", { name });
 const copied = (page: Page) =>
@@ -813,22 +814,41 @@ const press = async (control: Locator) => {
   await control.press("Enter");
 };
 
-async function recordClipboard(page: Page, refuse = false): Promise<void> {
-  await page.evaluate((no) => {
-    const w = window as { __copied?: string[] };
+/** `records`: the clipboard takes the text. `refuses`: it refuses, the older command works.
+ * `refuses-all`: both refuse. Call before `open`. */
+async function recordClipboard(
+  page: Page,
+  mode: "records" | "refuses" | "refuses-all" = "records",
+): Promise<void> {
+  await page.addInitScript((m) => {
+    const w = window as { __copied?: string[]; __copyEvents?: string[] };
     w.__copied = [];
-    navigator.clipboard.writeText = async (text: string) => {
-      if (no) throw new DOMException("Write permission denied.", "NotAllowedError");
-      w.__copied?.push(text);
-    };
-  }, refuse);
+    w.__copyEvents = [];
+    document.addEventListener("copy", () => {
+      const at = document.activeElement;
+      w.__copyEvents?.push(at instanceof HTMLTextAreaElement ? at.value : "");
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          if (m !== "records")
+            throw new DOMException("Write permission denied.", "NotAllowedError");
+          w.__copied?.push(text);
+        },
+      },
+    });
+    if (m === "refuses-all") document.execCommand = () => false;
+  }, mode);
 }
+const copyEvents = (page: Page) =>
+  page.evaluate(() => (window as { __copyEvents?: string[] }).__copyEvents ?? []);
 
 test("Connect an app: pick an app by keyboard, copy the core's text exactly, Copied for 2 s", async ({
   page,
 }) => {
-  await open(page, "paired");
   await recordClipboard(page);
+  await open(page, "paired");
   await toggleKey(page);
   const opener = settings(page).getByRole("button", { name: "Connect an app" });
   await opener.focus();
@@ -877,8 +897,8 @@ test("Connect an app: pick an app by keyboard, copy the core's text exactly, Cop
 test("Connect an app from the empty state; focus is kept in the panel and comes back", async ({
   page,
 }) => {
-  await open(page, "fresh");
   await recordClipboard(page);
+  await open(page, "fresh");
   await toggleKey(page);
   await press(settings(page).getByRole("button", { name: "Turn on agents" }));
   const empty = settings(page).getByRole("region", { name: "Paired apps" });
@@ -910,10 +930,10 @@ test("Connect an app from the empty state; focus is kept in the panel and comes 
 test("Connect an app: a refused read and a refused copy each say so; the text stays", async ({
   page,
 }) => {
+  await recordClipboard(page, "refuses-all");
   await open(page, "paired");
   await toggleKey(page);
   await page.evaluate(() => window.__settingsMock?.fail("clients.setupText", true));
-  await recordClipboard(page, true);
   await press(settings(page).getByRole("button", { name: "Connect an app" }));
   await expect(connectPanel(page).getByRole("alert")).toHaveText(
     "Could not get the text for Claude Desktop. The service did not answer",
@@ -931,4 +951,146 @@ test("Connect an app: a refused read and a refused copy each say so; the text st
   );
   await expect(connectPanel(page).locator("pre")).toHaveText(text ?? "?");
   await expect(connectPanel(page).getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+});
+
+test("Connect an app: refused by the clipboard, Copy uses the older command; focus stays", async ({
+  page,
+}) => {
+  await recordClipboard(page, "refuses");
+  await open(page, "paired");
+  await toggleKey(page);
+  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  const text = await page.evaluate(() => window.__settingsMock?.setupText("claude_desktop"));
+  await expect(connectPanel(page).locator("pre")).toHaveText(text ?? "?");
+  const copy = connectPanel(page).getByRole("button", { name: "Copy", exact: true });
+  await press(copy);
+  await expect(
+    connectPanel(page).getByRole("button", { name: "Copied", exact: true }),
+  ).toBeFocused();
+  expect(await copyEvents(page)).toEqual([text]);
+  expect(await page.evaluate(() => document.querySelectorAll("textarea").length)).toBe(0);
+  await expect(connectPanel(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("Connect an app: a double click or a held Return copies once; a held Return on Done closes once", async ({
+  page,
+}) => {
+  await recordClipboard(page);
+  await open(page, "paired");
+  await toggleKey(page);
+  const opener = settings(page).getByRole("button", { name: "Connect an app" });
+  await press(opener);
+  const text = await page.evaluate(() => window.__settingsMock?.setupText("claude_desktop"));
+  await expect(connectPanel(page).locator("pre")).toHaveText(text ?? "?");
+  await connectPanel(page).getByRole("button", { name: "Copy", exact: true }).dblclick();
+  await expect(
+    connectPanel(page).getByRole("button", { name: "Copied", exact: true }),
+  ).toBeVisible();
+  expect(await copied(page)).toEqual([text]);
+  await page.clock.runFor(2100);
+  const copy = connectPanel(page).getByRole("button", { name: "Copy", exact: true });
+  await copy.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(
+    connectPanel(page).getByRole("button", { name: "Copied", exact: true }),
+  ).toBeVisible();
+  expect(await copied(page)).toEqual([text, text]);
+  // Done, held: the panel closes, and the repeats never open it again from the button.
+  await connectPanel(page).getByRole("button", { name: "Done" }).focus();
+  await page.keyboard.down("Enter");
+  await expect(connectPanel(page)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  // The key is still down: its repeats now reach the button that opened the panel.
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.clock.runFor(500);
+  await expect(connectPanel(page)).toHaveCount(0);
+});
+
+test("Connect an app: a slow answer for the first app never shows under the second", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await mock(page, "hold", "clients.setupText");
+  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await expect(segment(page, "Claude Desktop")).toHaveAttribute("aria-pressed", "true");
+  await press(segment(page, "Cursor"));
+  await expect(connectPanel(page)).toContainText("~/.cursor/mcp.json");
+  const code = connectPanel(page).locator("pre");
+  await expect(code).toHaveText("");
+  await expect(
+    connectPanel(page).getByRole("button", { name: "Copy", exact: true }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await mock(page, "release", "clients.setupText");
+  const cursorText = await page.evaluate(() => window.__settingsMock?.setupText("cursor"));
+  await expect(code).toHaveText(cursorText ?? "?");
+  await page.clock.runFor(500);
+  await expect(code).toHaveText(cursorText ?? "?");
+});
+
+test("a held Escape on the pairing panel closes the panel only, never Settings behind it", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await ask(page, "Kestrel");
+  await expect(panel(page).getByRole("radio", { name: "Read" })).toBeFocused();
+  await page.keyboard.down("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  // The key is still down: its repeats now reach Settings.
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await page.clock.runFor(500);
+  await expect(settings(page)).toBeVisible();
+  expect((await list(page))?.pending).toEqual(["Kestrel"]);
+});
+
+test("Connect an app: arrows, Home and End move along the apps; focus stays where it is put", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await toggleKey(page);
+  await press(settings(page).getByRole("button", { name: "Connect an app" }));
+  await expect(segment(page, "Claude Desktop")).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(segment(page, "VS Code")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(segment(page, "Cursor")).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(segment(page, "Claude Desktop")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await expect(segment(page, "Claude Code")).toHaveAttribute("aria-pressed", "true");
+  // A few frames later focus is still where the person put it.
+  await page.keyboard.press("ArrowRight");
+  await page.clock.runFor(200);
+  await expect(segment(page, "Cursor")).toBeFocused();
+  await expect(segment(page, "Claude Code")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Connect an app: a text of 100,000 characters with a direction override scrolls in its block", async ({
+  page,
+}) => {
+  await openStory(page, "app-settings--connect-hostile-text");
+  const code = connectPanel(page).locator("pre");
+  await expect(code).not.toHaveAttribute("data-loading");
+  const shown = await code.evaluate((el) => ({
+    length: el.textContent?.length ?? 0,
+    override: el.textContent?.includes("‮") ?? false,
+    scrolls: el.scrollHeight > el.clientHeight,
+    markup: el.children.length,
+  }));
+  // Shown whole and exactly (the override stays in the text it copies), as text, scrolling inside.
+  expect(shown.length).toBeGreaterThan(100_000);
+  expect(shown).toMatchObject({ override: true, scrolls: true, markup: 0 });
+  // The panel stays in the window, its buttons reachable; the helper line is isolated.
+  const view = page.viewportSize() ?? { width: 0, height: 0 };
+  for (const name of ["Done", "Copy"]) {
+    const box = await connectPanel(page).getByRole("button", { name, exact: true }).boundingBox();
+    expect(box && box.y + box.height <= view.height && box.x + box.width <= view.width).toBe(true);
+  }
+  const bdi = connectPanel(page).locator("bdi");
+  expect(await bdi.evaluate((el) => getComputedStyle(el).unicodeBidi)).toBe("isolate");
 });
