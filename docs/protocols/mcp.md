@@ -34,7 +34,7 @@ Squurl never writes another app's settings. Settings › Agents › "Connect an 
 | Agent app | File or command | Entry, keys in the order the source shows | Source |
 |---|---|---|---|
 | Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json`, under `mcpServers`; the person quits and reopens Claude | `"squurl": {"command": "<squurl>", "args": ["mcp", "--client", "claude-desktop"]}` | modelcontextprotocol.io/docs/develop/connect-local-servers |
-| Claude Code | `claude mcp add-json --scope user squurl '<entry>'`, which the person runs. User scope lives in `~/.claude.json`, which the app does not edit. | `{"type": "stdio", "command": "<squurl>", "args": ["mcp", "--client", "claude-code"]}` | code.claude.com/docs/en/mcp |
+| Claude Code | `claude mcp add-json --scope user squurl '<entry>'`, which the person runs. User scope lives in `~/.claude.json`, which the app does not edit. | `{"type":"stdio","command":"<squurl>","args":["mcp","--client","claude-code"]}` | code.claude.com/docs/en/mcp |
 | Cursor | `~/.cursor/mcp.json`, under `mcpServers` | `"squurl": {"type": "stdio", "command": "<squurl>", "args": ["mcp", "--client", "cursor"]}` | cursor.com/docs/context/mcp (now redirects to docs.grok.com/build/agents-window/mcp) |
 | VS Code (Copilot) | `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json` when set), under `mcpServers` | `"squurl": {"type": "stdio", "command": "<squurl>", "args": ["mcp", "--client", "vscode"], "tools": ["*"]}` | code.visualstudio.com/docs/copilot/reference/mcp-configuration |
 
