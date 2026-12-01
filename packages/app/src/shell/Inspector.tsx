@@ -27,9 +27,10 @@ import {
 import { addedWords, fileWords, hasLength, kindWords, lengthWords, sizeWords } from "./details.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import { InspectorCollections } from "./InspectorCollections.tsx";
-import { InspectorPalette, shownPalette } from "./InspectorPalette.tsx";
+import { InspectorPalette } from "./InspectorPalette.tsx";
 import { InspectorTags } from "./InspectorTags.tsx";
 import { cleanName } from "./labels.ts";
+import { shownPalette } from "./paletteValue.ts";
 
 export interface InspectorEdits {
   addTag(name: string): Promise<void>;

@@ -2,7 +2,7 @@
 // order, largest share first, each a 40 px swatch over its hex. A click copies the value and says
 // so under the swatch for 1.5 s; the right-click menu has Copy. "Show items of this color" waits
 // for a color search. Shown only once the picture has been read and has a palette.
-import type { Item, PaletteEntry } from "@squurl/api/types";
+import type { PaletteEntry } from "@squurl/api/types";
 import { Menu, MenuContent, MenuItem, Tooltip } from "@squurl/ui";
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from "react";
 import { copyText } from "./clipboard.ts";
@@ -12,11 +12,6 @@ import { paletteCaption, paletteValue } from "./paletteValue.ts";
 const COPIED_MS = 1500;
 
 type Anchor = Element | { getBoundingClientRect(): DOMRect };
-
-/** The palette to show, or none while the picture is unread, failed or has no colors. */
-export function shownPalette(item: Item): readonly PaletteEntry[] | null {
-  return item.analysis === "done" && item.palette?.length ? item.palette : null;
-}
 
 export function InspectorPalette({
   itemId,
