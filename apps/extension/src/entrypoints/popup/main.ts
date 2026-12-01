@@ -27,12 +27,11 @@ function render(view: View, kind: string | undefined): void {
   for (const step of view.steps) body.lastElementChild?.append(el("li", step));
   if (view.row !== undefined) {
     const item = el("div", "", "it");
-    if (kind === "image") {
-      const glyph = byId("image-glyph") as HTMLTemplateElement;
-      const th = el("span", "", "th");
-      th.append(glyph.content.cloneNode(true));
-      item.append(th);
-    }
+    // Never the saved picture itself (the browser must not fetch it again): a glyph for its kind.
+    const glyph = byId(kind === "image" ? "image-glyph" : "link-glyph") as HTMLTemplateElement;
+    const th = el("span", "", "th");
+    th.append(glyph.content.cloneNode(true));
+    item.append(th);
     const tx = el("div", "", "tx");
     const name = el("div", view.row.name, "a");
     const detail = el("div", view.row.detail, "b");
@@ -48,7 +47,11 @@ function render(view: View, kind: string | undefined): void {
       const button =
         action === "retry" ? el("button", "Try again") : el("button", "Copy address", "ol");
       button.type = "button";
-      button.addEventListener("click", () => act(action, button));
+      // The second click of a double click (detail 2) may land on the button that replaced this
+      // one when the repeated save failed fast: only a first click acts.
+      button.addEventListener("click", (event) => {
+        if (event.detail <= 1) act(action, button);
+      });
       bar.append(button);
     }
     body.append(bar);
@@ -77,6 +80,15 @@ function show(session: Session): void {
 async function load(): Promise<void> {
   show(readSession(await chrome.storage.session.get([SESSION.last, SESSION.connection])));
 }
+
+// A held Return or Space repeats its key: only the first press may press a button.
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+  },
+  true,
+);
 
 chrome.storage.session.onChanged.addListener(() => void load());
 void load();

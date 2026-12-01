@@ -93,9 +93,10 @@ async function onPopupMessage(message: unknown): Promise<void> {
     await indicator.acknowledge(await chrome.action.getBadgeText({}));
     await refreshStatus(false);
   } else if (type === "retry" && typeof id === "string" && !retried.has(id)) {
+    // Reserved before the first await, so a second message for the same save sends nothing.
+    retried.add(id);
     const last = await readLast();
     if (last?.id !== id || last.phase !== "failed") return;
-    retried.add(id);
     await saveAndRemember(last.kind, last.retry.info, last.retry.title);
   }
 }
