@@ -134,14 +134,26 @@ function segment(raw: string): string {
   return encodeOdd(raw);
 }
 
+/** The host and port as the URL parser gives them (punycode, lower case), else from the text. */
+function hostOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.host) return parsed.host;
+  } catch {
+    // Not an address the parser takes: read the authority from the text.
+  }
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#\\]*)/i.exec(url)?.[1] ?? url;
+  return authority.slice(authority.lastIndexOf("@") + 1);
+}
+
 /**
- * The site of an address as stored (never decoded from punycode): the host and port after any
- * user part, without a leading www. Past `max` characters its middle becomes "…", so its end
- * (the part that says whose site it is) always shows.
+ * The site of an address in the form the URL parser gives it: the host and port after any user
+ * part, without a leading www. A host with letters outside ASCII shows as punycode (never decoded
+ * from it), so a look-alike host never reads as the real one. Past `max` characters its middle
+ * becomes "…", so its end (the part that says whose site it is) always shows.
  */
 export function siteOf(url: string, max = ADDRESS_MAX): string {
-  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#\\]*)/i.exec(url)?.[1] ?? url;
-  const host = authority.slice(authority.lastIndexOf("@") + 1);
+  const host = hostOf(url);
   const site = cleanUntrustedText(/^www\.[^.:]/i.test(host) ? host.slice(4) : host, NO_CAP);
   return middle(site, max);
 }

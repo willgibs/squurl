@@ -22,7 +22,7 @@ describe("shortAddress", () => {
     ],
     // the board's window 5: past two lines the middle of the path goes
     [BOARD5, "archive.example.co.uk/…/plakat-für-die-ausstellung-„form“-zürich"],
-    ["http://WWW.Example.com", "Example.com"],
+    ["http://WWW.Example.com", "example.com"], // the parser's form: lower case
     ["https://example.com/", "example.com"],
     ["https://example.com/a/b/", "example.com/a/b/"],
     ["https://example.com?q=1#top", "example.com"],
@@ -119,6 +119,16 @@ describe("siteOf", () => {
   it("is the host as stored, without www. or user info", () => {
     expect(siteOf("https://www.journal.example.org/2026/11/x")).toBe("journal.example.org");
     expect(siteOf("https://a:b@xn--bcher-kva.example")).toBe("xn--bcher-kva.example");
+  });
+
+  it("is the parser's form: letters outside ASCII as punycode, so a look-alike shows", () => {
+    // a Cyrillic "а" in place of the Latin one
+    expect(siteOf("https://exаmple.com/a")).toBe("xn--exmple-4nf.com");
+    expect(siteOf("https://bücher.example/x")).toBe("xn--bcher-kva.example");
+    expect(siteOf("https://B%C3%BCcher.Example:8080/")).toBe("xn--bcher-kva.example:8080");
+    expect(shortAddress("https://www.bücher.example/b%C3%BCcher")).toBe(
+      "xn--bcher-kva.example/bücher",
+    );
   });
 });
 
