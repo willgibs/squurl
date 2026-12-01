@@ -91,7 +91,7 @@ export function trashedIds(lib: MockLibrary, before?: number): ItemID[] {
 }
 
 /**
- * Removes activity older than ACTIVITY_KEEP_DAYS, any undo of a removed one, and the feed's
+ * Removes activity older than ACTIVITY_KEEP_DAYS (and nothing younger) and the feed's
  * markers of removed deletions; returns the newest removed marker's seq (0 if none).
  */
 export function pruneActivity(lib: MockLibrary, now: number): number {
@@ -109,13 +109,9 @@ export function pruneActivity(lib: MockLibrary, now: number): number {
     return !marker;
   });
   t.feed.splice(0, t.feed.length, ...feed);
-  let kept = t.activities.filter((a) => a.at >= cutoff);
-  for (;;) {
-    const ids = new Set(kept.map((a) => a.id));
-    const next = kept.filter((a) => !a.undoes || ids.has(a.undoes));
-    if (next.length === kept.length) break;
-    kept = next;
-  }
+  // Only what is itself older goes: a younger undo of a removed activity stays, its `undoes`
+  // naming an activity no longer kept (undoing it is NOT_FOUND).
+  const kept = t.activities.filter((a) => a.at >= cutoff);
   t.activities.splice(0, t.activities.length, ...kept);
   return floor;
 }

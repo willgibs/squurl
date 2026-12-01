@@ -76,8 +76,8 @@ extension LibraryStore {
     }
 
     /// Runs the thirty-day rules: deletes forever what has been in the trash that long (as the
-    /// app's client, command `trash.expire`), removes older activity (and any undo of a removed
-    /// one, which could no longer be redone) and older deletion markers from the change feed,
+    /// app's client, command `trash.expire`, in a batch of its own), removes activity that is
+    /// itself older (a younger undo of it stays) and older deletion markers from the change feed,
     /// then retries files that could not be removed before. Called when the library opens and
     /// once a day while it is open. Synchronous, like the daily snapshot, so `open` can run it.
     @discardableResult
@@ -98,7 +98,7 @@ extension LibraryStore {
             deleted: deleted, activitiesRemoved: removed, pendingRemovals: pending)
     }
 
-    /// Removes activity older than `cutoff`, every undo of a removed activity, and the feed's
+    /// Removes activity older than `cutoff` (and nothing younger) and the feed's
     /// deletion markers recorded by removed deletions. Returns how many activities went.
     static func pruneActivity(_ db: Database, before cutoff: Int64) throws -> Int {
         // The markers first: once the deletion's activity is gone they cannot be told apart.
@@ -121,18 +121,10 @@ extension LibraryStore {
                         value = MAX(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))
                     """, arguments: [floor])
         }
+        // Only what is itself older goes: a younger undo of a removed activity stays, its
+        // `undoes` naming an activity no longer kept (undoing it is NOT_FOUND).
         try db.execute(sql: "DELETE FROM activity WHERE at < ?", arguments: [cutoff])
-        var removed = db.changesCount
-        while true {
-            try db.execute(
-                sql: """
-                    DELETE FROM activity
-                    WHERE undoes IS NOT NULL AND undoes NOT IN (SELECT id FROM activity)
-                    """)
-            if db.changesCount == 0 { break }
-            removed += db.changesCount
-        }
-        return removed
+        return db.changesCount
     }
 
     /// The newest deletion marker removed from the change feed (0 if none): a cursor before it

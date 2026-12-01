@@ -210,6 +210,9 @@ extension LibraryStore {
                     if let reason = row["cannot_undo"] as String? {
                         throw StoreError.cannotUndo(activity: target.rawValue, reason: reason)
                     }
+                    if let missing = try Self.removedInUndoChain(db, row) {
+                        throw StoreError.notFound(missing)
+                    }
                     let forward = try JSONDecoder().decode(
                         [RowOp].self, from: Data((row["forward"] as String).utf8))
                     try Self.checkInsertedRowsUnchanged(db, forward: forward)
@@ -238,6 +241,20 @@ extension LibraryStore {
         } catch let error as DatabaseError {
             throw Self.translate(error)
         }
+    }
+
+    /// The first activity no longer kept that an undo (or an undo of an undo) names, if any.
+    /// Undoing it would undo or redo that activity, which the thirty-day rules removed.
+    static func removedInUndoChain(_ db: Database, _ row: Row) throws -> String? {
+        var next = row["undoes"] as String?
+        while let id = next {
+            guard
+                let undoes = try Row.fetchOne(
+                    db, sql: "SELECT undoes FROM activity WHERE id = ?", arguments: [id])
+            else { return id }
+            next = undoes["undoes"] as String?
+        }
+        return nil
     }
 
     /// Undoing an insert deletes the row, which must not throw away edits made since: every

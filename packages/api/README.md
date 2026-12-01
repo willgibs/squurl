@@ -442,9 +442,13 @@ reaches them. Each call is one activity with `deleted` (how many) and `cannotUnd
 deleted item gets `cannotUndo: "needs_deleted_item"`. `history.undo` answers CONFLICT with that
 reason for either (a batch holding one changes nothing). The core itself deletes forever what has
 been in the trash for `TRASH_DAYS_BEFORE_DELETION` (30) days, as an activity of the app's client
-with command `trash.expire`, and removes activity older than `ACTIVITY_KEEP_DAYS` (30) days
-(with any undo of one); both when the library opens and once a day while it is open. A removed
-activity is NOT_FOUND to `history.undo`. In the change feed a deletion is `op: "delete"` on
+with command `trash.expire`, and removes activity older than `ACTIVITY_KEEP_DAYS` (30) days;
+both when the library opens and once a day while it is open. `trash.expire` is the one activity
+nobody started: it is recorded under the app's own client, is told apart by its command, and has
+a batch of its own (it never joins a person's batch). An activity is removed only when it is
+itself older than thirty days: a younger undo of a removed activity stays in `history.list`, so
+`undoes` and `undoneBy` may name an activity that is no longer kept. A removed activity is
+NOT_FOUND to `history.undo`, and so is an undo (or an undo of an undo) that names one. In the change feed a deletion is `op: "delete"` on
 entity `item` (and on its tags and memberships); the item's earlier rows leave the feed then, and
 the marker itself after `ACTIVITY_KEEP_DAYS`. A cursor older than a removed marker gets
 CURSOR_EXPIRED: resync from scratch.

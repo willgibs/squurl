@@ -705,6 +705,18 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       { reason: blocked.cannotUndo, activityId: blocked.id },
     );
   }
+  // An undo (or an undo of an undo) of an activity the thirty-day rules removed would undo or
+  // redo it: answered as for a missing activity.
+  for (const target of targets) {
+    for (let next = target.undoes; next; ) {
+      const id: ActivityID = next;
+      next = mustGet(
+        activities.find((a) => a.id === id),
+        "activity",
+        id,
+      ).undoes;
+    }
+  }
   const tx = new Tx(lib.tables, lib.now());
   const ranges: { target: ActivityRow; from: number; to: number }[] = [];
   for (const target of targets) {
