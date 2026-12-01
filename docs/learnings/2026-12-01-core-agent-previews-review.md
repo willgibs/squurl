@@ -1,0 +1,4 @@
+- 2026-12-01 (agent previews, review): a deadline timer scheduled on the same concurrent queue as the work it cuts off waits behind that work when the queue is busy; time it on a queue of its own (`PreviewJPEG.deadlines`).
+- A test that counts how much abandoned work started must wait for the work to start before counting; reading the count as soon as the callers return passed even without the fix.
+- `PreviewJPEG.queue` is static and shared by every test running in parallel: a test that parks many sleeping blocks on it makes other suites' conversions time out. Park one.
+- The test `Harness` sends one request at a time (id 1, waits for idle); to prove two answers in flight, call `server.receive` for each line with distinct ids and the `_meta` protocol fields, then `idle` and `take`.

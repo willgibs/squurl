@@ -56,7 +56,7 @@ extension MCPServer {
                                 code: "PENDING", message: "", retryable: true)))
                 }
                 guard let entry = result["media"]?.array?.first else { return .failure(.notFound) }
-                let shown = try await ImageTools.show(entry, variant: "thumbnail", context)
+                let shown = await ImageTools.show(entry, variant: "thumbnail", context)
                 guard let block = shown.block else { return .failure(.notFound) }
                 return .success([
                     [

@@ -1,0 +1,5 @@
+- 2026-12-01 (agent previews): ImageIO decodes a file cut short WITHOUT failing (status complete, gray fill), so `PreviewJPEG.isWhole` checks each format's end (PNG IEND, JPEG FFD9, GIF 3B, HEIC boxes filling the file) before decoding.
+- `view_image` at thumbnail/large re-encodes the stored preview to an sRGB JPEG in the shim (`PreviewJPEG`, a concurrent dispatch queue raced against a 2 s deadline); originals still pass through as JPEG/PNG only.
+- SquurlMCP cannot import SquurlIngest, so `PreviewJPEG.thumbnailEdge`/`largeEdge` repeat `MediaVariant.longEdge`; `PreviewTests.theSizesAreTheCoresOwn` keeps them equal.
+- The shim no longer refuses on `LinkSession.paused`: the service refuses each call, and `ToolError.fromCore` maps ACCESS_DENIED `paused` to `ToolError.paused` so the words are unchanged.
+- Measured: 250 pictures at thumbnail 32 calls, 10 KB base64 each; at large 32 calls, 101 KB each; no rate limiting at either.

@@ -47,7 +47,7 @@ public struct MCPConfiguration: Sendable {
     }
 }
 
-/// What a tool handler works with: a connected, unpaused session and a way to call the core.
+/// What a tool handler works with: a connected session and a way to call the core.
 struct Context: Sendable {
     let link: any CoreLink
     let session: LinkSession

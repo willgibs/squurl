@@ -33,7 +33,6 @@ The first agent pages through the library with `search_items`, makes the collect
 ## What doesn't work yet
 
 - Search reads an item's title, note, author, file name, source, address and tag names, and the words Squurl has read in a picture once it has analyzed it on this Mac. It does not search by what a picture shows: an agent finds a ring photo only by those words, not by how it looks.
-- **Agents can't look at thumbnails yet.** Squurl stores its thumbnails (256 px) and large previews (1536 px) as HEIC, which agents can't be sent, so `view_image` at `thumbnail` or `large` returns no picture and lists each one as unavailable. At `original` it works, one picture per call.
 
 ## The cost of looking
 
@@ -41,8 +40,8 @@ Measured on 250 generated pictures from 1600 to 2400 px on the long edge (smooth
 
 | Size | Pictures per call | Calls for all 250 | What an agent receives per picture |
 |---|---|---|---|
-| `thumbnail` | 8 | 32 | nothing today (the stored HEIC file is 256 px, 3 KB on average) |
-| `large` | 8 | 32, more while previews are still being made | nothing today (the stored HEIC file is 1536 px, 31 KB on average) |
+| `thumbnail` | 8 | 32 | a JPEG 256 px on the long edge: 8 to 13 KB of base64, 10 KB on average, 2.5 MB in all |
+| `large` | 8 | 32, more while previews are still being made | a JPEG 1536 px on the long edge: 68 to 126 KB of base64, 101 KB on average, 25 MB in all |
 | `original` | 1 | 250 | the full picture: 104 to 214 KB of base64, 152 KB on average, 38 MB in all |
 
-Looking at all 250 originals one per call runs into Squurl's limit of a burst of 120 calls, refilling at 10 a second: in two runs 84 and 121 of the 250 calls were turned away and had to wait (how many depends on how fast the calls come). A thumbnail is made a moment after a picture is saved, and a large preview after that, so a call just after saving can list pictures as `pending`; asking again shortly gets them.
+Squurl sends at most 1,568 px on the long edge for `thumbnail` and `large`, never enlarges a picture, and sends a picture that cannot be prepared as `unavailable` with the reason. Looking through all 250 at `thumbnail` or `large` stays well inside Squurl's limit of a burst of 120 calls, refilling at 10 a second: none of the 32 calls was turned away. Looking at all 250 originals one per call runs into it: in twenty-three runs between 72 and 121 of the 250 calls were turned away and had to wait (how many depends on how fast the calls come). For choosing, `thumbnail` is enough; ask for `large` to look closer. A thumbnail is made a moment after a picture is saved, and a large preview after that, so a call just after saving can list pictures as `pending`; asking again shortly gets them.
