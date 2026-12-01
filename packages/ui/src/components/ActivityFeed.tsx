@@ -297,10 +297,10 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
           <SegmentedControl
             label="Show"
             className="sq-activity-filter"
-            value={props.filter ?? ""}
-            onValueChange={(v) => props.onFilter(v === "" ? null : v)}
+            value={props.filter ?? "all"}
+            onValueChange={(v) => props.onFilter(v === "all" ? null : v)}
             options={[
-              { value: "", label: "All apps" },
+              { value: "all", label: "All apps" },
               ...props.apps.map((a) => ({ value: a.id, label: shown(a.name) })),
             ]}
           />

@@ -64,7 +64,7 @@ function SettingsInAppStory({
       void (async () => {
         const ids = (await real.call("items.query", {})).rows.map((r) => r[0]);
         const claude = agent("Claude Desktop");
-        const made = await claude.call("collections.create", { name: "Posters" });
+        const made = await claude.call("collections.create", { name: "Picks" });
         const h = await real.call("history.list", { limit: 1 });
         const batchId = h.activities[0]?.batchId;
         await claude.call(

@@ -22,8 +22,11 @@ test("a row's Undo shows on hover and undoes that change once the core confirms"
   page,
 }) => {
   await open(page, "worked");
-  const row = recent(page).getByRole("listitem").filter({ hasText: "Added 2 items to Posters" });
-  const undo = row.getByRole("button", { name: "Undo: Added 2 items to Posters" });
+  const row = recent(page)
+    .getByRole("listitem")
+    .filter({ hasText: "Added 2 items to Picks" })
+    .last();
+  const undo = row.getByRole("button", { name: "Undo: Added 2 items to Picks" });
   await expect(undo).toHaveCSS("opacity", "0");
   await row.hover();
   await expect(undo).toHaveCSS("opacity", "1");
@@ -45,7 +48,7 @@ test("a row's Undo from the keyboard: it shows while focused, and Return undoes"
   await expect(undo).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(
-    recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items wayfinding" }),
+    recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items wayfinding" }).last(),
   ).toContainText("Undone by you");
   expect(await undone(page)).toEqual(["tags.add"]);
 });
@@ -72,7 +75,7 @@ test("Undo session undoes every change of it; the session stays, marked Undone",
 test("a refused undo leaves the session as it was, with a notice that stays", async ({ page }) => {
   await open(page, "worked");
   await expect(recent(page).getByRole("listitem", { name: "Claude Desktop" })).toBeVisible();
-  await page.evaluate(() => window.__settingsMock?.rename("Posters", "Kept"));
+  await page.evaluate(() => window.__settingsMock?.rename("Picks", "Kept"));
   await recent(page).getByRole("button", { name: "Undo session of Claude Desktop" }).click();
   await expect(settings(page).getByRole("alert")).toHaveText(
     /Could not undo\. Something else changed these items since\./,
@@ -92,9 +95,9 @@ test("Show all opens the Activity page; the filter shows one app's sessions", as
   const filter = settings(page).getByRole("group", { name: "Show" });
   await filter.getByRole("button", { name: "Cursor" }).click();
   await expect(settings(page).getByText("Tagged 3 items wayfinding")).toBeVisible();
-  await expect(settings(page).getByText("Created collection Posters")).toHaveCount(0);
+  await expect(settings(page).getByText("Created collection Picks")).toHaveCount(0);
   await filter.getByRole("button", { name: "All apps" }).click();
-  await expect(settings(page).getByText("Created collection Posters")).toBeVisible();
+  await expect(settings(page).getByText("Created collection Picks")).toBeVisible();
   await settings(page).getByRole("link", { name: "Agents" }).click();
   await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
 });
