@@ -538,6 +538,13 @@
   margin: 0 0 0 -2px;
   opacity: 1;
 }
+/* A tag an agent added (round 12, board 2): the 12 px acorn before its name. */
+.sq-shell-chip .sq-agent-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: -3px;
+}
 /* The 24 px outlined add button at the end of a row of chips. */
 .sq-shell-add {
   display: inline-flex;

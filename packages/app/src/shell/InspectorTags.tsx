@@ -1,9 +1,10 @@
 // The Inspector's tags, edited in place (round 10): the + turns into a field in the row of tags;
 // typing lists matching tags with their counts (those on the item left out), Return takes the
 // highlighted one and "New tag “…”" makes one; × (on hover or keyboard focus) removes a tag, and
-// Backspace in an empty field removes the last. A tag shows once the core has it.
+// Backspace in an empty field removes the last. A tag shows once the core has it. A tag an agent
+// added carries the small acorn before its name (round 12, board 2).
 import type { Item, Tag as TagRecord } from "@squurl/api/types";
-import { Icon, Tag } from "@squurl/ui";
+import { AgentMark, Icon, Tag } from "@squurl/ui";
 import { Plus } from "lucide-react";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { useChipFocus } from "./chipFocus.ts";
@@ -138,6 +139,7 @@ export function InspectorTags({
             onRemove={() => remove(t)}
             removeLabel={`Remove the tag ${tagName(t)}`}
           >
+            {t.origin === "agent" ? <AgentMark /> : null}
             <span className="sq-shell-chip-text">{tagName(t)}</span>
           </Tag>
         ))}
