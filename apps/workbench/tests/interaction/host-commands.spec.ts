@@ -137,7 +137,9 @@ test("no Show in Finder where the host cannot show files", async ({ page }) => {
   await expect(inspector(page).getByRole("button", { name: "Show in Finder" })).toHaveCount(0);
 });
 
-test("Connect an app: Copy asks the host; a refusal says so", async ({ page }) => {
+test("Connect an app: Copy asks the host; a refusal is said once, in the panel", async ({
+  page,
+}) => {
   await page.clock.install();
   await openStory(page, "app-settings-in-app--paired");
   await page.keyboard.press("ControlOrMeta+,");
@@ -155,8 +157,10 @@ test("Connect an app: Copy asks the host; a refusal says so", async ({ page }) =
   await expect(panel.getByRole("alert")).toHaveText(
     "Could not copy. Select the text above and copy it yourself.",
   );
-  await expect(toast(page, "Could not copy.")).toBeVisible();
+  // The panel's line says it; no toast says it again.
   expect(await calls(page)).toHaveLength(2);
+  await page.clock.runFor(500);
+  await expect(toast(page, "Could not copy.")).toHaveCount(0);
 });
 
 test("Connect an app: Copy asks once on a double click or a held Return", async ({ page }) => {

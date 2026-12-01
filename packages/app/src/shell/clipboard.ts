@@ -7,9 +7,13 @@ import { connectedHost } from "../host.ts";
 /**
  * Puts `text` on the clipboard as plain text: through the host where it has a command for it (the
  * Mac app; a refusal shows "Could not copy."), else the page's own clipboard. Resolves whether
- * it got there.
+ * it got there. `saysItself`: the caller says a refusal in place (the Connect panel), so no toast
+ * says it a second time.
  */
-export async function copyText(text: string): Promise<boolean> {
+export async function copyText(
+  text: string,
+  { saysItself = false }: { saysItself?: boolean } = {},
+): Promise<boolean> {
   const connected = connectedHost();
   const copy = connected?.host.copyText;
   if (connected && copy) {
@@ -17,7 +21,7 @@ export async function copyText(text: string): Promise<boolean> {
       await copy(text);
       return true;
     } catch {
-      connected.failed("Could not copy.");
+      if (!saysItself) connected.failed("Could not copy.");
       return false;
     }
   }
