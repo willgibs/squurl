@@ -1,0 +1,5 @@
+- 2026-11-30 (agent collections): `view_image` at thumbnail or large sends NO picture on a Mac: the core writes those variants as HEIC (`Rendering.heicAvailable`) and the shim sends only JPEG/PNG, so every entry is `unavailable: format_not_supported_yet`; only `original` works. `AgentCollectionsBinaryTests` holds it as a known issue.
+- The core's thumbnail is 256 px and large 1536 px (`thumb256`, `thumb1536`); the large one is made after `ready`, so a fresh library answers `pending` for a while.
+- `CollectionAgent` (SquurlLinkTests) matches answers by the line's first bytes (`{"id":N,`, the shim sorts keys); `MCPAgent` parses every earlier line on each wait, which is slow once image pages pile up.
+- The shim's rate limit is a bucket of 120 refilling at 10/s: 250 sequential calls get about 84 `rate_limited` answers; honor `retryAfterMs`.
+- Two `squurl mcp` processes with the same `--client` share the client's batch (same `batchId`), so one undo takes back both.
