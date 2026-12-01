@@ -390,7 +390,7 @@ a preview picture. Notes, files and links without a picture are never analysed. 
 on this Mac only: no network, no account, no cost. It gives the item two things, derived like
 `color` (not in the change feed; never changing `rev` or `updatedAt`): `palette`, up to 6
 `{ color, share }` entries, the largest share first, `share` in thousandths of the picture (1 to
-1000), never the same colour twice (equal colours are merged and their shares added, so a pure
+1000), never the same color twice (equal colors are merged and their shares added, so a pure
 black picture has one entry); and the text in the picture. `analysis` is `pending`, `done` or `failed` on an item that is
 analysed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
 with `done`. The text is not on the item: `items.imageText` takes up to 20 ids and returns each
