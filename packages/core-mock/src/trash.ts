@@ -42,9 +42,12 @@ export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: 
   );
   // A tag or membership the item lost before the deletion is not among its rows, but the
   // activities that added and removed it still name the item.
-  const items = activity.ops.filter((op) => op.entity === "item" && !op.after).map((op) => op.key);
+  const items = new Set(
+    activity.ops.filter((op) => op.entity === "item" && !op.after).map((op) => op.key),
+  );
   const names = (a: (typeof t.activities)[number]) =>
-    items.length > 0 && items.some((id) => JSON.stringify(a.ops).includes(id));
+    items.size > 0 &&
+    (JSON.stringify(a.ops).match(/itm_[0-9A-Za-z]{26}/g) ?? []).some((id) => items.has(id));
   const first = Math.min(...activity.ops.map((op) => op.seq));
   activity.ops = [];
   activity.deleted = deleted;

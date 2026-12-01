@@ -206,21 +206,50 @@ extension LibraryStore {
             sql: """
                 UPDATE activity SET cannot_undo = 'needs_deleted_item', forward = '[]',
                     inverse = '[]', summary = NULL
-                WHERE cannot_undo IS NULL AND (id IN (
+                WHERE cannot_undo IS NULL AND id IN (
                     SELECT c.activity_id FROM changes c
                     JOIN deleted_rows d ON d.entity = c.entity AND d.entity_id = c.entity_id
                     WHERE c.seq < ?)
-                    -- A tag or membership the item lost before the deletion is not among its
-                    -- rows, but the activities that added and removed it still name the item.
-                    OR EXISTS (SELECT 1 FROM deleted_rows d WHERE d.entity = 'items'
-                        AND (instr(forward, d.entity_id) > 0 OR instr(inverse, d.entity_id) > 0)))
                 """, arguments: [first])
+        // A tag or membership the item lost before the deletion is not among its rows, but the
+        // activities that added and removed it still name the item: one pass over the journals.
+        let items = Set(
+            try String.fetchAll(
+                db, sql: "SELECT entity_id FROM deleted_rows WHERE entity = 'items'"))
+        var naming: [String] = []
+        let rows = try Row.fetchCursor(
+            db,
+            sql: "SELECT id, forward || inverse AS journal FROM activity WHERE cannot_undo IS NULL")
+        while let row = try rows.next() {
+            if Self.namesAny(of: items, row["journal"] as String? ?? "") {
+                naming.append(row["id"])
+            }
+        }
+        for id in naming {
+            try db.execute(
+                sql: """
+                    UPDATE activity SET cannot_undo = 'needs_deleted_item', forward = '[]',
+                        inverse = '[]', summary = NULL WHERE id = ?
+                    """, arguments: [id])
+        }
         try db.execute(
             sql: """
                 DELETE FROM changes WHERE seq < ? AND (entity, entity_id) IN
                     (SELECT entity, entity_id FROM deleted_rows)
                 """, arguments: [first])
         try db.execute(sql: "DELETE FROM deleted_rows")
+    }
+
+    /// Whether `journal` holds one of `ids` (item ids: `itm_` and 26 characters).
+    static func namesAny(of ids: Set<String>, _ journal: String) -> Bool {
+        guard !ids.isEmpty else { return false }
+        var rest = journal[...]
+        while let found = rest.range(of: "itm_") {
+            let end = rest.index(found.lowerBound, offsetBy: 30, limitedBy: rest.endIndex)
+            if let end, ids.contains(String(rest[found.lowerBound..<end])) { return true }
+            rest = rest[found.upperBound...]
+        }
+        return false
     }
 
     /// Where ingest keeps an item's derived files (SquurlIngest's `DerivedLayout`).
