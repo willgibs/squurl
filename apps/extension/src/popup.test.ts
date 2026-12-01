@@ -191,6 +191,12 @@ describe("hostile names and sites", () => {
       "<img src=x onerror=alert(1)>\u2066\u202E",
     );
     expect(target.name).toBe("<img src=x onerror=alert(1)>");
+    expect(plain("\u200Bab\uFEFF\u2060c\u00AD")).toBe("abc");
+    const invisible = viewFor({
+      last: last({ name: "\u200B\u200B\uFEFF", site: "x.example" }),
+      connection: "connected",
+    });
+    expect(invisible.row?.name).toBe("x.example");
   });
 
   test("long text is shortened in the middle by whole graphemes", () => {

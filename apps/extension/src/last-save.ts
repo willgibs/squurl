@@ -40,11 +40,16 @@ const KEEP = 2048;
 /** Text from outside, made safe to show: no control or direction characters, one line. */
 export function plain(raw: unknown): string {
   if (typeof raw !== "string") return "";
-  return raw
-    .slice(0, KEEP)
-    .replace(/[\p{Cc}\p{Bidi_C}\u2028\u2029]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return (
+    raw
+      .slice(0, KEEP)
+      .replace(/[\p{Cc}\p{Bidi_C}\u2028\u2029]/gu, " ")
+      // Invisible characters that join nothing (zero-width space, word joiner, soft hyphen, BOM):
+      // a name made of them would look empty. The zero-width joiners in emoji stay.
+      .replace(/[\u00AD\u180E\u200B\u2060-\u2064\uFEFF]/gu, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 function decoded(segment: string): string {
