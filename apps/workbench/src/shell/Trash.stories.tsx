@@ -180,6 +180,28 @@ export const DaysLeft: Story = {
   args: { drive: async () => hover(await until(() => movedCard())) },
 };
 
+/** w3: three selected; the bar offers Restore and Delete Forever…. */
+export const Selection: Story = {
+  args: {
+    initial: { select: 3 },
+    drive: async () => hover(await until(() => movedCard())),
+  },
+};
+
+const pressInBar = async (name: string) => {
+  const bar = await until(() => document.querySelector(".sq-shell-selection[data-open]"));
+  const button = await until(() =>
+    [...bar.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === name),
+  );
+  button.click();
+  await until(() => document.querySelector("[role='dialog'] .sq-shell-confirm-note"));
+};
+
+/** w4: the question for a selection of three. */
+export const DeleteQuestion: Story = {
+  args: { initial: { select: 3 }, drive: () => pressInBar("Delete Forever…") },
+};
+
 const emptyTrash = async () => {
   const button = await until(() =>
     [...document.querySelectorAll<HTMLButtonElement>(".sq-shell-view-line button")].find(
@@ -192,6 +214,25 @@ const emptyTrash = async () => {
 
 /** w5: the question for Empty Trash…. */
 export const EmptyQuestion: Story = { args: { drive: emptyTrash } };
+
+/** w6: a card's menu in the Trash, on an item with a link. */
+export const CardMenu: Story = {
+  args: {
+    drive: async () => {
+      const card = await until(() => movedCard(true));
+      const box = card.getBoundingClientRect();
+      card.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: box.x + 64,
+          clientY: box.y + 40,
+        }),
+      );
+      await until(() => document.querySelector("[role='menu']"));
+    },
+  },
+};
 
 /** w7: the empty Trash. */
 export const Empty: Story = {
