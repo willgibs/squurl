@@ -127,6 +127,7 @@ export function PairingPrompt({
       appName={shown.name}
       kind={shown.kind}
       path={shown.executablePath ?? null}
+      nameInUse={shown.nameInUse === true}
       level={level}
       onLevelChange={setLevel}
       busy={snap?.answering === id}

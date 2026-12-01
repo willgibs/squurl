@@ -11,6 +11,7 @@ interface Args {
   kind?: string;
   /** The file asking; null for a request without one. */
   path?: string | null;
+  nameInUse?: boolean;
   level?: PairingLevel;
   busy?: boolean;
   previewRow?: { level: PairingLevel; state: "hover" | "focus" };
@@ -20,6 +21,7 @@ function Pairing({
   name = "Claude Desktop",
   kind = "agent",
   path = "/Applications/Claude.app/Contents/MacOS/Claude",
+  nameInUse = false,
   level: initial = "read",
   busy = false,
   previewRow,
@@ -40,6 +42,7 @@ function Pairing({
         appName={name}
         kind={kind}
         path={path}
+        nameInUse={nameInUse}
         level={level}
         onLevelChange={setLevel}
         busy={busy}
@@ -97,5 +100,15 @@ export const MissingPath: Story = { args: { path: null } };
 export const HostilePath: Story = {
   args: {
     path: `/tmp/\u202Eppa.edualC\u202C/${"\u200B".repeat(8)}${"deep/".repeat(30)}\n${"x".repeat(120)}`,
+  },
+};
+
+/** Board R8-4 A: a paired app already has this name; one ink line under the caption. */
+export const NameInUse: Story = { args: { nameInUse: true } };
+
+export const NameInUseLong: Story = {
+  args: {
+    nameInUse: true,
+    name: "Claude Desktop Assistant for Research, Writing and Long Running Background Tasks",
   },
 };

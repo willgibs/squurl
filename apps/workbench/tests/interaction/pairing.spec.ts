@@ -202,6 +202,30 @@ test("Allow from the keyboard only with Allow focused", async ({ page }) => {
   });
 });
 
+test("a name an active app already has adds one line under the caption; a new name does not", async ({
+  page,
+}) => {
+  const line = (p: Page) => panel(p).getByRole("note");
+  await open(page, "request");
+  await armed(page, "Claude Desktop");
+  await expect(panel(page)).toContainText("Apps choose their own names. This is the file asking.");
+  await expect(line(page)).toHaveCount(0);
+  await decline(page).click();
+  await expect(panel(page)).toHaveCount(0);
+  // Board R8-4 A: an app paired under another label already has the name.
+  await page.evaluate(() => {
+    window.__pairingMock?.library
+      .connect({ kind: "agent", name: "Cursor", label: "cursor-old" })
+      .close();
+    window.__pairingMock?.ask("Cursor");
+  });
+  await armed(page, "Cursor");
+  await expect(line(page)).toHaveText(
+    "An app named Cursor is already paired. If you didn’t just add it again, choose Don’t Allow.",
+  );
+  await expect(panel(page)).toHaveAccessibleDescription(/An app named Cursor is already paired/);
+});
+
 test("a second request waits its turn", async ({ page }) => {
   await open(page, "two-requests");
   await armed(page, "Claude Desktop");
