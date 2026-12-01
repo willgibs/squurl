@@ -1,0 +1,5 @@
+- 2026-12-01 (spike own-tags): a spike package can use SquurlKit with `.package(path: "../../native")` and `.product(name: "SquurlIntelligence", package: "native")` (macOS 26 platform). `swift build --skip-update` (deprecated but works) took GRDB and swift-argument-parser from SwiftPM's cache, so nothing was downloaded.
+- Vision's `ClassifyImageRequest` revision 2 gives label families the same confidence (`container` = `vase`, `art` = `illustrations`, `machine` = `clock`). Any evidence list that names a parent label fires on every child: `container` turns every vase into `packaging`.
+- Classification is deterministic run to run. It takes about 11 ms per picture once the model is loaded; the first call takes 120 to 170 ms.
+- To judge pictures by eye cheaply, tile them four to a sheet with ffmpeg `xstack` and `drawtext=fontfile=/System/Library/Fonts/Supplemental/Arial.ttf`. ImageMagick and PIL are not installed here.
+- In zsh, `$CMD args` does not word-split a command stored in a variable; wrap it in a shell function instead.
