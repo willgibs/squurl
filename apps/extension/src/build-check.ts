@@ -32,7 +32,13 @@ export function checkProductionBuild(
   for (const key of FORBIDDEN_KEYS) {
     if (key in manifest) problems.push(`manifest must not have "${key}"`);
   }
+  const action = manifest["action"] as Record<string, unknown> | undefined;
+  if (action?.["default_popup"] !== "popup.html") problems.push("the action must open popup.html");
   for (const [path, text] of Object.entries(files)) {
+    // The last save is kept in session storage only, which the browser empties when it closes.
+    for (const area of ["storage.local", "storage.sync"]) {
+      if (text.includes(area)) problems.push(`${path} uses ${area}`);
+    }
     for (const name of TEST_ONLY_NAMES) {
       if (text.includes(name)) problems.push(`${path} contains the test-only name ${name}`);
     }
