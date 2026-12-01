@@ -1,8 +1,9 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
-import { Lock, MoreHorizontal, Settings, Terminal, Trash2 } from "lucide-react";
+import { Lock, MoreHorizontal, Plus, Settings, Terminal, Trash2 } from "lucide-react";
 import { type ReactElement, type RefObject, useId, useRef, useState } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
+import { type ConnectApp, ConnectAppPanel, type SetupTextView } from "./ConnectAppPanel.tsx";
 import { Dialog, DialogClose, DialogContent } from "./Dialog.tsx";
 import { MenuContent, MenuItem, Menu as MenuRoot, MenuSeparator, MenuTrigger } from "./Menu.tsx";
 import type { PairingLevel } from "./PairingPanel.tsx";
@@ -96,9 +97,22 @@ export interface AgentsPageProps {
   onRetry?: () => void;
   /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  /**
+   * "Connect an app" (R8-3 B): the core's setup text for an app (`clients.setupText`) and the copy
+   * to the clipboard. Without it there is no "Connect an app" button.
+   */
+  connect?:
+    | { load: (app: ConnectApp) => Promise<SetupTextView>; copy: (text: string) => Promise<void> }
+    | undefined;
   /** An overlay open from the start: an app's ··· menu (stories hold it open). */
   initialOpen?:
-    | { menu?: string | undefined; remove?: string | undefined; reset?: boolean | undefined }
+    | {
+        menu?: string | undefined;
+        remove?: string | undefined;
+        reset?: boolean | undefined;
+        /** The Connect an app panel, with this app picked and a copy state held. */
+        connect?: { app: ConnectApp; copy?: "copied" | "refused" | undefined } | undefined;
+      }
     | undefined;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
@@ -281,6 +295,25 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
   const asked = revoked.find((a) => a.id === removing);
   // The Remove button that asked: Cancel returns focus there (WebKit does not focus a clicked button).
   const opener = useRef<HTMLElement | null>(null);
+  // Connect an app (R8-3 B): the button that opened the panel gets focus back.
+  const held = props.initialOpen?.connect;
+  const [connecting, setConnecting] = useState(held !== undefined);
+  const connectOpener = useRef<HTMLElement | null>(null);
+  const connectButton = (variant: "neutral" | "ink") =>
+    props.connect ? (
+      <Button
+        variant={variant}
+        {...(variant === "neutral"
+          ? { size: "sm" as const, icon: <Icon icon={Plus} size={12} /> }
+          : {})}
+        onClick={(e) => {
+          connectOpener.current = e.currentTarget;
+          setConnecting(true);
+        }}
+      >
+        Connect an app
+      </Button>
+    ) : undefined;
   return (
     <>
       {agentsPaused ? (
@@ -325,13 +358,26 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
               ))}
             </Section>
           ) : null}
-          <Section title="Paired apps">
+          {/* The empty state carries the button as its one action, so the heading does not. */}
+          <Section
+            title="Paired apps"
+            action={apps.length > 0 ? connectButton("neutral") : undefined}
+          >
             {apps.length === 0 ? (
               <div className="sq-agents-panel sq-agents-empty">
                 <span className="sq-agents-strong">No apps yet</span>
-                <span className="sq-agents-sub">
-                  When an app on this Mac asks to connect, you answer here.
-                </span>
+                {props.connect ? (
+                  <>
+                    <span className="sq-agents-sub">
+                      Connect an app, and it asks you here before it can do anything.
+                    </span>
+                    {connectButton("ink")}
+                  </>
+                ) : (
+                  <span className="sq-agents-sub">
+                    When an app on this Mac asks to connect, you answer here.
+                  </span>
+                )}
               </div>
             ) : (
               <ul className="sq-agents-panel sq-agents-list">
@@ -377,6 +423,18 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
               props.onRemove?.(id);
             }}
           />
+          {props.connect ? (
+            <ConnectAppPanel
+              open={connecting}
+              onClose={() => setConnecting(false)}
+              load={props.connect.load}
+              copy={props.connect.copy}
+              opener={connectOpener}
+              home={props.headingRef}
+              initialApp={held?.app}
+              initialCopy={held?.copy}
+            />
+          ) : null}
           <NeverRules />
         </div>
       </div>
@@ -510,13 +568,32 @@ function RegistryUnreadable({
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactElement | ReactElement[] }) {
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  /** A button at the right of the heading. */
+  action?: ReactElement | undefined;
+  children: ReactElement | ReactElement[];
+}) {
   const id = useId();
+  const heading = (
+    <h2 id={id} className="sq-agents-h2">
+      {title}
+    </h2>
+  );
   return (
     <section aria-labelledby={id} className="sq-agents-section">
-      <h2 id={id} className="sq-agents-h2">
-        {title}
-      </h2>
+      {action ? (
+        <div className="sq-agents-h2-row">
+          {heading}
+          {action}
+        </div>
+      ) : (
+        heading
+      )}
       {children}
     </section>
   );

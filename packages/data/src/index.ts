@@ -22,6 +22,7 @@ export {
   clientView,
   isAgentClient,
   levelOf,
+  setupText,
   WORKING_MS,
 } from "./clients.ts";
 export {

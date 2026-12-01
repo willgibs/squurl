@@ -392,4 +392,92 @@
   .sq-button.sq-agents-retry {
     margin-top: var(--sq-space-2);
   }
+
+  /* "Paired apps" with its "Connect an app" button at the right (R8-3 B). */
+  .sq-agents-h2-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sq-space-3);
+    margin: 0 0 var(--sq-space-2);
+  }
+  .sq-agents-h2-row .sq-agents-h2 {
+    margin: 0;
+  }
+  .sq-agents-empty .sq-button {
+    margin-top: 10px;
+  }
+
+  /* Connect an app (R8-3 B): the built dialog, 620 px wide. */
+  .sq-dialog.sq-connect {
+    width: 620px;
+    padding: 24px;
+    gap: 16px;
+  }
+  .sq-connect-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .sq-connect .sq-dialog-description {
+    margin-top: -12px;
+  }
+  .sq-connect-apps {
+    align-self: flex-start;
+  }
+  .sq-connect-where {
+    margin: 0;
+    font: 400 12px / 18px var(--sq-font-ui);
+    color: var(--sq-text-secondary);
+    overflow-wrap: anywhere;
+  }
+  .sq-connect-where[data-pending] {
+    visibility: hidden;
+  }
+  .sq-connect-mono {
+    font-family: var(--sq-font-mono);
+    font-size: 12px;
+  }
+  .sq-connect-where b {
+    font-weight: var(--sq-weight-medium);
+    color: var(--sq-text-primary);
+  }
+  .sq-connect-ink {
+    color: var(--sq-text-primary);
+  }
+  /* The core's text, whole and selectable; three lines tall while it is on its way. */
+  .sq-connect-code {
+    box-sizing: border-box;
+    min-height: calc(3 * 18px + 28px);
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--sq-surface-raised);
+    box-shadow: var(--sq-panel-shadow);
+    font: 400 12px / 18px var(--sq-font-mono);
+    color: var(--sq-text-primary);
+    white-space: pre-wrap;
+    word-break: break-all;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .sq-connect-fault {
+    font: var(--sq-type-caption);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .sq-connect-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .sq-connect-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+  .sq-connect-copy {
+    padding: 0 18px;
+  }
 }

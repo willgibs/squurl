@@ -2,7 +2,7 @@ import type { ClientID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClientsStore, isAgentClient, levelOf } from "./index.ts";
+import { ClientsStore, isAgentClient, levelOf, setupText } from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -465,5 +465,35 @@ describe("ClientsStore", () => {
     expect(isAgentClient({ kind: "extension" })).toBe(false);
     expect(levelOf(["read", "add", "organize", "canvas"])).toBe("organize");
     expect(levelOf([])).toBe("read");
+  });
+});
+
+describe("setupText", () => {
+  const lib = () => new MockLibrary({ items: 0, seed: 1, agentAccess: true });
+  for (const app of ["claude_desktop", "claude_code", "cursor", "vscode"] as const) {
+    it(`gives the core's text for ${app} unchanged`, async () => {
+      const client = createCoreClient(inProcessTransport(lib().connect()), { validate: true });
+      const direct = await client.call("clients.setupText", { setup: app });
+      expect(await setupText(client, app)).toEqual({
+        text: direct.text,
+        helperPath: direct.helperPath,
+      });
+    });
+  }
+
+  it("refuses an answer for another app than the one asked", async () => {
+    const client = {
+      call: async () => ({ setup: "cursor", text: "x", helperPath: "/h" }),
+    } as unknown as CoreClient;
+    await expect(setupText(client, "claude_code")).rejects.toThrow(/cursor/);
+  });
+
+  it("passes a refusal on", async () => {
+    const client = {
+      call: async () => {
+        throw new Error("helper missing");
+      },
+    } as unknown as CoreClient;
+    await expect(setupText(client, "vscode")).rejects.toThrow("helper missing");
   });
 });

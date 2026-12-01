@@ -34,6 +34,13 @@ export {
   splitMatch,
 } from "./components/CommandPalette.tsx";
 export {
+  COPIED_MS,
+  type ConnectApp,
+  ConnectAppPanel,
+  type ConnectAppPanelProps,
+  type SetupTextView,
+} from "./components/ConnectAppPanel.tsx";
+export {
   Dialog,
   DialogClose,
   DialogContent,

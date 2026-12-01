@@ -13,12 +13,14 @@ import {
   isAgentClient,
   levelOf,
   type PairingStore,
+  setupText,
 } from "@squurl/data";
 import {
   type AgentAppView,
   type AgentRequestView,
   type AgentsNotice,
   AgentsPage,
+  type AgentsPageProps,
   cleanUntrustedText,
   modalOpen,
   SettingsSurface,
@@ -112,7 +114,14 @@ export interface SettingsProps {
   timeZone?: string;
   /** How long an app shows as working after its last action (stories hold it). */
   workingMs?: number;
+  /** Puts text on the clipboard (Connect an app's Copy); stories pass one that records or refuses. */
+  copyText?: (text: string) => Promise<void>;
+  /** A page overlay open from the start (stories hold it). */
+  initialPanel?: AgentsPageProps["initialOpen"];
 }
+
+// TODO(lane AB): use `copyText` from ./clipboard.ts once it lands; until then the browser's own.
+const clipboardCopy = (text: string): Promise<void> => navigator.clipboard.writeText(text);
 
 export function Settings({
   client,
@@ -122,6 +131,8 @@ export function Settings({
   now,
   timeZone,
   workingMs,
+  copyText = clipboardCopy,
+  initialPanel,
 }: SettingsProps): ReactElement | null {
   const [open, setOpen] = useState(initialOpen);
   // Mounted through the exit motion, so the page does not vanish while it fades.
@@ -173,6 +184,14 @@ export function Settings({
   useEffect(() => host.connectSettings?.(controls), [host, controls]);
 
   const { store, snap } = useClients(client, mounted, workingMs);
+  // Connect an app (R8-3 B): the core's text, shown and copied as it is.
+  const connect = useMemo(
+    () => ({
+      load: (app: Parameters<typeof setupText>[1]) => setupText(client, app),
+      copy: copyText,
+    }),
+    [client, copyText],
+  );
 
   // Subscribed only while Settings is mounted, so a closed Settings never re-renders on a read.
   const pairingSnap = usePairingSnapshot(mounted ? pairing : null);
@@ -216,6 +235,8 @@ export function Settings({
     >
       <AgentsPage
         headingRef={heading}
+        connect={connect}
+        initialOpen={initialPanel}
         status={snap?.status ?? "loading"}
         errorMessage={snap?.error ? message(snap.error) : undefined}
         agentAccess={snap?.agentAccess ?? false}
