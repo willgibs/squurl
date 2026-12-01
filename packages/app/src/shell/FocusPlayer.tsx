@@ -465,6 +465,7 @@ function Track(p: TrackProps): ReactElement {
       </div>
       {hover === null ? null : (
         <div className="sq-focus-at" style={{ transform: `translateX(${hover * 100}%)` }}>
+          <span className="sq-focus-mark" />
           <Glass className="sq-focus-tip" shape="none" aria-hidden="true">
             {clock(hover * p.length)}
           </Glass>

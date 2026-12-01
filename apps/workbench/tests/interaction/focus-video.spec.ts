@@ -169,12 +169,15 @@ test("leaving stops playback: going to another item and closing free the video",
   const before = await count(page).textContent();
   await page.keyboard.press(before?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
   await expect(count(page)).not.toHaveText(before ?? "");
-  expect(
-    await page.evaluate(() => {
-      const v = (window as unknown as { __was: HTMLVideoElement }).__was;
-      return [v.paused, v.hasAttribute("src"), v.networkState === v.NETWORK_EMPTY];
-    }),
-  ).toEqual([true, false, true]);
+  // Paused, its source gone and nothing loading (empty, or no source, by engine).
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const v = (window as unknown as { __was: HTMLVideoElement }).__was;
+        return [v.paused, v.hasAttribute("src"), v.networkState === 0 || v.networkState === 3];
+      }),
+    )
+    .toEqual([true, false, true]);
   await expect
     .poll(() =>
       page.evaluate(
@@ -334,4 +337,20 @@ test("play or pause and sound act once on a double click and on a held Return", 
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   expect(await video(page).evaluate((v: HTMLVideoElement) => v.muted)).toBe(false);
+});
+
+test("the zoom capsule works on a video as on a picture: Fit and 100%", async ({ page }) => {
+  await open(page);
+  await holdAt(page, 1);
+  const fit = await video(page).boundingBox();
+  await page.locator(".sq-focus-seg", { hasText: "100%" }).click();
+  // At 100% the video is drawn at the item's own size (1920 px wide), as a picture is.
+  await expect
+    .poll(async () => Math.round((await video(page).boundingBox())?.width ?? 0))
+    .toBe(1920);
+  await expect(capsule(page)).toBeVisible();
+  await page.locator(".sq-focus-seg", { hasText: "Fit" }).click();
+  await expect
+    .poll(async () => (await video(page).boundingBox())?.width)
+    .toBeCloseTo(fit?.width ?? 0, 0);
 });

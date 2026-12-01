@@ -869,6 +869,17 @@
 .sq-focus-track:is(:hover, [data-hover], :focus-visible, [data-scrubbing]) .sq-focus-knob {
   opacity: 1;
 }
+/* Where the pointer is on the track (the board's hover marker): 2 px, 3 px past the grown rail. */
+.sq-focus-mark {
+  position: absolute;
+  top: calc(50% - 6px);
+  left: -1px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--sq-text-on-glass);
+  opacity: 0.5;
+}
 .sq-focus-track:focus-visible .sq-focus-knob {
   box-shadow: var(--sq-focus-ring);
 }
