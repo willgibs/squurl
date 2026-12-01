@@ -263,6 +263,15 @@ public enum ShellSmoke {
                 "shell.reveal refuses a path for an id",
                 commands["revealRefused"] as? String == "bad_request",
                 text(commands["revealRefused"]))
+            // Kept in the run's own support folder, a temporary one, never the person's.
+            let file = host.configuration.preferencesFile?.resolvingSymlinksInPath()
+            let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            check(
+                "shell.setPreference then shell.loadPreferences, in the temporary support folder",
+                commands["preference"] as? String == copied
+                    && file.map { PreferenceFile(url: $0).load()["smoke.check"] } == copied
+                    && file.map { AppPath.contains($0, in: temporary) } == true,
+                "\(text(commands["preferenceSet"])) \(file?.lastPathComponent ?? "no file")")
 
             let nonce = UUID().uuidString
             host.bridge.emit("shell.smoke", payload: #"{"nonce":"\#(nonce)"}"#)
@@ -393,7 +402,8 @@ public enum ShellSmoke {
         return JSON.stringify(out);
         """#
 
-    /// The three host commands through the bridge, as the page sends them.
+    /// The three host commands and the two preference commands through the bridge, as the page
+    /// sends them.
     private static let hostChecks = #"""
         const bridge = window.squurlBridge;
         const ask = async (command, params) => {
@@ -410,6 +420,9 @@ public enum ShellSmoke {
         out.reveal = JSON.stringify(
           await ask("shell.reveal", { itemId: window.__squurlSmokeIds?.good ?? "none" }));
         out.revealRefused = (await ask("shell.reveal", { itemId: "../../etc/hosts" })).error ?? "shown";
+        out.preferenceSet = JSON.stringify(
+          await ask("shell.setPreference", { key: "smoke.check", value: copied }));
+        out.preference = (await ask("shell.loadPreferences", {})).values?.["smoke.check"] ?? "missing";
         return JSON.stringify(out);
         """#
 
