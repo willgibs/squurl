@@ -51,6 +51,8 @@ test("a row's Undo from the keyboard: it shows while focused, and Return undoes"
     recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items wayfinding" }).last(),
   ).toContainText("Undone by you");
   expect(await undone(page)).toEqual(["tags.add"]);
+  // Its Undo is gone: focus goes to the page's heading, never to the page body.
+  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
 });
 
 test("Undo session undoes every change of it; the session stays, marked Undone", async ({
@@ -106,4 +108,75 @@ test("with nothing done yet, the column says so and offers no Show all", async (
   await open(page, "paired");
   await expect(recent(page)).toContainText("Nothing yet");
   await expect(recent(page).getByRole("button", { name: "Show all" })).toHaveCount(0);
+});
+
+test("a double click and a held Return send one undo; nothing shows undone before the core answers", async ({
+  page,
+}) => {
+  await open(page, "worked");
+  const sent = () => page.evaluate(() => window.__settingsMock?.sent("history.undo"));
+  await page.evaluate(() => window.__settingsMock?.hold("history.undo"));
+  await recent(page).getByRole("button", { name: "Undo session of Cursor" }).dblclick();
+  const claude = recent(page).getByRole("button", { name: "Undo session of Claude Desktop" });
+  await claude.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(recent(page).getByRole("button", { name: "Undoing…" })).toHaveCount(2);
+  await expect(recent(page).getByText("Undone", { exact: false })).toHaveCount(0);
+  expect(await undone(page)).toEqual([]);
+  await page.evaluate(() => window.__settingsMock?.release("history.undo"));
+  await expect(recent(page).getByText("Undone by you")).toHaveCount(3);
+  expect(await sent()).toBe(2);
+  await expect(settings(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("a history that cannot be read shows no list, never Nothing yet", async ({ page }) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--worked");
+  await page.evaluate(() => window.__settingsMock?.fail("history.list", true));
+  await page.keyboard.press("ControlOrMeta+,");
+  await expect(recent(page)).toBeVisible();
+  await expect(recent(page)).not.toContainText("Nothing yet");
+  await expect(recent(page).getByRole("list")).toHaveCount(0);
+  await expect(recent(page).getByRole("button", { name: "Show all" })).toHaveCount(0);
+});
+
+test("an undo from the feed is the person's change: Cmd+Z, once Settings is closed, takes it back", async ({
+  page,
+}) => {
+  await openStory(page, "app-shell--populated");
+  await page.evaluate(() =>
+    window.__shellMock?.agent.call("items.add", {
+      inputs: [{ kind: "note", text: "From an agent" }],
+    }),
+  );
+  await page.keyboard.press("ControlOrMeta+,");
+  await expect(settings(page)).toBeVisible();
+  const session = recent(page).getByRole("listitem", { name: "Story agent" });
+  await session.getByRole("button", { name: "Undo session of Story agent" }).click();
+  await expect(session.getByText("Undone", { exact: true })).toBeVisible();
+  const agentUndone = () =>
+    page.evaluate(
+      () =>
+        window.__shellMock?.library.tables.activities.some(
+          (a) => a.clientName === "Story agent" && a.undoneBy !== undefined,
+        ) ?? false,
+    );
+  expect(await agentUndone()).toBe(true);
+  // Inside Settings, Cmd+Z is not the shell's (Settings is a dialog): the feed's undo stays.
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.waitForTimeout(300);
+  expect(await agentUndone()).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(agentUndone).toBe(false);
+  await page.keyboard.press("ControlOrMeta+,");
+  await expect(
+    recent(page)
+      .getByRole("listitem", { name: "Story agent" })
+      .getByRole("button", { name: "Undo session of Story agent" }),
+  ).toBeVisible();
 });

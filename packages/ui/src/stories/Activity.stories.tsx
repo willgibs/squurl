@@ -69,16 +69,40 @@ const tool: ActivitySessionView = {
 const hostile: ActivitySessionView = {
   batchId: "bat_4",
   clientId: "cli_4",
-  clientName: "‮resu‬ Claude Desktop Claude Desktop Claude Desktop Claude Desktop",
+  // A direction override, a bell, invisible marks, Cyrillic look-alikes and 5,000 characters.
+  clientName: `\u202eresu\u202c \u0007\u200b\u2066Сlаude\u2069 Desktop ${"Claude ".repeat(700)}`,
   clientKind: "agent",
   startedAt: at(13, 21, 30),
   changes: [
     {
       id: "h1",
       command: "tags.add",
-      summary: `Tagged 3 items ${"<script>alert(1)</script>\n​".repeat(4)}${"W".repeat(400)}`,
+      summary: `Tagged 3 items \u202e\u2067${"<script>alert(1)</script>\n\u200b\u0000\u200f".repeat(4)}${"W".repeat(5000)}`,
       at: at(13, 21, 30),
     },
+  ],
+};
+/** No name and no summary: "Unnamed app" and the table's words. */
+const blank: ActivitySessionView = {
+  batchId: "bat_5",
+  clientId: "cli_5",
+  clientName: "\u200b\u202e ",
+  clientKind: "agent",
+  startedAt: at(13, 21, 20),
+  changes: [{ id: "k1", command: "items.hide", summary: "\u2066\u2069", at: at(13, 21, 20) }],
+};
+/** Cursor undid its own trash: that row reads "Undone", its undo is a row of its own. */
+const cursorUndidItself: ActivitySessionView = {
+  ...cursor,
+  changes: [
+    {
+      id: "b3",
+      command: "history.undo",
+      summary: "Undid Moved 2 items to Trash",
+      at: at(10, 14, 9),
+    },
+    { id: "b2", command: "tags.add", summary: "Tagged 9 items wayfinding", at: at(10, 14, 7) },
+    { id: "b1", command: "items.trash", at: at(10, 14, 5), undone: "app" },
   ],
 };
 
@@ -194,7 +218,9 @@ export const Refused: S = {
   },
 };
 /** A summary and a name other programs chose: cleaned, capped, on one line. */
-export const HostileSummary: S = { args: { sessions: [hostile, claude()] } };
+export const HostileSummary: S = { args: { sessions: [hostile, blank, claude()] } };
+/** An app undid one of its own changes: "Undone", not "Undone by you", and no Undo on it. */
+export const UndoneByApp: S = { args: { sessions: [cursorUndidItself, claude()] } };
 /** R8-6 B: every session, all apps. */
 export const Page: S = { args: { page: true, sessions: [claude(), cursor, tool] } };
 /** R8-6 B filtered to one app. */

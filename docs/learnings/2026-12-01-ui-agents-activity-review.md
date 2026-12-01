@@ -1,0 +1,5 @@
+- 2026-12-01 (activity review): Settings is a Base UI dialog, so the shell's Cmd+Z handler skips any key inside it; an undo the feed puts on the shell's undo log is taken back by Cmd+Z only once Settings is closed.
+- 2026-12-01 (activity review): `history.undo` returns `activityIds` that record the undo; undoing them redoes the change and clears the original's `undoneBy` (mock handlers.ts), which is what the shell's undo log relies on.
+- 2026-12-01 (activity review): a batch is not the same thing in both cores: the mock gives every call its own batch unless the caller passes `batchId`; the Swift socket server keeps one batch per agent until it has been idle 10 minutes (`Batches` in SquurlIPC/ServiceJoin.swift).
+- 2026-12-01 (activity review): `git checkout -- <file>` to undo a deliberate break also throws away your uncommitted fix in that file; commit first, or break a copy.
+- 2026-12-01 (activity review): with no PIL on the machine, PNG pixels can be read with the `PNG` export of playwright-core's `lib/utilsBundle` (from node_modules/.pnpm).

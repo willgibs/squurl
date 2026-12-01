@@ -31,6 +31,8 @@ declare global {
       release(command: string): void;
       /** The core's setup text for an app, as clients.setupText gives it. */
       setupText(app: "claude_desktop" | "claude_code" | "cursor" | "vscode"): Promise<string>;
+      /** How many times a command was sent. */
+      sent(command: string): number;
       /** The activities history.list holds, newest first: command and whether undone. */
       history(): Promise<{ command: string; client: string; undone: boolean }[]>;
       /** The person renames a collection in the app (an edit made after an agent's change). */
@@ -77,10 +79,12 @@ function SettingsInAppStory({
     }
     const failing = new Set<string>();
     const holding = new Map<string, (() => void)[]>();
+    const sent = new Map<string, number>();
     const client: CoreClient = {
       subscribe: real.subscribe,
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       call: (async (command: string, ...args: unknown[]) => {
+        sent.set(command, (sent.get(command) ?? 0) + 1);
         const waiting = holding.get(command);
         if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
         if (failing.has(command)) throw new Error("The service did not answer");
@@ -133,6 +137,7 @@ function SettingsInAppStory({
         if (on) failing.add(command);
         else failing.delete(command);
       },
+      sent: (command) => sent.get(command) ?? 0,
       hold: (command) => {
         if (!holding.has(command)) holding.set(command, []);
       },
