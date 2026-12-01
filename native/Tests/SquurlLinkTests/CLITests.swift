@@ -267,6 +267,71 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
 
     /// `search`'s four fields, then the distance; an item gone since the core answered is
     /// left out. With `--json`, the core's result as it is, and no records are fetched.
+    /// Five fields on every line whatever a title holds (a tab, a newline, a carriage return,
+    /// escape sequences, other control and direction characters), nothing raw reaches the
+    /// terminal, and a refused id ends as `search` ends on the same refusal: the core's sentence
+    /// made inert, and the same exit code.
+    @Test func similarKeepsFiveFieldsAndEndsAsSearchDoes() async throws {
+        let (start, near, far) = (
+            "itm_01JD3V00000000000000000001", "itm_01JD3V00000000000000000002",
+            "itm_01JD3V00000000000000000003"
+        )
+        let title = #"A\tB\nC\rD\u001b[2AE\u0007F\u0085G\u2028H\u202eI\u009b31mJ"#
+        let app = try FakeApp { peer, _ in
+            serve(peer) { command, _ in
+                switch command {
+                case "items.similar":
+                    return
+                        #""status":"ok","result":{"rows":[["\#(near)",2,3,null],["\#(far)",2,3,null]],"distances":[0.25,1],"state":"ready"}"#
+                case "items.get":
+                    return
+                        #""status":"ok","result":{"missing":[],"items":[{"id":"\#(near)","kind":"image","title":"\#(title)"},{"id":"\#(far)","kind":"url","title":"\#(title)","url":"https://example.com/\#(title)"}]}"#
+                default: return nil
+                }
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        #expect(
+            await CLI(link: cliLink(app.location), output: printed.output())
+                .similar(CLI.SimilarRequest(id: start)) == 0)
+        #expect(printed.out.count == 2)
+        for line in printed.out {
+            #expect(
+                line.split(separator: "\t", omittingEmptySubsequences: false).count == 5, "\(line)")
+            #expect(
+                !line.unicodeScalars.contains {
+                    $0.value != 9
+                        && ($0.value < 0x20 || (0x7F...0x9F).contains($0.value)
+                            || [0x2028, 0x202E].contains($0.value))
+                }, "\(line)")
+        }
+        #expect(printed.out.first?.hasSuffix("\t0.2500") == true)
+
+        for (code, exit) in [("NOT_FOUND", Int32(6)), ("INVALID", 8)] {
+            let refusing = try FakeApp { peer, _ in
+                serve(peer) { _, _ in
+                    #""status":"error","error":{"code":"\#(code)","message":"no item \u001b[31m\u202eitm_x\u0007"}"#
+                }
+            }
+            defer { refusing.stop() }
+            let similar = Printed()
+            let search = Printed()
+            #expect(
+                await CLI(link: cliLink(refusing.location), output: similar.output())
+                    .similar(CLI.SimilarRequest(id: "itm_x\u{7}")) == exit)
+            #expect(
+                await CLI(link: cliLink(refusing.location), output: search.output())
+                    .search(CLI.SearchRequest(text: "x")) == exit)
+            #expect(similar.err == search.err && similar.out.isEmpty)
+            #expect(similar.err.count == 1 && similar.err.first?.contains("itm_x") == true)
+            #expect(
+                similar.err.joined().unicodeScalars.allSatisfy {
+                    $0.value >= 0x20 && $0.value != 0x202E
+                })
+        }
+    }
+
     @Test func similarPrintsSearchsFieldsWithTheDistanceLast() async throws {
         let (start, near, gone, far) = (
             "itm_01JD3V00000000000000000001", "itm_01JD3V00000000000000000002",

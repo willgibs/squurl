@@ -81,6 +81,37 @@ import Testing
         #expect(result.summary == (state == "none" ? "Returning 0 items." : "Returning 1 item."))
     }
 
+    /// Without the read scope, and while access is paused, `find_similar` is refused exactly as
+    /// `search_items` is: the same error, in the same words, and nothing asked of the core
+    /// without the scope.
+    @Test func refusedExactlyAsSearchItemsIs() async {
+        let unscoped = FakeLink(state: .connected(FakeLink.session(scopes: [.add, .organize])))
+        let paused = FakeLink { _, _ in
+            [
+                "$error": [
+                    "code": "ACCESS_DENIED", "message": "paused", "retryable": true,
+                    "details": ["reason": "paused"],
+                ]
+            ]
+        }
+        for link in [unscoped, paused] {
+            let h = Harness(link: { _ in link })
+            let search = await h.call("search_items", ["text": "poster"])
+            let similar = await h.call("find_similar", ["id": .string(Self.start)])
+            #expect(search.isError && similar.isError)
+            #expect(similar.errorCode == search.errorCode)
+            #expect(similar.summary == search.summary)
+            #expect(similar.structured == search.structured)
+        }
+        #expect(unscoped.commands.isEmpty)
+        #expect(
+            await Harness(link: { _ in unscoped }).call("find_similar", ["id": .string(Self.start)])
+                .errorCode == "SCOPE_DENIED")
+        #expect(
+            await Harness(link: { _ in paused }).call("find_similar", ["id": .string(Self.start)])
+                .summary == ToolError.Sentence.paused)
+    }
+
     @Test func anUnknownTagFindsNothingWithoutAskingForPictures() async {
         let link = Self.link([Self.near], [0.1], state: "ready")
         let h = Harness(link: { _ in link })
