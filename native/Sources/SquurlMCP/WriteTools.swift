@@ -98,7 +98,7 @@ enum WriteTools {
     static let organizeItems = Tool(
         name: "organize_items", title: "Organize items",
         description:
-            "Add items to or remove them from a collection, and add or remove tags by name, in one call. Runs in this order: add to collection, remove from collection, add tags, remove tags; stops at the first failure and reports what was done. \(undoNotice)",
+            "Add items to or remove them from a collection, and add or remove tags by name, for up to 500 items in one call. Runs in this order: add to collection, remove from collection, add tags, remove tags; stops at the first failure and reports what was done. \(undoNotice)",
         inputSchema: Schema.object(
             [
                 "itemIds": Schema.array(Schema.contract("ItemID"), min: 1, max: 500),

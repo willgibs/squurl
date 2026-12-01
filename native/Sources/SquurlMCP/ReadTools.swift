@@ -51,7 +51,7 @@ enum ReadTools {
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
-            "Find saved items by words, tag name, collection, kind, date or place (scope: library, unsorted, hidden, trash, all). Returns one page of short summaries, newest first by default; pass the returned cursor (alone) for the next page. Use get_items for full records and view_image to look at them. \(dataNotice)",
+            "Find saved items by words, tag name, collection, kind, date or place (scope: library, unsorted, hidden, trash, all). Returns one page of short summaries, newest first by default; pass the returned cursor (alone) for the next page, until the cursor is null on the last page. Use get_items for full records and view_image to look at them. \(dataNotice)",
         inputSchema: Schema.object([
             "text": Schema.described(
                 Schema.string(max: 500),
@@ -59,7 +59,9 @@ enum ReadTools {
             ),
             "tag": Schema.described(
                 Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
-            "collectionId": Schema.contract("CollectionID"),
+            "collectionId": Schema.described(
+                Schema.contract("CollectionID"),
+                "Only items in this collection; collection ids come from list_collections."),
             "kinds": Schema.array(Schema.contract("ItemKind"), max: 7),
             "scope": Schema.contract("ItemScope"),
             "untagged": Schema.described(Schema.boolean, "Only items with no tags."),
@@ -145,7 +147,7 @@ enum ReadTools {
     static let listCollections = Tool(
         name: "list_collections", title: "List collections",
         description:
-            "List every collection with its id, name, parent, colour and item count. \(dataNotice)",
+            "List every collection with its id, name, parent, color and item count. \(dataNotice)",
         inputSchema: Schema.empty,
         outputSchema: Schema.object(["collections": Schema.objects], required: ["collections"]),
         annotations: .read, scope: .read
