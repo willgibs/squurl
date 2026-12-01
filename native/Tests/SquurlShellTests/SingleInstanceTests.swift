@@ -86,4 +86,67 @@ import Testing
         try? await Task.sleep(for: .milliseconds(200))
         #expect(heard.withLock { $0 } == ["same"])
     }
+
+    /// Anything that is not a request for this folder, in its canonical form, is ignored: another
+    /// folder, no object, a huge one, a payload. The same folder named another way (through a
+    /// link, with a trailing slash) is a request. A flood shows the window at most once per
+    /// interval.
+    @MainActor @Test func onlyARequestForThisFolderIsHeardAndAFloodIsGated() async throws {
+        let folder = Self.folder()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.path(percentEncoded: false)
+        // The temporary folder is below /var, a link to /private/var.
+        let other = SingleInstance.canonical(path) + "/"
+        #expect(other != path)
+        let bundleID = "com.squurl.test.\(UUID().uuidString)"
+        let name = SingleInstance.showWindowName(bundleID: bundleID)
+        let heard = Mutex(0)
+        let token = SingleInstance.listen(
+            Self.location(folder), bundleID: bundleID, queue: OperationQueue(),
+            gate: SingleInstance.Gate(interval: .seconds(30))
+        ) { heard.withLock { $0 += 1 } }
+        defer { DistributedNotificationCenter.default().removeObserver(token) }
+        let center = DistributedNotificationCenter.default()
+        let forged: [(String?, [AnyHashable: Any]?)] = [
+            (nil, nil), (path + "x", nil), (String(repeating: "/a", count: 50_000), nil),
+            ("", ["frame": "0,0,1,1"]),
+        ]
+        for (object, info) in forged {
+            center.postNotificationName(
+                name, object: object, userInfo: info, deliverImmediately: true)
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(heard.withLock { $0 } == 0)
+        // The real request, named another way, then a flood of them.
+        SingleInstance.handOver(Self.location(URL(filePath: other)), bundleID: bundleID)
+        for _ in 0..<500 where heard.withLock({ $0 == 0 }) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(heard.withLock { $0 } == 1)
+        let start = ContinuousClock.now
+        for _ in 0..<2000 {
+            center.postNotificationName(
+                name, object: SingleInstance.canonical(path), userInfo: ["x": 1],
+                deliverImmediately: true)
+        }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(heard.withLock { $0 } == 1)
+        #expect(ContinuousClock.now - start < .seconds(20))
+    }
+
+    @Test func theGateAndTheRequestRule() {
+        let gate = SingleInstance.Gate(interval: .milliseconds(500))
+        let t = ContinuousClock.now
+        #expect(gate.admits(t))
+        #expect(!gate.admits(t + .milliseconds(499)))
+        #expect(gate.admits(t + .milliseconds(500)))
+        let folder = "/private/tmp/s"
+        let name = Notification.Name("n")
+        #expect(SingleInstance.isRequest(Notification(name: name, object: folder), for: folder))
+        #expect(!SingleInstance.isRequest(Notification(name: name, object: nil), for: folder))
+        #expect(!SingleInstance.isRequest(Notification(name: name, object: 7), for: folder))
+        let huge = String(repeating: "a", count: 100_000)
+        #expect(!SingleInstance.isRequest(Notification(name: name, object: huge), for: huge))
+    }
 }
