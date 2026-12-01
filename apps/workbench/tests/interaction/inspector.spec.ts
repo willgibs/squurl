@@ -368,6 +368,42 @@ test("the panel scrolls as one, the title row stays and takes a hairline", async
   expect(inner).toBe(0);
 });
 
+test("a long note, sixty tags and ten collections in a 600 px window: nothing is cut off", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openStory(page, "app-inspector--long-values");
+  await expect(panel(page)).toBeVisible();
+  // Six more collections from elsewhere: ten in all.
+  await page.evaluate(async () => {
+    const hooks = window.__inspectorMock;
+    if (!hooks?.id) return;
+    for (let i = 1; i <= 6; i++) {
+      const c = await hooks.other.call("collections.create", { name: `Board ${i}` });
+      await hooks.other.call("collections.addItems", { id: c.collection.id, itemIds: [hooks.id] });
+    }
+  });
+  await expect.poll(async () => (await chipTexts(page, "Collections")).length).toBe(10);
+  expect((await chipTexts(page, "Tags")).length).toBeGreaterThanOrEqual(20);
+  const head = panel(page).locator(".sq-shell-inspector-head");
+  const body = panel(page).locator(".sq-shell-inspector-body");
+  await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(head).not.toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+  // The panel fits the window, and the last row of Details shows whole inside the scroll.
+  const fit = await panel(page).evaluate((aside) => {
+    const b = aside.querySelector(".sq-shell-inspector-body")?.getBoundingClientRect();
+    const last = [...aside.querySelectorAll("dd")].at(-1)?.getBoundingClientRect();
+    const a = aside.getBoundingClientRect();
+    return {
+      inWindow: a.bottom <= window.innerHeight,
+      lastShown: !!b && !!last && last.top >= b.top && last.bottom <= b.bottom + 0.5,
+    };
+  });
+  expect(fit).toEqual({ inWindow: true, lastShown: true });
+  // Every chip is in the scroll: none hidden behind "+N more".
+  await expect(panel(page).getByText(/\+\d+ more/)).toHaveCount(0);
+});
+
 for (const story of ["hostile", "hostile-file"]) {
   test(`hostile text (${story}) stays text, in its own direction, inside the panel`, async ({
     page,
