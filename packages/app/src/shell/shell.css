@@ -437,6 +437,10 @@
 .sq-shell-chip {
   max-width: 100%;
 }
+/* A collection's color is a small rounded square (decided 1 December); a tag's stays round. */
+.sq-shell-chip-collection .sq-tag-swatch {
+  border-radius: 3px;
+}
 .sq-shell-chip-text {
   min-width: 0;
   overflow: hidden;
@@ -520,6 +524,8 @@
   flex: none;
   width: 14px;
   height: 14px;
+  /* A collection's color is a small rounded square (decided 1 December); a tag's stays round. */
+  border-radius: 3px;
   background: var(--sq-fill-control);
 }
 .sq-shell-picklist-find {
@@ -538,6 +544,33 @@
 }
 .sq-shell-picklist-find input::placeholder {
   color: var(--sq-text-on-glass-muted);
+}
+/* Palette (round 10, board 3): five columns as drawn, six when the picture has six colors; a
+   swatch rings on hover and while its menu is open, and takes the focus ring by keyboard. */
+.sq-shell-palette {
+  display: grid;
+  grid-template-columns: repeat(var(--sq-palette-columns, 5), minmax(0, 1fr));
+  gap: 8px;
+}
+.sq-shell-palette-swatch {
+  min-width: 0;
+  color: var(--sq-text-on-glass-muted);
+  text-align: center;
+  cursor: default;
+}
+.sq-shell-palette-swatch .sq-swatch-block {
+  display: block;
+}
+.sq-shell-palette-swatch:hover .sq-swatch-block,
+.sq-shell-palette-swatch[data-open] .sq-swatch-block {
+  outline: 1px solid var(--sq-line-outline);
+  outline-offset: 2px;
+}
+.sq-shell-palette-swatch:focus-visible {
+  outline: none;
+}
+.sq-shell-palette-swatch:focus-visible .sq-swatch-block {
+  box-shadow: var(--sq-focus-ring);
 }
 /* Details (round 10): a 72 px column of names, the values beside them; long values wrap anywhere. */
 .sq-shell-details {

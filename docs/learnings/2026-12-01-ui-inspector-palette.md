@@ -1,0 +1,5 @@
+- 2026-12-01 (ui inspector palette): in the focused view the Shell takes keys in the capture phase from any non-text target: Space closes the view and the arrows step items, so a button or menu in the Inspector never sees them (test keyboard activation with Return; a menu opened by keyboard there cannot be moved through).
+- A Base UI tooltip with a controlled `open` makes a timed confirmation ("Copied #F05A28"); its popup has no `tooltip` role to find, use `.sq-tooltip`.
+- WebKit does not focus a button on a mouse press, so focus returned "to the trigger" after a pointer-opened menu is not observable there; assert it in Chromium only, or not at all.
+- The Inspector story overrides `library.analysis.fields` for its own item to give board 3's palette; `pending: true` uses `analysis: "manual"`, and a test calls `library.finishAnalysis()` to send `analysis.ready`.
+- `e.detail > 1` on a click is the cheap "once on a double click" guard for an action that finishes at once (keyboard clicks have detail 0).

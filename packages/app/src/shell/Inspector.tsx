@@ -1,5 +1,5 @@
 // The focused view's inspector (recipes §6, round 10 order A): the title (editable, wrapping),
-// Link or Source, Tags, Collections, Note and Details. The title row stays; the rest scrolls as
+// Link or Source, Tags, Collections, Note, Palette and Details. The title row stays; the rest scrolls as
 // one. Link and post items show their own address under "Link" (round 9, A).
 import type { Collection, Item, ItemID, Tag as TagRecord } from "@squurl/api/types";
 import { Icon, IconButton, Tooltip } from "@squurl/ui";
@@ -27,8 +27,10 @@ import {
 import { addedWords, fileWords, hasLength, kindWords, lengthWords, sizeWords } from "./details.ts";
 import { useDraft, useGrow } from "./draft.ts";
 import { InspectorCollections } from "./InspectorCollections.tsx";
+import { InspectorPalette } from "./InspectorPalette.tsx";
 import { InspectorTags } from "./InspectorTags.tsx";
 import { cleanName } from "./labels.ts";
+import { shownPalette } from "./paletteValue.ts";
 
 export interface InspectorEdits {
   addTag(name: string): Promise<void>;
@@ -255,6 +257,7 @@ export function Inspector({
   const below = useMemo(() => belowSection(linkSection), []);
   const link = linkAddress(item);
   const page = foundOnPage(item);
+  const palette = item ? shownPalette(item) : null;
   return (
     <aside
       className="sq-glass sq-shell-inspector"
@@ -353,6 +356,7 @@ export function Inspector({
           </>
         ) : null}
         {item ? <Note item={item} onSave={onNote} /> : null}
+        {item && palette ? <InspectorPalette itemId={item.id} palette={palette} /> : null}
         {item ? <Details item={item} onReveal={onReveal} /> : null}
       </div>
     </aside>

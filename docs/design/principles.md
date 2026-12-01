@@ -82,7 +82,7 @@ Decided by the orchestrator from the round 10 boards (R10-3) under the owner's d
 8. The whole panel scrolls as one; the title row stays, with a hairline once scrolled; nothing scrolls inside a section; tags wrap, never "+12 more".
 9. The Link section: the site in the URL parser's form (punycode for letters outside ASCII); every tooltip in it opens below the section; the address tooltip is 14 px below it and 320 px wide.
 
-Palette and "Show in Finder" wait for the contract (one dominant color today; no reveal command).
+The Palette is built (1 December, after Note, before Details; a click copies "#F05A28" and says so for 1.5 s; a collection's color is a 3 px rounded square in the Inspector); "Show items of this color" waits for color search. "Show in Finder" waits for a reveal command.
 
 ## The extension's popup, round 12 (2026-11-30)
 

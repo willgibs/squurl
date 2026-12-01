@@ -336,6 +336,36 @@ describe("LibraryStore", () => {
     store.dispose();
   });
 
+  it("analysis.ready refetches the records it names, without reloading their images", async () => {
+    const lib = new MockLibrary({ items: 5 });
+    const real = connect(lib);
+    let emit: (e: Event) => void = () => {};
+    const client: CoreClient = {
+      call: real.call,
+      subscribe: (h) => {
+        emit = h;
+        return () => {};
+      },
+    };
+    const store = new LibraryStore(client, { debounceMs: 0, countInbox: false });
+    await store.start();
+    const a = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E" as ItemID;
+    const seen: ItemChange[] = [];
+    store.onItemsChanged((c) => seen.push(c));
+    emit({
+      event: "analysis.ready",
+      at: "2026-12-01T00:00:00.000Z",
+      itemIds: [a],
+      truncated: false,
+    });
+    expect(seen).toEqual([{ itemIds: [a], truncated: false, entities: ["item_text"], own: false }]);
+    // A search by text may now match the picture; other views keep their rows.
+    expect(affectsQuery({ text: "kiln" }, seen[0]?.entities ?? [])).toBe(true);
+    expect(affectsQuery({}, seen[0]?.entities ?? [])).toBe(false);
+    expect(store.mediaVersion(a)).toBe(0);
+    store.dispose();
+  });
+
   it("reports an error and recovers on retry", async () => {
     const lib = new MockLibrary({ items: 5 });
     lib.locked = true;

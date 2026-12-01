@@ -1,0 +1,5 @@
+- A button activates on every repeated Enter keydown (Chromium and WebKit): a copy or toggle button needs `if (e.key === "Enter" && e.repeat) e.preventDefault()`; Playwright's repeated `keyboard.down("Enter")` proves it.
+- A Base UI menu unmounted in the same render that closes it gives no focus back in WebKit; keep its content mounted with `open={false}` so `finalFocus` runs.
+- In the focused view, Shell.tsx takes Escape, Space and arrows in the capture phase from any non-text target, open menus included: Escape in an Inspector menu closes the whole view.
+- Production `CoreClient` does not validate results; UI code that reads core data (palettes, colors) must tolerate values outside the contract.
+- A dependency-free PNG diff (zlib + the five row filters, about 30 lines of Python) is enough to prove a re-recorded baseline changed only inside a region.
