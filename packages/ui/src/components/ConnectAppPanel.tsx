@@ -175,8 +175,11 @@ function ConnectBody({
     const settle = () => {
       const group = apps.current?.querySelector(".sq-connect-apps");
       const at = document.activeElement;
-      if (group && at && group.contains(at) && at.getAttribute("aria-pressed") !== "true") {
-        group.querySelector<HTMLElement>("[aria-pressed='true']")?.focus();
+      // Once, when focus first lands in the group: later moves are the person's own.
+      if (group && at && group.contains(at)) {
+        if (at.getAttribute("aria-pressed") !== "true") {
+          group.querySelector<HTMLElement>("[aria-pressed='true']")?.focus();
+        }
         return;
       }
       if (++frames < 4) raf = requestAnimationFrame(settle);

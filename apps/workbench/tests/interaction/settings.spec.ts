@@ -221,6 +221,8 @@ test("keyboard only: a sensible order, and every action from the keys", async ({
     await page.keyboard.press("Tab");
     await expect(sw).toBeFocused();
     await page.keyboard.press("Tab");
+    await expect(settings(page).getByRole("button", { name: "Connect an app" })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(claudeRead).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(claudeMore).toBeFocused();
