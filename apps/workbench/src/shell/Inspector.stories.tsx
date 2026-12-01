@@ -61,7 +61,20 @@ const LONG_TAGS = [
   ...Array.from({ length: 38 }, (_, i) => `study ${i + 1}`),
 ];
 
-type Kind = "image" | "link" | "video" | "long" | "plain";
+type Kind = "image" | "link" | "video" | "long" | "plain" | "hostile" | "hostileFile";
+
+// Hostile text for the tests (no pictures): direction overrides and isolates, invisible and
+// control characters, look-alikes, markup, 5,000 characters and addresses that do not parse.
+const RLO = "\u202E";
+const HOSTILE = `${RLO}gnp.exe\u2066<b>bold</b>\u200B\u0000\u0007\u001B[31m pоster `;
+const HOSTILE_TAGS = [
+  `${RLO}evil`,
+  "pоster",
+  "<img src=x onerror=alert(1)>",
+  "a\u200Bb\u0007c",
+  "x".repeat(100),
+];
+const HOSTILE_COLLECTION = `${RLO}<b>Swiss</b>\u200B ${"y".repeat(150)}`;
 type Show = "inspector" | "tags" | "collections" | "note";
 
 interface Setup {
@@ -94,6 +107,8 @@ const MAIN: Record<Kind, AddInput> = {
       20000,
     ),
   }),
+  hostile: { kind: "url", url: "https://example.com/a", title: "x" },
+  hostileFile: image({ title: "x" }),
   link: {
     kind: "url",
     url: "https://studio.example.com/work/harbor-festival-posters",
@@ -124,6 +139,24 @@ const FILE: Record<Kind, Record<string, unknown>> = {
     fileName: "harbor-festival-trailer.mp4",
   },
   link: {},
+  hostile: {
+    title: `${HOSTILE}${"t".repeat(5000)}`,
+    note: `${HOSTILE}${"n".repeat(5000)}`,
+    url: `https://exa${RLO}mple.com/<b>${"p/".repeat(2500)}%E2%80%AE`,
+    sourceUrl: `http://[::1${RLO}<b>/found`,
+    sourceTitle: `${HOSTILE}${"s".repeat(5000)}`,
+    fileName: `${HOSTILE}${"f".repeat(5000)}.png`,
+    mime: `image/${RLO}<b>`,
+  },
+  hostileFile: {
+    title: `${HOSTILE}${"t".repeat(5000)}`,
+    note: `${HOSTILE}${"n".repeat(5000)}`,
+    sourceUrl: `javascript:alert(1)//${HOSTILE}`,
+    sourceTitle: "",
+    fileName: `${HOSTILE}${"f".repeat(250)}.png`,
+    width: 1600,
+    height: 2000,
+  },
 };
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -198,7 +231,12 @@ async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
   const added = await client.call("items.add", { inputs: [MAIN[kind]] });
   const first = added.outcomes[0];
   const id = (first && "id" in first ? first.id : "") as ItemID;
-  for (const name of kind === "long" ? LONG_TAGS : ["poster", "type", "blue"]) {
+  const hostile = kind === "hostile" || kind === "hostileFile";
+  for (const name of kind === "long"
+    ? LONG_TAGS
+    : hostile
+      ? HOSTILE_TAGS
+      : ["poster", "type", "blue"]) {
     await client.call("tags.add", { name, itemIds: [id] });
   }
   // The collections round 10 draws, with its colors (the sample library has none without items).
@@ -210,6 +248,7 @@ async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
     ["Posters", "#d8d8d6"],
     ["Swiss", "#1fb04a"],
     ...(kind === "long" ? [["Spring identity: references", "#c2456b"]] : []),
+    ...(hostile ? [[HOSTILE_COLLECTION, "#c2456b"]] : []),
   ] as const) {
     made[name] = (await client.call("collections.create", { name, color })).collection.id;
   }
@@ -217,6 +256,7 @@ async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
     "Posters",
     "Swiss",
     ...(kind === "long" ? ["Typography", "Spring identity: references"] : []),
+    ...(hostile ? [HOSTILE_COLLECTION] : []),
   ].map((n) => made[n]);
   for (const c of into) if (c) await client.call("collections.addItems", { id: c, itemIds: [id] });
   return id;
@@ -247,7 +287,9 @@ function InspectorStory(setup: Setup): ReactElement {
         const go = () =>
           (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
         if (hooks.hold === command)
-          return new Promise((done, fail) => hooks.held.push(() => void go().then(done, fail)));
+          return new Promise<unknown>((done, fail) =>
+            hooks.held.push(() => void go().then(done, fail)),
+          );
         return go();
       }) as CoreClient["call"],
       subscribe: (h) => real.subscribe(h),
@@ -309,3 +351,12 @@ export const LongValues: Story = { args: { item: "long", show: "inspector", scro
 export const NoSourceLink: Story = { args: { item: "plain", show: "inspector" } };
 /** For the interaction tests: an image, nothing opened. */
 export const Edit: Story = { args: { item: "image", show: "inspector" }, tags: ["no-snap"] };
+
+/** Hostile text in every field of a link (tests only, no picture). */
+export const Hostile: Story = { args: { item: "hostile", show: "inspector" }, tags: ["no-snap"] };
+
+/** Hostile text in every field of a file whose source is not an address (tests only). */
+export const HostileFile: Story = {
+  args: { item: "hostileFile", show: "inspector" },
+  tags: ["no-snap"],
+};

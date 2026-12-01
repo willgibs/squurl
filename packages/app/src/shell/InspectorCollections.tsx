@@ -128,7 +128,7 @@ export function InspectorCollections({
             onRemove={() => remove(c)}
             removeLabel={`Remove from ${displayName(c)}`}
           >
-            {displayName(c)}
+            <span className="sq-shell-chip-text">{displayName(c)}</span>
           </Tag>
         ))}
         <button

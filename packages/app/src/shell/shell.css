@@ -339,7 +339,10 @@
   margin: 0;
   display: block;
   resize: none;
-  overflow: hidden;
+  /* A title too long for a third of the window scrolls in its field: the sections stay reachable. */
+  max-height: 33vh;
+  overflow-x: hidden;
+  overflow-y: auto;
   overflow-wrap: anywhere;
   padding: 2px 4px;
   margin-left: -4px;
@@ -430,6 +433,16 @@
 }
 /* Tags and collections (round 10): a chip's × shows on hover or keyboard focus. Hidden, it
    takes no room and the chip keeps its 10 px sides; it stays reachable by Tab. */
+/* A name longer than the row is cut with an ellipsis: a chip never reaches past the panel. */
+.sq-shell-chip {
+  max-width: 100%;
+}
+.sq-shell-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sq-shell-chip[data-removable] {
   padding-right: 10px;
 }

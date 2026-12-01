@@ -367,3 +367,53 @@ test("the panel scrolls as one, the title row stays and takes a hairline", async
     );
   expect(inner).toBe(0);
 });
+
+for (const story of ["hostile", "hostile-file"]) {
+  test(`hostile text (${story}) stays text, in its own direction, inside the panel`, async ({
+    page,
+  }) => {
+    await openStory(page, `app-inspector--${story}`);
+    await expect(panel(page)).toBeVisible();
+    const report = await panel(page).evaluate((aside) => {
+      const body = aside.querySelector<HTMLElement>(".sq-shell-inspector-body");
+      const head = aside.querySelector<HTMLElement>(".sq-shell-inspector-head");
+      // Control, invisible and direction characters: none may reach the screen.
+      const badCode = (c: number) =>
+        c < 0x20 ||
+        c === 0x7f ||
+        (c >= 0x200b && c <= 0x200f) ||
+        (c >= 0x202a && c <= 0x202e) ||
+        (c >= 0x2066 && c <= 0x2069);
+      const bad = { test: (t: string) => [...t].some((ch) => badCode(ch.codePointAt(0) ?? 0)) };
+      const shown = [
+        ...aside.querySelectorAll<HTMLElement>(
+          ".sq-tag, dd, .sq-shell-link, .sq-shell-inspector-text",
+        ),
+      ].map((el) => el.textContent ?? "");
+      const box = aside.getBoundingClientRect();
+      return {
+        injected: aside.querySelectorAll("b, img, script, iframe").length,
+        scriptLinks: [...aside.querySelectorAll("a")].filter((a) => !/^https?:/.test(a.href))
+          .length,
+        dirty: shown.filter((t) => bad.test(t)),
+        wideBody: body ? body.scrollWidth - body.clientWidth : -1,
+        wideHead: head ? head.scrollWidth - head.clientWidth : -1,
+        bodyHeight: body?.clientHeight ?? 0,
+        outside: [...aside.querySelectorAll<HTMLElement>("section, dl, .sq-tag")]
+          .filter((el) => el.getBoundingClientRect().right > box.right + 0.5)
+          .map((el) => `${el.className}: ${(el.textContent ?? "").slice(0, 40)}`),
+      };
+    });
+    expect(report).toEqual({
+      injected: 0,
+      scriptLinks: 0,
+      dirty: [],
+      wideBody: 0,
+      wideHead: 0,
+      bodyHeight: expect.any(Number),
+      outside: [],
+    });
+    // A 5,000-character title never takes the whole panel: the sections stay reachable.
+    expect(report.bodyHeight).toBeGreaterThan(150);
+  });
+}

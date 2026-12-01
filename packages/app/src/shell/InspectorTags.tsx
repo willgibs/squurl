@@ -138,7 +138,7 @@ export function InspectorTags({
             onRemove={() => remove(t)}
             removeLabel={`Remove the tag ${tagName(t)}`}
           >
-            {tagName(t)}
+            <span className="sq-shell-chip-text">{tagName(t)}</span>
           </Tag>
         ))}
         {open ? (
