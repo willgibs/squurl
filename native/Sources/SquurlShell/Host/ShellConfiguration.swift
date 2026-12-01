@@ -24,6 +24,9 @@ public struct ShellConfiguration: Sendable {
     /// A throwaway website data store, for the smoke check and tests.
     public var ephemeralDataStore = false
     public var windowTitle = "Squurl"
+    /// Where the window's frame and zoomed state are kept (`WindowPlacement.file(in:)`); nil
+    /// keeps none and opens at the default.
+    public var windowPlacementFile: URL?
 
     public init(
         interfaceRoot: URL, devServerURL: URL? = nil, mediaResolver: any MediaResolver,

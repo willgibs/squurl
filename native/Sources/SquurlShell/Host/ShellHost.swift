@@ -54,7 +54,7 @@ public final class ShellHost: NSObject {
         let webConfiguration = makeWebConfiguration()
         let controller = ShellWindowController(
             configuration: webConfiguration, title: configuration.windowTitle,
-            vibrancy: configuration.vibrancy)
+            vibrancy: configuration.vibrancy, placementFile: configuration.windowPlacementFile)
         windowController = controller
         let webView = controller.webView
         webView.navigationDelegate = self
@@ -193,6 +193,7 @@ public final class ShellHost: NSObject {
     }
 
     public func tearDown() {
+        windowController?.savePlacement()
         frameProbe?.stop()
         intake?.removeAllPasted()
         bridge.invalidate()

@@ -36,8 +36,11 @@ targets:
       configs:
         # A debug build keeps its preferences, window state, web data and caches apart from
         # the installed app's (docs/dev/debug-session.md).
+        # Its name, wherever a person sees one, is "Squurl Debug"; the bundle, the executable and
+        # every path stay `Squurl.app`, so scripts find it where they always did.
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app.debug
+          INFOPLIST_KEY_CFBundleDisplayName: Squurl Debug
     postBuildScripts:
       - name: Copy interface and helpers
         basedOnDependencyAnalysis: false
