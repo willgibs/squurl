@@ -99,7 +99,16 @@ async function drive(show: Show): Promise<void> {
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   const inspector = await until(() => document.querySelector(".sq-shell-inspector"));
   if (show === "tooltip") {
-    (await until(() => inspector.querySelector<HTMLElement>(".sq-shell-link"))).focus();
+    // As the pointer would: the tooltip opens after its hover delay, with no focus ring.
+    const link = await until(() => inspector.querySelector<HTMLElement>(".sq-shell-link"));
+    const r = link.getBoundingClientRect();
+    const at = { bubbles: true, clientX: r.left + 40, clientY: r.top + 8 };
+    for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter"]) {
+      link.dispatchEvent(new PointerEvent(type, { ...at, pointerType: "mouse" }));
+    }
+    for (const type of ["pointermove", "mousemove"]) {
+      link.dispatchEvent(new PointerEvent(type, { ...at, pointerType: "mouse" }));
+    }
     await until(() => document.querySelector(".sq-tooltip"));
   }
 }
@@ -146,7 +155,7 @@ type Story = StoryObj<typeof LinkStory>;
 export const SavedOnItsOwn: Story = { args: { item: "own", show: "inspector" } };
 /** A link found on another page: its address, then "Found on <site>". */
 export const FoundOnAPage: Story = { args: { item: "found", show: "inspector" } };
-/** A long address with odd characters, shortened, with the whole address in its tooltip. */
+/** A long address with odd characters, shortened, with the whole address in its tooltip (hover). */
 export const LongAddress: Story = { args: { item: "long", show: "tooltip" } };
 /** The item menu on a link found on another page: all three link actions. */
 export const MenuFoundOnAPage: Story = { args: { item: "found", show: "menu" } };

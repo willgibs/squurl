@@ -94,24 +94,28 @@ test("a link saved on its own shows one address and no found-on line", async ({ 
 
 test("the whole address shows on hover and on keyboard focus", async ({ page }) => {
   await openStory(page, "app-link-address--long-address");
-  // The story leaves the address focused, its tooltip open.
+  // The story leaves the pointer on the address, its tooltip open.
   const tip = page.locator(".sq-tooltip");
   await expect(tip).toHaveText(LONG);
-  const link = inspector(page).getByRole("link").first();
+  const panel = inspector(page);
+  const link = panel.getByRole("link").first();
   await expect(link).toHaveText("archive.example.co.uk/…/plakat-für-die-ausstellung-„form“-zürich");
-  await inspector(page).getByRole("textbox", { name: "Title" }).focus();
+  const away = panel.getByRole("heading", { name: "Collections" });
+  await link.hover();
+  await away.hover();
   await expect(tip).toBeHidden();
+  // Keyboard focus opens it at once; leaving closes it.
   await link.focus();
   await expect(tip).toHaveText(LONG);
-  await inspector(page).getByRole("textbox", { name: "Title" }).focus();
+  await panel.getByRole("textbox", { name: "Title" }).focus();
   await expect(tip).toBeHidden();
   await link.hover();
   await expect(tip).toHaveText(LONG);
   // The found-on site's hover text is the page's title (the address's tooltip covers that line
   // while it is open, so the pointer leaves first).
-  await inspector(page).getByRole("heading", { name: "Tags" }).hover();
+  await away.hover();
   await expect(tip).toBeHidden();
-  await inspector(page).getByRole("link", { name: "forum.example.net" }).hover();
+  await panel.getByRole("link", { name: "forum.example.net" }).hover();
   await expect(tip).toHaveText("Swiss posters, a thread");
 });
 
