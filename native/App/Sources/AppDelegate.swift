@@ -141,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
+        if smoke { ShellSmoke.installFakeEffects(on: host) }
         host.start(activate: !smoke && !offScreen)
         if smoke { runSmoke(host) }
     }

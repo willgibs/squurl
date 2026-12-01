@@ -86,6 +86,16 @@ public enum ShellSmoke {
     nonisolated private static let step = Mutex("opening the library")
     nonisolated public static func begin(_ name: String) { step.withLock { $0 = name } }
 
+    /// Gives `host` the smoke run's fake effects, before `start` so that nothing the page asks
+    /// for can reach the real ones. Returns them (the same ones when called again).
+    @discardableResult
+    public static func installFakeEffects(on host: ShellHost) -> SmokeHostEffects {
+        if let fake = host.hostEffects as? SmokeHostEffects { return fake }
+        let fake = SmokeHostEffects()
+        host.hostEffects = fake
+        return fake
+    }
+
     public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
         let started = ContinuousClock.now
         var checks: [(name: String, ok: Bool, detail: String)] = []
@@ -93,10 +103,9 @@ public enum ShellSmoke {
             checks.append((name, ok, detail))
         }
         func text(_ value: Any?) -> String { value.map { "\($0)" } ?? "?" }
-        // First of all: the page's host commands reach fakes, never the browser, the general
-        // pasteboard or Finder.
-        let effects = SmokeHostEffects()
-        host.hostEffects = effects
+        // The page's host commands reach fakes, never the browser, the general pasteboard or
+        // Finder: installed before the host starts (`installFakeEffects`), or here at the latest.
+        let effects = installFakeEffects(on: host)
         defer { effects.board.releaseGlobally() }
 
         check(
@@ -497,20 +506,20 @@ public enum ShellSmoke {
 /// The smoke run's host effects: addresses and files are only recorded, and copies go to a
 /// private pasteboard with a unique name, released when the run ends.
 @MainActor
-final class SmokeHostEffects: HostEffects {
+public final class SmokeHostEffects: HostEffects {
     let board = NSPasteboard(name: NSPasteboard.Name("com.squurl.smoke.\(UUID().uuidString)"))
     private(set) var opened: [URL] = []
     private(set) var revealed: [URL] = []
 
-    func open(_ url: URL) -> Bool {
+    public func open(_ url: URL) -> Bool {
         opened.append(url)
         return true
     }
 
-    func copy(_ text: String) -> Bool {
+    public func copy(_ text: String) -> Bool {
         board.clearContents()
         return board.setString(text, forType: .string)
     }
 
-    func reveal(_ file: URL) { revealed.append(file) }
+    public func reveal(_ file: URL) { revealed.append(file) }
 }

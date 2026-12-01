@@ -55,6 +55,11 @@ func json(_ object: [String: Any]) -> String {
         "https://example.com", "http://example.com/a?b=c#d", "https://example.com:8443/x",
         "https://xn--bcher-kva.example/", "https://example.com/caf%C3%A9",
         "https://example.com/über", "https://[2001:db8::1]/",
+        // As the contract accepts them: a host in other scripts (sent on as punycode, which
+        // shows a look-alike for what it is), and invisible or direction characters in the path,
+        // query or fragment, which the parser escapes.
+        "https://bücher.example/", "https://ex\u{0430}mple.com/", "https://例え.jp/パス",
+        "https://example.com/a\u{202E}b", "https://example.com/?q=\u{200B}#x\u{202E}",
         "https://example.com/" + String(repeating: "a", count: HostInput.maxAddress - 20),
     ])
     func opensHTTPAddresses(_ address: String) throws {
@@ -73,7 +78,8 @@ func json(_ object: [String: Any]) -> String {
         "https://example.com\\@evil.example/", "https:///path", "https://", "https://:80/",
         "https://example.com:99999/", "https://exa\u{200B}mple.com/",
         "https://exa%E2%80%8Bmple.com/", "https://exa%00mple.com/",
-        "https://exa\u{202E}mple.com/",
+        "https://exa\u{202E}mple.com/", "https://ex\u{AD}ample.com/",
+        "https://exa\u{2066}mple.com/",
         "https://example.com/" + String(repeating: "a", count: HostInput.maxAddress),
         "not an address", "//example.com",
     ])
@@ -149,7 +155,8 @@ func json(_ object: [String: Any]) -> String {
 
     @Test(arguments: [
         "", "../itm_1", "itm_1/original.png", "/etc/hosts", "~/Pictures", ".hidden",
-        "file:///etc/hosts", "itm 1", "itm\u{200B}1", String(repeating: "a", count: 129),
+        "file:///etc/hosts", "https://example.com/x", "itm 1", "itm\u{200B}1",
+        String(repeating: "a", count: 129),
     ])
     func anIdThatIsAPathIsRefused(_ id: String) async throws {
         let dir = try TempDir()
