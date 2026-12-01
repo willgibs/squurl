@@ -27,6 +27,12 @@ public struct ShellConfiguration: Sendable {
     /// Where the window's frame and zoomed state are kept (`WindowPlacement.file(in:)`); nil
     /// keeps none and opens at the default.
     public var windowPlacementFile: URL?
+    /// Where the interface's preferences are kept: `preferences.json` beside the window's file,
+    /// so in the same support folder (`PreferenceFile`). Nil without a window file: the page then
+    /// keeps its choices for the run only.
+    public var preferencesFile: URL? {
+        windowPlacementFile.map { PreferenceFile.file(in: $0.deletingLastPathComponent()) }
+    }
     /// The window is made (it has a frame and a zoomed state) but never put on screen, and the app
     /// never takes the focus: the Debug app's checks in `just smoke`, which run while a person
     /// works.

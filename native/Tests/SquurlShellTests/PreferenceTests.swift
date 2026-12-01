@@ -1,0 +1,201 @@
+import Darwin
+import Foundation
+import Testing
+
+@testable import SquurlShell
+
+/// A support folder of its own inside a temporary root, beside a file that is not the store's.
+struct PreferenceRig {
+    let root: TempDir
+    let support: URL
+    let outside: URL
+    let store: PreferenceFile
+
+    init() throws {
+        root = try TempDir()
+        support = root.url.appending(path: "support", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        outside = root.url.appending(path: "outside.json")
+        try Data("outside".utf8).write(to: outside)
+        store = PreferenceFile(url: PreferenceFile.file(in: support))
+    }
+
+    var bytes: Data? { try? Data(contentsOf: store.url) }
+
+    func refusal(_ key: String, _ value: String?) -> String? {
+        do { try store.set(key, to: value) } catch { return (error as? BridgeError)?.code }
+        return nil
+    }
+}
+
+@Suite struct PreferenceFileTests {
+    @Test func aRoundTrip() throws {
+        let rig = try PreferenceRig()
+        #expect(rig.store.load() == [:])
+        try rig.store.set("grid.cardSize", to: #""large""#)
+        try rig.store.set("b", to: "")
+        try rig.store.set("grid.cardSize", to: #""small""#)
+        #expect(rig.store.load() == ["grid.cardSize": #""small""#, "b": ""])
+        #expect(rig.store.url == rig.support.appending(path: "preferences.json"))
+        let mode = try FileManager.default.attributesOfItem(
+            atPath: rig.store.url.path(percentEncoded: false))[.posixPermissions]
+        #expect(mode as? Int == 0o600)
+    }
+
+    @Test func aNullValueRemovesTheKey() throws {
+        let rig = try PreferenceRig()
+        try rig.store.set("a", to: "1")
+        try rig.store.set("b", to: "2")
+        try rig.store.set("a", to: nil)
+        try rig.store.set("never", to: nil)
+        #expect(rig.store.load() == ["b": "2"])
+    }
+
+    @Test func aKeyOrValueOutOfBoundsIsRefusedAndChangesNothing() throws {
+        let rig = try PreferenceRig()
+        try rig.store.set("kept", to: "1")
+        let before = rig.bytes
+        for (key, value) in [
+            (String(repeating: "k", count: 81), "v"), ("a/b", "v"), ("a/b", nil), ("", "v"),
+            ("Upper", "v"), ("1st", "v"), (".a", "v"), ("a b", "v"), ("café", "v"), ("a\n", "v"),
+            ("kept", String(repeating: "x", count: 16_385)),
+            ("kept", String(repeating: "é", count: 8_193)),
+        ] as [(String, String?)] {
+            #expect(
+                rig.refusal(key, value) == "bad_request", "\(key.prefix(9)) \(value?.count ?? 0)")
+            #expect(rig.bytes == before)
+        }
+        // At the bounds.
+        let longest = String(repeating: "k", count: 80)
+        try rig.store.set(longest, to: String(repeating: "x", count: 16_384))
+        try rig.store.set("a.B_9:-z", to: String(repeating: "é", count: 8_192))
+        #expect(rig.store.load().count == 3)
+    }
+
+    @Test func the129thKeyIsRefused() throws {
+        let rig = try PreferenceRig()
+        for i in 0..<128 { try rig.store.set("k\(i)", to: "v") }
+        let full = rig.bytes
+        #expect(rig.refusal("k128", "v") == "bad_request")
+        #expect(rig.bytes == full)
+        // A key already there may change or go, and then there is room again.
+        try rig.store.set("k0", to: "w")
+        try rig.store.set("k1", to: nil)
+        try rig.store.set("k128", to: "v")
+        #expect(rig.store.load().count == 128)
+    }
+
+    /// 64 values of 16 KB are in bounds one by one, but the file would no longer read.
+    @Test func aFileThatWouldPassItsCapIsRefused() throws {
+        let rig = try PreferenceRig()
+        let value = String(repeating: "x", count: 16_384)
+        var refused: String?
+        for i in 0..<64 where refused == nil { refused = rig.refusal("k\(i)", value) }
+        #expect(refused == "bad_request")
+        let kept = rig.store.load()
+        #expect(kept.count == 63 && (rig.bytes?.count ?? .max) <= PreferenceFile.maxFileBytes)
+    }
+
+    static let damaged: [String] = [
+        "not json", #"["a","b"]"#, #"{"a":1}"#, #"{"Bad":"v"}"#, #"{"a":null}"#, "\"text\"", "",
+        "{" + (0..<129).map { #""k\#($0)":"v""# }.joined(separator: ",") + "}",
+        #"{"a":""# + String(repeating: "x", count: 1 << 20) + #""}"#,
+    ]
+
+    @Test(arguments: damaged.indices)
+    func damageReadsAsEmptyAndTheNextWriteReplacesIt(_ index: Int) throws {
+        let rig = try PreferenceRig()
+        try Data(Self.damaged[index].utf8).write(to: rig.store.url)
+        #expect(rig.store.load() == [:])
+        try rig.store.set("fresh", to: "1")
+        #expect(rig.store.load() == ["fresh": "1"])
+    }
+
+    @Test func aFIFOInItsPlaceNeitherBlocksNorStays() throws {
+        let rig = try PreferenceRig()
+        #expect(mkfifo(rig.store.url.path(percentEncoded: false), 0o600) == 0)
+        #expect(rig.store.load() == [:])
+        try rig.store.set("fresh", to: "1")
+        #expect(rig.store.load() == ["fresh": "1"])
+    }
+
+    /// A new file is renamed over the old one: a reader holding the old file sees it whole.
+    @Test func theWriteIsAtomic() throws {
+        let rig = try PreferenceRig()
+        try rig.store.set("a", to: "1")
+        let held = rig.root.url.appending(path: "held.json")
+        try FileManager.default.linkItem(at: rig.store.url, to: held)
+        let old = try Data(contentsOf: held)
+        try rig.store.set("a", to: String(repeating: "2", count: 4096))
+        #expect(try Data(contentsOf: held) == old)
+        #expect(rig.store.load() == ["a": String(repeating: "2", count: 4096)])
+    }
+
+    @Test func nothingOutsideTheSupportFolderIsTouched() throws {
+        let rig = try PreferenceRig()
+        // A link planted in the file's place is never read or written through.
+        try FileManager.default.createSymbolicLink(
+            at: rig.store.url, withDestinationURL: rig.outside)
+        #expect(rig.store.load() == [:])
+        try rig.store.set("a", to: "1")
+        try rig.store.set("b", to: "2")
+        try rig.store.set("a", to: nil)
+        #expect(try Data(contentsOf: rig.outside) == Data("outside".utf8))
+        let kind = try FileManager.default.attributesOfItem(
+            atPath: rig.store.url.path(percentEncoded: false))[.type]
+        #expect(kind as? FileAttributeType == .typeRegular)
+        let fm = FileManager.default
+        #expect(
+            try fm.contentsOfDirectory(atPath: rig.root.url.path).sorted() == [
+                "outside.json", "support",
+            ])
+        #expect(try fm.contentsOfDirectory(atPath: rig.support.path) == ["preferences.json"])
+    }
+
+    @Test func theFileSitsBesideTheWindowsFile() {
+        var configuration = ShellConfiguration(
+            interfaceRoot: URL(filePath: "/ui"), mediaResolver: NoMediaResolver(),
+            commandHandler: { _, _ in "null" }, isDebugBuild: false)
+        #expect(configuration.preferencesFile == nil)
+        let folder = URL(filePath: "/support", directoryHint: .isDirectory)
+        configuration.windowPlacementFile = WindowPlacement.file(in: folder)
+        #expect(configuration.preferencesFile == folder.appending(path: "preferences.json"))
+    }
+}
+
+/// The two commands through the bridge, as the page reaches them.
+@MainActor @Suite struct PreferenceBridgeTests {
+    @Test func answersThroughTheBridge() async throws {
+        let rig = try PreferenceRig()
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        rig.store.register(on: bridge)
+        func ask(_ command: String, _ payload: String) async -> (String?, String?) {
+            let answer = await bridge.handle(["v": 1, "cmd": command, "payload": payload])
+            return (answer.0 as? String, answer.1)
+        }
+
+        #expect(await ask("shell.loadPreferences", "{}").0 == #"{"values":{}}"#)
+        #expect(
+            await ask("shell.setPreference", #"{"key":"grid.cardSize","value":"\"small\""}"#).0
+                == "{}")
+        #expect(await ask("shell.setPreference", #"{"key":"b","value":"x"}"#).0 == "{}")
+        #expect(await ask("shell.setPreference", #"{"key":"b","value":null}"#).0 == "{}")
+        let loaded = try #require(await ask("shell.loadPreferences", "{}").0)
+        let values = try JSONDecoder().decode(
+            [String: [String: String]].self, from: Data(loaded.utf8))
+        #expect(values == ["values": ["grid.cardSize": #""small""#]])
+
+        let before = rig.bytes
+        for payload in [
+            #"{"key":"a/b","value":"v"}"#, #"{"key":"a"}"#, #"{"key":"a","value":5}"#,
+            #"{"value":"v"}"#, #"{"key":"a","value":["v"]}"#, "[]", "nope",
+        ] {
+            let refused = await ask("shell.setPreference", payload)
+            #expect(refused.0 == nil)
+            let error = try JSONDecoder().decode(
+                BridgeError.self, from: Data(try #require(refused.1).utf8))
+            #expect(error.code == "bad_request", "\(payload)")
+        }
+        #expect(rig.bytes == before)
+    }
+}
