@@ -315,5 +315,6 @@ describe("the build", () => {
       1,
     );
     expect(checkProductionBuild(prod, { "a.js": "chrome.storage.sync.get()" })).toHaveLength(1);
+    expect(checkProductionBuild(prod, { "a.js": "chrome.storage.managed.get()" })).toHaveLength(1);
   });
 });

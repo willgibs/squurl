@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 
 /** Exactly the permissions right-click save needs, sorted. */
-export const PERMISSIONS = ["activeTab", "contextMenus", "nativeMessaging"];
+export const PERMISSIONS = ["activeTab", "contextMenus", "nativeMessaging", "storage"];
 
 /** Names that exist only in the end-to-end build. */
 export const TEST_ONLY_NAMES = ["__squurlTest"];
@@ -36,7 +36,7 @@ export function checkProductionBuild(
   if (action?.["default_popup"] !== "popup.html") problems.push("the action must open popup.html");
   for (const [path, text] of Object.entries(files)) {
     // The last save is kept in session storage only, which the browser empties when it closes.
-    for (const area of ["storage.local", "storage.sync"]) {
+    for (const area of ["storage.local", "storage.sync", "storage.managed"]) {
       if (text.includes(area)) problems.push(`${path} uses ${area}`);
     }
     for (const name of TEST_ONLY_NAMES) {

@@ -23,7 +23,10 @@ export interface LastSave {
   retry: { info: ClickInfo; title?: string };
 }
 
-/** The keys in `chrome.storage.session`. */
+/**
+ * The keys in `chrome.storage.session`. Its access level stays at the browser's default, trusted
+ * contexts only (this extension's worker and popup), so no page or content script could read it.
+ */
 export const SESSION = { last: "lastSave", connection: "connection" } as const;
 
 export interface Session {

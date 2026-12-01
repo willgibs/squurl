@@ -124,14 +124,16 @@ test.afterAll(async () => {
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
-test("the development key pins the id; only activeTab, contextMenus and nativeMessaging", async () => {
+test("the development key pins the id; only activeTab, contextMenus, nativeMessaging and storage", async () => {
   expect(new URL(worker.url()).host).toBe(DEV_ID);
   const manifest = await worker.evaluate(() => chrome.runtime.getManifest());
   expect(manifest.permissions?.slice().sort()).toEqual([
     "activeTab",
     "contextMenus",
     "nativeMessaging",
+    "storage",
   ]);
+  expect(manifest.action?.default_popup).toBe("popup.html");
   expect(manifest.host_permissions ?? []).toEqual([]);
   expect(manifest.content_scripts ?? []).toEqual([]);
   expect(manifest.externally_connectable).toBeUndefined();
