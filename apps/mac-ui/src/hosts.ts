@@ -63,7 +63,26 @@ export function macSettings(bridge: SquurlBridge): (controls: SettingsControls) 
   return (controls) => bridge.subscribe("shell.settings", () => controls.open());
 }
 
-/** Media, Quick Look, file intake and the Settings menu item through the shell (BRIDGE.md). */
+/**
+ * Opening an address and copying text through the shell (BRIDGE.md, "Host commands"): the Mac's
+ * own calls, not what the web view happens to allow. Each rejects when the shell refused.
+ */
+export function macCommands(
+  bridge: SquurlBridge,
+): Required<Pick<HostServices, "openExternal" | "copyText">> {
+  const send = async (command: string, payload: unknown) => {
+    await bridge.request(command, JSON.stringify(payload));
+  };
+  return {
+    openExternal: (url) => send("shell.openExternal", { url }),
+    copyText: (text) => send("shell.copyText", { text }),
+  };
+}
+
+/**
+ * Media, Quick Look, file intake, the Settings menu item, opening addresses, copying and "Show in
+ * Finder" through the shell (BRIDGE.md).
+ */
 export function macHost(bridge: SquurlBridge): HostServices {
   const call = (command: string, payload: unknown) =>
     bridge.request(command, JSON.stringify(payload)).catch(() => {});
@@ -78,6 +97,10 @@ export function macHost(bridge: SquurlBridge): HostServices {
     closeQuickLook: () => void call("shell.quickLook", { items: [] }),
     intake: macIntake(bridge),
     connectSettings: macSettings(bridge),
+    ...macCommands(bridge),
+    reveal: async (id) => {
+      await bridge.request("shell.reveal", JSON.stringify({ itemId: id }));
+    },
   };
 }
 
@@ -119,7 +142,12 @@ function sampleBoot(bridge?: SquurlBridge): Boot {
   return {
     client,
     host: bridge
-      ? { ...host, windowControls: true, connectSettings: macSettings(bridge) }
+      ? {
+          ...host,
+          windowControls: true,
+          connectSettings: macSettings(bridge),
+          ...macCommands(bridge),
+        }
       : { ...host, windowControls: false },
     items,
     agentAdd: (text) => worker.postMessage({ type: "agent-add", text } satisfies ToWorker),

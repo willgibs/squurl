@@ -45,7 +45,13 @@ import {
   neighbor,
   type Selection,
 } from "../grid/index.ts";
-import { browserHost, type HostFiles, type HostServices, type MediaUse } from "../host.ts";
+import {
+  browserHost,
+  connectHost,
+  type HostFiles,
+  type HostServices,
+  type MediaUse,
+} from "../host.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
@@ -169,6 +175,17 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const fileInput = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLElement>(null);
   const toasts = useMemo(() => createToastManager(), []);
+  // Opening an address and copying go through the host where it has commands for them.
+  useEffect(() => connectHost(host, (title) => void toasts.add({ title })), [host, toasts]);
+  const reveal = host.reveal;
+  const onReveal = useMemo(
+    () =>
+      reveal
+        ? (id: ItemID) =>
+            reveal(id).catch(() => void toasts.add({ title: "Could not show the file in Finder." }))
+        : undefined,
+    [reveal, toasts],
+  );
   const [announcer, announce] = useAnnouncer();
 
   const [status, setStatus] = useState<{ state: "loading" | "ready" | "error"; total: number }>({
@@ -1075,6 +1092,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               onNote={onNote}
               tags={snap?.tags ?? []}
               edits={inspectorEdits}
+              onReveal={onReveal}
               onClose={closeFocus}
             />
           ) : null}

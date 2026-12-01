@@ -1,6 +1,6 @@
 import type { SquurlBridge } from "@squurl/core-client";
 import { expect, test, vi } from "vitest";
-import { macIntake, macSettings, sampleRequested } from "./hosts.ts";
+import { macHost, macIntake, macSettings, sampleRequested } from "./hosts.ts";
 
 function fakeBridge(reply: (command: string, payload: string) => Promise<string>) {
   const listeners = new Map<string, Set<(p: string) => void>>();
@@ -68,4 +68,22 @@ test("the app menu's Settings… opens Settings through the controls the interfa
   expect(listeners.get("shell.settings")?.size ?? 0).toBe(0);
   emit("shell.settings", "null");
   expect(controls.open).toHaveBeenCalledTimes(1);
+});
+
+test("opening, copying and Show in Finder are shell commands that reject when refused", async () => {
+  const { bridge, seen } = fakeBridge(async (command, payload) => {
+    if (payload.includes("refuse")) throw Object.assign(new Error("no"), { code: "bad_request" });
+    return command === "shell.reveal" ? '{"shown":true}' : '{"ok":true}';
+  });
+  const host = macHost(bridge);
+  await host.openExternal?.("https://example.com/a");
+  await host.copyText?.("hello");
+  await host.reveal?.("itm_1" as Parameters<NonNullable<typeof host.reveal>>[0]);
+  expect(seen).toEqual([
+    ["shell.openExternal", '{"url":"https://example.com/a"}'],
+    ["shell.copyText", '{"text":"hello"}'],
+    ["shell.reveal", '{"itemId":"itm_1"}'],
+  ]);
+  await expect(host.openExternal?.("https://refuse.example")).rejects.toThrow();
+  await expect(host.copyText?.("refuse")).rejects.toThrow();
 });

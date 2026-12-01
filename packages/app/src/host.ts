@@ -35,6 +35,42 @@ export interface HostServices {
    * the page does the same. Every control does nothing while a consent prompt is open.
    */
   connectSettings?(controls: SettingsControls): () => void;
+  /**
+   * Opens an http(s) address in the person's default browser (the Mac app). Rejects when the
+   * host refuses it. Absent: the interface opens it as a link that opens a new window.
+   */
+  openExternal?(url: string): Promise<void>;
+  /** Makes plain text the one entry on the system clipboard. Absent: the page's clipboard. */
+  copyText?(text: string): Promise<void>;
+  /** Shows an item's original file in Finder. Rejects when there is no file to show. */
+  reveal?(id: ItemID): Promise<void>;
+}
+
+/** The host's commands as the interface's helpers reach them: set by the shell while mounted. */
+interface Connected {
+  host: HostServices;
+  /** Shows one plain sentence in the shell's toast. */
+  failed(message: string): void;
+}
+
+let connected: Connected | null = null;
+
+/**
+ * The shell hands its host and its toast to the helpers that open addresses and copy text
+ * (shell/address.ts, shell/clipboard.ts), which any part of the interface may call. Returns the
+ * function that takes them back.
+ */
+export function connectHost(host: HostServices, failed: (message: string) => void): () => void {
+  const entry: Connected = { host, failed };
+  connected = entry;
+  return () => {
+    if (connected === entry) connected = null;
+  };
+}
+
+/** The connected host, or null (no shell mounted, as in a lone component's story). */
+export function connectedHost(): Connected | null {
+  return connected;
 }
 
 /** Settings, for the host's menu (Squurl › Settings…, Cmd+,). */

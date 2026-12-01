@@ -3,6 +3,7 @@
 // stored, never what is shown here.
 import type { Item } from "@squurl/api/types";
 import { cleanUntrustedText } from "@squurl/ui";
+import { connectedHost } from "../host.ts";
 
 /** Characters, as the person sees them, that fit about two lines of the Inspector's address. */
 export const ADDRESS_MAX = 80;
@@ -182,14 +183,26 @@ export function shortAddress(url: string, max = ADDRESS_MAX): string {
   return addressParts(url, max).join("/");
 }
 
+/** Whether the host opens addresses itself (the Mac app), so a link's own click must not. */
+export function hostOpensAddresses(): boolean {
+  return connectedHost()?.host.openExternal !== undefined;
+}
+
 /**
- * Opens an http or https address in the browser the way the Inspector's links do: a click on a
- * `target="_blank"` link, which the Mac app hands to the default browser and a browser opens in a
- * new tab. Anything else is refused. Returns whether it asked.
+ * Opens an http or https address in the person's browser: through the host where it has a
+ * command for it (the Mac app; a refusal shows "Could not open the link."), else as a click on a
+ * `target="_blank"` link, which a browser opens in a new tab. Anything else is refused. Returns
+ * whether it asked.
  */
 export function openAddress(url: string | undefined): boolean {
   const href = httpAddress(url);
   if (!href) return false;
+  const connected = connectedHost();
+  const open = connected?.host.openExternal;
+  if (connected && open) {
+    open(href).catch(() => connected.failed("Could not open the link."));
+    return true;
+  }
   const a = document.createElement("a");
   a.href = href;
   a.target = "_blank";
