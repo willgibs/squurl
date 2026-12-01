@@ -1,0 +1,4 @@
+- 2026-11-30 (shell basics review): a check that launches the app while a person works runs the Debug app with `--off-screen` (debug builds only): the window exists, so its frame and zoom round-trip (zoom works on a window never ordered in), but it is never shown and the app is an accessory. `lsappinfo info -only applicationtype` proves it ("UIElement").
+- Distributed notifications reach every process of the user; compare the support folder with `realpath` at both ends (`/tmp` vs `/private/tmp`) and gate a flood; the observer's `object:` filter is exact string equality.
+- Read any file the app finds in its support folder at launch through `PrivateFile` (no link, no FIFO block, size cap), never `Data(contentsOf:)`.
+- Test window-delegate logic (full screen, zoom) by calling the delegate methods on an unshown `ShellWindowController`; AppKit's real transition needs a screen and stays a by-hand check.
