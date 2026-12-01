@@ -6,12 +6,14 @@
  */
 import { TooltipProvider } from "@squurl/ui";
 import type { ReactElement } from "react";
+import { PreferencesProvider } from "./preferences.ts";
 import { type AppProps, Shell } from "./shell/Shell.tsx";
 
 export {
   browserHost,
   type HostFiles,
   type HostIntake,
+  type HostPreferences,
   type HostServices,
   type MediaUse,
   type SettingsControls,
@@ -24,7 +26,9 @@ export type { CardSize, Mode, ViewId } from "./shell/views.ts";
 export function App(props: AppProps): ReactElement {
   return (
     <TooltipProvider>
-      <Shell {...props} />
+      <PreferencesProvider host={props.host?.preferences}>
+        <Shell {...props} />
+      </PreferencesProvider>
     </TooltipProvider>
   );
 }

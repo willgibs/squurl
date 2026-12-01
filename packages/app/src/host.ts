@@ -45,6 +45,23 @@ export interface HostServices {
   copyText?(text: string): Promise<void>;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
+  /**
+   * The person's choices about how this copy of the app shows things, kept by the host (the Mac
+   * app: `preferences.json` in its support folder). Only preferences.ts reads or writes them.
+   * Absent: a choice lasts for the run.
+   */
+  preferences?: HostPreferences;
+}
+
+/** A host's store of preferences: a flat table of text keys and text values (JSON, here). */
+export interface HostPreferences {
+  /** Every stored value as it was when the page started, read without waiting. */
+  readonly initial: Readonly<Record<string, string>>;
+  /**
+   * Stores a value, or removes the key (`null`). Never throws and never rejects: a choice that
+   * could not be saved is simply not remembered.
+   */
+  set(key: string, value: string | null): void;
 }
 
 /** The host's commands as the interface's helpers reach them: set by the shell while mounted. */

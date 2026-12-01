@@ -53,6 +53,7 @@ import {
   type MediaUse,
 } from "../host.ts";
 import { ShellPalette } from "../palette/index.tsx";
+import { PREFERENCES, usePreference } from "../preferences.ts";
 import { useAnnouncer } from "./Announcer.tsx";
 import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
@@ -67,7 +68,6 @@ import { Settings } from "./Settings.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
 import { EmptyState, ErrorState, LoadingState, NoResults, PlaceholderScreen } from "./States.tsx";
 import {
-  type CardSize,
   collectionOf,
   collectionView,
   columnsFor,
@@ -85,7 +85,6 @@ export interface InitialState {
   mode?: Mode;
   view?: ViewId;
   search?: string;
-  size?: CardSize;
   /** Select the first n items once they are laid out. */
   select?: number;
 }
@@ -157,7 +156,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const [mode, setMode] = useState<Mode>(initial?.mode ?? "library");
   const [view, setView] = useState<ViewId>(initial?.view ?? "all");
   const [search, setSearch] = useState(initial?.search ?? "");
-  const [size, setSize] = useState<CardSize>(initial?.size ?? "medium");
+  const [size, setSize] = usePreference(PREFERENCES.cardSize);
   const debounced = useDebounced(search, 150);
   const text = search.trim() === "" ? "" : debounced;
   const viewQuery = useMemo(
