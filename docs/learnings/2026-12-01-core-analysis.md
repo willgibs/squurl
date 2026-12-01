@@ -1,0 +1,5 @@
+- 2026-12-01 (core analysis): every Vision `perform` goes through `VisionLane` (SquurlIntelligence), one request at a time in the process; a timed-out request keeps the lane until Vision returns, so `ItemAnalyzer` runs its parts one after another (side by side, later parts' limits ran out while waiting).
+- 2026-12-01 (core analysis): recognised text lives in `item_text` (source `ocr`), which `item_search.body` already indexed since v1; v9_analysis only adds `item_analysis` (state and methods). The vector goes to `embeddings` under a `models` row named by its method.
+- 2026-12-01 (core analysis): NaturalLanguage names "QUOKKA LANTERN" Swedish (0.87) and "OPEN STUDIO" Indonesian; a language hint swamps every Latin text into the hinted language. Do not expect a language from two or three words.
+- 2026-12-01 (core analysis): `SquurlCoreTests`' `Harness` reads pictures with `StubAnalyzer` (no Vision) unless a test passes `analysis:`; MCP and CLI fixtures use the real Vision reading.
+- 2026-12-01 (core analysis): `items.query` rows are arrays `[id, width, height, color]`, not objects: read the id with `($0 as? [Any])?.first`.
