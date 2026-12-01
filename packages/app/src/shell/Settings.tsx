@@ -250,9 +250,12 @@ export function Settings({
         }}
         onRemove={(id) => {
           const name = nameOf(id);
+          // The toast names the app as the dialog did (the page's "Unnamed app", not its label).
+          const c = snap?.clients.find((x) => x.id === id);
+          const shown = (c ? cleanUntrustedText(c.name) : "") || "Unnamed app";
           store
             ?.remove(id as ClientRecord["id"])
-            .then(() => toasts.add({ title: `Removed ${name}` }), fail(`remove ${name}`));
+            .then(() => toasts.add({ title: `Removed ${shown}` }), fail(`remove ${name}`));
         }}
         onPause={(id, paused) => {
           const name = nameOf(id);

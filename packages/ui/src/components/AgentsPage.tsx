@@ -279,6 +279,8 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
   // The revoked app whose Remove asks for confirmation (R8-2 A): there is no undo.
   const [removing, setRemoving] = useState<string | null>(props.initialOpen?.remove ?? null);
   const asked = revoked.find((a) => a.id === removing);
+  // The Remove button that asked: Cancel returns focus there (WebKit does not focus a clicked button).
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <>
       {agentsPaused ? (
@@ -353,7 +355,14 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
             <Section title="Revoked">
               <ul className="sq-agents-panel sq-agents-list">
                 {revoked.map((a) => (
-                  <RevokedRow key={a.id} app={a} onRemove={() => setRemoving(a.id)} />
+                  <RevokedRow
+                    key={a.id}
+                    app={a}
+                    onRemove={(button) => {
+                      opener.current = button;
+                      setRemoving(a.id);
+                    }}
+                  />
                 ))}
               </ul>
             </Section>
@@ -361,6 +370,7 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
           <RemoveConfirmation
             app={asked}
             home={props.headingRef}
+            opener={opener}
             onCancel={() => setRemoving(null)}
             onRemove={(id) => {
               setRemoving(null);
@@ -418,8 +428,10 @@ function RegistryUnreadable({
   onReset: (() => void) | undefined;
 }): ReactElement {
   const [asking, setAsking] = useState(initialOpen);
-  // Reset, the panel goes (its button with it), so focus goes to the heading.
+  // Reset, the panel goes (its button with it), so focus goes to the heading; cancelled, back to
+  // the Reset button (WebKit does not focus a clicked button, so it is named here).
   const reset = useRef(false);
+  const resetButton = useRef<HTMLButtonElement | null>(null);
   const id = useId();
   return (
     <div className="sq-agents-columns">
@@ -447,6 +459,7 @@ function RegistryUnreadable({
             </Button>
             {/* aria-disabled, not disabled: a disabled button would drop keyboard focus. */}
             <Button
+              ref={resetButton}
               variant="neutral"
               aria-disabled={resetting || undefined}
               aria-busy={resetting || undefined}
@@ -465,9 +478,9 @@ function RegistryUnreadable({
           nested
           title="Reset paired apps?"
           finalFocus={() => {
-            const gone = reset.current;
+            const gone = reset.current || !resetButton.current?.isConnected;
             reset.current = false;
-            return gone ? (home?.current ?? true) : true;
+            return gone ? (home?.current ?? true) : (resetButton.current ?? true);
           }}
           description="Every app is unpaired and any waiting request is cancelled. Agent access turns off; when you turn it back on, each app asks to connect again."
           actions={
@@ -476,6 +489,8 @@ function RegistryUnreadable({
               <Button
                 variant="ink"
                 onClick={() => {
+                  // Once only: a second click while the dialog fades out sends nothing.
+                  if (!asking) return;
                   reset.current = true;
                   setAsking(false);
                   onReset?.();
@@ -667,7 +682,13 @@ function AppRow({
  * A revoked app (R4, R8-2 A): kept so a person sees what happened, with a neutral Remove. The
  * board's "Revoked <date>" is left out: the contract does not record when an app was revoked.
  */
-function RevokedRow({ app, onRemove }: { app: AgentAppView; onRemove: () => void }): ReactElement {
+function RevokedRow({
+  app,
+  onRemove,
+}: {
+  app: AgentAppView;
+  onRemove: (button: HTMLElement) => void;
+}): ReactElement {
   const name = shownName(app.name);
   const removing = app.change?.kind === "remove";
   return (
@@ -685,8 +706,8 @@ function RevokedRow({ app, onRemove }: { app: AgentAppView; onRemove: () => void
         className="sq-agents-remove"
         aria-label={`Remove ${name}`}
         aria-disabled={removing || undefined}
-        onClick={() => {
-          if (!removing) onRemove();
+        onClick={(event) => {
+          if (!removing) onRemove(event.currentTarget);
         }}
       >
         Remove
@@ -702,16 +723,22 @@ function RevokedRow({ app, onRemove }: { app: AgentAppView; onRemove: () => void
 function RemoveConfirmation({
   app,
   home,
+  opener,
   onCancel,
   onRemove,
 }: {
   app: AgentAppView | undefined;
   home: RefObject<HTMLHeadingElement | null> | undefined;
+  opener: RefObject<HTMLElement | null>;
   onCancel: () => void;
   onRemove: (id: string) => void;
 }): ReactElement {
-  const name = app ? shownName(app.name) : "";
-  // Cancelled, focus goes back to the row's Remove; removed, the row goes, so to the heading.
+  // Kept while the dialog fades out after the app went, so its title never reads "Remove ?".
+  const last = useRef<AgentAppView | undefined>(undefined);
+  if (app) last.current = app;
+  const name = last.current ? shownName(last.current.name) : "";
+  // Cancelled, focus goes back to the row's Remove; removed (here or elsewhere), the row goes, so
+  // to the heading.
   const removed = useRef(false);
   return (
     <Dialog
@@ -725,9 +752,9 @@ function RemoveConfirmation({
         title={`Remove ${name}?`}
         className="sq-agents-confirm"
         finalFocus={() => {
-          const gone = removed.current;
+          const gone = removed.current || !opener.current?.isConnected;
           removed.current = false;
-          return gone ? (home?.current ?? true) : true;
+          return gone ? (home?.current ?? true) : (opener.current ?? true);
         }}
         description={`${name} leaves this list. What it did stays in Activity under its name. If it asks to connect again, you answer it as a new app.`}
         actions={

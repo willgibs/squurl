@@ -610,3 +610,153 @@ test("an unreadable list: one panel, the switch disabled; Reset asks, then agent
   expect(l?.agentAccess).toBe(false);
   expect(l?.clients).toHaveLength(0);
 });
+
+// Review: the two actions that cannot be undone send exactly one command, a refusal leaves a
+// plain notice and the list as it was, and a record that changes elsewhere closes its question.
+
+/** Removes Cursor's record behind the page's back, then has the page re-read the list. */
+const removeElsewhere = (page: Page) =>
+  page.evaluate(() => {
+    const m = window.__settingsMock;
+    const svc = m?.library.service as unknown as {
+      records: Map<string, { id: string; name: string }>;
+    };
+    const row = [...(svc?.records.values() ?? [])].find((r) => r.name === "Cursor");
+    if (row) svc.records.delete(row.id);
+    m?.library.connect({ kind: "agent", name: "Story agent" }).close();
+  });
+
+async function revokeCursor(page: Page): Promise<void> {
+  await open(page, "paired");
+  await toggleKey(page);
+  await settings(page).getByRole("button", { name: "More for Cursor" }).click();
+  await page.getByRole("menuitem", { name: "Revoke Cursor" }).click();
+  await expect(settings(page).getByRole("button", { name: "Remove Cursor" })).toBeVisible();
+}
+
+test("a double click or a held Return on Remove removes once, with one toast", async ({ page }) => {
+  await revokeCursor(page);
+  const confirm = page.getByRole("dialog", { name: "Remove Cursor?" });
+  await mock(page, "hold", "clients.remove");
+  await settings(page).getByRole("button", { name: "Remove Cursor" }).click();
+  await confirm.getByRole("button", { name: "Remove" }).dblclick();
+  await expect(confirm).toHaveCount(0);
+  await expect(settings(page).getByText("Removing…")).toBeVisible();
+  await mock(page, "release", "clients.remove");
+  await expect(page.getByText("Removed Cursor")).toHaveCount(1);
+  await expect.poll(async () => await cursor(page)).toBeUndefined();
+});
+
+test("a refused Remove leaves the row and one notice that stays", async ({ page }) => {
+  await revokeCursor(page);
+  await page.evaluate(() => window.__settingsMock?.fail("clients.remove", true));
+  await settings(page).getByRole("button", { name: "Remove Cursor" }).click();
+  const confirm = page.getByRole("dialog", { name: "Remove Cursor?" });
+  await confirm.getByRole("button", { name: "Remove" }).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(settings(page).getByRole("alert")).toHaveCount(1);
+  await expect(settings(page).getByRole("alert")).toHaveText(/Could not remove Cursor\./);
+  await expect(settings(page).getByRole("button", { name: "Remove Cursor" })).toBeVisible();
+  await expect(settings(page).getByText("It must ask again to reconnect.")).toBeVisible();
+  await expect(page.getByText("Removed Cursor")).toHaveCount(0);
+  expect((await cursor(page))?.state).toBe("revoked");
+});
+
+test("Cancel returns focus to the row's Remove", async ({ page }) => {
+  await revokeCursor(page);
+  const remove = settings(page).getByRole("button", { name: "Remove Cursor" });
+  await remove.click();
+  await page
+    .getByRole("dialog", { name: "Remove Cursor?" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
+  await expect(remove).toBeFocused();
+});
+
+test("a record removed elsewhere closes its question for good; focus goes to the heading", async ({
+  page,
+}) => {
+  await revokeCursor(page);
+  const confirm = page.getByRole("dialog", { name: "Remove Cursor?" });
+  await settings(page).getByRole("button", { name: "Remove Cursor" }).click();
+  await expect(confirm).toBeVisible();
+  await removeElsewhere(page);
+  await expect(settings(page).getByRole("heading", { name: "Revoked" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: /^Remove / })).toHaveCount(0);
+  await expect(settings(page).getByRole("heading", { name: "Agents", level: 1 })).toBeFocused();
+  // Revoked again later, the same app does not bring the old question back by itself.
+  await settings(page).getByRole("button", { name: "More for Claude Desktop" }).click();
+  await page.getByRole("menuitem", { name: "Revoke Claude Desktop" }).click();
+  await expect(settings(page).getByRole("button", { name: "Remove Claude Desktop" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: /^Remove / })).toHaveCount(0);
+});
+
+test("a double click on Reset sends one reset: a refusal leaves one notice and the panel", async ({
+  page,
+}) => {
+  await open(page, "paired");
+  await service(page, { registryUnavailable: true });
+  await toggleKey(page);
+  const s = settings(page);
+  await page.evaluate(() => window.__settingsMock?.fail("clients.resetRegistry", true));
+  await s.getByRole("button", { name: "Reset paired apps…" }).click();
+  await page
+    .getByRole("dialog", { name: "Reset paired apps?" })
+    .getByRole("button", { name: "Reset" })
+    .dblclick();
+  await expect(s.getByRole("alert")).toHaveCount(1);
+  await expect(s.getByRole("alert")).toHaveText(/Could not reset paired apps\./);
+  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await expect(s.getByRole("switch", { name: "Allow agents" })).toBeDisabled();
+});
+
+test("Reset cancels a waiting request everywhere, the pairing panel included", async ({ page }) => {
+  await open(page, "paired");
+  await ask(page, "Waiting agent");
+  await service(page, { registryUnavailable: true });
+  await expect(panel(page)).toBeVisible();
+  await toggleKey(page);
+  await expect(settings(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await toggleKey(page);
+  const s = settings(page);
+  await s.getByRole("button", { name: "Reset paired apps…" }).click();
+  await page
+    .getByRole("dialog", { name: "Reset paired apps?" })
+    .getByRole("button", { name: "Reset" })
+    .click();
+  await expect(s.getByText("Agents are off")).toBeVisible();
+  expect((await list(page))?.pending).toEqual([]);
+  await expect(panel(page)).toHaveCount(0);
+  await expect(s.getByText("Waiting agent")).toHaveCount(0);
+});
+
+test("Try again shows the lists once the list can be read again", async ({ page }) => {
+  await open(page, "paired");
+  await service(page, { registryUnavailable: true });
+  await toggleKey(page);
+  const s = settings(page);
+  await expect(s.getByText("Squurl can’t read its list of paired apps")).toBeVisible();
+  await service(page, { registryUnavailable: false });
+  await s.getByRole("button", { name: "Try again" }).click();
+  await expect(s.getByText("Squurl can’t read its list of paired apps")).toHaveCount(0);
+  await expect(group(page, "Cursor’s access")).toBeVisible();
+  await expect(s.getByRole("switch", { name: "Allow agents" })).toBeEnabled();
+});
+
+test("a reset from elsewhere closes an open pairing panel", async ({ page }) => {
+  await open(page, "paired");
+  await ask(page, "Waiting agent");
+  await expect(panel(page)).toBeVisible();
+  await page.evaluate(() => {
+    const svc = window.__settingsMock?.library.service as unknown as {
+      handlers: Record<string, () => unknown>;
+    };
+    svc.handlers["clients.resetRegistry"]?.();
+  });
+  await expect(panel(page)).toHaveCount(0);
+  expect((await list(page))?.pending).toEqual([]);
+});
