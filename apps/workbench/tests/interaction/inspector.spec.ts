@@ -88,8 +88,7 @@ test("a tag is removed by its ×, once on a double click; Cmd+Z puts it back", a
   await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue", "poster", "type"]);
 });
 
-// FIXME (lane CB, left open): Backspace in the empty field removed the last two tags, not one.
-test.fixme("Backspace in an empty tag field removes the last tag only", async ({ page }) => {
+test("Backspace in an empty tag field removes the last tag only", async ({ page }) => {
   const tags = chips(page, "Tags");
   await tags.getByRole("button", { name: "Add a tag" }).click();
   const field = tags.getByRole("combobox", { name: "Add a tag" });
@@ -101,14 +100,22 @@ test.fixme("Backspace in an empty tag field removes the last tag only", async ({
   await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue", "poster", "type"]);
 });
 
-// FIXME (lane CB, left open): focus after a removal lands on the focused view's dialog, not on
-// the chip before; useChipFocus moves it while rendering, and something later takes it back.
-test.fixme("focus goes to the chip that takes a removed one's place", async ({ page }) => {
+test("focus goes to the next chip, else the one before, else the + button", async ({ page }) => {
   const tags = chips(page, "Tags");
-  const remove = tags.getByRole("button", { name: "Remove the tag type" });
-  await remove.focus();
-  await remove.click();
-  await expect(tags.getByRole("button", { name: "Remove the tag poster" })).toBeFocused();
+  const button = (name: string) => tags.getByRole("button", { name });
+  // The middle chip by keyboard: the next one takes focus.
+  await button("Remove the tag poster").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue", "type"]);
+  await expect(button("Remove the tag type")).toBeFocused();
+  // The last chip by pointer: the one before.
+  await button("Remove the tag type").click();
+  await expect.poll(() => chipTexts(page, "Tags")).toEqual(["blue"]);
+  await expect(button("Remove the tag blue")).toBeFocused();
+  // The only chip: the + button.
+  await page.keyboard.press("Enter");
+  await expect.poll(() => chipTexts(page, "Tags")).toEqual([]);
+  await expect(button("Add a tag")).toBeFocused();
 });
 
 test("a collection is added and taken out from the list, and by ×; Cmd+Z undoes", async ({

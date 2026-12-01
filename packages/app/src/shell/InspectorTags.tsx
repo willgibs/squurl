@@ -72,12 +72,14 @@ export function InspectorTags({
     list.setActive(0);
     once(`+${name.toLowerCase()}`, () => onAdd(name));
   };
-  const remove = (tag: ItemTag) => {
+  // By ×: focus follows to the chip that takes its place. By Backspace (`fromField`): focus stays
+  // in the field, where the person is typing.
+  const remove = (tag: ItemTag, fromField = false) => {
     if (busy.current.has(`-${tag.id}`)) return;
-    chipFocus.removing(tag.id);
+    if (!fromField) chipFocus.removing(tag.id);
     once(`-${tag.id}`, () =>
       onRemove(tag).catch((e: unknown) => {
-        chipFocus.failed();
+        if (!fromField) chipFocus.failed();
         throw e;
       }),
     );
@@ -164,7 +166,7 @@ export function InspectorTags({
                 close(true);
               } else if (e.key === "Backspace" && text === "" && !e.repeat) {
                 const last = tags[tags.length - 1];
-                if (last) remove(last);
+                if (last) remove(last, true);
               }
             }}
           />
