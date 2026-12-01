@@ -179,6 +179,11 @@ import Testing
                 }
             }
         }
+        // Without the check all 64 start within a fraction of a second; give them a whole one.
+        let until = ContinuousClock.now + .seconds(1)
+        while started.count.withLock({ $0 }) < 64, ContinuousClock.now < until {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
         #expect(started.count.withLock { $0 } < 64)
     }
 
