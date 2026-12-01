@@ -141,6 +141,8 @@ rows:
       - packages/api/conformance/scenarios/51-activity-touched.yaml
       - packages/api/conformance/scenarios/52-activity-sentences.yaml
       - packages/api/conformance/scenarios/53-activity-no-title.yaml
+      - packages/api/conformance/scenarios/55-activity-who-stays.yaml
+      - packages/api/conformance/scenarios/56-activity-counts-and-names.yaml
       - native/Tests/SquurlStoreTests/ActivityRecordTests.swift
       - native/Tests/SquurlCoreTests/ActivityRecordCoreTests.swift
   - id: organize.triage

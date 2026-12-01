@@ -2,3 +2,4 @@
 - An activity keeps `client_kind`, `client_name` and `touched` (JSON text) as written (migration `v11_activity_record`); all three are NULL on older rows, and only then does `history.list` look the name up in `clients`. `registerClient` upserts a client's name, which is how a core test renames one.
 - `clientKind: app` is not "the app's own client": watch folders import with kind `app` under their own ids, and `trash.expire` is recorded under the app's own id, told apart by its command.
 - The conformance runner's `$includes` matches text that holds a substring (scenario 53 searches every summary for a marked title); `run.ts --stdio … activity` also plays BD's "younger-undo-outlives-its-activity", whose name holds the word.
+- A collection or tag name in a sentence is cut by code points on both cores (`[...text]`, `unicodeScalars`): a surrogate pair stays whole, but a joined emoji, a flag or an accent can be split at the cut; scenario 56 pins it.
