@@ -1,0 +1,4 @@
+- 2026-12-01 (core cli rest): `squurl rpc` is one command with `--stdio` (socket) and `--library` (debug test host) as modes; `validate()` keeps them apart. `Output.out` flushes stdout so `rpc --stdio` answers reach a pipe at once.
+- A cli connection is one batch and an invocation that changes nothing records no activity, so `undo --last` takes the batch of the newest activity, not of the previous call.
+- `LineProcess.finish()` closes stdin first: send envelopes, then `finish()`, to run `rpc --stdio` to its end.
+- Terminal.clean is the only rule for untrusted text; every new line printed from library text goes through it (record values too).

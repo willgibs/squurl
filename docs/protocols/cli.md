@@ -14,7 +14,7 @@ The `cli` kind may add files by path (the contract allows `app` and `cli`). Scop
 
 ## Subcommands
 
-All of these are built, and `rpc --stdio --library` for tests (below). Deleting for ever and emptying Trash are not among them: they need the scope `destroy`, which a command line never holds, so they are done in the app's window only; `squurl rpc items.deleteForever` and `squurl rpc items.emptyTrash` print the core's refusal and exit 5. Trash empties itself after 30 days.
+All of these are built, and `rpc --stdio --library` for tests (below). Deleting for ever and emptying Trash are not among them: they need the scope `destroy`, which a command line never holds, so they are done in the app's window only; `squurl rpc items.deleteForever` and `squurl rpc items.emptyTrash` print the core's refusal and exit 5. Trash empties itself after `TRASH_DAYS_BEFORE_DELETION` days (`packages/api/src/limits.ts`; `squurl trash --help` says the number).
 
 | Subcommand | Core commands | Prints (human) |
 |---|---|---|
