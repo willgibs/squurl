@@ -176,7 +176,8 @@ private func cosineDistance(_ a: [Float], _ b: [Float]) -> Double {
         for image in images {
             var request = GenerateImageFeaturePrintRequest(.revision2)
             request.cropAndScaleAction = .scaleToFill
-            let observation = try await request.perform(on: image)
+            // Through the lane like every Vision request of the process.
+            let observation = try await VisionLane.run { try await request.perform(on: image) }
             prints.append(observation.data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) })
         }
         var worst = 0.0

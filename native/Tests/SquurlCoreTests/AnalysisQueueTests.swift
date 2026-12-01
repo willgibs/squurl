@@ -176,6 +176,79 @@ extension Harness {
         await again.stop()
     }
 
+    /// A reading that hangs and ignores cancellation (as a stalled Vision request may) does not
+    /// hold up the core's stop, and when it returns at last it writes nothing.
+    @Test func aHungReadingNeitherBlocksStopNorWritesAfterIt() async throws {
+        let hung = Mutex<CheckedContinuation<Void, Never>?>(nil)
+        let analyzer = RecordingAnalyzer(delay: .zero) { _ in
+            await withCheckedContinuation { c in hung.withLock { $0 = c } }
+            return .done(AnalysisResult(text: "late", textMethod: "fake/v1"))
+        }
+        let h = try Harness(analysis: analysisConfiguration(analyzer))
+        try await h.core.start()
+        let app = try await h.session()
+        _ = try await h.addPictures(1, app)
+        while hung.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let start = ContinuousClock.now
+        await h.core.stop()
+        #expect(ContinuousClock.now - start < .seconds(5))
+        hung.withLock { $0 }?.resume()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await h.core.store.analysisPendingCount() == 1)
+    }
+
+    /// `analysis.ready` gathers as `media.ready` does: at most 1000 ids an event, each id once,
+    /// the rest when the queue goes idle.
+    @Test func theEventIsCappedAt1000AndSendsTheRestWhenIdle() {
+        let announcer = AnalysisAnnouncer()
+        #expect(announcer.note(nil) == nil)
+        let ids = (0..<2500).map { ItemID(unchecked: String(format: "itm_%026d", $0)) }
+        var sent: [API.AnalysisReadyEvent] = []
+        for id in ids.prefix(500) + ids.prefix(10) + ids.dropFirst(500) {
+            if let event = announcer.note(id) { sent.append(event) }
+        }
+        if let rest = announcer.note(nil) { sent.append(rest) }
+        #expect(sent.map(\.itemIds.count) == [1000, 1000, 500])
+        #expect(sent.flatMap(\.itemIds) == ids)
+        #expect(sent.allSatisfy { !$0.truncated })
+        #expect(announcer.flush() == nil)
+    }
+
+    /// Decision 10 on the Swift core: a pure black and a pure white picture each have one
+    /// palette entry, the whole picture.
+    @Test func aFlatPictureHasOnePaletteEntry() async throws {
+        let h = try Harness()
+        try await h.core.start()
+        let app = try await h.session()
+        var ids: [String] = []
+        for rgb: UInt32 in [0x000000, 0xFFFFFF] {
+            let data = Pictures.png(width: 64, height: 48, bands: [(rgb, 1)])
+            let add = try await app.send(
+                "items.add",
+                [
+                    "inputs": [
+                        ["kind": "data", "mime": "image/png", "base64": data.base64EncodedString()]
+                    ]
+                ])
+            ids += (add.result["outcomes"] as? [[String: Any]] ?? []).compactMap {
+                $0["id"] as? String
+            }
+        }
+        #expect(try await h.waitUntilAnalysed())
+        let got = try await app.send("items.get", ["ids": ids])
+        let items = try #require(got.result["items"] as? [[String: Any]])
+        let palettes = items.map {
+            ($0["palette"] as? [[String: Any]] ?? []).map { $0["color"] as? Int }
+        }
+        #expect(palettes == [[0x000000], [0xFFFFFF]])
+        #expect(
+            items.allSatisfy {
+                ($0["palette"] as? [[String: Any]])?.first?["share"] as? Int == 1000
+            })
+        #expect(items.map { $0["color"] as? Int } == [0x000000, 0xFFFFFF])
+        await h.core.stop()
+    }
+
     @Test func fieldsTheReadCommandAndTheEvent() async throws {
         let analyzer = RecordingAnalyzer()
         let h = try Harness(analysis: analysisConfiguration(analyzer))

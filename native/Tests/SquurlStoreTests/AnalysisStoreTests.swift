@@ -120,9 +120,30 @@ import Testing
         #expect(try await store.items([id]).isEmpty)
         #expect(
             try await store.recordAnalysis(id, AnalysisResult(text: "x", textMethod: "m")) == false)
+        // Nothing the analysis stored is left behind, in the tables or the index.
+        #expect(try await leftovers(store) == [0, 0, 0, 0])
         _ = try await store.undo(undo)
         #expect(try await store.items([id]).first?.analysis?.state == .done)
         #expect(try await found(store, "kiln") == [id])
+        #expect(try await leftovers(store) == [1, 1, 0, 1])
+
+        // A trash and its undo keep the text indexed and found where the item is.
+        try await store.trash([id])
+        #expect(try await found(store, "kiln").isEmpty)
+        let trash = try #require(try await store.activity().first)
+        _ = try await store.undo(trash.id)
+        #expect(try await found(store, "kiln") == [id])
+    }
+
+    /// Rows of item_text, item_analysis and embeddings, and search rows whose body holds "kiln".
+    private func leftovers(_ store: LibraryStore) async throws -> [Int] {
+        try await store.pool.read { db in
+            try [
+                "SELECT count(*) FROM item_text", "SELECT count(*) FROM item_analysis",
+                "SELECT count(*) FROM embeddings",
+                "SELECT count(*) FROM item_search WHERE item_search MATCH 'body:kiln'",
+            ].map { try Int.fetchOne(db, sql: $0) ?? -1 }
+        }
     }
 
     @Test func textIsCutAtALineEnd() {
