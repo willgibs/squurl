@@ -99,6 +99,37 @@ func seedPictures(
         #expect(other.ids.isEmpty && other.state == "ready")
     }
 
+    /// The candidates are the items `items.query` finds for the same filter, in every scope and
+    /// with none (every picture here has a vector of the method, so none is left out for that),
+    /// whichever scope the starting item is in itself.
+    @Test func theCandidatesAreWhatItemsQueryFindsInEveryScope() async throws {
+        let h = try Harness()
+        let ids = try await seedPictures(
+            h.core.store, (0..<8).map { ("done", Self.turned(Double($0) * 20)) })
+        let app = try await h.session()
+        let made = try await app.send("collections.create", ["name": "Picks"])
+        let picks = try #require((made.result["collection"] as? [String: Any])?["id"] as? String)
+        #expect(
+            try await app.send("collections.addItems", ["id": picks, "itemIds": [ids[1], ids[2]]])
+                .ok)
+        #expect(try await app.send("items.hide", ["ids": [ids[3], ids[4]]]).ok)
+        #expect(try await app.send("items.trash", ["ids": [ids[4], ids[5]]]).ok)
+        for scope in [nil, "library", "unsorted", "hidden", "trash", "all"] as [String?] {
+            let filter: [String: Any] = scope.map { ["scope": $0] } ?? [:]
+            let query = try await app.send("items.query", ["filter": filter, "limit": 200])
+            let queried = Set(
+                (query.result["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String })
+            #expect(!queried.isEmpty, "\(scope ?? "no scope")")
+            for start in [ids[0], ids[1], ids[3], ids[4], ids[5]] {
+                let found = try await Self.similar(
+                    app, ["id": start, "limit": 200, "filter": filter])
+                #expect(
+                    Set(found.ids) == queried.subtracting([start]) && found.state == "ready",
+                    "\(scope ?? "no scope") from \(start)")
+            }
+        }
+    }
+
     @Test func pendingNoneAndWhereTheItemStands() async throws {
         let h = try Harness()
         let ids = try await seedPictures(

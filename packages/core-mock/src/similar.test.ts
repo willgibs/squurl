@@ -1,4 +1,4 @@
-import type { ItemID } from "@squurl/api/types";
+import type { ItemFilter, ItemID } from "@squurl/api/types";
 import { createApi } from "@squurl/core-client";
 import { expect, test } from "vitest";
 import { mockPalette, paletteDistance } from "./analysis.ts";
@@ -62,4 +62,32 @@ test("pending: the item, or a picture the filter admits, is not read yet", async
   const done = await api.items.similar({ id: stripes });
   expect(done.state).toBe("ready");
   expect(done.rows.map((row) => row[0])).toEqual([check]);
+});
+
+test("the candidates are what items.query finds for the same filter, in every scope", async () => {
+  const api = createApi(createMockCore({ items: 120 }));
+  const query = async (filter: ItemFilter) =>
+    (await api.items.query({ filter, limit: 200 })).rows.map((row) => row[0]);
+  const pictures = await query({ kinds: ["image"] });
+  const [a, b, c, d] = pictures as [ItemID, ItemID, ItemID, ItemID];
+  // Every scope has pictures in it, and the starting items stand in each.
+  await api.items.hide({ ids: [b, c] });
+  await api.items.trash({ ids: [c, d] });
+  const analyzed = async (ids: ItemID[]) =>
+    ids.length === 0
+      ? []
+      : (await api.items.get({ ids })).items.filter((item) => item.palette).map((item) => item.id);
+  for (const scope of [undefined, "library", "unsorted", "hidden", "trash", "all"] as const) {
+    const filter: ItemFilter = scope ? { scope } : {};
+    const queried = await query(filter);
+    expect(queried.length, scope).toBeGreaterThan(0);
+    for (const start of [a, b, c, d]) {
+      const found = await api.items.similar({ id: start, filter, limit: 200 });
+      const expected = await analyzed(queried.filter((id) => id !== start));
+      expect(new Set(found.rows.map((row) => row[0])), `${scope} from ${start}`).toEqual(
+        new Set(expected),
+      );
+      expect(found.state).toBe("ready");
+    }
+  }
 });
