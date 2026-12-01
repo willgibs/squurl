@@ -1,6 +1,6 @@
 # The Inbox spool
 
-Status: accepted (2026-11-13). Contract: Core API 0.7.0. Depends on `socket.md`. Decision record: `docs/adr/0009`.
+Status: accepted (2026-11-13). Contract: Core API 0.8.0. Depends on `socket.md`. Decision record: `docs/adr/0009`.
 
 Anything that arrives while Squurl is closed, or from outside the app, goes through one intake: the spool. It has one entry format, one importer inside the app, and one working folder the app owns. Three kinds of writer feed it:
 
