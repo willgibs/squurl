@@ -404,6 +404,45 @@ test("a long note, sixty tags and ten collections in a 600 px window: nothing is
   await expect(panel(page).getByText(/\+\d+ more/)).toHaveCount(0);
 });
 
+test("every control has a name, and Tab reaches them in reading order", async ({
+  page,
+  browserName,
+}) => {
+  // WebKit on a Mac tabs to buttons and links with Option+Tab, as Safari does by default.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const names: string[] = [];
+  await panel(page).getByRole("textbox", { name: "Title" }).focus();
+  for (let i = 0; i < 14; i++) {
+    const name = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el?.closest("[aria-label='Inspector']")) return null;
+      const labelled = el.getAttribute("aria-labelledby");
+      return (
+        el.getAttribute("aria-label") ||
+        (labelled ? document.getElementById(labelled)?.textContent : null) ||
+        el.textContent?.trim() ||
+        `UNNAMED ${el.tagName}`
+      );
+    });
+    if (name === null) break;
+    names.push(name);
+    await page.keyboard.press(tab);
+  }
+  expect(names).toEqual([
+    "Title",
+    "Close",
+    "Notes on poster type",
+    "Remove the tag blue",
+    "Remove the tag poster",
+    "Remove the tag type",
+    "Add a tag",
+    "Remove from Posters",
+    "Remove from Swiss",
+    "Add to a collection",
+    "Note",
+  ]);
+});
+
 for (const story of ["hostile", "hostile-file"]) {
   test(`hostile text (${story}) stays text, in its own direction, inside the panel`, async ({
     page,
