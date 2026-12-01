@@ -1,0 +1,67 @@
+import Foundation
+import Testing
+
+@testable import SquurlMCP
+
+/// The words a fresh agent reads (server instructions, tool descriptions with every argument's
+/// description, prompts) are enough to build a collection for another project and to read it
+/// (docs/agents/collections-for-other-projects.md), and name nothing that is not listed.
+@Suite struct AgentWordsTests {
+    static func descriptions(_ schema: JSON) -> [String] {
+        if let object = schema.object {
+            let own = object["description"]?.string.map { [$0] } ?? []
+            return own + object.values.flatMap(descriptions)
+        }
+        return schema.array?.flatMap(descriptions) ?? []
+    }
+
+    static func words(_ tool: Tool) -> String {
+        ([tool.description] + descriptions(tool.inputSchema)).joined(separator: " ")
+    }
+
+    static var everything: [String] {
+        let prompts = Catalog.promptOrder.compactMap { name -> String? in
+            guard let prompt = Catalog.prompts[name] else { return nil }
+            let text = prompt.text(["theme": "rings", "collection": "Rings", "system": "raindrop"])
+            return text + " " + descriptions(prompt.listing).joined(separator: " ")
+        }
+        return [Catalog.instructions] + Catalog.tools.map(words) + prompts
+    }
+
+    @Test func nameOnlyListedTools() throws {
+        let listed = Set(Catalog.tools.map(\.name))
+        let values: Set = ["last_batch"]
+        let pattern = try Regex(#"\b[a-z]+(?:_[a-z]+)+\b"#)
+        for text in Self.everything {
+            for match in text.matches(of: pattern) {
+                let name = String(text[match.range])
+                #expect(listed.contains(name) || values.contains(name), "\(name) in: \(text)")
+            }
+        }
+    }
+
+    @Test func americanSpelling() {
+        let british = [
+            "colour", "summarise", "organise", "recognise", "behaviour", "cancelled", "centre",
+            "favourite", "catalogue",
+        ]
+        for text in Self.everything {
+            for word in british {
+                #expect(!text.lowercased().contains(word), "\(word) in: \(text)")
+            }
+        }
+    }
+
+    @Test func pagingCollectionsAndLimitsAreStated() throws {
+        let search = Self.words(try #require(Catalog.toolsByName["search_items"]))
+        #expect(search.contains("cursor is null"), "the last page is not explained: \(search)")
+        #expect(search.contains("same limit"), "a page size is kept only if sent again: \(search)")
+        #expect(search.contains("list_collections"), "where collectionId comes from: \(search)")
+        let organize = Self.words(try #require(Catalog.toolsByName["organize_items"]))
+        #expect(organize.contains("500 items"), "\(organize)")
+        let view = Self.words(try #require(Catalog.toolsByName["view_image"]))
+        #expect(view.contains("up to 8"), "\(view)")
+        let get = Self.words(try #require(Catalog.toolsByName["get_items"]))
+        #expect(get.contains("up to 100"), "\(get)")
+    }
+}

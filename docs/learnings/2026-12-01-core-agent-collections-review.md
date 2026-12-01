@@ -1,0 +1,5 @@
+- 2026-12-01 (agent collections review): `search_items` keeps `limit` only if it is sent again with the cursor; the cursor carries the filter and sort, not the page size, so cursor alone falls back to 30.
+- An agent's batch is the service's (`Batches` in SquurlIPC/ServiceJoin.swift): per client, renewed after 10 idle minutes, so every process of one `--client` and a whole working session share one batch. core-mock has no service and gives each write its own batch.
+- Undoing a batch after one of its deletes was undone fails with CONFLICT `changed_since` and leaves the collection (`AgentCollectionsBinaryTests.undoingABatchAfterAnUndoneDelete`, a known issue in the core).
+- The shim keeps `paused` from the service's `state` control line and refuses on its own; under load a call right after a resume can still be refused as paused (`aResumedAgentIsNotRefusedAsPaused`, intermittent known issue).
+- `swift test --filter X --maximum-repetitions N` repeats a test N times in one process: cheap for flake hunting without a shell loop.
