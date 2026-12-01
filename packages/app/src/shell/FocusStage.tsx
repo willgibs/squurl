@@ -1,0 +1,692 @@
+// The focused view's stage (round 10, boards R10-1 and R10-4): zoom and moving around a picture,
+// the corner overview, next and previous, and controls that recede. The picture is the morph's own
+// image; the stage only moves it with a transform (FocusMorph.setView), never with layout.
+import {
+  Glass,
+  Icon,
+  IconButton,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  Tooltip,
+} from "@squurl/ui";
+import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import {
+  type ReactElement,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  clampView,
+  fitScale,
+  fitView,
+  MARGIN,
+  movable,
+  moveBy,
+  moveByOverview,
+  openingRect,
+  openingView,
+  overflows,
+  overviewFrame,
+  overviewSize,
+  type Point,
+  type Rect,
+  readout,
+  type Size,
+  type Stage,
+  stageRect,
+  type View,
+  viewRect,
+  zoomAbout,
+  zoomName,
+  zoomStep,
+} from "./zoom.ts";
+
+/** The controls recede this long after the pointer stops. */
+export const IDLE_MS = 2000;
+/** An edge arrow shows while the pointer is this close to the stage's left or right edge. */
+const EDGE = 120;
+/** An arrow key moves a zoomed picture this far. */
+const KEY_STEP = 80;
+
+export interface FocusStageHandle {
+  /** A key pressed in the focused view (outside a text field): true when the stage took it. */
+  key(e: KeyboardEvent): boolean;
+}
+
+/** What the stage needs of the morph layer. */
+export interface StagePicture {
+  setView(r: Rect | null): void;
+  readonly image: HTMLImageElement | null;
+}
+
+export interface FocusStageProps {
+  /** Changes with the item shown: the view returns to where the item opens. */
+  itemKey: string;
+  natural: Size;
+  /** A small picture of the whole item for the overview (the card's image). */
+  overviewSrc?: string | undefined;
+  /** The item's place in the view behind, from 0, and how many there are. */
+  index: number;
+  count: number;
+  /** The width the Inspector takes at the window's right, its insets included. */
+  inspector: number;
+  picture: () => StagePicture | null;
+  onStep(dir: 1 | -1): void;
+  /** A click on the ground beside the picture closes, as the backdrop's did. */
+  onDismiss(): void;
+  announce(text: string): void;
+  ref?: Ref<FocusStageHandle>;
+}
+
+/** Where the picture is drawn for a view (null: where it opens), on whole pixels so a picture
+ * at a whole-number zoom stays sharp. */
+function placed(held: View | null, n: Size, s: Stage): Rect {
+  if (!held) return openingRect(n, s);
+  const r = viewRect(clampView(held, n, s), n);
+  return { ...r, x: Math.round(r.x), y: Math.round(r.y) };
+}
+
+const windowSize = (): Size => ({ w: window.innerWidth, h: window.innerHeight });
+const near = (a: number, b: number) => Math.abs(a - b) <= 1e-3 * b;
+const inside = (p: Point, r: Rect) =>
+  p.x >= r.x && p.y >= r.y && p.x <= r.x + r.w && p.y <= r.y + r.h;
+const count = (n: number) => n.toLocaleString("en-US");
+
+export function FocusStage(props: FocusStageProps): ReactElement {
+  const { natural: n, inspector } = props;
+  const [win, setWin] = useState(windowSize);
+  const s: Stage = { w: win.w, h: win.h, inspector };
+  // Null: where the item opens. Kept as given; clamped to the window as it is when read.
+  const [held, setHeld] = useState<View | null>(null);
+  const opening = openingView(n, s);
+  const v = held ? clampView(held, n, s) : opening;
+
+  const latest = useRef({ v, n, s, held, props });
+  latest.current = { v, n, s, held, props };
+
+  // ------------------------------------------------------------------ the picture
+
+  // While it moves the picture is its own layer; at rest it is drawn again at its scale, sharp.
+  const moving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const show = useCallback((next: View | null) => {
+    const L = latest.current;
+    const at = next ?? openingView(L.n, L.s);
+    L.v = at;
+    L.held = next;
+    const pic = L.props.picture();
+    if (pic) {
+      pic.setView(placed(next, L.n, L.s));
+      const img = pic.image;
+      img?.setAttribute("data-moving", "");
+      clearTimeout(moving.current);
+      moving.current = setTimeout(() => img?.removeAttribute("data-moving"), 200);
+    }
+    setHeld(next);
+  }, []);
+
+  // The window or the item's size changed (a size that arrives late): the picture follows the
+  // view as it is now, not where the morph placed it at open.
+  const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h });
+  useLayoutEffect(() => {
+    const was = placedFor.current;
+    placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h };
+    if (was.key !== props.itemKey) return;
+    if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h) return;
+    props.picture()?.setView(placed(held, n, s));
+  });
+
+  // A new item opens where it opens (the morph has already placed it there).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the item is what resets the view.
+  useLayoutEffect(() => {
+    latest.current.held = null;
+    setHeld(null);
+  }, [props.itemKey]);
+
+  // Sharp pixels from 200% (the file's pixels drawn as squares), and a hairline at the file's
+  // edge for an item smaller than the stage.
+  const pixels = v.k >= 2 - 1e-6;
+  const small = fitScale(n, s) >= 1;
+  useLayoutEffect(() => {
+    const img = props.picture()?.image;
+    if (!img) return;
+    img.toggleAttribute("data-pixels", pixels);
+    img.toggleAttribute("data-small", small);
+    img.toggleAttribute("data-held", held !== null);
+    return () => {
+      img.removeAttribute("data-held");
+      img.removeAttribute("data-pixels");
+      img.removeAttribute("data-small");
+    };
+  });
+
+  useEffect(() => {
+    const onResize = () => setWin(windowSize());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // --------------------------------------------------------------- zoom actions
+
+  const pointer = useRef<Point | null>(null);
+  /** The pointer if it is over the stage, else the stage's centre. */
+  const focal = (): Point => {
+    const r = stageRect(latest.current.s);
+    const p = pointer.current;
+    return p && inside(p, r) ? p : { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  };
+  const zoomTo = (k: number, p: Point = focal()): void => {
+    const L = latest.current;
+    show(zoomAbout(L.v, k, p, L.n, L.s));
+  };
+  const toFit = (): void => {
+    const L = latest.current;
+    const f = fitView(L.n, L.s);
+    const o = openingView(L.n, L.s);
+    show(near(o.k, f.k) ? null : f);
+  };
+  const atFit = (): boolean => {
+    const L = latest.current;
+    return near(L.v.k, fitScale(L.n, L.s));
+  };
+  const step = (dir: 1 | -1): void => {
+    const L = latest.current;
+    zoomTo(zoomStep(L.v.k, dir, L.n, L.s));
+  };
+  const say = (): void => {
+    const L = latest.current;
+    L.props.announce(`Zoom ${zoomName(L.v.k, L.n, L.s)}`);
+  };
+  /** A control's action, then the announcer says the zoom. */
+  const said = (act: () => void) => () => {
+    act();
+    say();
+  };
+
+  // --------------------------------------------------------- receding controls
+
+  const [idle, setIdle] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const controls = useRef<HTMLDivElement>(null);
+  const hovering = useRef(false);
+  const menuRef = useRef(false);
+  menuRef.current = menuOpen;
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const wake = useCallback(() => {
+    setIdle(false);
+    clearTimeout(timer.current);
+    const fade = () => {
+      const c = controls.current;
+      const focusIn = !!c && c.contains(document.activeElement);
+      // Never while the pointer is over a control, focus is in one or the menu is open.
+      if (hovering.current || focusIn || menuRef.current) timer.current = setTimeout(fade, IDLE_MS);
+      else setIdle(true);
+    };
+    timer.current = setTimeout(fade, IDLE_MS);
+  }, []);
+  useEffect(() => {
+    wake();
+    return () => clearTimeout(timer.current);
+  }, [wake]);
+
+  // An edge arrow while the pointer is near the stage's left or right edge.
+  const [edge, setEdge] = useState<-1 | 0 | 1>(0);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      pointer.current = { x: e.clientX, y: e.clientY };
+      wake();
+      const r = stageRect(latest.current.s);
+      const x = e.clientX - r.x;
+      setEdge(x >= 0 && x < EDGE ? -1 : x <= r.w && x > r.w - EDGE ? 1 : 0);
+    };
+    const onKey = () => wake();
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [wake]);
+
+  // ------------------------------------------------- wheel, pinch and gestures
+
+  const surface = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reads the latest state by ref.
+  useEffect(() => {
+    const root = surface.current?.closest<HTMLElement>(".sq-morph");
+    if (!root) return;
+    let gesture: { v: View; p: Point } | null = null;
+    const onWheel = (e: WheelEvent) => {
+      const t = e.target as Element | null;
+      const zoom = e.ctrlKey || e.metaKey;
+      // The Inspector scrolls itself; a pinch over it still never zooms the page.
+      if (t?.closest?.(".sq-shell-inspector, [role='menu']")) {
+        if (zoom) e.preventDefault();
+        return;
+      }
+      e.preventDefault();
+      wake();
+      const L = latest.current;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? L.s.h : 1;
+      if (zoom) {
+        // WebKit's pinch comes as gesture events; Chromium's, and Cmd-scroll, as a wheel.
+        if (gesture) return;
+        const d = Math.max(-50, Math.min(50, e.deltaY * unit));
+        pointer.current = { x: e.clientX, y: e.clientY };
+        show(zoomAbout(L.v, L.v.k * Math.exp(-d / 100), pointer.current, L.n, L.s));
+      } else if (movable(L.v, L.n, L.s)) {
+        show(moveBy(L.v, -e.deltaX * unit, -e.deltaY * unit, L.n, L.s));
+      }
+    };
+    type Gesture = Event & { scale?: number; clientX?: number; clientY?: number };
+    const onGestureStart = (e: Gesture) => {
+      e.preventDefault();
+      wake();
+      const p =
+        typeof e.clientX === "number" && typeof e.clientY === "number"
+          ? { x: e.clientX, y: e.clientY }
+          : focal();
+      gesture = { v: latest.current.v, p };
+    };
+    const onGestureChange = (e: Gesture) => {
+      e.preventDefault();
+      const L = latest.current;
+      if (!gesture || typeof e.scale !== "number") return;
+      show(zoomAbout(gesture.v, gesture.v.k * e.scale, gesture.p, L.n, L.s));
+    };
+    const onGestureEnd = (e: Event) => {
+      e.preventDefault();
+      gesture = null;
+    };
+    root.addEventListener("wheel", onWheel, { passive: false });
+    root.addEventListener("gesturestart", onGestureStart);
+    root.addEventListener("gesturechange", onGestureChange);
+    root.addEventListener("gestureend", onGestureEnd);
+    return () => {
+      root.removeEventListener("wheel", onWheel);
+      root.removeEventListener("gesturestart", onGestureStart);
+      root.removeEventListener("gesturechange", onGestureChange);
+      root.removeEventListener("gestureend", onGestureEnd);
+    };
+  }, [show, wake]);
+
+  // ------------------------------------------------------------ drag and click
+
+  const drag = useRef<{ id: number; from: Point; v: View; moved: boolean; on: boolean } | null>(
+    null,
+  );
+  const onPointerDown = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    const L = latest.current;
+    const p = { x: e.clientX, y: e.clientY };
+    const on = inside(p, viewRect(L.v, L.n)) && movable(L.v, L.n, L.s);
+    drag.current = { id: e.pointerId, from: p, v: L.v, moved: false, on };
+    if (on) {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // A synthetic pointer cannot be captured.
+      }
+    }
+  };
+  const onPointerMove = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.from.x;
+    const dy = e.clientY - d.from.y;
+    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    d.moved = true;
+    if (!d.on) return;
+    setDragging(true);
+    const L = latest.current;
+    show(moveBy(d.v, dx, dy, L.n, L.s));
+  };
+  const endDrag = (e: ReactPointerEvent) => {
+    if (drag.current?.id !== e.pointerId) return;
+    if (!drag.current.moved) drag.current = null;
+    setDragging(false);
+  };
+  const onClick = (e: ReactMouseEvent) => {
+    const moved = drag.current?.moved ?? false;
+    drag.current = null;
+    if (moved) return;
+    const L = latest.current;
+    if (!inside({ x: e.clientX, y: e.clientY }, viewRect(L.v, L.n))) L.props.onDismiss();
+  };
+  // Double-click toggles Fit and 100% at that point.
+  const onDoubleClick = (e: ReactMouseEvent) => {
+    const L = latest.current;
+    const p = { x: e.clientX, y: e.clientY };
+    if (!inside(p, viewRect(L.v, L.n))) return;
+    if (!atFit()) return toFit();
+    const fit = fitScale(L.n, L.s);
+    const o = openingView(L.n, L.s);
+    zoomTo(fit < 1 ? 1 : Math.max(o.k, fit), p);
+  };
+
+  // --------------------------------------------------------------------- keys
+
+  useImperativeHandle(
+    props.ref,
+    (): FocusStageHandle => ({
+      key(e) {
+        const L = latest.current;
+        const meta = e.metaKey || e.ctrlKey;
+        if (meta && !e.altKey) {
+          const k = e.key;
+          if (k === "0") toFit();
+          else if (k === "1") zoomTo(1);
+          else if (k === "=" || k === "+") step(1);
+          else if (k === "-" || k === "_" || k === "−") step(-1);
+          // The app's own Cmd+2 and Cmd+3 do not act behind the focused view.
+          else if (k === "2" || k === "3") return true;
+          else return false;
+          say();
+          return true;
+        }
+        if (e.altKey || e.shiftKey) return false;
+        if (e.key === "Escape") {
+          if (atFit()) return false;
+          toFit();
+          say();
+          return true;
+        }
+        if (!movable(L.v, L.n, L.s)) return false;
+        const page = L.s.h - 2 * MARGIN;
+        const moves: Record<string, [number, number]> = {
+          ArrowLeft: [KEY_STEP, 0],
+          ArrowRight: [-KEY_STEP, 0],
+          ArrowUp: [0, KEY_STEP],
+          ArrowDown: [0, -KEY_STEP],
+          PageUp: [0, page],
+          PageDown: [0, -page],
+        };
+        const m = moves[e.key];
+        if (!m) return false;
+        show(moveBy(L.v, m[0], m[1], L.n, L.s));
+        return true;
+      },
+    }),
+  );
+
+  // ----------------------------------------------------------------- render
+
+  const r = readout(v.k, n, s);
+  const fit = fitScale(n, s);
+  const stage = stageRect(s);
+  const capsule = useRef<HTMLDivElement>(null);
+  const over = overflows(v, n, s);
+  const first = props.index <= 0;
+  const last = props.index >= props.count - 1;
+  const hold = {
+    onPointerEnter: () => {
+      hovering.current = true;
+    },
+    onPointerLeave: () => {
+      hovering.current = false;
+      wake();
+    },
+  };
+  const seg = (on: boolean) => ({
+    className: "sq-unbutton sq-focus-seg",
+    "aria-pressed": on,
+  });
+  const readoutButton =
+    r.on === "readout" ? (
+      <Menu
+        open={menuOpen}
+        onOpenChange={(o) => {
+          setMenuOpen(o);
+          if (o) return;
+          wake();
+          // The readout may be gone (a choice of Fit or 100%): focus goes to what is now on.
+          requestAnimationFrame(() =>
+            capsule.current
+              ?.querySelector<HTMLElement>("[aria-pressed='true'], [data-on]")
+              ?.focus({ preventScroll: true }),
+          );
+        }}
+      >
+        <MenuTrigger
+          render={
+            <button type="button" className="sq-unbutton sq-focus-seg" data-on="">
+              {r.text}
+            </button>
+          }
+        />
+        <MenuContent anchor={capsule} align="start" label="Zoom" finalFocus={false}>
+          <MenuItem shortcut="⌘0" onClick={said(() => toFit())}>
+            Fit
+          </MenuItem>
+          <MenuItem shortcut="⌘1" onClick={said(() => zoomTo(1))}>
+            100%
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem shortcut="⌘+" onClick={said(() => step(1))}>
+            Zoom in
+          </MenuItem>
+          <MenuItem shortcut="⌘−" onClick={said(() => step(-1))}>
+            Zoom out
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    ) : null;
+
+  // A control that goes away with focus in it (the readout at 100%, or moving to the other side
+  // of 100%; an edge arrow at the first or last item) hands focus on rather than to the page.
+  const lastFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const c = controls.current;
+    if (!c) return;
+    const onFocusIn = (e: FocusEvent) => {
+      lastFocus.current = e.target instanceof HTMLElement ? e.target : null;
+    };
+    c.addEventListener("focusin", onFocusIn);
+    return () => c.removeEventListener("focusin", onFocusIn);
+  }, []);
+  useLayoutEffect(() => {
+    const was = lastFocus.current;
+    if (!was || was.isConnected) return;
+    lastFocus.current = null;
+    const a = document.activeElement;
+    if (a && a !== document.body) return;
+    const side = was.dataset.side;
+    const to = side
+      ? controls.current?.querySelectorAll<HTMLElement>(".sq-focus-counter button")[
+          side === "previous" ? 0 : 1
+        ]
+      : capsule.current?.querySelector<HTMLElement>("[aria-pressed='true'], [data-on]");
+    to?.focus({ preventScroll: true });
+  });
+
+  const o = overviewSize(n);
+  const f = overviewFrame(v, n, s);
+  const frameDrag = useRef<{ id: number; from: Point; v: View } | null>(null);
+  const onOverviewDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const L = latest.current;
+    const box = e.currentTarget.getBoundingClientRect();
+    const p = { x: e.clientX - box.left, y: e.clientY - box.top };
+    const fr = overviewFrame(L.v, L.n, L.s);
+    // A press outside the frame brings the frame there first.
+    let start = L.v;
+    if (!inside(p, fr)) {
+      start = moveByOverview(L.v, p.x - (fr.x + fr.w / 2), p.y - (fr.y + fr.h / 2), L.n, L.s);
+      show(start);
+    }
+    frameDrag.current = { id: e.pointerId, from: { x: e.clientX, y: e.clientY }, v: start };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // A synthetic pointer cannot be captured.
+    }
+  };
+  const onOverviewMove = (e: ReactPointerEvent) => {
+    const d = frameDrag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const L = latest.current;
+    show(moveByOverview(d.v, e.clientX - d.from.x, e.clientY - d.from.y, L.n, L.s));
+  };
+  const onOverviewUp = () => {
+    frameDrag.current = null;
+  };
+
+  return (
+    <>
+      <div
+        ref={surface}
+        className="sq-focus-stage"
+        data-movable={movable(v, n, s) || undefined}
+        data-dragging={dragging || undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClick={onClick}
+        onDoubleClick={onDoubleClick}
+        aria-hidden="true"
+      />
+      <div
+        ref={controls}
+        className="sq-focus-controls"
+        data-idle={idle || undefined}
+        style={{ width: stage.w }}
+      >
+        <Glass
+          className="sq-focus-capsule sq-focus-counter"
+          role="group"
+          aria-label="Items"
+          {...hold}
+        >
+          <Tooltip content="Previous" keys={["K"]}>
+            <IconButton
+              label="Previous"
+              tone="on-glass"
+              aria-disabled={first || undefined}
+              onClick={() => !first && props.onStep(-1)}
+            >
+              <Icon icon={ChevronLeft} />
+            </IconButton>
+          </Tooltip>
+          <span className="sq-focus-count">
+            {count(props.index + 1)} of {count(props.count)}
+          </span>
+          <Tooltip content="Next" keys={["J"]}>
+            <IconButton
+              label="Next"
+              tone="on-glass"
+              aria-disabled={last || undefined}
+              onClick={() => !last && props.onStep(1)}
+            >
+              <Icon icon={ChevronRight} />
+            </IconButton>
+          </Tooltip>
+        </Glass>
+        <Glass
+          ref={capsule as Ref<HTMLElement>}
+          className="sq-focus-capsule sq-focus-zoom"
+          role="group"
+          aria-label="Zoom"
+          {...hold}
+        >
+          <Tooltip content="Zoom out" keys={["⌘", "−"]}>
+            <IconButton
+              label="Zoom out"
+              tone="on-glass"
+              aria-disabled={near(v.k, fit) || undefined}
+              onClick={said(() => step(-1))}
+            >
+              <Icon icon={Minus} />
+            </IconButton>
+          </Tooltip>
+          <button type="button" {...seg(r.on === "fit")} onClick={said(() => toFit())}>
+            Fit
+          </button>
+          {r.on === "readout" && !r.after ? readoutButton : null}
+          <button type="button" {...seg(r.on === "100")} onClick={said(() => zoomTo(1))}>
+            100%
+          </button>
+          {r.on === "readout" && r.after ? readoutButton : null}
+          <Tooltip content="Zoom in" keys={["⌘", "+"]}>
+            <IconButton
+              label="Zoom in"
+              tone="on-glass"
+              aria-disabled={v.k >= 8 - 1e-6 || undefined}
+              onClick={said(() => step(1))}
+            >
+              <Icon icon={Plus} />
+            </IconButton>
+          </Tooltip>
+        </Glass>
+        {first ? null : (
+          <IconButton
+            label="Previous"
+            tabIndex={-1}
+            tone="on-glass"
+            className="sq-glass sq-focus-edge"
+            data-side="previous"
+            data-shown={(edge === -1 && !dragging) || undefined}
+            onClick={() => props.onStep(-1)}
+            {...hold}
+          >
+            <Icon icon={ChevronLeft} size={18} />
+          </IconButton>
+        )}
+        {last ? null : (
+          <IconButton
+            label="Next"
+            tabIndex={-1}
+            tone="on-glass"
+            className="sq-glass sq-focus-edge"
+            data-side="next"
+            data-shown={(edge === 1 && !dragging) || undefined}
+            onClick={() => props.onStep(1)}
+            {...hold}
+          >
+            <Icon icon={ChevronRight} size={18} />
+          </IconButton>
+        )}
+        {over ? (
+          <Glass className="sq-focus-overview" shape="none" aria-hidden="true" {...hold}>
+            <div
+              className="sq-focus-overview-picture"
+              style={{ width: o.w, height: o.h }}
+              onPointerDown={onOverviewDown}
+              onPointerMove={onOverviewMove}
+              onPointerUp={onOverviewUp}
+              onPointerCancel={onOverviewUp}
+            >
+              {props.overviewSrc ? (
+                <img
+                  className="sq-focus-overview-image"
+                  src={props.overviewSrc}
+                  alt=""
+                  draggable={false}
+                />
+              ) : null}
+              <div
+                className="sq-focus-overview-frame"
+                style={{
+                  width: f.w,
+                  height: f.h,
+                  transform: `translate(${f.x}px, ${f.y}px)`,
+                }}
+              />
+            </div>
+          </Glass>
+        ) : null}
+      </div>
+    </>
+  );
+}

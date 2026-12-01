@@ -38,8 +38,13 @@ export interface MorphElements {
 export interface MorphOptions {
   spring?: Spring;
   reducedMotion?: () => boolean;
-  /** Where the focused image sits; defaults to fitting the window with a margin. */
-  targetRect?: (natural: { w: number; h: number }, viewport: { w: number; h: number }) => Rect;
+  /** Where the focused image sits; defaults to fitting the window with a margin. `id` is the
+   * item's, for a host that sizes from more than the grid's natural size. */
+  targetRect?: (
+    natural: { w: number; h: number },
+    viewport: { w: number; h: number },
+    id: unknown,
+  ) => Rect;
   viewport?: () => { w: number; h: number };
   /** Called when a flight settles: open (true) or closed (false). */
   onSettled?: (open: boolean) => void;
@@ -91,6 +96,8 @@ export class FocusMorph<Id> {
   private busy_ = false;
   private base: Rect = { x: 0, y: 0, w: 1, h: 1 };
   private flight: Flight | null = null;
+  /** Where the open image is shown instead of `base` (zoomed or moved); null at rest. */
+  private view: Rect | null = null;
   private fade: Fade | null = null;
   private imageFade: Fade | null = null;
   private unpin: (() => void) | null = null;
@@ -121,13 +128,13 @@ export class FocusMorph<Id> {
   private target(id: Id): Rect {
     const n = this.host.naturalSize(id) ?? { w: 1, h: 1 };
     const vp = this.viewport();
-    return this.opts.targetRect ? this.opts.targetRect(n, vp) : fitRect(n, vp);
+    return this.opts.targetRect ? this.opts.targetRect(n, vp, id) : fitRect(n, vp);
   }
 
   /** Current rect of the flying image, from the flight record (no style reads). */
   private currentRect(): Rect {
     const f = this.flight;
-    if (!f) return this.base;
+    if (!f) return this.view ?? this.base;
     const p = progress(f.anim, f.ease);
     return {
       x: lerp(f.from.x, f.to.x, p),
@@ -143,6 +150,7 @@ export class FocusMorph<Id> {
 
   private place(id: Id, src: string, fallback?: string): void {
     this.base = this.target(id);
+    this.view = null;
     const img = this.el.image;
     // Once only, and only for the image still asked for: a later place() replaces the handler.
     img.onerror =
@@ -290,7 +298,33 @@ export class FocusMorph<Id> {
     });
   }
 
+  /**
+   * Shows the open image at `r` (zoomed or moved) rather than where it rests; null rests it. A
+   * transform only, no layout. An opening flight still running ends where it is.
+   */
+  setView(r: Rect | null): void {
+    if (!this.open_ || this.id === null) return;
+    if (this.flight) {
+      const settling = this.busy_;
+      this.flight.anim.cancel();
+      this.flight = null;
+      if (settling) {
+        this.busy_ = false;
+        this.opts.onSettled?.(true);
+      }
+    }
+    this.view = r;
+    this.el.image.style.transform = r ? transformFor(r, this.base) : "";
+  }
+
+  /** Where the open image rests: its opening place. */
+  get rest(): Rect {
+    return this.base;
+  }
+
   private finishClose(): void {
+    this.view = null;
+    this.el.image.style.transform = "";
     this.flight?.anim.cancel();
     this.flight = null;
     this.imageFade?.anim.cancel();

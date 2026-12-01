@@ -1,0 +1,4 @@
+- 2026-12-01 (focus closer review): an item of 0 by 0 reaches the focused view as the grid's 1 by 1 placeholder; read the stated size from the row (Shell `statedSize`), or the zoom model opens it as an 8 px dot at 800%.
+- The morph's opening rect must be on whole pixels (zoom.ts `openingRect`): a fractional edge moved every Inspector story's stage frame by a pixel.
+- A control that unmounts with focus in it (the zoom readout, an edge arrow) drops focus to the body; FocusStage hands it to the segment now on or the counter's button. Test it by focusing the control, then acting by key.
+- To compare a re-recorded picture with main's without image tools, decode both in Playwright's Chromium (canvas getImageData) and report the box of changed pixels and the count inside the Inspector's area.

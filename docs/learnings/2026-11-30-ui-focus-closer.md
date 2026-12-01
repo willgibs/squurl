@@ -1,0 +1,5 @@
+- 2026-11-30 (ui focus closer): the morph's open flight keeps a `fill: both` animation, so an inline transform on `.sq-morph-image` does nothing; zoom goes through `FocusMorph.setView(rect)`, which ends that flight, and `close()` then flies from the zoomed rect.
+- A layer with `will-change: transform` keeps the scale it was first drawn at (Chromium): a zoomed picture was blurry until the stage dropped the hint while the picture rests (`[data-held]:not([data-moving])`).
+- Zooming about a point off the picture's centre runs into the limits of moving at once (each wheel step is clamped), so a test of "the point under the pointer stays" must zoom about the horizontal middle.
+- The shell's announcer is `[data-announcer]`; the first `[aria-live='polite']` in the page is the grid's own.
+- Headless WebKit draws no `backdrop-filter`, so the glass-over-picture contrast is measured in Chromium (hide the Inspector's text, screenshot, compare its color with the pixels under each line).
