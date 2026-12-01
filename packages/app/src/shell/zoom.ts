@@ -179,7 +179,8 @@ export function readout(k: number, n: Size, s: Stage): Readout {
 /** The zoom's name, as the announcer says it. */
 export function zoomName(k: number, n: Size, s: Stage): string {
   const r = readout(k, n, s);
-  return r.on === "fit" ? "Fit" : r.on === "100" ? "100%" : r.text;
+  if (r.on === "readout") return r.text;
+  return r.on === "fit" ? "Fit" : "100%";
 }
 
 /** The overview's picture: the whole item within `OVERVIEW`. */

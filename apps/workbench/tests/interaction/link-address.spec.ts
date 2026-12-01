@@ -132,7 +132,9 @@ test("no link actions for several items, an image, or a link without its own add
   for (const name of linkItems) await expect(item(page, name)).toHaveCount(0);
   for (const story of ["app-link-address--image-source", "app-link-address--legacy"]) {
     await openStory(page, story);
-    await page.keyboard.press("Escape");
+    // A small picture opens zoomed in: Escape returns it to Fit, then closes (round 10).
+    while ((await page.locator(".sq-morph[data-open]").count()) > 0)
+      await page.keyboard.press("Escape");
     await page.getByRole("option").first().click({ button: "right" });
     await expect(page.getByRole("menuitem").first()).toBeVisible();
     for (const name of linkItems) await expect(item(page, name)).toHaveCount(0);

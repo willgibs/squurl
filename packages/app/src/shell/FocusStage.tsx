@@ -430,7 +430,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
         open={menuOpen}
         onOpenChange={(o) => {
           setMenuOpen(o);
-          if (!o) wake();
+          if (o) return;
+          wake();
+          // The readout may be gone (a choice of Fit or 100%): focus goes to what is now on.
+          requestAnimationFrame(() =>
+            capsule.current
+              ?.querySelector<HTMLElement>("[aria-pressed='true'], [data-on]")
+              ?.focus({ preventScroll: true }),
+          );
         }}
       >
         <MenuTrigger
@@ -440,14 +447,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
             </button>
           }
         />
-        <MenuContent
-          anchor={capsule}
-          align="start"
-          label="Zoom"
-          finalFocus={() =>
-            capsule.current?.querySelector<HTMLElement>("[aria-pressed='true'], [data-on]") ?? true
-          }
-        >
+        <MenuContent anchor={capsule} align="start" label="Zoom" finalFocus={false}>
           <MenuItem shortcut="⌘0" onClick={said(() => toFit())}>
             Fit
           </MenuItem>
@@ -622,7 +622,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
               onPointerUp={onOverviewUp}
               onPointerCancel={onOverviewUp}
             >
-              {props.overviewSrc ? <img src={props.overviewSrc} alt="" draggable={false} /> : null}
+              {props.overviewSrc ? (
+                <img
+                  className="sq-focus-overview-image"
+                  src={props.overviewSrc}
+                  alt=""
+                  draggable={false}
+                />
+              ) : null}
               <div
                 className="sq-focus-overview-frame"
                 style={{

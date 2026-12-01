@@ -1,0 +1,332 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// Looking closer in the focused view (round 10, R10-1 and R10-4) in WebKit and Chromium: the keys,
+// double-click, Cmd-scroll and pinch, moving and its limits, the overview, Escape's two steps,
+// J/K from a zoomed item, the receding controls, and the app's Cmd+1 not acting behind the view.
+
+const W = 1280;
+const H = 800;
+const STAGE_R = W - 392; // the Inspector and its insets
+const MARGIN = 48;
+
+test.use({ viewport: { width: W, height: H } });
+
+const img = (p: Page) => p.locator(".sq-morph-image");
+const seg = (p: Page, name: string) => p.locator(".sq-focus-zoom .sq-focus-seg", { hasText: name });
+const readout = (p: Page) => p.locator(".sq-focus-seg[data-on]");
+const count = (p: Page) => p.locator(".sq-focus-count");
+const overview = (p: Page) => p.locator(".sq-focus-overview");
+const controls = (p: Page) => p.locator(".sq-focus-controls");
+const announced = (p: Page) => p.locator("[data-announcer]");
+
+async function box(p: Page) {
+  const b = await img(p).boundingBox();
+  if (!b) throw new Error("no picture");
+  return b;
+}
+
+async function open(page: Page, story = "playground"): Promise<void> {
+  await openStory(page, `app-focused-view--${story}`);
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+}
+
+async function pauseAhead(page: Page): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    const t0 = await page.evaluate(() => Date.now());
+    try {
+      await page.clock.pauseAt(t0 + 1000);
+      return;
+    } catch (error) {
+      if (attempt >= 5 || !String(error).includes("fast-forward to the past")) throw error;
+    }
+  }
+}
+
+/** Dispatches a wheel on the stage, as Cmd-scroll or Chromium's pinch (Ctrl) sends it. */
+async function wheel(page: Page, x: number, y: number, deltaY: number, mod: "meta" | "ctrl") {
+  await page.evaluate(
+    ({ x, y, deltaY, mod }) => {
+      document.querySelector(".sq-focus-stage")?.dispatchEvent(
+        new WheelEvent("wheel", {
+          clientX: x,
+          clientY: y,
+          deltaY,
+          metaKey: mod === "meta",
+          ctrlKey: mod === "ctrl",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    },
+    { x, y, deltaY, mod },
+  );
+}
+
+/** The file pixel under a window point, from the picture's box and the item's width. */
+async function filePoint(page: Page, x: number, y: number, fileW: number) {
+  const b = await box(page);
+  const k = b.width / fileW;
+  return { x: (x - b.x) / k, y: (y - b.y) / k };
+}
+
+test("Cmd+1, Cmd+0, Cmd+= and Cmd+- zoom; the readout and the announcer follow", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("Meta+1");
+  await expect(seg(page, "100%")).toHaveAttribute("aria-pressed", "true");
+  await expect(announced(page)).toHaveText("Zoom 100%");
+  expect(Math.round((await box(page)).width)).toBe(1600);
+  await expect(overview(page)).toBeVisible();
+  await page.keyboard.press("Meta+0");
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  await expect(overview(page)).toHaveCount(0);
+  await page.keyboard.press("Meta+Equal");
+  await expect(readout(page)).toHaveText("50%");
+  await expect(announced(page)).toHaveText("Zoom 50%");
+  await page.keyboard.press("Meta+Equal");
+  await page.keyboard.press("Meta+Equal");
+  await page.keyboard.press("Meta+Equal");
+  await expect(readout(page)).toHaveText("150%");
+  // After 100% the readout sits after the 100% segment.
+  const order = await page
+    .locator(".sq-focus-zoom .sq-focus-seg")
+    .evaluateAll((els) => els.map((e) => e.textContent));
+  expect(order).toEqual(["Fit", "100%", "150%"]);
+  await page.keyboard.press("Meta+Minus");
+  await expect(seg(page, "100%")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the readout opens the zoom menu, and its items act", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Meta+Equal");
+  await readout(page).click();
+  const fit = page.getByRole("menuitem", { name: /^Fit/ });
+  await expect(fit).toBeVisible();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Fit⌘0",
+    "100%⌘1",
+    "Zoom in⌘+",
+    "Zoom out⌘−",
+  ]);
+  await fit.click();
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  // Focus did not fall to the body when the readout went away.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("Fit");
+});
+
+test("Escape returns to Fit first, then closes", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Meta+1");
+  await page.keyboard.press("Escape");
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+});
+
+test("the app's Cmd+1, Cmd+2 and Cmd+3 do not act behind the focused view", async ({ page }) => {
+  await open(page);
+  const library = page.locator(".sq-mode-link[aria-current='page']");
+  await expect(library).toHaveText("Library");
+  await page.keyboard.press("Meta+2");
+  await page.keyboard.press("Meta+3");
+  await page.keyboard.press("Meta+1");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  await expect(library).toHaveText("Library");
+});
+
+test("K from a zoomed item opens the one before at Fit; the arrows step only at Fit", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(count(page)).toHaveText("5 of 5");
+  await page.keyboard.press("Meta+1");
+  const before = await box(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect(count(page)).toHaveText("5 of 5");
+  await expect.poll(async () => Math.round((await box(page)).x)).toBe(Math.round(before.x + 80));
+  await page.keyboard.press("k");
+  await expect(count(page)).toHaveText("4 of 5");
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(count(page)).toHaveText("3 of 5");
+});
+
+test("double-click toggles Fit and 100% at the point", async ({ page }) => {
+  await open(page);
+  const b = await box(page);
+  const at = { x: b.x + b.width * 0.3, y: b.y + b.height * 0.4 };
+  const before = await filePoint(page, at.x, at.y, 1600);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(seg(page, "100%")).toHaveAttribute("aria-pressed", "true");
+  const after = await filePoint(page, at.x, at.y, 1600);
+  expect(Math.abs(after.x - before.x)).toBeLessThan(2);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(2);
+  await page.mouse.dblclick(at.x, at.y);
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+});
+
+for (const mod of ["meta", "ctrl"] as const) {
+  test(`${mod === "meta" ? "Cmd-scroll" : "a Chromium pinch (Ctrl and wheel)"} zooms about the pointer`, async ({
+    page,
+  }) => {
+    await open(page);
+    const b = await box(page);
+    // About the middle of its width: off centre, the limits of moving take over at once.
+    const at = { x: b.x + b.width * 0.5, y: b.y + b.height * 0.25 };
+    const before = await filePoint(page, at.x, at.y, 1600);
+    for (let i = 0; i < 4; i++) await wheel(page, at.x, at.y, -40, mod);
+    await expect.poll(async () => (await box(page)).width).toBeGreaterThan(b.width * 1.5);
+    const after = await filePoint(page, at.x, at.y, 1600);
+    // Within a few file pixels: the position is drawn on whole CSS pixels at every step.
+    expect(Math.abs(after.x - before.x)).toBeLessThan(4);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(4);
+    await expect(readout(page)).toBeVisible();
+  });
+}
+
+test("a WebKit pinch (gesture events) zooms about its point", async ({ page }) => {
+  await open(page);
+  const b = await box(page);
+  await page.evaluate(
+    ({ x, y }) => {
+      const root = document.querySelector(".sq-morph");
+      const send = (type: string, scale: number) => {
+        const e = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(e, { scale, clientX: x, clientY: y });
+        root?.dispatchEvent(e);
+      };
+      send("gesturestart", 1);
+      send("gesturechange", 1.5);
+      send("gesturechange", 2);
+      send("gestureend", 2);
+    },
+    { x: b.x + b.width / 2, y: b.y + b.height / 2 },
+  );
+  await expect.poll(async () => Math.round((await box(page)).width)).toBe(Math.round(b.width * 2));
+});
+
+test("a drag moves a zoomed picture, within the limits of moving", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Meta+1");
+  const b = await box(page);
+  await page.mouse.move(400, 400);
+  await page.mouse.down();
+  await page.mouse.move(350, 380, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await box(page)).x).toBe(b.x - 50);
+  expect((await box(page)).y).toBe(b.y - 20);
+  // As far as it goes: the edge stops the margin inside the stage, left of the Inspector.
+  await page.mouse.move(400, 400);
+  await page.mouse.down();
+  await page.mouse.move(-2000, -3000, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await box(page)).x + 1600)).toBe(STAGE_R - MARGIN);
+  expect(Math.round((await box(page)).y + 2000)).toBe(H - MARGIN);
+  // Still open: a drag is not a click on the ground.
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+});
+
+test("the overview's frame follows the picture, and dragging it moves the picture", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("Meta+1");
+  const frame = page.locator(".sq-focus-overview-frame");
+  const f0 = await frame.boundingBox();
+  await page.keyboard.press("ArrowUp"); // the picture moves down: the frame moves up
+  await expect.poll(async () => (await frame.boundingBox())?.y).toBeLessThan(f0?.y ?? 0);
+  const f1 = await frame.boundingBox();
+  const b1 = await box(page);
+  if (!f1) throw new Error("no frame");
+  await page.mouse.move(f1.x + f1.width / 2, f1.y + f1.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(f1.x + f1.width / 2 + 6, f1.y + f1.height / 2 + 3, { steps: 3 });
+  await page.mouse.up();
+  // 6 and 3 overview px are 100 and 50 file px at 100% (the overview is 96 px for 1600).
+  await expect.poll(async () => Math.round((await box(page)).x)).toBe(Math.round(b1.x - 100));
+  expect(Math.round((await box(page)).y)).toBe(Math.round(b1.y - 50));
+});
+
+test("the controls recede two seconds after the pointer stops, and come back", async ({ page }) => {
+  await page.clock.install();
+  await open(page);
+  await pauseAhead(page);
+  await page.mouse.move(300, 300);
+  await page.clock.runFor(1900);
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
+  await page.clock.runFor(200);
+  await expect(controls(page)).toHaveAttribute("data-idle");
+  await page.mouse.move(320, 300);
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
+  await page.clock.runFor(2100);
+  await expect(controls(page)).toHaveAttribute("data-idle");
+  await page.keyboard.press("Meta+1");
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
+});
+
+test("the controls never recede while focus is in one or the pointer is over one", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await open(page);
+  await pauseAhead(page);
+  await page.getByRole("button", { name: "Zoom in" }).focus();
+  await page.clock.runFor(6000);
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
+  await page.locator(".sq-morph").focus();
+  const fit = await seg(page, "Fit").boundingBox();
+  if (!fit) throw new Error("no Fit");
+  await page.mouse.move(fit.x + 4, fit.y + 4);
+  await page.clock.runFor(6000);
+  await expect(controls(page)).not.toHaveAttribute("data-idle");
+  await page.mouse.move(400, 500);
+  await page.clock.runFor(2100);
+  await expect(controls(page)).toHaveAttribute("data-idle");
+});
+
+test("an edge arrow shows near the stage's left edge and steps back", async ({ page }) => {
+  await open(page);
+  const arrow = page.locator(".sq-focus-edge[data-side='previous']");
+  await page.mouse.move(400, 400);
+  await expect(arrow).not.toHaveAttribute("data-shown");
+  await page.mouse.move(40, 400);
+  await expect(arrow).toHaveAttribute("data-shown");
+  await expect(page.locator(".sq-focus-edge[data-side='next']")).toHaveCount(0);
+  await arrow.click();
+  await expect(count(page)).toHaveText("4 of 5");
+});
+
+test("a tall page opens at Fit width from its top; Page Down moves it; Fit shows it whole", async ({
+  page,
+}) => {
+  await openStory(page, "app-focused-view--tall");
+  await expect(readout(page)).toHaveText("Fit width");
+  const b = await box(page);
+  expect(Math.round(b.y)).toBe(MARGIN);
+  expect(Math.round(b.width)).toBe(STAGE_R - 2 * MARGIN);
+  await expect(overview(page)).toBeVisible();
+  await page.locator(".sq-morph").focus();
+  await page.keyboard.press("PageDown");
+  await expect.poll(async () => Math.round((await box(page)).y)).toBe(MARGIN - (H - 2 * MARGIN));
+  await page.keyboard.press("Meta+0");
+  await expect.poll(async () => Math.round((await box(page)).height)).toBe(H - 2 * MARGIN);
+});
+
+test("a 32 px icon opens at 800%, sharp, and Escape goes to Fit before closing", async ({
+  page,
+}) => {
+  await openStory(page, "app-focused-view--tiny");
+  await expect(readout(page)).toHaveText("800%");
+  expect(Math.round((await box(page)).width)).toBe(256);
+  await expect(img(page)).toHaveCSS("image-rendering", "pixelated");
+  await page.locator(".sq-morph").focus();
+  await page.keyboard.press("Escape");
+  await expect(seg(page, "Fit")).toHaveAttribute("aria-pressed", "true");
+  expect(Math.round((await box(page)).width)).toBe(32);
+});

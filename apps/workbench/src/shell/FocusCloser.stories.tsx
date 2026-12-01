@@ -175,7 +175,7 @@ function move(x: number, y: number): void {
   window.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true }));
 }
 
-export type Show = "fit" | "rest" | "zoomed" | "between" | "edge" | "open";
+export type Show = "fit" | "rest" | "zoomed" | "between" | "edge" | "open" | "plain";
 
 interface Setup {
   item: Title;
@@ -205,7 +205,7 @@ async function drive({ item, show }: Setup): Promise<void> {
   if (show === "edge") at = { x: stageW - 40, y: window.innerHeight / 2 + 60 };
   if (show === "rest") {
     await wait(2400);
-  } else {
+  } else if (show !== "plain") {
     move(at.x, at.y);
     keepAwake = setInterval(() => move(at.x, at.y), 500);
   }
@@ -287,6 +287,6 @@ export const Wide: Story = { args: { item: "Valley panorama", show: "open" } };
 export const BusyUnderGlass: Story = { args: { item: "Stripes and squares", show: "zoomed" } };
 /** For interaction tests: open, controls awake, nothing else. */
 export const Playground: Story = {
-  args: { item: "Harbour poster", show: "open" },
+  args: { item: "Harbour poster", show: "plain" },
   tags: ["no-snap"],
 };
