@@ -8,6 +8,7 @@ import { openStory } from "../helpers/story.ts";
 declare global {
   interface Window {
     __copied: string[];
+    __refuseCopy: boolean;
   }
 }
 
@@ -24,15 +25,59 @@ const BOARD = ["#2E3FA8", "#F05A28", "#EDE6D8", "#1F2A44", "#D9C7A3"];
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.__copied = [];
+    window.__refuseCopy = false;
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: {
         writeText: async (text: string) => {
+          if (window.__refuseCopy) throw new Error("Refused");
           window.__copied.push(text);
         },
       },
     });
+    // The older copy command is refused with it, as when the page may not copy at all.
+    const command = document.execCommand.bind(document);
+    document.execCommand = (name: string, ...rest: unknown[]) =>
+      name === "copy" && window.__refuseCopy
+        ? false
+        : command(name, ...(rest as [boolean?, string?]));
   });
+});
+
+test("a refused copy says so with the app's toast, and nothing says it was copied", async ({
+  page,
+}) => {
+  await openStory(page, "app-inspector--edit");
+  await page.evaluate(() => {
+    window.__refuseCopy = true;
+  });
+  await swatch(page, "#F05A28").click();
+  const failed = page.locator(".sq-toast:not([data-limited]):not([data-ending-style])", {
+    hasText: "Could not copy.",
+  });
+  await expect(failed).toBeVisible();
+  await expect(page.locator(".sq-tooltip").filter({ hasText: "Copied #F05A28" })).toHaveCount(0);
+  expect(await copied(page)).toEqual([]);
+});
+
+test("Shift+F10, the grid's key for a card's menu, opens a swatch's menu", async ({ page }) => {
+  await openStory(page, "app-inspector--edit");
+  const menu = page.getByRole("menu", { name: "#2E3FA8" });
+  await swatch(page, "#2E3FA8").focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem", { name: "Copy" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeHidden();
+  await expect.poll(() => copied(page)).toEqual(["#2E3FA8"]);
+  await expect(swatch(page, "#2E3FA8")).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(swatch(page, "#2E3FA8")).toBeFocused();
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
 });
 
 test("the swatches are buttons named by their values, in the palette's order", async ({ page }) => {
