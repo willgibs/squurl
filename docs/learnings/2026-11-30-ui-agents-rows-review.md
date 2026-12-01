@@ -1,0 +1,3 @@
+- 2026-11-30 (agents rows review): the snap matrix compares with `threshold: 0.1`, so the light scrim (8% dim) is under it: a baseline recorded without a scrim keeps passing with one. After changing anything faint, re-record with `playwright test --project=snap -g <story> --update-snapshots=all` and look.
+- 2026-11-30 (agents rows review): WebKit does not focus a button on click, so a dialog without a Base UI trigger restores focus to nothing useful on Cancel. Name the opener in `finalFocus`.
+- 2026-11-30 (agents rows review): the clients store returns the same promise for a change already on its way, so a second call still runs every `.then`/`.catch` the caller adds: guard double clicks in the page, or a refusal shows two notices.
