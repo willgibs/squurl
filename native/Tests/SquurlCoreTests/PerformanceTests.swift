@@ -26,7 +26,7 @@ import Testing
         #expect(all.fastest < 2.0 && text.fastest < 2.0)
     }
 
-    /// Several tags at once (contract 0.10.0): three tags and a word, beside one tag and the same
+    /// Several tags at once (contract 0.11.0): three tags and a word, beside one tag and the same
     /// word and one tag alone. Printed; the guard is on the fastest runs, as above: three tags
     /// stay within twice one tag with the same word.
     @Test func threeTagsAndWordsOnFiftyThousandItems() async throws {

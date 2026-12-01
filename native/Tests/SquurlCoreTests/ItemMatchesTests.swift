@@ -6,10 +6,10 @@ import Testing
 @testable import SquurlStore
 
 /// `items.matches` in the Swift core: its scratch table agrees with the search on every pair of
-/// `text-pairs.json`, its snippet cuts as the mock's do (conformance scenario 52 is mock-only),
+/// `text-pairs.json`, its snippet cuts as the mock's do (conformance scenario 59 is mock-only),
 /// and `items.imageText` says when the recognizer stopped early.
 @Suite struct ItemMatchesTests {
-    /// Scenario 52's text: three lines, 296 code points.
+    /// Scenario 59's text: three lines, 296 code points.
     static let longText = [
         "Harbor notes from the morning tide, with gulls circling over the old pier and its lanterns",
         "The middle of the page names a quokka sitting quietly beside a stack of folded maps and charts",

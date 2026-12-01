@@ -1,6 +1,6 @@
 # The `squurl` command line, version 0
 
-Status: accepted (2026-11-13). Contract: Core API 0.10.0. Depends on `socket.md`.
+Status: accepted (2026-11-13). Contract: Core API 0.11.0. Depends on `socket.md`.
 
 `squurl` is the helper at `Squurl.app/Contents/Helpers/squurl`, built with swift-argument-parser. Every subcommand except `mcp` and the test-only `rpc --library` is a thin client of the running app's socket, as kind `cli`. It never opens the database and never launches the app. Settings can offer to link it as `~/.local/bin/squurl` (owner's call whether and where; the CLI works from its bundle path either way).
 
@@ -44,7 +44,7 @@ All of these are built, and `rpc --stdio --library` for tests (below). Deleting 
 | `--json` | Print the core result object exactly as the API returns it, one JSON document on stdout. On error, print `{"error": ApiError}` on stdout and the human sentence on stderr. For `status` and `pair` it is `library.info`. For `search`, the result is `{ total, items, cursor }` with full `Item` records. For `similar`, it is the `items.similar` result as it is: `{ rows, distances, state }`. For `show` it is `{ items, missing }` (without the `file` line: ask `rpc items.media` for paths); for `tag`, `trash`, `restore`, `history` and `undo` the command's result as it is. `rpc` always prints the result as JSON; `--json` only adds the `{"error": ApiError}` form on failure. |
 | `--quiet` | Print nothing on success; errors still go to stderr. |
 | `--client <label>` | Use another `cli` credential label (for tests and scripts with their own pairing; `squurl pair --client <label>` creates it). Default `cli`. A label paired as another kind is refused (`client_mismatch`, exit 4). |
-| `--version` | `squurl <app version> (api <API version>)`, for example `squurl 0.0.0 (api 0.10.0)`. The app version is `AppVersion.current` (`native/Sources/SquurlModels/AppVersion.swift`), which `MARKETING_VERSION` in `native/App/project.yml` must match. |
+| `--version` | `squurl <app version> (api <API version>)`, for example `squurl 0.0.0 (api 0.11.0)`. The app version is `AppVersion.current` (`native/Sources/SquurlModels/AppVersion.swift`), which `MARKETING_VERSION` in `native/App/project.yml` must match. |
 
 Human output goes to stdout; diagnostics and errors to stderr. Colour and `→` arrows appear only when stdout is a terminal and `NO_COLOR` is unset.
 
@@ -101,7 +101,7 @@ $ echo $?
 
 ```
 $ squurl rpc library.info
-{"id":"lib_01JD3R...","name":"Main","apiVersion":"0.10.0","itemCount":3120,"...":"...","caller":{"id":"cli_01JD3S...","name":"Command line","kind":"cli","scopes":["read","add","organize"]}}
+{"id":"lib_01JD3R...","name":"Main","apiVersion":"0.11.0","itemCount":3120,"...":"...","caller":{"id":"cli_01JD3S...","name":"Command line","kind":"cli","scopes":["read","add","organize"]}}
 ```
 
 ## `rpc --stdio --library` (tests only)
