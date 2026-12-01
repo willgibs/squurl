@@ -89,6 +89,7 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
     kind: c.kind,
     level: levelOf(c.scopes),
     state: c.state,
+    paused: c.paused === true,
     presence: working.has(c.id) ? "working" : c.sessions > 0 ? "connected" : "idle",
     lastUsedAt: c.lastSeenAt,
   };
@@ -239,6 +240,12 @@ export function Settings({
         onRevoke={(id) => {
           const name = nameOf(id);
           store?.revoke(id as ClientRecord["id"]).catch(fail(`revoke ${name}`));
+        }}
+        onPause={(id, paused) => {
+          const name = nameOf(id);
+          store
+            ?.setPaused(id as ClientRecord["id"], paused)
+            .catch(fail(`${paused ? "pause" : "resume"} ${name}`));
         }}
         onReview={(id) => {
           void pairing?.review(id as PairingRequestID);

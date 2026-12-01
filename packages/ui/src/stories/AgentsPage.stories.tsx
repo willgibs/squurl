@@ -3,9 +3,9 @@ import { type ReactElement, useRef } from "react";
 import { type AgentAppView, AgentsPage, type AgentsPageProps } from "../components/AgentsPage.tsx";
 import { SettingsSurface } from "../components/Settings.tsx";
 
-// The Agents page's own states that the boards do not draw and the mock cannot hold still: changes
-// sent and not yet confirmed by the core, a refusal that stays until dismissed, and a waiting
-// request with its one action (it brings up the pairing panel). For the owner's eye.
+// The Agents page's own states that the mock cannot hold still: changes sent and not yet confirmed
+// by the core, a refusal that stays until dismissed, a waiting request with its one action (it
+// brings up the pairing panel), and round 8's rows with a menu or a confirmation held open.
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -94,4 +94,53 @@ export const Refused: Story = {
 /** Agents off and being turned on. */
 export const TurningOn: Story = {
   args: { agentAccess: false, apps: [], requests: [], changing: { agentAccess: true } },
+};
+
+/** Round 8's three paired apps (boards R8-1): Cursor paused on its own. */
+const round8: AgentAppView[] = [
+  {
+    id: "c1",
+    name: "Claude Desktop",
+    kind: "agent",
+    level: "organize",
+    state: "active",
+    presence: "working",
+    lastUsedAt: ago(3),
+  },
+  {
+    id: "c2",
+    name: "Cursor",
+    kind: "agent",
+    level: "read",
+    state: "active",
+    presence: "idle",
+    paused: true,
+    lastUsedAt: ago(3 * 24 * 60 + 60),
+  },
+  {
+    id: "c3",
+    name: "squurl",
+    kind: "cli",
+    level: "add",
+    state: "active",
+    presence: "connected",
+    lastUsedAt: ago(20),
+  },
+];
+
+/** R8-1 B: an app paused on its own; Resume takes its access control's place. */
+export const PausedApp: Story = { args: { apps: round8, requests: [] } };
+
+/** R8-1 B: the row's menu, open on squurl: "Pause squurl", then "Revoke squurl". */
+export const RowMenu: Story = {
+  args: { apps: round8, requests: [], initialOpen: { menu: "c3" } },
+};
+
+/** R8-1 B with "All agents are paused": Resume all lifts only the global pause. */
+export const PausedUnderPauseAll: Story = {
+  args: {
+    agentsPaused: true,
+    apps: round8.map((a) => (a.id === "c1" ? { ...a, presence: "idle" } : a)),
+    requests: [],
+  },
 };

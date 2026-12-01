@@ -3,16 +3,16 @@ import { Lock, MoreHorizontal, Settings, Terminal, Trash2 } from "lucide-react";
 import { type ReactElement, type RefObject, useId } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Button, IconButton } from "./Button.tsx";
-import { MenuContent, MenuItem, Menu as MenuRoot, MenuTrigger } from "./Menu.tsx";
+import { MenuContent, MenuItem, Menu as MenuRoot, MenuSeparator, MenuTrigger } from "./Menu.tsx";
 import type { PairingLevel } from "./PairingPanel.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 import { cx, Icon } from "./util.tsx";
 
-// Settings → Agents, as boards Agents and R4-AgentSettings draw it, limited to what contract 0.2
-// has a command for. Left out because no command backs them: per-app Pause and Resume, the
-// revoked list's Remove, "Copy setup" for agent apps, the MCP server status and Recent activity
-// (another lane). Every name an agent app chose is untrusted: cleaned, capped and shown as text.
+// Settings → Agents, as boards Agents and R4-AgentSettings draw it, with round 8's choices: one app
+// paused from its menu with Resume on its row (R8-1 B), Remove on a revoked row (R8-2 A) and the
+// panel for a list that cannot be read (R8-5 A). Left out for now: "Copy setup" for agent apps,
+// the MCP server status and Recent activity (other lanes). Every name an agent app chose is untrusted: cleaned, capped and shown as text.
 //
 // This page never answers a pairing request: a waiting request offers one action, which brings
 // up the pairing panel (the asking file, Read preselected, the arming delay). And it never shows a
@@ -32,8 +32,15 @@ export interface AgentAppView {
   presence: "idle" | "connected" | "working";
   /** When it last made a request (ISO), if ever. */
   lastUsedAt?: string | undefined;
+  /** Paused on its own (R8-1), apart from the pause of every agent. */
+  paused?: boolean | undefined;
   /** A change sent and not answered yet: the row shows it as pending, not as done. */
-  change?: { kind: "level"; level: PairingLevel } | { kind: "revoke" } | undefined;
+  change?:
+    | { kind: "level"; level: PairingLevel }
+    | { kind: "revoke" }
+    | { kind: "pause"; paused: boolean }
+    | { kind: "remove" }
+    | undefined;
 }
 
 /** An error that stays on the page until the person dismisses it. */
@@ -70,11 +77,15 @@ export interface AgentsPageProps {
   onResumeAll: () => void;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
+  /** Pauses (true) or resumes (false) one app on its own. */
+  onPause?: (id: string, paused: boolean) => void;
   /** Brings up the pairing panel for a waiting request. Settings never answers one itself. */
   onReview: (id: string) => void;
   onRetry?: () => void;
   /** The page heading: where focus starts, and where it goes when its control disappears. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  /** An overlay open from the start: an app's ··· menu (stories hold it open). */
+  initialOpen?: { menu?: string | undefined } | undefined;
   /** Clock and time zone for "last used"; stories pin both. */
   now?: number;
   timeZone?: string | undefined;
@@ -296,6 +307,8 @@ function AgentsOn(props: AgentsPageProps): ReactElement {
                     timeZone={props.timeZone}
                     onLevelChange={props.onLevelChange}
                     onRevoke={props.onRevoke}
+                    onPause={props.onPause}
+                    menuOpen={props.initialOpen?.menu === a.id}
                   />
                 ))}
               </ul>
@@ -382,42 +395,61 @@ function AppRow({
   timeZone,
   onLevelChange,
   onRevoke,
+  onPause,
+  menuOpen,
 }: {
   app: AgentAppView;
+  /** Every agent is paused. */
   paused: boolean;
   now: number | undefined;
   timeZone: string | undefined;
   onLevelChange: (id: string, level: PairingLevel) => void;
   onRevoke: (id: string) => void;
+  onPause: ((id: string, paused: boolean) => void) | undefined;
+  menuOpen: boolean;
 }): ReactElement {
   const name = shownName(app.name);
   const used = app.lastUsedAt ? lastUsed(app.lastUsedAt, now ?? Date.now(), timeZone) : null;
   const change = app.change;
-  // R4: "Organise · last used 21:42"; while everything is paused, "Paused". A change on its way
-  // says what it will do; the level shown stays the one the core confirmed.
+  const own = app.paused === true;
+  const quiet = paused || own;
+  // R4: "Organise · last used 21:42"; while everything is paused, "Paused". R8-1: an app paused on
+  // its own says what it gets back, and that Resume all leaves it paused (the core keeps the two
+  // pauses apart). A change on its way says what it will do; the state shown stays the confirmed one.
   const sub = change
     ? change.kind === "revoke"
       ? "Revoking…"
-      : `Changing to ${levelName(change.level)}…`
-    : paused
-      ? "Paused"
-      : `${levelName(app.level)} · ${used ? `last used ${used}` : "not used yet"}`;
+      : change.kind === "pause"
+        ? change.paused
+          ? "Pausing…"
+          : "Resuming…"
+        : change.kind === "level"
+          ? `Changing to ${levelName(change.level)}…`
+          : "Removing…"
+    : own
+      ? paused
+        ? "Paused by you · stays paused after Resume all"
+        : `Paused by you · ${levelName(app.level)} when resumed`
+      : paused
+        ? "Paused"
+        : `${levelName(app.level)} · ${used ? `last used ${used}` : "not used yet"}`;
+  const resuming = change?.kind === "pause" && !change.paused;
   return (
     <li
       className="sq-agents-row sq-agents-app"
-      data-dimmed={paused ? "" : undefined}
+      data-dimmed={quiet ? "" : undefined}
       aria-busy={change ? true : undefined}
     >
       <AppTile name={app.name} kind={app.kind} />
       <span className="sq-agents-stack sq-agents-grow">
         <span className="sq-agents-name-line">
           <AppName name={app.name} />
-          {!paused && app.presence === "working" ? (
+          {!quiet && app.presence === "working" ? (
             <span className="sq-agents-presence" data-presence="working">
               <span className="sq-agents-dot" aria-hidden="true" />
               Working now
             </span>
-          ) : !paused && app.presence === "connected" ? (
+          ) : !quiet && app.presence === "connected" ? (
             <span className="sq-agents-presence">Connected</span>
           ) : null}
         </span>
@@ -425,16 +457,35 @@ function AppRow({
           {sub}
         </span>
       </span>
-      <SegmentedControl
-        className="sq-agents-levels"
-        label={`${name}’s access`}
-        options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
-        value={app.level}
-        onValueChange={(v) => {
-          if (!change) onLevelChange(app.id, v as PairingLevel);
-        }}
-      />
-      <MenuRoot>
+      {own ? (
+        // R8-1 B: on a paused row Resume takes the access control's place. aria-disabled, not
+        // disabled, while it is on its way, so keyboard focus stays on it.
+        <Button
+          variant="neutral"
+          size="sm"
+          className="sq-agents-resume"
+          icon={<PlayGlyph />}
+          aria-label={`Resume ${name}`}
+          aria-disabled={change ? true : undefined}
+          aria-busy={resuming || undefined}
+          onClick={() => {
+            if (!change) onPause?.(app.id, false);
+          }}
+        >
+          Resume
+        </Button>
+      ) : (
+        <SegmentedControl
+          className="sq-agents-levels"
+          label={`${name}’s access`}
+          options={LEVELS.map((l) => ({ value: l.value, label: l.label }))}
+          value={app.level}
+          onValueChange={(v) => {
+            if (!change) onLevelChange(app.id, v as PairingLevel);
+          }}
+        />
+      )}
+      <MenuRoot {...(menuOpen ? { defaultOpen: true } : {})}>
         <MenuTrigger
           render={
             <IconButton label={`More for ${name}`} size={28} tone="muted">
@@ -442,18 +493,41 @@ function AppRow({
             </IconButton>
           }
         />
-        <MenuContent align="end">
+        {/* R8-1 B draws "Revoke <app>…"; Revoke asks nothing, so no ellipsis. */}
+        <MenuContent align="end" className="sq-agents-menu">
+          {own ? null : (
+            <>
+              <MenuItem
+                disabled={!!change}
+                onClick={() => {
+                  if (!change) onPause?.(app.id, true);
+                }}
+              >
+                Pause <bdi>{name}</bdi>
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
           <MenuItem
             disabled={!!change}
             onClick={() => {
               if (!change) onRevoke(app.id);
             }}
           >
-            Revoke
+            Revoke <bdi>{name}</bdi>
           </MenuItem>
         </MenuContent>
       </MenuRoot>
     </li>
+  );
+}
+
+/** R8-1: the play glyph on Resume. */
+function PlayGlyph(): ReactElement {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" focusable="false" aria-hidden="true">
+      <path d="M2.5 1.2v7.6L8.6 5z" fill="currentColor" />
+    </svg>
   );
 }
 

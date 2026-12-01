@@ -248,6 +248,14 @@
   .sq-agents-row[data-dimmed] .sq-agents-levels {
     opacity: 0.4;
   }
+  /* R8-1 B: Resume takes the access control's place on a row paused on its own. */
+  .sq-button.sq-agents-resume {
+    flex-shrink: 0;
+  }
+  /* R8-1: the row's menu is 212 px; a long name in an item ends in an ellipsis. */
+  .sq-menu.sq-agents-menu {
+    width: 212px;
+  }
   .sq-agents-name-line {
     display: flex;
     align-items: center;
