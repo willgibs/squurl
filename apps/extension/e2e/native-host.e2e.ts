@@ -168,6 +168,7 @@ test("no badge at rest, a brief check after a save, through real native messagin
   expect(received().at(-1).params.inputs[0]).toEqual({
     kind: "url",
     url: "https://a.example/x",
+    sourceUrl: "https://example.com/w",
   });
 });
 
