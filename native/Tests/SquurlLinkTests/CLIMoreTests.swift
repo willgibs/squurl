@@ -312,6 +312,29 @@ final class Sent: @unchecked Sendable {
         #expect(object(Data(printed.out[1].utf8))["id"] as? String == "two")
     }
 
+    /// cli.md: `rpc --stdio` ends with 3 when Squurl closes, after answering the envelope it
+    /// was waiting on, and reads no further line.
+    @Test func rpcStreamEndsWithThreeWhenSquurlCloses() async throws {
+        let app = try FakeApp { peer, _ in
+            serve(peer) { command, _ in command == "library.info" ? Self.ok("{}") : nil }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        let lines = Mutex<[String]>([
+            #"{"v":1,"id":"one","command":"library.info","params":{}}"#,
+            #"{"v":1,"id":"two","command":"tags.list","params":{}}"#,
+            #"{"v":1,"id":"three","command":"library.info","params":{}}"#,
+        ])
+        let code = await CLI(link: cliLink(app.location), output: printed.output())
+            .rpcStream { lines.withLock { $0.isEmpty ? nil : $0.removeFirst() } }
+        #expect(code == 3)
+        #expect(printed.out.count == 2)
+        let closed = object(Data((printed.out.last ?? "").utf8))
+        #expect(closed["id"] as? String == "two")
+        #expect((closed["error"] as? [String: Any])?["code"] as? String == "APP_NOT_RUNNING")
+        #expect(lines.withLock { $0.count } == 1)
+    }
+
     @Test(arguments: [
         ["show"], ["tag", "swiss"], ["trash"], ["restore"], ["history", "--limit", "0"],
         ["history", "--limit", "501"], ["undo"], ["undo", "act_1", "--last"],

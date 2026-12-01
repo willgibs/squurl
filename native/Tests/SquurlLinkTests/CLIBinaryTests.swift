@@ -138,6 +138,8 @@ struct CLIBinaryTests {
         let stream = try rig.launch(["rpc", "--stdio"])
         defer { stream.stop() }
         stream.send(#"{"v":1,"id":"one","command":"library.info","params":{}}"#)
+        // Each answer reaches the pipe before the next request is sent (stdout is flushed).
+        _ = try await stream.line(within: .seconds(30)) { $0.contains(#""id":"one""#) }
         stream.send(#"{"v":1,"id":"two","command":"items.get","params":{"ids":["\#(id)"]}}"#)
         let code = await stream.finish()
         #expect(code == 0)
