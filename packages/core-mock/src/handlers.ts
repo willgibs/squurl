@@ -27,6 +27,7 @@ import { paletteDistance } from "./analysis.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
+import { sentence, touchedBy } from "./sentences.ts";
 import {
   type ActivityRow,
   applyInverse,
@@ -49,7 +50,6 @@ const clean = (s: string | null | undefined): string | undefined => {
   const t = s?.trim();
   return t ? t : undefined;
 };
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Views ----------------------------------------------------------------------
 
@@ -438,35 +438,37 @@ function itemsAdd(ctx: Context, p: ParamsOf<"items.add">): ResultOf<"items.add">
   const added: ItemID[] = [];
   // Downloads happen before the write, as in the real core.
   const prepared = p.inputs.map((input) => prepareInput(ctx, input));
-  const { value: outcomes, activityId } = ctx.write("", (tx) =>
-    prepared.map((input, index): AddOutcome => {
-      if (!("kind" in input)) return { status: "failed", index, error: input };
-      let described: ReturnType<typeof describe>;
-      try {
-        described = describe(input);
-      } catch (error) {
-        if (!(error instanceof MockError)) throw error;
-        return { status: "failed", index, error: { code: error.code, message: error.message } };
-      }
-      const existing = findByContent(lib, described.contentKey);
-      if (existing) {
-        return {
-          status: "duplicate",
-          index,
-          id: existing.id,
-          trashed: existing.trashedAt !== undefined,
-          hidden: existing.hiddenAt !== undefined,
-        };
-      }
-      const row = insertItem(ctx, tx, input);
-      if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
-      for (const name of p.tags ?? []) tagItem(ctx, tx, row.id, ensureTag(ctx, tx, name).row.id);
-      added.push(row.id);
-      return { status: "added", index, id: row.id };
-    }),
+  const collection = p.collectionId ? lib.tables.collection.get(p.collectionId) : undefined;
+  const { value: outcomes, activityId } = ctx.write(
+    () => sentence.added(added.length, collection?.name),
+    (tx) =>
+      prepared.map((input, index): AddOutcome => {
+        if (!("kind" in input)) return { status: "failed", index, error: input };
+        let described: ReturnType<typeof describe>;
+        try {
+          described = describe(input);
+        } catch (error) {
+          if (!(error instanceof MockError)) throw error;
+          return { status: "failed", index, error: { code: error.code, message: error.message } };
+        }
+        const existing = findByContent(lib, described.contentKey);
+        if (existing) {
+          return {
+            status: "duplicate",
+            index,
+            id: existing.id,
+            trashed: existing.trashedAt !== undefined,
+            hidden: existing.hiddenAt !== undefined,
+          };
+        }
+        const row = insertItem(ctx, tx, input);
+        if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
+        for (const name of p.tags ?? []) tagItem(ctx, tx, row.id, ensureTag(ctx, tx, name).row.id);
+        added.push(row.id);
+        return { status: "added", index, id: row.id };
+      }),
   );
   if (activityId) {
-    setSummary(lib, activityId, `Added ${plural(added.length, "item")}`);
     const job = lib.tables.seq;
     lib.emit({
       event: "job.progress",
@@ -545,22 +547,17 @@ function itemsMedia(ctx: Context, p: ParamsOf<"items.media">): ResultOf<"items.m
   return { media, missing, pending: [] };
 }
 
-function setSummary(lib: MockLibrary, id: ActivityID, summary: string): void {
-  const a = lib.tables.activities.find((x) => x.id === id);
-  if (a) a.summary = summary;
-}
-
 // Item state changes -------------------------------------------------------------
 
 function itemState(
-  verb: string,
   field: "trashedAt" | "hiddenAt",
   set: boolean,
 ): (ctx: Context, p: ParamsOf<"items.trash">) => ResultOf<"items.trash"> {
   return (ctx, p) => {
     const unchanged: ItemID[] = [];
     const missing: ItemID[] = [];
-    const { value: changed, activityId } = ctx.write("", (tx) => {
+    const write = (n: number) => sentence.itemState(ctx.command, n);
+    const { value: changed, activityId } = ctx.write(write, (tx) => {
       let n = 0;
       for (const id of new Set(p.ids)) {
         const row = tx.get("item", id);
@@ -582,7 +579,6 @@ function itemState(
       }
       return n;
     });
-    if (activityId) setSummary(ctx.lib, activityId, `${verb} ${plural(changed, "item")}`);
     return { changed, unchanged, missing, activityId };
   };
 }
@@ -593,7 +589,7 @@ function deleteForever(
   ctx: Context,
   ids: ItemID[],
 ): { deleted: number; activityId: ActivityID | null } {
-  const { activityId } = ctx.write("", (tx) => {
+  const { activityId } = ctx.write(sentence.deleted(ctx.command, ids.length), (tx) => {
     for (const id of ids) deleteItemRows(ctx.lib, tx, id);
   });
   if (!activityId) return { deleted: 0, activityId: null };
@@ -766,15 +762,19 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
   const created: ActivityID[] = [];
   for (const { target, from, to } of ranges) {
     if (from === to) continue;
+    const ops = tx.ops.slice(from, to);
+    const summary = sentence.undid(target.summary);
     const activity: ActivityRow = {
       id: lib.makeId<ActivityID>("act"),
       batchId: ctx.batchId,
       clientId: ctx.client.id,
       clientName: ctx.client.name,
+      clientKind: ctx.client.kind,
       command: "history.undo",
-      summary: `Undid ${target.summary ?? target.command}`,
+      ...(summary === undefined ? {} : { summary }),
+      touched: touchedBy(ops),
       at: tx.now,
-      ops: tx.ops.slice(from, to),
+      ops,
       undoes: target.id,
     };
     lib.record(activity);
@@ -833,75 +833,77 @@ function syncUpsert(ctx: Context, p: ParamsOf<"sync.upsert">): ResultOf<"sync.up
   if (p.collectionId)
     mustGet(lib.tables.collection.get(p.collectionId), "collection", p.collectionId);
   let changed = 0;
-  const { value: outcomes, activityId } = ctx.write("", (tx) =>
-    p.records.map((record, index): UpsertOutcome => {
-      const refKey = `${p.system}/${record.externalId}`;
-      let described: ReturnType<typeof describe>;
-      try {
-        checkInput(ctx, record.input);
-        if (record.input.kind === "url" && record.input.expect === "media") {
-          throw new MockError(
-            "INVALID",
-            "sync.upsert never fetches; send expect link or the bytes",
-          );
+  const { value: outcomes, activityId } = ctx.write(
+    () => sentence.imported(changed),
+    (tx) =>
+      p.records.map((record, index): UpsertOutcome => {
+        const refKey = `${p.system}/${record.externalId}`;
+        let described: ReturnType<typeof describe>;
+        try {
+          checkInput(ctx, record.input);
+          if (record.input.kind === "url" && record.input.expect === "media") {
+            throw new MockError(
+              "INVALID",
+              "sync.upsert never fetches; send expect link or the bytes",
+            );
+          }
+          described = describe(record.input);
+        } catch (error) {
+          if (!(error instanceof MockError)) throw error;
+          return { status: "failed", index, error: { code: error.code, message: error.message } };
         }
-        described = describe(record.input);
-      } catch (error) {
-        if (!(error instanceof MockError)) throw error;
-        return { status: "failed", index, error: { code: error.code, message: error.message } };
-      }
-      const ref = tx.get("external_ref", refKey);
-      let item = ref ? tx.get("item", ref.itemId) : undefined;
-      const link = (row: ItemRow) =>
-        tx.put("external_ref", refKey, {
-          system: p.system,
-          externalId: record.externalId,
-          itemId: row.id,
-          ...(record.externalUrl ? { url: record.externalUrl } : {}),
-          syncedRev: row.rev,
-          rev: 0,
-        });
-      const applyTags = (id: ItemID) => {
-        for (const name of record.tags ?? []) tagItem(ctx, tx, id, ensureTag(ctx, tx, name).row.id);
-      };
-      if (!item) {
-        const existing = findByContent(lib, described.contentKey);
-        if (existing) {
-          const other = [...lib.tables.external_ref.values()].find(
-            (r) => r.itemId === existing.id && r.system === p.system,
-          );
-          if (other)
-            return { status: "conflict", index, id: existing.id, reason: "linked_elsewhere" };
-          item = existing; // adopt the item that already holds this content
-        } else {
-          const row = insertItem(ctx, tx, record.input);
-          if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
-          applyTags(row.id);
-          link(row);
-          changed++;
-          return { status: "created", index, id: row.id };
+        const ref = tx.get("external_ref", refKey);
+        let item = ref ? tx.get("item", ref.itemId) : undefined;
+        const link = (row: ItemRow) =>
+          tx.put("external_ref", refKey, {
+            system: p.system,
+            externalId: record.externalId,
+            itemId: row.id,
+            ...(record.externalUrl ? { url: record.externalUrl } : {}),
+            syncedRev: row.rev,
+            rev: 0,
+          });
+        const applyTags = (id: ItemID) => {
+          for (const name of record.tags ?? [])
+            tagItem(ctx, tx, id, ensureTag(ctx, tx, name).row.id);
+        };
+        if (!item) {
+          const existing = findByContent(lib, described.contentKey);
+          if (existing) {
+            const other = [...lib.tables.external_ref.values()].find(
+              (r) => r.itemId === existing.id && r.system === p.system,
+            );
+            if (other)
+              return { status: "conflict", index, id: existing.id, reason: "linked_elsewhere" };
+            item = existing; // adopt the item that already holds this content
+          } else {
+            const row = insertItem(ctx, tx, record.input);
+            if (p.collectionId) addToCollection(lib, tx, p.collectionId, row.id);
+            applyTags(row.id);
+            link(row);
+            changed++;
+            return { status: "created", index, id: row.id };
+          }
         }
-      }
-      const wanted: Details = {};
-      for (const k of DETAIL_KEYS)
-        if (described[k] !== undefined) (wanted as Record<string, unknown>)[k] = described[k];
-      const differs = DETAIL_KEYS.some((k) => wanted[k] !== undefined && wanted[k] !== item[k]);
-      if (!differs) {
-        if (!ref || ref.itemId !== item.id) link(item);
-        return { status: "unchanged", index, id: item.id };
-      }
-      // An item this record never wrote (adopted by content) counts as edited here too.
-      if ((!ref || ref.syncedRev !== item.rev) && !p.force) {
-        return { status: "conflict", index, id: item.id, reason: "edited_locally" };
-      }
-      const updated = tx.put("item", item.id, { ...item, ...wanted, updatedAt: tx.now });
-      applyTags(updated.id);
-      link(updated);
-      changed++;
-      return { status: "updated", index, id: item.id };
-    }),
+        const wanted: Details = {};
+        for (const k of DETAIL_KEYS)
+          if (described[k] !== undefined) (wanted as Record<string, unknown>)[k] = described[k];
+        const differs = DETAIL_KEYS.some((k) => wanted[k] !== undefined && wanted[k] !== item[k]);
+        if (!differs) {
+          if (!ref || ref.itemId !== item.id) link(item);
+          return { status: "unchanged", index, id: item.id };
+        }
+        // An item this record never wrote (adopted by content) counts as edited here too.
+        if ((!ref || ref.syncedRev !== item.rev) && !p.force) {
+          return { status: "conflict", index, id: item.id, reason: "edited_locally" };
+        }
+        const updated = tx.put("item", item.id, { ...item, ...wanted, updatedAt: tx.now });
+        applyTags(updated.id);
+        link(updated);
+        changed++;
+        return { status: "updated", index, id: item.id };
+      }),
   );
-  if (activityId) setSummary(lib, activityId, `Synced ${plural(changed, "item")} from ${p.system}`);
   return { outcomes, activityId };
 }
 
@@ -1000,7 +1002,7 @@ export const handlers: Handlers = {
     const lib = ctx.lib;
     const row = mustGet(lib.tables.item.get(p.id), "item", p.id);
     checkRev(row.rev, p.expectedRev);
-    const { activityId } = ctx.write(`Edited ${row.title ?? "an item"}`, (tx) => {
+    const { activityId } = ctx.write(sentence.edited(), (tx) => {
       const next: ItemRow = { ...row };
       for (const k of ["title", "note", "sourceUrl", "sourceTitle", "author"] as const) {
         const v = p[k];
@@ -1019,12 +1021,12 @@ export const handlers: Handlers = {
     return { item: itemView(lib, lib.tables.item.get(p.id) as ItemRow), activityId };
   },
 
-  "items.trash": itemState("Trashed", "trashedAt", true),
-  "items.restore": itemState("Restored", "trashedAt", false),
+  "items.trash": itemState("trashedAt", true),
+  "items.restore": itemState("trashedAt", false),
   "items.deleteForever": itemsDeleteForever,
   "items.emptyTrash": itemsEmptyTrash,
-  "items.hide": itemState("Hid", "hiddenAt", true),
-  "items.unhide": itemState("Unhid", "hiddenAt", false),
+  "items.hide": itemState("hiddenAt", true),
+  "items.unhide": itemState("hiddenAt", false),
 
   "collections.list": (ctx) => {
     const rows = [...ctx.lib.tables.collection.values()];
@@ -1050,7 +1052,7 @@ export const handlers: Handlers = {
         throw new MockError("CONFLICT", "collections nest one level only", { reason: "nesting" });
     }
     const id = lib.makeId<CollectionID>("col");
-    const { activityId } = ctx.write(`Created collection ${name}`, (tx) => {
+    const { activityId } = ctx.write(sentence.createdCollection(name), (tx) => {
       let position = 0;
       for (const c of lib.tables.collection.values()) {
         if (c.parentId === p.parentId) position = Math.max(position, c.position);
@@ -1099,7 +1101,7 @@ export const handlers: Handlers = {
       next.coverItemId = p.coverItemId;
     }
     if (p.position !== undefined) next.position = p.position;
-    const { activityId } = ctx.write(`Edited collection ${next.name}`, (tx) => {
+    const { activityId } = ctx.write(sentence.editedCollection(next.name), (tx) => {
       const { updatedAt: _a, rev: _b, ...before } = row;
       const { updatedAt: _c, rev: _d, ...after } = next;
       if (JSON.stringify(before) !== JSON.stringify(after))
@@ -1127,7 +1129,7 @@ export const handlers: Handlers = {
         reason: "siblings_changed",
       });
     }
-    const { activityId } = ctx.write(`Reordered ${p.ids.length} collections`, (tx) => {
+    const { activityId } = ctx.write(sentence.reorderedCollections(), (tx) => {
       p.ids.forEach((id, i) => {
         const row = lib.tables.collection.get(id) as CollectionRow;
         if (row.position !== i + 1) {
@@ -1145,7 +1147,7 @@ export const handlers: Handlers = {
       row.id,
       ...[...lib.tables.collection.values()].filter((c) => c.parentId === row.id).map((c) => c.id),
     ];
-    const { activityId } = ctx.write(`Deleted collection ${row.name}`, (tx) => {
+    const { activityId } = ctx.write(sentence.deletedCollection(row.name), (tx) => {
       for (const id of ids) {
         for (const [key] of lib.tables.collection_item.forOwner(id)) {
           tx.delete("collection_item", key);
@@ -1161,7 +1163,8 @@ export const handlers: Handlers = {
     const col = mustGet(lib.tables.collection.get(p.id), "collection", p.id);
     const missing: ItemID[] = [];
     let alreadyPresent = 0;
-    const { value: added, activityId } = ctx.write("", (tx) => {
+    const write = (n: number) => sentence.added(n, col.name);
+    const { value: added, activityId } = ctx.write(write, (tx) => {
       let n = 0;
       for (const id of new Set(p.itemIds)) {
         if (!lib.tables.item.has(id)) missing.push(id);
@@ -1170,7 +1173,6 @@ export const handlers: Handlers = {
       }
       return n;
     });
-    if (activityId) setSummary(lib, activityId, `Added ${plural(added, "item")} to ${col.name}`);
     return { added, alreadyPresent, missing, activityId };
   },
 
@@ -1178,7 +1180,8 @@ export const handlers: Handlers = {
     const lib = ctx.lib;
     const col = mustGet(lib.tables.collection.get(p.id), "collection", p.id);
     let notPresent = 0;
-    const { value: removed, activityId } = ctx.write("", (tx) => {
+    const write = (n: number) => sentence.removedFrom(n, col.name);
+    const { value: removed, activityId } = ctx.write(write, (tx) => {
       let n = 0;
       for (const id of new Set(p.itemIds)) {
         const key = `${col.id}/${id}`;
@@ -1189,8 +1192,6 @@ export const handlers: Handlers = {
       }
       return n;
     });
-    if (activityId)
-      setSummary(lib, activityId, `Removed ${plural(removed, "item")} from ${col.name}`);
     return { removed, notPresent, activityId };
   },
 
@@ -1210,7 +1211,8 @@ export const handlers: Handlers = {
     let alreadyTagged = 0;
     let created = false;
     let tagId: TagID | undefined;
-    const { value: added, activityId } = ctx.write("", (tx) => {
+    const write = ({ n, name }: { n: number; name: string }) => sentence.tagged(n, name);
+    const { value, activityId } = ctx.write(write, (tx) => {
       const tag = ensureTag(ctx, tx, p.name);
       created = tag.created;
       tagId = tag.row.id;
@@ -1220,10 +1222,10 @@ export const handlers: Handlers = {
         else if (tagItem(ctx, tx, id, tag.row.id, p.confidence)) n++;
         else alreadyTagged++;
       }
-      return n;
+      return { n, name: tag.row.name };
     });
+    const added = value.n;
     const tag = lib.tables.tag.get(tagId as TagID) as TagRow;
-    if (activityId) setSummary(lib, activityId, `Tagged ${plural(added, "item")} ${tag.name}`);
     return { tag: tagView(lib, tag), created, added, alreadyTagged, missing, activityId };
   },
 
@@ -1231,7 +1233,8 @@ export const handlers: Handlers = {
     const lib = ctx.lib;
     const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
     let notTagged = 0;
-    const { value: removed, activityId } = ctx.write("", (tx) => {
+    const write = (n: number) => sentence.untagged(n, tag.name);
+    const { value: removed, activityId } = ctx.write(write, (tx) => {
       let n = 0;
       for (const id of new Set(p.itemIds)) {
         const key = `${id}/${tag.id}`;
@@ -1242,8 +1245,6 @@ export const handlers: Handlers = {
       }
       return n;
     });
-    if (activityId)
-      setSummary(lib, activityId, `Removed ${tag.name} from ${plural(removed, "item")}`);
     return { removed, notTagged, activityId };
   },
 
@@ -1260,7 +1261,7 @@ export const handlers: Handlers = {
         });
       }
     }
-    const { activityId } = ctx.write(`Renamed tag ${tag.name} to ${name}`, (tx) => {
+    const { activityId } = ctx.write(sentence.renamedTag(tag.name, name), (tx) => {
       tx.put("tag", tag.id, { ...tag, name });
     });
     return { tag: tagView(lib, lib.tables.tag.get(tag.id) as TagRow), activityId };
@@ -1274,9 +1275,7 @@ export const handlers: Handlers = {
     if (p.color !== undefined) {
       const { color: _old, ...rest } = tag;
       const next: TagRow = p.color === null ? rest : { ...rest, color: p.color };
-      const summary =
-        p.color === null ? `Cleared the colour of ${tag.name}` : `Recoloured ${tag.name}`;
-      activityId = ctx.write(summary, (tx) => {
+      activityId = ctx.write(sentence.editedTag(tag.name), (tx) => {
         tx.put("tag", tag.id, next);
       }).activityId;
     }
@@ -1286,7 +1285,7 @@ export const handlers: Handlers = {
   "tags.delete": (ctx, p) => {
     const lib = ctx.lib;
     const tag = mustGet(lib.tables.tag.get(p.id), "tag", p.id);
-    const { value: untagged, activityId } = ctx.write(`Deleted tag ${tag.name}`, (tx) => {
+    const { value: untagged, activityId } = ctx.write(sentence.deletedTag(tag.name), (tx) => {
       let n = 0;
       for (const [key] of lib.tables.item_tag.forOwner(tag.id)) {
         tx.delete("item_tag", key);
@@ -1314,8 +1313,10 @@ export const handlers: Handlers = {
         batchId: a.batchId,
         clientId: a.clientId,
         clientName: a.clientName,
+        clientKind: a.clientKind,
         command: a.command,
         ...(a.summary ? { summary: a.summary } : {}),
+        touched: a.touched,
         at: iso(a.at),
         ...(a.undoes ? { undoes: a.undoes } : {}),
         ...(a.undoneBy ? { undoneBy: a.undoneBy } : {}),

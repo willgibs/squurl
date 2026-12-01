@@ -43,12 +43,12 @@ test("a row's Undo from the keyboard: it shows while focused, and Return undoes"
   page,
 }) => {
   await open(page, "worked");
-  const undo = recent(page).getByRole("button", { name: "Undo: Tagged 3 items wayfinding" });
+  const undo = recent(page).getByRole("button", { name: "Undo: Tagged 3 items with wayfinding" });
   await undo.focus();
   await expect(undo).toHaveCSS("opacity", "1");
   await page.keyboard.press("Enter");
   await expect(
-    recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items wayfinding" }).last(),
+    recent(page).getByRole("listitem").filter({ hasText: "Tagged 3 items with wayfinding" }).last(),
   ).toContainText("Undone by you");
   expect(await undone(page)).toEqual(["tags.add"]);
   // Its Undo is gone: focus goes to the page's heading, never to the page body.
@@ -96,7 +96,7 @@ test("Show all opens the Activity page; the filter shows one app's sessions", as
   );
   const filter = settings(page).getByRole("group", { name: "Show" });
   await filter.getByRole("button", { name: "Cursor" }).click();
-  await expect(settings(page).getByText("Tagged 3 items wayfinding")).toBeVisible();
+  await expect(settings(page).getByText("Tagged 3 items with wayfinding")).toBeVisible();
   await expect(settings(page).getByText("Created collection Picks")).toHaveCount(0);
   await filter.getByRole("button", { name: "All apps" }).click();
   await expect(settings(page).getByText("Created collection Picks")).toBeVisible();

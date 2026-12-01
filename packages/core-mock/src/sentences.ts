@@ -1,0 +1,106 @@
+// The activity record's sentences and what a change touched (packages/api/README.md, "Activity").
+// The Swift core writes the same ones (native/Sources/SquurlStore/ActivitySentence.swift); a
+// conformance scenario walks the table on every core.
+import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api";
+import type { ActivityTouched } from "@squurl/api/types";
+import type { RowOp } from "./store.ts";
+
+/** A collection or tag name keeps at most this many characters (code points), "…" included. */
+const NAME_MAX = 60;
+/** The contract's limit on `summary`. */
+const SUMMARY_MAX = 500;
+/** `touched` lists at most this many ids each. */
+const TOUCHED_IDS_MAX = 20;
+
+/** Cuts text to `max` code points, the last one "…", when it is longer. */
+export function cut(text: string, max: number): string {
+  const points = [...text];
+  return points.length <= max ? text : `${points.slice(0, max - 1).join("")}…`;
+}
+
+const name = (text: string): string => cut(text, NAME_MAX);
+const items = (n: number): string => `${n} item${n === 1 ? "" : "s"}`;
+
+/** One sentence per command; names are as they are at that moment. */
+export const sentence = {
+  added: (n: number, collection?: string): string =>
+    collection === undefined ? `Added ${items(n)}` : `Added ${items(n)} to ${name(collection)}`,
+  edited: (): string => "Edited 1 item",
+  itemState: (command: string, n: number): string => {
+    switch (command) {
+      case "items.trash":
+        return `Moved ${items(n)} to Trash`;
+      case "items.restore":
+        return `Restored ${items(n)}`;
+      case "items.hide":
+        return `Hid ${items(n)}`;
+      default:
+        return `Unhid ${items(n)}`;
+    }
+  },
+  createdCollection: (collection: string): string => `Created collection ${name(collection)}`,
+  editedCollection: (collection: string): string => `Edited collection ${name(collection)}`,
+  deletedCollection: (collection: string): string => `Deleted collection ${name(collection)}`,
+  reorderedCollections: (): string => "Reordered collections",
+  removedFrom: (n: number, collection: string): string =>
+    `Removed ${items(n)} from ${name(collection)}`,
+  tagged: (n: number, tag: string): string => `Tagged ${items(n)} with ${name(tag)}`,
+  untagged: (n: number, tag: string): string => `Removed ${name(tag)} from ${items(n)}`,
+  renamedTag: (from: string, to: string): string => `Renamed tag ${name(from)} to ${name(to)}`,
+  editedTag: (tag: string): string => `Edited tag ${name(tag)}`,
+  deletedTag: (tag: string): string => `Deleted tag ${name(tag)}`,
+  /** An undo: none when the undone activity has no sentence (one written before 0.10.0). */
+  undid: (undone: string | undefined): string | undefined =>
+    undone === undefined ? undefined : cut(`Undid: ${undone}`, SUMMARY_MAX),
+  imported: (n: number): string => `Imported ${items(n)}`,
+  deleted: (command: string, n: number): string => {
+    switch (command) {
+      case "items.emptyTrash":
+        return `Emptied the Trash (${items(n)})`;
+      case "trash.expire":
+        return `Deleted ${items(n)} that ${n === 1 ? "was" : "were"} in the Trash for ${TRASH_DAYS_BEFORE_DELETION} days`;
+      default:
+        return `Deleted ${items(n)} forever`;
+    }
+  },
+};
+
+/**
+ * What a change's row operations touched: items through their own rows, their tags and their
+ * memberships; collections through their rows and memberships; tags through their rows and
+ * their items. Ids are sorted and cut at 20.
+ */
+export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
+  const itemIds = new Set<string>();
+  const collectionIds = new Set<string>();
+  const tagIds = new Set<string>();
+  for (const op of ops) {
+    const row = (op.after ?? op.before) as unknown as Record<string, string>;
+    switch (op.entity) {
+      case "item":
+        itemIds.add(row.id as string);
+        break;
+      case "collection":
+        collectionIds.add(row.id as string);
+        break;
+      case "tag":
+        tagIds.add(row.id as string);
+        break;
+      case "collection_item":
+        itemIds.add(row.itemId as string);
+        collectionIds.add(row.collectionId as string);
+        break;
+      case "item_tag":
+        itemIds.add(row.itemId as string);
+        tagIds.add(row.tagId as string);
+        break;
+    }
+  }
+  const list = (ids: Set<string>) => [...ids].sort().slice(0, TOUCHED_IDS_MAX);
+  return {
+    items: itemIds.size,
+    collectionIds: list(collectionIds) as ActivityTouched["collectionIds"],
+    tagIds: list(tagIds) as ActivityTouched["tagIds"],
+    truncated: collectionIds.size > TOUCHED_IDS_MAX || tagIds.size > TOUCHED_IDS_MAX,
+  };
+}

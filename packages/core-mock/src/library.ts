@@ -26,6 +26,7 @@ import { MockAnalysis } from "./analysis.ts";
 import { seedLibrary } from "./fixtures.ts";
 import { handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
+import { sentence, touchedBy } from "./sentences.ts";
 import { grantable, labelFrom, MockService, revokedMessage } from "./service.ts";
 import { type ActivityRow, MockError, Tables, Tx } from "./store.ts";
 import {
@@ -142,8 +143,14 @@ export interface Context {
   readonly client: MockClient;
   readonly command: string;
   readonly batchId: BatchID;
-  /** Runs a mutation. Rolls back on throw; records nothing when no row changed. */
-  write<T>(summary: string, body: (tx: Tx) => T): { value: T; activityId: ActivityID | null };
+  /**
+   * Runs a mutation. Rolls back on throw; records nothing when no row changed. `summary` is the
+   * activity's sentence, or makes it from the body's value.
+   */
+  write<T>(
+    summary: string | ((value: T) => string),
+    body: (tx: Tx) => T,
+  ): { value: T; activityId: ActivityID | null };
 }
 
 export class MockLibrary {
@@ -164,8 +171,11 @@ export class MockLibrary {
   private clock: number;
   /** When the thirty-day rules last ran (mock clock). */
   private lastExpiry = 0;
-  /** The client the core's own deletions are recorded under ("Squurl", kind app). */
-  private systemClient: MockClient | undefined;
+  /**
+   * The app's own client: one id per library, as in the Swift store, shared by every app session
+   * and by what the core does itself (trash.expire). Its name is the newest app session's.
+   */
+  private app: Pick<MockClient, "id" | "name" | "kind"> | undefined;
   private readonly ids: UlidFactory;
   private latency: MockOptions["latency"];
   private readonly listeners = new Set<(event: Event) => void>();
@@ -205,7 +215,7 @@ export class MockLibrary {
 
   /**
    * The thirty-day rules (README "Trash"): deletes forever what has been in the trash for
-   * TRASH_DAYS_BEFORE_DELETION days, as Squurl (command trash.expire), and removes activity
+   * TRASH_DAYS_BEFORE_DELETION days, as the app (command trash.expire), and removes activity
    * older than ACTIVITY_KEEP_DAYS with the feed markers of removed deletions. Runs when the
    * library opens and, while it is open, before the first request of each new day.
    */
@@ -214,19 +224,11 @@ export class MockLibrary {
     this.lastExpiry = now;
     const ids = trashedIds(this, trashCutoff(now));
     if (ids.length > 0) {
-      this.systemClient ??= {
-        id: this.makeId<ClientID>("cli"),
-        name: "Squurl",
-        kind: "app",
-        scopes: grantable("app", DEFAULT_SCOPES.app),
-        label: "squurl",
-        state: "paired",
-      };
       const { activityId } = this.write(
-        this.systemClient,
+        this.appClient(),
         "trash.expire",
         this.makeId<BatchID>("bat"),
-        "",
+        sentence.deleted("trash.expire", ids.length),
         (tx) => {
           for (const id of ids) deleteItemRows(this, tx, id);
         },
@@ -277,11 +279,18 @@ export class MockLibrary {
     return this.queries.get(id);
   }
 
+  /** The app's own client (see `app`); `name` is a new app session's. */
+  private appClient(name?: string): Pick<MockClient, "id" | "name" | "kind"> {
+    this.app ??= { id: this.makeId<ClientID>("cli"), name: name ?? "Squurl", kind: "app" };
+    if (name !== undefined) this.app.name = name;
+    return this.app;
+  }
+
   connect(spec: MockClientSpec = {}): MockConnection {
     const kind = spec.kind ?? "app";
     const name = spec.name ?? (kind === "app" ? "Squurl" : `Mock ${kind}`);
     const client: MockClient = {
-      id: this.makeId<ClientID>("cli"),
+      id: kind === "app" ? this.appClient(name).id : this.makeId<ClientID>("cli"),
       name,
       kind,
       scopes: grantable(kind, spec.scopes ?? DEFAULT_SCOPES[kind]),
@@ -424,29 +433,29 @@ export class MockLibrary {
     }
     this.expireIfDue();
     const batchId = parsed.data.batchId ?? this.makeId<BatchID>("bat");
-    let lastActivity: ActivityID | undefined;
     const ctx: Context = {
       lib: this,
       client,
       command: def.name,
       batchId,
-      write: (summary, body) => {
-        const result = this.write(client, def.name, batchId, summary, body);
-        if (result.activityId) lastActivity = result.activityId;
-        return result;
-      },
+      write: (summary, body) => this.write(client, def.name, batchId, summary, body),
     };
+    const recorded = this.tables.activities.length;
     try {
       const handler = handlers[def.name as CommandName] as (c: Context, p: unknown) => unknown;
       const result = handler(ctx, parsed.data.params);
       if (client.kind === "agent") {
+        // The newest activity this request wrote (an undo writes its own, outside `write`).
+        const last =
+          this.tables.activities.length > recorded ? this.tables.activities.at(-1) : undefined;
         this.emit({
           event: "agent.activity",
           at: this.iso(this.now()),
           clientId: client.id,
           clientName: client.name,
+          clientKind: client.kind,
           command: def.name,
-          ...(lastActivity ? { activityId: lastActivity, batchId } : {}),
+          ...(last ? { activityId: last.id, batchId, touched: last.touched } : {}),
         });
       }
       return { status: "ok", id, result };
@@ -462,10 +471,10 @@ export class MockLibrary {
   }
 
   private write<T>(
-    client: MockClient,
+    client: Pick<MockClient, "id" | "name" | "kind">,
     command: string,
     batchId: BatchID,
-    summary: string,
+    summary: string | ((value: T) => string),
     body: (tx: Tx) => T,
   ): { value: T; activityId: ActivityID | null } {
     const tx = new Tx(this.tables, this.now());
@@ -488,8 +497,10 @@ export class MockLibrary {
       batchId,
       clientId: client.id,
       clientName: client.name,
+      clientKind: client.kind,
       command,
-      summary,
+      summary: typeof summary === "function" ? summary(value) : summary,
+      touched: touchedBy(tx.ops),
       at: tx.now,
       ops: tx.ops,
     };
@@ -501,7 +512,7 @@ export class MockLibrary {
    * A batch belongs to the client that wrote in it first: joining another client's batch
    * would mix work into its undo (and block the owner's). Throws SCOPE_DENIED `not_own_batch`.
    */
-  assertBatchOwner(client: MockClient, batchId: BatchID): void {
+  assertBatchOwner(client: Pick<MockClient, "id">, batchId: BatchID): void {
     if (this.tables.activities.some((a) => a.batchId === batchId && a.clientId !== client.id)) {
       throw new MockError("SCOPE_DENIED", `batch ${batchId} belongs to another client`, {
         reason: "not_own_batch",

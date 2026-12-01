@@ -28,9 +28,9 @@ export function deleteItemRows(lib: MockLibrary, tx: Tx, id: ItemID): void {
 }
 
 /**
- * After a deletion's activity is recorded: it keeps no journal and cannot be undone; every
- * earlier activity that changed a deleted row is marked and emptied (its summary may name the
- * item), and the deleted rows' earlier feed entries leave the feed. Its own entries stay as the
+ * After a deletion's activity is recorded: it keeps no journal (only its sentence) and cannot be
+ * undone; every earlier activity that changed a deleted row is marked and emptied (an older
+ * summary may name the item), and the deleted rows' earlier feed entries leave the feed. Its own entries stay as the
  * markers.
  */
 export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: number): void {
@@ -52,7 +52,6 @@ export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: 
   activity.ops = [];
   activity.deleted = deleted;
   activity.cannotUndo = "deleted_forever";
-  delete activity.summary;
   for (const a of t.activities) {
     if (a === activity || a.cannotUndo) continue;
     if (a.ops.some((op) => gone.has(`${op.entity}/${op.key}`)) || names(a)) {

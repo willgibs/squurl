@@ -44,7 +44,7 @@ steps:
               command: items.deleteForever,
               deleted: 1,
               cannotUndo: deleted_forever,
-              summary: { $absent: true },
+              summary: Deleted 1 item forever,
             }
           - { id: "${trashed}", cannotUndo: needs_deleted_item }
           - { id: "${tagged}", cannotUndo: needs_deleted_item }
