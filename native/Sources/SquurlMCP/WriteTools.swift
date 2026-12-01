@@ -281,7 +281,7 @@ enum WriteTools {
     static let trashItems = stateTool(
         name: "trash_items", title: "Trash items", command: "items.trash",
         description:
-            "Move up to 500 items to the trash; restore_items or undo brings them back. Squurl deletes items that stay in the trash for 30 days, and then nothing brings them back. \(undoNotice)",
+            "Move up to 500 items to the trash; restore_items or undo brings them back. Squurl deletes items that stay in the trash for \(API.Limits.trashDaysBeforeDeletion) days, and then nothing brings them back. \(undoNotice)",
         destructive: true, verb: "Moved", rest: "to the trash")
 
     static let restoreItems = stateTool(

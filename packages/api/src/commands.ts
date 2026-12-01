@@ -67,6 +67,7 @@ import {
   ItemsUpdateResult,
 } from "./items.ts";
 import { LibraryInfoParams, LibraryInfoResult } from "./library.ts";
+import { TRASH_DAYS_BEFORE_DELETION } from "./limits.ts";
 import type { CommandLayer, Scope } from "./primitives.ts";
 import {
   SyncChangesParams,
@@ -206,8 +207,7 @@ export const commands = [
   }),
   command({
     name: "items.trash",
-    summary:
-      "Move items to the trash. Undoable. Items left in the trash for 30 days are deleted forever by Squurl.",
+    summary: `Move items to the trash. Undoable. Items left in the trash for ${TRASH_DAYS_BEFORE_DELETION} days are deleted forever by Squurl.`,
     params: ItemIDsParams,
     result: ItemsStateResult,
     scope: "organize",

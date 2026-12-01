@@ -434,7 +434,7 @@ what they did.
 
 **Trash.** `items.trash` is undoable. `items.deleteForever` (ids) and `items.emptyTrash` (all)
 delete items that are in the trash forever: the record, its tags, collection memberships, search
-rows, recognised text, vectors and palette, and its files inside the library (the original and
+rows, recognized text, vectors and palette, and its files inside the library (the original and
 every derived file). An id not in the trash is answered in `notInTrash` and left alone. Both need
 `destroy`, which only the app holds: no agent, CLI, extension or phone can delete, and no MCP tool
 reaches them. Each call is one activity with `deleted` (how many) and `cannotUndo:
