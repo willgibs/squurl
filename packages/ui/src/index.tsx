@@ -4,6 +4,17 @@
  */
 import type { ReactElement } from "react";
 
+export {
+  type ActivityChangeView,
+  type ActivityFeedProps,
+  ActivityPage,
+  type ActivityPageProps,
+  type ActivitySessionView,
+  type ActivityUndo,
+  changeWords,
+  RecentActivity,
+  sessionWhen,
+} from "./components/ActivityFeed.tsx";
 export { AgentMark } from "./components/AgentMark.tsx";
 export {
   type AgentAppView,
@@ -76,7 +87,11 @@ export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./compone
 export { displayPath, middleTruncatePath } from "./components/path.ts";
 export { SearchField, type SearchFieldProps } from "./components/SearchField.tsx";
 export { SegmentedControl, type SegmentOption } from "./components/SegmentedControl.tsx";
-export { SettingsSurface, type SettingsSurfaceProps } from "./components/Settings.tsx";
+export {
+  type SettingsPage,
+  SettingsSurface,
+  type SettingsSurfaceProps,
+} from "./components/Settings.tsx";
 export { Swatch, SwatchButton } from "./components/Swatch.tsx";
 export { Switch } from "./components/Switch.tsx";
 export { Tag } from "./components/Tag.tsx";

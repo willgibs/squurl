@@ -14,6 +14,17 @@ export {
   undo,
 } from "./actions.ts";
 export {
+  ACTIVITY_PAGE,
+  type ActivityApp,
+  type ActivityChange,
+  type ActivitySession,
+  type ActivitySnapshot,
+  ActivityStore,
+  type ActivityUndoTarget,
+  undoKey,
+  undoRefusal,
+} from "./activity.ts";
+export {
   type ClientChange,
   type ClientsChanging,
   type ClientsSnapshot,

@@ -31,6 +31,12 @@ declare global {
       release(command: string): void;
       /** The core's setup text for an app, as clients.setupText gives it. */
       setupText(app: "claude_desktop" | "claude_code" | "cursor" | "vscode"): Promise<string>;
+      /** How many times a command was sent. */
+      sent(command: string): number;
+      /** The activities history.list holds, newest first: command and whether undone. */
+      history(): Promise<{ command: string; client: string; undone: boolean }[]>;
+      /** The person renames a collection in the app (an edit made after an agent's change). */
+      rename(from: string, to: string): Promise<void>;
     };
   }
 }
@@ -38,21 +44,47 @@ declare global {
 function SettingsInAppStory({
   access = false,
   apps = [],
+  activity = false,
 }: {
   access?: boolean;
   apps?: string[];
+  /** Claude Desktop made a collection and filled it in one session; Cursor tagged items in another. */
+  activity?: boolean;
 }): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 24, seed: 5, agentAccess: true });
     for (const name of apps) library.connect({ kind: "agent", name, scopes: ["read"] }).close();
     library.service.agentAccess = access;
     const real = createCoreClient(inProcessTransport(library.connect()));
+    if (activity) {
+      const agent = (name: string) =>
+        createCoreClient(
+          inProcessTransport(
+            library.connect({ kind: "agent", name, scopes: ["read", "add", "organize"] }),
+          ),
+        );
+      void (async () => {
+        const ids = (await real.call("items.query", {})).rows.map((r) => r[0]);
+        const claude = agent("Claude Desktop");
+        const made = await claude.call("collections.create", { name: "Picks" });
+        const h = await real.call("history.list", { limit: 1 });
+        const batchId = h.activities[0]?.batchId;
+        await claude.call(
+          "collections.addItems",
+          { id: made.collection.id, itemIds: ids.slice(0, 2) },
+          batchId ? { batchId } : {},
+        );
+        await agent("Cursor").call("tags.add", { name: "wayfinding", itemIds: ids.slice(2, 5) });
+      })();
+    }
     const failing = new Set<string>();
     const holding = new Map<string, (() => void)[]>();
+    const sent = new Map<string, number>();
     const client: CoreClient = {
       subscribe: real.subscribe,
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       call: (async (command: string, ...args: unknown[]) => {
+        sent.set(command, (sent.get(command) ?? 0) + 1);
         const waiting = holding.get(command);
         if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
         if (failing.has(command)) throw new Error("The service did not answer");
@@ -105,8 +137,21 @@ function SettingsInAppStory({
         if (on) failing.add(command);
         else failing.delete(command);
       },
+      sent: (command) => sent.get(command) ?? 0,
       hold: (command) => {
         if (!holding.has(command)) holding.set(command, []);
+      },
+      history: async () =>
+        (await real.call("history.list", {})).activities.map((a) => ({
+          command: a.command,
+          client: a.clientName ?? "",
+          undone: a.undoneBy !== undefined,
+        })),
+      rename: async (from, to) => {
+        const c = (await real.call("collections.list", {})).collections.find(
+          (x) => x.name === from,
+        );
+        if (c) await real.call("collections.update", { id: c.id, name: to });
       },
       setupText: async (setup) => (await real.call("clients.setupText", { setup })).text,
       release: (command) => {
@@ -132,3 +177,5 @@ type Story = StoryObj<typeof SettingsInAppStory>;
 export const Fresh: Story = { args: {} };
 /** Agents on, with two paired apps at Read. */
 export const Paired: Story = { args: { access: true, apps: ["Claude Desktop", "Cursor"] } };
+/** Agents on, and two apps that changed things in two sessions (R8-6). */
+export const Worked: Story = { args: { access: true, activity: true } };

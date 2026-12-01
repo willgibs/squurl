@@ -1,0 +1,188 @@
+/*
+ * What agents did (board R8-6): "Recent activity" in the Agents page's right-hand column and the
+ * Activity page. Values the board introduces stay literal: session header 12 / 12 / 6 / 14 (page
+ * 14 / 16 / 6 / 18), app tile 20 px / radius 5, rows 44 px inset 4 px with radius 8, time 36 px,
+ * the "Undone" tag 18 px, the column's buttons 24 px, the empty panel 240 px high.
+ * The app tile keeps the built letter tile's colors (not the board's lighter dark tile).
+ */
+@layer components {
+  .sq-activity-panel,
+  .sq-activity-changes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .sq-activity-panel {
+    padding-bottom: 6px;
+  }
+  /* R8-6 A: "Recent activity" starts 36 px below "Paired apps" (the board's column at top 104). */
+  .sq-agents-column > .sq-activity {
+    margin-top: 36px;
+  }
+  .sq-activity-session + .sq-activity-session {
+    box-shadow: inset 0 0.5px 0 var(--sq-line-divider);
+  }
+  .sq-activity-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 12px 6px 14px;
+  }
+  .sq-activity-tile {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: #2b2b2e; /* the built letter tile (.sq-agents-tile) */
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .sq-activity-tile[data-kind="cli"] {
+    background: #3a3a3c;
+  }
+  .sq-activity-who {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .sq-activity-app,
+  .sq-activity-who .sq-agents-sub,
+  .sq-activity-words,
+  .sq-activity-text .sq-agents-sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sq-activity-app {
+    font: var(--sq-type-caption);
+    font-weight: var(--sq-weight-semibold);
+  }
+  .sq-activity-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 0 4px;
+    padding: 0 12px 0 14px;
+    border-radius: var(--sq-radius-row);
+  }
+  .sq-activity-row:hover,
+  .sq-activity-row:focus-within {
+    background: var(--sq-fill-current);
+  }
+  .sq-activity-time {
+    flex-shrink: 0;
+    width: 36px;
+    font: var(--sq-type-caption);
+    font-variant-numeric: tabular-nums;
+    color: var(--sq-text-secondary);
+  }
+  .sq-activity-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .sq-activity-row[data-undone] .sq-activity-words {
+    color: var(--sq-text-secondary);
+  }
+  /* Undo on a change shows while its row is hovered or holds focus, or while it is on its way. */
+  .sq-activity-undo {
+    opacity: 0;
+  }
+  .sq-activity-row:hover .sq-activity-undo,
+  .sq-activity-row:focus-within .sq-activity-undo,
+  .sq-activity-row[data-pending] .sq-activity-undo {
+    opacity: 1;
+  }
+  .sq-activity .sq-button[data-size="sm"] {
+    flex-shrink: 0;
+    height: 24px;
+    padding: 0 10px;
+  }
+  .sq-activity-tag {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 9px;
+    background: var(--sq-fill-control);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--sq-text-secondary);
+  }
+  .sq-activity-link {
+    font: var(--sq-type-caption);
+    font-weight: var(--sq-weight-medium);
+    color: var(--sq-text-primary);
+    cursor: default;
+  }
+  .sq-activity-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 240px;
+    padding: 0 32px;
+    text-align: center;
+  }
+
+  /* The Activity page: the header and app on one line, the words and their note on one line. */
+  .sq-activity-page {
+    max-width: 916px;
+  }
+  .sq-activity-page-header {
+    align-items: flex-start;
+  }
+  .sq-activity-filter {
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 50%;
+    overflow: hidden;
+  }
+  .sq-activity-filter .sq-segment {
+    max-width: 160px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sq-activity-page .sq-activity-head {
+    padding: 14px 16px 6px 18px;
+  }
+  .sq-activity-page .sq-activity-who,
+  .sq-activity-page .sq-activity-text {
+    flex-direction: row;
+    align-items: baseline;
+  }
+  .sq-activity-page .sq-activity-who {
+    gap: 8px;
+  }
+  .sq-activity-page .sq-activity-text {
+    gap: 12px;
+  }
+  .sq-activity-page .sq-activity-app {
+    flex-shrink: 0;
+    max-width: 50%;
+    font: var(--sq-type-ui);
+    font-weight: var(--sq-weight-semibold);
+  }
+  .sq-activity-page .sq-activity-row {
+    padding: 0 16px 0 18px;
+  }
+  .sq-activity-page .sq-button[data-size="sm"] {
+    height: 28px;
+    padding: 0 12px;
+  }
+  .sq-activity-page .sq-activity-text .sq-agents-sub {
+    flex-shrink: 0;
+  }
+}

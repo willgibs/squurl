@@ -1,0 +1,291 @@
+// What agents did (Settings → Agents, "Recent activity", and the Activity page), from
+// `history.list`, grouped into sessions: one session is one batch.
+//
+// Whose activity: changes made by the agent apps and command-line tools that `clients.list`
+// names (kinds agent and cli, active or revoked). The person's own changes (the app's client, never
+// in `clients.list`), the browser extension's saves and a removed app's changes are not listed:
+// `Activity` carries no client kind, so an app that is gone cannot be told from the app itself.
+// The person's undo of an agent's change is not a row of its own: it is the "undone by you" state
+// of what it undid. Reads are not in `history.list` on either core, so there are no read rows.
+//
+// No polling: the history is read when the store starts, on every `changes` event (an agent's
+// change, or an undo), when a pairing is answered, when the transport reconnects, and when the
+// host asks again. Reads coalesce: one runs at a time and one more follows if asked meanwhile.
+//
+// Nothing is shown as undone before the core confirms it. An undo on its way is named in
+// `undoing` (the page shows it as pending); once the core answers, the history is read again and
+// that read is the state shown. A refusal leaves the old state and rethrows.
+import type {
+  Activity,
+  ActivityID,
+  BatchID,
+  ClientID,
+  ClientRecord,
+  UndoTarget,
+} from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import { isAgentClient } from "./clients.ts";
+
+/** How many activities a page of the history reads. */
+export const ACTIVITY_PAGE = 100;
+
+/** One change an agent made. */
+export interface ActivityChange {
+  id: ActivityID;
+  command: string;
+  /** The core's own words, untrusted (built from names other programs chose). */
+  summary?: string;
+  at: string;
+  /** Undone by the person ("you"), or by the app or a tool itself ("app"). */
+  undone?: "you" | "app";
+}
+
+/** One batch: what one app did in one session, newest change first. */
+export interface ActivitySession {
+  batchId: BatchID;
+  clientId: ClientID;
+  /** The app's name as the core recorded it (untrusted). */
+  clientName: string;
+  clientKind: "agent" | "cli";
+  changes: readonly ActivityChange[];
+  /** When it began: its oldest change. */
+  startedAt: string;
+}
+
+/** An app that appears in the history, for the filter. */
+export interface ActivityApp {
+  id: ClientID;
+  name: string;
+  kind: "agent" | "cli";
+}
+
+export interface ActivitySnapshot {
+  /** error: the last read failed and nothing was read before it. */
+  status: "loading" | "ready" | "error";
+  error: unknown;
+  /** Newest first, only the filtered app's when a filter is set. */
+  sessions: readonly ActivitySession[];
+  /** Apps with activity, in the order they were paired. */
+  apps: readonly ActivityApp[];
+  filter: ClientID | null;
+  /** Older activity the core has not sent yet. */
+  hasMore: boolean;
+  loadingMore: boolean;
+  /** Undos on their way, as `activity:<id>` or `batch:<id>`. */
+  undoing: ReadonlySet<string>;
+}
+
+export type ActivityUndoTarget = UndoTarget;
+
+export const undoKey = (t: ActivityUndoTarget) => `${t.kind}:${t.id}`;
+
+export class ActivityStore {
+  private raw: Activity[] = [];
+  private clients: ClientRecord[] = [];
+  private status: ActivitySnapshot["status"] = "loading";
+  private error: unknown = null;
+  private hasMore = false;
+  private loadingMore = false;
+  private filter: ClientID | null = null;
+  private readonly inFlight = new Map<string, Promise<readonly ActivityID[]>>();
+  private snap: ActivitySnapshot;
+  private readonly listeners = new Set<() => void>();
+  private off: (() => void)[] = [];
+  private reading: Promise<void> | null = null;
+  private again = false;
+  /** Bumped by every read and by paging: a read that started earlier must not be the last word. */
+  private loads = 0;
+  private disposed = false;
+
+  constructor(
+    readonly client: CoreClient,
+    private readonly pageSize = ACTIVITY_PAGE,
+  ) {
+    this.snap = this.compute();
+  }
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+  getSnapshot = (): ActivitySnapshot => this.snap;
+
+  /** Subscribes to events (before the first read, so nothing is missed) and reads the history. */
+  async start(): Promise<void> {
+    this.off.push(
+      this.client.subscribe((event) => {
+        if (event.event === "changes" || event.event === "client.pairingResolved") {
+          void this.refresh();
+        }
+      }),
+    );
+    const r = this.client.onReconnect?.(() => void this.refresh());
+    if (r) this.off.push(r);
+    await this.refresh();
+  }
+
+  /** Reads the history again, as far back as already read. */
+  refresh(): Promise<void> {
+    if (this.reading) {
+      this.again = true;
+      return this.reading;
+    }
+    this.reading = (async () => {
+      do {
+        this.again = false;
+        await this.read();
+      } while (this.again && !this.disposed);
+      this.reading = null;
+    })();
+    return this.reading;
+  }
+
+  private async read(): Promise<void> {
+    const n = ++this.loads;
+    const limit = Math.min(500, Math.max(this.pageSize, this.raw.length));
+    try {
+      const [list, history] = await Promise.all([
+        this.client.call("clients.list", {}),
+        this.client.call("history.list", { limit }),
+      ]);
+      if (n !== this.loads || this.disposed) return;
+      this.clients = list.clients;
+      this.raw = history.activities;
+      this.hasMore = history.hasMore;
+      this.status = "ready";
+      this.error = null;
+    } catch (error) {
+      if (n !== this.loads || this.disposed) return;
+      this.status = this.status === "ready" ? "ready" : "error";
+      this.error = error;
+    }
+    this.emit();
+  }
+
+  /** Reads the next older page. */
+  async loadMore(): Promise<void> {
+    const last = this.raw.at(-1);
+    if (!last || !this.hasMore || this.loadingMore) return;
+    this.loadingMore = true;
+    this.emit();
+    const n = this.loads;
+    try {
+      const page = await this.client.call("history.list", {
+        before: last.id,
+        limit: this.pageSize,
+      });
+      if (n === this.loads && !this.disposed) {
+        this.raw = [...this.raw, ...page.activities];
+        this.hasMore = page.hasMore;
+      }
+    } catch {
+      // The next read or scroll tries again.
+    } finally {
+      this.loadingMore = false;
+      this.emit();
+    }
+  }
+
+  /** Shows one app's sessions (null: every app's). */
+  setFilter(id: ClientID | null): void {
+    if (this.filter === id) return;
+    this.filter = id;
+    this.emit();
+  }
+
+  /**
+   * Undoes one change or every change of a session not yet undone. Pending until the core answers
+   * and the history is read again; a second call for the same target returns the first. Resolves
+   * with the activities that record the undo (undoing them redoes the change: the shell's Cmd+Z).
+   */
+  undo(target: ActivityUndoTarget): Promise<readonly ActivityID[]> {
+    const key = undoKey(target);
+    const running = this.inFlight.get(key);
+    if (running) return running;
+    const done = (async () => {
+      try {
+        const r = await this.client.call("history.undo", { target });
+        await this.refresh();
+        return r.activityIds;
+      } finally {
+        this.inFlight.delete(key);
+        this.emit();
+      }
+    })();
+    this.inFlight.set(key, done);
+    this.emit();
+    return done;
+  }
+
+  private compute(): ActivitySnapshot {
+    const listed = this.clients.filter(isAgentClient);
+    const agents = new Map(listed.map((c) => [c.id, c.kind as "agent" | "cli"]));
+    const names = new Map(listed.map((c) => [c.id, c.name]));
+    const byId = new Map(this.raw.map((a) => [a.id, a]));
+    const sessions = new Map<BatchID, ActivitySession & { changes: ActivityChange[] }>();
+    for (const a of this.raw) {
+      const kind = agents.get(a.clientId);
+      if (!kind) continue;
+      let s = sessions.get(a.batchId);
+      if (!s) {
+        s = {
+          batchId: a.batchId,
+          clientId: a.clientId,
+          clientName: a.clientName ?? names.get(a.clientId) ?? "",
+          clientKind: kind,
+          changes: [],
+          startedAt: a.at,
+        };
+        sessions.set(a.batchId, s);
+      }
+      const undoer = a.undoneBy ? byId.get(a.undoneBy) : undefined;
+      s.changes.push({
+        id: a.id,
+        command: a.command,
+        ...(a.summary ? { summary: a.summary } : {}),
+        at: a.at,
+        // Undone by an agent or a tool itself ("app"); otherwise by the person, the app's client.
+        ...(a.undoneBy ? { undone: undoer && agents.has(undoer.clientId) ? "app" : "you" } : {}),
+      });
+      s.startedAt = a.at;
+    }
+    const all = [...sessions.values()];
+    const seen = new Set(all.map((s) => s.clientId));
+    return {
+      status: this.status,
+      error: this.error,
+      sessions: this.filter ? all.filter((s) => s.clientId === this.filter) : all,
+      apps: this.clients
+        .filter((c) => seen.has(c.id))
+        .map((c) => ({ id: c.id, name: c.name, kind: c.kind as "agent" | "cli" })),
+      filter: this.filter,
+      hasMore: this.hasMore,
+      loadingMore: this.loadingMore,
+      undoing: new Set(this.inFlight.keys()),
+    };
+  }
+
+  private emit(): void {
+    if (this.disposed) return;
+    this.snap = this.compute();
+    for (const l of this.listeners) l();
+  }
+
+  dispose(): void {
+    this.loads++;
+    this.disposed = true;
+    for (const f of this.off) f();
+    this.off = [];
+    this.listeners.clear();
+  }
+}
+
+/** Why an undo was refused, in a person's words: the reason the core gives, or its message. */
+export function undoRefusal(error: unknown): string | null {
+  const e = error as { code?: string; error?: { details?: { reason?: string } } } | null;
+  if (e?.code !== "CONFLICT") return null;
+  const reason = e.error?.details?.reason;
+  if (reason === "changed_since") return "Something else changed these items since.";
+  if (reason === "depends_on_later") return "Something was added to these items since.";
+  return null;
+}
