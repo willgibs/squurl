@@ -16,7 +16,7 @@
 // whatever token the credential file holds by then; a refusal becomes the ACCESS_DENIED error a
 // client library reports for it. A declined label is only told `unpaired` with canRequest false
 // on a new connection, so a client that was refused `denied` keeps reporting `denied`.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -334,6 +334,9 @@ export function socketAdapter(options: SocketOptions): Adapter {
       try {
         // The app opens first (it creates the library); the socket is listening by then.
         await host.open("app", openPayload("app", clients.app ?? {}), 30_000);
+        // The browsers' data folders the host looks in are under its folder (`<folder>/browsers`):
+        // Google Chrome's alone, as the mock finds it.
+        mkdirSync(join(folder, "browsers", "Google", "Chrome"), { recursive: true });
         const on = await app("clients.setAccess", { agentAccess: true });
         if (on.status !== "ok") throw new Error(`agent access: ${JSON.stringify(on)}`);
         for (const [name, spec] of Object.entries(clients)) {

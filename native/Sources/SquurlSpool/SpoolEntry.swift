@@ -101,6 +101,9 @@ public struct SpoolEntry: Sendable, Hashable {
     public var source: API.InboxSource
     /// The writing app, for display only.
     public var sourceApp: String?
+    /// The browser the extension queued it in; nil when the host could not tell, or for an id
+    /// not on the list.
+    public var browser: API.BrowserId?
     public var command: SpoolCommand
     /// The command's params as written, with `spoolFile` inputs.
     public var params: [String: API.JSONValue]
@@ -154,6 +157,11 @@ public struct SpoolEntry: Sendable, Hashable {
         case .string(let app)? where app.unicodeScalars.count <= 120: sourceApp = app
         default: throw .bad("source.app must be a string of at most 120 characters")
         }
+        // Only the native host queues a save from a browser: a phone entry names none.
+        var browser: API.BrowserId?
+        if source == .extension, case .string(let id)? = sourceObject["browser"] {
+            browser = API.BrowserId(rawValue: id)
+        }
         guard case .string(let commandName)? = top["command"],
             let command = SpoolCommand(rawValue: commandName)
         else { throw .bad("command must be items.add or sync.upsert") }
@@ -191,8 +199,8 @@ public struct SpoolEntry: Sendable, Hashable {
             throw .bad("more than \(SpoolLimits.payloadFiles) payload files")
         }
         return SpoolEntry(
-            id: id, createdAt: createdAt, source: source, sourceApp: sourceApp, command: command,
-            params: params, files: files, payloads: payloads)
+            id: id, createdAt: createdAt, source: source, sourceApp: sourceApp, browser: browser,
+            command: command, params: params, files: files, payloads: payloads)
     }
 
     /// Checks the inputs (count, no `file` inputs, `spoolFile` names), collecting the payloads

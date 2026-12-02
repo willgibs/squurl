@@ -541,6 +541,19 @@
       "type": "string",
       "x-id-prefix": "bat"
     },
+    "BrowserId": {
+      "description": "A browser the extension runs in: Google Chrome, Chrome Beta, Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
+      "enum": [
+        "chrome",
+        "chrome-beta",
+        "chrome-canary",
+        "chromium",
+        "edge",
+        "brave",
+        "arc"
+      ],
+      "type": "string"
+    },
     "CallerInfo": {
       "description": "The client making the request, as the core sees it.",
       "properties": {
@@ -1546,6 +1559,88 @@
           "$ref": "#/$defs/ClientPairingResolvedEvent"
         }
       ]
+    },
+    "ExtensionBlocked": {
+      "description": "Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish.",
+      "enum": [
+        "transient_place"
+      ],
+      "type": "string"
+    },
+    "ExtensionBrowser": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "extensionSeenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/BrowserId"
+        },
+        "lastSaveAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "ExtensionBrowsersParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "ExtensionBrowsersResult": {
+      "properties": {
+        "blocked": {
+          "$ref": "#/$defs/ExtensionBlocked"
+        },
+        "browsers": {
+          "items": {
+            "$ref": "#/$defs/ExtensionBrowser"
+          },
+          "maxItems": 7,
+          "type": "array"
+        }
+      },
+      "required": [
+        "browsers"
+      ],
+      "type": "object"
+    },
+    "ExtensionSetBrowserParams": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/BrowserId"
+        }
+      },
+      "required": [
+        "id",
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "ExtensionSetBrowserResult": {
+      "properties": {
+        "browser": {
+          "$ref": "#/$defs/ExtensionBrowser"
+        }
+      },
+      "required": [
+        "browser"
+      ],
+      "type": "object"
     },
     "HexColor": {
       "description": "Lowercase #rrggbb.",

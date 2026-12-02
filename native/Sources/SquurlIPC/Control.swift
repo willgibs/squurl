@@ -40,6 +40,8 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
     public var token: String?
     /// Extension only: Chrome's caller origin.
     public var origin: String?
+    /// Extension only: the browser that started the native host, when it could tell.
+    public var browser: API.BrowserId?
     /// Requested events, already limited to `SocketProtocol.clientEvents`.
     public var events: Set<String>
     /// The library id the client expects, if any.
@@ -48,7 +50,8 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
     public init(
         protocolVersion: Int = SocketProtocol.version, apiVersion: String? = API.version,
         kind: API.ClientKind, label: String, name: String, token: String? = nil,
-        origin: String? = nil, events: Set<String> = [], library: String? = nil
+        origin: String? = nil, browser: API.BrowserId? = nil, events: Set<String> = [],
+        library: String? = nil
     ) {
         self.protocolVersion = protocolVersion
         self.apiVersion = apiVersion
@@ -57,6 +60,7 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
         self.name = name
         self.token = token
         self.origin = origin
+        self.browser = browser
         self.events = events
         self.library = library
     }
@@ -71,6 +75,7 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
         var client: [String: Any] = ["kind": kind.rawValue, "label": label, "name": name]
         if let token { client["token"] = token }
         if let origin { client["origin"] = origin }
+        if let browser { client["browser"] = browser.rawValue }
         var object: [String: Any] = [
             "control": "hello", "protocol": protocolVersion, "client": client,
             "events": events.sorted(),
@@ -129,6 +134,8 @@ public struct SocketHello: Sendable, Hashable, CustomStringConvertible {
             SocketHello(
                 protocolVersion: version, apiVersion: object["apiVersion"] as? String, kind: kind,
                 label: label, name: name, token: token, origin: kind == .extension ? origin : nil,
+                browser: kind == .extension
+                    ? (client["browser"] as? String).flatMap(API.BrowserId.init(rawValue:)) : nil,
                 events: Set(events).intersection(SocketProtocol.clientEvents),
                 library: object["library"] as? String))
     }

@@ -43,16 +43,19 @@ public struct SpoolDraft: Sendable, Hashable {
     public var payloads: [String: Data]
     /// The writing app, for display only (at most 120 characters).
     public var sourceApp: String?
+    /// The browser the extension queued it in, when the host could tell.
+    public var browser: API.BrowserId?
     public var createdAt: Date
 
     public init(
         command: SpoolCommand, params: [String: API.JSONValue], payloads: [String: Data] = [:],
-        sourceApp: String? = nil, createdAt: Date = Date()
+        sourceApp: String? = nil, browser: API.BrowserId? = nil, createdAt: Date = Date()
     ) {
         self.command = command
         self.params = params
         self.payloads = payloads
         self.sourceApp = sourceApp
+        self.browser = browser
         self.createdAt = createdAt
     }
 
@@ -62,7 +65,7 @@ public struct SpoolDraft: Sendable, Hashable {
     /// as they are; a `file` input is refused.
     public init(
         request command: String, params: API.JSONValue, sourceApp: String? = nil,
-        createdAt: Date = Date()
+        browser: API.BrowserId? = nil, createdAt: Date = Date()
     ) throws(SpoolWriteError) {
         guard let command = SpoolCommand(rawValue: command) else {
             throw .invalid("only items.add and sync.upsert can be queued")
@@ -124,7 +127,7 @@ public struct SpoolDraft: Sendable, Hashable {
         }
         self.init(
             command: command, params: fields, payloads: payloads, sourceApp: sourceApp,
-            createdAt: createdAt)
+            browser: browser, createdAt: createdAt)
     }
 
     /// The extension the core will read the type from, chosen as the core's own `data` path
@@ -301,6 +304,7 @@ extension Spool {
             source["app"] = .string(
                 String(String.UnicodeScalarView(app.unicodeScalars.prefix(120))))
         }
+        if let browser = draft.browser { source["browser"] = .string(browser.rawValue) }
         let entry: [String: API.JSONValue] = [
             "spool": .number(1),
             "id": .string(id),

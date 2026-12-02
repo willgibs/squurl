@@ -49,6 +49,11 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "CollectionsReorderResult": return try body(API.CollectionsReorderResult.self)
     case "CollectionsUpdateParams": return try body(API.CollectionsUpdateParams.self)
     case "Event": return try body(API.Event.self)
+    case "ExtensionBrowser": return try body(API.ExtensionBrowser.self)
+    case "ExtensionBrowsersParams": return try body(API.ExtensionBrowsersParams.self)
+    case "ExtensionBrowsersResult": return try body(API.ExtensionBrowsersResult.self)
+    case "ExtensionSetBrowserParams": return try body(API.ExtensionSetBrowserParams.self)
+    case "ExtensionSetBrowserResult": return try body(API.ExtensionSetBrowserResult.self)
     case "HistoryListParams": return try body(API.HistoryListParams.self)
     case "HistoryListResult": return try body(API.HistoryListResult.self)
     case "HistoryUndoParams": return try body(API.HistoryUndoParams.self)
@@ -210,6 +215,10 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:app.info": return try body(API.ResponseEnvelope<API.AppInfoResult>.self)
     case "request:library.storage": return try body(API.RequestEnvelope<API.LibraryStorageParams>.self)
     case "response:library.storage": return try body(API.ResponseEnvelope<API.LibraryStorageResult>.self)
+    case "request:extension.browsers": return try body(API.RequestEnvelope<API.ExtensionBrowsersParams>.self)
+    case "response:extension.browsers": return try body(API.ResponseEnvelope<API.ExtensionBrowsersResult>.self)
+    case "request:extension.setBrowser": return try body(API.RequestEnvelope<API.ExtensionSetBrowserParams>.self)
+    case "response:extension.setBrowser": return try body(API.ResponseEnvelope<API.ExtensionSetBrowserResult>.self)
     default: return nil
     }
 }

@@ -71,7 +71,8 @@ final class NativeHost: Sendable {
             return Reply.error(id, .invalid, "The request is not a valid envelope.")
         }
         do throws(SpoolWriteError) {
-            let draft = try SpoolDraft(request: command, params: decoded.params ?? .object([:]))
+            let draft = try SpoolDraft(
+                request: command, params: decoded.params ?? .object([:]), browser: config.browser)
             return Reply.queued(id, entry: try config.spool.write(draft))
         } catch {
             switch error {

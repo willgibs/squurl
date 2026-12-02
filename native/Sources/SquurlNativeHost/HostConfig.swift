@@ -9,6 +9,9 @@ import SquurlSpool
 struct HostConfig: Sendable {
     /// The caller, `chrome-extension://<id>/` (Chrome's first argument).
     var origin: String
+    /// The browser that started the host, named in `hello` and in each queued save; nil when
+    /// its parent is no browser on the list.
+    var browser: API.BrowserId?
     var socket: SocketLocation
     var spool: Spool
     /// How long the app has to answer `hello`.
@@ -27,10 +30,21 @@ struct HostConfig: Sendable {
     ) -> HostConfig {
         let socket = SocketLocation.standard(environment: environment)
         return HostConfig(
-            origin: origin, socket: socket,
+            origin: origin, browser: parentProgram().flatMap(KnownBrowser.running(at:)),
+            socket: socket,
             spool: Spool(
                 root: URL(fileURLWithPath: socket.supportFolder + "/Inbox", isDirectory: true)))
     }
+}
+
+/// The path of the program that started this process (Chrome starts the host from its browser
+/// process), through the public process interface; nil when it cannot be read.
+func parentProgram(of pid: pid_t = getppid()) -> String? {
+    guard pid > 1 else { return nil }
+    var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+    guard length > 0 else { return nil }
+    return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
 }
 
 /// The extension origins the host serves (native-host.md, "Allowed origins"): the release ids

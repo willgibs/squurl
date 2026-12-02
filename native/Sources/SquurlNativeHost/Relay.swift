@@ -70,7 +70,7 @@ actor Relay {
         } else {
             let hello = SocketHello(
                 kind: .extension, label: "extension", name: "Browser extension", token: token,
-                origin: config.origin)
+                origin: config.origin, browser: config.browser)
             let (location, timeout) = (config.socket, config.handshakeTimeout)
             task = Task {
                 do throws(SocketClientError) {

@@ -1,7 +1,7 @@
 // The app-level service, in memory: the client registry with its pairing states, the agent access
 // switches and an Inbox of failed entries (docs/protocols/socket.md, inbox-spool.md). The real
 // service lives in the app; `squurl rpc --stdio` has no service layer.
-import { GRANTABLE_SCOPES } from "@squurl/api";
+import { BrowserId, GRANTABLE_SCOPES } from "@squurl/api";
 import type { ParamsOf, ResultOf } from "@squurl/api/commands";
 import type {
   ClientID,
@@ -9,6 +9,8 @@ import type {
   ClientRecord,
   ClientRecordState,
   ClientSetup,
+  ExtensionBlocked,
+  ExtensionBrowser,
   InboxFailedEntry,
   PairingOutcome,
   PairingRequest,
@@ -44,6 +46,43 @@ export const MOCK_LIBRARY_STORAGE: Readonly<ResultOf<"library.storage">> = {
 
 /** A library folder's path as long as `library.storage` allows: 1,024 characters. */
 export const MOCK_LONG_LIBRARY_PATH = `~/Pictures/${"Inspiration/".repeat(82)}Moodboards/Main.squurllibrary`;
+
+/** The browsers the mock finds on this Mac until a story sets `service.browsers`. */
+export const MOCK_BROWSERS: readonly ExtensionBrowser[] = [
+  { id: "chrome", name: "Google Chrome", enabled: false },
+];
+
+/**
+ * One browser in each state a row shows: on and seen, on and never seen, off and seen before, off
+ * and never seen. Stories set `service.browsers` to it, and `service.browsersBlocked` for an app
+ * that runs from a place that will vanish.
+ */
+export const MOCK_BROWSERS_EACH_STATE: readonly ExtensionBrowser[] = [
+  {
+    id: "chrome",
+    name: "Google Chrome",
+    enabled: true,
+    extensionSeenAt: "2026-11-30T09:12:00.000Z",
+    lastSaveAt: "2026-11-30T09:14:00.000Z",
+  },
+  {
+    id: "edge",
+    name: "Microsoft Edge",
+    enabled: false,
+    extensionSeenAt: "2026-11-02T16:40:00.000Z",
+    lastSaveAt: "2026-11-02T16:41:00.000Z",
+  },
+  { id: "brave", name: "Brave", enabled: false },
+  { id: "arc", name: "Arc", enabled: true },
+];
+
+/** The one client every browser shares, made when the first browser is turned on. */
+const EXTENSION_CLIENT = {
+  kind: "extension",
+  label: "extension",
+  name: "Browser extension",
+  scopes: ["read", "add"],
+} as const;
 
 const SETUP_CLIENT = {
   claude_desktop: "claude-desktop",
@@ -169,6 +208,13 @@ export class MockService {
    * for a library whose size has not been measured yet.
    */
   storage: ResultOf<"library.storage"> = { ...MOCK_LIBRARY_STORAGE };
+  /**
+   * The browsers on this Mac, in any order (answers follow `BrowserId`'s). Stories set
+   * `MOCK_BROWSERS_EACH_STATE`, or their own records.
+   */
+  browsers: ExtensionBrowser[] = MOCK_BROWSERS.map((b) => ({ ...b }));
+  /** Set for an app that runs from a place that will vanish: no browser can be turned on or off. */
+  browsersBlocked: ExtensionBlocked | undefined = undefined;
   private requests = 0;
 
   constructor(
@@ -362,6 +408,22 @@ export class MockService {
     this.inbox.set(entry.id, entry);
   }
 
+  /** Revokes the `extension` client (its sessions close) and removes its record. */
+  private extensionOff(): void {
+    for (const r of [...this.records.values()]) {
+      if (r.label !== EXTENSION_CLIENT.label) continue;
+      if (r.state === "active") {
+        r.state = "revoked";
+        this.presence(r.id);
+      }
+      this.records.delete(r.id);
+    }
+  }
+
+  private makeExtensionClient(): void {
+    if (!this.active(EXTENSION_CLIENT.label)) this.create(EXTENSION_CLIENT, "extension");
+  }
+
   /** Refuses a registry change while the registry cannot be read. */
   private readable(): void {
     if (this.registryUnavailable) {
@@ -441,6 +503,8 @@ export class MockService {
         delete s.pairingRequest;
       }
       for (const r of dropped) this.resolved(r.requestId, "cancelled");
+      // Browsers that were on stay on, and their client is made again at once.
+      if (this.browsers.some((b) => b.enabled)) this.makeExtensionClient();
       return {};
     },
 
@@ -563,6 +627,37 @@ export class MockService {
     "app.info": (): ResultOf<"app.info"> => ({ ...this.appInfo }),
 
     "library.storage": (): ResultOf<"library.storage"> => ({ ...this.storage }),
+
+    "extension.browsers": (): ResultOf<"extension.browsers"> => ({
+      browsers: [...this.browsers]
+        .sort((a, b) => BrowserId.options.indexOf(a.id) - BrowserId.options.indexOf(b.id))
+        .map((b) => ({ ...b })),
+      ...(this.browsersBlocked ? { blocked: this.browsersBlocked } : {}),
+    }),
+
+    "extension.setBrowser": (
+      _: Context,
+      p: ParamsOf<"extension.setBrowser">,
+    ): ResultOf<"extension.setBrowser"> => {
+      this.readable();
+      const browser = this.browsers.find((b) => b.id === p.id);
+      if (!browser) {
+        throw new MockError("NOT_FOUND", "That browser is not on this Mac.", { id: p.id });
+      }
+      if (this.browsersBlocked) {
+        throw new MockError(
+          "CONFLICT",
+          "Squurl runs from a place that will vanish. Move it to Applications first.",
+          { reason: "transient_place" },
+        );
+      }
+      const wasOn = browser.enabled;
+      if (p.enabled) this.makeExtensionClient();
+      browser.enabled = p.enabled;
+      // The last one turned off: the mock has no queue to import first.
+      if (wasOn && !this.browsers.some((b) => b.enabled)) this.extensionOff();
+      return { browser: { ...browser } };
+    },
 
     "inbox.failed": (): ResultOf<"inbox.failed"> => ({
       entries: [...this.inbox.values()]

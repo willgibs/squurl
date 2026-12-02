@@ -796,6 +796,17 @@ extension API {
         }
     }
 
+    /// A browser the extension runs in: Google Chrome, Chrome Beta, Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.
+    public enum BrowserId: String, Codable, Hashable, Sendable, CaseIterable {
+        case chrome = "chrome"
+        case chromeBeta = "chrome-beta"
+        case chromeCanary = "chrome-canary"
+        case chromium = "chromium"
+        case edge = "edge"
+        case brave = "brave"
+        case arc = "arc"
+    }
+
     /// The client making the request, as the core sees it.
     public struct CallerInfo: APIPayload {
         public var id: ClientID
@@ -1970,6 +1981,125 @@ extension API {
             case .clientPairingRequested(let v): v.validate(at: path, into: &issues)
             case .clientPairingResolved(let v): v.validate(at: path, into: &issues)
             }
+        }
+    }
+
+    /// Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish.
+    public enum ExtensionBlocked: String, Codable, Hashable, Sendable, CaseIterable {
+        case transientPlace = "transient_place"
+    }
+
+    public struct ExtensionBrowser: APIPayload {
+        public var id: BrowserId
+        public var name: String
+        public var enabled: Bool
+        public var extensionSeenAt: Date?
+        public var lastSaveAt: Date?
+
+        public init(id: BrowserId, name: String, enabled: Bool, extensionSeenAt: Date? = nil, lastSaveAt: Date? = nil) {
+            self.id = id
+            self.name = name
+            self.enabled = enabled
+            self.extensionSeenAt = extensionSeenAt
+            self.lastSaveAt = lastSaveAt
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case name
+            case enabled
+            case extensionSeenAt
+            case lastSaveAt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(BrowserId.self, forKey: .id)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.enabled = try c.decode(Bool.self, forKey: .enabled)
+            self.extensionSeenAt = try c.decodeAbsentOrValue(Date.self, forKey: .extensionSeenAt)
+            self.lastSaveAt = try c.decodeAbsentOrValue(Date.self, forKey: .lastSaveAt)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(name, forKey: .name)
+            try c.encode(enabled, forKey: .enabled)
+            try c.encodeIfPresent(extensionSeenAt, forKey: .extensionSeenAt)
+            try c.encodeIfPresent(lastSaveAt, forKey: .lastSaveAt)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 64, into: &issues)
+        }
+    }
+
+    public struct ExtensionBrowsersParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ExtensionBrowsersResult: APIPayload {
+        public var browsers: [ExtensionBrowser]
+        public var blocked: ExtensionBlocked?
+
+        public init(browsers: [ExtensionBrowser], blocked: ExtensionBlocked? = nil) {
+            self.browsers = browsers
+            self.blocked = blocked
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case browsers
+            case blocked
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.browsers = try c.decode([ExtensionBrowser].self, forKey: .browsers)
+            self.blocked = try c.decodeAbsentOrValue(ExtensionBlocked.self, forKey: .blocked)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(browsers, forKey: .browsers)
+            try c.encodeIfPresent(blocked, forKey: .blocked)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.browsers.count, at: path + ".browsers", max: 7, into: &issues)
+            for (i0, e0) in self.browsers.enumerated() {
+                e0.validate(at: path + ".browsers" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct ExtensionSetBrowserParams: APIPayload {
+        public var id: BrowserId
+        public var enabled: Bool
+
+        public init(id: BrowserId, enabled: Bool) {
+            self.id = id
+            self.enabled = enabled
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct ExtensionSetBrowserResult: APIPayload {
+        public var browser: ExtensionBrowser
+
+        public init(browser: ExtensionBrowser) {
+            self.browser = browser
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.browser.validate(at: path + ".browser", into: &issues)
         }
     }
 

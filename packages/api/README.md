@@ -21,7 +21,9 @@ and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash"
 each activity, and one sentence per command in `summary`; see "Activity"; in 0.11.0 `tagIds` and
 `collectionIds` in `ItemFilter`, `items.matches`, and `truncated` on `items.imageText` for a
 reading that stopped early; see "Windowed queries", "Why an item matched" and "Picture analysis";
-in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings facts").
+in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings facts"; in 0.13.0
+`extension.browsers` and `extension.setBrowser`, the browser extension turned on per browser; see
+"The extension in each browser").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -576,6 +578,22 @@ library folder added up (symbolic links are never followed). `bytes` is absent u
 measured: the command answers at once with the newest value and starts a measurement in the
 background when that value is older than 60 seconds, so no command waits on a large library.
 
+## The extension in each browser
+
+Two more service commands, for the app alone, turn the browser extension on or off in each browser
+(`docs/protocols/native-host.md`). A browser is one of `BrowserId`'s seven whose data folder is on
+this Mac. `extension.browsers` lists them in that order: `name`, `enabled`, and `extensionSeenAt`
+(the last time the extension connected from it) and `lastSaveAt` (the last save that arrived from
+it, live or from the Inbox) once known; `blocked` is `transient_place` while the app runs from a
+place that will vanish. `extension.setBrowser { id, enabled }` answers the browser's new record.
+On writes Squurl's native-messaging manifest into that browser's folder, and the first browser
+turned on makes the one `extension` client; off removes it, and turning off the last one imports
+what the extension queued, then revokes and removes the client. Turning on twice, or off twice,
+changes nothing. It fails with NOT_FOUND for a browser not on this Mac, CONFLICT `transient_place`
+while blocked, and CONFLICT `registry_unavailable` as the `clients.*` commands do. Every browser
+is off until the person turns it on; `clients.resetRegistry` keeps on what was on and makes the
+`extension` client again at once.
+
 ## The Mac bridge
 
 `bridgeTransport` in `packages/core-client` implements `native/Sources/SquurlShell/BRIDGE.md`
@@ -589,8 +607,8 @@ throws): `unavailable` (no library open, or the sample library is showing) to AP
 `busy` to LIBRARY_LOCKED (both retryable), `bad_request` to INVALID, `unknown_command` to
 UNKNOWN_COMMAND, `forbidden`, `failed` and a reply that is not an envelope to INTERNAL. The
 transport keeps at most 256 requests in flight (the shell's limit) and queues the rest.
-Service-layer commands (`clients.*`, `inbox.*`, `app.info`, `library.storage`) go to the same
-session; they are answered once the app-level service sits behind it.
+Service-layer commands (`clients.*`, `inbox.*`, `app.info`, `library.storage`, `extension.*`) go
+to the same session; they are answered once the app-level service sits behind it.
 
 ## Conformance
 

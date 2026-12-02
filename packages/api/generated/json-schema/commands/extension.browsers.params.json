@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The browsers on this Mac, whether the extension is on in each, and when each was last used.",
+  "properties": {},
+  "title": "extension.browsers",
+  "type": "object"
+}

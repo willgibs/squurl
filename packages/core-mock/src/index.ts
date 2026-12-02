@@ -14,7 +14,13 @@ export {
   MockLibrary,
   type MockOptions,
 } from "./library.ts";
-export { MOCK_APP_INFO, MOCK_LIBRARY_STORAGE, MOCK_LONG_LIBRARY_PATH } from "./service.ts";
+export {
+  MOCK_APP_INFO,
+  MOCK_BROWSERS,
+  MOCK_BROWSERS_EACH_STATE,
+  MOCK_LIBRARY_STORAGE,
+  MOCK_LONG_LIBRARY_PATH,
+} from "./service.ts";
 
 export interface MockCoreOptions extends MockOptions, ClientOptions {
   /** Who the client is. Default: the app, with every scope. */

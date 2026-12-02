@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.12.0"
+    public static let version = "0.13.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -355,6 +355,20 @@ extension API {
             public static let info = CommandInfo(name: "library.storage", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
+        /// The browsers on this Mac, whether the extension is on in each, and when each was last used.
+        public enum ExtensionBrowsers: APICommand {
+            public typealias Params = API.ExtensionBrowsersParams
+            public typealias Result = API.ExtensionBrowsersResult
+            public static let info = CommandInfo(name: "extension.browsers", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Turns the extension on or off in one browser.
+        public enum ExtensionSetBrowser: APICommand {
+            public typealias Params = API.ExtensionSetBrowserParams
+            public typealias Result = API.ExtensionSetBrowserResult
+            public static let info = CommandInfo(name: "extension.setBrowser", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
         /// Every command, in table order.
         public static let all: [CommandInfo] = [
             LibraryInfo.info,
@@ -404,6 +418,8 @@ extension API {
             InboxDiscard.info,
             AppInfo.info,
             LibraryStorage.info,
+            ExtensionBrowsers.info,
+            ExtensionSetBrowser.info,
         ]
 
         /// The commands one layer answers; each layer routes exactly these.

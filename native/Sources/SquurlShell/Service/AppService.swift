@@ -133,17 +133,28 @@ public final class AppService: Sendable {
         self.lock = lock
         let browser = BrowserExtension(paths: paths)
         self.browser = browser
-        let service = ClientService(
-            ClientService.Configuration(
-                folder: paths.supportFolder, library: library.store.package.root,
-                extensionOrigins: { browser.origins() },
-                log: { Self.log.error("\($0, privacy: .public)") },
-                helperPath: paths.helper.path(percentEncoded: false)))
+        var configuration = ClientService.Configuration(
+            folder: paths.supportFolder, library: library.store.package.root,
+            extensionOrigins: { browser.origins() },
+            log: { Self.log.error("\($0, privacy: .public)") },
+            helperPath: paths.helper.path(percentEncoded: false))
+        configuration.browsers = BrowserSwitch.Setup(
+            root: paths.browserRoot, nativeHost: paths.nativeHost,
+            place: { paths.judgesAppPlace ? AppPlace.transient(paths.helpers) : nil })
+        let service = ClientService(configuration)
         self.service = service
         let app = ClientIdentity.app(id: library.store.appClientID)
         appIdentity = app
         importer = InboxImporter(
-            core: library.core, spool: Spool(root: paths.inbox),
+            core: library.core,
+            spool: Spool(
+                root: paths.inbox,
+                imported: { entry in
+                    // The browser's last save moves to when the extension queued it.
+                    if let browser = entry.browser {
+                        service.extensionSaveImported(from: browser, queuedAt: entry.createdAt)
+                    }
+                }),
             clients: { source in await Self.inboxClient(source, service: service, app: app) },
             log: { Self.log.error("inbox: \($0, privacy: .public)") })
         let join = ServiceJoin(service: service, opener: LibraryOpener(library: library))
@@ -301,6 +312,8 @@ struct ImporterInbox: InboxCommands {
     func discard(_ params: API.InboxEntryParams) async throws -> API.InboxDiscardResult {
         do { return try importer.discard(params) } catch { throw Self.service(error.error) }
     }
+
+    func importWaiting() async { await importer.scan() }
 
     static func service(_ error: API.ApiError) -> ServiceError {
         ServiceError(

@@ -181,7 +181,10 @@ import Testing
         #expect((result["clients"] as? [Any])?.isEmpty == true)
         #expect((result["pending"] as? [Any])?.isEmpty == true)
         let support = paths.supportFolder
-        for file in ["credentials/extension.token", "credentials/extension-origins.json"] {
+        for file in [
+            "credentials/extension.token", "credentials/extension-origins.json",
+            "credentials/browsers.json",
+        ] {
             #expect(!FileManager.default.fileExists(atPath: support.appending(path: file).path))
         }
         #expect(
@@ -249,15 +252,15 @@ import Testing
         let root = try Self.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let host = root.appending(path: #"My "Apps"/Squurl.app/Contents/Helpers/SquurlNativeHost"#)
-        let data = try BrowserExtension.manifest(host: host, origins: ["chrome-extension://a/"])
+        let data = try BrowserSwitch.manifest(host: host, origins: ["chrome-extension://a/"])
         let object = try Self.object(data)
         #expect(object["path"] as? String == host.path(percentEncoded: false))
         #expect(Set(object.keys) == ["name", "description", "path", "type", "allowed_origins"])
         let elsewhere = root.appending(path: "elsewhere.json")
         try Data("keep".utf8).write(to: elsewhere)
-        let target = root.appending(path: BrowserExtension.manifestName)
+        let target = root.appending(path: BrowserSwitch.manifestName)
         try FileManager.default.createSymbolicLink(at: target, withDestinationURL: elsewhere)
-        try BrowserExtension.writeAtomically(data, to: target, mode: 0o644)
+        try BrowserSwitch.writeAtomically(data, to: target, mode: 0o644)
         #expect(try String(contentsOf: elsewhere, encoding: .utf8) == "keep")
         #expect(try Data(contentsOf: target) == data)
         #expect(

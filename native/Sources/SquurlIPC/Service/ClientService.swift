@@ -61,6 +61,11 @@ public final class ClientService: Sendable {
         public var appBundle: URL? = Configuration.bundledApp()
         /// The person's home folder, which `library.storage` writes as `~`.
         public var home = FileManager.default.homeDirectoryForCurrentUser
+        /// Where the browsers keep their data, which native host their manifests name, and where
+        /// the app runs (`extension.*`). Nil: `<folder>/browsers`, the `SquurlNativeHost` beside
+        /// `helperPath` and `appBundle`'s place, so a host that names none never reaches a real
+        /// browser's folder.
+        public var browsers: BrowserSwitch.Setup?
         /// Tests only: called before each file step, to simulate a crash there.
         var fault: FaultHook?
         /// Tests only: how `library.storage` measures the folder.
@@ -140,6 +145,8 @@ public final class ClientService: Sendable {
     let appBundle: URL?
     /// `library.storage`'s answers; nil when the host serves no library.
     let size: LibrarySize?
+    /// Which browsers the extension is on in (`extension.*`).
+    public let browsers: BrowserSwitch
     let state: Mutex<State>
     let host = Mutex(Host())
 
@@ -158,6 +165,18 @@ public final class ClientService: Sendable {
                 folder: $0, home: configuration.home, now: configuration.now,
                 walk: configuration.walk)
         }
+        let appBundle = configuration.appBundle
+        browsers = BrowserSwitch(
+            support: configuration.folder.path,
+            setup: configuration.browsers
+                ?? BrowserSwitch.Setup(
+                    root: configuration.folder.appending(
+                        path: "browsers", directoryHint: .isDirectory),
+                    nativeHost: (configuration.helperPath.map {
+                        URL(filePath: $0).deletingLastPathComponent()
+                    } ?? configuration.folder).appending(path: "SquurlNativeHost"),
+                    place: { appBundle.flatMap { AppPlace.transient($0) } }),
+            origins: configuration.extensionOrigins, log: configuration.log)
         var initial = State()
         do {
             let registry = try files.load()
@@ -190,9 +209,10 @@ public final class ClientService: Sendable {
     /// client must be set up again. Returns the name the old file was kept under, or nil. A
     /// folder problem (a link, another owner) cannot be fixed from here and throws; a reset
     /// that holds but could not be saved throws `not_saved`.
+    /// Browsers that were on stay on, and the `extension` client is made again at once.
     @discardableResult
     public func resetRegistry() throws -> String? {
-        try locked { s, e in
+        let kept = try locked { s, e in
             if let problem = s.problem, case .unsafeFolder = problem { throw problem }
             var kept: String?
             if s.problem != nil {
@@ -226,6 +246,12 @@ public final class ClientService: Sendable {
             if unsaved { throw ServiceError.notSaved }
             return kept
         }
+        if browsers.anyOn {
+            do { try makeExtensionClient() } catch {
+                log("clients.resetRegistry: the extension client was not made again: \(error)")
+            }
+        }
+        return kept
     }
 
     static func resolved(
@@ -443,6 +469,9 @@ public final class ClientService: Sendable {
                 touch(identity.id, in: &s, effects: &e)
                 return s.serial
             }) ?? 0
+        if identity.kind == .extension, let browser = identity.browser {
+            browsers.remember(browser, \.seen, at: now(), after: 60)
+        }
         return SessionTicket(clientId: identity.id, serial: serial)
     }
 

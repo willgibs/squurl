@@ -36,6 +36,12 @@ import {
   CollectionsUpdateParams,
 } from "./collections.ts";
 import {
+  ExtensionBrowsersParams,
+  ExtensionBrowsersResult,
+  ExtensionSetBrowserParams,
+  ExtensionSetBrowserResult,
+} from "./extension.ts";
+import {
   HistoryListParams,
   HistoryListResult,
   HistoryUndoParams,
@@ -102,8 +108,8 @@ import {
 
 /**
  * Command namespaces. A command's noun must be one of these. `boards` (the canvas feature) is
- * reserved: no commands yet. `clients`, `inbox` and `app` belong to the app-level service, and so
- * does `library.storage`.
+ * reserved: no commands yet. `clients`, `inbox`, `app` and `extension` belong to the app-level
+ * service, and so does `library.storage`.
  */
 export const NAMESPACES = [
   "app",
@@ -116,6 +122,7 @@ export const NAMESPACES = [
   "sync",
   "clients",
   "inbox",
+  "extension",
 ] as const;
 
 export interface CommandDef<P extends z.ZodType = z.ZodType, R extends z.ZodType = z.ZodType> {
@@ -620,6 +627,27 @@ export const commands = [
     summary: "Where the library is, written with ~, and how large it is once measured.",
     params: LibraryStorageParams,
     result: LibraryStorageResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "extension.browsers",
+    summary:
+      "The browsers on this Mac, whether the extension is on in each, and when each was last used.",
+    params: ExtensionBrowsersParams,
+    result: ExtensionBrowsersResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "extension.setBrowser",
+    summary: "Turns the extension on or off in one browser.",
+    params: ExtensionSetBrowserParams,
+    result: ExtensionSetBrowserResult,
     scope: "settings",
     mutates: false,
     mcp: false,

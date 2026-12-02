@@ -335,7 +335,8 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
             id: ClientID(unchecked: c.id), label: c.label, name: c.name, kind: c.kind,
             scopes: c.scopes, state: c.state.service,
             allowedCommands: Grants.allowedCommands(for: c.kind),
-            origin: c.kind == .extension ? hello.origin : nil)
+            origin: c.kind == .extension ? hello.origin : nil,
+            browser: c.kind == .extension ? hello.browser : nil)
     }
 
     static func socketRefusal(_ r: Refusal) -> SocketRefusal {
@@ -429,6 +430,12 @@ final class JoinedSession: SocketSession {
         var line = request
         if let command = header.command, Self.writes.contains(command) {
             line = filed(request, header)
+        }
+        if let browser = identity.browser, let command = header.command,
+            command == API.Commands.ItemsAdd.info.name
+                || command == API.Commands.SyncUpsert.info.name
+        {
+            service.extensionSaved(in: browser)
         }
         return await core.handle(line)
     }
