@@ -39,6 +39,12 @@ const RATIO = 2;
 const TURN = [0, 4, -6];
 /** DERIVED: room between the stack (and its badge) and the words. */
 const GAP = 12;
+/**
+ * Board R11-5 w4, w8: over the rail the stack keeps clear of the row under the pointer, so its
+ * name shows: its near edge 26 px below the pointer (27 in w4), or as far above it where there is
+ * no room below (24 in w8). The words sit level with that near edge.
+ */
+const CLEAR = 26;
 
 /** The stack follows the pointer by its own transform, without a render. */
 const follow = (el: HTMLElement | null, at: { x: number; y: number }) => {
@@ -55,8 +61,10 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
   const [label, setLabel] = useState<string | null>(null);
   const [small, setSmall] = useState(false);
   const [x, setX] = useState(0);
+  const [below, setBelow] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   const at = useRef({ x: 0, y: 0 });
+  const started = useRef<DragStackStart | null>(null);
 
   useLayoutEffect(() => follow(root.current, at.current));
   useImperativeHandle(
@@ -64,6 +72,7 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
     (): DragStackHandle => ({
       start(s) {
         at.current = { x: s.x, y: s.y };
+        started.current = s;
         setShown(s);
         setLabel(null);
         setSmall(false);
@@ -74,10 +83,13 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
         follow(root.current, at.current);
         setLabel(words);
         setSmall(over);
+        const last = started.current?.pictures.at(-1);
+        setBelow(!last || py + CLEAR + fit(last, SMALL).h <= window.innerHeight);
         // Only where the words start depends on x; it is read again only while they show.
         if (words !== null) setX(px);
       },
       end() {
+        started.current = null;
         setShown(null);
         setLabel(null);
       },
@@ -90,7 +102,8 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
   const pics = shown.pictures.slice(-3);
   const top = fit(pics[pics.length - 1] as DragPicture, width);
   const left = -shown.grab.x * top.w;
-  const up = -shown.grab.y * top.h;
+  // In the grid the point held stays under the pointer; over the rail the stack moves off the row.
+  const up = !small ? -shown.grab.y * top.h : below ? CLEAR : -CLEAR - top.h;
   const lift = 2 * (pics.length - 1);
   const badge = shown.count > 1;
   const from = Math.max(shown.labelFrom - x, left + top.w + (badge ? 10 : 0) + GAP);
@@ -128,7 +141,12 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
         </span>
       ) : null}
       {label ? (
-        <span className="sq-drag-label" style={{ left: from }}>
+        <span
+          className="sq-drag-label"
+          style={
+            small ? { left: from, top: below ? up : up + top.h, translate: "none" } : { left: from }
+          }
+        >
           {label}
         </span>
       ) : null}

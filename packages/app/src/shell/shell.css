@@ -850,7 +850,7 @@
     left var(--sq-dur-crossfade) var(--sq-ease-travel),
     top var(--sq-dur-crossfade) var(--sq-ease-travel);
 }
-/* w4, w8: the words by the pointer, at its height. */
+/* w4, w8: the words by the pointer, at its height; over the rail, level with the stack's near edge. */
 .sq-drag-label {
   position: absolute;
   top: 0;
