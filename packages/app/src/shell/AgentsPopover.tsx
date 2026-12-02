@@ -142,6 +142,11 @@ export function useAgentsAtWork(
         ? "connected"
         : "idle";
 
+  // Nothing connected: the acorn is the built one and opens nothing (decision 1).
+  useEffect(() => {
+    if (state === "idle") setOpen(false);
+  }, [state]);
+
   // Said once per change of state, never per command, and not for the state found at launch.
   const said = useRef<{ ids: Set<string>; paused: boolean } | null>(null);
   useEffect(() => {
@@ -179,8 +184,8 @@ export function useAgentsAtWork(
     (to: boolean) => {
       if (!store || store.getSnapshot().changing.agentsPaused !== undefined) return;
       store.setAgentsPaused(to).catch((e: unknown) => {
-        const what = to ? "pause agents" : "resume agents";
-        notice(`Could not ${what}. ${cleanUntrustedText(message(e), 200)}`.trim());
+        // A refused resume is said as the Agents page says it; the app words no refused pause.
+        if (!to) notice(`Could not resume agents. ${cleanUntrustedText(message(e), 200)}`.trim());
       });
     },
     [store, notice],

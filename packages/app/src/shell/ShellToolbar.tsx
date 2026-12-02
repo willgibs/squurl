@@ -369,17 +369,19 @@ function AgentsEnd({
         ) : null}
         <ToolbarActions>
           {children[0]}
-          {shown ? null : (
+          {shown ? null : a.state === "idle" ? (
+            // Nothing connected: the built acorn, unchanged; it opens nothing (decision 1).
+            <Tooltip content={tip}>
+              <IconButton id={ACORN} ref={acorn} label="Agents: none working">
+                <AgentMark />
+              </IconButton>
+            </Tooltip>
+          ) : (
             <Tooltip content={tip}>
               <PopoverTrigger
                 id={ACORN}
                 ref={acorn}
-                render={
-                  <IconButton
-                    label={a.state === "idle" ? "Agents: none working" : tip}
-                    className="sq-shell-acorn"
-                  />
-                }
+                render={<IconButton label={tip} className="sq-shell-acorn" />}
               >
                 <AgentMark />
                 {a.state === "connected" ? (
