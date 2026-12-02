@@ -61,6 +61,13 @@ export {
   withChildren,
 } from "./collections.ts";
 export {
+  IMAGE_TEXTS_KEPT,
+  type ImageTextState,
+  ImageTextStore,
+  type ImageTextValue,
+  imageTextState,
+} from "./imageText.ts";
+export {
   type AddFilesOptions,
   type AddReport,
   addFiles,

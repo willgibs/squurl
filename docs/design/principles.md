@@ -84,6 +84,8 @@ Decided by the orchestrator from the round 10 boards (R10-3) under the owner's d
 
 The Palette is built (1 December, after Note, before Details; a click copies "#F05A28" and says so for 1.5 s; a collection's color is a 3 px rounded square in the Inspector); "Show items of this color" waits for color search. "Show in Finder" waits for a reveal command.
 
+"Text in image" is built (1 December, round 12 board 2, after Note, before Palette; the agent's acorn on its tags too); the app's own tags wait.
+
 ## The extension's popup, round 12 (2026-11-30)
 
 Option A of board R12-3: the badge plus a popup on the icon, no toast on the page. The badge is ink `#161616` with white text: none at rest, "…" from three seconds into a slow save, the check for about two seconds, "!" until the next save or until the popup opens. The popup (320 px, the system font, light and dark from the browser) is a header "Squurl" with Connected, "Squurl is closed" or "Not connected", one state in the board's words, and a foot line. The saved thing shows as its name, site and kind, never its picture; only an image has a glyph. "Show in Squurl", the waiting count and "Open Squurl" wait for new helper messages and an app address scheme.

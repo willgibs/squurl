@@ -1,0 +1,3 @@
+- 2026-12-01 (ui inspector text, rebase): the `app-inspector--*` pictures are focused views (snap-wide, 1280 x 800) that cover the rail and the toolbar, so a lane that changes only those moves none of them; `scripts/slot just ui-snap update` leaving `git status` clean is the proof that nothing needs recording again.
+- The preference table's unit test (`packages/app/src/preferences.test.ts`) lists every key in order, so two lanes that each add an entry always conflict there and in `preferences.ts`: keep main's entries as they are and add yours after them.
+- To tell by script whether a picture shows the rail without PIL: `sips -s format bmp` converts the PNG, numpy reads the BMP; a focused view's left 150 px hold under ten colors, a picture with the rail hundreds.

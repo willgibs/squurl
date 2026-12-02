@@ -1281,6 +1281,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               tags={snap?.tags ?? []}
               edits={inspectorEdits}
               onReveal={onReveal}
+              imageTexts={store?.imageTexts}
               onClose={closeFocus}
             />
           ) : null}

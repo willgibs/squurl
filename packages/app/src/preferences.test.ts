@@ -25,11 +25,15 @@ function shown(host: HostPreferences | undefined): string {
 }
 
 describe("the table", () => {
-  it("holds the card size and the library's order, whose fallbacks are the defaults", () => {
+  it("holds the card size, the library's order and the line said once, whose fallbacks are the defaults", () => {
     expect(Object.values(PREFERENCES).map((p) => p.key)).toEqual([
       "grid.cardSize",
       "library.order",
+      "notes.imageTextSeen",
     ]);
+    expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
+    expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
+    expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);
     expect(SIZE.fallback).toBe("medium");
     for (const size of CARD_SIZES) expect(readPreference(SIZE, JSON.stringify(size))).toBe(size);
     const ORDER = PREFERENCES.order;

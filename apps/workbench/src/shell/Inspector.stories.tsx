@@ -16,11 +16,15 @@ declare global {
       other: CoreClient;
       /** The item the story opens. */
       id: ItemID | null;
+      /** The pictures whose text the story gives (the item it opens, and `second`). */
+      textIds: ItemID[];
       refuse: string | null;
       /** A command whose calls wait until `release()` (a slow core). */
       hold: string | null;
       release(): void;
       calls: string[];
+      /** The story host's stored preferences (memory only), as the app wrote them. */
+      preferences?: { readonly initial: Readonly<Record<string, string>> };
     };
   }
 }
@@ -29,6 +33,9 @@ const plainHost: HostServices = { mediaUrl: () => undefined };
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+/** Another picture (4 by 2 px), so the mock, which keeps one item per content, adds a second. */
+const PNG_OTHER =
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==";
 const PAGE = "https://journal.example.org/2026/11/notes-on-poster-type";
 const NOTE = "Reuse the quarter-circle rhythm for the spring identity grid.";
 const WRITING = `${NOTE.slice(0, -1)}: 64 px modules, the circle always cut by the column edge.
@@ -76,7 +83,7 @@ const HOSTILE_TAGS = [
   "x".repeat(100),
 ];
 const HOSTILE_COLLECTION = `${RLO}<b>Swiss</b>\u200B ${"y".repeat(150)}`;
-type Show = "inspector" | "tags" | "collections" | "note" | "swatch";
+type Show = "inspector" | "tags" | "collections" | "note" | "swatch" | "textOpen";
 
 interface Setup {
   item: Kind;
@@ -89,7 +96,59 @@ interface Setup {
   palette?: readonly number[];
   /** The picture stays unread (pending) until a test calls `library.finishAnalysis()`. */
   pending?: boolean;
+  /** The text read in the picture (round 12, board 2), in place of the mock's own reading. */
+  text?: { text: string; languages?: string[] };
+  /** The line said once over the text was closed before (the stored preference). */
+  seen?: boolean;
+  /** The picture's title, in place of "Harbor Festival poster". */
+  title?: string;
+  /** A tag an agent adds to the picture. */
+  agentTag?: string;
+  /** A second picture with the same text, after the first in the grid (J or → reaches it). */
+  second?: boolean;
 }
+
+// Board 2's text (round 12) and its longer and shorter forms, all invented for Squurl.
+const SEVEN = [
+  "HARBOR FESTIVAL",
+  "June 12–14",
+  "North Quay, Pier 4",
+  "Live music, a night market and the boat parade at dusk.",
+  "Free entry before 6 pm",
+  "SUMMER 2026",
+  "harborfestival.example",
+];
+const TEXT_THREE = SEVEN.slice(0, 3).join("\n");
+const TEXT_SEVEN = SEVEN.join("\n");
+const TEXT_TWELVE = [
+  ...SEVEN.slice(0, 6),
+  "Stage one: brass bands from noon",
+  "Stage two: folk and fiddle after dark",
+  "Food stalls along the harbor wall",
+  "Ferries every half hour from the old town",
+  "Bring a lantern for the parade",
+  "harborfestival.example",
+].join("\n");
+const NIGHT_MARKET = "夜市\nNIGHT MARKET\nFridays, 6 pm to midnight\n毎週金曜日 午後6時から";
+// Text from outside at its worst: markup, a script, addresses, Markdown, direction controls,
+// right-to-left lines, invisible characters, look-alikes, one 5,000 character word, and lines
+// enough to reach the contract's 20,000 code points.
+const HOSTILE_TEXT = Array.from(
+  [
+    "<b>bold</b> <script>alert(1)</script>",
+    "javascript:alert(1)",
+    "https://example.com/login",
+    "**Markdown** [link](https://example.com)",
+    "\u202Egnp.exe\u202C \u2066isolated\u2069 \u200Bhidden\u200D",
+    "مرحبا بالعالم",
+    "שלום עולם",
+    "\u0415\u0445\u0430mple with look-alikes",
+    "W".repeat(5_000),
+    ...Array.from({ length: 600 }, (_, i) => `Line ${i} of the small print`),
+  ].join("\n"),
+)
+  .slice(0, 20_000)
+  .join("");
 
 // Board 3's five colors, and a sixth from the same poster.
 const BOARD = [0x2e3fa8, 0xf05a28, 0xede6d8, 0x1f2a44, 0xd9c7a3];
@@ -194,7 +253,7 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, text: string): void
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-async function drive({ show, scroll }: Setup): Promise<void> {
+async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
   await until(settled);
   const c = await until(card);
   await until(() => window.__squurlShell?.grid?.controller.record(0));
@@ -202,6 +261,7 @@ async function drive({ show, scroll }: Setup): Promise<void> {
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   const panel = await until(() => document.querySelector<HTMLElement>(".sq-shell-inspector"));
   await until(() => panel.querySelector(".sq-shell-details"));
+  if (text && !pending) await until(() => panel.querySelector(".sq-shell-image-text"));
   if (show === "tags") {
     panel.querySelector<HTMLElement>("[aria-label='Add a tag']")?.click();
     const field = await until(() => panel.querySelector<HTMLInputElement>("input[role=combobox]"));
@@ -220,6 +280,13 @@ async function drive({ show, scroll }: Setup): Promise<void> {
     type(note, WRITING);
     await frame();
     if (body) body.scrollTop = note.offsetTop - 140;
+  } else if (show === "textOpen") {
+    const more = await until(() =>
+      Array.from(panel.querySelectorAll<HTMLButtonElement>("button")).find((b) =>
+        b.textContent?.startsWith("Show all"),
+      ),
+    );
+    more.click();
   } else if (show === "swatch") {
     // Focused as by keyboard: nothing in the story has used the pointer.
     const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
@@ -231,7 +298,7 @@ async function drive({ show, scroll }: Setup): Promise<void> {
   }
 }
 
-async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
+async function seed(client: CoreClient, kind: Kind, setup: Setup): Promise<ItemID> {
   // Other saves give the tags their counts (round 10 draws postcard 3, post-war 7, positive space 2).
   const others = await client.call("items.add", {
     inputs: Array.from({ length: 7 }, (_, i) => ({ kind: "note", text: `Sample note ${i + 1}` })),
@@ -244,9 +311,19 @@ async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
   ] as const) {
     await client.call("tags.add", { name, itemIds: otherIds.slice(0, n) });
   }
-  const added = await client.call("items.add", { inputs: [MAIN[kind]] });
+  if (setup.second) {
+    // Added first, so it sits after the opened picture in the grid.
+    const other = await client.call("items.add", {
+      inputs: [image({ title: "Harbor Festival flyer", base64: PNG_OTHER } as Partial<AddInput>)],
+    });
+    const o = other.outcomes[0];
+    if (o && "id" in o) window.__inspectorMock?.textIds.push(o.id);
+  }
+  const main = setup.title ? ({ ...MAIN[kind], title: setup.title } as AddInput) : MAIN[kind];
+  const added = await client.call("items.add", { inputs: [main] });
   const first = added.outcomes[0];
   const id = (first && "id" in first ? first.id : "") as ItemID;
+  window.__inspectorMock?.textIds.push(id);
   const hostile = kind === "hostile" || kind === "hostileFile";
   for (const name of kind === "long"
     ? LONG_TAGS
@@ -279,25 +356,47 @@ async function seed(client: CoreClient, kind: Kind): Promise<ItemID> {
 }
 
 function InspectorStory(setup: Setup): ReactElement {
-  const [{ client, library }] = useState(() => {
+  const [{ client, library, agent }] = useState(() => {
     const library = new MockLibrary({
       items: 0,
       seed: 3,
       analysis: setup.pending ? "manual" : "auto",
+      // The story's agent writes only where it adds a tag.
+      agentAccess: setup.agentTag !== undefined,
     });
-    // The story's picture gets board 3's palette (or the one it asks for) once it has been read.
+    // The story's picture gets board 3's palette (or the one it asks for) once it has been read,
+    // and the text the story gives (round 12, board 2).
     const fields = library.analysis.fields.bind(library.analysis);
     library.analysis.fields = (row) => {
       const f = fields(row);
-      if (f.analysis !== "done" || row.id !== window.__inspectorMock?.id) return f;
+      if (f.analysis !== "done") return f;
+      const length =
+        setup.text && hooks.textIds.includes(row.id) ? Array.from(setup.text.text).length : 0;
+      const withText = length > 0 ? { ...f, imageTextLength: length } : f;
+      if (row.id !== window.__inspectorMock?.id) return withText;
       const palette = setup.palette ?? BOARD;
-      return { ...f, palette: palette.map((color, i) => ({ color, share: SHARES[i] ?? 1 })) };
+      return {
+        ...withText,
+        palette: palette.map((color, i) => ({ color, share: SHARES[i] ?? 1 })),
+      };
+    };
+    const answer = library.analysis.answer.bind(library.analysis);
+    library.analysis.answer = (id) => {
+      const a = answer(id);
+      if (a === "pending" || !setup.text || !hooks.textIds.includes(id)) return a;
+      return {
+        id,
+        text: setup.text.text,
+        truncated: false,
+        languages: setup.text.languages ?? ["en"],
+      };
     };
     const real = createCoreClient(inProcessTransport(library.connect()));
     const hooks = {
       library,
       other: real,
       id: null as ItemID | null,
+      textIds: [] as ItemID[],
       refuse: null as string | null,
       hold: null as string | null,
       held: [] as (() => void)[],
@@ -323,17 +422,33 @@ function InspectorStory(setup: Setup): ReactElement {
       subscribe: (h) => real.subscribe(h),
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
     };
-    return { library, client };
+    const agent = createCoreClient(
+      inProcessTransport(library.connect({ kind: "agent", name: "Story agent" })),
+    );
+    return { library, client, agent };
   });
-  const [host] = useState(() => storyHost(plainHost, setup.host));
+  const [host] = useState(() => {
+    const h = storyHost(plainHost, setup.host, setup.seen ? { "notes.imageTextSeen": "true" } : {});
+    if (window.__inspectorMock && h.preferences) window.__inspectorMock.preferences = h.preferences;
+    return h;
+  });
   const [ready, setReady] = useState(false);
   const [driving, setDriving] = useState(true);
+  // Test hook: mounts the app again on the same host and library, as after a restart.
+  const [mount, setMount] = useState(0);
+  useEffect(() => {
+    window.__remountShell = () => setMount((n) => n + 1);
+    return () => {
+      window.__remountShell = undefined;
+    };
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
   useEffect(() => {
-    void seed(client, setup.item).then((id) => {
+    void seed(client, setup.item, setup).then(async (id) => {
       const row = library.tables.item.get(id);
       if (row) Object.assign(row, FILE[setup.item]);
       if (window.__inspectorMock) window.__inspectorMock.id = id;
+      if (setup.agentTag) await agent.call("tags.add", { name: setup.agentTag, itemIds: [id] });
       setReady(true);
     });
   }, []);
@@ -348,7 +463,7 @@ function InspectorStory(setup: Setup): ReactElement {
   if (!ready) return <div data-settling="" />;
   return (
     <div style={{ display: "contents" }}>
-      <App client={client} host={host} initial={{ view: "all" }} />
+      <App key={mount} client={client} host={host} initial={{ view: "all" }} />
       {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
     </div>
   );
@@ -395,6 +510,98 @@ export const NoSourceLink: Story = { args: { item: "plain", show: "inspector" } 
 /** For the interaction tests: an image, nothing opened. */
 export const Edit: Story = {
   args: { item: "image", show: "inspector", palette: BOARD },
+  tags: ["no-snap"],
+};
+/** Text in image (round 12, board 2): three lines, shown whole. */
+export const TextThreeLines: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    text: { text: TEXT_THREE },
+    seen: true,
+  },
+};
+/** Twelve lines: stopped after five, with "Show all · n words". */
+export const TextTwelveLines: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    text: { text: TEXT_TWELVE },
+    seen: true,
+  },
+};
+/** Twelve lines, all shown, with "Show less". */
+export const TextTwelveLinesOpen: Story = {
+  args: {
+    item: "image",
+    show: "textOpen",
+    palette: BOARD,
+    text: { text: TEXT_TWELVE },
+    seen: true,
+  },
+};
+/** Read in two languages: "Read as Japanese and English" (board 2, w5). */
+export const TextTwoLanguages: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    title: "Night market flyer",
+    text: { text: NIGHT_MARKET, languages: ["ja", "en"] },
+    seen: true,
+  },
+};
+/** A still picture being read: one muted line (board 2, w6). */
+export const TextReading: Story = { args: { item: "image", show: "inspector", pending: true } };
+/** The line said once over the first text shown, with its × (board 2, w8). */
+export const TextOnce: Story = {
+  args: { item: "image", show: "inspector", palette: BOARD, text: { text: TEXT_SEVEN } },
+};
+/** A tag an agent added carries the acorn, beside the person's own (board 2, w3). */
+export const AgentTag: Story = {
+  args: { item: "image", show: "inspector", palette: BOARD, agentTag: "summer" },
+};
+/** For the interaction tests: seven lines of text, the line said once, a second picture. */
+export const EditText: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    text: { text: TEXT_SEVEN },
+    second: true,
+  },
+  tags: ["no-snap"],
+};
+/** For the interaction tests: one long line of text that wraps past five lines. */
+export const EditTextWrapped: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    text: { text: `${SEVEN[3]} `.repeat(8).trim() },
+    seen: true,
+  },
+  tags: ["no-snap"],
+};
+/** For the interaction tests: text from outside at its worst, and language tags to match. */
+export const EditTextHostile: Story = {
+  args: {
+    item: "image",
+    show: "inspector",
+    palette: BOARD,
+    text: {
+      text: HOSTILE_TEXT,
+      languages: ["und", "x-private", "e", "abcdefghijklmnopqrstuvwxyzabcdefghi", "ar", "he", "en"],
+    },
+    seen: true,
+  },
+  tags: ["no-snap"],
+};
+/** For the interaction tests: a picture whose text arrives when the test says. */
+export const EditTextPending: Story = {
+  args: { item: "image", show: "inspector", pending: true, text: { text: TEXT_THREE } },
   tags: ["no-snap"],
 };
 /** For the interaction tests: an image whose palette arrives when the test says. */

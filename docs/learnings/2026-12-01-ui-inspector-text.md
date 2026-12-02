@@ -1,0 +1,5 @@
+- 2026-12-01 (ui inspector text): the Inspector gets no CoreClient; data it reads comes from the shell's `LibraryStore` as a prop (`store.imageTexts`, the text read in pictures, read again on `analysis.ready` and reconnect).
+- The Write tool turns the escape text of U+2028, U+202E and U+200B into the raw characters (a raw U+2028 ends a regex literal: "Unterminated regular expression"); write such escapes with a script, then scan the file for raw invisible characters.
+- Chromium's bundled ICU and WebKit (and Node) count `Intl.Segmenter` words differently for the same English text; a test that names a word count computes it in the page.
+- An agent client that writes in a workbench story needs `new MockLibrary({ agentAccess: true })`, or its call never answers and the story never settles (openStory times out).
+- `copyText(text, { saysItself: true })` plus the toast hook says a refused copy once on both paths; without it the page's own clipboard refused silently (the Mac host path already said "Could not copy.").

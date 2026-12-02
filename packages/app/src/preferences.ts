@@ -36,6 +36,8 @@ export const PREFERENCES = {
   cardSize: entry<CardSize>("grid.cardSize", z.enum(CARD_SIZES), "medium"),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
   order: entry<ItemSort>("library.order", z.enum(ORDERS), "newest"),
+  /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
+  imageTextSeen: entry<boolean>("notes.imageTextSeen", z.boolean(), false),
 } as const;
 
 /** Stored text as the entry's value: the fallback when absent, not JSON, or refused. */

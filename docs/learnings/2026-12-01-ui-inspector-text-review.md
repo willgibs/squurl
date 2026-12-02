@@ -1,0 +1,4 @@
+- 2026-12-01 (ui inspector text, review): round 12 boards have two quiet text colors: `--muted` is `--sq-text-on-glass-muted` (section titles, "Found on"), `--sec` is `--sq-text-secondary` (the board's `.muted` lines); in dark the first equals the full text color, so check which one a board names.
+- In WebKit (the Mac app) `Intl.DisplayNames` names `zh-Hant` "Chinese, Traditional" and `und` "Unknown language"; Chromium and Node say "Traditional Chinese" and nothing. Test language names in both engines, not in Node.
+- The Inspector stories have `window.__remountShell()` (as the Shell stories do) and `__inspectorMock.calls` (every command the app called): count reads with it.
+- After a remount, wait for the first card's accessible name before Enter on it: Chromium otherwise presses Enter before the grid has its record and nothing opens.
