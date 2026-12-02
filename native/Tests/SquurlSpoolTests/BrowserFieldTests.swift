@@ -38,11 +38,22 @@ import Testing
         let plain = try Data(contentsOf: file)
         let object = try #require(try JSONSerialization.jsonObject(with: plain) as? [String: Any])
         #expect((object["source"] as? [String: Any])?["browser"] == nil)
-        for odd in [#""firefox""#, "7", "null"] {
+        let long = "\"" + String(repeating: "chrome", count: 200) + "\""
+        for odd in [
+            #""firefox""#, "7", "null", #"["chrome"]"#, #""CHROME""#, #"" chrome""#,
+            #""chrome\n""#, #""chrome\u0000""#, #""‮chrome""#, #""chrome​""#,
+            #""сhrome""#, long,
+        ] {
             let text = String(decoding: plain, as: UTF8.self).replacing(
                 #""kind":"extension""#, with: #""browser":\#(odd),"kind":"extension""#)
             let entry = try SpoolEntry.parse(Data(text.utf8), folder: id, root: .local).get()
-            #expect(entry.browser == nil, "\(odd)")
+            #expect(entry.browser == nil, "\(odd.prefix(20))")
         }
+        // A phone's entry never names a browser, even one on the list.
+        let phone = String(decoding: plain, as: UTF8.self).replacing(
+            #""kind":"extension""#, with: #""browser":"chrome","kind":"phone""#)
+        let entry = try SpoolEntry.parse(Data(phone.utf8), folder: id, root: .iCloud).get()
+        #expect(entry.source == .phone)
+        #expect(entry.browser == nil)
     }
 }

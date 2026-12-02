@@ -157,8 +157,11 @@ public struct SpoolEntry: Sendable, Hashable {
         case .string(let app)? where app.unicodeScalars.count <= 120: sourceApp = app
         default: throw .bad("source.app must be a string of at most 120 characters")
         }
+        // Only the native host queues a save from a browser: a phone entry names none.
         var browser: API.BrowserId?
-        if case .string(let id)? = sourceObject["browser"] { browser = API.BrowserId(rawValue: id) }
+        if source == .extension, case .string(let id)? = sourceObject["browser"] {
+            browser = API.BrowserId(rawValue: id)
+        }
         guard case .string(let commandName)? = top["command"],
             let command = SpoolCommand(rawValue: commandName)
         else { throw .bad("command must be items.add or sync.upsert") }
