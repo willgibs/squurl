@@ -18,6 +18,13 @@ declare global {
       library: MockLibrary;
       app: (name: string) => CoreClient;
       close: (name: string) => void;
+      /** Every command the window sent, in order. */
+      calls: () => string[];
+      /** A slow core on demand: the window's next calls of a command wait for `release`. */
+      hold: (command: string) => void;
+      release: (command: string) => void;
+      /** The library's history, newest first. */
+      history: () => Promise<{ command: string; undone: boolean }[]>;
     };
   }
 }
@@ -67,17 +74,63 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
     };
     for (const name of connected) app(name);
     library.service.agentsPaused = paused;
-    window.__agentsMock = { library, app, close: (name) => conns.get(name)?.close() };
+    const real = createCoreClient(inProcessTransport(library.connect()));
+    const calls: string[] = [];
+    const holding = new Map<string, (() => void)[]>();
+    const client: CoreClient = {
+      subscribe: (handler) => real.subscribe(handler),
+      call: (async (command: string, ...args: unknown[]) => {
+        calls.push(command);
+        const waiting = holding.get(command);
+        if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
+        return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+      }) as CoreClient["call"],
+    };
+    window.__agentsMock = {
+      library,
+      app,
+      close: (name) => conns.get(name)?.close(),
+      calls: () => [...calls],
+      hold: (command) => holding.set(command, []),
+      release: (command) => {
+        const waiting = holding.get(command) ?? [];
+        holding.delete(command);
+        for (const resolve of waiting) resolve();
+      },
+      history: async () =>
+        (await real.call("history.list", {})).activities.map((a) => ({
+          command: a.command,
+          undone: a.undoneBy !== undefined,
+        })),
+    };
+    // A still clock: it moves only when the story says, and runs the timers then due.
     let t = NOW;
-    const clock: AgentClock = { now: () => t, setTimeout: () => 0, clearTimeout: () => {} };
+    type Timer = { due: number; fn: () => void };
+    const timers = new Set<Timer>();
+    const clock: AgentClock = {
+      now: () => t,
+      setTimeout: (fn, ms) => {
+        const timer = { due: t + ms, fn };
+        timers.add(timer);
+        return timer;
+      },
+      clearTimeout: (timer) => {
+        timers.delete(timer as Timer);
+      },
+    };
     const host: HostServices = { mediaUrl: () => undefined };
     return {
-      client: createCoreClient(inProcessTransport(library.connect())),
+      client,
       host,
       app,
       clock: live ? undefined : clock,
       at: (minutesAgo: number) => {
         t = NOW - minutesAgo * MINUTE;
+        for (const timer of [...timers]) {
+          if (timer.due > t) continue;
+          timers.delete(timer);
+          timer.fn();
+        }
       },
     };
   });
@@ -98,7 +151,12 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
         ).click();
         const row = await until(() => document.querySelector<HTMLElement>(".sq-shell-agents-row"));
         if (open === "hover") row.dataset.preview = "hover";
-        (document.activeElement as HTMLElement | null)?.blur();
+        // Opened as by a pointer: the focus the popover takes shows no ring.
+        const inside = await until(() => {
+          const at = document.activeElement;
+          return at instanceof HTMLElement && at.closest(".sq-shell-agents-pop") ? at : null;
+        });
+        inside.blur();
       }
       await frame();
       setDriving(false);
@@ -127,7 +185,7 @@ type Story = StoryObj<typeof AgentsStory>;
 
 /** Claude Desktop tags items, then collects them; a still clock keeps it working. */
 const tagging = async ({ app, items }: Drive) => {
-  await app("Claude Desktop").call("tags.add", { itemIds: items.slice(0, 8), names: ["serif"] });
+  await app("Claude Desktop").call("tags.add", { itemIds: items.slice(0, 8), name: "serif" });
 };
 
 /** w4: an app is connected and nothing is happening: an ink dot on the acorn. */
@@ -147,24 +205,29 @@ export const TwoWorking: Story = {
 /** w5: agents are paused: the pause mark. */
 export const Paused: Story = { args: { connected: ["Claude Desktop"], paused: true } };
 
-/** w6: five things done, the newest first; the first row hovered shows Undo. */
+/**
+ * w6: five things done, the newest first; the first row hovered shows Undo. The board's fourth
+ * row is Cursor's search; a read gets no row, so here Cursor hides a picture.
+ */
 const fiveThings = async ({ app, at, items }: Drive) => {
   const claude = app("Claude Desktop");
   at(9);
   await claude.call("items.trash", { ids: items.slice(20, 22) });
   at(6);
-  await app("Cursor").call("items.query", {});
+  await app("Cursor").call("items.hide", { ids: items.slice(30, 31) });
   at(2);
-  await claude.call("tags.add", { itemIds: items.slice(0, 8), names: ["serif"] });
+  await claude.call("tags.add", { itemIds: items.slice(0, 8), name: "serif" });
   at(1);
-  const made = await claude.call("collections.create", { name: "Brutalist type" });
-  at(0.5);
-  await claude.call("items.hide", { ids: items.slice(30, 31) });
+  await claude.call("collections.create", { name: "Brutalist type" });
   at(0);
-  await claude.call("collections.addItems", {
-    id: made.collection.id,
-    itemIds: items.slice(0, 12),
-  });
+  const { collections } = await claude.call("collections.list", {});
+  const interiors = collections.find((c) => c.name === "Interiors");
+  if (!interiors) throw new Error("The sample library has no Interiors");
+  // Twelve the sample does not already keep there, as the board says "Added 12 items".
+  const there = await claude.call("items.query", { filter: { collectionIds: [interiors.id] } });
+  const kept = new Set(there.rows.map((r) => r[0]));
+  const twelve = items.filter((id) => !kept.has(id)).slice(0, 12);
+  await claude.call("collections.addItems", { id: interiors.id, itemIds: twelve });
 };
 export const Popover: Story = {
   args: { connected: ["Claude Desktop", "Cursor"], drive: fiveThings, open: "hover" },
@@ -185,11 +248,6 @@ export const PopoverPaused: Story = {
     },
     open: true,
   },
-};
-/** The smallest window the app allows (640 × 420) with the agent capsule. */
-export const SmallestWindow: Story = {
-  args: { connected: ["Claude Desktop"], drive: tagging },
-  tags: ["snap-smallest"],
 };
 /** For the interaction tests: the real clock; tests connect apps with `__agentsMock.app(name)`. */
 export const Live: Story = { args: { live: true }, tags: ["no-snap"] };

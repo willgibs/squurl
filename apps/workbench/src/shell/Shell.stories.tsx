@@ -9,6 +9,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyPreferences } from "./fakeHost.ts";
+import { storyAgent } from "./storyAgent.ts";
 
 declare global {
   interface Window {
@@ -58,9 +59,7 @@ function ShellStory({
               )) as CoreClient["call"],
       };
     }
-    const agent = createCoreClient(
-      inProcessTransport(library.connect({ kind: "agent", name: "Story agent" })),
-    );
+    const agent = storyAgent(library);
     const kept = storyPreferences(preferences);
     window.__shellMock = { library, agent, preferences: kept };
     if (!sample) return { client, host: { ...plainHost, preferences: kept } };
