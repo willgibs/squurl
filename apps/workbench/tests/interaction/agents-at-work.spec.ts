@@ -199,3 +199,115 @@ test("a read makes the app work but gives no row, so nothing it only read has an
   await expect(popover(page).getByText("Just now")).toHaveCount(0);
   await expect(popover(page).getByRole("button", { name: /^Undo/ })).toHaveCount(0);
 });
+
+/** Where the toolbar's parts are once a resize has settled; for the agent capsule, what is cut. */
+const parts = (page: Page) =>
+  page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    for (let i = 0; i < 3; i++) await frame();
+    const box = (el: Element | null) => {
+      const b = el?.getBoundingClientRect();
+      return b ? { left: b.left, right: b.right, width: b.width } : null;
+    };
+    const one = (sel: string) => box(document.querySelector(sel));
+    const cap = document.querySelector(".sq-agent-capsule:not([data-folded])");
+    const name = cap?.querySelector<HTMLElement>(".sq-shell-agent-name");
+    const text = cap?.querySelector<HTMLElement>(".sq-shell-agent-text");
+    return {
+      bar: one(".sq-toolbar"),
+      start: one(".sq-toolbar > :first-child"),
+      search: one(".sq-toolbar .sq-search"),
+      actions: one(".sq-toolbar-actions"),
+      capsule: box(cap ?? null),
+      words: box(cap?.querySelector(".sq-shell-agent-words") ?? null),
+      pause: box(cap?.querySelector("[aria-label='Pause']") ?? null),
+      // Only the name may be cut: the rest of the words keep their width.
+      textCut: text ? text.scrollWidth > text.clientWidth : false,
+      name: name ? { shown: name.getBoundingClientRect().width, whole: name.scrollWidth } : null,
+      dot: !!document.querySelector("#sq-agents-acorn .sq-shell-acorn-dot"),
+    };
+  });
+
+test("as the window narrows the search gives way, then the name, then the capsule folds into the acorn, the same both ways", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const down: number[] = [];
+  for (let w = 1400; w >= 640; w -= 20) down.push(w);
+  const sweep = [...down, ...[...down].reverse()];
+  // Nobody at work: where each part ends at each width.
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await openStory(page, LIVE);
+  const idle = new Map<number, Awaited<ReturnType<typeof parts>>>();
+  for (const w of down) {
+    await page.setViewportSize({ width: w, height: 800 });
+    idle.set(w, await parts(page));
+  }
+  for (const story of ["working", "two-working", "long-name"]) {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await openStory(page, `app-agents-at-work--${story}`);
+    const shows = new Map<number, boolean[]>();
+    for (const w of sweep) {
+      await page.setViewportSize({ width: w, height: 800 });
+      const at = await parts(page);
+      const was = idle.get(w);
+      const where = `${story} at ${w}px`;
+      if (!was?.start || !was.search || !was.actions || !at.bar || !at.start || !at.search)
+        throw new Error(`No toolbar: ${where}`);
+      if (!at.actions) throw new Error(`No actions: ${where}`);
+      // No part ends further right than it does with nobody at work.
+      expect(at.start.right, where).toBeLessThanOrEqual(was.start.right + 0.01);
+      expect(at.search.right, where).toBeLessThanOrEqual(was.search.right + 0.01);
+      expect(at.actions.right, where).toBeLessThanOrEqual(was.actions.right + 0.01);
+      shows.set(w, [...(shows.get(w) ?? []), !!at.capsule]);
+      if (!at.capsule) {
+        // Folded: the acorn with its dot (w4) stands for the capsule.
+        expect(at.dot, where).toBe(true);
+        continue;
+      }
+      // Nothing overlaps, and all of it stays in the toolbar.
+      expect(at.search.left, where).toBeGreaterThanOrEqual(at.start.right);
+      expect(at.capsule.left, where).toBeGreaterThanOrEqual(at.search.right);
+      expect(at.actions.left, where).toBeGreaterThanOrEqual(at.capsule.right);
+      expect(at.actions.right, where).toBeLessThanOrEqual(at.bar.right + 0.01);
+      expect(at.search.width, where).toBeGreaterThanOrEqual(200 - 0.01);
+      // Nothing is cut but the name, which keeps 48 px or all of itself; never over 280 px.
+      expect(at.capsule.width, where).toBeLessThanOrEqual(280 + 0.01);
+      expect(at.textCut, where).toBe(false);
+      expect(at.words && at.words.right <= at.capsule.right, where).toBe(true);
+      expect(at.pause && at.pause.right <= at.capsule.right + 0.01, where).toBe(true);
+      if (at.name)
+        expect(at.name.shown, where).toBeGreaterThanOrEqual(Math.min(48, at.name.whole) - 1);
+      // The search is at its least before the name is cut (a 280 px capsule cuts it anyway).
+      if (at.name && at.name.shown < at.name.whole - 1 && at.capsule.width < 280 - 0.01)
+        expect(at.search.width, where).toBeLessThan(200 + 0.5);
+    }
+    // The same answer going down and coming back up; shown at 1400, folded at 640.
+    for (const [w, both] of shows) expect(new Set(both).size, `${story} at ${w}px`).toBe(1);
+    expect(shows.get(1400), story).toEqual([true, true]);
+    expect(shows.get(640), story).toEqual([false, false]);
+  }
+});
+
+test("folded, the acorn says what the capsule would, opens the popover, and keeps the focus as the window changes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1080, height: 800 });
+  await openStory(page, "app-agents-at-work--working-narrow");
+  const pause = capsule(page).getByRole("button", { name: "Pause" });
+  await pause.focus();
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await expect(capsule(page)).toBeHidden();
+  await expect(acorn(page)).toBeFocused();
+  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is tagging`);
+  await acorn(page).click();
+  await expect(popover(page).getByText("Working now")).toBeVisible();
+  await expect(popover(page).getByRole("button", { name: "Pause all" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(acorn(page)).toBeFocused();
+  // Wide enough again: the capsule is back at once and takes the focus the acorn had.
+  await page.setViewportSize({ width: 1080, height: 800 });
+  await expect(capsule(page)).toBeVisible();
+  await expect(acorn(page)).toHaveCount(0);
+  await expect(page.locator("#sq-agents-capsule")).toBeFocused();
+});

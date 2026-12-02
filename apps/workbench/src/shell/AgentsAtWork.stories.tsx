@@ -183,10 +183,15 @@ export default {
 } satisfies Meta<typeof AgentsStory>;
 type Story = StoryObj<typeof AgentsStory>;
 
-/** Claude Desktop tags items, then collects them; a still clock keeps it working. */
-const tagging = async ({ app, items }: Drive) => {
-  await app("Claude Desktop").call("tags.add", { itemIds: items.slice(0, 8), name: "serif" });
-};
+/** An app tags items; a still clock keeps it working. */
+const tagsBy =
+  (name: string) =>
+  async ({ app, items }: Drive) => {
+    await app(name).call("tags.add", { itemIds: items.slice(0, 8), name: "serif" });
+  };
+const tagging = tagsBy("Claude Desktop");
+/** As long as a name the Agents page shows whole: 40 characters. */
+const LONG = "Moodboard Research Assistant for Studios";
 
 /** w4: an app is connected and nothing is happening: an ink dot on the acorn. */
 export const Connected: Story = { args: { connected: ["Claude Desktop"] } };
@@ -202,6 +207,12 @@ export const TwoWorking: Story = {
     },
   },
 };
+/** A narrower window: the search at its least (200 px) and the app's name cut. */
+export const WorkingNarrow: Story = { ...Working, tags: ["snap-width-1080"] };
+/** 40 px narrower than the least window the capsule shows in: the acorn with its dot (w4). */
+export const WorkingFolded: Story = { ...Working, tags: ["snap-width-1024"] };
+/** A 40-character name: the capsule stops at 280 px and the name gives. */
+export const LongName: Story = { args: { connected: [LONG], drive: tagsBy(LONG) } };
 /** w5: agents are paused: the pause mark. */
 export const Paused: Story = { args: { connected: ["Claude Desktop"], paused: true } };
 
