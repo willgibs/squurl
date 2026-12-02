@@ -20,6 +20,16 @@ const order = (page: Page, name: string) =>
 const chip = (page: Page) => page.locator(".sq-shell-kind-chip");
 const card = (page: Page, idx: number) =>
   page.locator(`.sq-shell-grid [role='option'][data-idx='${idx}']`);
+/** Each kind the contract knows: its label in the View menu and its word in a sentence. */
+const KIND_NAMES: Record<string, [string, string]> = {
+  image: ["Images", "images"],
+  gif: ["GIFs", "GIFs"],
+  video: ["Videos", "videos"],
+  url: ["Links", "links"],
+  post: ["Posts", "posts"],
+  note: ["Notes", "notes"],
+  file: ["Files", "files"],
+};
 
 async function settle(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
@@ -528,6 +538,43 @@ test("under Most viewed a hovered card says how often it was viewed; not under N
   await card(page, 1).hover();
   await card(page, 0).hover();
   await expect(page.locator(".sq-grid-caption")).toHaveCount(0);
+});
+
+test("the Trash with kinds chosen keeps its line, and Empty Trash… counts every item in it", async ({
+  page,
+}) => {
+  await openStory(page, "app-trash--open");
+  await settle(page);
+  const all = (await shown(page)).total;
+  await expect.poll(async () => (await shown(page)).kinds.length).toBe(all);
+  const { kinds } = await shown(page);
+  const some = kinds[0] ?? "";
+  const absent = Object.keys(KIND_NAMES).find((k) => !kinds.includes(k)) ?? "";
+  expect(kinds.some((k) => k !== some)).toBe(true);
+  const emptyTrashSays = async (n: number) => {
+    await page.getByRole("button", { name: "Empty Trash…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Empty the Trash?" });
+    await expect(dialog).toContainText(`All ${n} items in the Trash will be deleted for good`);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const choose = async (id: string) => {
+    await viewButton(page).click();
+    await kind(page, KIND_NAMES[id]?.[0] ?? "").click();
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toBeHidden();
+  };
+  await choose(some);
+  await expect.poll(async () => (await shown(page)).total).toBeLessThan(all);
+  await expect(page.getByText("Items in the Trash are deleted after 30 days.")).toBeVisible();
+  await emptyTrashSays(all);
+  // A kind the Trash does not hold: the empty result, and the line still offers Empty Trash….
+  await page.getByRole("button", { name: `Remove ${KIND_NAMES[some]?.[0]}` }).click();
+  await choose(absent);
+  const title = `No ${KIND_NAMES[absent]?.[1]} in the Trash`;
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByText("Items in the Trash are deleted after 30 days.")).toBeVisible();
+  await emptyTrashSays(all);
 });
 
 test("the Trash under Most viewed: a card's one hover caption is its days left", async ({

@@ -1102,10 +1102,12 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const inTrash = mode === "library" && view === "trash";
   const line = mode === "library" ? (inTrash ? TRASH_LINE : viewLine(view)) : null;
   // Board R11-1: the Trash's line shows once its items have loaded, never in the empty Trash
-  // (w7); its Empty Trash… is there whenever the Trash holds anything (also while searching).
-  const trashCount = text ? (snap?.info?.trashCount ?? 0) : status.total;
+  // (w7); its Empty Trash… is there whenever the Trash holds anything (also while searching or
+  // showing some kinds, when the grid's total is not the Trash's).
+  const narrowed = !!text || kinds.length > 0;
+  const trashCount = narrowed ? (snap?.info?.trashCount ?? 0) : status.total;
   const lineShown =
-    !inTrash || (status.state === "ready" && !error && (status.total > 0 || !!text));
+    !inTrash || (status.state === "ready" && !error && (status.total > 0 || narrowed));
 
   return (
     <ToastProvider toastManager={toasts} aboveSelectionBar={selected > 0}>
