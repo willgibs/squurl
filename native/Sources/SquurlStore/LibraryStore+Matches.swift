@@ -16,7 +16,8 @@ extension LibraryStore {
     /// into a full-text table of the connection's own (in its temporary schema) built with the
     /// index's tokenizer, which is asked with the search's own phrases (any of them, where a
     /// search asks for all). The table's marking of the matched words places the snippet. The
-    /// table is empty again when the call returns (a failure rolls the rows back).
+    /// table is emptied before the call returns, also when it fails part-way (a read commits
+    /// what its block wrote even when the block throws).
     public func textMatches(_ text: String, ids: [ItemID]) async throws -> [ItemID: TextMatch] {
         let raw = Array(Set(ids.map(\.rawValue)))
         guard !raw.isEmpty else { return [:] }
@@ -43,6 +44,7 @@ extension LibraryStore {
                     CREATE VIRTUAL TABLE IF NOT EXISTS temp.item_match
                     USING fts5(text, tokenize = '\(Schema.searchTokenizer)')
                     """)
+            defer { try? db.execute(sql: "DELETE FROM temp.item_match") }
             let insert = try db.makeStatement(
                 sql: "INSERT INTO temp.item_match (rowid, text) VALUES (?, ?)")
             // In the order of `fields`.
@@ -67,7 +69,6 @@ extension LibraryStore {
                         THEN highlight(item_match, 0, char(1), char(2)) END AS marked
                     FROM temp.item_match WHERE item_match MATCH ? ORDER BY rowid
                     """, arguments: [query])
-            try db.execute(sql: "DELETE FROM temp.item_match")
             for hit in hits {
                 let key: Int = hit["rowid"]
                 let id = ItemID(unchecked: rows[key / fields.count]["id"])
