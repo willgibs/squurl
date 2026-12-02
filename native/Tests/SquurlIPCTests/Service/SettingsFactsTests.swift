@@ -124,6 +124,48 @@ final class Tree {
         #expect(LibrarySize.walk(tree.root.appending(path: "Main.squurllibrary")) == 10)
         #expect(LibrarySize.walk(tree.root.appending(path: "Missing.squurllibrary")) == nil)
     }
+
+    @Test(arguments: [
+        // A mark, a joiner or a selector right after the home's slash joins it into one
+        // Character; the home is still a whole component.
+        ("/Users/al/\u{301}Lib", "~/\u{301}Lib"),
+        ("/Users/al/\u{200D}Lib", "~/\u{200D}Lib"),
+        ("/Users/al/\u{FE0F}Lib", "~/\u{FE0F}Lib"),
+        // Whatever the folder's name holds is kept as it is.
+        ("/Users/al/\u{202E}gpj.\n\u{7}\u{200B}Lib", "~/\u{202E}gpj.\n\u{7}\u{200B}Lib"),
+        ("/Users/alice/Lib", "/Users/alice/Lib"),
+        ("/Users/al\u{301}/Lib", "/Users/al\u{301}/Lib"),
+        ("/Users/al//Lib/./", "~/Lib"),
+    ])
+    func onlyAWholeComponentIsTheHome(_ folder: String, _ shown: String) {
+        let home = URL(filePath: "/Users/al")
+        #expect(LibrarySize.display(URL(filePath: folder), home: home) == shown)
+        // The same letters composed or decomposed are the same folder.
+        let composed = URL(filePath: "/Users/J\u{F6}rg")
+        #expect(
+            LibrarySize.display(URL(filePath: "/Users/Jo\u{308}rg/Lib"), home: composed) == "~/Lib")
+    }
+
+    @Test func aLinkOrAnotherLetterCaseInTheHomesPathIsStillTheHome() throws {
+        let tree = try Tree()
+        try tree.file("Real/Pictures/Squurl/squurl.db", bytes: 1)
+        let (real, linked) = (
+            tree.root.appending(path: "Real"), tree.root.appending(path: "Linked")
+        )
+        try FileManager.default.createSymbolicLink(at: linked, withDestinationURL: real)
+        // The temporary folder is itself behind a link (/var is /private/var).
+        #expect(real.path(percentEncoded: false).hasPrefix("/var/"))
+        let library = "Pictures/Squurl"
+        #expect(LibrarySize.display(real.appending(path: library), home: linked) == "~/" + library)
+        #expect(LibrarySize.display(linked.appending(path: library), home: real) == "~/" + library)
+        let resolved = real.resolvingSymlinksInPath().appending(path: library)
+        #expect(LibrarySize.display(resolved, home: real) == "~/" + library)
+        let values = try real.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        if values.volumeSupportsCaseSensitiveNames == false {
+            let other = tree.root.appending(path: "REAL/pictures/Squurl")
+            #expect(LibrarySize.display(other, home: real) == "~/" + library)
+        }
+    }
 }
 
 @Suite struct SettingsFactsCommandTests {

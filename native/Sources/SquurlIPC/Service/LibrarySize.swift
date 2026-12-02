@@ -79,17 +79,31 @@ final class LibrarySize: Sendable {
         return total
     }
 
-    /// `folder`'s path with `home` written as `~`; any other path as it is.
+    /// `folder`'s path with `home` written as `~` where the folder lies inside it, compared whole
+    /// component by whole component: as given, then with links resolved (which also finds a home
+    /// written in another letter case on a volume that ignores case). Any other path as it is.
     static func display(_ folder: URL, home: URL) -> String {
-        func plain(_ url: URL) -> String {
-            let path = url.standardizedFileURL.path(percentEncoded: false)
-            return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        let given = components(folder.standardizedFileURL.path(percentEncoded: false))
+        let pairs: [([String]?, [String]?)] = [
+            (given, components(home.standardizedFileURL.path(percentEncoded: false))),
+            (resolved(folder), resolved(home)),
+        ]
+        for case (let path?, let home?) in pairs where !home.isEmpty && path.starts(with: home) {
+            return (["~"] + path.dropFirst(home.count)).joined(separator: "/")
         }
-        let path = plain(folder)
-        let home = plain(home)
-        guard home != "/", !home.isEmpty else { return path }
-        if path == home { return "~" }
-        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
-        return path
+        return "/" + given.joined(separator: "/")
+    }
+
+    /// A path's components, split at every `/` scalar: split by Character, a combining mark or
+    /// joiner after a slash would hide the boundary inside one Character.
+    private static func components(_ path: String) -> [String] {
+        path.unicodeScalars.split(separator: "/").map { String(Substring($0)) }
+    }
+
+    /// The components of `url`'s real path, or nil when there is nothing at `url`.
+    private static func resolved(_ url: URL) -> [String]? {
+        guard let real = realpath(url.path(percentEncoded: false), nil) else { return nil }
+        defer { free(real) }
+        return components(String(cString: real))
     }
 }
