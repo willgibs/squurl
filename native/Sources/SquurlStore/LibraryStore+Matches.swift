@@ -69,31 +69,35 @@ extension LibraryStore {
                         THEN highlight(item_match, 0, char(1), char(2)) END AS marked
                     FROM temp.item_match WHERE item_match MATCH ? ORDER BY rowid
                     """, arguments: [query])
+            let row = { (key: Int) in rows[key / fields.count] }
             for hit in hits {
                 let key: Int = hit["rowid"]
-                let id = ItemID(unchecked: rows[key / fields.count]["id"])
+                let id = ItemID(unchecked: row(key)["id"])
                 found[id]?.fields.append(fields[key % fields.count])
-                if let marked: String = hit["marked"] {
-                    found[id]?.imageTextSnippet = Self.snippet(marked: marked)
+                if let marked: String = hit["marked"], let text: String = row(key)["image_text"] {
+                    found[id]?.imageTextSnippet = Self.snippet(marked: marked, text: text)
                 }
             }
             return found
         }
     }
 
-    /// The snippet around the first word the table marked (U+0001 before it, U+0002 after).
-    static func snippet(marked: String) -> String? {
-        var scalars: [Unicode.Scalar] = []
+    /// The snippet of `text` around the first word the table marked (U+0001 before it, U+0002
+    /// after) in its copy of `text`, where those two were spaces: the same places, so the cut
+    /// is made on the text itself, as the mock cuts it.
+    static func snippet(marked: String, text: String) -> String? {
+        var count = 0
         var start: Int?
         var end: Int?
         for scalar in marked.unicodeScalars {
             switch scalar {
-            case "\u{1}": if start == nil { start = scalars.count }
-            case "\u{2}": if end == nil, start != nil { end = scalars.count }
-            default: scalars.append(scalar)
+            case "\u{1}": if start == nil { start = count }
+            case "\u{2}": if end == nil, start != nil { end = count }
+            default: count += 1
             }
         }
-        guard let start, let end, end > start else { return nil }
+        let scalars = Array(text.unicodeScalars)
+        guard let start, let end, end > start, end <= scalars.count else { return nil }
         return snippet(scalars, word: start..<end)
     }
 

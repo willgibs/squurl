@@ -110,7 +110,34 @@ import Testing
         // A word of 120 or more is cut to its first 120.
         let long = String(repeating: "a", count: 130)
         #expect(cut("x " + long, 2..<132) == String(repeating: "a", count: 120))
-        #expect(LibraryStore.snippet(marked: "a \u{1}b\u{2} c") == "a b c")
+        #expect(LibraryStore.snippet(marked: "a \u{1}b\u{2} c", text: "a b c") == "a b c")
+    }
+
+    /// Cuts next to an emoji, a mark, a surrogate pair, a direction control or a control
+    /// character keep whole code points, as the mock's do (`text-search.test.ts`, same table).
+    @Test func snippetsNextToSpecialCharacters() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let (y, z) = (String(repeating: "y", count: 50), String(repeating: "z", count: 50))
+        for (text, snippet) in [
+            (y + " 😀quokka😀" + z, "😀quokka"),
+            (y + " quokka\u{20DD}" + z, "quokka"),
+            (y + " quokka\u{301} " + z, "quokka\u{301}"),
+            (y + " \u{202E}quokka\u{202C}" + z, "\u{202E}quokka"),
+            (y + " 👩\u{200D}👩\u{200D}👧quokka " + z, "👩\u{200D}👩\u{200D}👧quokka"),
+            (y + " ab\u{1}quokka\u{2} " + z, "ab\u{1}quokka\u{2}"),
+        ] {
+            let added = try await app.send(
+                "items.add", ["inputs": [["kind": "note", "text": "Read from a picture"]]])
+            let id = try #require(
+                (added.result["outcomes"] as? [[String: Any]])?.first?["id"] as? String)
+            _ = try await h.core.store.recordAnalysis(
+                ItemID(unchecked: id), AnalysisResult(text: text, textMethod: "test"))
+            let got = try await fields(app, "quokka", id)["imageTextSnippet"] as? String
+            #expect(
+                got.map { Array($0.unicodeScalars) } == Array(snippet.unicodeScalars),
+                "\(text.debugDescription)")
+        }
     }
 
     @Test func eachCallStartsFromAnEmptyTable() async throws {

@@ -1,7 +1,7 @@
 import { loadTextPairs, textPairSteps } from "@squurl/api/conformance";
 import { expect, test } from "vitest";
 import { MockLibrary } from "./index.ts";
-import { queryWords, words } from "./text-search.ts";
+import { firstMatch, queryWords, snippet, words } from "./text-search.ts";
 
 // filter.text as both cores share it (conformance scenario 39). The Swift store's TextSearchTests
 // read the same table. Unlike the scenario, this reports every query that disagrees.
@@ -95,4 +95,21 @@ test("edges of the word rule", () => {
   // The longest text a filter takes, 500 characters, is 250 words: every one is honoured.
   expect(queryWords("a ".repeat(249).concat("b"))).toEqual(["a", "b"]);
   expect(words("x ".repeat(250)).length).toBe(250);
+});
+
+test("the snippet keeps whole code points next to emoji, marks and control characters", () => {
+  // The same table as the Swift core's ItemMatchesTests.snippetsNextToSpecialCharacters.
+  const [y, z] = ["y".repeat(50), "z".repeat(50)];
+  const cases: [string, string][] = [
+    [`${y} 😀quokka😀${z}`, "😀quokka"],
+    [`${y} quokka\u20DD${z}`, "quokka"],
+    [`${y} quokka\u0301 ${z}`, "quokka\u0301"],
+    [`${y} \u202Equokka\u202C${z}`, "\u202Equokka"],
+    [`${y} 👩\u200D👩\u200D👧quokka ${z}`, "👩\u200D👩\u200D👧quokka"],
+    [`${y} ab\u0001quokka\u0002 ${z}`, "ab\u0001quokka\u0002"],
+  ];
+  for (const [text, expected] of cases) {
+    const at = firstMatch(queryWords("quokka") ?? [], text);
+    expect(at && snippet(text, at)).toBe(expected);
+  }
 });
