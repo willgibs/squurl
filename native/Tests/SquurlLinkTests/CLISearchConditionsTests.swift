@@ -54,6 +54,15 @@ import Testing
             .search(CLI.SearchRequest(tags: ["Swiss", "Bauhaus"]))
         #expect(unknown == 6)
         #expect(missing.err == ["No tag named Bauhaus."])
+
+        // A name with an escape sequence and a direction control is printed cleaned.
+        let hostile = Printed()
+        let named = await CLI(link: cliLink(app.location), output: hostile.output())
+            .search(CLI.SearchRequest(tags: ["Poster", "\u{1B}[31mred\u{202E}"]))
+        #expect(named == 6)
+        #expect(hostile.err == ["No tag named " + Terminal.clean("\u{1B}[31mred\u{202E}") + "."])
+        #expect(
+            !hostile.err.joined().unicodeScalars.contains { $0 == "\u{1B}" || $0 == "\u{202E}" })
     }
 
     @Test func theOptionsRepeat() throws {

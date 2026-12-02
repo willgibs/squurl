@@ -260,6 +260,7 @@ rows:
       - packages/api/conformance/scenarios/58-item-matches.yaml
       - packages/api/conformance/scenarios/59-item-matches-snippet.yaml
       - native/Tests/SquurlCoreTests/ItemMatchesTests.swift
+      - native/Tests/SquurlStoreTests/ItemMatchTableTests.swift
       - packages/core-mock/src/text-search.test.ts
       - native/Tests/SquurlCoreTests/TextSearchTests.swift
       - native/Tests/SquurlStoreTests/TagSearchTests.swift
