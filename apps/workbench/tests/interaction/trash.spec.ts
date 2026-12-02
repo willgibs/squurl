@@ -210,6 +210,21 @@ test("the card menu offers Restore, Delete Forever…, Open and Copy link addres
   await expect(page.getByRole("dialog", { name })).toBeVisible();
 });
 
+test("Open in the card menu shows the item in the focused view, which offers no Trash action", async ({
+  page,
+}) => {
+  await open(page, "card-menu");
+  await page.getByRole("menu").getByRole("menuitem", { name: "Open", exact: true }).click();
+  const view = page.getByRole("dialog").filter({ has: page.locator(".sq-focus-stage") });
+  await expect(view).toBeVisible();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector.getByRole("textbox", { name: "Title" })).toBeVisible();
+  for (const name of [/restore/i, /delete/i, /trash/i]) {
+    await expect(view.getByRole("button", { name })).toHaveCount(0);
+    await expect(inspector.getByRole("button", { name })).toHaveCount(0);
+  }
+});
+
 test("items the thirty-day rule deletes leave without a toast", async ({ page }) => {
   await open(page, "open");
   await page.evaluate(() => {
@@ -295,7 +310,7 @@ test("a held Return on either question's action sends one command", async ({ pag
   await expect(page.locator(".sq-toast", { hasText: "Deleted 3 items forever" })).toBeVisible();
   expect(await calls(page, "items.deleteForever")).toBe(1);
   // The repeats did not open the card that took focus.
-  await expect(page.getByRole("dialog", { name: "Item" })).toHaveCount(0);
+  await expect(page.locator(".sq-focus-stage")).toHaveCount(0);
 
   await setHook(page, "hold", "items.emptyTrash");
   const empty = await askEmpty(page);
