@@ -254,11 +254,25 @@ public enum ShellSmoke {
                 "shell.copyText writes the private pasteboard",
                 effects.board.string(forType: .string) == copied, text(commands["copy"]))
             let folder = library.url.standardizedFileURL.resolvingSymlinksInPath()
+            // In the order the page asked: an original, the library folder, the app.
+            func bare(_ url: URL) -> String {
+                let path = url.standardizedFileURL.resolvingSymlinksInPath()
+                    .path(percentEncoded: false)
+                return path.hasSuffix("/") ? String(path.dropLast()) : path
+            }
+            let shown = effects.revealed
             check(
                 "shell.reveal shows an original inside the library",
-                effects.revealed.count == 1
-                    && effects.revealed.allSatisfy { AppPath.contains($0, in: folder) },
-                "\(effects.revealed.map(\.lastPathComponent)) \(text(commands["reveal"]))")
+                shown.count == 3 && AppPath.contains(shown[0], in: folder),
+                "\(shown.map(\.lastPathComponent)) \(text(commands["reveal"]))")
+            check(
+                "shell.revealLibrary shows the library folder, whatever the page sends",
+                shown.count == 3 && bare(shown[1]) == bare(folder),
+                "\(shown.map(\.lastPathComponent)) \(text(commands["revealLibrary"]))")
+            check(
+                "shell.revealApp shows the running app",
+                shown.count == 3 && bare(shown[2]) == bare(Bundle.main.bundleURL),
+                "\(shown.map(\.lastPathComponent)) \(text(commands["revealApp"]))")
             check(
                 "shell.reveal refuses a path for an id",
                 commands["revealRefused"] as? String == "bad_request",
@@ -403,7 +417,7 @@ public enum ShellSmoke {
         return JSON.stringify(out);
         """#
 
-    /// The three host commands and the two preference commands through the bridge, as the page
+    /// The five host commands and the two preference commands through the bridge, as the page
     /// sends them.
     private static let hostChecks = #"""
         const bridge = window.squurlBridge;
@@ -421,6 +435,8 @@ public enum ShellSmoke {
         out.reveal = JSON.stringify(
           await ask("shell.reveal", { itemId: window.__squurlSmokeIds?.good ?? "none" }));
         out.revealRefused = (await ask("shell.reveal", { itemId: "../../etc/hosts" })).error ?? "shown";
+        out.revealLibrary = JSON.stringify(await ask("shell.revealLibrary", { path: "/etc" }));
+        out.revealApp = JSON.stringify(await ask("shell.revealApp", {}));
         // Two changes sent at once, as quick choices are: the later one is the one kept.
         const [, kept] = await Promise.all([
           ask("shell.setPreference", { key: "smoke.check", value: "first" }),

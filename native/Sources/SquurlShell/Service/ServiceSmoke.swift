@@ -167,8 +167,35 @@ import SquurlSpool
         check(
             "Inbox entry imported", after == before + 1 && failed?.isEmpty == true,
             "items \(before) -> \(after), failed \(failed.map { "\($0.count)" } ?? "?")")
+
+        // What Settings shows, asked through the page's bridge as the page asks.
+        let facts = (try? await page(settingsFacts, [:])) ?? [:]
+        let info = facts["app"] as? [String: Any] ?? [:]
+        let bundle = Bundle.main.bundleURL
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        check(
+            "app.info: the version, the running bundle's build and place",
+            info["version"] as? String == AppVersion.current && build != nil
+                && info["build"] as? String == build
+                && info["transientPlace"] as? String == AppPlace.transient(bundle)?.rawValue,
+            "\(facts["app"] ?? "?")")
+        let shown = (facts["storage"] as? [String: Any])?["displayPath"] as? String
+        let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
+        check(
+            "library.storage: the library's path, never the raw home folder",
+            shown.map { !$0.isEmpty && !$0.contains(home) } == true, "\(facts["storage"] ?? "?")")
         return checks
     }
+
+    /// `app.info` and `library.storage` through `core.request`; each result, or its error.
+    static let settingsFacts = #"""
+        const ask = async (command) => {
+          const reply = JSON.parse(await window.squurlBridge.request("core.request",
+            JSON.stringify({ v: 1, id: `smoke-${command}`, command, params: {} })));
+          return reply.result ?? reply.error;
+        };
+        return JSON.stringify({ app: await ask("app.info"), storage: await ask("library.storage") });
+        """#
 
     /// A small drawing whose bytes differ by `tag`, so each add is new to the library.
     static func drawingData(_ tag: String) -> Data {
