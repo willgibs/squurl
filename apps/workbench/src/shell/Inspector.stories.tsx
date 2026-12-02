@@ -6,6 +6,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 import { storyHost } from "./fakeHost.ts";
+import { storyAgent } from "./storyAgent.ts";
 
 declare global {
   interface Window {
@@ -422,9 +423,7 @@ function InspectorStory(setup: Setup): ReactElement {
       subscribe: (h) => real.subscribe(h),
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
     };
-    const agent = createCoreClient(
-      inProcessTransport(library.connect({ kind: "agent", name: "Story agent" })),
-    );
+    const agent = storyAgent(library);
     return { library, client, agent };
   });
   const [host] = useState(() => {

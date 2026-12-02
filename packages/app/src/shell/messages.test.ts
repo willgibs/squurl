@@ -1,6 +1,17 @@
+import { commandTable } from "@squurl/api/commands";
 import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limits";
+import { changeWords } from "@squurl/ui";
 import { describe, expect, it } from "vitest";
 import {
+  ACTIVITY_KEPT,
+  AGENTS_PAUSED,
+  agentAgo,
+  agentIsVerb,
+  agentName,
+  agentRowWords,
+  agentsConnected,
+  agentsWorking,
+  agentVerb,
   daysLeft,
   deletedForever,
   deleteForeverTitle,
@@ -99,5 +110,120 @@ describe("the Trash's words", () => {
     );
     expect(deletedForever(3)).toBe("Deleted 3 items forever");
     expect(deletedForever(1)).toBe("Deleted 1 item forever");
+  });
+});
+
+describe("an agent at work", () => {
+  it("has one verb for every command an agent sends", () => {
+    const table: [string, string][] = [
+      ["items.add", "adding"],
+      ["sync.upsert", "adding"],
+      ["tags.add", "tagging"],
+      ["tags.remove", "tagging"],
+      ["tags.rename", "tagging"],
+      ["tags.delete", "tagging"],
+      ["collections.create", "organizing"],
+      ["collections.addItems", "organizing"],
+      ["items.hide", "organizing"],
+      ["items.trash", "organizing"],
+      ["items.restore", "organizing"],
+      ["items.update", "organizing"],
+      ["items.query", "searching"],
+      ["items.similar", "searching"],
+      ["collections.list", "searching"],
+      ["tags.list", "searching"],
+      ["items.get", "looking"],
+      ["items.media", "looking"],
+      ["items.imageText", "looking"],
+      ["library.info", "working"],
+      ["history.undo", "working"],
+      ["something.new", "working"],
+    ];
+    for (const [command, verb] of table)
+      expect([command, agentVerb(command)]).toEqual([command, verb]);
+  });
+
+  it("has been given a verb for every command in the contract", () => {
+    // App-only commands (clients, extension, inbox, app, library) never come from an agent.
+    const [add, tag, org, find, look] = ["adding", "tagging", "organizing", "searching", "looking"];
+    const verbs: Record<string, string> = {
+      "items.add": add,
+      "sync.upsert": add,
+      "tags.add": tag,
+      "tags.remove": tag,
+      "tags.rename": tag,
+      "tags.update": tag,
+      "tags.delete": tag,
+      "collections.create": org,
+      "collections.update": org,
+      "collections.delete": org,
+      "collections.addItems": org,
+      "collections.removeItems": org,
+      "collections.reorder": org,
+      "items.hide": org,
+      "items.unhide": org,
+      "items.trash": org,
+      "items.restore": org,
+      "items.deleteForever": org,
+      "items.emptyTrash": org,
+      "items.update": org,
+      "items.query": find,
+      "items.matches": find,
+      "items.similar": find,
+      "collections.list": find,
+      "tags.list": find,
+      "history.list": find,
+      "items.get": look,
+      "items.media": look,
+      "items.imageText": look,
+    };
+    for (const command of Object.keys(commandTable))
+      expect([command, agentVerb(command)]).toEqual([command, verbs[command] ?? "working"]);
+    // A command that left the contract leaves the table too.
+    for (const command of Object.keys(verbs)) expect(command in commandTable, command).toBe(true);
+  });
+
+  it("says who works, who is connected and when, with names isolated and shortened", () => {
+    const iso = (s: string) => `⁨${s}⁩`;
+    expect(agentsWorking([{ name: "Claude Desktop", command: "tags.add" }])).toBe(
+      `${iso("Claude Desktop")} is tagging`,
+    );
+    // The capsule cuts only the name, so it gets the sentence in two parts.
+    expect(agentIsVerb({ name: "Claude Desktop", command: "tags.add" })).toEqual([
+      iso("Claude Desktop"),
+      " is tagging",
+    ]);
+    expect(
+      agentsWorking([
+        { name: "Claude Desktop", command: "tags.add" },
+        { name: "Cursor", command: "items.query" },
+      ]),
+    ).toBe("2 apps are working");
+    expect(agentsConnected([{ name: "Cursor" }])).toBe(`${iso("Cursor")} is connected`);
+    expect(agentsConnected([{ name: "A" }, { name: "B" }])).toBe("2 apps are connected");
+    expect(AGENTS_PAUSED).toBe("Agents are paused");
+    // Hostile names: controls, a direction override, invisibles; empty; very long.
+    const rlo = String.fromCodePoint(0x202e);
+    const zw = String.fromCodePoint(0x200b);
+    expect(agentName(`Ev${rlo}il\u0007 ${zw}App`)).toBe(iso("Evil App"));
+    expect(agentName(`${zw}\u0001`)).toBe(iso("Unnamed app"));
+    const long = agentName("A".repeat(300));
+    expect(Array.from(long).length).toBeLessThanOrEqual(42);
+    expect(agentAgo(0)).toBe("now");
+    expect(agentAgo(59_999)).toBe("now");
+    expect(agentAgo(60_000)).toBe("1 min ago");
+    expect(agentAgo(9 * 60_000 + 5)).toBe("9 min ago");
+    expect(ACTIVITY_KEPT).toBe("Kept on this Mac for 30 days");
+  });
+
+  it("gives a row the Agents page feed's words for the same activity", () => {
+    const change = { command: "collections.addItems", summary: "Added 12 items to “Interiors”" };
+    expect(agentRowWords({ command: "collections.addItems" }, change)).toBe(changeWords(change));
+    expect(agentRowWords({ command: "collections.addItems" }, change)).toBe(
+      "Added 12 items to “Interiors”",
+    );
+    // Before the history is read: the feed's table, as the feed shows a change without words.
+    expect(agentRowWords({ command: "tags.add" })).toBe("Tagged items");
+    expect(agentRowWords({ command: "items.query", summary: "Searched" })).toBe("Searched");
   });
 });

@@ -132,6 +132,13 @@ Board R11-5, options A and A, as the orchestrator chose them. One card travels a
 The targets are the rail's collection rows, Hidden (not from Hidden) and Trash; All, Inbox, Unsorted and Rediscover take nothing. The row under the pointer takes the current row's fill and a 1.5 px ink edge, never Ember, and the words by the pointer say what the drop will do: "Add 12 items to Interiors", "Hide 3 items", "Move 3 items to Trash". The drop is the built action with its toast and Undo. Dragging is not offered in the Trash, and the rail's list scrolls while the pointer rests within 24 px of its top or bottom edge.
 Dragging adds no keyboard shortcut: the selection bar's "Add to collection" stays the keyboard way. Dragging out of the window needs the Mac app and is a later lane.
 
+## An agent at work, round 12 (2026-11-30)
+
+Board R12-1, option A for acting, as the orchestrator chose it. The acorn says who is there: with nothing connected it is the built button and opens nothing; a small ink dot while a paired app is connected ("Claude Desktop is connected"); the pause mark while agents are paused ("Agents are paused"). No Ember until an app acts.
+While an app works, and for two seconds after its last command, the acorn steps out into the agent capsule of the recipes: the Ember cap, the thin Ember edge, "<App> is <verb>" from one verb table, and Pause; several apps stack their letter tiles ("2 apps are working"). The search keeps its left edge and narrows from 420 to 320 px so that nothing overlaps. The capsule crossfades, nothing pulses, and a change of state is announced once.
+A click on the acorn (also while paused) or on the capsule's words opens the popover: Pause all or Resume all, the connected apps, and under "Just now" the last five things agent apps did since the window opened, in the Agents page feed's words, with Undo for a change on hover and keyboard focus (the person's own change, so Cmd+Z takes it back); a search or a read has no Undo. The foot says how long activity is kept and opens the Agents page.
+As the window narrows, the search gives way first, down to 200 px; then the app's name is cut with an ellipsis, never " is <verb>" or Pause (the capsule is never wider than 280 px); when the name would keep less than 48 px the capsule folds into the acorn with its dot, whose tooltip then says the capsule's sentence. The toolbar's own width decides, never the window's or an overflow, so the answer is the same both ways.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.

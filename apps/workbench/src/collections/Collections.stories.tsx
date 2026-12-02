@@ -9,6 +9,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import { LIMITS } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import { storyAgent } from "../shell/storyAgent.ts";
 
 declare global {
   interface Window {
@@ -111,9 +112,7 @@ function CollectionsStory({
         return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
       }) as CoreClient["call"],
     };
-    const agent = createCoreClient(
-      inProcessTransport(library.connect({ kind: "agent", name: "Story agent" })),
-    );
+    const agent = storyAgent(library);
     window.__collectionsMock = {
       library,
       agent,

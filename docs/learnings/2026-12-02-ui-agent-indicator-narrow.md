@@ -1,0 +1,4 @@
+- 2026-12-02 (ui agent indicator, narrow window): a `snap-wide` story tagged `snap-width-<px>` as well gets a window that wide in the snap matrix (apps/workbench/tests/snap/matrix.spec.ts).
+- To decide from widths whether a part fits, keep it laid out while it is not shown (`visibility: hidden`, `position: absolute`, `inert`) so its least width is known in both states; a `:has()` rule on it must then skip that state (`:has(.sq-agent-capsule:not([data-folded]))`).
+- WebKit reports "ResizeObserver loop completed with undelivered notifications" as a page error while a test resizes main's own shell stories (app-shell--populated too): it is not the agent capsule's observer.
+- One app's capsule ("Claude Desktop is tagging") shows down to a 1065 px window, two apps down to 1112 px, the same in WebKit and Chromium; main's idle toolbar leaves the window below about 894 px.

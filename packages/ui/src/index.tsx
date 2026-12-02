@@ -15,6 +15,7 @@ export {
   RecentActivity,
   sessionWhen,
 } from "./components/ActivityFeed.tsx";
+export { AgentCapsule, type AgentCapsuleProps } from "./components/AgentCapsule.tsx";
 export { AgentMark } from "./components/AgentMark.tsx";
 export {
   type AgentAppView,

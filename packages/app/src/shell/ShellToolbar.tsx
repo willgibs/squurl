@@ -1,5 +1,6 @@
 import type { ItemKind, ItemSort } from "@squurl/api/types";
 import {
+  AgentCapsule,
   AgentMark,
   Button,
   Divider,
@@ -13,11 +14,14 @@ import {
   MenuSeparator,
   MenuTrigger,
   ModeSwitcher,
+  Popover,
+  PopoverTrigger,
   SearchField,
   Tag,
   Toolbar,
   ToolbarActions,
   Tooltip,
+  tileLetter,
 } from "@squurl/ui";
 import {
   Check,
@@ -32,7 +36,19 @@ import {
   Plus,
   SquarePlay,
 } from "lucide-react";
-import { memo, type ReactElement, type Ref } from "react";
+import {
+  memo,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
+import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
 import { type CardSize, KINDS, kindsChip, type Mode, ORDER_LABELS, ORDERS } from "./views.ts";
 
 const MODES: { id: Mode; label: string; href: string }[] = [
@@ -90,6 +106,10 @@ export interface ShellToolbarProps {
    */
   tag: string | null;
   onClearTag(): void;
+  /** Agent apps: connected, working or paused, and what they just did (round 12, board 1). */
+  agents: AgentsAtWork;
+  /** "Open Agents page": Settings, on Agents. */
+  onOpenAgentsPage(): void;
 }
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
@@ -137,7 +157,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
         ) : null
       }
       end={
-        <ToolbarActions>
+        <AgentsEnd agents={p.agents} onOpenAgentsPage={p.onOpenAgentsPage}>
           {p.libraryControls ? (
             <Menu>
               <MenuTrigger render={<IconButton label="View" />}>
@@ -207,12 +227,6 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               </MenuContent>
             </Menu>
           ) : null}
-          <Tooltip content="No agent is working">
-            <IconButton label="Agents: none working">
-              <AgentMark />
-            </IconButton>
-          </Tooltip>
-          <Divider />
           {p.onNewCollection ? (
             <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onNewCollection}>
               New collection
@@ -222,8 +236,244 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
               Add
             </Button>
           )}
-        </ToolbarActions>
+        </AgentsEnd>
       }
     />
   );
 });
+
+const ACORN = "sq-agents-acorn";
+const CAPSULE = "sq-agents-capsule";
+// The search column's least width (layout.css), and the least an app's name keeps in the capsule.
+const SEARCH_LEAST = 200;
+const NAME_LEAST = 48;
+
+/**
+ * The actions capsule with the acorn (round 12, board 1, option A): idle as built; an ink dot
+ * while an app is connected (w4); the pause mark while agents are paused (w5). While an app
+ * works the acorn leaves the capsule for the agent capsule beside it (w1, w3), and the search
+ * capsule gives up the width. A click on the acorn, or on the agent capsule's words, opens the
+ * popover (w6), placed under the end of the toolbar so it stays put as the capsule comes and goes.
+ */
+function AgentsEnd({
+  agents: a,
+  onOpenAgentsPage,
+  children,
+}: {
+  agents: AgentsAtWork;
+  onOpenAgentsPage: () => void;
+  /** The View menu (or nothing), then the one ink button. */
+  children: [ReactNode, ReactNode];
+}): ReactElement {
+  const end = useRef<HTMLDivElement>(null);
+  const acorn = useRef<HTMLButtonElement>(null);
+  // The agent capsule stays through its fade out, with the words it had.
+  const working = a.state === "working";
+  const [shown, setShown] = useState(working);
+  const [leaving, setLeaving] = useState(false);
+  const words = useRef(a.working);
+  if (working) words.current = a.working;
+  const capsule = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (working) {
+      setShown(true);
+      setLeaving(false);
+    } else if (shown) {
+      setLeaving(true);
+    }
+  }, [working, shown]);
+  // Without a fade (Reduce Motion) it leaves at once; otherwise when its fade ends.
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const el = capsule.current;
+    if (!el || getComputedStyle(el).animationName === "none") {
+      setShown(false);
+      setLeaving(false);
+      return;
+    }
+    const done = () => {
+      setShown(false);
+      setLeaving(false);
+    };
+    el.addEventListener("animationend", done, { once: true });
+    const t = setTimeout(done, 1000);
+    return () => {
+      el.removeEventListener("animationend", done);
+      clearTimeout(t);
+    };
+  }, [leaving]);
+  // Focus on the control that left (the acorn, the capsule's words or Pause) moves to the one
+  // that took its place, never to the page.
+  const focused = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const was = focused.current;
+    if (!was || (was.isConnected && !was.closest("[inert]"))) return;
+    focused.current = null;
+    const at = document.activeElement;
+    if (!at || at === document.body || at.closest("[inert]")) acorn.current?.focus();
+  });
+  useEffect(() => {
+    const el = end.current;
+    if (!el) return;
+    const onIn = (e: FocusEvent) => {
+      const t = e.target;
+      if (t instanceof HTMLElement && t.closest(`#${ACORN}, .sq-agent-capsule`))
+        focused.current = t;
+    };
+    const onOut = (e: FocusEvent) => {
+      const t = e.target;
+      queueMicrotask(() => {
+        if (focused.current === t && t instanceof HTMLElement && t.isConnected) {
+          focused.current = null;
+        }
+      });
+    };
+    el.addEventListener("focusin", onIn);
+    el.addEventListener("focusout", onOut);
+    return () => {
+      el.removeEventListener("focusin", onIn);
+      el.removeEventListener("focusout", onOut);
+    };
+  }, []);
+  // With the search at its least, the room left for the app's name decides: under 48 px (or under
+  // the whole name) the capsule folds and the acorn stands for it. The room comes from the
+  // toolbar's own width less its parts' least widths, so it is the same folded or not.
+  const name = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState<{ folded: boolean; room?: number }>({ folded: false });
+  const measure = useCallback(() => {
+    const box = end.current;
+    const cap = capsule.current;
+    const bar = box?.closest<HTMLElement>(".sq-toolbar");
+    const actions = box?.lastElementChild;
+    if (!box || !cap || !bar || !actions) return;
+    const width = (el: Element | null | undefined) => el?.getBoundingClientRect().width ?? 0;
+    const gap = (el: Element) => Number.parseFloat(getComputedStyle(el).columnGap) || 0;
+    const acornIn = actions.querySelector(`#${ACORN}`);
+    const room =
+      width(bar) -
+      width(bar.firstElementChild) -
+      2 * gap(bar) -
+      SEARCH_LEAST -
+      (width(cap) - width(name.current)) -
+      gap(box) -
+      (width(actions) - (acornIn ? width(acornIn) + gap(actions) : 0));
+    // scrollWidth is whole pixels: one more is never less than the name.
+    const whole = name.current ? name.current.scrollWidth + 1 : 0;
+    // A capsule fading out never comes back.
+    const folded =
+      room < Math.min(NAME_LEAST, whole) ||
+      (cap.hasAttribute("data-leaving") && cap.hasAttribute("data-folded"));
+    setFit((f) => (f.folded === folded && f.room === room ? f : { folded, room }));
+  }, []);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const bar = end.current?.closest(".sq-toolbar");
+    if (!shown || !bar) return;
+    const watch = new ResizeObserver(measure);
+    for (const el of [bar, bar.firstElementChild, end.current?.lastElementChild, capsule.current])
+      if (el) watch.observe(el);
+    return () => watch.disconnect();
+  }, [shown, measure]);
+  const folded = shown && fit.folded;
+  const paused = a.state === "paused";
+  // Folded, the acorn says what the capsule would.
+  const tip =
+    a.state === "connected"
+      ? agentsConnected(a.connected)
+      : a.state === "working"
+        ? agentsWorking(a.working)
+        : paused
+          ? AGENTS_PAUSED
+          : "No agent is working";
+  const several = words.current.length > 1;
+  const one = words.current.length === 1 ? words.current[0] : undefined;
+  const [who, is] = one ? agentIsVerb(one) : [];
+  return (
+    <Popover
+      open={a.open}
+      onOpenChange={(open) => a.setOpen(open)}
+      triggerId={shown && !folded ? CAPSULE : ACORN}
+    >
+      <div className="sq-shell-toolbar-end" ref={end}>
+        {shown ? (
+          <AgentCapsule
+            ref={capsule}
+            onPause={a.pause}
+            pausing={a.pausing}
+            leaving={leaving}
+            folded={folded}
+          >
+            <PopoverTrigger
+              id={CAPSULE}
+              ref={folded ? undefined : acorn}
+              render={<button type="button" className="sq-unbutton sq-shell-agent-words" />}
+            >
+              <AgentMark working />
+              {several ? (
+                <span className="sq-shell-agent-tiles" aria-hidden="true">
+                  {words.current.slice(0, 3).map((w) => (
+                    <span key={w.clientId} className="sq-activity-tile">
+                      {tileLetter(w.name)}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+              {one ? (
+                <span className="sq-shell-agent-text">
+                  <span
+                    ref={name}
+                    dir="auto"
+                    className="sq-shell-agent-name"
+                    style={folded || fit.room === undefined ? undefined : { maxWidth: fit.room }}
+                  >
+                    {who}
+                  </span>
+                  <span className="sq-shell-agent-verb">{is}</span>
+                </span>
+              ) : (
+                <span className="sq-shell-agent-text">{agentsWorking(words.current)}</span>
+              )}
+            </PopoverTrigger>
+          </AgentCapsule>
+        ) : null}
+        <ToolbarActions>
+          {children[0]}
+          {shown && !folded ? null : a.state === "idle" ? (
+            // Nothing connected: the built acorn, unchanged; it opens nothing (decision 1).
+            <Tooltip content={tip}>
+              <IconButton id={ACORN} ref={acorn} label="Agents: none working">
+                <AgentMark />
+              </IconButton>
+            </Tooltip>
+          ) : (
+            <Tooltip content={tip}>
+              <PopoverTrigger
+                id={ACORN}
+                ref={acorn}
+                render={<IconButton label={tip} className="sq-shell-acorn" />}
+              >
+                <AgentMark />
+                {a.state === "connected" || a.state === "working" ? (
+                  <span className="sq-shell-acorn-dot" aria-hidden="true" />
+                ) : paused ? (
+                  <span className="sq-shell-acorn-paused" aria-hidden="true">
+                    <i />
+                    <i />
+                  </span>
+                ) : null}
+              </PopoverTrigger>
+            </Tooltip>
+          )}
+          <Divider />
+          {children[1]}
+        </ToolbarActions>
+      </div>
+      <AgentsPopoverContent
+        agents={a}
+        onOpenAgentsPage={onOpenAgentsPage}
+        anchor={end}
+        finalFocus={acorn}
+      />
+    </Popover>
+  );
+}

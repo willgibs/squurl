@@ -104,6 +104,252 @@
 .sq-shell-view-menu {
   min-width: 236px;
 }
+/* Round 12, board 1 (A): the acorn, the agent capsule beside the actions capsule, the popover. */
+.sq-shell-toolbar-end {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-3);
+}
+.sq-shell-toolbar-wrap .sq-agent-capsule[data-leaving] {
+  pointer-events: none;
+}
+/* Never wider than 280 px: the app's name gives, and nothing else does. */
+.sq-shell-toolbar-wrap .sq-agent-capsule {
+  max-width: 280px;
+}
+.sq-shell-toolbar-wrap .sq-agent-capsule > .sq-icon-button,
+.sq-shell-agent-words > :not(.sq-shell-agent-text),
+.sq-shell-agent-verb {
+  flex: none;
+}
+/* Too narrow for the capsule: it is laid out where nobody sees it, so that its width stays known,
+   and the acorn with its dot stands for it in the actions capsule (w4). */
+.sq-shell-toolbar-end > .sq-agent-capsule[data-folded] {
+  position: absolute;
+  right: 0;
+  visibility: hidden;
+}
+/* w1: while the agent capsule shows, the search keeps its left edge and narrows from 420 to 320
+   px, or further where the capsule needs it, so that nothing overlaps; the first column keeps the
+   share it has without the capsule. */
+.sq-shell-toolbar-wrap .sq-toolbar:has(.sq-agent-capsule:not([data-folded])) {
+  grid-template-columns:
+    minmax(max-content, calc((100% - 2 * var(--sq-space-3) - var(--sq-search-width)) / 2))
+    minmax(200px, calc(var(--sq-search-width) - 100px)) minmax(max-content, 1fr);
+}
+.sq-shell-acorn {
+  position: relative;
+}
+/* w4: an app is connected. */
+.sq-shell-acorn-dot {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sq-text-primary);
+  box-shadow: 0 0 0 1.5px var(--sq-ground);
+}
+/* w5: agents are paused. */
+.sq-shell-acorn-paused {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--sq-ground);
+}
+.sq-shell-acorn-paused > i {
+  width: 2px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--sq-text-primary);
+}
+/* w1, w3: the capsule's words open the popover; the acorn and the tiles go with them. */
+.sq-shell-agent-words {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  min-width: 0;
+  height: 32px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: var(--sq-radius-capsule);
+  color: inherit;
+  font: inherit;
+}
+.sq-shell-agent-words:hover {
+  background: var(--sq-fill-control-on-glass);
+}
+.sq-shell-agent-text {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The name is cut, never " is <verb>". */
+.sq-shell-agent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-shell-agent-verb {
+  white-space: pre;
+}
+.sq-shell-agent-tiles {
+  display: flex;
+  flex: none;
+}
+.sq-shell-agent-tiles > .sq-activity-tile {
+  box-shadow: 0 0 0 1.5px var(--sq-ground);
+}
+.sq-shell-agent-tiles > .sq-activity-tile + .sq-activity-tile {
+  margin-left: -6px;
+}
+/* w6: the popover, on the menu's surface measures (14 px radius, 6 px padding). */
+.sq-shell-agents-pop {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: 36px;
+  align-items: center;
+  gap: 0 var(--sq-space-2);
+  width: 360px;
+  padding: 6px;
+  border-radius: var(--sq-radius-group);
+}
+.sq-shell-agents-pop > * {
+  grid-column: 1 / -1;
+}
+.sq-shell-agents-pop > .sq-shell-agents-mark {
+  grid-area: 1 / 1;
+  margin-left: 10px;
+}
+.sq-shell-agents-pop > .sq-popover-title {
+  grid-area: 1 / 2;
+  font: var(--sq-type-ui);
+  font-weight: 600;
+  color: var(--sq-text-primary);
+}
+.sq-shell-agents-pop > .sq-shell-agents-all {
+  grid-area: 1 / 3;
+  margin-right: 4px;
+}
+.sq-shell-agents-apps,
+.sq-shell-agents-done {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sq-shell-agents-app {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+}
+.sq-shell-agents-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-shell-agents-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-agents-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sq-text-secondary);
+}
+.sq-shell-agents-pop > hr.sq-menu-separator {
+  border: 0;
+}
+.sq-shell-agents-label {
+  margin: 0;
+  padding: 0 10px;
+}
+.sq-shell-agents-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 6px 4px 10px;
+  box-sizing: border-box;
+  border-radius: var(--sq-radius-row);
+}
+.sq-shell-agents-row:hover,
+.sq-shell-agents-row[data-preview~="hover"],
+.sq-shell-agents-row:focus-within {
+  background: var(--sq-fill-current);
+}
+.sq-shell-agents-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.sq-shell-agents-words,
+.sq-shell-agents-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sq-shell-agents-words {
+  font: var(--sq-type-ui);
+  line-height: 18px;
+}
+.sq-shell-agents-who {
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-agents-row > .sq-button,
+.sq-shell-agents-row > .sq-activity-tag {
+  flex: none;
+}
+/* Undo shows while its row is hovered or holds keyboard focus, as in the Agents page's feed. */
+.sq-shell-agents-undo {
+  opacity: 0;
+}
+.sq-shell-agents-row:hover .sq-shell-agents-undo,
+.sq-shell-agents-row[data-preview~="hover"] .sq-shell-agents-undo,
+.sq-shell-agents-row:focus-within .sq-shell-agents-undo,
+.sq-shell-agents-row[data-pending] .sq-shell-agents-undo {
+  opacity: 1;
+}
+.sq-shell-agents-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  height: 32px;
+  margin: 4px -6px -6px;
+  padding: 0 12px;
+  border-top: 0.5px solid var(--sq-line-divider);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}
+.sq-shell-agents-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  border-radius: var(--sq-radius-key);
+  font: var(--sq-type-caption);
+  font-weight: 500;
+  color: var(--sq-text-primary);
+}
 /* Board R11-2, w3: a view's line under the toolbar, in the room above the grid's first cards. */
 .sq-shell-view-line {
   position: absolute;

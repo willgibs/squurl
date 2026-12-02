@@ -1,0 +1,4 @@
+- 2026-12-02 (ui agent indicator, review): since contract 0.14.0 an agent's read is recorded, so its `agent.activity` names an `activityId` and `batchId` like a change; only `touched` says it changed the library (packages/data/src/agentWatch.ts).
+- A read sends no `changes` event, so a view built on `history.list` (ActivityStore) does not read again by itself after one: refresh it on the read's `agent.activity` while it is shown.
+- In Playwright, `keyboard.down(key)` on a key already down sends `repeat: true`: three downs and one up test "a held Return acts once".
+- To prove a lane did not move main's toolbar, build main's Storybook in a scratch `git worktree add --detach` checkout and compare `getBoundingClientRect` across widths in both engines; remove the checkout after.
