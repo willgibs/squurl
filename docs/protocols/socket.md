@@ -1,6 +1,6 @@
 # The local socket and client identity
 
-Status: accepted (2026-11-13). Contract: Core API 0.12.0 (`packages/api`). Decision record: `docs/adr/0007`.
+Status: accepted (2026-11-13). Contract: Core API 0.13.0 (`packages/api`). Decision record: `docs/adr/0007`.
 
 Every client other than the interface reaches the app through one Unix domain socket that the running app owns: the `squurl` CLI, the `squurl mcp` shim and `SquurlNativeHost`. The interface uses the web view bridge instead. Two layers answer on the socket: the **app-level service** (handshake, pairing, the client registry, pause, batches, the Inbox) and the **per-library core** (the Core API commands of the open library). Each accepted connection becomes one core session (client id, kind, name, scopes). Inside a session the messages are the Core API envelopes from `packages/api/src/envelope.ts`, unchanged.
 
@@ -52,7 +52,7 @@ Newline-delimited JSON, UTF-8: the framing of `squurl rpc --stdio` (`packages/ap
 The client's first line must be `hello`; anything else gets `bye` reason `hello_expected`. The app waits 10 seconds for it.
 
 ```json
-{"control":"hello","protocol":1,"apiVersion":"0.12.0",
+{"control":"hello","protocol":1,"apiVersion":"0.13.0",
  "client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_3q2-...43 chars"},
  "events":[],"library":"lib_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"}
 ```
@@ -66,6 +66,7 @@ The client's first line must be `hello`; anything else gets `bye` reason `hello_
 | `client.name` | Up to 120 characters, self-declared, used only as a suggestion when pairing. |
 | `client.token` | Optional. Absent or unknown starts the unpaired path. |
 | `client.origin` | Extension only: Chrome's caller origin (`native-host.md`). |
+| `client.browser` | Extension only, optional: the browser that started the native host, one of the ids in `native-host.md` ("Host manifest"); absent when the host cannot tell. An id not on that list counts as absent, and any other kind's is ignored (contract 0.13.0). |
 | `events` | Event names wanted: `changes`, `job.progress`, `media.ready`, `analysis.ready` (contract 0.7.0). The service drops any other name from the list without an error. `agent.activity` and `client.presence` are for the interface only. Default none. |
 | `library` | Optional library id the client expects. |
 
@@ -74,7 +75,7 @@ Unknown keys are ignored. Nothing in `hello`, `pair` or any envelope can set the
 A known token whose record has a different `label` or `kind` than `hello` claims is refused with `client_mismatch`. A paired, active client gets `welcome`:
 
 ```json
-{"control":"welcome","protocol":1,"apiVersion":"0.12.0","session":"s-7f3a",
+{"control":"welcome","protocol":1,"apiVersion":"0.13.0","session":"s-7f3a",
  "client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},
  "state":"active","batchId":null,
  "library":{"id":"lib_01JD3R...","name":"Main","root":"~/Pictures/Squurl/Main.squurllibrary"},
@@ -197,8 +198,8 @@ A connection that closes without `bye` fails every unanswered request with APP_N
 A paired agent, then a refused command:
 
 ```
-→ {"control":"hello","protocol":1,"apiVersion":"0.12.0","client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_..."}}
-← {"control":"welcome","protocol":1,"apiVersion":"0.12.0","session":"s-7f3a","client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},"state":"active","batchId":null,"library":{"id":"lib_01JD3R...","name":"Main","root":"..."},"limits":{"maxFrameBytes":33554432,"maxInFlight":64}}
+→ {"control":"hello","protocol":1,"apiVersion":"0.13.0","client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_..."}}
+← {"control":"welcome","protocol":1,"apiVersion":"0.13.0","session":"s-7f3a","client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},"state":"active","batchId":null,"library":{"id":"lib_01JD3R...","name":"Main","root":"..."},"limits":{"maxFrameBytes":33554432,"maxInFlight":64}}
 → {"v":1,"id":"r-1","command":"tags.add","params":{"name":"poster","itemIds":["itm_01JD..."]}}
 ← {"control":"batch","batchId":"bat_01JD3T..."}
 ← {"status":"ok","id":"r-1","result":{"tag":{"...":"..."},"created":true,"added":1,"alreadyTagged":0,"missing":[],"activityId":"act_01JD..."}}
@@ -233,7 +234,7 @@ All are in the contract (API 0.4.0, `packages/api/src/clients.ts`), settings sco
 | `clients.resetRegistry` | Starts a new, empty registry; every client pairs again. |
 | `clients.setupText` | The text Copy setup copies for an agent app. |
 
-The same service answers what Settings shows (API 0.12.0, `packages/api/src/app.ts` and `library.ts`), settings scope too: `app.info` (the app's version, its build and whether it runs from a place that will vanish) and `library.storage` (the library folder's path with the home folder written as `~`, and its size once measured in the background).
+The same service answers what Settings shows (API 0.12.0, `packages/api/src/app.ts` and `library.ts`), settings scope too: `app.info` (the app's version, its build and whether it runs from a place that will vanish) and `library.storage` (the library folder's path with the home folder written as `~`, and its size once measured in the background). The extension in each browser is turned on and off through it as well (API 0.13.0, `packages/api/src/extension.ts`), settings scope: `extension.browsers` and `extension.setBrowser` (`native-host.md`, "The extension in each browser").
 
 Events for the interface only: `client.presence`, `client.pairingRequested`, `client.pairingResolved`. ACCESS_DENIED carries `details.reason`: `not_paired`, `paused`, `revoked`, `denied` or `agents_off`. `allowedCommands` and `fileRoots` are host-only session options in the core, not schema.
 
