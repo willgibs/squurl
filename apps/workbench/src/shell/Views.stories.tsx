@@ -167,6 +167,23 @@ export const EmptyInCollection: Story = {
 /** No item of the chosen kind in the whole library: no other place to look. */
 export const EmptyInAll: Story = { args: { initial: { kinds: ["file"] } } };
 
+/** A tag view, three kinds and nothing: the tag before the chip, and "in the library". */
+export const EmptyInTag: Story = {
+  args: {
+    prepare: async (client) => {
+      const { tags } = await client.call("tags.list", {});
+      const serif = tags.find((t) => t.name === "serif");
+      if (!serif) throw new Error("no tag serif");
+      return { view: `tag:${serif.id}`, kinds: ["video", "gif", "url"] };
+    },
+  },
+};
+
+/** Words and a kind with no result: the built no-results state, with Show all kinds beside. */
+export const NoResultsWithKinds: Story = {
+  args: { initial: { kinds: ["video"], search: "zzzz" } },
+};
+
 /** Ordered by most viewed: a hovered card says how often it was viewed (its hover state, shown). */
 export const MostViewedHover: Story = {
   args: {

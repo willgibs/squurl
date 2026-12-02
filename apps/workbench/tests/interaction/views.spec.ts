@@ -65,6 +65,7 @@ test("an order is one choice: the first card changes, and it is remembered after
   await order(page, "Oldest first").click();
   await expect(menu(page)).toBeHidden();
   await expect(card(page, 0)).not.toHaveAttribute("aria-label", first ?? "");
+  await expect(chip(page)).toHaveCount(0);
   const oldest = await card(page, 0).getAttribute("aria-label");
   expect(await page.evaluate(() => window.__shellMock?.preferences.initial["library.order"])).toBe(
     '"oldest"',
@@ -710,4 +711,36 @@ test("names and words a person cannot trust: the title keeps its order; chip and
     await expect(chip(page)).toHaveText("Videos");
     expect(await boxes(), words.slice(0, 20)).toEqual(rest);
   }
+});
+
+test("a click outside closes the View menu and keeps what was ticked", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).click();
+  await kind(page, "Links").click();
+  await expect(menu(page)).toBeVisible();
+  const box = await page.getByRole("searchbox", { name: "Search this view" }).boundingBox();
+  if (!box) throw new Error("no search field");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(menu(page)).toBeHidden();
+  await expect(chip(page)).toHaveText("Links");
+});
+
+test("a tag view's empty result is in the library, with the tag token before the chip", async ({
+  page,
+}) => {
+  await openStory(page, "app-views--empty-in-tag");
+  await settle(page);
+  await expect(
+    page.getByRole("heading", { name: "No videos, GIFs, or links in the library" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search the library" })).toHaveCount(0);
+  await expect(page.getByText("Show every kind, or look in the whole library.")).toHaveCount(0);
+  const tokens = await page.evaluate(() =>
+    [...document.querySelectorAll(".sq-search .sq-shell-tag-token")].map((el) =>
+      el.classList.contains("sq-shell-kind-chip"),
+    ),
+  );
+  expect(tokens).toEqual([false, true]);
+  await expect(chip(page)).toHaveText("Videos, GIFs, Links");
 });
