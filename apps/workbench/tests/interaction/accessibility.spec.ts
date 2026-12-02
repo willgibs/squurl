@@ -33,7 +33,7 @@ test("landmarks lead to the rail, the toolbar and the grid", async ({ page }) =>
         - link "Boards"
       - searchbox "Search this view"
       - toolbar "Library actions":
-        - button "Card size"
+        - button "View"
         - 'button "Agents: none working"'
         - button "Add"
   `);
@@ -268,7 +268,7 @@ test("a save, a move to Trash and an undo are announced", async ({ page }) => {
 });
 
 test("the card size menu exposes which size is chosen", async ({ page }) => {
-  await page.getByRole("button", { name: "Card size" }).click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitemradio", { name: "Medium" })).toHaveAttribute(
     "aria-checked",
@@ -279,7 +279,7 @@ test("the card size menu exposes which size is chosen", async ({ page }) => {
     "false",
   );
   await menu.getByRole("menuitemradio", { name: "Large" }).click();
-  await page.getByRole("button", { name: "Card size" }).click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
   await expect(page.getByRole("menuitemradio", { name: "Large" })).toHaveAttribute(
     "aria-checked",
     "true",

@@ -1,0 +1,5 @@
+- Base UI's useButton activates a menu item on keydown and skips it when the item's own onKeyDown called `preventDefault()`: refusing `e.repeat` there makes a held Return tick once.
+- In Chromium a double click on a menu item that closes its menu sends the second click to what lies under it (a card opens); WebKit does not. A menu with several groups of choices needs `getByRole("group", { name })` to find the checked one.
+- A card's hover caption is MasonryGrid's `captionOf`/`captionIcon` (one slot, shown on hover and keyboard focus); a second caption portalled into the card lands on top of it. The Trash's days left keep that slot under every order.
+- Kinds narrow the grid as typed words do: whatever reads the grid's total as "what the view holds" (the Trash's Empty Trash count, its line) must treat chosen kinds like words. A centered state title is as wide as its longest unbroken word unless it may wrap anywhere.
+- The Chromium `test.fail` on a double click through a closing menu depends on timing: once under load the menu caught the second click and the test reported "expected to fail, but passed"; run alone three times after, it failed as expected each time.

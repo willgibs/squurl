@@ -56,18 +56,74 @@ export function EmptyState({ view }: { view: FixedView | "collection" | "tag" })
   );
 }
 
-export function NoResults({ text, onClear }: { text: string; onClear(): void }): ReactElement {
+export function NoResults({
+  text,
+  onClear,
+  onShowAllKinds,
+}: {
+  text: string;
+  onClear(): void;
+  /** Kinds are chosen too: a second way out (board R11-2, as chosen). */
+  onShowAllKinds?: (() => void) | undefined;
+}): ReactElement {
+  const clear = (
+    <Button variant="neutral" size="sm" onClick={onClear}>
+      Clear search
+    </Button>
+  );
   return (
     <Message
       title={`No results for “${text}”`}
       role="status"
       action={
-        <Button variant="neutral" size="sm" onClick={onClear}>
-          Clear search
-        </Button>
+        onShowAllKinds ? (
+          <div className="sq-shell-state-actions">
+            {clear}
+            <Button variant="neutral" size="sm" onClick={onShowAllKinds}>
+              Show all kinds
+            </Button>
+          </div>
+        ) : (
+          clear
+        )
       }
     >
       Try fewer words, or search another view.
+    </Message>
+  );
+}
+
+/**
+ * Board R11-2, w7: nothing of the chosen kinds in this view, and both ways out. In All there is
+ * no whole library to look in, so neither that button nor the line that offers it.
+ */
+export function NoKindResults({
+  title,
+  onShowAll,
+  onSearchLibrary,
+}: {
+  title: string;
+  onShowAll(): void;
+  onSearchLibrary?: (() => void) | undefined;
+}): ReactElement {
+  return (
+    <Message
+      title={title}
+      role="status"
+      action={
+        <div className="sq-shell-state-actions">
+          <Button variant="neutral" onClick={onShowAll}>
+            Show all kinds
+          </Button>
+          {onSearchLibrary ? (
+            <Button variant="outline" onClick={onSearchLibrary}>
+              Search the library
+            </Button>
+          ) : null}
+        </div>
+      }
+    >
+      {onSearchLibrary ? "Show every kind, or look in the whole library." : null}
     </Message>
   );
 }

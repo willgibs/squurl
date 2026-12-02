@@ -238,7 +238,7 @@ test("the toolbar actions are one Tab stop", async ({ page }) => {
   const stops = () =>
     bar.evaluate((el) => [...el.querySelectorAll("button")].map((b) => b.tabIndex));
   expect(await stops()).toEqual([0, -1, -1]);
-  await bar.getByRole("button", { name: "Card size" }).focus();
+  await bar.getByRole("button", { name: "View", exact: true }).focus();
   await page.keyboard.press("End");
   await expect(bar.getByRole("button", { name: "Add" })).toBeFocused();
   expect(await stops()).toEqual([-1, -1, 0]);

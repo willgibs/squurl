@@ -23,6 +23,8 @@ export interface SearchFieldProps {
   shortcut?: string;
   /** Tokens inside the field, before the text (a chosen colour, say). */
   children?: ReactNode;
+  /** Run by the clear button after the text; given, the button shows without text too (a token). */
+  onClear?: (() => void) | undefined;
   className?: string;
   inputRef?: Ref<HTMLInputElement>;
   "data-preview"?: string | undefined;
@@ -30,7 +32,7 @@ export interface SearchFieldProps {
 
 /**
  * The search capsule (recipes §2). A real `<input type="search">`; the system clear button is
- * hidden and a neutral one appears once there is text. Escape clears the text.
+ * hidden and a neutral one appears once there is text (or `onClear`). Escape clears the text.
  */
 export function SearchField({
   value,
@@ -40,6 +42,7 @@ export function SearchField({
   placeholder,
   shortcut,
   children,
+  onClear,
   className,
   inputRef,
   "data-preview": preview,
@@ -54,6 +57,7 @@ export function SearchField({
   };
   const clear = () => {
     set("");
+    onClear?.();
     own.current?.focus();
   };
 
@@ -84,7 +88,7 @@ export function SearchField({
         autoComplete="off"
         spellCheck={false}
       />
-      {text ? (
+      {text || onClear ? (
         <button
           type="button"
           className="sq-unbutton sq-search-clear"

@@ -1,15 +1,40 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
-// The library's views (board R11-2, as chosen): Unsorted lists the saves in no collection.
+// The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
+// kind chip, the empty result's two ways out, Unsorted, and the view count under Most viewed.
 
 // Every step waits on a condition; these limits only bound a hang on a loaded machine.
 test.describe.configure({ timeout: 180_000 });
 const expect = baseExpect.configure({ timeout: 60_000 });
 test.use({ viewport: { width: 1280, height: 800 } });
 
+const PLAYGROUND = "app-shell--playground";
+
+const viewButton = (page: Page) => page.getByRole("button", { name: "View", exact: true });
+const menu = (page: Page) => page.getByRole("menu");
+const kind = (page: Page, name: string) =>
+  menu(page).getByRole("menuitemcheckbox", { name, exact: true });
+const order = (page: Page, name: string) =>
+  menu(page).getByRole("menuitemradio", { name, exact: true });
+const chip = (page: Page) => page.locator(".sq-shell-kind-chip");
 const card = (page: Page, idx: number) =>
   page.locator(`.sq-shell-grid [role='option'][data-idx='${idx}']`);
+/** Each kind the contract knows: its label in the View menu and its word in a sentence. */
+const KIND_NAMES: Record<string, [string, string]> = {
+  image: ["Images", "images"],
+  gif: ["GIFs", "GIFs"],
+  video: ["Videos", "videos"],
+  url: ["Links", "links"],
+  post: ["Posts", "posts"],
+  note: ["Notes", "notes"],
+  file: ["Files", "files"],
+};
+/** Focus is somewhere on the page, never lost to its body. */
+const focusKept = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName ?? "BODY"))
+    .not.toBe("BODY");
 
 async function settle(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
@@ -28,6 +53,189 @@ async function shown(page: Page): Promise<{ total: number; kinds: string[]; view
     };
   });
 }
+
+test("an order is one choice: the first card changes, and it is remembered after a restart", async ({
+  page,
+}) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const first = await card(page, 0).getAttribute("aria-label");
+  await viewButton(page).click();
+  await expect(order(page, "Newest first")).toHaveAttribute("aria-checked", "true");
+  await order(page, "Oldest first").click();
+  await expect(menu(page)).toBeHidden();
+  await expect(card(page, 0)).not.toHaveAttribute("aria-label", first ?? "");
+  await expect(chip(page)).toHaveCount(0);
+  const oldest = await card(page, 0).getAttribute("aria-label");
+  expect(await page.evaluate(() => window.__shellMock?.preferences.initial["library.order"])).toBe(
+    '"oldest"',
+  );
+  // Another view keeps the window's order: Inbox, then All again.
+  await page.getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  await expect(card(page, 0)).toHaveAttribute("aria-label", oldest ?? "");
+  await page.evaluate(() => window.__remountShell?.());
+  await settle(page);
+  await expect(card(page, 0)).toHaveAttribute("aria-label", oldest ?? "");
+  await viewButton(page).click();
+  await expect(order(page, "Oldest first")).toHaveAttribute("aria-checked", "true");
+});
+
+test("two kinds ticked: the menu stays open, one chip lists both, its × shows every kind", async ({
+  page,
+}) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const before = (await shown(page)).total;
+  await viewButton(page).click();
+  await kind(page, "Videos").click();
+  await expect(menu(page)).toBeVisible();
+  await kind(page, "GIFs").click();
+  await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
+  await expect(kind(page, "All kinds")).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
+  await expect(menu(page)).toBeHidden();
+  await expect(chip(page)).toHaveCount(1);
+  await expect(chip(page)).toHaveText("Videos, GIFs");
+  await expect.poll(async () => (await shown(page)).total).toBeLessThan(before);
+  const { kinds } = await shown(page);
+  expect(kinds.length).toBeGreaterThan(0);
+  expect(kinds.every((k) => k === "video" || k === "gif")).toBe(true);
+  // Words typed beside the chip narrow the same result further.
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  await field.fill("zzzz");
+  await expect(page.getByRole("heading", { name: "No results for “zzzz”" })).toBeVisible();
+  const state = page.locator(".sq-shell-state");
+  await expect(state.getByRole("button", { name: "Show all kinds" })).toBeVisible();
+  await state.getByRole("button", { name: "Clear search" }).click();
+  await expect(field).toHaveValue("");
+  await expect(chip(page)).toHaveText("Videos, GIFs");
+  await page.getByRole("button", { name: "Remove Videos, GIFs" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect.poll(async () => (await shown(page)).total).toBe(before);
+});
+
+test("the capsule's clear button removes the chip, alone or with words", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const before = (await shown(page)).total;
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const clear = page.locator(".sq-search-clear");
+  await expect(clear).toHaveCount(0);
+  for (const words of ["", "dusk"]) {
+    await viewButton(page).click();
+    await kind(page, "Videos").click();
+    await page.keyboard.press("Escape");
+    await expect(chip(page)).toHaveText("Videos");
+    if (words) await field.fill(words);
+    await expect(clear).toHaveAccessibleName("Clear search");
+    await clear.click();
+    await expect(chip(page)).toHaveCount(0);
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await expect(clear).toHaveCount(0);
+    await expect.poll(async () => (await shown(page)).total).toBe(before);
+  }
+});
+
+test("the empty result in a collection: Search the library keeps the kinds and goes to All", async ({
+  page,
+}) => {
+  await openStory(page, "app-views--empty-in-collection");
+  await settle(page);
+  await expect(page.getByRole("heading", { name: "No videos in Swiss" })).toBeVisible();
+  await expect(page.getByText("Show every kind, or look in the whole library.")).toBeVisible();
+  await page.getByRole("button", { name: "Search the library" }).click();
+  await expect(page.getByRole("link", { name: "All", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await focusKept(page);
+  await expect(chip(page)).toHaveText("Videos");
+  await expect.poll(async () => (await shown(page)).kinds.length).toBeGreaterThan(0);
+  expect((await shown(page)).kinds.every((k) => k === "video")).toBe(true);
+  // Back in the collection, Show all kinds lifts the filter and shows what it holds.
+  await page.getByRole("link", { name: "Swiss" }).click();
+  await page.getByRole("button", { name: "Show all kinds" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect.poll(async () => (await shown(page)).total).toBe(4);
+  await focusKept(page);
+});
+
+test("the empty result in All offers only Show all kinds", async ({ page }) => {
+  await openStory(page, "app-views--empty-in-all");
+  await settle(page);
+  await expect(page.getByRole("heading", { name: "No files in the library" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search the library" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show all kinds" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect.poll(async () => (await shown(page)).total).toBeGreaterThan(0);
+  await focusKept(page);
+});
+
+test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it open", async ({
+  page,
+}) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(order(page, "Newest first")).toBeFocused();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
+  await expect(kind(page, "Videos")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(order(page, "Most viewed")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu(page)).toBeHidden();
+  await expect(viewButton(page)).toBeFocused();
+  await expect(chip(page)).toHaveText("Videos");
+  expect(await page.evaluate(() => window.__shellMock?.preferences.initial["library.order"])).toBe(
+    '"most_viewed"',
+  );
+});
+
+test("a kind acts once on a double click and on a held Return", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).click();
+  await kind(page, "Images").dblclick();
+  await expect(kind(page, "Images")).toHaveAttribute("aria-checked", "true");
+  await expect(menu(page)).toBeVisible();
+  await expect(chip(page)).toHaveText("Images");
+  // A held Return: the first press and one repeat.
+  await kind(page, "Videos").focus();
+  await expect(kind(page, "Videos")).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
+  await expect(chip(page)).toHaveText("Images, Videos");
+});
+
+// KNOWN in Chromium, outside this lane: a choice that closes its menu closes it on the first click
+// of a double click, so the second click lands on the card under the menu, selects it and opens it.
+// The built Card size menu did the same on main. WebKit, the app's engine, keeps the second click.
+test("a double click on Oldest first does not reach the card under the menu", async ({
+  page,
+  browserName,
+}) => {
+  test.fail(browserName === "chromium", "known: the second click reaches the card under the menu");
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).click();
+  await order(page, "Oldest first").dblclick();
+  await expect(menu(page)).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await page.locator(".sq-morph[data-open]").count()).toBe(0);
+  expect(await page.getByRole("option", { selected: true }).count()).toBe(0);
+});
 
 test("Unsorted lists only items in no collection; one added to a collection leaves it", async ({
   page,
@@ -317,4 +525,222 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page, b
     await page.keyboard.press("Enter");
     await expect(link).toHaveAttribute("aria-current", "page");
   }
+});
+
+test("under Most viewed a hovered card says how often it was viewed; not under Newest", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__storyPreferences = { "library.order": '"most_viewed"' };
+  });
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await expect.poll(async () => (await shown(page)).views.length).toBeGreaterThan(0);
+  const [views] = (await shown(page)).views;
+  const caption = card(page, 0).locator(".sq-grid-caption");
+  await expect(caption).toHaveText(views === 1 ? "Viewed once" : `Viewed ${views} times`);
+  await expect(caption).toHaveCSS("opacity", "0");
+  await card(page, 0).hover();
+  await expect(caption).toHaveCSS("opacity", "1");
+  await viewButton(page).click();
+  await order(page, "Newest first").click();
+  await card(page, 1).hover();
+  await card(page, 0).hover();
+  await expect(page.locator(".sq-grid-caption")).toHaveCount(0);
+});
+
+test("a change of view keeps the typed words, and the chip does the same", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  await viewButton(page).click();
+  await kind(page, "Videos").click();
+  await page.keyboard.press("Escape");
+  await field.fill("dusk");
+  for (const name of ["Unsorted", "Swiss", "Hidden", "Trash", "All"]) {
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(field).toHaveValue("dusk");
+    await expect(chip(page)).toHaveText("Videos");
+  }
+  // Words and kinds with no result: Show all kinds lifts the kinds and keeps focus on the page.
+  await field.fill("zzzz");
+  const state = page.locator(".sq-shell-state");
+  await state.getByRole("button", { name: "Show all kinds" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(field).toHaveValue("zzzz");
+  await focusKept(page);
+});
+
+test("the Trash with kinds chosen keeps its line, and Empty Trash… counts every item in it", async ({
+  page,
+}) => {
+  await openStory(page, "app-trash--open");
+  await settle(page);
+  const all = (await shown(page)).total;
+  await expect.poll(async () => (await shown(page)).kinds.length).toBe(all);
+  const { kinds } = await shown(page);
+  const some = kinds[0] ?? "";
+  const absent = Object.keys(KIND_NAMES).find((k) => !kinds.includes(k)) ?? "";
+  expect(kinds.some((k) => k !== some)).toBe(true);
+  const emptyTrashSays = async (n: number) => {
+    await page.getByRole("button", { name: "Empty Trash…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Empty the Trash?" });
+    await expect(dialog).toContainText(`All ${n} items in the Trash will be deleted for good`);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  const choose = async (id: string) => {
+    await viewButton(page).click();
+    await kind(page, KIND_NAMES[id]?.[0] ?? "").click();
+    await page.keyboard.press("Escape");
+    await expect(menu(page)).toBeHidden();
+  };
+  await choose(some);
+  await expect.poll(async () => (await shown(page)).total).toBeLessThan(all);
+  await expect(page.getByText("Items in the Trash are deleted after 30 days.")).toBeVisible();
+  await emptyTrashSays(all);
+  // A kind the Trash does not hold: the empty result, and the line still offers Empty Trash….
+  await page.getByRole("button", { name: `Remove ${KIND_NAMES[some]?.[0]}` }).click();
+  await choose(absent);
+  const title = `No ${KIND_NAMES[absent]?.[1]} in the Trash`;
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByText("Items in the Trash are deleted after 30 days.")).toBeVisible();
+  await emptyTrashSays(all);
+});
+
+test("the Trash under Most viewed: a card's one hover caption is its days left", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__storyPreferences = { "library.order": '"most_viewed"' };
+  });
+  await openStory(page, "app-trash--open");
+  await settle(page);
+  const idx = await page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    const moved = window.__trashMock?.moved[0];
+    if (!ctl || moved === undefined) return -1;
+    return [...Array(ctl.rows.count).keys()].findIndex((i) => ctl.rows.idAt(i) === moved);
+  });
+  expect(idx).toBeGreaterThanOrEqual(0);
+  await card(page, idx).hover();
+  await expect(card(page, idx).locator(".sq-grid-caption")).toHaveText("12 days left");
+  await expect(card(page, idx).locator(".sq-card-source")).toHaveCount(1);
+  await expect(page.locator(".sq-shell-grid").getByText(/^Viewed /)).toHaveCount(0);
+});
+
+test("names and words a person cannot trust: the title keeps its order; chip and capsule hold", async ({
+  page,
+}) => {
+  await openStory(page, "app-views--empty-in-collection");
+  await settle(page);
+  const title = page.locator(".sq-shell-state-title");
+  await expect(title).toHaveText("No videos in Swiss");
+  const id = await page.evaluate(async () => {
+    const m = window.__viewsMock;
+    if (!m) throw new Error("no story hooks");
+    const { collections } = await m.client.call("collections.list", {});
+    return String(collections.find((x) => x.name === "Swiss")?.id ?? "");
+  });
+  const c = String.fromCodePoint;
+  const names = [
+    `${c(0x202e)}evil name`,
+    `${c(0x2067)}isolate${c(0x202b)}embed`,
+    `tab${c(9)}here${c(10)}line${c(7)}bell`,
+    `${c(0x200b, 0x2060, 0xfeff)}Swiss`,
+    `${c(0x405)}wiss`,
+    "W".repeat(200),
+    "Moodboard ".repeat(20).trim(),
+    c(0x2800),
+  ];
+  const area = await page.locator(".sq-shell-grid-area").boundingBox();
+  const unsafe = (text: string) =>
+    [...text].some((ch) => {
+      const n = ch.codePointAt(0) ?? 0;
+      return (
+        n < 0x20 ||
+        n === 0x7f ||
+        (n >= 0x200b && n <= 0x200f) ||
+        (n >= 0x202a && n <= 0x202e) ||
+        (n >= 0x2060 && n <= 0x2069) ||
+        n === 0xfeff
+      );
+    });
+  let before = "No videos in Swiss";
+  for (const name of names) {
+    await page.evaluate(
+      async ([target, n]) => {
+        const m = window.__viewsMock;
+        if (!m) throw new Error("no story hooks");
+        const { collections } = await m.client.call("collections.list", {});
+        const into = collections.find((x) => String(x.id) === target);
+        if (!into) throw new Error("no collection");
+        await m.client.call("collections.update", { id: into.id, name: n });
+      },
+      [id, name] as const,
+    );
+    await expect.poll(async () => (await title.textContent()) ?? "").not.toBe(before);
+    const text = (await title.textContent()) ?? "";
+    before = text;
+    expect(text.startsWith("No videos in "), text).toBe(true);
+    expect(text.slice("No videos in ".length).trim(), text).not.toBe("");
+    expect(unsafe(text), text).toBe(false);
+    const box = await title.boundingBox();
+    expect(box && area && box.x >= area.x && box.x + box.width <= area.x + area.width, text).toBe(
+      true,
+    );
+  }
+  // Words beside the chip: the toolbar, the capsule and the chip keep their place and size.
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const boxes = () =>
+    page.evaluate(() =>
+      [".sq-shell-toolbar", ".sq-search", ".sq-shell-kind-chip"].map((s) => {
+        const b = document.querySelector(s)?.getBoundingClientRect();
+        return b ? [b.x, b.y, b.width, b.height].map(Math.round) : null;
+      }),
+    );
+  const rest = await boxes();
+  for (const words of [
+    ...names.slice(0, 5),
+    "x".repeat(300),
+    `${c(0x202e)}${"y".repeat(4999)}`,
+    "   ",
+  ]) {
+    await field.fill(words);
+    await expect(chip(page)).toHaveText("Videos");
+    expect(await boxes(), words.slice(0, 20)).toEqual(rest);
+  }
+});
+
+test("a click outside closes the View menu and keeps what was ticked", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  await viewButton(page).click();
+  await kind(page, "Links").click();
+  await expect(menu(page)).toBeVisible();
+  const box = await page.getByRole("searchbox", { name: "Search this view" }).boundingBox();
+  if (!box) throw new Error("no search field");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(menu(page)).toBeHidden();
+  await expect(chip(page)).toHaveText("Links");
+});
+
+test("a tag view's empty result is in the library, with the tag token before the chip", async ({
+  page,
+}) => {
+  await openStory(page, "app-views--empty-in-tag");
+  await settle(page);
+  await expect(
+    page.getByRole("heading", { name: "No videos, GIFs, or links in the library" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search the library" })).toHaveCount(0);
+  await expect(page.getByText("Show every kind, or look in the whole library.")).toHaveCount(0);
+  const tokens = await page.evaluate(() =>
+    [...document.querySelectorAll(".sq-search .sq-shell-tag-token")].map((el) =>
+      el.classList.contains("sq-shell-kind-chip"),
+    ),
+  );
+  expect(tokens).toEqual([false, true]);
+  await expect(chip(page)).toHaveText("Videos, GIFs, Links");
 });

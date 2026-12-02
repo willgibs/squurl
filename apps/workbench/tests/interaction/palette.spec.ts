@@ -328,7 +328,7 @@ test("Cmd+K over the focused view, then Escape twice: palette, then the view", a
 test("Cmd+K with a menu open: the menu gives way, and focus comes back to the page", async ({
   page,
 }) => {
-  const trigger = page.getByRole("button", { name: "Card size" });
+  const trigger = page.getByRole("button", { name: "View", exact: true });
   await trigger.click();
   await expect(page.getByRole("menu")).toBeVisible();
   await open(page);

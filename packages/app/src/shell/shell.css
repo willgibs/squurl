@@ -93,6 +93,17 @@
 .sq-shell-tag-token > .sq-tag-remove {
   flex: none;
 }
+/* Board R11-2, w6: the kind chip stops at 170 px; the kinds it lists end in an ellipsis. */
+.sq-shell-kind-chip {
+  max-width: 170px;
+}
+.sq-shell-kind-chip > .sq-icon {
+  flex: none;
+}
+/* Board R11-2, w4: the View menu's width. */
+.sq-shell-view-menu {
+  min-width: 236px;
+}
 /* Board R11-2, w3: a view's line under the toolbar, in the room above the grid's first cards. */
 .sq-shell-view-line {
   position: absolute;
@@ -312,6 +323,8 @@
 }
 .sq-shell-state-title {
   margin: 0;
+  /* A name or words with no break (an empty result's place) wrap inside the grid area. */
+  overflow-wrap: anywhere;
   font: var(--sq-type-title);
   letter-spacing: var(--sq-type-title-tracking);
   color: var(--sq-text-primary);
@@ -321,6 +334,10 @@
   margin: 0 0 var(--sq-space-2);
   font: var(--sq-type-body);
   color: var(--sq-text-secondary);
+}
+.sq-shell-state-actions {
+  display: flex;
+  gap: 6px;
 }
 /* DERIVED: loading says nothing for a moment, then a quiet caption fades in. */
 .sq-shell-loading .sq-shell-state-text {

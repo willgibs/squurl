@@ -1,5 +1,5 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, KeyboardEvent, MouseEvent, ReactElement, ReactNode } from "react";
 import { usePopupLayerClass, usePopupRoot } from "../modal.ts";
 import { cx } from "./util.tsx";
 
@@ -80,6 +80,11 @@ export interface MenuItemProps {
   label?: string;
   /** One choice of several (a size, a sort): the item becomes a menuitemradio with this state. */
   checked?: boolean;
+  /**
+   * With `checked`: one of several choices that may be ticked together (the kinds to show). The
+   * item becomes a menuitemcheckbox, picking it leaves the menu open, and a double click acts once.
+   */
+  multiple?: boolean;
 }
 
 export function MenuItem({
@@ -90,14 +95,33 @@ export function MenuItem({
   disabled,
   label,
   checked,
+  multiple = false,
 }: MenuItemProps): ReactElement {
+  // The second click of a double click on an item that stays open would undo the first.
+  const once =
+    onClick && multiple
+      ? (e: MouseEvent) => {
+          if (e.detail < 2) onClick();
+        }
+      : onClick;
   return (
     <BaseMenu.Item
       className="sq-menu-item"
       disabled={disabled ?? false}
-      {...(onClick ? { onClick } : {})}
+      closeOnClick={!multiple}
+      {...(once ? { onClick: once } : {})}
+      {...(multiple
+        ? {
+            // A held Return or Space repeats its key; only the first press ticks.
+            onKeyDown: (e: KeyboardEvent) => {
+              if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+            },
+          }
+        : {})}
       {...(label ? { label } : {})}
-      {...(checked === undefined ? {} : { role: "menuitemradio", "aria-checked": checked })}
+      {...(checked === undefined
+        ? {}
+        : { role: multiple ? "menuitemcheckbox" : "menuitemradio", "aria-checked": checked })}
     >
       {icon}
       <span className="sq-menu-label">{children}</span>
