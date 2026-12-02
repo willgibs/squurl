@@ -63,6 +63,8 @@ final class NativeCommands {
     /// Opening an address, copying and showing a file in Finder; a fake in every test and the
     /// smoke run.
     var effects: any HostEffects
+    /// The app `shell.revealApp` shows; a made-up one in tests.
+    var appBundle = Bundle.main.bundleURL
     private let log = Logger(subsystem: "com.squurl.app", category: "native")
 
     private var menuOpen = false

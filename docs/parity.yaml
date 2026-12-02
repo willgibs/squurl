@@ -352,6 +352,11 @@ rows:
     status: in-progress
     tests:
       - apps/workbench/tests/interaction/settings.spec.ts
+      - packages/api/conformance/scenarios/63-app-info.yaml
+      - packages/api/conformance/scenarios/64-library-storage.yaml
+      - native/Tests/SquurlIPCTests/Service/SettingsFactsTests.swift
+      - native/Tests/SquurlShellTests/HostCommandTests.swift
+    note: "app.info, library.storage (API 0.12.0), shell.revealLibrary and shell.revealApp answer what the General and About pages need (version, build, an app that runs from a temporary place, where the library is and its size); the pages themselves are not built yet."
   - id: system.snapshots
     area: system
     title: "Daily snapshots; zip export; integrity check on launch"

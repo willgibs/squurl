@@ -510,6 +510,31 @@
       ],
       "type": "object"
     },
+    "AppInfoParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "AppInfoResult": {
+      "properties": {
+        "build": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+        },
+        "transientPlace": {
+          "$ref": "#/$defs/TransientPlace"
+        },
+        "version": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "type": "object"
+    },
     "BatchID": {
       "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
       "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -2779,6 +2804,28 @@
       ],
       "type": "object"
     },
+    "LibraryStorageParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "LibraryStorageResult": {
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "displayPath": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "displayPath"
+      ],
+      "type": "object"
+    },
     "MatchField": {
       "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.",
       "enum": [
@@ -3519,6 +3566,15 @@
       "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
       "format": "date-time",
       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    },
+    "TransientPlace": {
+      "description": "Why the app runs from a place that will vanish: translocated by Gatekeeper, inside a temporary folder, or on a read-only disk image.",
+      "enum": [
+        "translocated",
+        "temporary",
+        "disk_image"
+      ],
       "type": "string"
     },
     "UndoActivity": {

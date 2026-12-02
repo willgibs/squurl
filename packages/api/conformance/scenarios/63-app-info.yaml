@@ -1,0 +1,21 @@
+name: app info
+description: app.info says which version of the app runs and, when it applies, its build and that it runs from a place that will vanish. Only the app may ask; an agent, the command-line tool that asked for settings and the extension are refused.
+layer: service
+covers: [app.info]
+clients:
+  agent: { kind: agent }
+  cli: { kind: cli, scopes: [read, settings] }
+  extension: { kind: extension }
+steps:
+  - call: app.info
+    expect: { result: { version: { $type: string } } }
+  - call: app.info
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: app.info
+    as: cli
+    note: only the app can hold settings; the cli's request for it was dropped
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: app.info
+    as: extension
+    expect: { error: { code: SCOPE_DENIED } }

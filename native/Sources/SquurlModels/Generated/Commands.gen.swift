@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.11.0"
+    public static let version = "0.12.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -341,6 +341,20 @@ extension API {
             public static let info = CommandInfo(name: "inbox.discard", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
+        /// The app's version, build and whether it runs from a temporary place.
+        public enum AppInfo: APICommand {
+            public typealias Params = API.AppInfoParams
+            public typealias Result = API.AppInfoResult
+            public static let info = CommandInfo(name: "app.info", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Where the library is, written with ~, and how large it is once measured.
+        public enum LibraryStorage: APICommand {
+            public typealias Params = API.LibraryStorageParams
+            public typealias Result = API.LibraryStorageResult
+            public static let info = CommandInfo(name: "library.storage", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
         /// Every command, in table order.
         public static let all: [CommandInfo] = [
             LibraryInfo.info,
@@ -388,6 +402,8 @@ extension API {
             InboxFailed.info,
             InboxRetry.info,
             InboxDiscard.info,
+            AppInfo.info,
+            LibraryStorage.info,
         ]
 
         /// The commands one layer answers; each layer routes exactly these.

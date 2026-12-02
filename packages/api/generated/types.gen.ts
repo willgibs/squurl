@@ -139,6 +139,14 @@ export interface ApiError {
   details?: Record<string, JsonValue> | undefined;
 }
 
+export type AppInfoParams = Record<string, never>;
+
+export interface AppInfoResult {
+  version: string;
+  build?: string | undefined;
+  transientPlace?: TransientPlace | undefined;
+}
+
 /** A group of activities that undo together: "bat_" and a 26-character ULID. */
 export type BatchID = string & z.$brand<"BatchID">;
 
@@ -731,6 +739,13 @@ export interface LibraryInfoResult {
   caller: CallerInfo;
 }
 
+export type LibraryStorageParams = Record<string, never>;
+
+export interface LibraryStorageResult {
+  displayPath: string;
+  bytes?: number | undefined;
+}
+
 /** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture. */
 export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText";
 export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText"] as const;
@@ -933,6 +948,10 @@ export interface TagsUpdateResult {
 
 /** UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ. */
 export type Timestamp = string;
+
+/** Why the app runs from a place that will vanish: translocated by Gatekeeper, inside a temporary folder, or on a read-only disk image. */
+export type TransientPlace = "translocated" | "temporary" | "disk_image";
+export const TransientPlaceValues = ["translocated", "temporary", "disk_image"] as const;
 
 export interface UndoActivity {
   kind: "activity";

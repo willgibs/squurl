@@ -4,7 +4,9 @@
 // serves the library and starts the client service (`clients.json`, `credentials/`, `Inbox/`) and
 // the socket server (`<folder>/run/core.sock`) in a temporary folder. The app is not a socket
 // client (the interface uses the bridge), so the "app" client and any other app-kind client talk
-// over stdio, where the host routes `clients.*` and `inbox.*` to the service as the bridge does.
+// over stdio, where the host routes the service's commands (`clients.*`, `inbox.*`, `app.info`,
+// `library.storage`) to the service as the bridge does. The host's home folder is the temporary
+// folder that holds the library (`CFFIXED_USER_HOME`), so `${home}` names a folder the core sees.
 // Every other client connects to the socket, as `docs/protocols/socket.md` describes:
 //   paired: the app creates it with clients.create, and it says hello with the token the service
 //           wrote to credentials/<label>.token;
@@ -307,20 +309,24 @@ export function socketAdapter(options: SocketOptions): Adapter {
       const folder = join(dir, "S");
       const clock = join(dir, "clock");
       let offset = 0;
-      const host = new Host(options.command, [
-        "rpc",
-        "--stdio",
-        "--library",
-        join(dir, "Conformance.squurllibrary"),
-        "--fake-fetch",
-        "--service",
-        folder,
-        "--extension-origin",
-        EXTENSION_ORIGIN,
-        // The file holds milliseconds the core adds to the time (advanceDays).
-        "--fake-clock",
-        clock,
-      ]);
+      const host = new Host(
+        options.command,
+        [
+          "rpc",
+          "--stdio",
+          "--library",
+          join(dir, "Conformance.squurllibrary"),
+          "--fake-fetch",
+          "--service",
+          folder,
+          "--extension-origin",
+          EXTENSION_ORIGIN,
+          // The file holds milliseconds the core adds to the time (advanceDays).
+          "--fake-clock",
+          clock,
+        ],
+        { ...process.env, CFFIXED_USER_HOME: dir },
+      );
       const onSocket = new Map<string, Client>();
       let serial = 0;
       const app = (command: string, params: unknown) =>
@@ -371,6 +377,7 @@ export function socketAdapter(options: SocketOptions): Adapter {
         throw error;
       }
       return {
+        home: dir,
         send(client, request) {
           if (!(client in clients) && client !== "app") throw new Error(`no client ${client}`);
           const socket = onSocket.get(client);

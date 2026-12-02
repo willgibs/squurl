@@ -2,6 +2,7 @@
 // adapter and reports every step that did not match. Adapters: in-process (the mock core, any
 // CoreHandler) and stdio (the real core over newline-delimited JSON).
 import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -113,6 +114,8 @@ export interface Session {
   connect?(client: string): Promise<ResponseEnvelope>;
   /** Moves the core's injected clock forward (`advanceDays` steps). */
   advanceClock?(ms: number): Promise<void>;
+  /** The home folder the core under test sees, when it is not the runner's own. */
+  readonly home?: string;
   close(): Promise<void>;
 }
 
@@ -329,7 +332,8 @@ const show = (v: unknown): string => {
 export async function runScenario(scenario: Scenario, adapter: Adapter): Promise<ScenarioResult> {
   const clients: Record<string, ClientSpec> = { app: { kind: "app" }, ...(scenario.clients ?? {}) };
   const session = await adapter.open(clients);
-  const vars: Vars = {};
+  // `${home}`: the home folder the core under test sees.
+  const vars: Vars = { home: session.home ?? homedir() };
   const failures: string[] = [];
   let n = 0;
   // Per client: how many of its events earlier `await` steps have looked past.

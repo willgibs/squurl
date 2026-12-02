@@ -1,0 +1,25 @@
+name: library storage
+description: library.storage says where the library folder is, with the home folder written as ~, and answers at once whether or not its size has been measured yet. Only the app may ask; an agent, the command-line tool that asked for settings and the extension are refused.
+layer: service
+covers: [library.storage]
+clients:
+  agent: { kind: agent }
+  cli: { kind: cli, scopes: [read, settings] }
+  extension: { kind: extension }
+steps:
+  - call: library.storage
+    note: the first answer may come before any measurement, so bytes is not asked for
+    expect: { result: { displayPath: { $type: string, $not: { $includes: "${home}" } } } }
+  - call: library.storage
+    note: asked again at once, while the first measurement may still run
+    expect: { result: { displayPath: { $not: { $includes: "${home}" } } } }
+  - call: library.storage
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: library.storage
+    as: cli
+    note: only the app can hold settings; the cli's request for it was dropped
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: library.storage
+    as: extension
+    expect: { error: { code: SCOPE_DENIED } }

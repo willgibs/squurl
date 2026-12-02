@@ -2,7 +2,13 @@ import { MAX_REQUEST_BYTES } from "@squurl/api";
 import type { Event } from "@squurl/api/types";
 import { createApi, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { expect, test } from "vitest";
-import { createMockCore, MockLibrary } from "./index.ts";
+import {
+  createMockCore,
+  MOCK_APP_INFO,
+  MOCK_LIBRARY_STORAGE,
+  MOCK_LONG_LIBRARY_PATH,
+  MockLibrary,
+} from "./index.ts";
 
 test("the same seed gives the same library, ids included", async () => {
   const a = createApi(createMockCore({ seed: 7, validate: true }));
@@ -252,6 +258,31 @@ test("the link indexes stay equal to a full scan through writes, rollback and un
     });
   }
   check();
+});
+
+test("app.info and library.storage answer what a story sets, within the contract", async () => {
+  const core = createMockCore({ items: 0, validate: true });
+  expect(await core.call("app.info")).toEqual(MOCK_APP_INFO);
+  expect(await core.call("library.storage")).toEqual(MOCK_LIBRARY_STORAGE);
+  for (const transientPlace of ["translocated", "temporary", "disk_image"] as const) {
+    core.library.service.appInfo = { version: "0.0.0", transientPlace };
+    expect(await core.call("app.info")).toEqual({ version: "0.0.0", transientPlace });
+  }
+  // The longest path the contract allows; a size not measured yet.
+  expect(MOCK_LONG_LIBRARY_PATH).toHaveLength(1024);
+  core.library.service.storage = { displayPath: MOCK_LONG_LIBRARY_PATH };
+  expect(await core.call("library.storage")).toEqual({ displayPath: MOCK_LONG_LIBRARY_PATH });
+  core.library.service.storage = { displayPath: `${MOCK_LONG_LIBRARY_PATH}x` };
+  await expect(core.call("library.storage")).rejects.toThrow();
+});
+
+test("a phone is refused app.info and library.storage, even one that asks for settings", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  const phone = lib.connect({ kind: "phone", name: "iPhone", scopes: ["add", "settings"] });
+  for (const command of ["app.info", "library.storage"] as const) {
+    const reply = await phone.handle({ v: 1, id: command, command, params: {} });
+    expect(reply).toMatchObject({ status: "error", error: { code: "SCOPE_DENIED" } });
+  }
 });
 
 test("latency is adjustable and the library can be locked", async () => {

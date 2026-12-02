@@ -23,7 +23,8 @@
             let origins: Set<String> = extensionOrigin.map { [$0] } ?? []
             let service = ClientService(
                 ClientService.Configuration(
-                    folder: folder, extensionOrigins: { origins }, log: RPCHost.log,
+                    folder: folder, library: core.store.package.root,
+                    extensionOrigins: { origins }, log: RPCHost.log,
                     helperPath: Bundle.main.executablePath))
             self.service = service
             var settings = InboxImporter.Configuration()

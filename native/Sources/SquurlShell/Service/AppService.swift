@@ -16,7 +16,7 @@ public struct ServicePaths: Sendable {
     public var browserRoot: URL
     /// The bundled helpers: `squurl` and `SquurlNativeHost`.
     public var helpers: URL
-    /// Whether manifests wait for an app that stays put (`BrowserExtension.transientPlace`).
+    /// Whether manifests wait for an app that stays put (`AppPlace.transient`).
     /// Off only in tests, whose app sits in a temporary folder.
     var judgesAppPlace = true
 
@@ -135,7 +135,8 @@ public final class AppService: Sendable {
         self.browser = browser
         let service = ClientService(
             ClientService.Configuration(
-                folder: paths.supportFolder, extensionOrigins: { browser.origins() },
+                folder: paths.supportFolder, library: library.store.package.root,
+                extensionOrigins: { browser.origins() },
                 log: { Self.log.error("\($0, privacy: .public)") },
                 helperPath: paths.helper.path(percentEncoded: false)))
         self.service = service

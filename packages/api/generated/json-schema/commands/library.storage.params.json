@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where the library is, written with ~, and how large it is once measured.",
+  "properties": {},
+  "title": "library.storage",
+  "type": "object"
+}

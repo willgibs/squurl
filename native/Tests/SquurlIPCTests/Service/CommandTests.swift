@@ -46,6 +46,8 @@ import Testing
             ("clients.remove", ["id": id]),
             ("clients.resetRegistry", [:]),
             ("clients.setupText", ["setup": "cursor"]),
+            ("app.info", [:]),
+            ("library.storage", [:]),
         ]
         #expect(Set(calls.map(\.0)) == ClientService.commands)
         for (command, params) in calls {

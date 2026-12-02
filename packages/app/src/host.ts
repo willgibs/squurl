@@ -45,6 +45,10 @@ export interface HostServices {
   copyText?(text: string): Promise<void>;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
+  /** Shows the library folder in Finder (the Mac app; absent in a browser). */
+  revealLibrary?(): Promise<void>;
+  /** Shows the app itself in Finder (the Mac app; absent in a browser). */
+  revealApp?(): Promise<void>;
   /**
    * The person's choices about how this copy of the app shows things, kept by the host (the Mac
    * app: `preferences.json` in its support folder). Only preferences.ts reads or writes them.

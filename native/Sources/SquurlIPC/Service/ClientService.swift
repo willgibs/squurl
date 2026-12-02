@@ -28,8 +28,8 @@ public struct PairingLimits: Sendable, Hashable {
 /// The app-level service: the consent store (docs/protocols/socket.md, docs/adr/0005, 0007).
 ///
 /// It keeps the app-wide client registry and credential files, turns what a connecting client
-/// presents into an identity or a refusal, runs pairing, answers `clients.*` (and routes
-/// `inbox.*`), and tells the host when sessions must change. It is independent of the socket:
+/// presents into an identity or a refusal, runs pairing, answers `clients.*`, `app.info` and
+/// `library.storage` (and routes `inbox.*`), and tells the host when sessions must change. It is independent of the socket:
 /// the transport calls `authenticate`, `requestPairing`, `sessionOpened`/`sessionClosed`,
 /// `checkAccess` before every core request, and `handle` for service commands.
 ///
@@ -43,6 +43,9 @@ public final class ClientService: Sendable {
         /// The app's support folder (`~/Library/Application Support/Squurl`), holding
         /// `clients.json` and `credentials/`.
         public var folder: URL
+        /// The open library's folder, which `library.storage` describes; nil when the host
+        /// serves none (the command then fails).
+        public var library: URL?
         public var now: @Sendable () -> Date
         public var limits: PairingLimits
         /// The extension origins the app wrote into native-messaging manifests.
@@ -53,17 +56,25 @@ public final class ClientService: Sendable {
         /// app's config. By default the one inside the running app bundle
         /// (`Contents/Helpers/squurl`); nil outside a bundle unless the host gives one.
         public var helperPath: String?
+        /// The running app bundle, whose build and place `app.info` reports. By default the
+        /// bundle this process runs in; nil outside one (tests, the debug host).
+        public var appBundle: URL? = Configuration.bundledApp()
+        /// The person's home folder, which `library.storage` writes as `~`.
+        public var home = FileManager.default.homeDirectoryForCurrentUser
         /// Tests only: called before each file step, to simulate a crash there.
         var fault: FaultHook?
+        /// Tests only: how `library.storage` measures the folder.
+        var walk: @Sendable (URL) -> Int? = LibrarySize.walk
 
         public init(
-            folder: URL, now: @escaping @Sendable () -> Date = { Date() },
+            folder: URL, library: URL? = nil, now: @escaping @Sendable () -> Date = { Date() },
             limits: PairingLimits = PairingLimits(),
             extensionOrigins: @escaping @Sendable () -> Set<String> = { [] },
             log: @escaping @Sendable (String) -> Void = { _ in },
             helperPath: String? = Configuration.bundledHelper()
         ) {
             self.folder = folder
+            self.library = library
             self.now = now
             self.limits = limits
             self.extensionOrigins = extensionOrigins
@@ -73,9 +84,13 @@ public final class ClientService: Sendable {
 
         /// The helper inside the running app bundle, or nil when this process is not in one.
         public static func bundledHelper() -> String? {
+            bundledApp()?.appending(path: "Contents/Helpers/squurl").path
+        }
+
+        /// The app bundle this process runs in, or nil when it is not in one.
+        public static func bundledApp() -> URL? {
             let bundle = Bundle.main.bundleURL
-            guard bundle.pathExtension == "app" else { return nil }
-            return bundle.appending(path: "Contents/Helpers/squurl").path
+            return bundle.pathExtension == "app" ? bundle : nil
         }
     }
 
@@ -122,6 +137,9 @@ public final class ClientService: Sendable {
     let origins: @Sendable () -> Set<String>
     let log: @Sendable (String) -> Void
     let helperPath: String?
+    let appBundle: URL?
+    /// `library.storage`'s answers; nil when the host serves no library.
+    let size: LibrarySize?
     let state: Mutex<State>
     let host = Mutex(Host())
 
@@ -134,6 +152,12 @@ public final class ClientService: Sendable {
         origins = configuration.extensionOrigins
         log = configuration.log
         helperPath = configuration.helperPath
+        appBundle = configuration.appBundle
+        size = configuration.library.map {
+            LibrarySize(
+                folder: $0, home: configuration.home, now: configuration.now,
+                walk: configuration.walk)
+        }
         var initial = State()
         do {
             let registry = try files.load()

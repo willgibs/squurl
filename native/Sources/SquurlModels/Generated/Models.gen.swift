@@ -748,6 +748,54 @@ extension API {
         }
     }
 
+    public struct AppInfoParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct AppInfoResult: APIPayload {
+        public var version: String
+        public var build: String?
+        public var transientPlace: TransientPlace?
+
+        public init(version: String, build: String? = nil, transientPlace: TransientPlace? = nil) {
+            self.version = version
+            self.build = build
+            self.transientPlace = transientPlace
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case version
+            case build
+            case transientPlace
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.version = try c.decode(String.self, forKey: .version)
+            self.build = try c.decodeAbsentOrValue(String.self, forKey: .build)
+            self.transientPlace = try c.decodeAbsentOrValue(TransientPlace.self, forKey: .transientPlace)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(version, forKey: .version)
+            try c.encodeIfPresent(build, forKey: .build)
+            try c.encodeIfPresent(transientPlace, forKey: .transientPlace)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.version, at: path + ".version", min: 1, max: 32, into: &issues)
+            if let v = self.build {
+                APICheck.string(v, at: path + ".build", min: 1, max: 32, into: &issues)
+            }
+        }
+    }
+
     /// The client making the request, as the core sees it.
     public struct CallerInfo: APIPayload {
         public var id: ClientID
@@ -3369,6 +3417,49 @@ extension API {
         }
     }
 
+    public struct LibraryStorageParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct LibraryStorageResult: APIPayload {
+        public var displayPath: String
+        public var bytes: Int?
+
+        public init(displayPath: String, bytes: Int? = nil) {
+            self.displayPath = displayPath
+            self.bytes = bytes
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case displayPath
+            case bytes
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.displayPath = try c.decode(String.self, forKey: .displayPath)
+            self.bytes = try c.decodeAbsentOrValue(Int.self, forKey: .bytes)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(displayPath, forKey: .displayPath)
+            try c.encodeIfPresent(bytes, forKey: .bytes)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.displayPath, at: path + ".displayPath", min: 1, max: 1024, into: &issues)
+            if let v = self.bytes {
+                APICheck.number(Double(v), at: path + ".bytes", min: 0, max: 9007199254740991, into: &issues)
+            }
+        }
+    }
+
     /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.
     public enum MatchField: String, Codable, Hashable, Sendable, CaseIterable {
         case title = "title"
@@ -4274,6 +4365,13 @@ extension API {
     /// UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.
     /// `Date` in Swift; coded only by `APICoders`.
     public typealias Timestamp = Date
+
+    /// Why the app runs from a place that will vanish: translocated by Gatekeeper, inside a temporary folder, or on a read-only disk image.
+    public enum TransientPlace: String, Codable, Hashable, Sendable, CaseIterable {
+        case translocated = "translocated"
+        case temporary = "temporary"
+        case diskImage = "disk_image"
+    }
 
     /// A case of `UndoTarget` (kind = "activity").
     public struct UndoActivity: APIPayload {

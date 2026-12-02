@@ -37,3 +37,19 @@ export const LibraryInfoResult = named(
     caller: CallerInfo,
   }),
 );
+
+export const LibraryStorageParams = named("LibraryStorageParams", z.object({}));
+
+export const LibraryStorageResult = named(
+  "LibraryStorageResult",
+  z.object({
+    /** The library folder's path, with the person's home folder written as `~`. */
+    displayPath: z.string().min(1).max(1024),
+    /**
+     * Bytes in everything in the library folder: originals, previews and the database. Absent
+     * until it has been measured; measured off the request path, again when the newest
+     * measurement is older than 60 seconds.
+     */
+    bytes: z.int().nonnegative().optional(),
+  }),
+);

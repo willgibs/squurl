@@ -119,7 +119,7 @@ export function macPreferences(
 
 /**
  * Media, Quick Look, file intake, the Settings menu item, opening addresses, copying and "Show in
- * Finder" through the shell (BRIDGE.md).
+ * Finder" (an original, the library folder, the app) through the shell (BRIDGE.md).
  */
 export function macHost(bridge: SquurlBridge): HostServices {
   const call = (command: string, payload: unknown) =>
@@ -138,6 +138,12 @@ export function macHost(bridge: SquurlBridge): HostServices {
     ...macCommands(bridge),
     reveal: async (id) => {
       await bridge.request("shell.reveal", JSON.stringify({ itemId: id }));
+    },
+    revealLibrary: async () => {
+      await bridge.request("shell.revealLibrary", "{}");
+    },
+    revealApp: async () => {
+      await bridge.request("shell.revealApp", "{}");
     },
   };
 }
