@@ -28,6 +28,20 @@ export const ActivityTouched = named(
   },
 );
 
+export const ActivityRead = named(
+  "ActivityRead",
+  z.object({
+    /** How many commands were merged into this activity: at least 1. */
+    calls: z.int().min(1),
+    /** How many items those commands returned, added up call by call. */
+    items: z.int().nonnegative(),
+  }),
+  {
+    description:
+      "A read by an agent, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the newest activity of its batch when that is a read of the same command by the same client less than 60 seconds old; it cannot be undone.",
+  },
+);
+
 export const Activity = named(
   "Activity",
   z.object({
@@ -44,12 +58,14 @@ export const Activity = named(
      * client is removed). Absent only on activities written before contract 0.10.0.
      */
     clientKind: ClientKind.optional(),
-    /** The command that made the change, such as items.trash or history.undo. */
+    /** The command, such as items.trash, history.undo or (a read) items.query. */
     command: z.string().max(64),
     /** One sentence per command, the same on every core (README, "Activity"). */
     summary: z.string().max(500).optional(),
-    /** What the change touched. Absent only on activities written before contract 0.10.0. */
+    /** What the change touched. Absent on a read and on activities written before contract 0.10.0. */
     touched: ActivityTouched.optional(),
+    /** Set when this activity is a read (contract 0.12.0): how many calls and items. */
+    read: ActivityRead.optional(),
     at: Timestamp,
     /** Set when this activity is an undo. */
     undoes: ActivityID.optional(),

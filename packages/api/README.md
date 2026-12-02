@@ -23,7 +23,8 @@ each activity, and one sentence per command in `summary`; see "Activity"; in 0.1
 reading that stopped early; see "Windowed queries", "Why an item matched" and "Picture analysis";
 in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings facts"; in 0.13.0
 `extension.browsers` and `extension.setBrowser`, the browser extension turned on per browser; see
-"The extension in each browser").
+"The extension in each browser"; in 0.14.0 an agent's reads in the activity record, `read` on
+`Activity` and the CONFLICT reason `nothing_to_undo`; see "Activity").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -473,7 +474,8 @@ the text "Connect an app" shows and copies for an agent app (`docs/protocols/mcp
 bundled helper's path: a settings file's JSON spread over lines, or for Claude Code one command.
 Tokens and their hashes never appear in any result.
 
-**Activity.** Every change is one activity (`history.list`); reads are not recorded. Who made it
+**Activity.** Every change is one activity (`history.list`), and what an agent app searches,
+reads and looks at is listed for the person too, like its changes (see "Reads"). Who made it
 is kept with it as it was then: `clientName` is the name the client had and `clientKind` its kind
 when the activity was written, so a later rename does not rewrite the history and a removed
 client's activity still says what kind of client it was. `touched` says what the change touched,
@@ -487,9 +489,24 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 `agent.activity` carries the agent's `clientKind` and, when the command changed the library, the
 `touched` of the activity it names.
 
+**Reads.** A read by a client of kind `agent` is recorded when the command returns a person's
+items: `items.query`, `items.get`, `items.media`, `items.imageText`, `items.matches`,
+`items.similar` and `sync.changes` (not `library.info`, `collections.list`, `tags.list` or
+`history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
+commands were merged into it, and `items`, how many items they returned, added up call by call
+(`sync.changes`: the distinct items its changes name); it has no `touched`. Counts only: nothing
+says which items were read, and the words of a search are not kept. A read joins the newest
+activity of its batch when that is a read of the same command by the same client and less than
+60 seconds old (`calls` and `items` grow, `at` becomes now, the sentence is written again);
+otherwise it is a new activity. Its `agent.activity` names the activity it was recorded in. A
+read that cannot be recorded is refused with the store's error, never answered unrecorded. A read
+by the app, the extension or a phone is not recorded. Reads are kept `ACTIVITY_KEEP_DAYS` like
+every activity, and cannot be undone (see "Undo").
+
 `summary` is one sentence per command, the same on every core: sentence case, no full stop,
 American English; "item" or "items" with the number that really changed; a collection or a tag
-named as it was at that moment, each name cut to 60 characters (59 and "…"); at most three tag
+named as it was at that moment, each name cut to 60 characters (59 and "…", counted as a reader
+sees them: a joined emoji, a flag or a letter with its accent is one); at most three tag
 names, then "and 2 more"; never an item's title, address, note or file name.
 
 | Command | `summary` |
@@ -509,11 +526,18 @@ names, then "and 2 more"; never an item's title, address, note or file name.
 | `tags.rename` | Renamed tag wayfinding to signage |
 | `tags.update` | Edited tag wayfinding |
 | `tags.delete` | Deleted tag wayfinding |
-| `history.undo` | Undid: and the undone activity's sentence (none when it has none), cut to 500 characters |
+| `history.undo` | Undid: and the undone activity's sentence (none when it has none), cut to the contract's 500 UTF-16 code units, "…" included, never inside a character |
 | `sync.upsert` | Imported 3 items |
 | `items.deleteForever` | Deleted 3 items forever |
 | `items.emptyTrash` | Emptied the Trash (3 items) |
 | `trash.expire` | Deleted 3 items that were in the Trash for 30 days (1 item that was); the days are `TRASH_DAYS_BEFORE_DELETION` |
+| `items.query` (a read) | Searched the library; from the second call: Searched the library 12 times |
+| `items.similar` (a read) | Looked for similar pictures; Looked for similar pictures 3 times |
+| `sync.changes` (a read) | Read changes to the library; Read changes to the library 4 times |
+| `items.get` (a read) | Read 24 items (Read 1 item) |
+| `items.media` (a read) | Looked at 8 pictures (Looked at 1 picture) |
+| `items.imageText` (a read) | Read the text in 8 pictures (Read the text in 1 picture) |
+| `items.matches` (a read) | Checked what matched in 24 items (Checked what matched in 1 item) |
 
 **Undo.** `history.undo` takes one activity or a batch (`{ kind: "activity" | "batch", id }`);
 undoing an undo redoes. It fails with CONFLICT `changed_since` (and changes nothing) if the
@@ -523,7 +547,9 @@ on an item whose add is undone); `force` removes those too, in the same undoable
 Clients other than the app and the CLI (agents, the extension, a phone) may undo only their own
 activities, and a batch only when every activity in it is theirs; otherwise SCOPE_DENIED with
 `details.reason: "not_own_activity"`, and nothing changes. They cannot use `force` (SCOPE_DENIED,
-`"force_not_allowed"`). `history.list` stays readable with the read scope.
+`"force_not_allowed"`). A read cannot be undone: naming one answers CONFLICT `nothing_to_undo`
+and changes nothing; undoing a batch skips its reads, and a batch with nothing left to undo but
+reads answers the same CONFLICT. `history.list` stays readable with the read scope.
 Mutating results return `activityId` (null when nothing changed) so callers can undo exactly
 what they did.
 

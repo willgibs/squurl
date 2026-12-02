@@ -52,7 +52,10 @@ export const Event = named(
         clientKind: ClientKind,
         command: z.string().max(64),
         summary: z.string().max(500).optional(),
-        /** Set when the command changed the library. */
+        /**
+         * Set when the command changed the library, or when it was a read the library records
+         * (the activity it was recorded in, merged or new; README, "Activity").
+         */
         activityId: ActivityID.optional(),
         batchId: BatchID.optional(),
         /** Set when the command changed the library: what the activity `activityId` touched. */

@@ -12,13 +12,14 @@ extension API {
         public var command: String
         public var summary: String?
         public var touched: ActivityTouched?
+        public var read: ActivityRead?
         public var at: Date
         public var undoes: ActivityID?
         public var undoneBy: ActivityID?
         public var deleted: Int?
         public var cannotUndo: ActivityCannotUndo?
 
-        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil, command: String, summary: String? = nil, touched: ActivityTouched? = nil, at: Date, undoes: ActivityID? = nil, undoneBy: ActivityID? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
+        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil, command: String, summary: String? = nil, touched: ActivityTouched? = nil, read: ActivityRead? = nil, at: Date, undoes: ActivityID? = nil, undoneBy: ActivityID? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
             self.id = id
             self.batchId = batchId
             self.clientId = clientId
@@ -27,6 +28,7 @@ extension API {
             self.command = command
             self.summary = summary
             self.touched = touched
+            self.read = read
             self.at = at
             self.undoes = undoes
             self.undoneBy = undoneBy
@@ -43,6 +45,7 @@ extension API {
             case command
             case summary
             case touched
+            case read
             case at
             case undoes
             case undoneBy
@@ -60,6 +63,7 @@ extension API {
             self.command = try c.decode(String.self, forKey: .command)
             self.summary = try c.decodeAbsentOrValue(String.self, forKey: .summary)
             self.touched = try c.decodeAbsentOrValue(ActivityTouched.self, forKey: .touched)
+            self.read = try c.decodeAbsentOrValue(ActivityRead.self, forKey: .read)
             self.at = try c.decode(Date.self, forKey: .at)
             self.undoes = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoes)
             self.undoneBy = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoneBy)
@@ -77,6 +81,7 @@ extension API {
             try c.encode(command, forKey: .command)
             try c.encodeIfPresent(summary, forKey: .summary)
             try c.encodeIfPresent(touched, forKey: .touched)
+            try c.encodeIfPresent(read, forKey: .read)
             try c.encode(at, forKey: .at)
             try c.encodeIfPresent(undoes, forKey: .undoes)
             try c.encodeIfPresent(undoneBy, forKey: .undoneBy)
@@ -95,6 +100,9 @@ extension API {
             if let v = self.touched {
                 v.validate(at: path + ".touched", into: &issues)
             }
+            if let v = self.read {
+                v.validate(at: path + ".read", into: &issues)
+            }
             if let v = self.deleted {
                 APICheck.number(Double(v), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
             }
@@ -104,6 +112,22 @@ extension API {
     public enum ActivityCannotUndo: String, Codable, Hashable, Sendable, CaseIterable {
         case deletedForever = "deleted_forever"
         case needsDeletedItem = "needs_deleted_item"
+    }
+
+    /// A read by an agent, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the newest activity of its batch when that is a read of the same command by the same client less than 60 seconds old; it cannot be undone.
+    public struct ActivityRead: APIPayload {
+        public var calls: Int
+        public var items: Int
+
+        public init(calls: Int, items: Int) {
+            self.calls = calls
+            self.items = items
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.calls), at: path + ".calls", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.number(Double(self.items), at: path + ".items", min: 0, max: 9007199254740991, into: &issues)
+        }
     }
 
     /// What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.
