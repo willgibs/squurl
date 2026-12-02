@@ -1,4 +1,6 @@
+import { sampleHost } from "@squurl/app/sample";
 import type { SquurlBridge } from "@squurl/core-client";
+import { createMockCore } from "@squurl/core-mock";
 import { expect, test, vi } from "vitest";
 import {
   boot,
@@ -87,13 +89,32 @@ test("opening, copying and Show in Finder are shell commands that reject when re
   await host.openExternal?.("https://example.com/a");
   await host.copyText?.("hello");
   await host.reveal?.("itm_1" as Parameters<NonNullable<typeof host.reveal>>[0]);
+  await host.revealLibrary?.();
+  await host.revealApp?.();
   expect(seen).toEqual([
     ["shell.openExternal", '{"url":"https://example.com/a"}'],
     ["shell.copyText", '{"text":"hello"}'],
     ["shell.reveal", '{"itemId":"itm_1"}'],
+    ["shell.revealLibrary", "{}"],
+    ["shell.revealApp", "{}"],
   ]);
   await expect(host.openExternal?.("https://refuse.example")).rejects.toThrow();
   await expect(host.copyText?.("refuse")).rejects.toThrow();
+});
+
+test("in a browser the page can tell there is no Finder: the sample host offers neither", () => {
+  const { host } = sampleHost(createMockCore({ items: 0 }));
+  expect(host.revealLibrary).toBeUndefined();
+  expect(host.revealApp).toBeUndefined();
+});
+
+test("showing the library folder or the app rejects when the shell refuses", async () => {
+  const { bridge } = fakeBridge(async () => {
+    throw Object.assign(new Error("no"), { code: "unavailable" });
+  });
+  const host = macHost(bridge);
+  await expect(host.revealLibrary?.()).rejects.toThrow();
+  await expect(host.revealApp?.()).rejects.toThrow();
 });
 
 test("preferences: read from the shell before the first render, each change sent to it", async () => {
@@ -142,6 +163,8 @@ test("boot: the stored preferences are there when it resolves, none when the she
     vi.stubGlobal("window", { squurlBridge: bridge });
     const { host } = await boot();
     expect(host.preferences?.initial).toEqual(want);
+    expect(typeof host.revealLibrary).toBe("function");
+    expect(typeof host.revealApp).toBe("function");
     expect(seen.map(([command]) => command)).toEqual(["shell.info", "shell.loadPreferences"]);
   }
   vi.unstubAllGlobals();

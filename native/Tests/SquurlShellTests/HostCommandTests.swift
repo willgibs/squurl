@@ -250,3 +250,51 @@ func json(_ object: [String: Any]) -> String {
         #expect(effects.revealed.count == 1)
     }
 }
+
+/// "Show in Finder" for the library folder and for the app: the page names neither.
+@MainActor @Suite struct RevealLibraryAndAppTests {
+    func body(_ command: String, _ payload: [String: Any]) -> [String: Any] {
+        ["v": 1, "cmd": command, "payload": json(payload)]
+    }
+
+    @Test func showsTheLibraryFolderWhateverThePageSends() async throws {
+        let dir = try TempDir()
+        try dir.write("Main.squurllibrary/squurl.db", Data([1]))
+        let library = dir.url.appending(path: "Main.squurllibrary", directoryHint: .isDirectory)
+        let (native, effects) = hostCommands(FixedResolver(file: nil, library: library))
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        native.register(on: bridge)
+        for payload in [[:], ["path": "/etc"], ["itemId": "itm_1"]] as [[String: Any]] {
+            let reply = await bridge.handle(body("shell.revealLibrary", payload))
+            #expect(reply.0 as? String == #"{"shown":true}"#, "\(payload)")
+        }
+        #expect(effects.revealed == [library, library, library])
+    }
+
+    @Test func noLibraryFolderIsUnavailable() async throws {
+        let dir = try TempDir()
+        for resolver in [
+            NoMediaResolver() as any MediaResolver,
+            FixedResolver(file: nil, library: dir.url.appending(path: "Gone.squurllibrary")),
+        ] {
+            let (native, effects) = hostCommands(resolver)
+            await #expect(throws: BridgeError.self) { _ = try await native.revealLibrary() }
+            #expect(effects.revealed.isEmpty)
+        }
+    }
+
+    @Test func showsTheAppWhateverThePageSends() async throws {
+        let (native, effects) = hostCommands()
+        let app = URL(filePath: "/Applications/Made Up.app", directoryHint: .isDirectory)
+        native.appBundle = app
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        native.register(on: bridge)
+        let reply = await bridge.handle(body("shell.revealApp", ["path": "/etc/hosts"]))
+        #expect(reply.0 as? String == #"{"shown":true}"#)
+        #expect(effects.revealed == [app])
+
+        native.appBundle = URL(filePath: "/usr/local/bin", directoryHint: .isDirectory)
+        #expect(throws: BridgeError.self) { _ = try native.revealApp() }
+        #expect(effects.revealed == [app])
+    }
+}

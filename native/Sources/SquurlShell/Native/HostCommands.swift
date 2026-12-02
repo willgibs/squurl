@@ -9,7 +9,7 @@ public protocol HostEffects: AnyObject {
     func open(_ url: URL) -> Bool
     /// Makes `text` the one entry on the pasteboard. False when it was not written.
     func copy(_ text: String) -> Bool
-    /// Selects `file` in a Finder window.
+    /// Selects `file` (an original, the library folder or the app) in a Finder window.
     func reveal(_ file: URL)
 }
 
@@ -118,6 +118,11 @@ extension NativeCommands {
         }
         bridge.register("shell.copyText") { [weak self] in try self?.copyText($0) ?? "null" }
         bridge.register("shell.reveal") { [weak self] in try await self?.reveal($0) ?? "null" }
+        // Neither reads its payload: the page cannot name what is shown.
+        bridge.register("shell.revealLibrary") { [weak self] _ in
+            try await self?.revealLibrary() ?? "null"
+        }
+        bridge.register("shell.revealApp") { [weak self] _ in try self?.revealApp() ?? "null" }
     }
 
     // MARK: shell.openExternal
@@ -149,6 +154,29 @@ extension NativeCommands {
             let file = HostInput.fileInside(found, library: library)
         else { throw BridgeError.unavailable("no file to show for \(id)") }
         effects.reveal(file)
+        return ShellPayload.encode(["shown": true])
+    }
+
+    // MARK: shell.revealLibrary, shell.revealApp
+
+    /// Shows the library folder in Finder.
+    func revealLibrary() async throws -> String {
+        var isFolder: ObjCBool = false
+        guard let folder = await resolver.libraryFolder(),
+            FileManager.default.fileExists(
+                atPath: folder.path(percentEncoded: false), isDirectory: &isFolder),
+            isFolder.boolValue
+        else { throw BridgeError.unavailable("no library folder to show") }
+        effects.reveal(folder)
+        return ShellPayload.encode(["shown": true])
+    }
+
+    /// Shows the app itself in Finder.
+    func revealApp() throws -> String {
+        guard appBundle.pathExtension == "app" else {
+            throw BridgeError.unavailable("the app does not run from an app bundle")
+        }
+        effects.reveal(appBundle)
         return ShellPayload.encode(["shown": true])
     }
 }
