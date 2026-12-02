@@ -404,7 +404,7 @@ enum WriteTools {
     }
 
     /// The batch `last_batch` means: the link's current batch, else this client's latest
-    /// change's batch.
+    /// activity's batch.
     static func lastBatch(_ context: Context) async throws -> String? {
         if let batch = await context.currentBatch() { return batch.rawValue }
         let recent = try await context.call(

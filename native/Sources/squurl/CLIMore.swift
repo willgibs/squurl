@@ -202,7 +202,7 @@ extension CLI {
         case last
     }
 
-    /// `history.undo`; `--last` first finds this client's newest change's batch.
+    /// `history.undo`; `--last` first finds this client's newest activity's batch.
     func undo(_ target: UndoTarget, force: Bool) async -> Int32 {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
