@@ -92,11 +92,14 @@ extension Core {
             return conflict("siblings_changed", "ids are not exactly that level's collections")
         case .alreadyUndone(let id): return conflict("already_undone", "\(id) is already undone")
         case .cannotUndo(let id, let reason):
-            return conflict(
-                reason,
-                reason == "deleted_forever"
-                    ? "\(id) deleted items forever; it cannot be undone"
-                    : "\(id) changed an item that has since been deleted forever")
+            let message =
+                switch reason {
+                case "deleted_forever": "\(id) deleted items forever; it cannot be undone"
+                case "nothing_to_undo":
+                    "\(id) is a read; it changed nothing, so there is nothing to undo"
+                default: "\(id) changed an item that has since been deleted forever"
+                }
+            return conflict(reason, message)
         case .undoConflict(let what):
             return conflict("changed_since", "the records were edited since: \(what)")
         case .undoDependsOnLater(let what):

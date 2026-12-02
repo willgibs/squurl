@@ -80,6 +80,20 @@ enum ActivitySentence {
         undone.map { cutUnits("Undid: \($0)", summaryLimit) }
     }
     static func imported(_ n: Int) -> String { "Imported \(items(n))" }
+    /// A read: a search counts its calls, a read of items or pictures the items it returned.
+    static func read(_ command: String, _ read: API.ActivityRead) -> String {
+        let times = read.calls == 1 ? "" : " \(read.calls) times"
+        let pictures = "\(read.items) picture\(read.items == 1 ? "" : "s")"
+        switch command {
+        case "items.query": return "Searched the library\(times)"
+        case "items.similar": return "Looked for similar pictures\(times)"
+        case "sync.changes": return "Read changes to the library\(times)"
+        case "items.get": return "Read \(items(read.items))"
+        case "items.media": return "Looked at \(pictures)"
+        case "items.imageText": return "Read the text in \(pictures)"
+        default: return "Checked what matched in \(items(read.items))"
+        }
+    }
     static func deleted(_ command: String, _ n: Int) -> String {
         switch command {
         case "items.emptyTrash":
