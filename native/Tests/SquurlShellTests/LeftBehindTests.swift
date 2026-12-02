@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import SquurlIPC
+import SquurlModels
 import Testing
 
 @testable import SquurlShell
@@ -153,24 +154,12 @@ import Testing
         await library.close()
     }
 
-    @Test func theAppsPlaceIsJudged() {
-        let temporary = FileManager.default.temporaryDirectory.path(percentEncoded: false)
-        let transient = [
-            "/private/var/folders/ab/cdef/T/AppTranslocation/0A1B/d/Squurl.app/Contents/Helpers",
-            "/var/folders/ab/cdef/T/Squurl.app/Contents/Helpers",
-            "/tmp/Squurl.app/Contents/Helpers",
-            "/private/tmp/x/Squurl.app/Contents/Helpers",
-            temporary + "x/Squurl.app/Contents/Helpers",
-        ]
-        for path in transient {
-            #expect(BrowserExtension.transientPlace(of: URL(filePath: path)) != nil, "\(path)")
-        }
-        for path in [
-            "/Applications/Squurl.app/Contents/Helpers",
-            "/Users/Shared/Apps/Squurl.app/Contents/Helpers",
-            "/Volumes/NoSuchVolume/Squurl.app/Contents/Helpers",
-        ] {
-            #expect(BrowserExtension.transientPlace(of: URL(filePath: path)) == nil, "\(path)")
-        }
+    /// The place is judged by `AppPlace.transient` (SquurlIPCTests); the log keeps its words.
+    @Test func theLogNamesEachPlaceAsBefore() {
+        #expect(
+            API.TransientPlace.allCases.map(BrowserExtension.words) == [
+                "translocated", "in a temporary folder", "on a read-only disk image",
+            ])
+        #expect(AppPlace.transient(URL(filePath: "/tmp/Squurl.app/Contents/Helpers")) == .temporary)
     }
 }

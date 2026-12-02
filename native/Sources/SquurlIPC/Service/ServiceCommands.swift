@@ -1,9 +1,9 @@
 import Foundation
 import SquurlModels
 
-// The service layer's commands (`layer: service` in the contract): `clients.*` answered here and
-// `inbox.*` routed to the host's Inbox importer. Every one is settings-scoped, so only the app
-// may call them; the checks run in the contract's order: ACCESS_DENIED for the client itself,
+// The service layer's commands (`layer: service` in the contract): `clients.*`, `app.info` and
+// `library.storage` answered here and `inbox.*` routed to the host's Inbox importer. Every one is
+// settings-scoped, so only the app may call them; the checks run in the contract's order: ACCESS_DENIED for the client itself,
 // UNKNOWN_COMMAND, the host-only command list, INVALID, then SCOPE_DENIED.
 
 extension ClientService {
@@ -108,6 +108,14 @@ extension ClientService {
         case API.Commands.ClientsSetupText.info.name:
             return await run(API.Commands.ClientsSetupText.self, request, id, caller) {
                 try self.setupText($0)
+            }
+        case API.Commands.AppInfo.info.name:
+            return await run(API.Commands.AppInfo.self, request, id, caller) { _ in
+                self.appInfo()
+            }
+        case API.Commands.LibraryStorage.info.name:
+            return await run(API.Commands.LibraryStorage.self, request, id, caller) { _ in
+                try self.libraryStorage()
             }
         case API.Commands.InboxFailed.info.name:
             return await run(API.Commands.InboxFailed.self, request, id, caller) { _ in
@@ -565,6 +573,29 @@ extension ClientService {
 /// JSON on one line in single quotes. The helper's path is a JSON string, so a space, a quote or a
 /// backslash stays valid JSON, and every `'` in the command is closed, escaped and reopened, so a
 /// shell reads one argument.
+// MARK: app.info, library.storage
+
+extension ClientService {
+    struct NoLibraryToDescribe: Error {}
+
+    func appInfo() -> API.AppInfoResult {
+        API.AppInfoResult(
+            version: AppVersion.current, build: appBundle.flatMap(AppPlace.build(of:)),
+            transientPlace: appBundle.flatMap { AppPlace.transient($0) })
+    }
+
+    /// Answers at once: the size is the newest measured, and a new measurement starts in the
+    /// background when that one is older than a minute.
+    func libraryStorage() throws -> API.LibraryStorageResult {
+        guard let size else { throw NoLibraryToDescribe() }
+        let result = API.LibraryStorageResult(displayPath: size.displayPath, bytes: size.bytes())
+        var issues: [API.ValidationIssue] = []
+        result.validate(at: "$", into: &issues)
+        guard issues.isEmpty else { throw NoLibraryToDescribe() }
+        return result
+    }
+}
+
 enum SetupText {
     static func text(for setup: API.AgentAppSetup, helper: String) -> String {
         let client: String

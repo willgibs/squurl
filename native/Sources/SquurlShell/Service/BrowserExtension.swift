@@ -1,5 +1,7 @@
 import Darwin
 import Foundation
+import SquurlIPC
+import SquurlModels
 import Synchronization
 
 /// The browser extension's side of the app (`docs/protocols/native-host.md`): the `extension`
@@ -114,9 +116,9 @@ public final class BrowserExtension: Sendable {
     /// Writes nothing, and removes nothing, while the app runs from a place that will vanish: a
     /// manifest pointing there would have the browser start a host that is gone.
     func rewriteManifests(_ service: AppService) {
-        if paths.judgesAppPlace, let place = Self.transientPlace(of: paths.helpers) {
+        if paths.judgesAppPlace, let place = AppPlace.transient(paths.helpers) {
             AppService.log.notice(
-                "no browser manifests written: the app is \(place, privacy: .public); move it to Applications"
+                "no browser manifests written: the app is \(Self.words(place), privacy: .public); move it to Applications"
             )
             return
         }
@@ -142,30 +144,13 @@ public final class BrowserExtension: Sendable {
         service.join.browserManifestsRewritten()
     }
 
-    /// Why the app at `helpers` runs from a place that will vanish, or nil when it stays put:
-    /// translocated by Gatekeeper, inside a temporary folder, or on a read-only disk image.
-    static func transientPlace(of helpers: URL) -> String? {
-        let given = helpers.path(percentEncoded: false)
-        var paths = [given]
-        if let real = realpath(given, nil) {
-            paths.append(String(cString: real))
-            free(real)
+    /// How the log names each place the app runs from that will vanish (`AppPlace.transient`).
+    static func words(_ place: API.TransientPlace) -> String {
+        switch place {
+        case .translocated: "translocated"
+        case .temporary: "in a temporary folder"
+        case .diskImage: "on a read-only disk image"
         }
-        if paths.contains(where: { $0.split(separator: "/").contains("AppTranslocation") }) {
-            return "translocated"
-        }
-        let temporary = FileManager.default.temporaryDirectory.path(percentEncoded: false)
-        let roots = ["/private/var/folders/", "/var/folders/", "/private/tmp/", "/tmp/", temporary]
-        if paths.contains(where: { path in roots.contains { path.hasPrefix($0) } }) {
-            return "in a temporary folder"
-        }
-        if paths.contains(where: { $0.hasPrefix("/Volumes/") }),
-            (try? helpers.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly
-                == true
-        {
-            return "on a read-only disk image"
-        }
-        return nil
     }
 
     static func manifest(host: URL, origins: [String]) throws -> Data {

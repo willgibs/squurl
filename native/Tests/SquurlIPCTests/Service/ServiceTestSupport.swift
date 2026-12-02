@@ -44,6 +44,10 @@ final class Fixture {
     var limits = PairingLimits()
     var fault: FaultHook?
     var helperPath: String? = "/Applications/Squurl.app/Contents/Helpers/squurl"
+    /// What `app.info` and `library.storage` describe; set them, then `relaunch()`.
+    var appBundle: URL?
+    var library: URL?
+    var home: URL?
     private(set) var service: ClientService!
     let app = ClientIdentity.app(id: ClientID.generate())
 
@@ -72,6 +76,9 @@ final class Fixture {
             folder: folder, now: { clock.now }, limits: limits, extensionOrigins: { origins })
         config.fault = fault
         config.helperPath = helperPath
+        config.appBundle = appBundle
+        config.library = library
+        if let home { config.home = home }
         let service = ClientService(config)
         service.setHooks(recorder.hooks)
         return service
