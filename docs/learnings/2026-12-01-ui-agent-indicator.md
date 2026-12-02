@@ -1,0 +1,5 @@
+- 2026-12-01 (ui agent indicator): A story that keeps an agent client only for its tests should connect it at its first call (`apps/workbench/src/shell/storyAgent.ts`): a connected agent puts a dot on the acorn in every picture with a toolbar.
+- A still clock for stories must run its due timers when the story moves it (AgentsAtWork.stories.tsx `at()`); with `setTimeout: () => 0` every app that ever acted stays "working".
+- A popover opened by a DOM `click()` in a story takes focus with a visible ring; wait until focus is inside the popup, then blur it, or the picture shows a focus ring the person never sees.
+- On main the toolbar does not fit below about 894 px of window width (at 640 the actions capsule is off-window); measure a built Storybook with Playwright and `getBoundingClientRect` rather than by eye.
+- An agent's name in the capsule and tooltips is wrapped in U+2068 and U+2069; tests build expected text with `String.fromCodePoint`, never typed escapes.
