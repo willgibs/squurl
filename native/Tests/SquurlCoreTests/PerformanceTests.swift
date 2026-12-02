@@ -27,8 +27,8 @@ import Testing
     }
 
     /// Several tags at once (contract 0.11.0): three tags and a word, beside one tag and the same
-    /// word and one tag alone. Printed; the guard is on the fastest runs, as above: three tags
-    /// stay within twice one tag with the same word.
+    /// word, one tag alone and three tags alone. Printed; the guard is on the fastest runs, as
+    /// above: three tags stay within twice one tag with the same word.
     @Test func threeTagsAndWordsOnFiftyThousandItems() async throws {
         let h = try Harness()
         try await seed(h.core.store, count: Self.count)
@@ -38,10 +38,12 @@ import Testing
         let one = try await measure(app, ["filter": ["tagIds": [tags[0]]]])
         let oneWord = try await measure(app, ["filter": ["tagIds": [tags[0]], "text": "poster"]])
         let three = try await measure(app, ["filter": ["tagIds": tags, "text": "poster"]])
+        let threeAlone = try await measure(app, ["filter": ["tagIds": tags]])
         print(
             "items.query, \(Self.count) items: one tag p50 \(ms(one.p50)) p95 \(ms(one.p95)); "
                 + "one tag and a word p50 \(ms(oneWord.p50)) p95 \(ms(oneWord.p95)); "
                 + "three tags and a word p50 \(ms(three.p50)) p95 \(ms(three.p95)); "
+                + "three tags p50 \(ms(threeAlone.p50)) p95 \(ms(threeAlone.p95)); "
                 + "fastest \(ms(one.fastest)) \(ms(oneWord.fastest)) \(ms(three.fastest)) "
                 + "(load \(load()))")
         #expect(three.fastest <= 2 * oneWord.fastest)
