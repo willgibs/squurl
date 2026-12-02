@@ -26,6 +26,24 @@ import Testing
         #expect(all.fastest < 2.0 && text.fastest < 2.0)
     }
 
+    /// An agent's search is recorded (contract 0.12.0): the same first page, 50 calls each, by
+    /// an agent (each call writes its read; no batch is named, so none merges) and by the app
+    /// (not recorded). Printed; the guard is against a gross regression only, as above.
+    @Test func anAgentsRecordedSearchOfFiftyThousandItems() async throws {
+        let h = try Harness()
+        try await seed(h.core.store, count: Self.count)
+        let app = try await h.session()
+        let agent = try await h.session(.agent, name: "Timer")
+
+        let unrecorded = try await measure(app, [:], runs: 53)
+        let recorded = try await measure(agent, [:], runs: 53)
+        print(
+            "items.query, \(Self.count) items, first page, median of 50: by an agent, recorded, "
+                + "\(ms(recorded.p50)); by the app, not recorded, \(ms(unrecorded.p50)) "
+                + "(load \(load()))")
+        #expect(recorded.fastest < 2.0)
+    }
+
     /// Several tags at once (contract 0.11.0): three tags and a word, beside one tag and the same
     /// word, one tag alone and three tags alone. Printed; the guard is on the fastest runs, as
     /// above: three tags stay within twice one tag with the same word.
@@ -69,11 +87,11 @@ import Testing
         return ids
     }
 
-    func measure(_ session: Session, _ params: [String: Any]) async throws -> (
+    func measure(_ session: Session, _ params: [String: Any], runs: Int = 25) async throws -> (
         p50: Double, p95: Double, fastest: Double
     ) {
         var times: [Double] = []
-        for run in 0..<25 {
+        for run in 0..<runs {
             let start = ContinuousClock.now
             let reply = try await session.send("items.query", params, id: "q\(run)")
             let elapsed = ContinuousClock.now - start
