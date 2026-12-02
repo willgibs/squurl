@@ -1,8 +1,9 @@
 // What the shell says in toasts and the Trash's questions, kept apart so the wording is tested
 // without a DOM.
-import { TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
+import type { CommandName } from "@squurl/api/commands";
+import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION as TRASH_DAYS } from "@squurl/api/limits";
 import type { AddReport } from "@squurl/data";
-import { cleanUntrustedText } from "@squurl/ui";
+import { changeWords, cleanUntrustedText } from "@squurl/ui";
 
 export const plural = (n: number, one: string, many = `${one}s`): string =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
@@ -82,3 +83,86 @@ export const CANNOT_UNDO = "This can’t be undone.";
 
 /** The toast after a deletion forever (w9): it offers no Undo. */
 export const deletedForever = (count: number): string => `Deleted ${plural(count, "item")} forever`;
+
+// ------------------------------------------------- an agent at work (round 12, board 1, option A)
+
+/** What an app's command is doing, said in the agent capsule ("Claude Desktop is tagging"). */
+export type AgentVerb = "adding" | "tagging" | "organizing" | "searching" | "looking" | "working";
+
+/** The one table from a command to its verb; any command not in it is "working". */
+const VERBS: Partial<Record<CommandName, AgentVerb>> = {
+  "items.add": "adding",
+  "sync.upsert": "adding",
+  "tags.add": "tagging",
+  "tags.remove": "tagging",
+  "tags.rename": "tagging",
+  "tags.update": "tagging",
+  "tags.delete": "tagging",
+  "collections.create": "organizing",
+  "collections.update": "organizing",
+  "collections.delete": "organizing",
+  "collections.addItems": "organizing",
+  "collections.removeItems": "organizing",
+  "collections.reorder": "organizing",
+  "items.hide": "organizing",
+  "items.unhide": "organizing",
+  "items.trash": "organizing",
+  "items.restore": "organizing",
+  "items.deleteForever": "organizing",
+  "items.emptyTrash": "organizing",
+  "items.update": "organizing",
+  "items.query": "searching",
+  "items.matches": "searching",
+  "items.similar": "searching",
+  "collections.list": "searching",
+  "tags.list": "searching",
+  "history.list": "searching",
+  "items.get": "looking",
+  "items.media": "looking",
+  "items.imageText": "looking",
+};
+
+export const agentVerb = (command: string): AgentVerb => VERBS[command as CommandName] ?? "working";
+
+const FSI = String.fromCodePoint(0x2068);
+const PDI = String.fromCodePoint(0x2069);
+
+/**
+ * An app's name as the Agents page shows it (cleaned, shortened, or a plain stand-in), isolated
+ * (FSI ... PDI) so its letters cannot reorder the sentence around it.
+ */
+export const agentName = (name: string): string =>
+  `${FSI}${cleanUntrustedText(name) || "Unnamed app"}${PDI}`;
+
+/** The agent capsule's words (w1, w3). */
+export function agentsWorking(apps: readonly { name: string; command: string }[]): string {
+  const one = apps[0];
+  if (apps.length === 1 && one) return `${agentName(one.name)} is ${agentVerb(one.command)}`;
+  return `${apps.length.toLocaleString()} apps are working`;
+}
+
+/** The acorn's tooltip while apps are connected and none is working (w4). */
+export function agentsConnected(apps: readonly { name: string }[]): string {
+  const one = apps[0];
+  if (apps.length === 1 && one) return `${agentName(one.name)} is connected`;
+  return `${apps.length.toLocaleString()} apps are connected`;
+}
+
+/** The acorn's tooltip while agents are paused (w5). */
+export const AGENTS_PAUSED = "Agents are paused";
+
+/** How long ago, as "Just now" says it (w6): "now", then whole minutes. */
+export function agentAgo(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  return min < 1 ? "now" : `${min.toLocaleString()} min ago`;
+}
+
+/** The popover's foot (w6): shown because the contract keeps activity this long. */
+export const ACTIVITY_KEPT = `Kept on this Mac for ${ACTIVITY_KEEP_DAYS} days`;
+
+type Said = { command: string; summary?: string | undefined };
+/**
+ * A row's words in "Just now": the words the Agents page's feed shows for the same activity (its
+ * `changeWords`, with the history's summary once read), else those of the event itself.
+ */
+export const agentRowWords = (row: Said, change?: Said): string => changeWords(change ?? row);

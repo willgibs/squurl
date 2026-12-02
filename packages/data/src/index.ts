@@ -28,6 +28,16 @@ export {
   undoRefusal,
 } from "./activity.ts";
 export {
+  AGENT_ROWS,
+  AGENT_WORKING_MS,
+  type AgentAtWork,
+  type AgentClock,
+  type AgentRow,
+  AgentWatch,
+  type AgentWatchOptions,
+  type AgentWatchSnapshot,
+} from "./agentWatch.ts";
+export {
   type ClientChange,
   type ClientsChanging,
   type ClientsSnapshot,
