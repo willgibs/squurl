@@ -49,6 +49,37 @@ import Testing
         #expect(first["clientName"] as? String == String(repeating: family, count: 15))
     }
 
+    /// An agent's read whose record cannot be written is refused with the store's error and never
+    /// answered, whether it would merge into its last read or start a new activity (contract
+    /// 0.14.0). The app's own read is not recorded, so it is still answered.
+    @Test func aReadThatCannotBeRecordedIsRefused() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let ids = try await app.notes(["a"])
+        let agent = try await h.session(.agent, name: "Claude")
+        #expect(try await agent.send("items.query").ok)
+        try await h.core.store.pool.write { db in
+            for event in ["INSERT", "UPDATE"] {
+                try db.execute(
+                    sql: """
+                        CREATE TRIGGER refuse_read_\(event) BEFORE \(event) ON activity
+                        WHEN NEW.read_calls IS NOT NULL BEGIN SELECT RAISE(ABORT, 'full'); END
+                        """)
+            }
+        }
+        let reads: [(String, [String: Any])] = [("items.query", [:]), ("items.get", ["ids": ids])]
+        for (command, params) in reads {
+            let reply = try await agent.send(command, params)
+            #expect(!reply.ok && reply.code == "INTERNAL", "\(command): \(reply.json)")
+            #expect(reply.json["result"] == nil, "\(command)")
+        }
+        #expect(try await app.send("items.get", ["ids": ids]).ok)
+        let list = try await app.send("history.list", ["clientId": agent.caller.id.rawValue])
+        let rows = list.result["activities"] as? [[String: Any]] ?? []
+        #expect(rows.count == 1)
+        #expect((rows.first?["read"] as? [String: Any])?["calls"] as? Int == 1)
+    }
+
     /// Before 0.10.0 this core recorded `tags.update` as "tags.color", with no sentence. Such an
     /// activity still lists as it was and still undoes; its undo has no sentence either.
     @Test func anOldTagsColorActivityListsAndUndoes() async throws {
