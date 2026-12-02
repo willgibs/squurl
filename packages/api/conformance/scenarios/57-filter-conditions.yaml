@@ -64,6 +64,19 @@ steps:
     params: { filter: { collectionIds: ["${warm}", col_00000000000000000000000000] } }
     expect: { result: { total: 0 } }
   - call: items.query
+    note: the same collection twice is one condition
+    params: { filter: { collectionId: "${warm}", collectionIds: ["${warm}", "${warm}"] } }
+    expect: { result: { total: 2 } }
+  - call: items.query
+    note: at most 20 collections
+    params: { filter: { collectionIds: { $repeat: 21, each: "${warm}" } } }
+    expect: { error: { code: INVALID } }
+  - call: items.query
+    note: a tag and a collection narrow each other
+    params: { filter: { tagIds: ["${tagBlue}"], collectionIds: ["${warm}"] } }
+    expect:
+      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
     note: a tag, a collection, kinds, a date and words, all together
     params:
       filter:
@@ -78,6 +91,18 @@ steps:
     note: each condition narrows; a kind no item has leaves none
     params:
       { filter: { tagIds: ["${tagRed}"], collectionIds: ["${warm}"], kinds: [image], text: blue } }
+    expect: { result: { total: 0 } }
+  - call: items.query
+    note: a date no item was added before leaves none
+    params:
+      {
+        filter:
+          {
+            tagIds: ["${tagRed}"],
+            collectionIds: ["${warm}"],
+            addedBefore: "2000-01-01T00:00:00.000Z",
+          },
+      }
     expect: { result: { total: 0 } }
   - call: items.query
     params: { filter: { tagIds: ["${tagRed}"], untagged: true } }

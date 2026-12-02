@@ -100,6 +100,63 @@ steps:
     note: a trashed item is answered like any other
     params: { text: velvet, ids: ["${noted}"] }
     expect: { result: { matches: [{ id: "${noted}", fields: [note] }], missing: [] } }
+  - call: items.hide
+    params: { ids: ["${authored}"] }
+  - call: items.matches
+    note: so is a hidden item
+    params: { text: brockmann, ids: ["${authored}"] }
+    expect: { result: { matches: [{ id: "${authored}", fields: [author] }], missing: [] } }
+  - call: items.matches
+    note: an id asked twice is answered twice, and a missing one is listed twice
+    params:
+      text: obsidian
+      ids:
+        ["${titled}", itm_00000000000000000000000000, "${titled}", itm_00000000000000000000000000]
+    expect:
+      result:
+        matches: [{ id: "${titled}", fields: [title] }, { id: "${titled}", fields: [title] }]
+        missing: [itm_00000000000000000000000000, itm_00000000000000000000000000]
+  - call: items.matches
+    note: the empty text matches no text
+    params: { text: "", ids: ["${titled}"] }
+    expect: { result: { matches: [{ id: "${titled}", fields: [] }] } }
+  - call: items.matches
+    note: nothing is query syntax (quotes, stars, carets, colons, dashes, brackets, NEAR, AND, OR, NOT)
+    params:
+      text: 'NEAR(obsidian "velvet" ^brock* -zebra:x) AND OR NOT'
+      ids: ["${titled}", "${noted}", "${authored}", "${linked}", "${twice}"]
+    expect:
+      result:
+        matches:
+          - { id: "${titled}", fields: [title] }
+          - { id: "${noted}", fields: [note] }
+          - { id: "${authored}", fields: [author] }
+          - { id: "${linked}", fields: [url] }
+          - { id: "${twice}", fields: [] }
+  - call: items.matches
+    note: control characters, direction marks and invisible characters separate words
+    params:
+      text: "\u0001obsidian\u0007 \u202Evelvet\u202C zeb\u200Bra"
+      ids: ["${titled}", "${noted}", "${linked}"]
+    expect:
+      result:
+        matches:
+          - { id: "${titled}", fields: [title] }
+          - { id: "${noted}", fields: [note] }
+          - { id: "${linked}", fields: [url] }
+  - call: items.matches
+    note: a look-alike letter of another script is another letter
+    params: { text: "\u043Ebsidian v\u0435lvet", ids: ["${titled}", "${noted}"] }
+    expect:
+      { result: { matches: [{ id: "${titled}", fields: [] }, { id: "${noted}", fields: [] }] } }
+  - call: items.matches
+    note: the text takes at most 500 characters, as filter.text does
+    params:
+      {
+        text: wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww,
+        ids: ["${titled}"],
+      }
+    expect: { error: { code: INVALID } }
   - call: items.add
     params:
       inputs:
