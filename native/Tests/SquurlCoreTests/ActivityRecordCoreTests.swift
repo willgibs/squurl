@@ -35,6 +35,20 @@ import Testing
         #expect(old["summary"] as? String == "Added 1 item")
     }
 
+    /// A client's name is listed in at most the contract's 120 UTF-16 code units, never cut inside
+    /// a character (a family emoji is one character of five scalars and eight code units; a
+    /// session takes a name of up to 120 scalars).
+    @Test func aLongNameIsListedWithinTheContract() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let family = "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        let agent = try await h.session(.agent, name: String(repeating: family, count: 24))
+        _ = try await agent.notes(["a"])
+        let list = try await app.send("history.list", ["clientId": agent.caller.id.rawValue])
+        let first = try #require((list.result["activities"] as? [[String: Any]])?.first)
+        #expect(first["clientName"] as? String == String(repeating: family, count: 15))
+    }
+
     /// Before 0.10.0 this core recorded `tags.update` as "tags.color", with no sentence. Such an
     /// activity still lists as it was and still undoes; its undo has no sentence either.
     @Test func anOldTagsColorActivityListsAndUndoes() async throws {

@@ -521,9 +521,8 @@ enum Handlers {
             activities: page.activities.map { a in
                 API.Activity(
                     id: a.id, batchId: a.batchID, clientId: a.clientID,
-                    clientName: (a.clientName ?? names[a.clientID]).map {
-                        String($0.unicodeScalars.prefix(120))
-                    },
+                    clientName: (a.clientName ?? names[a.clientID]).map(
+                        LibraryStore.listedClientName),
                     clientKind: a.clientKind.flatMap(API.ClientKind.init(rawValue:)),
                     command: a.kind,
                     summary: a.summary,

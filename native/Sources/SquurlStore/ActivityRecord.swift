@@ -22,14 +22,19 @@ enum ActivitySentence {
     /// Cuts text to at most `limit` UTF-16 code units, "…" included, never inside a character.
     static func cutUnits(_ text: String, _ limit: Int) -> String {
         guard text.utf16.count > limit else { return text }
+        return prefixUnits(text, limit - 1) + "…"
+    }
+
+    /// The whole characters at the start of text that fit in `limit` UTF-16 code units.
+    static func prefixUnits(_ text: String, _ limit: Int) -> String {
         var kept = ""
-        var units = 1
+        var units = 0
         for character in text {
             units += character.utf16.count
             if units > limit { break }
             kept.append(character)
         }
-        return kept + "…"
+        return kept
     }
 
     /// A stored sentence as the contract allows it.
@@ -181,5 +186,13 @@ extension LibraryStore {
 
     static func decodeTouched(_ text: String?) -> API.ActivityTouched? {
         text.flatMap { try? JSONDecoder().decode(API.ActivityTouched.self, from: Data($0.utf8)) }
+    }
+}
+
+extension LibraryStore {
+    /// A client's name as an activity lists it: at most the contract's 120 UTF-16 code units, never
+    /// cut inside a character.
+    public static func listedClientName(_ name: String) -> String {
+        ActivitySentence.prefixUnits(name, 120)
     }
 }
