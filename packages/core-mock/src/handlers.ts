@@ -1387,4 +1387,6 @@ export const handlers: Handlers = {
   "inbox.discard": (ctx, p) => ctx.lib.service.handlers["inbox.discard"](ctx, p),
   "app.info": (ctx) => ctx.lib.service.handlers["app.info"](),
   "library.storage": (ctx) => ctx.lib.service.handlers["library.storage"](),
+  "extension.browsers": (ctx) => ctx.lib.service.handlers["extension.browsers"](),
+  "extension.setBrowser": (ctx, p) => ctx.lib.service.handlers["extension.setBrowser"](ctx, p),
 };

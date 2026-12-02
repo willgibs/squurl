@@ -408,7 +408,6 @@ export class MockService {
     this.inbox.set(entry.id, entry);
   }
 
-  /** Refuses a registry change while the registry cannot be read. */
   /** Revokes the `extension` client (its sessions close) and removes its record. */
   private extensionOff(): void {
     for (const r of [...this.records.values()]) {
@@ -425,6 +424,7 @@ export class MockService {
     if (!this.active(EXTENSION_CLIENT.label)) this.create(EXTENSION_CLIENT, "extension");
   }
 
+  /** Refuses a registry change while the registry cannot be read. */
   private readable(): void {
     if (this.registryUnavailable) {
       throw new MockError("CONFLICT", "the client registry cannot be read; reset it first", {
