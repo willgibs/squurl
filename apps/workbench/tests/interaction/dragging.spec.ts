@@ -70,6 +70,13 @@ async function lift(page: Page, idx: number): Promise<void> {
   await expect(stack(page).last()).toBeVisible();
 }
 
+/** Opens a view from the rail and waits until its grid has loaded. */
+async function openView(page: Page, name: string): Promise<void> {
+  await row(page, name).click();
+  await expect(row(page, name)).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".sq-shell[data-settling]")).toHaveCount(0);
+}
+
 async function over(page: Page, target: Locator, fx = 0.5): Promise<void> {
   const b = await target.boundingBox();
   if (!b) throw new Error("no target");
@@ -85,14 +92,14 @@ test("three dragged onto a collection go in, the toast counts the new ones, Undo
 }) => {
   const ids = await idsAt(page, [0, 1, 2]);
   const interiors = await collectionId(page, "Interiors");
-  // One of the three is in Interiors already.
+  // Of the three, exactly one is in Interiors already (the sample library puts some there).
   await page.evaluate(
-    ({ id, item }) =>
-      window.__dragMock?.client.call("collections.addItems", {
-        id: id as never,
-        itemIds: [item as never],
-      }),
-    { id: interiors, item: ids[0] as string },
+    async ({ id, items }) => {
+      const c = window.__dragMock?.client;
+      await c?.call("collections.removeItems", { id: id as never, itemIds: items as never });
+      await c?.call("collections.addItems", { id: id as never, itemIds: [items[0]] as never });
+    },
+    { id: interiors, items: ids },
   );
   await select(page, [0, 1, 2]);
   const calls = await sent(page, "collections.addItems");
@@ -209,13 +216,15 @@ test("a card beside the selection travels alone and the selection stays", async 
 
 test("from Hidden, Hidden takes nothing; in the Trash nothing can be dragged", async ({ page }) => {
   // One item hidden, then the Hidden view.
+  const [hid] = await idsAt(page, [0]);
   await select(page, [0]);
   await lift(page, 0);
   await over(page, row(page, "Hidden"));
   await expect(label(page)).toHaveText("Hide 1 item");
   await page.mouse.up();
   await expect(page.locator(".sq-toast", { hasText: "Hid 1 item" })).toBeVisible();
-  await row(page, "Hidden").click();
+  await openView(page, "Hidden");
+  await expect.poll(async () => (await idsAt(page, [0]))[0]).toBe(hid);
   await expect(card(page, 0)).toBeVisible();
   await lift(page, 0);
   await over(page, row(page, "Hidden"));
@@ -224,7 +233,7 @@ test("from Hidden, Hidden takes nothing; in the Trash nothing can be dragged", a
   await page.mouse.up();
   expect(await sent(page, "items.hide")).toBe(1);
   // The Trash: a press and a move carry nothing.
-  await row(page, "Trash").click();
+  await openView(page, "Trash");
   await page.evaluate(async () => {
     const c = window.__dragMock?.client;
     const rows = (await c?.call("items.query", { filter: {}, limit: 1 }))?.rows ?? [];
