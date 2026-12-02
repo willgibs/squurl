@@ -26,9 +26,10 @@ import Testing
         #expect(all.fastest < 2.0 && text.fastest < 2.0)
     }
 
-    /// An agent's search is recorded (contract 0.12.0): the same first page, 50 calls each, by
-    /// an agent (each call writes its read; no batch is named, so none merges) and by the app
-    /// (not recorded). Printed; the guard is against a gross regression only, as above.
+    /// An agent's search is recorded (contract 0.14.0): the same first page, 50 calls each, by
+    /// an agent (each call writes its read: the first a new activity, every later one merged into
+    /// it) and by the app (not recorded). Printed; the guard is against a gross regression only,
+    /// as above.
     @Test func anAgentsRecordedSearchOfFiftyThousandItems() async throws {
         let h = try Harness()
         try await seed(h.core.store, count: Self.count)

@@ -335,7 +335,7 @@ public struct ActivityRecord: Hashable, Sendable, Identifiable {
     public var deleted: Int? = nil
     /// Why `undo` refuses it (`deleted_forever`, `needs_deleted_item`), nil while it can be undone.
     public var cannotUndo: String? = nil
-    /// Set on a read (contract 0.12.0): how many calls were merged and how many items returned.
+    /// Set on a read (contract 0.14.0): how many calls were merged and how many items returned.
     public var read: API.ActivityRead? = nil
 }
 

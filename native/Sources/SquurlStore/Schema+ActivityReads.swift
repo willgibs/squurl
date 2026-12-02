@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 extension Schema {
-    /// An agent's reads (API 0.12.0).
+    /// Reads by an agent or the command line (API 0.14.0).
     ///
     /// A read is an activity with `read_calls` (how many commands were merged into it) and
     /// `read_items` (how many items they returned); both stay NULL on every other activity, so a
