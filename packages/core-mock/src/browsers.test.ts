@@ -43,6 +43,8 @@ test("answers in BrowserId's order, with each state a story sets", async () => {
     result: { browsers: { id: string }[]; blocked?: string };
   };
   expect(listed.result.browsers.map((b) => b.id)).toEqual(["chrome", "edge", "brave", "arc"]);
+  // On and seen, off and seen before, off and never seen, on and never seen: as the story set them.
+  expect(listed.result.browsers).toEqual(MOCK_BROWSERS_EACH_STATE);
   expect(listed.result.blocked).toBeUndefined();
 });
 

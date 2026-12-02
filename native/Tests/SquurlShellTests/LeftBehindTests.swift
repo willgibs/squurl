@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import SquurlIPC
 import SquurlModels
+import SquurlSpool
 import Testing
 
 @testable import SquurlShell
@@ -177,6 +178,57 @@ import Testing
                 atPath: chromium.appending(path: "NativeMessagingHosts").path))
         #expect(try await Self.extensionRecords(service).isEmpty)
         #expect(service.service.browsers.list().blocked == .transientPlace)
+        await service.stop()
+        await library.close()
+    }
+
+    /// A support folder from before `browsers.json` (the model on main: an `extension` client and
+    /// its token, Chrome's manifest from a development launch, a save queued while the app was
+    /// closed): the first launch imports the save while the client can still run it, then removes
+    /// the client. No browser is on, so no manifest is written, and the old one is left as it was.
+    @Test func anOldFolderImportsItsQueueThenRemovesTheClient() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        paths.judgesAppPlace = false
+        let old = ClientService(ClientService.Configuration(folder: paths.supportFolder))
+        let create =
+            #"{"v":1,"id":"o-1","command":"clients.create","params":{"kind":"extension","label":"extension","name":"Browser extension","scopes":["read","add"],"setup":"extension"}}"#
+        let made = try AppServiceTests.object(
+            await old.handle(Data(create.utf8), caller: .app(id: ClientID.generate())))
+        #expect(made["status"] as? String == "ok")
+        let manifest = paths.browserRoot.appending(
+            path: "Google/Chrome/NativeMessagingHosts/\(BrowserSwitch.manifestName)")
+        try FileManager.default.createDirectory(
+            at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let written = try BrowserSwitch.manifest(
+            host: paths.nativeHost,
+            origins: [BrowserExtension.origin(BrowserExtension.developmentID)])
+        try BrowserSwitch.writeAtomically(written, to: manifest, mode: 0o644)
+        let spool = Spool(root: paths.inbox)
+        let note: API.JSONValue = .object(["kind": .string("note"), "text": .string("queued")])
+        let entry = try spool.write(
+            SpoolDraft(request: "items.add", params: .object(["inputs": .array([note])])))
+
+        let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
+        let service = try await AppService(
+            library: library, paths: paths, developmentExtension: false)
+        #expect(try spool.waiting().isEmpty)
+        let failed = try AppServiceTests.object(
+            await service.handleAppRequest(
+                Data(#"{"v":1,"id":"t-2","command":"inbox.failed","params":{}}"#.utf8)))
+        #expect(((failed["result"] as? [String: Any])?["entries"] as? [Any])?.isEmpty == true)
+        let imported = try String(
+            contentsOf: paths.inbox.appending(path: "imported.log"), encoding: .utf8)
+        #expect(imported.contains(entry))
+        #expect(try await Self.extensionRecords(service).isEmpty)
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: paths.supportFolder.appending(path: "credentials/extension.token").path))
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: paths.supportFolder.appending(path: "credentials/browsers.json").path))
+        #expect(try Data(contentsOf: manifest) == written)
         await service.stop()
         await library.close()
     }

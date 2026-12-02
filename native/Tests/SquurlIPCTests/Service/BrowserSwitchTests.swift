@@ -209,6 +209,229 @@ import Testing
             #expect(other.browser == nil)
         }
     }
+
+    @Test func twoFirstTurnOnsAtOnceMakeOneClient() async throws {
+        let f = try Self.fixture()
+        let (service, app) = (f.service!, f.app)
+        @Sendable func on(_ id: String) async -> Bool {
+            let request =
+                #"{"v":1,"id":"\#(id)","command":"extension.setBrowser","params":{"id":"\#(id)","enabled":true}}"#
+            return Response(await service.handle(Data(request.utf8), caller: app)).ok
+        }
+        async let chrome = on("chrome")
+        async let arc = on("arc")
+        #expect(await [chrome, arc] == [true, true])
+        #expect(await Self.extensionClients(f).count == 1)
+    }
+
+    @Test func onTwiceAndOffTwiceChangeNoByte() async throws {
+        let f = try Self.fixture()
+        let file = f.folder.appending(path: "credentials/browsers.json")
+        let registry = URL(filePath: f.registryPath)
+        #expect(await Self.set(f, "chrome", true).ok)
+        let state = { () throws -> [Data] in
+            [try Data(contentsOf: file), try Data(contentsOf: registry)]
+        }
+        let (on, manifest, token) = (
+            try state(), try Data(contentsOf: Self.manifest(f, "Google/Chrome")),
+            f.token("extension")
+        )
+        f.clock.advance(5)
+        #expect(await Self.set(f, "chrome", true).ok)
+        #expect(try state() == on)
+        #expect(try Data(contentsOf: Self.manifest(f, "Google/Chrome")) == manifest)
+        #expect(f.token("extension") == token)
+        #expect(await Self.set(f, "chrome", false).ok)
+        let off = try state()
+        f.clock.advance(5)
+        #expect(await Self.set(f, "chrome", false).ok)
+        #expect(try state() == off)
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+    }
+
+    /// `{"v":1,"browsers":{<id>:{enabled, extensionSeenAt, lastSaveAt}}}`, mode 0600; a time
+    /// moves only when it is a minute or more after the one written.
+    @Test func theFileHoldsTheSwitchAndTwoTimesWrittenAtMostOnceAMinute() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        var identity = try f.identity("extension", kind: "extension", origin: Self.origin)
+        identity.browser = .chrome
+        let first = f.clock.now
+        let connect = { f.service.sessionClosed(f.service.sessionOpened(identity)) }
+        connect()
+        f.service.extensionSaved(in: .chrome)
+        f.clock.advance(59)
+        connect()
+        f.service.extensionSaved(in: .chrome)
+        let file = f.folder.appending(path: "credentials/browsers.json")
+        func saved() throws -> [String: Any] {
+            let top = try #require(
+                try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+            #expect(Set(top.keys) == ["v", "browsers"] && top["v"] as? Int == 1)
+            let browsers = try #require(top["browsers"] as? [String: Any])
+            #expect(Array(browsers.keys) == ["chrome"])
+            return try #require(browsers["chrome"] as? [String: Any])
+        }
+        #expect(Set(try saved().keys) == ["enabled", "extensionSeenAt", "lastSaveAt"])
+        #expect(try saved()["extensionSeenAt"] as? String == APITimestamp.format(first))
+        #expect(try saved()["lastSaveAt"] as? String == APITimestamp.format(first))
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions]
+        #expect(mode as? Int == 0o600)
+        f.clock.advance(1)
+        connect()
+        f.service.extensionSaved(in: .chrome)
+        #expect(try saved()["extensionSeenAt"] as? String == APITimestamp.format(first + 60))
+        #expect(try saved()["lastSaveAt"] as? String == APITimestamp.format(first + 60))
+    }
+
+    @Test func aResetWithNoBrowserOnMakesNoClient() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        #expect(await Self.set(f, "chrome", false).ok)
+        #expect(await f.call("clients.resetRegistry").ok)
+        #expect(await Self.extensionClients(f).isEmpty)
+        #expect(f.token("extension") == nil)
+    }
+
+    @Test func aMovedAppRewritesTheManifestsOfTheBrowsersThatAreOn() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        f.helperPath = "/Applications/Moved/Squurl.app/Contents/Helpers/squurl"
+        f.relaunch()
+        #expect(await f.service.launchBrowsers(development: false))
+        let data = try Data(contentsOf: Self.manifest(f, "Google/Chrome"))
+        let manifest = try #require(
+            try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(
+            manifest["path"] as? String
+                == "/Applications/Moved/Squurl.app/Contents/Helpers/SquurlNativeHost")
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Arc/User Data").path))
+        #expect(await Self.extensionClients(f).count == 1)
+    }
+
+    @Test func withNoAllowedOriginABrowserIsStillTurnedOn() async throws {
+        let f = Fixture(origins: [])
+        try FileManager.default.createDirectory(
+            at: f.folder.appending(path: "browsers/Google/Chrome"),
+            withIntermediateDirectories: true)
+        #expect(await f.service.launchBrowsers(development: false) == false)
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        let file = f.folder.appending(path: "credentials/browsers.json")
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        let on = await Self.set(f, "chrome", true)
+        let browser = try #require(on.result?["browser"] as? [String: Any], "\(on.json)")
+        #expect(browser["enabled"] as? Bool == true && browser["extensionSeenAt"] == nil)
+        let data = try Data(contentsOf: Self.manifest(f, "Google/Chrome"))
+        let manifest = try #require(
+            try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(manifest["allowed_origins"] as? [String] == [])
+    }
+
+    @Test func anOddIdIsInvalidAndWritesNothing() async throws {
+        let f = try Self.fixture()
+        let long = String(repeating: "c", count: 10_000)
+        for id: Any in [
+            "safari", "", long, 7, true, ["chrome"], "firefox", "Chrome", "\u{0441}hrome",
+        ] {
+            let r = await f.call("extension.setBrowser", ["id": id, "enabled": true])
+            #expect(r.code == "INVALID", "\(String(describing: id).prefix(20))")
+        }
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(await Self.extensionClients(f).isEmpty)
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: f.folder.appending(path: "credentials/browsers.json").path))
+        // A data folder that is a file is no browser on this Mac.
+        try Data().write(to: f.folder.appending(path: "browsers/Microsoft Edge"))
+        let listed = await f.call("extension.browsers")
+        let ids = (listed.result?["browsers"] as? [[String: Any]])?.map { $0["id"] as? String }
+        #expect(ids == ["chrome", "arc"])
+        let edge = await Self.set(f, "edge", true)
+        #expect(edge.code == "NOT_FOUND")
+        #expect(edge.error?["message"] as? String == "That browser is not on this Mac.")
+        #expect((edge.error?["details"] as? [String: Any])?["id"] as? String == "edge")
+    }
+
+    @Test func aBadFileCountsAsEveryBrowserOffAndIsNeverWrittenThrough() async throws {
+        let f = try Self.fixture()
+        let file = f.folder.appending(path: "credentials/browsers.json")
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let on = #"{"v":1,"browsers":{"chrome":{"enabled":true}}}"#
+        let cases: [(String, Bool)] = [
+            ("not json", false), ("[]", false), (#"{"v":2,"browsers":{}}"#, false),
+            (#"{"v":true,"browsers":{"chrome":{"enabled":true}}}"#, false),
+            (#"{"v":1,"browsers":[]}"#, false),
+            (#"{"v":1,"browsers":{"chrome":{"enabled":"yes"},"сhrome":{"enabled":true}}}"#, false),
+            (#"{"v":1,"browsers":{"firefox":{"enabled":true},"chrome":7}}"#, false),
+            (String(repeating: " ", count: 5000) + on, false),
+            (
+                #"{"v":1,"browsers":{"chrome":{"enabled":true,"extensionSeenAt":7,"lastSaveAt":"x"}}}"#,
+                true
+            ),
+        ]
+        for (text, chrome) in cases {
+            try Data(text.utf8).write(to: file)
+            f.relaunch()
+            let listed = await f.call("extension.browsers")
+            let browsers = try #require(listed.result?["browsers"] as? [[String: Any]], "\(text)")
+            #expect(
+                browsers.map { $0["enabled"] as? Bool } == [chrome, false], "\(text.prefix(40))")
+            #expect(browsers.allSatisfy { $0["extensionSeenAt"] == nil && $0["lastSaveAt"] == nil })
+        }
+        // Unreadable, then a link in its place: off, and the next save replaces the link.
+        try Data(on.utf8).write(to: file)
+        chmod(file.path, 0)
+        f.relaunch()
+        #expect(f.service.browsers.list().browsers.map(\.enabled) == [false, false])
+        try FileManager.default.removeItem(at: file)
+        let elsewhere = f.root.appending(path: "elsewhere.json")
+        try Data(on.utf8).write(to: elsewhere)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: elsewhere)
+        f.relaunch()
+        #expect(f.service.browsers.list().browsers.map(\.enabled) == [false, false])
+        #expect(await Self.set(f, "arc", true).ok)
+        #expect(try Data(contentsOf: elsewhere) == Data(on.utf8))
+        let kind = try FileManager.default.attributesOfItem(atPath: file.path)[.type]
+        #expect(kind as? FileAttributeType == .typeRegular)
+    }
+
+    @Test func onlyABrowsersOwnProgramNamesIt() {
+        let helper =
+            "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/"
+            + "Versions/1/Helpers/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
+        let cases: [(String, API.BrowserId?)] = [
+            (helper, nil),
+            ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n", nil),
+            ("/Applications/Google Chrome.app/Contents/MacOS/google chrome", nil),
+            ("/Applications/Google Chrome.app/Contents/Resources/Google Chrome", nil),
+            ("/Applications/Arc.app/Contents/MacOS/Arc\u{200B}", nil),
+            ("/Applications/\u{0410}rc.app/Contents/MacOS/\u{0410}rc", nil),
+            ("Contents/MacOS/Arc", nil), ("", nil), ("/", nil),
+            // The program's name decides, wherever its bundle is and whatever it is called.
+            ("/Users/x/Downloads/Not Chrome.app/Contents/MacOS/Google Chrome", .chrome),
+            ("/Applications/\u{202E}crA.app/Contents/MacOS/Arc", .arc),
+        ]
+        for (path, id) in cases { #expect(KnownBrowser.running(at: path) == id, "\(path)") }
+    }
+
+    @Test func aHelloBrowserThatIsNotExactlyAnIdIsAbsent() {
+        let long = "\"" + String(repeating: "chrome", count: 200) + "\""
+        let odd = [
+            "7", "true", "null", #"["chrome"]"#, #""CHROME""#, #""chrome\n""#, #""chrome\u0000""#,
+            #""‮chrome""#, #""chrome​""#, #""сhrome""#, long,
+        ]
+        for value in odd {
+            let line = Data(
+                #"{"control":"hello","protocol":1,"client":{"kind":"extension","label":"extension","name":"Browser extension","origin":"\#(Self.origin)","browser":\#(value)},"events":[]}"#
+                    .utf8)
+            guard case .hello(let parsed) = SocketHello.parse(line) else {
+                Issue.record("not a hello: \(value.prefix(20))")
+                continue
+            }
+            #expect(parsed.browser == nil, "\(value.prefix(20))")
+        }
+    }
 }
 
 /// An Inbox that notes, when asked to import, whether the extension's client was still active.
