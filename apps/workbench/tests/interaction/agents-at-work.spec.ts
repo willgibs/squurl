@@ -180,7 +180,7 @@ test("Undo on a row undoes that change and the row says so; Cmd+Z takes the undo
     .toEqual({ command: "collections.create", undone: false });
 });
 
-test("a read makes the app work but gives no row, so nothing it only read has an Undo", async ({
+test("a read is a row in the history's words with no Undo, also when it comes while the popover is open", async ({
   page,
 }) => {
   await page.clock.install();
@@ -193,11 +193,75 @@ test("a read makes the app work but gives no row, so nothing it only read has an
   await page.locator("#sq-agents-capsule").click();
   await page.clock.resume();
   await expect(popover(page)).toBeVisible();
+  // The library recorded the search (contract 0.14.0): the Agents page feed's words, no Undo.
+  const read = popover(page).getByRole("listitem").filter({ hasText: "Searched the library" });
+  await expect(read).toContainText(`${named("Cursor")} · now`);
+  await expect(read.getByRole("button")).toHaveCount(0);
   // The popover stays open as the capsule leaves and the acorn comes back.
   await expect(capsule(page)).toHaveCount(0, { timeout: 10_000 });
   await expect(popover(page)).toBeVisible();
-  await expect(popover(page).getByText("Just now")).toHaveCount(0);
+  // A second search while it is open joins the first: the same row, its count from the history.
+  await act(page, "Cursor", "read");
+  await expect(read).toContainText("Searched the library 2 times");
+  await expect(
+    popover(page).getByRole("list", { name: "Just now" }).getByRole("listitem"),
+  ).toHaveCount(1);
   await expect(popover(page).getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+});
+
+test("a row's Undo acts once on a double click and on a held Return, and so does Pause", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openStory(page, LIVE);
+  await connect(page, "Claude Desktop");
+  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await act(page, "Claude Desktop", "collect");
+  await act(page, "Claude Desktop", "tag");
+  await expect(capsule(page)).toHaveCount(0, { timeout: 10_000 });
+  await acorn(page).click();
+  const picks = popover(page).getByRole("listitem").filter({ hasText: "Picks" });
+  await picks.getByRole("button", { name: /^Undo: / }).dblclick();
+  await expect(picks).toContainText("Undone by you");
+  const tagged = popover(page).getByRole("listitem").filter({ hasText: "serif" });
+  await tagged.getByRole("button", { name: /^Undo: / }).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(tagged).toContainText("Undone by you");
+  expect(await calls(page, "history.undo")).toHaveLength(2);
+  await page.keyboard.press("Escape");
+  await expect(popover(page)).toHaveCount(0);
+  // Pause, held down while the app works.
+  await pauseAhead(page);
+  await act(page, "Claude Desktop", "read");
+  await capsule(page).getByRole("button", { name: "Pause" }).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.clock.resume();
+  await expect(acorn(page)).toHaveAccessibleName("Agents are paused");
+  expect(await calls(page, "clients.setAccess")).toHaveLength(1);
+});
+
+test("focus is never left to the page: not when the capsule leaves, nor when the last app goes with the popover open", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openStory(page, LIVE);
+  await connect(page, "Claude Desktop");
+  await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is connected`);
+  await pauseAhead(page);
+  await act(page, "Claude Desktop", "tag");
+  await page.locator("#sq-agents-capsule").focus();
+  await page.clock.runFor(2100);
+  await page.clock.resume();
+  await expect(capsule(page)).toHaveCount(0);
+  await expect(acorn(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(popover(page)).toBeVisible();
+  await page.evaluate(() => window.__agentsMock?.close("Claude Desktop"));
+  await expect(popover(page)).toHaveCount(0);
+  await expect(acorn(page)).toHaveAccessibleName("Agents: none working");
+  await expect(acorn(page)).toBeFocused();
 });
 
 /** Where the toolbar's parts are once a resize has settled; for the agent capsule, what is cut. */
