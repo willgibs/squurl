@@ -20,7 +20,8 @@ and the CONFLICT reasons `deleted_forever` and `needs_deleted_item`; see "Trash"
 0.10.0 `clientKind` and `touched` on `Activity` and on `agent.activity`, `clientName` kept with
 each activity, and one sentence per command in `summary`; see "Activity"; in 0.11.0 `tagIds` and
 `collectionIds` in `ItemFilter`, `items.matches`, and `truncated` on `items.imageText` for a
-reading that stopped early; see "Windowed queries", "Why an item matched" and "Picture analysis").
+reading that stopped early; see "Windowed queries", "Why an item matched" and "Picture analysis";
+in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings facts").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -62,8 +63,8 @@ schemas from `@squurl/api`.
 ## Conventions
 
 **Names.** Commands are `noun.verb`, lowerCamel on each side (`collections.addItems`). Nouns:
-`library`, `items`, `collections`, `tags`, `boards` (the canvas feature; reserved, no commands
-yet), `history`, `sync`, `clients`, `inbox`. Type and property names are the same in TypeScript
+`app`, `library`, `items`, `collections`, `tags`, `boards` (the canvas feature; reserved, no
+commands yet), `history`, `sync`, `clients`, `inbox`. Type and property names are the same in TypeScript
 and Swift; Swift types live in the `API` namespace (`API.Item`), so they never clash with the
 store's own types. Enum values are snake_case (`most_viewed`), except error codes, which are
 SCREAMING_CASE; Swift cases are lowerCamel (`.mostViewed`, `.notFound`).
@@ -84,7 +85,8 @@ the app holds settings, so every settings command is app only.
 
 **Layers.** Every command names the layer that answers it. `core`: the per-library core, every
 library command. `service`: the app-level service in front of the core (`clients.*`, the registry
-and pairing; `inbox.*`, the Inbox importer). It exists only where the app runs: the socket and the
+and pairing; `inbox.*`, the Inbox importer; `app.info` and `library.storage`, what Settings shows,
+the one `library` command the core does not answer). It exists only where the app runs: the socket and the
 bridge route service commands to it and everything else to the core, and `squurl rpc --stdio` has
 the core alone. Each layer checks it has a route for exactly its own commands
 (`API.Commands.all(in:)` in Swift, `commandTable[name].layer` in TypeScript). Service commands
@@ -561,6 +563,18 @@ CURSOR_EXPIRED: resync from scratch.
 
 `AddItemResult.duplicate` and `.duplicateInTrash` become `{ status: "duplicate", trashed }`; the
 core reads `hidden` from the record. `FeedCursor { epoch, seq }` is `SyncCursor` field for field.
+
+## Settings facts
+
+Two service commands answer what Settings shows; like every settings command, only the app may
+call them. `app.info`: `version` (`AppVersion.current` in Swift), `build`, the running app
+bundle's `CFBundleVersion`, absent outside an app bundle (tests, the debug host), and
+`transientPlace`, absent while the app stays where it is, otherwise `translocated`, `temporary`
+or `disk_image`. `library.storage`: `displayPath`, the library folder's path with the person's
+home folder written as `~` (never the raw home path), and `bytes`, every regular file in the
+library folder added up (symbolic links are never followed). `bytes` is absent until it has been
+measured: the command answers at once with the newest value and starts a measurement in the
+background when that value is older than 60 seconds, so no command waits on a large library.
 
 ## The Mac bridge
 

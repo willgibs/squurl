@@ -12,6 +12,8 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "AddInput": return try body(API.AddInput.self)
     case "AddOutcome": return try body(API.AddOutcome.self)
     case "ApiError": return try body(API.ApiError.self)
+    case "AppInfoParams": return try body(API.AppInfoParams.self)
+    case "AppInfoResult": return try body(API.AppInfoResult.self)
     case "CallerInfo": return try body(API.CallerInfo.self)
     case "Change": return try body(API.Change.self)
     case "ClientRecord": return try body(API.ClientRecord.self)
@@ -87,6 +89,8 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "LayoutRow": return try body(API.LayoutRow.self)
     case "LibraryInfoParams": return try body(API.LibraryInfoParams.self)
     case "LibraryInfoResult": return try body(API.LibraryInfoResult.self)
+    case "LibraryStorageParams": return try body(API.LibraryStorageParams.self)
+    case "LibraryStorageResult": return try body(API.LibraryStorageResult.self)
     case "MediaFile": return try body(API.MediaFile.self)
     case "PairingRequest": return try body(API.PairingRequest.self)
     case "PaletteEntry": return try body(API.PaletteEntry.self)
@@ -202,6 +206,10 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:inbox.retry": return try body(API.ResponseEnvelope<API.InboxRetryResult>.self)
     case "request:inbox.discard": return try body(API.RequestEnvelope<API.InboxEntryParams>.self)
     case "response:inbox.discard": return try body(API.ResponseEnvelope<API.InboxDiscardResult>.self)
+    case "request:app.info": return try body(API.RequestEnvelope<API.AppInfoParams>.self)
+    case "response:app.info": return try body(API.ResponseEnvelope<API.AppInfoResult>.self)
+    case "request:library.storage": return try body(API.RequestEnvelope<API.LibraryStorageParams>.self)
+    case "response:library.storage": return try body(API.ResponseEnvelope<API.LibraryStorageResult>.self)
     default: return nil
     }
 }

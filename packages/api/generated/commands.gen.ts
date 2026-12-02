@@ -12,7 +12,7 @@ export interface CommandInfo {
 }
 
 /** Command namespaces; `boards` is reserved and has no commands yet. */
-export const namespaces = ["library", "items", "collections", "tags", "boards", "history", "sync", "clients", "inbox"] as const;
+export const namespaces = ["app", "library", "items", "collections", "tags", "boards", "history", "sync", "clients", "inbox"] as const;
 
 /** The command table. */
 export const commandTable = {
@@ -376,6 +376,22 @@ export const commandTable = {
     mcp: false,
     layer: "service",
   },
+  "app.info": {
+    name: "app.info",
+    summary: "The app's version, build and whether it runs from a temporary place.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "library.storage": {
+    name: "library.storage",
+    summary: "Where the library is, written with ~, and how large it is once measured.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
 } as const satisfies Record<string, CommandInfo>;
 
 export type CommandName = keyof typeof commandTable;
@@ -427,6 +443,8 @@ export interface CommandMap {
   "inbox.failed": { params: T.InboxFailedParams; result: T.InboxFailedResult };
   "inbox.retry": { params: T.InboxEntryParams; result: T.InboxRetryResult };
   "inbox.discard": { params: T.InboxEntryParams; result: T.InboxDiscardResult };
+  "app.info": { params: T.AppInfoParams; result: T.AppInfoResult };
+  "library.storage": { params: T.LibraryStorageParams; result: T.LibraryStorageResult };
 }
 
 export type ParamsOf<K extends CommandName> = CommandMap[K]["params"];

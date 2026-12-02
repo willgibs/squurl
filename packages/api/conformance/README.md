@@ -57,7 +57,7 @@ Every reply to a `call` is also checked against the command's result schema (or 
 
 ## Variables and patterns
 
-`${name}` in `params`, `batch` and `expect` is replaced by a saved value (a whole-string `"${x}"` keeps its type; inside text it becomes text; an unknown name fails). Generators (wherever variables are replaced; scenarios use them in `params`): `{ $repeat: n, each: v }` makes n copies with `${i}` counting from 0; `{ $nest: n, objects?: true, value?: v }` builds v inside n arrays (or objects keyed `a`).
+`${name}` in `params`, `batch` and `expect` is replaced by a saved value (`${home}`, the home folder of the process playing the scenarios, is there from the start) (a whole-string `"${x}"` keeps its type; inside text it becomes text; an unknown name fails). Generators (wherever variables are replaced; scenarios use them in `params`): `{ $repeat: n, each: v }` makes n copies with `${i}` counting from 0; `{ $nest: n, objects?: true, value?: v }` builds v inside n arrays (or objects keyed `a`).
 
 An `expect` pattern matches when every key it lists matches (other keys are ignored); arrays must match element by element. Operators: `$any` (present), `$absent`, `$type` (`null`, `array`, or a JavaScript `typeof`), `$len`, `$gte`, `$lte`, `$contains` (some array element matches), `$includes` (text that holds the given text), `$not`, `$eq` (deep equality, no subset). An object with any `$` key is an operator object: all its `$` keys must hold, and its other keys are ignored, so do not mix the two.
 

@@ -72,18 +72,24 @@ test("every command declares scope, mutation and MCP exposure, in a known namesp
       expect(GRANTABLE_SCOPES.extension as readonly string[]).not.toContain(info.scope);
     }
   }
-  // Each namespace belongs to one layer.
+  // Each namespace belongs to one layer, except `library.storage`: the app-level service measures
+  // the library folder for Settings. Nothing routes by noun; every layer reads the table.
+  const crossesLayers = new Set<keyof typeof commandTable>(["library.storage"]);
   const layerOf = new Map<string, string>();
   for (const c of commands) {
+    if (crossesLayers.has(c.name as keyof typeof commandTable)) continue;
     const noun = c.name.split(".")[0] ?? "";
     expect(layerOf.get(noun) ?? c.layer, c.name).toBe(c.layer);
     layerOf.set(noun, c.layer);
   }
+  for (const name of crossesLayers) expect(commandTable[name].layer, name).toBe("service");
 });
 
-test("the layer of the 0.1 commands is the core, and the service holds clients and inbox", () => {
+test("the layer of the 0.1 commands is the core; the service holds clients, inbox, app and library.storage", () => {
   const service = commands.filter((c) => c.layer === "service").map((c) => c.name);
-  expect(service.every((n) => n.startsWith("clients.") || n.startsWith("inbox."))).toBe(true);
+  const ofService = (n: string) =>
+    n.startsWith("clients.") || n.startsWith("inbox.") || n.startsWith("app.");
+  expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
   expect(commands.filter((c) => c.layer === "core")).toHaveLength(32);
 });
 

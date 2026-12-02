@@ -2,6 +2,7 @@
 // adapter and reports every step that did not match. Adapters: in-process (the mock core, any
 // CoreHandler) and stdio (the real core over newline-delimited JSON).
 import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -329,7 +330,8 @@ const show = (v: unknown): string => {
 export async function runScenario(scenario: Scenario, adapter: Adapter): Promise<ScenarioResult> {
   const clients: Record<string, ClientSpec> = { app: { kind: "app" }, ...(scenario.clients ?? {}) };
   const session = await adapter.open(clients);
-  const vars: Vars = {};
+  // `${home}`: the home folder of the process playing the scenarios.
+  const vars: Vars = { home: homedir() };
   const failures: string[] = [];
   let n = 0;
   // Per client: how many of its events earlier `await` steps have looked past.

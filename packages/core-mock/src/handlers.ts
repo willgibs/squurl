@@ -1385,4 +1385,6 @@ export const handlers: Handlers = {
   "inbox.failed": (ctx) => ctx.lib.service.handlers["inbox.failed"](),
   "inbox.retry": (ctx, p) => ctx.lib.service.handlers["inbox.retry"](ctx, p),
   "inbox.discard": (ctx, p) => ctx.lib.service.handlers["inbox.discard"](ctx, p),
+  "app.info": (ctx) => ctx.lib.service.handlers["app.info"](),
+  "library.storage": (ctx) => ctx.lib.service.handlers["library.storage"](),
 };

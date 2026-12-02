@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "TransientPlace": {
+      "description": "Why the app runs from a place that will vanish: translocated by Gatekeeper, inside a temporary folder, or on a read-only disk image.",
+      "enum": [
+        "translocated",
+        "temporary",
+        "disk_image"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "build": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+    },
+    "transientPlace": {
+      "$ref": "#/$defs/TransientPlace"
+    },
+    "version": {
+      "maxLength": 32,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "version"
+  ],
+  "type": "object"
+}

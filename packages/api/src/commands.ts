@@ -1,5 +1,6 @@
 // The command table: one entry per Core API command. This is the only list generators read.
 import type { z } from "zod";
+import { AppInfoParams, AppInfoResult } from "./app.ts";
 import {
   ClientResult,
   ClientsAnswerPairingParams,
@@ -70,7 +71,12 @@ import {
   ItemsUpdateParams,
   ItemsUpdateResult,
 } from "./items.ts";
-import { LibraryInfoParams, LibraryInfoResult } from "./library.ts";
+import {
+  LibraryInfoParams,
+  LibraryInfoResult,
+  LibraryStorageParams,
+  LibraryStorageResult,
+} from "./library.ts";
 import { TRASH_DAYS_BEFORE_DELETION } from "./limits.ts";
 import type { CommandLayer, Scope } from "./primitives.ts";
 import {
@@ -96,9 +102,11 @@ import {
 
 /**
  * Command namespaces. A command's noun must be one of these. `boards` (the canvas feature) is
- * reserved: no commands yet. `clients` and `inbox` belong to the app-level service.
+ * reserved: no commands yet. `clients`, `inbox` and `app` belong to the app-level service, and so
+ * does `library.storage`.
  */
 export const NAMESPACES = [
+  "app",
   "library",
   "items",
   "collections",
@@ -592,6 +600,26 @@ export const commands = [
     summary: "Delete a failed Inbox entry and its payload.",
     params: InboxEntryParams,
     result: InboxDiscardResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "app.info",
+    summary: "The app's version, build and whether it runs from a temporary place.",
+    params: AppInfoParams,
+    result: AppInfoResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "library.storage",
+    summary: "Where the library is, written with ~, and how large it is once measured.",
+    params: LibraryStorageParams,
+    result: LibraryStorageResult,
     scope: "settings",
     mutates: false,
     mcp: false,

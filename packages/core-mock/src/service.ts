@@ -33,6 +33,18 @@ interface RecordRow {
 /** The helper path the mock fills into setup text; the app fills in the bundled helper's. */
 export const MOCK_HELPER_PATH = "/Applications/Squurl.app/Contents/Helpers/squurl";
 
+/** What the mock's `app.info` answers until a story sets `service.appInfo`. */
+export const MOCK_APP_INFO: Readonly<ResultOf<"app.info">> = { version: "0.0.0", build: "1" };
+
+/** What the mock's `library.storage` answers until a story sets `service.storage`. */
+export const MOCK_LIBRARY_STORAGE: Readonly<ResultOf<"library.storage">> = {
+  displayPath: "~/Pictures/Squurl/Main.squurllibrary",
+  bytes: 1_843_200_000,
+};
+
+/** A library folder's path as long as `library.storage` allows: 1,024 characters. */
+export const MOCK_LONG_LIBRARY_PATH = `~/Pictures/${"Inspiration/".repeat(82)}Moodboards/Main.squurllibrary`;
+
 const SETUP_CLIENT = {
   claude_desktop: "claude-desktop",
   claude_code: "claude-code",
@@ -147,6 +159,16 @@ export class MockService {
   agentsPaused = false;
   /** Test and development hook: the registry file cannot be read, so the service fails closed. */
   registryUnavailable = false;
+  /**
+   * What `app.info` answers. Stories set any field: no `build`, or each `transientPlace`
+   * (`translocated`, `temporary`, `disk_image`) for an app that runs from a place that will vanish.
+   */
+  appInfo: ResultOf<"app.info"> = { ...MOCK_APP_INFO };
+  /**
+   * What `library.storage` answers. Stories set any field: `MOCK_LONG_LIBRARY_PATH`, or no `bytes`
+   * for a library whose size has not been measured yet.
+   */
+  storage: ResultOf<"library.storage"> = { ...MOCK_LIBRARY_STORAGE };
   private requests = 0;
 
   constructor(
@@ -537,6 +559,10 @@ export class MockService {
       for (const label of p.clearDeclined ?? []) this.declined.delete(label);
       return { agentAccess: this.agentAccess, agentsPaused: this.agentsPaused };
     },
+
+    "app.info": (): ResultOf<"app.info"> => ({ ...this.appInfo }),
+
+    "library.storage": (): ResultOf<"library.storage"> => ({ ...this.storage }),
 
     "inbox.failed": (): ResultOf<"inbox.failed"> => ({
       entries: [...this.inbox.values()]
