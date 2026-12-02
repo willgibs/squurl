@@ -1,7 +1,9 @@
 // An agent's reads in the activity record (README, "Reads"). The 60 seconds are proven here with
 // the mock clock; the conformance scenarios never wait on a clock.
+import { ACTIVITY_KEEP_DAYS } from "@squurl/api";
 import { expect, test } from "vitest";
 import { MockLibrary } from "./index.ts";
+import { DAY_MS } from "./trash.ts";
 
 const BATCH = "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D9R";
 let n = 0;
@@ -147,4 +149,13 @@ test("agent.activity names the read's activity, merged or new, and its batch", a
     [read?.id, BATCH],
   ]);
   expect(named.every((e) => e.touched === undefined)).toBe(true);
+});
+
+test("a read is removed after thirty days like any other activity", async () => {
+  const { lib, agent, call, history } = open();
+  await call(agent, "items.query", { limit: 2 });
+  lib.advanceClock(5 * DAY_MS);
+  await call(agent, "items.query", { limit: 1 });
+  lib.advanceClock((ACTIVITY_KEEP_DAYS - 5) * DAY_MS + 1000);
+  expect((await history()).map((a) => a.read)).toEqual([{ calls: 1, items: 1 }]);
 });

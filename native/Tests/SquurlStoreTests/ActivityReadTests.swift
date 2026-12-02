@@ -119,6 +119,21 @@ import Testing
                 && left.allSatisfy { $0.undoneBy == nil || $0.kind == "items.add" })
     }
 
+    @Test("a read is removed after thirty days like any other activity") func thirtyDays()
+        async throws
+    {
+        let dir = try TempDir()
+        let clock = TestClock()
+        let store = try makeStore(dir, clock: clock)
+        let day: TimeInterval = 86_400
+        _ = try await store.recordRead("items.query", items: 2, context: context)
+        clock.advance(5 * day)
+        let young = try await store.recordRead("items.get", items: 1, context: context)
+        clock.advance(25 * day + 60)
+        #expect(try store.expire().activitiesRemoved == 1)
+        #expect(try await store.activities().activities.map(\.id) == [young.activity])
+    }
+
     @Test func anOldLibraryGainsTheTwoColumns() throws {
         let dir = try TempDir()
         let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
