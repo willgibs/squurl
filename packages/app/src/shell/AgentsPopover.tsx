@@ -15,6 +15,8 @@ import {
   type AgentClock,
   AgentWatch,
   type AgentWatchSnapshot,
+  type ClientsSnapshot,
+  ClientsStore,
   isAgentClient,
   undoRefusal,
 } from "@squurl/data";
@@ -45,7 +47,7 @@ import {
   agentRowWords,
   agentsWorking,
 } from "./messages.ts";
-import { useActivity, useClients } from "./Settings.tsx";
+import { useActivity } from "./Settings.tsx";
 
 export interface AgentsAtWorkOptions {
   /** Time for "how long ago" and the two seconds after a command (stories pass their own). */
@@ -86,6 +88,33 @@ function message(error: unknown): string {
   return String(error);
 }
 
+/**
+ * The clients store behind the acorn. Presence and pairing events keep it current, so it does not
+ * read again each time the window becomes active, as Settings' does (the pairing panel's store
+ * already reads then).
+ */
+function useAgentClients(client: CoreClient): {
+  store: ClientsStore | null;
+  snap: ClientsSnapshot | null;
+} {
+  const [store, setStore] = useState<ClientsStore | null>(null);
+  useEffect(() => {
+    const s = new ClientsStore(client);
+    setStore(s);
+    void s.start();
+    return () => {
+      s.dispose();
+      setStore(null);
+    };
+  }, [client]);
+  const snap = useSyncExternalStore(
+    store ? store.subscribe : noop,
+    () => store?.getSnapshot() ?? null,
+    () => store?.getSnapshot() ?? null,
+  );
+  return { store, snap };
+}
+
 export function useAgentsAtWork(
   client: CoreClient,
   options: AgentsAtWorkOptions & {
@@ -97,7 +126,7 @@ export function useAgentsAtWork(
   },
 ): AgentsAtWork {
   const { clock, announce, onUndone, notice } = options;
-  const clients = useClients(client, true);
+  const clients = useAgentClients(client);
   const [watch, setWatch] = useState<AgentWatch | null>(null);
   useEffect(() => {
     const w = new AgentWatch(client, clock ? { clock } : {});
