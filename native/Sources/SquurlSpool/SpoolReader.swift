@@ -207,8 +207,19 @@ extension Spool {
     /// (In that order, so a crash in between is caught by `dropIfImported`, never re-run.)
     public func complete(_ id: String) throws(SpoolIOError) {
         let rootDirectory = try openRoot(create: false)
+        let processing = try open(.processing, in: rootDirectory)
+        // Read again for whoever is told; an entry that no longer reads is simply not told.
+        let entry =
+            imported == nil
+            ? nil
+            : (try? processing.child(id)).flatMap {
+                (try? $0.read(SpoolNames.entryFile, limit: SpoolLimits.entryJSONBytes)).flatMap {
+                    try? SpoolEntry.parse($0, folder: id, root: kind).get()
+                }
+            }
         try appendToLog(id, rootDirectory)
-        try remove(id, from: open(.processing, in: rootDirectory))
+        try remove(id, from: processing)
+        if let entry { imported?(entry) }
     }
 
     /// Moves `processing/<id>` to `failed/<id>` with `failure.json`. A folder of ours gets the

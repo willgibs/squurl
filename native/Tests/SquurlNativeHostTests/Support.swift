@@ -21,10 +21,10 @@ struct Place {
         mkdir(support, 0o700)
     }
 
-    func host(limits: Spool.Limits = Spool.Limits()) -> NativeHost {
+    func host(limits: Spool.Limits = Spool.Limits(), browser: API.BrowserId? = nil) -> NativeHost {
         NativeHost(
             config: HostConfig(
-                origin: Self.origin, socket: location,
+                origin: Self.origin, browser: browser, socket: location,
                 spool: Spool(root: URL(fileURLWithPath: inbox, isDirectory: true), limits: limits),
                 handshakeTimeout: .seconds(20)))
     }

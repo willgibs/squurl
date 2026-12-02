@@ -58,35 +58,55 @@ import Testing
         await library.close()
     }
 
-    /// With the switch off and no other origin allowed, launch removes the `extension` client and
-    /// its token through the registry's own commands; switching it on again makes fresh ones.
-    @Test func theExtensionsCredentialGoesWhenTheSwitchIsOff() async throws {
+    /// A development launch turns the extension on in every browser found and records it like a
+    /// person's own choice: the next launch keeps the client, its token and the switch, and only
+    /// takes the development origin off the list. Turning the last browser off removes the
+    /// client; another development launch makes fresh ones.
+    @Test func aDevelopmentLaunchIsRememberedLikeAChoice() async throws {
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
-        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        var paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        paths.judgesAppPlace = false
         let tokenFile = paths.supportFolder.appending(path: "credentials/extension.token")
+        let manifest = paths.browserRoot.appending(
+            path: "Google/Chrome/NativeMessagingHosts/\(BrowserSwitch.manifestName)")
         // One service, its launch step run again as the next launch runs it: a stopped service
         // keeps the instance lock until the process ends.
         let service = try await AppService(
             library: library, paths: paths, developmentExtension: true)
-        var first = true
-        func launch(_ development: Bool) async throws -> (ids: [String], token: Data?) {
-            if !first {
-                await service.browser.launch(developmentExtension: development, service: service)
-            }
-            first = false
+        func state() async throws -> (ids: [String], token: Data?, origins: [String]?) {
             let ids = try await Self.extensionRecords(service).compactMap { $0["id"] as? String }
-            return (ids, try? Data(contentsOf: tokenFile))
+            let written = (try? Data(contentsOf: manifest)).flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }
+            return (ids, try? Data(contentsOf: tokenFile), written?["allowed_origins"] as? [String])
         }
-        let on = try await launch(true)
+        let on = try await state()
         #expect(on.ids.count == 1)
         #expect(on.token != nil)
-        let off = try await launch(false)
-        #expect(off.ids.isEmpty)
-        #expect(off.token == nil)
+        #expect(on.origins == [BrowserExtension.origin(BrowserExtension.developmentID)])
+
+        await service.browser.launch(developmentExtension: false, service: service)
+        let kept = try await state()
+        #expect(kept.ids == on.ids)
+        #expect(kept.token == on.token)
+        #expect(kept.origins == [])
         #expect(!FileManager.default.fileExists(atPath: paths.originsFile.path))
-        let again = try await launch(true)
+
+        let off = try AppServiceTests.object(
+            await service.handleAppRequest(
+                Data(
+                    #"{"v":1,"id":"t-2","command":"extension.setBrowser","params":{"id":"chrome","enabled":false}}"#
+                        .utf8)))
+        #expect(off["status"] as? String == "ok")
+        let gone = try await state()
+        #expect(gone.ids.isEmpty)
+        #expect(gone.token == nil)
+        #expect(gone.origins == nil)
+
+        await service.browser.launch(developmentExtension: true, service: service)
+        let again = try await state()
         #expect(again.ids.count == 1)
         #expect(again.token != nil)
         #expect(again.ids != on.ids)
@@ -95,13 +115,14 @@ import Testing
         await library.close()
     }
 
-    /// A quit between the revoke and the remove leaves a revoked record: the next launch with the
-    /// switch off removes it, and one with the switch on still makes a working client.
+    /// A quit between the revoke and the remove leaves a revoked record: a launch with no browser
+    /// on removes it, and a development launch still makes a working client.
     @Test func aRevokeLeftHalfDoneIsFinished() async throws {
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = try await LibraryHost.open(at: root.appending(path: "T.squurllibrary"))
-        let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        var paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        paths.judgesAppPlace = false
         let tokenFile = paths.supportFolder.appending(path: "credentials/extension.token")
         let service = try await AppService(
             library: library, paths: paths, developmentExtension: true)
@@ -114,9 +135,14 @@ import Testing
             #expect(!FileManager.default.fileExists(atPath: tokenFile.path))
         }
         try await revokeOnly()
+        // Chrome's folder gone: no browser on this Mac has the extension on any more.
+        try FileManager.default.removeItem(at: paths.browserRoot.appending(path: "Google"))
         await service.browser.launch(developmentExtension: false, service: service)
         #expect(try await Self.extensionRecords(service).isEmpty)
 
+        try FileManager.default.createDirectory(
+            at: paths.browserRoot.appending(path: "Google/Chrome"),
+            withIntermediateDirectories: true)
         await service.browser.launch(developmentExtension: true, service: service)
         try await revokeOnly()
         await service.browser.launch(developmentExtension: true, service: service)
@@ -126,7 +152,8 @@ import Testing
         await library.close()
     }
 
-    /// An app under a temporary folder writes no manifest and leaves one that points elsewhere.
+    /// An app under a temporary folder writes no manifest, leaves one that points elsewhere and
+    /// turns no browser on, so it makes no client either.
     @Test func aTransientAppWritesNoManifest() async throws {
         let root = try AppServiceTests.folder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -134,10 +161,10 @@ import Testing
         let paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
         let chrome = paths.browserRoot.appending(path: "Google/Chrome/NativeMessagingHosts")
         try FileManager.default.createDirectory(at: chrome, withIntermediateDirectories: true)
-        let kept = try BrowserExtension.manifest(
+        let kept = try BrowserSwitch.manifest(
             host: URL(filePath: "/Applications/Squurl.app/Contents/Helpers/SquurlNativeHost"),
             origins: [BrowserExtension.origin(BrowserExtension.developmentID)])
-        let manifest = chrome.appending(path: BrowserExtension.manifestName)
+        let manifest = chrome.appending(path: BrowserSwitch.manifestName)
         try kept.write(to: manifest)
         let chromium = paths.browserRoot.appending(path: "Chromium")
         try FileManager.default.createDirectory(at: chromium, withIntermediateDirectories: true)
@@ -148,8 +175,8 @@ import Testing
         #expect(
             !FileManager.default.fileExists(
                 atPath: chromium.appending(path: "NativeMessagingHosts").path))
-        // The client is still made: only the manifests wait for an app that stays put.
-        #expect(try await Self.extensionRecords(service).count == 1)
+        #expect(try await Self.extensionRecords(service).isEmpty)
+        #expect(service.service.browsers.list().blocked == .transientPlace)
         await service.stop()
         await library.close()
     }

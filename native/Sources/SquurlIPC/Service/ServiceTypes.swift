@@ -50,10 +50,13 @@ public struct ClientIdentity: Sendable, Hashable {
     /// The extension origin the session was admitted with; checked against the app's list on
     /// every request, so unticking a browser locks out its open sessions too.
     public var origin: String?
+    /// The browser an extension session came from, as its native host said; nil when unknown.
+    public var browser: API.BrowserId?
 
     public init(
         id: ClientID, label: String, name: String, kind: API.ClientKind, scopes: [API.Scope],
-        state: State = .active, allowedCommands: Set<String>? = nil, origin: String? = nil
+        state: State = .active, allowedCommands: Set<String>? = nil, origin: String? = nil,
+        browser: API.BrowserId? = nil
     ) {
         self.id = id
         self.label = label
@@ -63,6 +66,7 @@ public struct ClientIdentity: Sendable, Hashable {
         self.state = state
         self.allowedCommands = allowedCommands
         self.origin = origin
+        self.browser = browser
     }
 
     /// The interface over the bridge: every scope, never refused by the service.
@@ -273,4 +277,12 @@ public protocol InboxCommands: Sendable {
     func failed() async throws -> API.InboxFailedResult
     func retry(_ params: API.InboxEntryParams) async throws -> API.InboxRetryResult
     func discard(_ params: API.InboxEntryParams) async throws -> API.InboxDiscardResult
+    /// Imports what is waiting now, before the extension's client goes. An entry waiting to be
+    /// retried is not run early.
+    func importWaiting() async
+}
+
+extension InboxCommands {
+    /// A host whose Inbox has no importer to run now imports nothing early.
+    public func importWaiting() async {}
 }

@@ -21,9 +21,11 @@ public final class Spool: Sendable {
     public let root: URL
     public let kind: SpoolRootKind
     let now: @Sendable () -> Date
+    /// Told of each entry once it is imported (`complete`).
+    let imported: (@Sendable (SpoolEntry) -> Void)?
     let limits: Limits
     /// Ids in `imported.log`, loaded on first use.
-    private let imported = Mutex<ImportedLog?>(nil)
+    private let importedLog = Mutex<ImportedLog?>(nil)
 
     /// Overridable for tests: the space checks of the writer.
     public struct Limits: Sendable {
@@ -35,12 +37,14 @@ public final class Spool: Sendable {
 
     public init(
         root: URL, kind: SpoolRootKind = .local, limits: Limits = Limits(),
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        imported: (@Sendable (SpoolEntry) -> Void)? = nil
     ) {
         self.root = root
         self.kind = kind
         self.limits = limits
         self.now = now
+        self.imported = imported
     }
 
     /// `~/Library/Application Support/Squurl/Inbox/` for `home`.
@@ -110,7 +114,7 @@ public final class Spool: Sendable {
     private func withLog<T>(
         _ rootDirectory: Directory, _ body: (inout ImportedLog) throws(SpoolIOError) -> T
     ) throws(SpoolIOError) -> T {
-        try imported.withLock { (cached: inout ImportedLog?) throws(SpoolIOError) -> T in
+        try importedLog.withLock { (cached: inout ImportedLog?) throws(SpoolIOError) -> T in
             if cached == nil {
                 // A log that is missing, a link or unreadable counts as empty; it is rewritten
                 // whole at the next compaction.

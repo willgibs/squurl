@@ -1,8 +1,8 @@
 import Foundation
 import SquurlModels
 
-// The service layer's commands (`layer: service` in the contract): `clients.*`, `app.info` and
-// `library.storage` answered here and `inbox.*` routed to the host's Inbox importer. Every one is
+// The service layer's commands (`layer: service` in the contract): `clients.*`, `app.info`,
+// `library.storage` and `extension.*` answered here and `inbox.*` routed to the host's Inbox importer. Every one is
 // settings-scoped, so only the app may call them; the checks run in the contract's order: ACCESS_DENIED for the client itself,
 // UNKNOWN_COMMAND, the host-only command list, INVALID, then SCOPE_DENIED.
 
@@ -116,6 +116,14 @@ extension ClientService {
         case API.Commands.LibraryStorage.info.name:
             return await run(API.Commands.LibraryStorage.self, request, id, caller) { _ in
                 try self.libraryStorage()
+            }
+        case API.Commands.ExtensionBrowsers.info.name:
+            return await run(API.Commands.ExtensionBrowsers.self, request, id, caller) { _ in
+                self.browsers.list()
+            }
+        case API.Commands.ExtensionSetBrowser.info.name:
+            return await run(API.Commands.ExtensionSetBrowser.self, request, id, caller) {
+                try await self.setBrowser($0)
             }
         case API.Commands.InboxFailed.info.name:
             return await run(API.Commands.InboxFailed.self, request, id, caller) { _ in

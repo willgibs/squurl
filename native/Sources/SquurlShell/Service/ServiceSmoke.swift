@@ -50,7 +50,7 @@ import SquurlSpool
             listed == [BrowserExtension.origin(BrowserExtension.developmentID)]
                 && app.browser.origins() == listed, listed.sorted().joined(separator: ", "))
         let manifestURL = app.paths.browserRoot.appending(
-            path: "Google/Chrome/NativeMessagingHosts/\(BrowserExtension.manifestName)")
+            path: "Google/Chrome/NativeMessagingHosts/\(BrowserSwitch.manifestName)")
         let manifest =
             (try? Data(contentsOf: manifestURL)).flatMap {
                 try? JSONSerialization.jsonObject(with: $0) as? [String: Any]

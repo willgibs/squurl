@@ -1,0 +1,75 @@
+name: extension in each browser
+description: The app turns the browser extension on and off in one browser. The first browser turned on makes the one extension client, and turning the last one off revokes and removes it; turning on twice or off twice changes nothing, and a browser not on this Mac is NOT_FOUND. Only the app may ask; an agent, the command-line tool that asked for settings and the extension are refused. Each core finds Google Chrome alone.
+layer: service
+covers: [extension.browsers, extension.setBrowser]
+clients:
+  agent: { kind: agent }
+  cli: { kind: cli, scopes: [read, settings] }
+  ext: { kind: extension, label: ext }
+steps:
+  - call: extension.browsers
+    expect:
+      result:
+        browsers:
+          - {
+              id: chrome,
+              name: Google Chrome,
+              enabled: false,
+              extensionSeenAt: { $absent: true },
+              lastSaveAt: { $absent: true },
+            }
+        blocked: { $absent: true }
+  - call: extension.browsers
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: extension.setBrowser
+    as: cli
+    params: { id: chrome, enabled: true }
+    note: only the app can hold settings; the cli's request for it was dropped
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: extension.setBrowser
+    as: ext
+    params: { id: chrome, enabled: true }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: clients.list
+    expect: { result: { clients: { $not: { $contains: { label: extension } } } } }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: true }
+    expect: { result: { browser: { id: chrome, name: Google Chrome, enabled: true } } }
+  - call: clients.list
+    expect:
+      {
+        result:
+          {
+            clients:
+              {
+                $contains:
+                  { label: extension, kind: extension, state: active, scopes: [read, add] },
+              },
+          },
+      }
+    save: { first: result.clients }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: true }
+    note: on twice changes nothing
+    expect: { result: { browser: { id: chrome, enabled: true } } }
+  - call: clients.list
+    expect: { result: { clients: { $eq: "${first}" } } }
+  - call: extension.browsers
+    expect: { result: { browsers: [{ id: chrome, enabled: true }] } }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: false }
+    expect: { result: { browser: { id: chrome, enabled: false } } }
+  - call: clients.list
+    note: the last browser off revokes and removes the extension client
+    expect: { result: { clients: { $not: { $contains: { label: extension } } } } }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: false }
+    note: off twice changes nothing
+    expect: { result: { browser: { id: chrome, enabled: false } } }
+  - call: extension.setBrowser
+    params: { id: arc, enabled: true }
+    expect: { error: { code: NOT_FOUND } }
+  - call: extension.setBrowser
+    params: { id: firefox, enabled: true }
+    expect: { error: { code: INVALID } }

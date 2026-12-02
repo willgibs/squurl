@@ -4,10 +4,10 @@ import SquurlIPC
 import SquurlModels
 import Synchronization
 
-/// The browser extension's side of the app (`docs/protocols/native-host.md`): the `extension`
-/// client and its token, the app's list of allowed origins in
-/// `credentials/extension-origins.json`, and the native-messaging manifests that point the
-/// browsers at the bundled `SquurlNativeHost`.
+/// The browser extension's side of the app (`docs/protocols/native-host.md`): the app's list of
+/// allowed origins in `credentials/extension-origins.json`, and the launch step that brings the
+/// browsers' manifests in line with it. Which browsers the extension is on in, and the one
+/// `extension` client they share, are the service's (`ClientService.browsers`, `extension.*`).
 public final class BrowserExtension: Sendable {
     /// The one extension client's label (and kind).
     public static let label = "extension"
@@ -15,21 +15,10 @@ public final class BrowserExtension: Sendable {
     public static let releaseIDs: [String] = []
     /// The unpacked development extension, pinned by its manifest's `key`.
     public static let developmentID = "kgeiakilgojlhohfecjofdodmhpgbmaf"
-    /// Launch with `SQUURL_DEV_EXTENSION=1` to put the development extension on the list;
-    /// without it, the next launch takes it off.
+    /// Launch with `SQUURL_DEV_EXTENSION=1` to put the development extension on the list and turn
+    /// the extension on in every browser found; without it, the next launch takes the origin off
+    /// the list and leaves each browser as it is.
     public static let developmentEnvironment = "SQUURL_DEV_EXTENSION"
-    public static let manifestName = "com.squurl.host.json"
-
-    /// Each browser's data folder under `ServicePaths.browserRoot` (native-host.md's table).
-    public static let browsers: [(name: String, folder: String)] = [
-        ("Google Chrome", "Google/Chrome"),
-        ("Google Chrome Beta", "Google/Chrome Beta"),
-        ("Google Chrome Canary", "Google/Chrome Canary"),
-        ("Chromium", "Chromium"),
-        ("Microsoft Edge", "Microsoft Edge"),
-        ("Brave", "BraveSoftware/Brave-Browser"),
-        ("Arc", "Arc/User Data"),
-    ]
 
     public static func origin(_ id: String) -> String { "chrome-extension://\(id)/" }
 
@@ -46,9 +35,9 @@ public final class BrowserExtension: Sendable {
     /// The origins the service accepts and every manifest lists: the release ids plus the list.
     public func origins() -> Set<String> { allowed.withLock { $0 } }
 
-    /// At launch: puts the development origin on the list or takes it off, then turns the
-    /// extension on (development) or rewrites the manifests where it is already on, since the app
-    /// may have moved.
+    /// At launch: puts the development origin on the list or takes it off, then lets the service
+    /// turn every browser on (development) or write the manifests of those that are on again,
+    /// since the app may have moved. Rewritten manifests close the extension's connections.
     func launch(developmentExtension: Bool, service: AppService) async {
         let before = Self.readList(paths.originsFile)
         var listed = before
@@ -60,34 +49,14 @@ public final class BrowserExtension: Sendable {
             }
         }
         allowed.withLock { $0 = Self.releaseOrigins.union(Self.readList(paths.originsFile)) }
-        if developmentExtension {
-            await turnOn(service)
-        } else if origins().isEmpty {
-            // No extension may connect, so its credential should not stay at rest.
-            await turnOff(service)
-        } else if await isOn(service) {
-            rewriteManifests(service)
+        let browsers = service.service.browsers
+        if let place = browsers.setup.place(), developmentExtension || browsers.anyOn {
+            AppService.log.notice(
+                "no browser manifests written: the app is \(Self.words(place), privacy: .public); move it to Applications"
+            )
         }
-    }
-
-    /// Revokes the `extension` client (which deletes its token) and removes its record, through
-    /// the registry's own commands. Switching the extension on again makes a fresh client.
-    func turnOff(_ service: AppService) async {
-        let clients =
-            await service.appCall("clients.list", [:])?["clients"] as? [[String: Any]] ?? []
-        for record in clients where record["label"] as? String == Self.label {
-            guard let id = record["id"] as? String else { continue }
-            if record["state"] as? String != "revoked",
-                await service.appCall("clients.revoke", ["id": id]) == nil
-            {
-                AppService.log.error("the extension client was not revoked")
-                continue
-            }
-            if await service.appCall("clients.remove", ["id": id]) == nil {
-                AppService.log.error("the extension client was revoked but not removed")
-            } else {
-                AppService.log.notice("the extension is off: its client and token were removed")
-            }
+        if await service.service.launchBrowsers(development: developmentExtension) {
+            service.join.browserManifestsRewritten()
         }
     }
 
@@ -97,53 +66,6 @@ public final class BrowserExtension: Sendable {
             .extension, service: service.service, app: service.appIdentity) != nil
     }
 
-    /// Creates the `extension` client and its token when there is none, then writes the
-    /// manifests.
-    public func turnOn(_ service: AppService) async {
-        if await !isOn(service) {
-            let created = await service.appCall(
-                "clients.create",
-                [
-                    "kind": "extension", "label": Self.label, "name": "Browser extension",
-                    "scopes": ["read", "add"], "setup": "extension",
-                ])
-            if created == nil { AppService.log.error("the extension client was not created") }
-        }
-        rewriteManifests(service)
-    }
-
-    /// Writes a manifest for every browser whose data folder exists and tells the join.
-    /// Writes nothing, and removes nothing, while the app runs from a place that will vanish: a
-    /// manifest pointing there would have the browser start a host that is gone.
-    func rewriteManifests(_ service: AppService) {
-        if paths.judgesAppPlace, let place = AppPlace.transient(paths.helpers) {
-            AppService.log.notice(
-                "no browser manifests written: the app is \(Self.words(place), privacy: .public); move it to Applications"
-            )
-            return
-        }
-        let origins = origins().sorted()
-        for browser in Self.browsers {
-            let data = paths.browserRoot.appending(
-                path: browser.folder, directoryHint: .isDirectory)
-            guard FileManager.default.fileExists(atPath: data.path(percentEncoded: false)) else {
-                continue
-            }
-            let folder = data.appending(path: "NativeMessagingHosts", directoryHint: .isDirectory)
-            do {
-                try FileManager.default.createDirectory(
-                    at: folder, withIntermediateDirectories: true)
-                try Self.writeAtomically(
-                    try Self.manifest(host: paths.nativeHost, origins: origins),
-                    to: folder.appending(path: Self.manifestName), mode: 0o644)
-            } catch {
-                AppService.log.error(
-                    "no manifest for \(browser.name, privacy: .public): \(error, privacy: .public)")
-            }
-        }
-        service.join.browserManifestsRewritten()
-    }
-
     /// How the log names each place the app runs from that will vanish (`AppPlace.transient`).
     static func words(_ place: API.TransientPlace) -> String {
         switch place {
@@ -151,16 +73,6 @@ public final class BrowserExtension: Sendable {
         case .temporary: "in a temporary folder"
         case .diskImage: "on a read-only disk image"
         }
-    }
-
-    static func manifest(host: URL, origins: [String]) throws -> Data {
-        let object: [String: Any] = [
-            "name": "com.squurl.host", "description": "Squurl",
-            "path": host.path(percentEncoded: false), "type": "stdio",
-            "allowed_origins": origins,
-        ]
-        return try JSONSerialization.data(
-            withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 
     func writeList(_ origins: Set<String>) throws {
@@ -177,7 +89,7 @@ public final class BrowserExtension: Sendable {
         let body = try JSONSerialization.data(
             withJSONObject: ["v": 1, "origins": origins.sorted()] as [String: Any],
             options: [.sortedKeys, .withoutEscapingSlashes])
-        try Self.writeAtomically(body, to: file, mode: 0o600)
+        try BrowserSwitch.writeAtomically(body, to: file, mode: 0o600)
     }
 
     /// The list as the host reads it; empty when missing or not exactly the documented shape.
@@ -197,26 +109,6 @@ public final class BrowserExtension: Sendable {
         guard text.hasPrefix(prefix), text.hasSuffix("/") else { return false }
         let id = text.utf8.dropFirst(prefix.utf8.count).dropLast()
         return id.count == 32 && id.allSatisfy { (0x61...0x70).contains($0) }
-    }
-
-    /// A temporary file in the same folder, then `rename` over the target, so a link planted at
-    /// the target is replaced rather than written through.
-    static func writeAtomically(_ data: Data, to target: URL, mode: mode_t) throws {
-        let temporary = target.deletingLastPathComponent().appending(
-            path: ".\(target.lastPathComponent).\(UUID().uuidString).tmp")
-        let path = temporary.path(percentEncoded: false)
-        let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
-        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let written = data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
-        let synced = fsync(fd) == 0
-        close(fd)
-        guard written == data.count, synced,
-            rename(path, target.path(percentEncoded: false)) == 0
-        else {
-            let code = POSIXErrorCode(rawValue: errno) ?? .EIO
-            unlink(path)
-            throw POSIXError(code)
-        }
     }
 }
 
