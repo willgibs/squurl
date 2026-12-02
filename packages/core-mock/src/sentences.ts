@@ -67,6 +67,27 @@ export const sentence = {
   undid: (undone: string | undefined): string | undefined =>
     undone === undefined ? undefined : cutUnits(`Undid: ${undone}`, SUMMARY_MAX),
   imported: (n: number): string => `Imported ${items(n)}`,
+  /** A read: a search counts its calls, a read of items or pictures the items it returned. */
+  read: (command: string, read: { calls: number; items: number }): string => {
+    const times = read.calls === 1 ? "" : ` ${read.calls} times`;
+    const pictures = `${read.items} picture${read.items === 1 ? "" : "s"}`;
+    switch (command) {
+      case "items.query":
+        return `Searched the library${times}`;
+      case "items.similar":
+        return `Looked for similar pictures${times}`;
+      case "sync.changes":
+        return `Read changes to the library${times}`;
+      case "items.get":
+        return `Read ${items(read.items)}`;
+      case "items.media":
+        return `Looked at ${pictures}`;
+      case "items.imageText":
+        return `Read the text in ${pictures}`;
+      default:
+        return `Checked what matched in ${items(read.items)}`;
+    }
+  },
   deleted: (command: string, n: number): string => {
     switch (command) {
       case "items.emptyTrash":

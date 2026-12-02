@@ -681,10 +681,13 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
     const inBatch = new Set(activities.filter((a) => a.batchId === id).map((a) => a.id));
     // An undo of another activity in the batch cancels out with it (that one is skipped as
     // already undone), so undoing the batch never redoes what the batch itself took back.
+    // A read is never undone: the batch's reads are skipped.
     targets = activities
-      .filter((a) => a.batchId === id && !a.undoneBy && !(a.undoes && inBatch.has(a.undoes)))
+      .filter(
+        (a) => a.batchId === id && !a.undoneBy && !a.read && !(a.undoes && inBatch.has(a.undoes)),
+      )
       .reverse();
-    if (targets.length === 0)
+    if (targets.length === 0 && !activities.some((a) => a.batchId === id && a.read))
       throw new MockError("NOT_FOUND", `no undoable activity in batch ${id}`, { id });
   }
   // Only the app and the CLI undo other clients' work or force (README, "Undo").
@@ -698,6 +701,11 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
         activityId: foreign.id,
       });
     }
+  }
+  if (targets.length === 0 || targets.some((a) => a.read)) {
+    throw new MockError("CONFLICT", "a read changed nothing, so there is nothing to undo", {
+      reason: "nothing_to_undo",
+    });
   }
   const blocked = targets.find((a) => a.cannotUndo);
   if (blocked?.cannotUndo) {
@@ -1356,7 +1364,8 @@ export const handlers: Handlers = {
         clientKind: a.clientKind,
         command: a.command,
         ...(a.summary ? { summary: a.summary } : {}),
-        touched: a.touched,
+        ...(a.touched ? { touched: a.touched } : {}),
+        ...(a.read ? { read: { ...a.read } } : {}),
         at: iso(a.at),
         ...(a.undoes ? { undoes: a.undoes } : {}),
         ...(a.undoneBy ? { undoneBy: a.undoneBy } : {}),

@@ -128,7 +128,10 @@ export interface ActivityRow {
   clientKind: ClientKind;
   command: string;
   summary?: string;
-  touched: ActivityTouched;
+  /** What a change touched; absent on a read. */
+  touched?: ActivityTouched;
+  /** Set on a read (README, "Reads"): how many calls were merged and how many items returned. */
+  read?: { calls: number; items: number };
   at: number;
   ops: RowOp[];
   undoes?: ActivityID;
