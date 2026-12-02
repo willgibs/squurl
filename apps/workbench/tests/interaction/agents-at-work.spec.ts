@@ -220,21 +220,30 @@ test("a row's Undo acts once on a double click and on a held Return, and so does
   await act(page, "Claude Desktop", "tag");
   await expect(capsule(page)).toHaveCount(0, { timeout: 10_000 });
   await acorn(page).click();
-  const picks = popover(page).getByRole("listitem").filter({ hasText: "Picks" });
-  await picks.getByRole("button", { name: /^Undo: / }).dblclick();
-  await expect(picks).toContainText("Undone by you");
+  // The keyboard first: once the popover has taken the focus, and before a row's Undo, gone
+  // with the focus, leaves the popover to place it again.
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-shell-agents-pop")))
+    .toBe(true);
   const tagged = popover(page).getByRole("listitem").filter({ hasText: "serif" });
-  await tagged.getByRole("button", { name: /^Undo: / }).focus();
+  const tagUndo = tagged.getByRole("button", { name: /^Undo: / });
+  await tagUndo.focus();
+  await expect(tagUndo).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(tagged).toContainText("Undone by you");
+  const picks = popover(page).getByRole("listitem").filter({ hasText: "Picks" });
+  await picks.getByRole("button", { name: /^Undo: / }).dblclick();
+  await expect(picks).toContainText("Undone by you");
   expect(await calls(page, "history.undo")).toHaveLength(2);
   await page.keyboard.press("Escape");
   await expect(popover(page)).toHaveCount(0);
   // Pause, held down while the app works.
   await pauseAhead(page);
   await act(page, "Claude Desktop", "read");
-  await capsule(page).getByRole("button", { name: "Pause" }).focus();
+  const pause = capsule(page).getByRole("button", { name: "Pause" });
+  await pause.focus();
+  await expect(pause).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await page.clock.resume();
