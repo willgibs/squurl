@@ -126,6 +126,12 @@ The built Card size button becomes View: Order (Newest first, Oldest first, Most
 Board R11-1, option A, as the orchestrator chose it. One quiet line under the toolbar says the rule once ("Items in the Trash are deleted after 30 days.") and holds "Empty Trash…"; the empty Trash has no line, and its empty state says items wait there for 30 days. The number is always the contract's constant. A card shows its days left only on hover or keyboard focus, in the card recipe's caption chip with a clock. In the Trash the selection bar and a card's menu offer Restore and "Delete Forever…" and nothing else that changes an item; Delete Forever is offered nowhere else, has no shortcut and no palette command.
 Both questions end "This can’t be undone." with Cancel focused and the action in ink; a double click or a held Return acts once. Nothing leaves the grid until the core has deleted it, and the toast that says so ("Deleted 3 items forever") has no Undo. Items the thirty-day rule deletes leave quietly.
 
+## Dragging onto the rail, round 11 (2026-11-30)
+
+Board R11-5, options A and A, as the orchestrator chose them. One card travels as its own picture, 150 px wide with the drag shadow, and its place fades behind it; a selection travels as a fanned stack of up to three pictures, the pressed one on top, with an ink badge that counts them, and the selected cards fade in place. A card outside the selection travels alone and the selection stays. Over the rail the stack is drawn at 80 px. Escape, or a drop anywhere but a target, does nothing; nothing reaches the core before the drop.
+The targets are the rail's collection rows, Hidden (not from Hidden) and Trash; All, Inbox, Unsorted and Rediscover take nothing. The row under the pointer takes the current row's fill and a 1.5 px ink edge, never Ember, and the words by the pointer say what the drop will do: "Add 12 items to Interiors", "Hide 3 items", "Move 3 items to Trash". The drop is the built action with its toast and Undo. Dragging is not offered in the Trash, and the rail's list scrolls while the pointer rests within 24 px of its top or bottom edge.
+Dragging adds no keyboard shortcut: the selection bar's "Add to collection" stays the keyboard way. Dragging out of the window needs the Mac app and is a later lane.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
