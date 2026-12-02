@@ -48,6 +48,8 @@ import Testing
             ("clients.setupText", ["setup": "cursor"]),
             ("app.info", [:]),
             ("library.storage", [:]),
+            ("extension.browsers", [:]),
+            ("extension.setBrowser", ["id": "chrome", "enabled": true]),
         ]
         #expect(Set(calls.map(\.0)) == ClientService.commands)
         for (command, params) in calls {
