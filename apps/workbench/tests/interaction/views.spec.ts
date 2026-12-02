@@ -30,6 +30,11 @@ const KIND_NAMES: Record<string, [string, string]> = {
   note: ["Notes", "notes"],
   file: ["Files", "files"],
 };
+/** Focus is somewhere on the page, never lost to its body. */
+const focusKept = (page: Page) =>
+  expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName ?? "BODY"))
+    .not.toBe("BODY");
 
 async function settle(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
@@ -145,6 +150,7 @@ test("the empty result in a collection: Search the library keeps the kinds and g
     "aria-current",
     "page",
   );
+  await focusKept(page);
   await expect(chip(page)).toHaveText("Videos");
   await expect.poll(async () => (await shown(page)).kinds.length).toBeGreaterThan(0);
   expect((await shown(page)).kinds.every((k) => k === "video")).toBe(true);
@@ -153,6 +159,7 @@ test("the empty result in a collection: Search the library keeps the kinds and g
   await page.getByRole("button", { name: "Show all kinds" }).click();
   await expect(chip(page)).toHaveCount(0);
   await expect.poll(async () => (await shown(page)).total).toBe(4);
+  await focusKept(page);
 });
 
 test("the empty result in All offers only Show all kinds", async ({ page }) => {
@@ -163,6 +170,7 @@ test("the empty result in All offers only Show all kinds", async ({ page }) => {
   await page.getByRole("button", { name: "Show all kinds" }).click();
   await expect(chip(page)).toHaveCount(0);
   await expect.poll(async () => (await shown(page)).total).toBeGreaterThan(0);
+  await focusKept(page);
 });
 
 test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it open", async ({
@@ -540,6 +548,28 @@ test("under Most viewed a hovered card says how often it was viewed; not under N
   await expect(page.locator(".sq-grid-caption")).toHaveCount(0);
 });
 
+test("a change of view keeps the typed words, and the chip does the same", async ({ page }) => {
+  await openStory(page, PLAYGROUND);
+  await settle(page);
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  await viewButton(page).click();
+  await kind(page, "Videos").click();
+  await page.keyboard.press("Escape");
+  await field.fill("dusk");
+  for (const name of ["Unsorted", "Swiss", "Hidden", "Trash", "All"]) {
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(field).toHaveValue("dusk");
+    await expect(chip(page)).toHaveText("Videos");
+  }
+  // Words and kinds with no result: Show all kinds lifts the kinds and keeps focus on the page.
+  await field.fill("zzzz");
+  const state = page.locator(".sq-shell-state");
+  await state.getByRole("button", { name: "Show all kinds" }).click();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(field).toHaveValue("zzzz");
+  await focusKept(page);
+});
+
 test("the Trash with kinds chosen keeps its line, and Empty Trash… counts every item in it", async ({
   page,
 }) => {
@@ -596,4 +626,88 @@ test("the Trash under Most viewed: a card's one hover caption is its days left",
   await expect(card(page, idx).locator(".sq-grid-caption")).toHaveText("12 days left");
   await expect(card(page, idx).locator(".sq-card-source")).toHaveCount(1);
   await expect(page.locator(".sq-shell-grid").getByText(/^Viewed /)).toHaveCount(0);
+});
+
+test("names and words a person cannot trust: the title keeps its order; chip and capsule hold", async ({
+  page,
+}) => {
+  await openStory(page, "app-views--empty-in-collection");
+  await settle(page);
+  const title = page.locator(".sq-shell-state-title");
+  await expect(title).toHaveText("No videos in Swiss");
+  const id = await page.evaluate(async () => {
+    const m = window.__viewsMock;
+    if (!m) throw new Error("no story hooks");
+    const { collections } = await m.client.call("collections.list", {});
+    return String(collections.find((x) => x.name === "Swiss")?.id ?? "");
+  });
+  const c = String.fromCodePoint;
+  const names = [
+    `${c(0x202e)}evil name`,
+    `${c(0x2067)}isolate${c(0x202b)}embed`,
+    `tab${c(9)}here${c(10)}line${c(7)}bell`,
+    `${c(0x200b, 0x2060, 0xfeff)}Swiss`,
+    `${c(0x405)}wiss`,
+    "W".repeat(200),
+    "Moodboard ".repeat(20).trim(),
+    c(0x2800),
+  ];
+  const area = await page.locator(".sq-shell-grid-area").boundingBox();
+  const unsafe = (text: string) =>
+    [...text].some((ch) => {
+      const n = ch.codePointAt(0) ?? 0;
+      return (
+        n < 0x20 ||
+        n === 0x7f ||
+        (n >= 0x200b && n <= 0x200f) ||
+        (n >= 0x202a && n <= 0x202e) ||
+        (n >= 0x2060 && n <= 0x2069) ||
+        n === 0xfeff
+      );
+    });
+  let before = "No videos in Swiss";
+  for (const name of names) {
+    await page.evaluate(
+      async ([target, n]) => {
+        const m = window.__viewsMock;
+        if (!m) throw new Error("no story hooks");
+        const { collections } = await m.client.call("collections.list", {});
+        const into = collections.find((x) => String(x.id) === target);
+        if (!into) throw new Error("no collection");
+        await m.client.call("collections.update", { id: into.id, name: n });
+      },
+      [id, name] as const,
+    );
+    await expect.poll(async () => (await title.textContent()) ?? "").not.toBe(before);
+    const text = (await title.textContent()) ?? "";
+    before = text;
+    expect(text.startsWith("No videos in "), text).toBe(true);
+    expect(text.slice("No videos in ".length).trim(), text).not.toBe("");
+    expect(unsafe(text), text).toBe(false);
+    const box = await title.boundingBox();
+    expect(box && area && box.x >= area.x && box.x + box.width <= area.x + area.width, text).toBe(
+      true,
+    );
+  }
+  // Words beside the chip: the toolbar, the capsule and the chip keep their place and size.
+  await page.getByRole("link", { name: "All", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: "Search this view" });
+  const boxes = () =>
+    page.evaluate(() =>
+      [".sq-shell-toolbar", ".sq-search", ".sq-shell-kind-chip"].map((s) => {
+        const b = document.querySelector(s)?.getBoundingClientRect();
+        return b ? [b.x, b.y, b.width, b.height].map(Math.round) : null;
+      }),
+    );
+  const rest = await boxes();
+  for (const words of [
+    ...names.slice(0, 5),
+    "x".repeat(300),
+    `${c(0x202e)}${"y".repeat(4999)}`,
+    "   ",
+  ]) {
+    await field.fill(words);
+    await expect(chip(page)).toHaveText("Videos");
+    expect(await boxes(), words.slice(0, 20)).toEqual(rest);
+  }
 });

@@ -323,6 +323,8 @@
 }
 .sq-shell-state-title {
   margin: 0;
+  /* A name or words with no break (an empty result's place) wrap inside the grid area. */
+  overflow-wrap: anywhere;
   font: var(--sq-type-title);
   letter-spacing: var(--sq-type-title-tracking);
   color: var(--sq-text-primary);
