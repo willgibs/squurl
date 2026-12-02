@@ -350,6 +350,12 @@ extension CLI {
             nameOrID, in: list["collections"] as? [[String: Any]] ?? [], "collection")
     }
 
+    /// A tag id from an id or a name (case-insensitive); unknown is NOT_FOUND (exit 6).
+    func tagID(_ nameOrID: String) async throws(Failure) -> String {
+        let list = try await call("tags.list")
+        return try Self.found(nameOrID, in: list["tags"] as? [[String: Any]] ?? [], "tag")
+    }
+
     /// The id of the record with this name or id; "No <noun> named <name>." (exit 6) if none.
     static func found(_ nameOrID: String, in records: [[String: Any]], _ noun: String)
         throws(Failure) -> String
