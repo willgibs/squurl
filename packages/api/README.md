@@ -589,8 +589,8 @@ throws): `unavailable` (no library open, or the sample library is showing) to AP
 `busy` to LIBRARY_LOCKED (both retryable), `bad_request` to INVALID, `unknown_command` to
 UNKNOWN_COMMAND, `forbidden`, `failed` and a reply that is not an envelope to INTERNAL. The
 transport keeps at most 256 requests in flight (the shell's limit) and queues the rest.
-Service-layer commands (`clients.*`, `inbox.*`) go to the same session; they are answered once
-the app-level service sits behind it.
+Service-layer commands (`clients.*`, `inbox.*`, `app.info`, `library.storage`) go to the same
+session; they are answered once the app-level service sits behind it.
 
 ## Conformance
 
