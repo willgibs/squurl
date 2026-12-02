@@ -152,11 +152,11 @@ extension LibraryStore {
 
     // MARK: History
 
-    /// The activity log, newest first: optionally one batch or one client, and only activities
-    /// older than `before` (for paging).
+    /// The activity log, newest first: optionally one batch or one client, only activities
+    /// older than `before` (for paging), and only changes (no reads) when `changesOnly`.
     public func activities(
         batch: BatchID? = nil, client: ClientID? = nil, before: ActivityID? = nil,
-        limit: Int = 50
+        changesOnly: Bool = false, limit: Int = 50
     ) async throws -> ActivityPage {
         let limit = max(1, min(limit, 500))
         var parts: [String] = []
@@ -173,6 +173,7 @@ extension LibraryStore {
             parts.append("id < ?")
             arguments += [before.rawValue]
         }
+        if changesOnly { parts.append("read_calls IS NULL") }
         let clause = parts.isEmpty ? "" : "WHERE " + parts.joined(separator: " AND ")
         arguments += [limit + 1]
         let sql = "SELECT * FROM activity \(clause) ORDER BY id DESC LIMIT ?"

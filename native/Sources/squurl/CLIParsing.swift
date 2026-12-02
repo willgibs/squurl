@@ -270,7 +270,7 @@ struct Restore: AsyncParsableCommand {
 struct History: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract:
-            "List recent changes, newest first: time, client, command, summary and id, tab-separated."
+            "List recent activity, newest first: time, client, command, summary and id, tab-separated."
     )
 
     @Option(name: .long, help: "At most this many activities (1 to 500). Default 50.")

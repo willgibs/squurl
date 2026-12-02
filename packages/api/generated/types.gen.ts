@@ -477,6 +477,7 @@ export interface HistoryListParams {
   clientId?: ClientID | undefined;
   before?: ActivityID | undefined;
   limit?: number | undefined;
+  changes?: boolean | undefined;
 }
 
 export interface HistoryListResult {

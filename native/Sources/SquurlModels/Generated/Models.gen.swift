@@ -2135,12 +2135,14 @@ extension API {
         public var clientId: ClientID?
         public var before: ActivityID?
         public var limit: Int?
+        public var changes: Bool?
 
-        public init(batchId: BatchID? = nil, clientId: ClientID? = nil, before: ActivityID? = nil, limit: Int? = nil) {
+        public init(batchId: BatchID? = nil, clientId: ClientID? = nil, before: ActivityID? = nil, limit: Int? = nil, changes: Bool? = nil) {
             self.batchId = batchId
             self.clientId = clientId
             self.before = before
             self.limit = limit
+            self.changes = changes
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -2148,6 +2150,7 @@ extension API {
             case clientId
             case before
             case limit
+            case changes
         }
 
         public init(from decoder: any Decoder) throws {
@@ -2156,6 +2159,7 @@ extension API {
             self.clientId = try c.decodeAbsentOrValue(ClientID.self, forKey: .clientId)
             self.before = try c.decodeAbsentOrValue(ActivityID.self, forKey: .before)
             self.limit = try c.decodeAbsentOrValue(Int.self, forKey: .limit)
+            self.changes = try c.decodeAbsentOrValue(Bool.self, forKey: .changes)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -2164,6 +2168,7 @@ extension API {
             try c.encodeIfPresent(clientId, forKey: .clientId)
             try c.encodeIfPresent(before, forKey: .before)
             try c.encodeIfPresent(limit, forKey: .limit)
+            try c.encodeIfPresent(changes, forKey: .changes)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {

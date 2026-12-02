@@ -202,7 +202,7 @@ extension CLI {
         case last
     }
 
-    /// `history.undo`; `--last` first finds this client's newest activity's batch.
+    /// `history.undo`; `--last` first finds this client's newest change's batch.
     func undo(_ target: UndoTarget, force: Bool) async -> Int32 {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
@@ -212,7 +212,7 @@ extension CLI {
             case .batch(let id): named = ["kind": "batch", "id": id]
             case .last:
                 let page = try await call(
-                    "history.list", ["clientId": try await ownID(), "limit": 1])
+                    "history.list", ["clientId": try await ownID(), "limit": 1, "changes": true])
                 guard
                     let batch = (page["activities"] as? [[String: Any]])?.first?["batchId"]
                         as? String

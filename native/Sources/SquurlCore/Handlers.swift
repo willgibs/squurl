@@ -513,7 +513,7 @@ enum Handlers {
     {
         let page = try await call.store.activities(
             batch: params.batchId, client: params.clientId, before: params.before,
-            limit: params.limit ?? 50)
+            changesOnly: params.changes ?? false, limit: params.limit ?? 50)
         // An activity keeps its client's name; one written before 0.10.0 takes the name now.
         let names = try await call.store.clientNames(
             Set(page.activities.filter { $0.clientName == nil }.map(\.clientID)))

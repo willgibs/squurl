@@ -551,7 +551,9 @@ activities, and a batch only when every activity in it is theirs; otherwise SCOP
 `details.reason: "not_own_activity"`, and nothing changes. They cannot use `force` (SCOPE_DENIED,
 `"force_not_allowed"`). A read cannot be undone: naming one answers CONFLICT `nothing_to_undo`
 and changes nothing; undoing a batch skips its reads, and a batch with nothing left to undo but
-reads answers the same CONFLICT. `history.list` stays readable with the read scope.
+reads answers the same CONFLICT. To find a client's last change, list with `changes: true`, which
+leaves reads out (the command line's `undo --last` and MCP's `last_batch` do so). `history.list`
+stays readable with the read scope.
 Mutating results return `activityId` (null when nothing changed) so callers can undo exactly
 what they did.
 

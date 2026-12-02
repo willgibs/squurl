@@ -1352,7 +1352,8 @@ export const handlers: Handlers = {
         (a) =>
           (!p.batchId || a.batchId === p.batchId) &&
           (!p.clientId || a.clientId === p.clientId) &&
-          (!p.before || a.id < p.before),
+          (!p.before || a.id < p.before) &&
+          !(p.changes && a.read),
       )
       .sort((a, b) => (a.id < b.id ? 1 : -1));
     return {

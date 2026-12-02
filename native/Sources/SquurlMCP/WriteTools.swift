@@ -404,11 +404,15 @@ enum WriteTools {
     }
 
     /// The batch `last_batch` means: the link's current batch, else this client's latest
-    /// activity's batch.
+    /// change's batch.
     static func lastBatch(_ context: Context) async throws -> String? {
         if let batch = await context.currentBatch() { return batch.rawValue }
         let recent = try await context.call(
-            "history.list", ["clientId": .string(context.session.clientID.rawValue), "limit": 1])
+            "history.list",
+            [
+                "clientId": .string(context.session.clientID.rawValue), "limit": 1,
+                "changes": true,
+            ])
         return recent["activities"]?.array?.first?["batchId"]?.string
     }
 

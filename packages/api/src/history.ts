@@ -64,7 +64,7 @@ export const Activity = named(
     summary: z.string().max(500).optional(),
     /** What the change touched. Absent on a read and on activities written before contract 0.10.0. */
     touched: ActivityTouched.optional(),
-    /** Set when this activity is a read (contract 0.12.0): how many calls and items. */
+    /** Set when this activity is a read (contract 0.14.0): how many calls and items. */
     read: ActivityRead.optional(),
     at: Timestamp,
     /** Set when this activity is an undo. */
@@ -93,6 +93,8 @@ export const HistoryListParams = named(
     /** Only activities older than this one (for paging). */
     before: ActivityID.optional(),
     limit: z.int().min(1).max(500).optional(),
+    /** Only activities that changed the library (reads are left out). */
+    changes: z.boolean().optional(),
   }),
 );
 

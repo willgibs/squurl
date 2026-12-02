@@ -151,6 +151,7 @@ rows:
       - packages/api/conformance/scenarios/60-activity-reads.yaml
       - packages/api/conformance/scenarios/61-activity-reads-merge.yaml
       - packages/api/conformance/scenarios/62-activity-reads-no-undo.yaml
+      - packages/api/conformance/scenarios/66-activity-changes-only.yaml
       - packages/core-mock/src/reads.test.ts
       - packages/core-mock/src/sentences.test.ts
       - native/Tests/SquurlStoreTests/ActivityReadTests.swift

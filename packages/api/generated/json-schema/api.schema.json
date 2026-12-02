@@ -1678,6 +1678,9 @@
         "before": {
           "$ref": "#/$defs/ActivityID"
         },
+        "changes": {
+          "type": "boolean"
+        },
         "clientId": {
           "$ref": "#/$defs/ClientID"
         },
