@@ -116,6 +116,8 @@ test("three dragged onto a collection go in, the toast counts the new ones, Undo
   await page.mouse.up();
   const toast = page.locator(".sq-toast", { hasText: "Added 2 items to Interiors" });
   await expect(toast).toBeVisible();
+  // The drop is the action only: the release on the row does not open the collection.
+  await expect(row(page, "All")).toHaveAttribute("aria-current", "page");
   await expect(stack(page)).toHaveCount(0);
   await expect(row(page, "Interiors")).not.toHaveAttribute("data-drop-target", "");
   await expect(page.locator(".sq-shell-grid [data-held]")).toHaveCount(0);
@@ -140,6 +142,9 @@ test("three dragged onto the Trash are in the Trash, and Undo brings them back",
   await expect(toast).toBeVisible();
   await expect.poll(() => trashCount(page)).toBe((before ?? 0) + 3);
   expect(await sent(page, "items.trash")).toBe(1);
+  // The view stays, and keyboard focus moves to the card now in the pressed one's place.
+  await expect(row(page, "All")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".sq-shell-grid [role='option'][data-idx='2']")).toBeFocused();
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => trashCount(page)).toBe(before);
 });
@@ -162,6 +167,12 @@ test("Escape ends a drag and nothing is sent; the selection stays", async ({ pag
 test("a drop on All, or anywhere but a target, does nothing", async ({ page }) => {
   await select(page, [0, 1]);
   await lift(page, 1);
+  // Inbox, Unsorted and Rediscover take nothing either.
+  for (const name of [/^Inbox/, "Unsorted", "Rediscover"]) {
+    await over(page, rail(page).getByRole("link", { name }));
+    await expect(label(page)).toHaveCount(0);
+    await expect(rail(page).locator("[data-drop-target]")).toHaveCount(0);
+  }
   await over(page, row(page, "All"));
   await expect(stack(page).last()).toBeVisible();
   await expect(label(page)).toHaveCount(0);
@@ -192,6 +203,9 @@ test("one drop sends one command, however the release repeats", async ({ page })
       window.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true }));
     }
   });
+  // Nor does a click at once on the same row.
+  await page.mouse.down();
+  await page.mouse.up();
   await expect(page.locator(".sq-toast", { hasText: "Added 2 items to Interiors" })).toBeVisible();
   expect(await sent(page, "collections.addItems")).toBe(1);
 });
@@ -281,4 +295,41 @@ test("the rail's list scrolls while the pointer rests at its edge; the foot stay
   await page.keyboard.press("Escape");
   await page.mouse.up();
   expect(await sent(page, "collections.addItems")).toBe(0);
+});
+
+test("the stack fans out as it appears; with reduced motion it appears at once", async ({
+  page,
+}) => {
+  const fans = () =>
+    stack(page).evaluateAll((els) => els.map((e) => getComputedStyle(e).animationName));
+  await select(page, [0, 1, 2]);
+  await lift(page, 1);
+  expect(await fans()).toEqual(["sq-drag-fan", "sq-drag-fan", "sq-drag-fan"]);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await lift(page, 1);
+  expect(await fans()).toEqual(["none", "none", "none"]);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+
+test("a press that moves 4 px or less is a click; past 4 px it is a drag", async ({ page }) => {
+  const b = await card(page, 3).boundingBox();
+  if (!b) throw new Error("no card");
+  const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 3, at.y + 2);
+  await page.mouse.up();
+  // A click selects the card; a drag would not have.
+  await expect(card(page, 3)).toHaveAttribute("aria-selected", "true");
+  expect(await selectedCount(page)).toBe(1);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 4, at.y + 2);
+  await expect(stack(page).last()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect(await selectedCount(page)).toBe(1);
 });

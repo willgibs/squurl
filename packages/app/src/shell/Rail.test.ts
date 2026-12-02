@@ -36,4 +36,20 @@ describe("dragging onto the rail (board R11-5)", () => {
     const drop = railDrop("collection:col_x", [odd]);
     expect(drop?.kind === "collection" && drop.name).toBe("Swiss");
   });
+
+  it("keeps a hostile name from breaking the words or their order", () => {
+    const words = (name: string) => {
+      const d = railDrop("collection:col_x", [{ id: "col_x" as CollectionID, name } as Collection]);
+      return d ? dropLabel(d, 3) : null;
+    };
+    // Control characters, direction overrides and isolates, and invisible characters go.
+    expect(words("Inte\u0000ri\u0007ors\u001b")).toBe("Add 3 items to Interiors");
+    expect(words("\u202eeliforp\u202c \u2067x\u2069")).toBe("Add 3 items to eliforp x");
+    expect(words("Inte\u200bri\u2060ors\ufeff\u00ad")).toBe("Add 3 items to Interiors");
+    // A look-alike stays as typed, as the rail row shows it.
+    expect(words("\u0406nteriors")).toBe("Add 3 items to \u0406nteriors");
+    // A long name is cut to 40 characters with an ellipsis, as the toast cuts it.
+    expect(words("a".repeat(200))).toBe(`Add 3 items to ${"a".repeat(39)}\u2026`);
+    expect(words("b".repeat(5000))).toBe(`Add 3 items to ${"b".repeat(39)}\u2026`);
+  });
 });
