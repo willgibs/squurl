@@ -1,4 +1,0 @@
-- 2026-12-01 (ui trash, second author): `getByText` resolves to the smallest element holding the text, so wrapping a view line's words in a new element moved what VA's Unsorted test measured (the 40 px line became an 18 px paragraph) while every picture stayed; a `<button>` may sit inside a `<p>`, so the line stays one paragraph with its action inside.
-- To give a lane over its size a cut that stands alone: reset the branch to its last clean commit, `git checkout <final> -- <paths>`, trim to the first part and commit it with its own stories, baselines and tests, run the gates; then `git checkout <final> -- <paths>` again for the rest. `git commit -C <sha>` reuses a message when recommitting.
-- A `test.fail` that fails as expected still prints ✘ in Playwright's list: read the summary's "failed" count, not the ✘ lines.
-- Claude Code's safety check refuses a `sh -c` that runs `rm` on a glob such as `"$L"/p1-*.exit`: give each run's exit files fresh names instead.
