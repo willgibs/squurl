@@ -1,0 +1,4 @@
+- 2026-12-01 (review of the browser switch): the Inbox importer FAILS an entry whose source has no active client ("Turn on the browser extension in Squurl Settings."), it does not wait; whatever revokes the `extension` client must import the queue first. LeftBehindTests' old-folder test and BrowserSwitchTests' OrderedInbox both fail when the order is swapped.
+- `SpoolEntry.parse` ties the source to the root (local = extension, iCloud = phone): a field only the native host writes (`source.browser`) is read only when the source is `extension`, as the hello reads `client.browser` for the extension kind only.
+- SecureFiles' `Folder.open` and `child` make the support folder and `credentials/` (mode 0700) on first use, even for a read: constructing a `ClientService` creates them.
+- Playwright 1.65's `channel: "chromium"` runs Google Chrome for Testing, a program on no browser list: `just extension-real` cannot show the host naming its browser.

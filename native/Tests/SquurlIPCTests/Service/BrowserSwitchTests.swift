@@ -284,6 +284,24 @@ import Testing
         #expect(try saved()["lastSaveAt"] as? String == APITimestamp.format(first + 60))
     }
 
+    /// Not given by the brief: a revoke in Connected Apps leaves the switch on and the manifest
+    /// in place, and turning that browser on again makes a fresh client.
+    @Test func aRevokeLeavesTheSwitchOnAndOnAgainMakesAFreshClient() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        let first = try #require(await Self.extensionClients(f).first?["id"] as? String)
+        #expect(await f.call("clients.revoke", ["id": first]).ok)
+        #expect(f.token("extension") == nil)
+        let listed = await f.call("extension.browsers")
+        let browsers = listed.result?["browsers"] as? [[String: Any]]
+        #expect(browsers?.first?["enabled"] as? Bool == true)
+        #expect(FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(await Self.set(f, "chrome", true).ok)
+        let states = await Self.extensionClients(f).compactMap { $0["state"] as? String }
+        #expect(states.sorted() == ["active", "revoked"])
+        #expect(f.token("extension") != nil)
+    }
+
     @Test func aResetWithNoBrowserOnMakesNoClient() async throws {
         let f = try Self.fixture()
         #expect(await Self.set(f, "chrome", true).ok)
