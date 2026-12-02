@@ -10,8 +10,17 @@ import {
 } from "@squurl/ui";
 import { Box, EyeOff, History, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
 import { memo, type ReactElement } from "react";
-import { fullName } from "../collections/names.ts";
-import { collectionView, FIXED_VIEWS, type FixedView, FOOT_VIEWS, type ViewId } from "./views.ts";
+import { displayName, fullName } from "../collections/names.ts";
+import { plural } from "./messages.ts";
+import type { BarAction } from "./SelectionBar.tsx";
+import {
+  collectionOf,
+  collectionView,
+  FIXED_VIEWS,
+  type FixedView,
+  FOOT_VIEWS,
+  type ViewId,
+} from "./views.ts";
 
 const ICONS: Record<FixedView, LucideIcon> = {
   all: LayoutGrid,
@@ -33,6 +42,34 @@ export interface RailProps {
   mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
   inboxCount: number | null;
   sample: boolean;
+}
+
+/** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
+export type RailDrop = Extract<BarAction, { kind: "collection" | "hide" | "trash" }>;
+
+/** The drop a row's `data-drop` stands for; null for a collection that is gone. */
+export function railDrop(
+  mark: string | undefined,
+  collections: readonly Collection[],
+): RailDrop | null {
+  if (mark === "hidden") return { kind: "hide" };
+  if (mark === "trash") return { kind: "trash" };
+  const id = mark ? collectionOf(mark as ViewId) : null;
+  const c = id ? collections.find((x) => x.id === id) : undefined;
+  return c ? { kind: "collection", id: c.id, name: displayName(c) } : null;
+}
+
+/** The words by the pointer (board R11-5, w4 and w8): what the drop will do. */
+export function dropLabel(drop: RailDrop, count: number): string {
+  const n = plural(count, "item");
+  switch (drop.kind) {
+    case "collection":
+      return `Add ${n} to ${drop.name}`;
+    case "hide":
+      return `Hide ${n}`;
+    case "trash":
+      return `Move ${n} to Trash`;
+  }
 }
 
 /** Parents first, each followed by the collections inside it (one level of nesting). */
@@ -57,6 +94,8 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       icon={<Icon icon={ICONS[v.id]} />}
       current={view === v.id}
       onNavigate={() => onView(v.id)}
+      // Saves dragged here are hidden or moved to the Trash; from Hidden, Hidden takes nothing.
+      data-drop={v.id === "trash" || (v.id === "hidden" && view !== "hidden") ? v.id : undefined}
       {...(v.id === "inbox" && props.inboxCount !== null && props.inboxCount > 0
         ? { count: props.inboxCount }
         : {})}
@@ -72,7 +111,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       </RailHeader>
       <RailNav label="Library views">
         {/* Board R11-2: the list scrolls when collections are many; the two bins stay at the foot. */}
-        <div className="sq-shell-rail-list">
+        <div className="sq-shell-rail-list" data-drop-scroll="">
           <div className="sq-shell-rail-views">{FIXED_VIEWS.map(row)}</div>
           {props.collections.length > 0 ? (
             <>
@@ -97,6 +136,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                       }
                       current={view === id}
                       onNavigate={() => onView(id)}
+                      data-drop={id}
                     >
                       {fullName(c)}
                     </RailLink>

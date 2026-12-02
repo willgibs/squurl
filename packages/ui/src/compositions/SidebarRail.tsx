@@ -67,6 +67,8 @@ export interface RailLinkProps {
   current?: boolean;
   onNavigate?: () => void;
   "data-preview"?: string | undefined;
+  /** Marks the row as a place saves can be dropped on (what a drop means is the app's). */
+  "data-drop"?: string | undefined;
 }
 
 /** A row: a real link. The current row is neutral, never Ember. */
@@ -78,6 +80,7 @@ export function RailLink({
   current = false,
   onNavigate,
   "data-preview": preview,
+  "data-drop": drop,
 }: RailLinkProps): ReactElement {
   return (
     <a
@@ -92,6 +95,7 @@ export function RailLink({
       }
       aria-current={current ? "page" : undefined}
       data-preview={preview}
+      data-drop={drop}
       onClick={
         onNavigate
           ? (e: MouseEvent) => {

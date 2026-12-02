@@ -37,13 +37,17 @@ import {
   ItemMenu,
   NewCollectionDialog,
   useCollections,
-  useItemDrag,
 } from "../collections/index.ts";
 import { displayName, fullName } from "../collections/names.ts";
 import {
+  DragStack,
+  type DragStackHandle,
   type FocusMorphHandle,
   FocusMorphLayer,
+  followDrop,
   type GridHandle,
+  type ItemDragSession,
+  type ItemDragStart,
   MasonryGrid,
   neighbor,
   type Selection,
@@ -66,7 +70,7 @@ import { Inspector } from "./Inspector.tsx";
 import { tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { daysLeft, deletedForever, failureMessage, plural, TRASH_LINE } from "./messages.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
-import { Rail } from "./Rail.tsx";
+import { dropLabel, Rail, railDrop } from "./Rail.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import { Settings } from "./Settings.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
@@ -377,12 +381,15 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
 
   // ----------------------------------------------------------------- actions
 
-  const selectedIds = useCallback((): ItemID[] => {
+  const idsIn = useCallback((s: Selection<ItemID>): ItemID[] => {
     const ctl = grid.current?.controller;
     if (!ctl) return [];
-    if (!ctl.selection.all) return ctl.selection.toArray(ctl.selection.set);
-    return ctl.selection.toArray(ctl.rows.rows.map((r) => r[0]));
+    return s.all ? s.toArray(ctl.rows.rows.map((r) => r[0])) : s.toArray(s.set);
   }, []);
+  const selectedIds = useCallback(
+    (): ItemID[] => (grid.current ? idsIn(grid.current.controller.selection) : []),
+    [idsIn],
+  );
 
   // One action on some items, said in a toast with its Undo (also Cmd+Z). Resolves true once the
   // core has made the change, false when it was refused (the toast says why).
@@ -521,12 +528,46 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
   const collections = useCollections({ client, store, toast, showCollections });
   const [newFor, setNewFor] = useState<ItemID[]>([]);
   const onNewCollectionFor = useCallback(() => setNewFor(selectedIds()), [selectedIds]);
-  const selectedRef = useRef(0);
-  selectedRef.current = selected;
-  const itemDrag = useItemDrag(
-    useCallback(() => selectedRef.current, []),
-    snap?.collections ?? [],
-    runAction,
+
+  // Dragging saves onto the rail (board R11-5): a collection, Hidden or Trash. The rows mark
+  // themselves; nothing is sent before the drop, and the drop is the built action with its toast.
+  const stack = useRef<DragStackHandle>(null);
+  const railCollections = useRef(snap?.collections);
+  railCollections.current = snap?.collections;
+  const onItemDragStart = useCallback(
+    (info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined => {
+      const total = grid.current?.controller.total ?? 0;
+      const count = info.selection.size(total);
+      const drop = (el: HTMLElement | null) =>
+        el ? railDrop(el.dataset.drop, railCollections.current ?? []) : null;
+      // Over the rail what travels is drawn small, and its words start clear of the rail.
+      const rail = document.querySelector(".sq-shell-rail")?.getBoundingClientRect();
+      const inRail = (x: number, y: number) =>
+        !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
+      const { pictures, grab } = info;
+      stack.current?.start({
+        pictures,
+        count,
+        grab,
+        x: e.clientX,
+        y: e.clientY,
+        labelFrom: (rail?.right ?? 0) + 10,
+      });
+      return followDrop(document, {
+        move(x, y, target) {
+          const d = drop(target);
+          stack.current?.move(x, y, d ? dropLabel(d, count) : null, inRail(x, y));
+        },
+        drop(target) {
+          stack.current?.end();
+          const d = drop(target);
+          // A consent panel that appeared mid-drag owns the window: the drop does nothing.
+          if (d && !modalOpen()) void act(d, idsIn(info.selection));
+        },
+        cancel: () => stack.current?.end(),
+      });
+    },
+    [act, idsIn],
   );
 
   // ------------------------------------------------------------ getting in
@@ -1163,7 +1204,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               onError={onGridError}
               onSelectionChange={onSelectionChange}
               onOpen={onOpen}
-              onItemDragStart={itemDrag.onItemDragStart}
+              // Dragging is offered in every view but the Trash (an item is restored first).
+              {...(inTrash ? {} : { onItemDragStart })}
             />
           ) : null}
           {overlay}
@@ -1247,7 +1289,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           onCreate={(name) => void collections.createWith(name, newFor)}
           onClose={() => setNewFor([])}
         />
-        {itemDrag.label}
+        <DragStack ref={stack} />
         <FocusMorphLayer<ItemID>
           ref={morph}
           host={() => grid.current?.morphHost() ?? null}
