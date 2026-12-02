@@ -1,0 +1,35 @@
+name: activity-changes-only
+description: history.list with changes true leaves reads out, so after a change and then a read the change comes first (what the command line's undo --last and MCP's last_batch look for); without it the read is listed first.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+covers: [history.list, history.undo]
+steps:
+  - call: items.add
+    as: agent
+    params: { inputs: [{ kind: note, text: mine }] }
+  - call: items.query
+    as: agent
+    params: { limit: 1 }
+  - call: history.list
+    as: agent
+    params: { limit: 2 }
+    expect:
+      result:
+        activities:
+          - { command: items.query, read: { calls: 1, items: 1 } }
+          - { command: items.add, read: { $absent: true } }
+    save: { agentId: result.activities.0.clientId }
+  - call: history.list
+    as: agent
+    params: { clientId: "${agentId}", limit: 1, changes: true }
+    expect:
+      result: { activities: [{ command: items.add, read: { $absent: true } }], hasMore: false }
+    save: { change: result.activities.0.batchId }
+  - call: history.list
+    as: agent
+    params: { clientId: "${agentId}", changes: false }
+    expect: { result: { activities: { $len: 2 } } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: batch, id: "${change}" } }
+    expect: { result: { undone: { $len: 1 } } }

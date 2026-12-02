@@ -121,11 +121,15 @@ extension LibraryStore {
         ActivityRecord(
             id: ActivityID(unchecked: row["id"]), batchID: BatchID(unchecked: row["batch_id"]),
             clientID: ClientID(unchecked: row["client_id"]), clientKind: row["client_kind"],
-            clientName: row["client_name"], kind: row["kind"], summary: row["summary"],
+            clientName: row["client_name"], kind: row["kind"],
+            summary: (row["summary"] as String?).map(ActivitySentence.listed),
             touched: decodeTouched(row["touched"]), at: Date(millis: row["at"]),
             undoes: (row["undoes"] as String?).map(ActivityID.init(unchecked:)),
             undoneBy: (row["undone_by"] as String?).map(ActivityID.init(unchecked:)),
-            deleted: row["deleted"], cannotUndo: row["cannot_undo"])
+            deleted: row["deleted"], cannotUndo: row["cannot_undo"],
+            read: (row["read_calls"] as Int?).map {
+                API.ActivityRead(calls: $0, items: row["read_items"] ?? 0)
+            })
     }
 
     /// Undoes one activity by replaying its inverse. The undo is itself an activity, so undoing
@@ -187,12 +191,22 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT * FROM activity a WHERE batch_id = ? AND undone_by IS NULL
-                    AND (undoes IS NULL
+                    AND read_calls IS NULL AND (undoes IS NULL
                         OR undoes NOT IN (SELECT id FROM activity WHERE batch_id = a.batch_id))
                     ORDER BY (SELECT MIN(seq) FROM changes c WHERE c.activity_id = a.id) DESC
                     """,
                 arguments: [batch.rawValue])
-            if rows.isEmpty { throw StoreError.notFound(batch.rawValue) }
+            if rows.isEmpty {
+                // A batch with nothing left to undo but reads: a read is never undone.
+                if let read = try String.fetchOne(
+                    db,
+                    sql: "SELECT id FROM activity WHERE batch_id = ? AND read_calls IS NOT NULL",
+                    arguments: [batch.rawValue])
+                {
+                    throw StoreError.cannotUndo(activity: read, reason: Self.nothingToUndo)
+                }
+                throw StoreError.notFound(batch.rawValue)
+            }
             return rows
         }
     }
@@ -210,6 +224,10 @@ extension LibraryStore {
                     let target = ActivityID(unchecked: row["id"])
                     if let reason = row["cannot_undo"] as String? {
                         throw StoreError.cannotUndo(activity: target.rawValue, reason: reason)
+                    }
+                    if row["read_calls"] as Int? != nil {
+                        throw StoreError.cannotUndo(
+                            activity: target.rawValue, reason: Self.nothingToUndo)
                     }
                     if let missing = try Self.removedInUndoChain(db, row) {
                         throw StoreError.notFound(missing)

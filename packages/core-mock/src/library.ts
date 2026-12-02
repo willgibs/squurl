@@ -9,7 +9,7 @@ import {
   requestTooLarge,
   requestValueTooLarge,
 } from "@squurl/api";
-import type { CommandName } from "@squurl/api/commands";
+import type { CommandName, ResultOf } from "@squurl/api/commands";
 import type {
   ActivityID,
   BatchID,
@@ -113,6 +113,25 @@ export interface MockConnection extends CoreHandler {
   /** Calls the handler each time `MockLibrary.reconnect()` simulates the transport coming back. */
   onReconnect(handler: () => void): () => void;
 }
+
+/**
+ * The reads the activity record keeps (README, "Reads"), each with how many items its result
+ * returned. `sync.changes` counts the distinct items its changes name.
+ */
+const READS: Partial<Record<string, (result: never) => number>> = {
+  "items.query": (r: ResultOf<"items.query">) => r.rows.length,
+  "items.get": (r: ResultOf<"items.get">) => r.items.length,
+  "items.media": (r: ResultOf<"items.media">) => r.media.length,
+  "items.imageText": (r: ResultOf<"items.imageText">) => r.texts.length,
+  "items.matches": (r: ResultOf<"items.matches">) => r.matches.length,
+  "items.similar": (r: ResultOf<"items.similar">) => r.rows.length,
+  "sync.changes": (r: ResultOf<"sync.changes">) =>
+    new Set(r.changes.filter((c) => c.entity === "item").map((c) => c.key)).size,
+};
+/** The kinds of client whose reads are recorded. */
+const READ_KINDS: ReadonlySet<ClientKind> = new Set(["agent", "cli"]);
+/** A read joins a read of the same command younger than this. */
+const READ_MERGE_MS = 60_000;
 
 /** Events only the app's sessions receive. */
 const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
@@ -444,10 +463,17 @@ export class MockLibrary {
     try {
       const handler = handlers[def.name as CommandName] as (c: Context, p: unknown) => unknown;
       const result = handler(ctx, parsed.data.params);
+      const count = READS[def.name];
+      // A read by an agent or the command line is recorded before it is answered, or refused.
+      const read =
+        count && READ_KINDS.has(client.kind)
+          ? this.recordRead(client, def.name, batchId, count(result as never))
+          : undefined;
       if (client.kind === "agent") {
-        // The newest activity this request wrote (an undo writes its own, outside `write`).
+        // The read's activity, else the newest this request wrote (an undo writes its own).
         const last =
-          this.tables.activities.length > recorded ? this.tables.activities.at(-1) : undefined;
+          read ??
+          (this.tables.activities.length > recorded ? this.tables.activities.at(-1) : undefined);
         this.emit({
           event: "agent.activity",
           at: this.iso(this.now()),
@@ -455,7 +481,8 @@ export class MockLibrary {
           clientName: client.name,
           clientKind: client.kind,
           command: def.name,
-          ...(last ? { activityId: last.id, batchId, touched: last.touched } : {}),
+          ...(last ? { activityId: last.id, batchId: last.batchId } : {}),
+          ...(last?.touched ? { touched: last.touched } : {}),
         });
       }
       return { status: "ok", id, result };
@@ -506,6 +533,43 @@ export class MockLibrary {
     };
     this.record(activity);
     return { value, activityId: activity.id };
+  }
+
+  /**
+   * Records a read: it joins the client's newest activity, whatever its batch, when that is a
+   * read of the same command less than `READ_MERGE_MS` old; else it is a new activity in the
+   * request's batch (its own when the request names none). A batch of another client is refused.
+   */
+  private recordRead(
+    client: MockClient,
+    command: string,
+    batchId: BatchID,
+    items: number,
+  ): ActivityRow {
+    const now = this.now();
+    this.assertBatchOwner(client, batchId);
+    const newest = this.tables.activities.findLast((a) => a.clientId === client.id);
+    if (newest?.read && newest.command === command && now - newest.at < READ_MERGE_MS) {
+      newest.read = { calls: newest.read.calls + 1, items: newest.read.items + items };
+      newest.at = now;
+      newest.summary = sentence.read(command, newest.read);
+      return newest;
+    }
+    const read = { calls: 1, items };
+    const activity: ActivityRow = {
+      id: this.makeId<ActivityID>("act"),
+      batchId,
+      clientId: client.id,
+      clientName: client.name,
+      clientKind: client.kind,
+      command,
+      summary: sentence.read(command, read),
+      read,
+      at: now,
+      ops: [],
+    };
+    this.tables.activities.push(activity);
+    return activity;
   }
 
   /**

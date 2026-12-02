@@ -196,8 +196,20 @@ struct Route: Sendable {
                 let call = Call(
                     session: session, batch: envelope.batchId ?? .generate(), command: info.name)
                 let response: Data
+                // The batch of the activity a read was recorded in (a merged read keeps its own).
+                var readBatch: BatchID?
                 do {
                     let result = try await body(call, envelope.params)
+                    // A read by an agent or the command line is recorded before it is answered,
+                    // or refused.
+                    if let read = result as? any RecordedRead,
+                        RecordedReads.kinds.contains(session.caller.kind)
+                    {
+                        let recorded = try await call.store.recordRead(
+                            info.name, items: read.readItems, context: call.context)
+                        call.wrote(recorded.activity)
+                        readBatch = recorded.batch
+                    }
                     let ok = API.ResponseEnvelope<C.Result>.ok(
                         API.ResponseOk(id: id, result: result))
                     response = try APICoders.encoder().encode(ok)
@@ -209,7 +221,7 @@ struct Route: Sendable {
                 if !activities.isEmpty || session.caller.kind == .agent {
                     // What the newest activity touched, for the agent's event.
                     var touched: API.ActivityTouched?
-                    if session.caller.kind == .agent, let last = activities.last {
+                    if session.caller.kind == .agent, readBatch == nil, let last = activities.last {
                         touched = try? await session.core.store.activityRecord(last)?.touched
                     }
                     // Queued after the commit, in this request's task, so one session's
@@ -218,11 +230,34 @@ struct Route: Sendable {
                         session.caller.kind == .agent
                             ? Announcer.AgentCall(
                                 caller: session.caller, command: info.name,
-                                activities: activities, batch: call.batch, touched: touched)
+                                activities: activities, batch: readBatch ?? call.batch,
+                                touched: touched)
                             : nil)
                 }
                 return response
             }
         )
     }
+}
+
+/// The reads the activity record keeps (contract 0.14.0; packages/api/README.md, "Reads"), each
+/// with how many items its result returned.
+protocol RecordedRead {
+    var readItems: Int { get }
+}
+
+enum RecordedReads {
+    /// The kinds of client whose reads are recorded.
+    static let kinds: Set<API.ClientKind> = [.agent, .cli]
+}
+
+extension API.ItemsQueryResult: RecordedRead { var readItems: Int { rows.count } }
+extension API.ItemsGetResult: RecordedRead { var readItems: Int { items.count } }
+extension API.ItemsMediaResult: RecordedRead { var readItems: Int { media.count } }
+extension API.ItemsImageTextResult: RecordedRead { var readItems: Int { texts.count } }
+extension API.ItemsMatchesResult: RecordedRead { var readItems: Int { matches.count } }
+extension API.ItemsSimilarResult: RecordedRead { var readItems: Int { rows.count } }
+extension API.SyncChangesResult: RecordedRead {
+    /// The distinct items its changes name.
+    var readItems: Int { Set(changes.filter { $0.entity == .item }.map(\.key)).count }
 }

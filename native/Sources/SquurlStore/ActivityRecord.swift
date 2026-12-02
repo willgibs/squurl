@@ -7,18 +7,38 @@ import SquurlModels
 /// table on every core. Names are as they are at that moment; never an item's title, address,
 /// note or file name.
 enum ActivitySentence {
-    /// A collection or tag name keeps at most this many characters (Unicode scalars), "…" included.
+    /// A collection or tag name keeps at most this many characters, "…" included.
     static let nameLimit = 60
-    /// The contract's limit on `summary`.
+    /// The contract's limit on `summary`, in UTF-16 code units (the unit of its `max(500)`).
     static let summaryLimit = 500
 
-    /// Cuts text to `limit` Unicode scalars, the last one "…", when it is longer.
+    /// Cuts text to `limit` user-perceived characters (`Character`s: a joined emoji, a flag or a
+    /// letter with its accent is one), the last one "…", when it is longer.
     static func cut(_ text: String, _ limit: Int) -> String {
-        guard text.unicodeScalars.count > limit else { return text }
-        var scalars = String.UnicodeScalarView(text.unicodeScalars.prefix(limit - 1))
-        scalars.append("…")
-        return String(scalars)
+        guard text.count > limit else { return text }
+        return text.prefix(limit - 1) + "…"
     }
+
+    /// Cuts text to at most `limit` UTF-16 code units, "…" included, never inside a character.
+    static func cutUnits(_ text: String, _ limit: Int) -> String {
+        guard text.utf16.count > limit else { return text }
+        return prefixUnits(text, limit - 1) + "…"
+    }
+
+    /// The whole characters at the start of text that fit in `limit` UTF-16 code units.
+    static func prefixUnits(_ text: String, _ limit: Int) -> String {
+        var kept = ""
+        var units = 0
+        for character in text {
+            units += character.utf16.count
+            if units > limit { break }
+            kept.append(character)
+        }
+        return kept
+    }
+
+    /// A stored sentence as the contract allows it.
+    static func listed(_ text: String) -> String { cutUnits(text, summaryLimit) }
 
     static func name(_ text: String) -> String { cut(text, nameLimit) }
     static func items(_ n: Int) -> String { "\(n) item\(n == 1 ? "" : "s")" }
@@ -62,9 +82,23 @@ enum ActivitySentence {
     static func deletedTag(_ tag: String) -> String { "Deleted tag \(name(tag))" }
     /// An undo: none when the undone activity has no sentence (one written before 0.10.0).
     static func undid(_ undone: String?) -> String? {
-        undone.map { cut("Undid: \($0)", summaryLimit) }
+        undone.map { cutUnits("Undid: \($0)", summaryLimit) }
     }
     static func imported(_ n: Int) -> String { "Imported \(items(n))" }
+    /// A read: a search counts its calls, a read of items or pictures the items it returned.
+    static func read(_ command: String, _ read: API.ActivityRead) -> String {
+        let times = read.calls == 1 ? "" : " \(read.calls) times"
+        let pictures = "\(read.items) picture\(read.items == 1 ? "" : "s")"
+        switch command {
+        case "items.query": return "Searched the library\(times)"
+        case "items.similar": return "Looked for similar pictures\(times)"
+        case "sync.changes": return "Read changes to the library\(times)"
+        case "items.get": return "Read \(items(read.items))"
+        case "items.media": return "Looked at \(pictures)"
+        case "items.imageText": return "Read the text in \(pictures)"
+        default: return "Checked what matched in \(items(read.items))"
+        }
+    }
     static func deleted(_ command: String, _ n: Int) -> String {
         switch command {
         case "items.emptyTrash":
@@ -152,5 +186,13 @@ extension LibraryStore {
 
     static func decodeTouched(_ text: String?) -> API.ActivityTouched? {
         text.flatMap { try? JSONDecoder().decode(API.ActivityTouched.self, from: Data($0.utf8)) }
+    }
+}
+
+extension LibraryStore {
+    /// A client's name as an activity lists it: at most the contract's 120 UTF-16 code units, never
+    /// cut inside a character.
+    public static func listedClientName(_ name: String) -> String {
+        ActivitySentence.prefixUnits(name, 120)
     }
 }

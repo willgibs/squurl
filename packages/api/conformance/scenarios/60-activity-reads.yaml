@@ -1,0 +1,77 @@
+name: activity-reads
+description: An agent's search, read of items, look at pictures, read of their text, check of what matched and read of changes are each in the record with read and their sentence, counts only and touching nothing; the app's own reads are not recorded.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+covers:
+  [items.query, items.get, items.media, items.imageText, items.matches, sync.changes, history.list]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - { kind: note, text: quokka lantern }
+        - { kind: note, text: open studio }
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==
+    save: { a: result.outcomes.0.id, b: result.outcomes.1.id, image: result.outcomes.2.id }
+  - call: items.query
+    params: { filter: { text: quokka } }
+  - call: items.get
+    params: { ids: ["${a}"] }
+  - call: history.list
+    note: the app's own reads are not recorded
+    expect: { result: { activities: [{ command: items.add, read: { $absent: true } }] } }
+  - call: items.query
+    as: agent
+    params: { filter: { text: quokka } }
+  - call: items.get
+    as: agent
+    params: { ids: ["${a}", "${b}", itm_01JD3R5V8Q2W6Y9Z0A1B2C3R60] }
+  - call: items.media
+    as: agent
+    params: { ids: ["${image}", "${a}"], variant: original }
+  - call: items.imageText
+    as: agent
+    params: { ids: ["${a}"] }
+  - call: items.matches
+    as: agent
+    params: { text: quokka, ids: ["${a}", "${b}"] }
+  - call: sync.changes
+    as: agent
+    params: {}
+  - call: library.info
+    as: agent
+    note: names and counts only, not recorded
+  - call: tags.list
+    as: agent
+  - call: collections.list
+    as: agent
+  - call: history.list
+    as: agent
+    params: { limit: 7 }
+    expect:
+      result:
+        activities:
+          - {
+              command: sync.changes,
+              clientKind: agent,
+              clientName: Claude,
+              summary: Read changes to the library,
+              read: { calls: 1, items: 3 },
+              touched: { $absent: true },
+            }
+          - {
+              command: items.matches,
+              summary: Checked what matched in 2 items,
+              read: { calls: 1, items: 2 },
+              touched: { $absent: true },
+            }
+          - {
+              command: items.imageText,
+              summary: Read the text in 0 pictures,
+              read: { calls: 1, items: 0 },
+            }
+          - { command: items.media, summary: Looked at 1 picture, read: { calls: 1, items: 1 } }
+          - { command: items.get, summary: Read 2 items, read: { calls: 1, items: 2 } }
+          - { command: items.query, summary: Searched the library, read: { calls: 1, items: 1 } }
+          - { command: items.add, read: { $absent: true } }

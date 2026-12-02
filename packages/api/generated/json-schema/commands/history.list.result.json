@@ -33,6 +33,9 @@
         "id": {
           "$ref": "#/$defs/ActivityID"
         },
+        "read": {
+          "$ref": "#/$defs/ActivityRead"
+        },
         "summary": {
           "maxLength": 500,
           "type": "string"
@@ -68,6 +71,26 @@
       "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
       "type": "string",
       "x-id-prefix": "act"
+    },
+    "ActivityRead": {
+      "description": "A read by an agent or the command line, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the client's newest activity, whatever its batch, when that is a read of the same command less than 60 seconds old; it cannot be undone.",
+      "properties": {
+        "calls": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "calls",
+        "items"
+      ],
+      "type": "object"
     },
     "ActivityTouched": {
       "description": "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.",

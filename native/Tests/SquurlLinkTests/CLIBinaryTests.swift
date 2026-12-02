@@ -71,6 +71,30 @@ struct CLIBinaryTests {
         #expect(repaired.code == 0, "\(repaired.err)")
     }
 
+    /// A change, then a read, then `undo --last`: the change is undone. `--last` asks for the
+    /// command line's last change (`history.list` with `changes: true`), not its newest activity,
+    /// which is the read.
+    @Test func undoLastAfterAReadUndoesTheChange() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        let (paired, _) = try await rig.pair(label: "cli", kind: "cli", scopes: nil) {
+            try await rig.run(["pair"])
+        }
+        #expect(paired.code == 0, "\(paired.err)")
+        let png = try #require(Data(base64Encoded: MCPBinaryTests.png))
+        try png.write(to: URL(fileURLWithPath: rig.base + "/poster.png"))
+        let added = try await rig.run(["add", "poster.png"])
+        #expect(added.code == 0, "\(added.err)")
+        let id = String(added.out.dropFirst("added ".count).prefix { $0 != "\n" })
+        #expect(try await rig.run(["show", id]).code == 0)
+        let newest = try await rig.run(["history", "--mine", "--limit", "1"]).out
+        #expect(newest.split(separator: "\t").dropFirst(2).first == "items.media", "\(newest)")
+
+        let undone = try await rig.run(["undo", "--last"])
+        #expect(undone.code == 0 && undone.out == "undone 1 activity\n", "\(undone)")
+        #expect(try await rig.run(["show", id]).code == 6)
+    }
+
     /// `show`, `tag`, `history`, `undo`, `trash`, `restore` and `rpc` with the built tool.
     @Test func showTagHistoryUndoAndRpcWithTheBuiltTool() async throws {
         let rig = try await ServiceRig()
@@ -101,14 +125,16 @@ struct CLIBinaryTests {
         let tagLine = try await rig.run(["show", id]).out
         #expect(tagLine.contains("tags: Swiss\n"))
 
-        // The second `tag` changed nothing and so recorded no activity: the newest is the first.
+        // The second `tag` changed nothing and so recorded no activity: the newest change is the
+        // first, below the two reads of the `show` after it.
         let history = try await rig.run(["history", "--mine", "--limit", "5"])
         #expect(history.code == 0, "\(history.err)")
         let rows = history.out.split(separator: "\n").map {
             $0.split(separator: "\t", omittingEmptySubsequences: false)
         }
         #expect(rows.allSatisfy { $0.count == 5 })
-        #expect(rows.first?[2] == "tags.add")
+        #expect(rows.prefix(3).map { $0[2] } == ["items.media", "items.get", "tags.add"])
+        #expect(rows.prefix(2).map { $0[3] } == ["Looked at 1 picture", "Read 1 item"])
         let undone = try await rig.run(["undo", "--last"])
         #expect(undone.code == 0 && undone.out == "undone 1 activity\n", "\(undone)")
         #expect(try await rig.run(["show", id]).out.contains("tags: \n"))

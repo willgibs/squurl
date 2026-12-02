@@ -109,10 +109,17 @@ struct MCPBinaryTests {
         let missed = try await agent.call("search_items", ["text": "bauhaus"])
         #expect(Self.ids(missed) == [])
 
+        // The reads are listed too, newest first, each with `read`; the add is the oldest.
         let before = try await agent.call("list_activity", ["mine": true])
         let activities = before.structured["activities"] as? [[String: Any]] ?? []
-        #expect(activities.map { $0["command"] as? String } == ["items.add"])
-        let activityID = try #require(activities.first?["id"] as? String)
+        #expect(
+            activities.map { $0["command"] as? String } == [
+                "items.query", "items.get", "items.query", "items.get", "items.query", "items.get",
+                "items.add",
+            ])
+        #expect(activities.dropLast().allSatisfy { $0["read"] is [String: Any] })
+        #expect(activities.last?["read"] == nil)
+        let activityID = try #require(activities.last?["id"] as? String)
 
         let undone = try await agent.call("undo", ["target": "last_batch"])
         #expect(!undone.isError, "\(undone.structured)")
@@ -120,13 +127,53 @@ struct MCPBinaryTests {
 
         let after = try await agent.call("search_items")
         #expect(Self.ids(after) == [])
+        // The search after the undo is the newest; the undo is below it.
         let history = try await agent.call("list_activity", ["mine": true])
-        let latest = (history.structured["activities"] as? [[String: Any]])?.first
+        let newest = history.structured["activities"] as? [[String: Any]] ?? []
+        #expect(newest.first?["command"] as? String == "items.query")
+        #expect(newest.first?["read"] is [String: Any])
+        let latest = newest.dropFirst().first
         #expect(latest?["command"] as? String == "history.undo")
         #expect(latest?["undoes"] as? String == activityID)
 
         #expect(await agent.finish() == 0)
         agent.expectPureProtocol()
+    }
+
+    /// A change, then a read, then `undo` of `last_batch`: the change is undone. The second process
+    /// connected before the change, so it knows no batch and asks for the client's last change
+    /// (`history.list` with `changes: true`); the read listed after the change never stands in.
+    @Test func undoOfTheLastBatchAfterAReadUndoesTheChange() async throws {
+        let rig = try await ServiceRig()
+        defer { rig.stop() }
+        try await rig.turnAgentsOn()
+        let writer = try rig.agent("test-agent")
+        defer { writer.stop() }
+        _ = try await writer.initialize()
+        _ = try await rig.pair(label: "test-agent", kind: "agent", scopes: nil) {
+            try await writer.call("library_info")
+        }
+        let undoer = try rig.agent("test-agent")
+        defer { undoer.stop() }
+        _ = try await undoer.initialize()
+        #expect(!(try await undoer.call("library_info")).isError)
+
+        let added = try await writer.call(
+            "add_items",
+            ["inputs": [["kind": "image", "mime": "image/png", "base64": Self.png]]])
+        let outcome = (added.structured["outcomes"] as? [[String: Any]])?.first
+        let itemID = try #require(outcome?["id"] as? String, "\(added.structured)")
+        #expect(Self.ids(try await undoer.call("search_items")) == [itemID])
+        let mine = try await undoer.call("list_activity", ["mine": true, "limit": 1])
+        let newest = (mine.structured["activities"] as? [[String: Any]])?.first
+        #expect(newest?["read"] is [String: Any], "\(mine.structured)")
+
+        let undone = try await undoer.call("undo", ["target": "last_batch"])
+        #expect(!undone.isError, "\(undone.structured)")
+        #expect((undone.structured["undone"] as? [String])?.count == 1)
+        #expect(Self.ids(try await undoer.call("search_items")) == [])
+        #expect(await writer.finish() == 0)
+        #expect(await undoer.finish() == 0)
     }
 
     @Test func aGrantLimitsWhatGetsThrough() async throws {

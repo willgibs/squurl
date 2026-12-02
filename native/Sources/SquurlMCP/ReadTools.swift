@@ -274,7 +274,7 @@ enum ReadTools {
     static let listActivity = Tool(
         name: "list_activity", title: "List activity",
         description:
-            "List recent changes to the library, newest first: who made each, when, and the activity and batch ids that undo takes. Set mine to see only this agent's own. \(dataNotice)",
+            "List recent activity in the library, newest first: each change, and what an app searched, read and looked at (counts only, in a read; a read cannot be undone); who did each, when, and the activity and batch ids that undo takes. Set mine to see only this agent's own. \(dataNotice)",
         inputSchema: Schema.object([
             "limit": Schema.integer(min: 1, max: 500),
             "before": Schema.contract("ActivityID"),

@@ -148,6 +148,16 @@ rows:
       - packages/api/conformance/scenarios/56-activity-counts-and-names.yaml
       - native/Tests/SquurlStoreTests/ActivityRecordTests.swift
       - native/Tests/SquurlCoreTests/ActivityRecordCoreTests.swift
+      - packages/api/conformance/scenarios/60-activity-reads.yaml
+      - packages/api/conformance/scenarios/61-activity-reads-merge.yaml
+      - packages/api/conformance/scenarios/62-activity-reads-no-undo.yaml
+      - packages/api/conformance/scenarios/66-activity-changes-only.yaml
+      - packages/core-mock/src/reads.test.ts
+      - packages/core-mock/src/sentences.test.ts
+      - native/Tests/SquurlStoreTests/ActivityReadTests.swift
+      - native/Tests/SquurlStoreTests/ActivitySentenceTests.swift
+      - native/Tests/SquurlLinkTests/MCPBinaryTests.swift
+      - native/Tests/SquurlLinkTests/CLIBinaryTests.swift
   - id: organize.triage
     area: organize
     title: "Keyboard triage mode for unsorted items (press 1, 2, 3 to file)"
