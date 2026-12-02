@@ -34,6 +34,8 @@ const NOW = Date.UTC(2026, 10, 30, 21, 40);
 
 interface Drive {
   app: (name: string) => CoreClient;
+  /** The window's own client: what it reads is not an agent's, so it is in no row. */
+  own: CoreClient;
   /** Moves the still clock: what an app does next was received this long before the picture. */
   at: (minutesAgo: number) => void;
   items: ItemID[];
@@ -141,7 +143,7 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
     void (async () => {
       await until(() => document.querySelector(".sq-grid-card"));
       const { rows } = await env.client.call("items.query", {});
-      await drive?.({ app: env.app, at: env.at, items: rows.map((r) => r[0]) });
+      await drive?.({ app: env.app, own: env.client, at: env.at, items: rows.map((r) => r[0]) });
       env.at(0);
       if (open) {
         (
@@ -151,6 +153,8 @@ function AgentsStory({ connected = [], paused = false, drive, open, live }: Setu
         ).click();
         const row = await until(() => document.querySelector<HTMLElement>(".sq-shell-agents-row"));
         if (open === "hover") row.dataset.preview = "hover";
+        // A read's row waits for the history's words: every row is there once they are read.
+        await until(() => document.querySelectorAll(".sq-shell-agents-row").length >= 5);
         // Opened as by a pointer: the focus the popover takes shows no ring.
         const inside = await until(() => {
           const at = document.activeElement;
@@ -217,25 +221,24 @@ export const LongName: Story = { args: { connected: [LONG], drive: tagsBy(LONG) 
 export const Paused: Story = { args: { connected: ["Claude Desktop"], paused: true } };
 
 /**
- * w6: five things done, the newest first; the first row hovered shows Undo. The board's fourth
- * row is Cursor's search; a read gets no row, so here Cursor hides a picture.
+ * w6: five things done, the newest first; the first row hovered shows Undo, Cursor's search none.
  */
-const fiveThings = async ({ app, at, items }: Drive) => {
+const fiveThings = async ({ app, own, at, items }: Drive) => {
   const claude = app("Claude Desktop");
   at(9);
   await claude.call("items.trash", { ids: items.slice(20, 22) });
   at(6);
-  await app("Cursor").call("items.hide", { ids: items.slice(30, 31) });
+  await app("Cursor").call("items.query", { filter: { text: "orange poster" } });
   at(2);
   await claude.call("tags.add", { itemIds: items.slice(0, 8), name: "serif" });
   at(1);
   await claude.call("collections.create", { name: "Brutalist type" });
   at(0);
-  const { collections } = await claude.call("collections.list", {});
+  const { collections } = await own.call("collections.list", {});
   const interiors = collections.find((c) => c.name === "Interiors");
   if (!interiors) throw new Error("The sample library has no Interiors");
   // Twelve the sample does not already keep there, as the board says "Added 12 items".
-  const there = await claude.call("items.query", { filter: { collectionIds: [interiors.id] } });
+  const there = await own.call("items.query", { filter: { collectionIds: [interiors.id] } });
   const kept = new Set(there.rows.map((r) => r[0]));
   const twelve = items.filter((id) => !kept.has(id)).slice(0, 12);
   await claude.call("collections.addItems", { id: interiors.id, itemIds: twelve });
