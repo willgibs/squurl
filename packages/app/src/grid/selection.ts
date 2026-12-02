@@ -109,6 +109,14 @@ export function rangeIds<Id>(idAt: (i: number) => Id, a: number, b: number): Id[
 }
 
 /**
+ * What a drag from a card carries (board R11-5): the whole selection when the card is part of it,
+ * else that card alone, and the selection stays as it is.
+ */
+export function dragSelection<Id>(id: Id, selection: Selection<Id>): Selection<Id> {
+  return selection.has(id) ? selection : Selection.of([id]);
+}
+
+/**
  * Click semantics, Finder style:
  * - plain click selects only that item and moves the anchor;
  * - Cmd-click toggles it and moves the anchor;

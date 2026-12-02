@@ -135,7 +135,7 @@ test("a drag from empty space lassos and autoscrolls; a drag from a card drags t
   expect(await page.evaluate(() => window.__grid.drags())).toBe(1);
   expect(await selected(page)).toBe(lassoSelection);
 
-  // After clearing, a drag from a card selects and drags just that card.
+  // After clearing, a drag from a card drags just that card and selects nothing (board R11-5).
   await page.keyboard.press("Escape");
   const card = (await onScreen(page))[1];
   if (!card) throw new Error("no card");
@@ -145,7 +145,7 @@ test("a drag from empty space lassos and autoscrolls; a drag from a card drags t
   await page.mouse.move(p.x + 60, p.y + 40, { steps: 4 });
   await page.mouse.up();
   expect(await page.evaluate(() => window.__grid.drags())).toBe(2);
-  expect(await selected(page)).toBe(1);
+  expect(await selected(page)).toBe(0);
   await expect(page.locator(".sq-grid-lasso")).toHaveCount(0);
 });
 
@@ -629,7 +629,8 @@ test("an assistive press toggles a card; mouse clicks are never handled twice", 
   await page.mouse.click(centre(a).x, centre(a).y, { button: "middle" });
   expect(await selected(page)).toBe(before);
 
-  // Pressed on one card, released on another: a drag of the first, no press on either.
+  // Pressed on one card, released on another: a drag of the first, no press on either, and the
+  // selection stays as it was.
   await page.keyboard.press("Escape");
   const drags = await page.evaluate(() => window.__grid.drags());
   await page.mouse.move(centre(a).x, centre(a).y);
@@ -637,8 +638,8 @@ test("an assistive press toggles a card; mouse clicks are never handled twice", 
   await page.mouse.move(centre(c).x, centre(c).y, { steps: 4 });
   await page.mouse.up();
   expect(await page.evaluate(() => window.__grid.drags())).toBe(drags + 1);
-  expect(await selected(page)).toBe(1);
-  expect(await isSel(page, a.idx)).toBe(true);
+  expect(await selected(page)).toBe(0);
+  expect(await isSel(page, a.idx)).toBe(false);
   expect(await isSel(page, c.idx)).toBe(false);
 
   // Double-click opens the card and leaves it the one selected card.

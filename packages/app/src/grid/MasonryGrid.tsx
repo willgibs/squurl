@@ -18,18 +18,32 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { GridController, type GridOptions } from "./controller.ts";
-import { naturalSize } from "./layout.ts";
+import { type LayoutRow, naturalSize } from "./layout.ts";
 import type { MorphHost } from "./morph.ts";
 import { cssColour } from "./rows.ts";
-import type { Selection } from "./selection.ts";
+import { dragSelection, type Selection } from "./selection.ts";
 import type { GridSource } from "./source.ts";
 import { autoscrollVelocity } from "./window.ts";
+
+/** A dragged item's picture, as its card shows it. */
+export interface DragPicture {
+  /** Undefined shows the placeholder colour only. */
+  src: string | undefined;
+  colour: string;
+  /** The natural size, for the ratio. */
+  w: number;
+  h: number;
+}
 
 export interface ItemDragStart<Id> {
   /** The card the drag started on. */
   id: Id;
   /** The dragged items: the selection if the card is selected, else just the card. */
   selection: Selection<Id>;
+  /** Up to three pictures of the dragged items, bottom first; the pressed card's is last. */
+  pictures: DragPicture[];
+  /** Where the press landed on the card, as fractions of its width and height. */
+  grab: { x: number; y: number };
   clientX: number;
   clientY: number;
 }
@@ -122,6 +136,8 @@ interface CardProps<Id, R> {
   captionIcon: ReactNode;
   /** The query total, for aria-setsize. */
   setSize: number;
+  /** Being dragged: the card stays as a faded place. */
+  held: boolean;
 }
 
 function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
@@ -145,6 +161,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       aria-label={p.label}
       tabIndex={p.tabStop ? 0 : -1}
       data-idx={idx}
+      data-held={p.held ? "" : undefined}
       className="sq-grid-card"
       style={{
         transform: `translate(${p.x}px, ${p.y}px)`,
@@ -245,6 +262,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const liveRef = useRef<HTMLDivElement>(null);
   const announced = useRef(0);
   const layerRef = useRef<HTMLDivElement>(null);
+  // The dragged items while a drag is on (their cards stay as faded places).
+  const [held, setHeld] = useState<Selection<Id> | null>(null);
 
   // Writes queued by the controller (scroll position, FLIP, DOM focus) land
   // after every commit and before paint.
@@ -315,6 +334,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     if (!el) return;
     let down: Pointer | null = null;
     let drag: ItemDragSession | undefined;
+    let last: PointerEvent | null = null;
     let client = { x: 0, y: 0 };
     let raf = 0;
     let lastT = 0;
@@ -345,17 +365,46 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       raf = requestAnimationFrame(autoscroll);
     };
 
+    const pictureAt = (idx: number): DragPicture => {
+      const [id, w, h, colour] = ctl.rows.rows[idx] as LayoutRow<Id>;
+      const rec = ctl.records?.get(id);
+      const shown = rec !== undefined && (ctl.imagesAllowed || ctl.imageLoaded.has(id));
+      return {
+        src: shown ? propsRef.current.imageOf(rec) : undefined,
+        colour: cssColour(colour),
+        ...naturalSize(w, h),
+      };
+    };
+    const startDrag = (d: Extract<Pointer, { kind: "card" }>, e: PointerEvent) => {
+      const id = ctl.rows.idAt(d.idx);
+      const selection = dragSelection(id, ctl.selection);
+      // Two more of the dragged items, in the grid's order, go under the pressed card.
+      const pictures: DragPicture[] = [];
+      for (let i = 0; i < ctl.rows.count && pictures.length < 2; i++) {
+        if (i !== d.idx && selection.has(ctl.rows.idAt(i))) pictures.push(pictureAt(i));
+      }
+      pictures.push(pictureAt(d.idx));
+      const r = ctl.viewportRect(d.idx);
+      const at = (v: number) => Math.min(1, Math.max(0, v));
+      const grab = r ? { x: at((d.x - r.x) / r.w), y: at((d.y - r.y) / r.h) } : { x: 0.5, y: 0.5 };
+      const info = { id, selection, pictures, grab, clientX: e.clientX, clientY: e.clientY };
+      drag = propsRef.current.onItemDragStart?.(info, e);
+      if (drag) setHeld(selection);
+    };
+
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || !e.isPrimary) return;
       ctl.measureBox();
+      last = e;
       client = { x: e.clientX, y: e.clientY };
       const idx = cardIdx(e.target);
       const mods = { toggle: e.metaKey || e.ctrlKey, shift: e.shiftKey };
       if (idx >= 0) {
         const selected = ctl.selection.has(ctl.rows.idAt(idx));
         const plain = !mods.toggle && !mods.shift;
-        // A plain press on a selected card keeps the selection, so it can be dragged as a whole.
-        const deferredSelect = plain && selected;
+        // A plain press selects on release when it can become a drag: a selected card is dragged
+        // with the whole selection, any other card alone, and the selection stays as it is.
+        const deferredSelect = plain && (selected || !!propsRef.current.onItemDragStart);
         if (!deferredSelect) ctl.click(idx, mods);
         else ctl.setFocus(idx, { domFocus: true });
         down = { kind: "card", idx, x: e.clientX, y: e.clientY, deferredSelect, dragging: false };
@@ -376,17 +425,14 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
 
     const onMove = (e: PointerEvent) => {
       if (!down) return;
+      last = e;
       client = { x: e.clientX, y: e.clientY };
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > DRAG_SLOP;
       if (down.kind === "card") {
         if (!down.dragging && moved) {
           down.dragging = true;
           el.setPointerCapture(e.pointerId);
-          const id = ctl.rows.idAt(down.idx);
-          drag = propsRef.current.onItemDragStart?.(
-            { id, selection: ctl.selection, clientX: e.clientX, clientY: e.clientY },
-            e,
-          );
+          startDrag(down, e);
         } else if (down.dragging) drag?.move?.(e);
         return;
       }
@@ -410,6 +456,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
         if (d.dragging) {
           drag?.end?.(e, cancelled);
           drag = undefined;
+          setHeld(null);
           return;
         }
         if (cancelled) return;
@@ -426,6 +473,14 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       if (idx >= 0) propsRef.current.onOpen?.(ctl.rows.idAt(idx));
     };
     const onCancel = (e: PointerEvent) => finish(e, true);
+    // Escape ends a drag and nothing is dropped; the key goes no further (it would clear the
+    // selection the drag carries).
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !drag || !last || down?.kind !== "card" || !down.dragging) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      finish(last, true);
+    };
 
     // A click with no pointer input just before it comes from assistive technology or automation
     // (AXPress, Chromium's default action, element.click()): those send no pointer events, and
@@ -471,7 +526,11 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     el.addEventListener("dblclick", onDblClick);
     el.addEventListener("focusin", onFocusIn);
     el.addEventListener("keydown", onKey);
+    win.addEventListener("keydown", onEscape, { capture: true });
     return () => {
+      win.removeEventListener("keydown", onEscape, { capture: true });
+      // A grid that goes mid-drag ends the drag: nothing is dropped.
+      if (drag && last) finish(last, true);
       el.removeEventListener("pointerdown", onPointerInput, { capture: true });
       win.removeEventListener("pointerup", onPointerInput, { capture: true });
       win.removeEventListener("pointercancel", onPointerInput, { capture: true });
@@ -557,6 +616,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 caption={rec !== undefined ? captionOf?.(rec) : null}
                 captionIcon={props.captionIcon}
                 setSize={ctl.total}
+                held={held?.has(id) ?? false}
               />
             );
           })}
