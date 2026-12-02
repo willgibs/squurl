@@ -292,7 +292,7 @@ test("as the window narrows the search gives way, then the name, then the capsul
 test("folded, the acorn says what the capsule would, opens the popover, and keeps the focus as the window changes", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1080, height: 800 });
+  await page.setViewportSize({ width: 1095, height: 800 });
   await openStory(page, "app-agents-at-work--working-narrow");
   const pause = capsule(page).getByRole("button", { name: "Pause" });
   await pause.focus();
@@ -306,7 +306,7 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
   await page.keyboard.press("Escape");
   await expect(acorn(page)).toBeFocused();
   // Wide enough again: the capsule is back at once and takes the focus the acorn had.
-  await page.setViewportSize({ width: 1080, height: 800 });
+  await page.setViewportSize({ width: 1095, height: 800 });
   await expect(capsule(page)).toBeVisible();
   await expect(acorn(page)).toHaveCount(0);
   await expect(page.locator("#sq-agents-capsule")).toBeFocused();

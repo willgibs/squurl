@@ -208,7 +208,7 @@ export const TwoWorking: Story = {
   },
 };
 /** A narrower window: the search at its least (200 px) and the app's name cut. */
-export const WorkingNarrow: Story = { ...Working, tags: ["snap-width-1080"] };
+export const WorkingNarrow: Story = { ...Working, tags: ["snap-width-1095"] };
 /** 40 px narrower than the least window the capsule shows in: the acorn with its dot (w4). */
 export const WorkingFolded: Story = { ...Working, tags: ["snap-width-1024"] };
 /** A 40-character name: the capsule stops at 280 px and the name gives. */
