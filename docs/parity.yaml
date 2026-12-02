@@ -399,6 +399,9 @@ rows:
       - apps/extension/e2e/popup.e2e.ts
       - packages/api/conformance/scenarios/27-url-fetch.yaml
       - native/Tests/SquurlCoreTests/FetchTests.swift
+      - packages/api/conformance/scenarios/65-extension-browsers.yaml
+      - packages/core-mock/src/browsers.test.ts
+      - native/Tests/SquurlIPCTests/Service/BrowserSwitchTests.swift
   - id: extension.panel
     area: extension
     title: "Injected shadow-DOM panel: capture visible page, capture area, save URL, open the app, connection status"
@@ -429,3 +432,7 @@ rows:
       - native/Tests/SquurlSpoolTests/SpoolTests.swift
       - native/Tests/SquurlCoreTests/InboxImporterTests.swift
       - packages/api/conformance/scenarios/23-inbox.yaml
+      - native/Tests/SquurlIPCTests/Service/BrowserSwitchTests.swift
+      - native/Tests/SquurlNativeHostTests/BrowserTests.swift
+      - native/Tests/SquurlSpoolTests/BrowserFieldTests.swift
+      - native/Tests/SquurlShellTests/LeftBehindTests.swift
