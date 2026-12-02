@@ -78,11 +78,28 @@ test("Delete Forever: the cards leave once the core has deleted them, with no Un
   await expect(dialog).toContainText(
     "They leave your library and this Mac, and every collection and board they were in.",
   );
+  // Nothing leaves before the core answers: every change of the grid's rows is watched, so a
+  // card that left and came back with the next read is seen too.
+  await page.evaluate((ids) => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    const w = window as unknown as { leftEarly?: boolean; stopWatching?: () => void };
+    w.leftEarly = false;
+    if (!ctl) return;
+    w.stopWatching = ctl.subscribe(() => {
+      const shown = new Set([...Array(ctl.rows.count).keys()].map((i) => String(ctl.rows.idAt(i))));
+      if (ids.some((id) => !shown.has(id))) w.leftEarly = true;
+    });
+  }, selected);
   await dialog.getByRole("button", { name: "Delete Forever", exact: true }).click();
   await expect(dialog).toBeHidden();
-  // Nothing leaves before the core answers.
   await expect.poll(() => calls(page, "items.deleteForever")).toBe(1);
   expect((await grid(page)).rows).toEqual(expect.arrayContaining(selected));
+  const leftEarly = await page.evaluate(() => {
+    const w = window as unknown as { leftEarly?: boolean; stopWatching?: () => void };
+    w.stopWatching?.();
+    return w.leftEarly;
+  });
+  expect(leftEarly).toBe(false);
   await setHook(page, "hold", null);
   await page.evaluate(() => window.__trashMock?.release());
   await expect
@@ -196,12 +213,17 @@ test("the card menu offers Restore, Delete Forever…, Open and Copy link addres
 test("items the thirty-day rule deletes leave without a toast", async ({ page }) => {
   await open(page, "open");
   await page.evaluate(() => {
+    // Any toast, however briefly it shows, is seen.
+    new MutationObserver(() => {
+      if (document.querySelector(".sq-toast")) document.body.dataset.toastSeen = "";
+    }).observe(document.body, { childList: true, subtree: true });
     const lib = window.__trashMock?.library;
     lib?.advanceClock(13 * 86_400_000);
     lib?.expire();
   });
   await expect(page.getByRole("heading", { name: "Trash is empty" })).toBeVisible();
-  await expect(page.locator(".sq-toast")).toHaveCount(0);
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 500)));
+  expect(await page.evaluate(() => "toastSeen" in document.body.dataset)).toBe(false);
 });
 
 /** Opens the Empty Trash question from the line and checks Cancel holds focus. */
@@ -257,4 +279,113 @@ test("a refused Empty Trash leaves every card in place and says why", async ({ p
   ).toBeVisible();
   expect((await grid(page)).rows).toEqual(before.rows);
   await expect(page.locator(".sq-shell-view-line")).toContainText("deleted after 30 days");
+});
+
+/** Where focus is: "body", "grid" (a card or the empty grid), or the focused control's name. */
+const focusAt = (page: Page) =>
+  page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return "body";
+    if (a.closest(".sq-shell-grid")) return "grid";
+    return a.getAttribute("aria-label") ?? a.textContent ?? a.tagName;
+  });
+
+test("Cancel and Escape give focus back to what asked", async ({ page }) => {
+  await open(page, "selection");
+  const fromBar = bar(page).getByRole("button", { name: "Delete Forever…" });
+  let dialog = await askDelete(page);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(fromBar).toBeFocused();
+  dialog = await askDelete(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(fromBar).toBeFocused();
+
+  const fromLine = page.getByRole("button", { name: "Empty Trash…" });
+  dialog = await askEmpty(page);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(fromLine).toBeFocused();
+  dialog = await askEmpty(page);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(fromLine).toBeFocused();
+
+  // From the card menu: back to the card.
+  await page.locator(".sq-shell-grid [role='option'][data-idx='0']").click({ button: "right" });
+  await page.getByRole("menu").getByRole("menuitem", { name: "Delete Forever…" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect.poll(() => focusAt(page)).toBe("grid");
+});
+
+test("focus stays in the grid when Restore, Delete Forever or Empty Trash take the focused card", async ({
+  page,
+}) => {
+  await open(page, "selection");
+  const { rows, selected } = await grid(page);
+  // Restore, from the bar by keyboard.
+  await bar(page).getByRole("button", { name: "Restore" }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await grid(page)).rows.length).toBe(rows.length - selected.length);
+  await expect.poll(() => focusAt(page)).toBe("grid");
+  // Delete Forever, from the card menu by keyboard, on the focused card.
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menu").getByRole("menuitem", { name: "Delete Forever…" }).press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  // (WebKit's Tab skips buttons unless the Mac's keyboard navigation is on: focus it directly.)
+  await dialog.getByRole("button", { name: "Delete Forever", exact: true }).press("Enter");
+  await expect
+    .poll(async () => (await grid(page)).rows.length)
+    .toBe(rows.length - selected.length - 1);
+  await expect.poll(() => focusAt(page)).toBe("grid");
+  // Empty Trash, by keyboard: every card goes.
+  await page.getByRole("button", { name: "Empty Trash…" }).press("Enter");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Empty Trash", exact: true }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Trash is empty" })).toBeVisible();
+  await expect.poll(() => focusAt(page)).toBe("grid");
+});
+
+test("a failure says why on one line, whatever the core's message holds", async ({ page }) => {
+  await open(page, "selection");
+  const before = await grid(page);
+  // Control and invisible characters, a direction override, look-alikes, 5,000 characters.
+  const hostile = `\u0007\u202Enepo\u200B\u2060 \u0440\u0430ypal ${"x ".repeat(2500)}`;
+  await page.evaluate((message) => {
+    const m = window.__trashMock;
+    if (m) m.fail = { command: "items.deleteForever", message };
+  }, hostile);
+  const dialog = await askDelete(page);
+  await dialog.getByRole("button", { name: "Delete Forever", exact: true }).click();
+  const lead = "Could not change 3 items: ";
+  const title = page.locator(".sq-toast .sq-toast-title", { hasText: lead.trim() });
+  await expect(title).toBeVisible();
+  const read = await title.evaluate((el, start) => {
+    const text = el.firstChild;
+    const box = el.getBoundingClientRect();
+    if (!text || text.nodeType !== Node.TEXT_NODE) return null;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+    // The sentence's own words, letter by letter, left to right.
+    const xs: number[] = [];
+    for (let i = 0; i < start.length; i++) {
+      if (start[i] === " ") continue;
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      xs.push(range.getBoundingClientRect().left);
+    }
+    return {
+      lines: tops.size,
+      inOrder: xs.every((x, i) => i === 0 || x > (xs[i - 1] ?? 0)),
+      inWindow: box.left >= 0 && box.right <= window.innerWidth,
+      starts: (el.textContent ?? "").startsWith(start),
+    };
+  }, lead);
+  expect(read).toEqual({ lines: 1, inOrder: true, inWindow: true, starts: true });
+  expect((await grid(page)).rows).toEqual(before.rows);
 });

@@ -73,6 +73,24 @@ describe("the Trash's words", () => {
     // A long title is shortened as the built dialogs shorten a name: 40 characters with "\u2026".
     const long = deleteForeverTitle(1, "a".repeat(300));
     expect(long).toBe(`Delete \u201c${FSI}${"a".repeat(39)}\u2026${PDI}\u201d forever?`);
+    expect(deleteForeverTitle(1, "b".repeat(5000))).toBe(
+      `Delete \u201c${FSI}${"b".repeat(39)}\u2026${PDI}\u201d forever?`,
+    );
+  });
+
+  it("keeps a hostile title from breaking or reordering the question", () => {
+    const FSI = String.fromCodePoint(0x2068);
+    const PDI = String.fromCodePoint(0x2069);
+    // Control characters and characters drawn as nothing go; a line break is a space.
+    expect(deleteForeverTitle(1, "Har\u0000bor\u0007\n\u200Bpos\u2060ter\u0085")).toBe(
+      `Delete \u201c${FSI}Harbor poster${PDI}\u201d forever?`,
+    );
+    // A title of nothing visible is untitled.
+    expect(deleteForeverTitle(1, "\u200B\u2060\u202E\u0007")).toBe("Delete this item forever?");
+    // Look-alikes are shown as they are, inside the isolate.
+    expect(deleteForeverTitle(1, "\u0440\u0430ypal")).toBe(
+      `Delete \u201c${FSI}\u0440\u0430ypal${PDI}\u201d forever?`,
+    );
   });
 
   it("counts what the Empty Trash question and the toast name", () => {

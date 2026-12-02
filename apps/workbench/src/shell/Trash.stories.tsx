@@ -24,6 +24,8 @@ declare global {
       release(): void;
       /** A command the mock refuses, as it refuses a client without the destroy scope. */
       refuse: string | null;
+      /** A command that fails with this message, as a core that could not do it says why. */
+      fail: { command: string; message: string } | null;
     };
   }
 }
@@ -116,12 +118,15 @@ function TrashStory({ initial, prepare, drive }: Setup): ReactElement {
         for (const go of held.splice(0)) go();
       },
       refuse: null as string | null,
+      fail: null as { command: string; message: string } | null,
     };
     window.__trashMock = hooks;
     type Call = (c: string, ...a: unknown[]) => Promise<unknown>;
     const client: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
         hooks.calls.push(command);
+        if (hooks.fail?.command === command)
+          return Promise.reject(Object.assign(new Error(hooks.fail.message), { code: "INTERNAL" }));
         const go = () =>
           ((hooks.refuse === command ? refusing : real).call as Call)(command, ...args);
         if (hooks.hold === command)
