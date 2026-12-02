@@ -1,3 +1,4 @@
+import { commandTable } from "@squurl/api/commands";
 import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limits";
 import { changeWords } from "@squurl/ui";
 import { describe, expect, it } from "vitest";
@@ -140,6 +141,46 @@ describe("an agent at work", () => {
     ];
     for (const [command, verb] of table)
       expect([command, agentVerb(command)]).toEqual([command, verb]);
+  });
+
+  it("has been given a verb for every command in the contract", () => {
+    // App-only commands (clients, extension, inbox, app, library) never come from an agent.
+    const [add, tag, org, find, look] = ["adding", "tagging", "organizing", "searching", "looking"];
+    const verbs: Record<string, string> = {
+      "items.add": add,
+      "sync.upsert": add,
+      "tags.add": tag,
+      "tags.remove": tag,
+      "tags.rename": tag,
+      "tags.update": tag,
+      "tags.delete": tag,
+      "collections.create": org,
+      "collections.update": org,
+      "collections.delete": org,
+      "collections.addItems": org,
+      "collections.removeItems": org,
+      "collections.reorder": org,
+      "items.hide": org,
+      "items.unhide": org,
+      "items.trash": org,
+      "items.restore": org,
+      "items.deleteForever": org,
+      "items.emptyTrash": org,
+      "items.update": org,
+      "items.query": find,
+      "items.matches": find,
+      "items.similar": find,
+      "collections.list": find,
+      "tags.list": find,
+      "history.list": find,
+      "items.get": look,
+      "items.media": look,
+      "items.imageText": look,
+    };
+    for (const command of Object.keys(commandTable))
+      expect([command, agentVerb(command)]).toEqual([command, verbs[command] ?? "working"]);
+    // A command that left the contract leaves the table too.
+    for (const command of Object.keys(verbs)) expect(command in commandTable, command).toBe(true);
   });
 
   it("says who works, who is connected and when, with names isolated and shortened", () => {
