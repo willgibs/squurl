@@ -114,6 +114,8 @@ export interface Session {
   connect?(client: string): Promise<ResponseEnvelope>;
   /** Moves the core's injected clock forward (`advanceDays` steps). */
   advanceClock?(ms: number): Promise<void>;
+  /** The home folder the core under test sees, when it is not the runner's own. */
+  readonly home?: string;
   close(): Promise<void>;
 }
 
@@ -330,8 +332,8 @@ const show = (v: unknown): string => {
 export async function runScenario(scenario: Scenario, adapter: Adapter): Promise<ScenarioResult> {
   const clients: Record<string, ClientSpec> = { app: { kind: "app" }, ...(scenario.clients ?? {}) };
   const session = await adapter.open(clients);
-  // `${home}`: the home folder of the process playing the scenarios.
-  const vars: Vars = { home: homedir() };
+  // `${home}`: the home folder the core under test sees.
+  const vars: Vars = { home: session.home ?? homedir() };
   const failures: string[] = [];
   let n = 0;
   // Per client: how many of its events earlier `await` steps have looked past.

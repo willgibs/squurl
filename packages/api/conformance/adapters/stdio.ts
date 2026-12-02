@@ -67,8 +67,8 @@ export class Host {
   /** Events received per session, in order. */
   readonly events = new Map<string, Event[]>();
 
-  constructor(command: string, args: string[]) {
-    this.child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"] });
+  constructor(command: string, args: string[], env?: NodeJS.ProcessEnv) {
+    this.child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], ...(env ? { env } : {}) });
     // A host that died (or was killed after a time-out) fails the step instead of the run.
     this.child.stdin.on("error", (error) => {
       this.stderr = `${this.stderr}\nstdin: ${error.message}`.slice(-4000);
