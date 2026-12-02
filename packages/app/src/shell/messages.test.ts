@@ -5,6 +5,7 @@ import {
   ACTIVITY_KEPT,
   AGENTS_PAUSED,
   agentAgo,
+  agentIsVerb,
   agentName,
   agentRowWords,
   agentsConnected,
@@ -146,6 +147,11 @@ describe("an agent at work", () => {
     expect(agentsWorking([{ name: "Claude Desktop", command: "tags.add" }])).toBe(
       `${iso("Claude Desktop")} is tagging`,
     );
+    // The capsule cuts only the name, so it gets the sentence in two parts.
+    expect(agentIsVerb({ name: "Claude Desktop", command: "tags.add" })).toEqual([
+      iso("Claude Desktop"),
+      " is tagging",
+    ]);
     expect(
       agentsWorking([
         { name: "Claude Desktop", command: "tags.add" },

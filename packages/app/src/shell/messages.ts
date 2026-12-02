@@ -134,10 +134,16 @@ const PDI = String.fromCodePoint(0x2069);
 export const agentName = (name: string): string =>
   `${FSI}${cleanUntrustedText(name) || "Unnamed app"}${PDI}`;
 
+/** One app's words in the agent capsule (w1) as its name and the rest, so that only the name is cut. */
+export const agentIsVerb = (app: { name: string; command: string }): [string, string] => [
+  agentName(app.name),
+  ` is ${agentVerb(app.command)}`,
+];
+
 /** The agent capsule's words (w1, w3). */
 export function agentsWorking(apps: readonly { name: string; command: string }[]): string {
   const one = apps[0];
-  if (apps.length === 1 && one) return `${agentName(one.name)} is ${agentVerb(one.command)}`;
+  if (apps.length === 1 && one) return agentIsVerb(one).join("");
   return `${apps.length.toLocaleString()} apps are working`;
 }
 

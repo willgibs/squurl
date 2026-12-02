@@ -13,6 +13,8 @@ export interface AgentCapsuleProps {
   pausing?: boolean;
   /** Fading out: the last app stopped. */
   leaving?: boolean;
+  /** Laid out but neither seen nor reachable: the window is too narrow for it (the host says where). */
+  folded?: boolean;
   ref?: Ref<HTMLElement>;
 }
 
@@ -26,6 +28,7 @@ export function AgentCapsule({
   onPause,
   pausing = false,
   leaving = false,
+  folded = false,
   ref,
 }: AgentCapsuleProps): ReactElement {
   return (
@@ -33,6 +36,8 @@ export function AgentCapsule({
       {...(ref ? { ref } : {})}
       className="sq-agent-capsule"
       data-leaving={leaving ? "" : undefined}
+      data-folded={folded ? "" : undefined}
+      inert={folded || undefined}
     >
       {children}
       <IconButton

@@ -106,6 +106,7 @@
 }
 /* Round 12, board 1 (A): the acorn, the agent capsule beside the actions capsule, the popover. */
 .sq-shell-toolbar-end {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--sq-space-3);
@@ -113,10 +114,26 @@
 .sq-shell-toolbar-wrap .sq-agent-capsule[data-leaving] {
   pointer-events: none;
 }
+/* Never wider than 280 px: the app's name gives, and nothing else does. */
+.sq-shell-toolbar-wrap .sq-agent-capsule {
+  max-width: 280px;
+}
+.sq-shell-toolbar-wrap .sq-agent-capsule > .sq-icon-button,
+.sq-shell-agent-words > :not(.sq-shell-agent-text),
+.sq-shell-agent-verb {
+  flex: none;
+}
+/* Too narrow for the capsule: it is laid out where nobody sees it, so that its width stays known,
+   and the acorn with its dot stands for it in the actions capsule (w4). */
+.sq-shell-toolbar-end > .sq-agent-capsule[data-folded] {
+  position: absolute;
+  right: 0;
+  visibility: hidden;
+}
 /* w1: while the agent capsule shows, the search keeps its left edge and narrows from 420 to 320
    px, or further where the capsule needs it, so that nothing overlaps; the first column keeps the
    share it has without the capsule. */
-.sq-shell-toolbar-wrap .sq-toolbar:has(.sq-agent-capsule) {
+.sq-shell-toolbar-wrap .sq-toolbar:has(.sq-agent-capsule:not([data-folded])) {
   grid-template-columns:
     minmax(max-content, calc((100% - 2 * var(--sq-space-3) - var(--sq-search-width)) / 2))
     minmax(200px, calc(var(--sq-search-width) - 100px)) minmax(max-content, 1fr);
@@ -172,9 +189,18 @@
   background: var(--sq-fill-control-on-glass);
 }
 .sq-shell-agent-text {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The name is cut, never " is <verb>". */
+.sq-shell-agent-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.sq-shell-agent-verb {
+  white-space: pre;
 }
 .sq-shell-agent-tiles {
   display: flex;
