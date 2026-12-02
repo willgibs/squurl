@@ -281,6 +281,34 @@ test("a refused Empty Trash leaves every card in place and says why", async ({ p
   await expect(page.locator(".sq-shell-view-line")).toContainText("deleted after 30 days");
 });
 
+test("a held Return on either question's action sends one command", async ({ page }) => {
+  await open(page, "selection");
+  await setHook(page, "hold", "items.deleteForever");
+  const del = await askDelete(page);
+  await del.getByRole("button", { name: "Delete Forever", exact: true }).focus();
+  // The first keydown presses the button; the rest repeat, as a held key does.
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(del).toBeHidden();
+  await setHook(page, "hold", null);
+  await page.evaluate(() => window.__trashMock?.release());
+  await expect(page.locator(".sq-toast", { hasText: "Deleted 3 items forever" })).toBeVisible();
+  expect(await calls(page, "items.deleteForever")).toBe(1);
+  // The repeats did not open the card that took focus.
+  await expect(page.getByRole("dialog", { name: "Item" })).toHaveCount(0);
+
+  await setHook(page, "hold", "items.emptyTrash");
+  const empty = await askEmpty(page);
+  await empty.getByRole("button", { name: "Empty Trash", exact: true }).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(empty).toBeHidden();
+  await setHook(page, "hold", null);
+  await page.evaluate(() => window.__trashMock?.release());
+  await expect(page.getByRole("heading", { name: "Trash is empty" })).toBeVisible();
+  expect(await calls(page, "items.emptyTrash")).toBe(1);
+});
+
 /** Where focus is: "body", "grid" (a card or the empty grid), or the focused control's name. */
 const focusAt = (page: Page) =>
   page.evaluate(() => {

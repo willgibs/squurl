@@ -21,6 +21,25 @@ export function onlyFirstReturn(e: KeyboardEvent): void {
   if (e.key === "Enter" && e.repeat) e.preventDefault();
 }
 
+/**
+ * Once the action has gone, a Return still held repeats into whatever takes focus next (a card
+ * would open): those repeats are dropped until the key comes up.
+ */
+function dropHeldReturn(): void {
+  const drop = (e: globalThis.KeyboardEvent) => {
+    if (e.key !== "Enter" || !e.repeat) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const up = (e: globalThis.KeyboardEvent) => {
+    if (e.key !== "Enter") return;
+    window.removeEventListener("keydown", drop, true);
+    window.removeEventListener("keyup", up, true);
+  };
+  window.addEventListener("keydown", drop, true);
+  window.addEventListener("keyup", up, true);
+}
+
 export interface TrashQuestionProps {
   /** The open question; null when none is open. */
   ask: TrashAsk | null;
@@ -80,7 +99,14 @@ export function TrashQuestion({
                 </Button>
               }
             />
-            <Button variant="ink" onKeyDown={onlyFirstReturn} onClick={confirm}>
+            <Button
+              variant="ink"
+              onKeyDown={(e) => {
+                onlyFirstReturn(e);
+                if (e.key === "Enter" && !e.repeat) dropHeldReturn();
+              }}
+              onClick={confirm}
+            >
               {del ? "Delete Forever" : "Empty Trash"}
             </Button>
           </>
