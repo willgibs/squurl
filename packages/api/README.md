@@ -23,8 +23,9 @@ each activity, and one sentence per command in `summary`; see "Activity"; in 0.1
 reading that stopped early; see "Windowed queries", "Why an item matched" and "Picture analysis";
 in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings facts"; in 0.13.0
 `extension.browsers` and `extension.setBrowser`, the browser extension turned on per browser; see
-"The extension in each browser"; in 0.14.0 an agent's reads in the activity record, `read` on
-`Activity` and the CONFLICT reason `nothing_to_undo`; see "Activity").
+"The extension in each browser"; in 0.14.0 the reads of an agent or the command line in the
+activity record, `read` on `Activity`, `changes` on `history.list` and the CONFLICT reason
+`nothing_to_undo`; see "Activity").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
