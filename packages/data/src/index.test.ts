@@ -14,6 +14,8 @@ import {
   addTag,
   affectsQuery,
   changeState,
+  deleteForever,
+  emptyTrash,
   type ItemChange,
   ItemQuery,
   LIMITS,
@@ -228,6 +230,29 @@ describe("ItemQuery", () => {
     release();
     await done;
     await vi.waitFor(() => expect(q.rows().length).toBe(rows.length - 1));
+  });
+});
+
+describe("deleteForever and emptyTrash", () => {
+  it("delete only what is in the trash, and only for the app's own client", async () => {
+    const lib = new MockLibrary({ items: 20, seed: 4, agentAccess: true });
+    const client = connect(lib);
+    const { rows } = await client.call("items.query", { filter: {}, sort: "newest" });
+    const [a, b, c, out] = rows.map((r) => r[0] as ItemID);
+    if (!a || !b || !c || !out) throw new Error("too few items");
+    await changeState(client, "trash", [a, b, c]);
+
+    const agent = connect(lib, "agent");
+    await expect(deleteForever(agent, [a])).rejects.toMatchObject({ code: "SCOPE_DENIED" });
+    await expect(emptyTrash(agent)).rejects.toMatchObject({ code: "SCOPE_DENIED" });
+
+    expect(await deleteForever(client, [a, b, out])).toEqual({ deleted: 2, deletedIds: [a, b] });
+    const before = (await client.call("library.info")).trashCount;
+    expect(await emptyTrash(client)).toBe(before);
+    expect((await client.call("library.info")).trashCount).toBe(0);
+    expect(await emptyTrash(client)).toBe(0);
+    const left = await client.call("items.get", { ids: [a, c, out] });
+    expect(left.items.map((i) => i.id)).toEqual([out]);
   });
 });
 

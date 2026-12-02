@@ -68,6 +68,33 @@ export function changeState(
   return inRuns(ids, (part) => client.call(command, { ids: part }));
 }
 
+/** What a deletion forever did. It cannot be undone, so it carries no activity to undo. */
+export interface DeleteResult {
+  /** How many items the core deleted forever. */
+  deleted: number;
+  /** The ids asked for, less those the core left alone because they are not in the trash. */
+  deletedIds: ItemID[];
+}
+
+/** Deletes items in the trash forever: one call per run of ids (one call up to 5,000). */
+export async function deleteForever(
+  client: CoreClient,
+  ids: readonly ItemID[],
+): Promise<DeleteResult> {
+  const kept = new Set<ItemID>();
+  const done = await inRuns(ids, async (part) => {
+    const res = await client.call("items.deleteForever", { ids: part });
+    for (const id of res.notInTrash) kept.add(id);
+    return { changed: res.deleted };
+  });
+  return { deleted: done.changed, deletedIds: ids.filter((id) => !kept.has(id)) };
+}
+
+/** Deletes everything in the trash forever, in one call. Returns how many items went. */
+export async function emptyTrash(client: CoreClient): Promise<number> {
+  return (await client.call("items.emptyTrash", {})).deleted;
+}
+
 export function addToCollection(
   client: CoreClient,
   collectionId: CollectionID,

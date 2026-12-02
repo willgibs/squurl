@@ -4,6 +4,7 @@
 // allows (title type, secondary text, a neutral button), centred in the grid area.
 import { Button } from "@squurl/ui";
 import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { TRASH_EMPTY_TEXT } from "./messages.ts";
 import type { FixedView } from "./views.ts";
 
 function Message({
@@ -36,7 +37,8 @@ const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: str
     title: "Nothing is hidden",
     text: "Hidden items stay out of the library until you show them.",
   },
-  trash: { title: "Trash is empty", text: "Items you move to the Trash wait here." },
+  // Board R11-1 w7: the built title; the line says how long items wait.
+  trash: { title: "Trash is empty", text: TRASH_EMPTY_TEXT },
   collection: {
     title: "This collection is empty",
     text: "Select items and choose Add to collection.",
@@ -71,15 +73,19 @@ export function NoResults({ text, onClear }: { text: string; onClear(): void }):
 }
 
 /**
- * The line under the toolbar that says what a view holds (board R11-2, w3). It sits in the
- * grid's top inset and moves with the grid's scroll, so the cards never run under its words.
+ * The line under the toolbar that says what a view holds (board R11-2, w3), with an action at its
+ * right when the view has one (the Trash's Empty Trash…, board R11-1 w1). It sits in the grid's
+ * top inset and moves with the grid's scroll, so the cards never run under its words; focus on
+ * its action scrolls the grid back to the top, so the action is never focused out of sight.
  */
 export function ViewLine({
   text,
   area,
+  action,
 }: {
   text: string;
   area: RefObject<HTMLElement | null>;
+  action?: ReactNode;
 }): ReactElement {
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -89,13 +95,21 @@ export function ViewLine({
     const follow = () => {
       el.style.transform = `translateY(${-Math.min(scroller.scrollTop, 120)}px)`;
     };
+    const reveal = () => {
+      if (scroller.scrollTop > 0) scroller.scrollTop = 0;
+    };
     follow();
     scroller.addEventListener("scroll", follow, { passive: true });
-    return () => scroller.removeEventListener("scroll", follow);
+    el.addEventListener("focusin", reveal);
+    return () => {
+      scroller.removeEventListener("scroll", follow);
+      el.removeEventListener("focusin", reveal);
+    };
   }, [area]);
   return (
     <p ref={line} className="sq-shell-view-line">
       {text}
+      {action}
     </p>
   );
 }

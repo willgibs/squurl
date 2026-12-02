@@ -137,3 +137,32 @@
     filter: none;
   }
 }
+
+/*
+ * A card's hover caption (the Trash's days left, board R11-1 w1): the card recipe's source chip,
+ * shown on hover or keyboard focus and never at rest. As in the recipe, its blur is off while it
+ * is hidden (every backdrop-filter is a layer, and a grid holds hundreds of cards).
+ */
+.sq-grid-caption {
+  opacity: 0;
+  pointer-events: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition:
+    opacity var(--sq-dur-hover-out) var(--sq-ease-standard),
+    -webkit-backdrop-filter 0s linear var(--sq-dur-hover-out),
+    backdrop-filter 0s linear var(--sq-dur-hover-out);
+}
+.sq-grid-caption > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-grid-card:hover > .sq-grid-caption,
+.sq-grid-card:focus-visible > .sq-grid-caption,
+.sq-grid-card[data-preview~="hover"] > .sq-grid-caption {
+  opacity: 1;
+  -webkit-backdrop-filter: var(--sq-blur-chip);
+  backdrop-filter: var(--sq-blur-chip);
+  transition-duration: var(--sq-dur-hover-in), 0s, 0s;
+  transition-delay: 0s;
+}
