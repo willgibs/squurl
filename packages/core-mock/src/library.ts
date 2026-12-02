@@ -114,7 +114,6 @@ export interface MockConnection extends CoreHandler {
   onReconnect(handler: () => void): () => void;
 }
 
-/** Events only the app's sessions receive. */
 /**
  * The reads the activity record keeps (README, "Reads"), each with how many items its result
  * returned. `sync.changes` counts the distinct items its changes name.
@@ -134,6 +133,7 @@ const READ_KINDS: ReadonlySet<ClientKind> = new Set(["agent", "cli"]);
 /** A read joins a read of the same command younger than this. */
 const READ_MERGE_MS = 60_000;
 
+/** Events only the app's sessions receive. */
 const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
   "client.pairingRequested",
   "client.pairingResolved",
