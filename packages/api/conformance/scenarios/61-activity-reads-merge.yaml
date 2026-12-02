@@ -1,8 +1,8 @@
 name: activity-reads-merge
-description: Two reads of one command in a row in a batch are one activity (calls 2, items added up), another command between them starts a new one, and agent.activity names the activity a read was recorded in. The 60 seconds are proven in each core's unit tests.
+description: Two reads of one command in a row that name no batch (what MCP and the command line send) are one activity (calls 2, items added up) and agent.activity names the activity and batch each was recorded in; another command or a change by the client between two reads starts a new one. The 60 seconds are proven in each core's unit tests.
 clients:
   agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
-covers: [items.query, items.get, history.list]
+covers: [items.query, items.get, items.add, history.list]
 steps:
   - call: items.add
     params:
@@ -12,49 +12,59 @@ steps:
     save: { a: result.outcomes.0.id }
   - call: items.query
     as: agent
-    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
     params: { limit: 2 }
   - call: items.query
     as: agent
-    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
     params: { limit: 1 }
   - call: history.list
     as: agent
-    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61 }
+    params: { limit: 1 }
     expect:
       result:
         activities:
           - {
               command: items.query,
+              clientKind: agent,
               summary: Searched the library 2 times,
               read: { calls: 2, items: 3 },
             }
-    save: { search: result.activities.0.id }
+    save: { search: result.activities.0.id, searchBatch: result.activities.0.batchId }
   - await: agent.activity
-    note: the read's event names the activity it was recorded in
+    note: the first read's event names the activity it was recorded in
     expect:
       event:
         {
           command: items.query,
           clientKind: agent,
           activityId: "${search}",
-          batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61,
+          batchId: "${searchBatch}",
           touched: { $absent: true },
         }
+  - await: agent.activity
+    note: the merged read's event names the same activity and its batch, not a batch of its own
+    expect:
+      event: { command: items.query, activityId: "${search}", batchId: "${searchBatch}" }
   - call: items.get
     as: agent
-    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
     params: { ids: ["${a}"] }
   - call: items.query
     as: agent
-    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
+    params: { limit: 1 }
+  - call: items.add
+    as: agent
+    note: a change by the client ends the merging
+    params: { inputs: [{ kind: note, text: four }] }
+  - call: items.query
+    as: agent
     params: { limit: 1 }
   - call: history.list
     as: agent
-    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61 }
+    params: { limit: 5 }
     expect:
       result:
         activities:
+          - { command: items.query, summary: Searched the library, read: { calls: 1, items: 1 } }
+          - { command: items.add, read: { $absent: true } }
           - { command: items.query, summary: Searched the library, read: { calls: 1, items: 1 } }
           - { command: items.get, summary: Read 1 item, read: { calls: 1, items: 1 } }
           - { id: "${search}", read: { calls: 2, items: 3 } }

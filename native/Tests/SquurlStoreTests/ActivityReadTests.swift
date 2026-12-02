@@ -22,7 +22,7 @@ import Testing
         let first = try await store.recordRead("items.query", items: 5, context: context)
         clock.advance(59)
         let second = try await store.recordRead("items.query", items: 3, context: context)
-        #expect(first == second)
+        #expect(first.activity == second.activity && second.batch == batch)
         let page = try await store.activities()
         #expect(page.activities.count == 1)
         let read = try #require(page.activities.first)
@@ -57,12 +57,51 @@ import Testing
         #expect(kinds == ["items.imageText", "items.add", "items.imageText", "items.media"])
     }
 
+    @Test("a read joins the client's newest activity whatever its batch, and only that")
+    func mergedAcrossBatches() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let other = MutationContext(
+            client: ClientID.generate(), batch: BatchID.generate(), clientKind: .agent,
+            clientName: "Codex")
+        let unnamed = MutationContext(
+            client: agent, batch: BatchID.generate(), clientKind: .agent, clientName: "Claude")
+        let first = try await store.recordRead("items.query", items: 2, context: context)
+        let second = try await store.recordRead("items.query", items: 2, context: unnamed)
+        #expect(second.activity == first.activity && second.batch == batch)
+        // Another client's change and read between two reads do not end the merging.
+        _ = try await store.addItems([NewItem(.note("other"))], context: other)
+        _ = try await store.recordRead("items.query", items: 1, context: other)
+        let third = try await store.recordRead("items.query", items: 2, context: unnamed)
+        #expect(third.activity == first.activity)
+        let mine = try await store.activities(client: agent).activities
+        #expect(mine.map(\.read) == [API.ActivityRead(calls: 3, items: 6)])
+    }
+
+    @Test("a read that names another client's batch is refused, even one that would merge")
+    func anotherClientsBatch() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let app = MutationContext(
+            client: ClientID.generate(), batch: BatchID.generate(), clientKind: .app,
+            clientName: "Squurl")
+        _ = try await store.addItems([NewItem(.note("app"))], context: app)
+        _ = try await store.recordRead("items.query", items: 1, context: context)
+        let intruding = MutationContext(
+            client: agent, batch: app.batch, clientKind: .agent, clientName: "Claude")
+        await #expect(throws: StoreError.batchOfAnotherClient(app.batch.rawValue)) {
+            try await store.recordRead("items.query", items: 1, context: intruding)
+        }
+        let mine = try await store.activities(client: agent).activities
+        #expect(mine.map(\.read) == [API.ActivityRead(calls: 1, items: 1)])
+    }
+
     @Test("a read is never undone; a batch's change is undone and its read kept") func noUndo()
         async throws
     {
         let dir = try TempDir()
         let store = try makeStore(dir)
-        let read = try await store.recordRead("items.get", items: 1, context: context)
+        let read = try await store.recordRead("items.get", items: 1, context: context).activity
         for target in [UndoTarget.activity(read), .batch(batch)] {
             await #expect(
                 throws: StoreError.cannotUndo(activity: read.rawValue, reason: "nothing_to_undo")

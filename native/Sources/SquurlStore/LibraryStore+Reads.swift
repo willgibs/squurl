@@ -2,7 +2,8 @@ import Foundation
 import GRDB
 import SquurlModels
 
-// An agent's reads in the activity record (contract 0.12.0; packages/api/README.md, "Reads").
+// Reads by an agent or the command line in the activity record (contract 0.14.0;
+// packages/api/README.md, "Reads").
 
 extension LibraryStore {
     /// The CONFLICT reason `undo` answers for a read: it changed nothing.
@@ -10,28 +11,36 @@ extension LibraryStore {
     /// A read joins a read of the same command younger than this, in milliseconds.
     static let readMergeMillis: Int64 = 60_000
 
-    /// Records a read: it joins the newest activity of its batch when that is a read of the same
-    /// command by the same client less than 60 seconds old (`calls` and `items` grow, `at`
-    /// becomes now, the sentence is written again); otherwise it is a new activity with empty
-    /// journals, nothing in the change feed and `rev` at the feed's position. Counts only.
-    /// Throws when it cannot be written (`batchOfAnotherClient` for a batch another client wrote
-    /// in first), so the read is refused rather than answered unrecorded.
+    /// Records a read: it joins the client's newest activity, whatever its batch, when that is a
+    /// read of the same command less than 60 seconds old (`calls` and `items` grow, `at` becomes
+    /// now, the sentence is written again); otherwise it is a new activity in the context's batch,
+    /// with empty journals, nothing in the change feed and `rev` at the feed's position. Counts
+    /// only. Answers the activity and its batch. Throws when it cannot be written
+    /// (`batchOfAnotherClient` for a batch another client wrote in first), so the read is refused
+    /// rather than answered unrecorded.
     public func recordRead(_ command: String, items: Int, context: MutationContext) async throws
-        -> ActivityID
+        -> (activity: ActivityID, batch: BatchID)
     {
         let now = clock()
         do {
             return try await pool.write { db in
+                if try Bool.fetchOne(
+                    db,
+                    sql:
+                        "SELECT EXISTS (SELECT 1 FROM activity WHERE batch_id = ? AND client_id != ?)",
+                    arguments: [context.batch.rawValue, context.client.rawValue]) == true
+                {
+                    throw StoreError.batchOfAnotherClient(context.batch.rawValue)
+                }
                 if let newest = try Row.fetchOne(
                     db,
                     sql: """
-                        SELECT id, client_id, kind, at, read_calls, read_items FROM activity
-                        WHERE batch_id = ? ORDER BY id DESC LIMIT 1
+                        SELECT id, batch_id, kind, at, read_calls, read_items FROM activity
+                        WHERE client_id = ? ORDER BY id DESC LIMIT 1
                         """,
-                    arguments: [context.batch.rawValue]),
+                    arguments: [context.client.rawValue]),
                     let calls = newest["read_calls"] as Int?,
                     newest["kind"] as String == command,
-                    newest["client_id"] as String == context.client.rawValue,
                     now.millis - (newest["at"] as Int64) < Self.readMergeMillis
                 {
                     let id: String = newest["id"]
@@ -46,15 +55,7 @@ extension LibraryStore {
                             read.calls, read.items, now.millis,
                             ActivitySentence.read(command, read), id,
                         ])
-                    return ActivityID(unchecked: id)
-                }
-                if try Bool.fetchOne(
-                    db,
-                    sql:
-                        "SELECT EXISTS (SELECT 1 FROM activity WHERE batch_id = ? AND client_id != ?)",
-                    arguments: [context.batch.rawValue, context.client.rawValue]) == true
-                {
-                    throw StoreError.batchOfAnotherClient(context.batch.rawValue)
+                    return (ActivityID(unchecked: id), BatchID(unchecked: newest["batch_id"]))
                 }
                 let id = ActivityID.generate(at: now)
                 let read = API.ActivityRead(calls: 1, items: items)
@@ -71,7 +72,7 @@ extension LibraryStore {
                         ActivitySentence.read(command, read), now.millis, try Self.latestSeq(db),
                         writer.kind, writer.name, read.calls, read.items,
                     ])
-                return id
+                return (id, context.batch)
             }
         } catch let error as DatabaseError {
             throw Self.translate(error)

@@ -474,8 +474,8 @@ the text "Connect an app" shows and copies for an agent app (`docs/protocols/mcp
 bundled helper's path: a settings file's JSON spread over lines, or for Claude Code one command.
 Tokens and their hashes never appear in any result.
 
-**Activity.** Every change is one activity (`history.list`), and what an agent app searches,
-reads and looks at is listed for the person too, like its changes (see "Reads"). Who made it
+**Activity.** Every change is one activity (`history.list`), and what an agent app or the command
+line searches, reads and looks at is listed for the person too, like its changes (see "Reads"). Who made it
 is kept with it as it was then: `clientName` is the name the client had and `clientKind` its kind
 when the activity was written, so a later rename does not rewrite the history and a removed
 client's activity still says what kind of client it was. `touched` says what the change touched,
@@ -489,19 +489,21 @@ before (nothing is filled in afterwards: activity is removed after `ACTIVITY_KEE
 `agent.activity` carries the agent's `clientKind` and, when the command changed the library, the
 `touched` of the activity it names.
 
-**Reads.** A read by a client of kind `agent` is recorded when the command returns a person's
-items: `items.query`, `items.get`, `items.media`, `items.imageText`, `items.matches`,
+**Reads.** A read by a client of kind `agent` or `cli` is recorded when the command returns a
+person's items: `items.query`, `items.get`, `items.media`, `items.imageText`, `items.matches`,
 `items.similar` and `sync.changes` (not `library.info`, `collections.list`, `tags.list` or
 `history.list`, which show names and counts). Such an activity has `read`: `calls`, how many
 commands were merged into it, and `items`, how many items they returned, added up call by call
 (`sync.changes`: the distinct items its changes name); it has no `touched`. Counts only: nothing
-says which items were read, and the words of a search are not kept. A read joins the newest
-activity of its batch when that is a read of the same command by the same client and less than
-60 seconds old (`calls` and `items` grow, `at` becomes now, the sentence is written again);
-otherwise it is a new activity. Its `agent.activity` names the activity it was recorded in. A
-read that cannot be recorded is refused with the store's error, never answered unrecorded. A read
-by the app, the extension or a phone is not recorded. Reads are kept `ACTIVITY_KEEP_DAYS` like
-every activity, and cannot be undone (see "Undo").
+says which items were read, and the words of a search are not kept. A read joins the client's
+newest activity, whatever its batch, when that is a read of the same command and less than 60
+seconds old (`calls` and `items` grow, `at` becomes now, the sentence is written again);
+otherwise it is a new activity, in the batch the request names, else in a batch of its own. So a
+change by that client between two reads ends the merging. Its `agent.activity` names the activity
+it was recorded in and that activity's batch. A read that names another client's batch is refused
+(SCOPE_DENIED `not_own_batch`), and a read that cannot be recorded is refused with the store's
+error, never answered unrecorded. A read by the app, the extension or a phone is not recorded.
+Reads are kept `ACTIVITY_KEEP_DAYS` like every activity, and cannot be undone (see "Undo").
 
 `summary` is one sentence per command, the same on every core: sentence case, no full stop,
 American English; "item" or "items" with the number that really changed; a collection or a tag

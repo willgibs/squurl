@@ -14,7 +14,7 @@ function open() {
     as: typeof agent,
     command: string,
     params: unknown,
-    batchId: string | undefined = BATCH,
+    batchId: string | undefined = BATCH, // "" names no batch
   ) => {
     const r = await as.handle({
       v: 1,
@@ -58,6 +58,46 @@ test("a read 60 seconds after the last one is a new activity", async () => {
   ]);
 });
 
+test("a read joins the client's newest activity whatever its batch, and only that", async () => {
+  const { lib, agent, app, call, history } = open();
+  const other = lib.connect({ kind: "agent", name: "Codex" });
+  await call(agent, "items.query", { limit: 2 });
+  await call(agent, "items.query", { limit: 2 }, "");
+  await call(agent, "items.query", { limit: 2 }, "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D8R");
+  // Another client's change or read between two reads does not end the merging.
+  await call(app, "items.add", { inputs: [{ kind: "note", text: "app" }] }, "");
+  await call(other, "items.query", { limit: 1 }, "");
+  await call(agent, "items.query", { limit: 2 }, "");
+  const [, , mine] = await history();
+  expect(mine).toMatchObject({ batchId: BATCH, read: { calls: 4, items: 8 } });
+});
+
+test("a change by the client between two reads starts a new activity, in the batch named", async () => {
+  const { agent, call, history } = open();
+  await call(agent, "items.query", { limit: 1 }, "");
+  await call(agent, "items.add", { inputs: [{ kind: "note", text: "between" }] });
+  await call(agent, "items.query", { limit: 1 }, "");
+  await call(agent, "items.query", { limit: 1 });
+  const [after, change, before] = await history();
+  expect([after?.read, change?.command, before?.read]).toEqual([
+    { calls: 2, items: 2 },
+    "items.add",
+    { calls: 1, items: 1 },
+  ]);
+  expect(after?.batchId).not.toBe(BATCH);
+  expect(before?.batchId).not.toBe(after?.batchId);
+});
+
+test("a read by the command line is recorded like an agent's", async () => {
+  const { lib, call, history } = open();
+  const cli = lib.connect({ kind: "cli", name: "squurl" });
+  await call(cli, "items.query", { limit: 4 }, "");
+  await call(cli, "items.query", { limit: 4 }, "");
+  expect(await history()).toMatchObject([
+    { clientKind: "cli", read: { calls: 2, items: 8 }, summary: "Searched the library 2 times" },
+  ]);
+});
+
 test("the app's reads and the extension's are not recorded", async () => {
   const { lib, app, call, history } = open();
   const extension = lib.connect({
@@ -70,17 +110,21 @@ test("the app's reads and the extension's are not recorded", async () => {
   expect(await history()).toEqual([]);
 });
 
-test("a read in another client's batch is refused and not answered", async () => {
+test("a read in another client's batch is refused and not answered, even one that would merge", async () => {
   const { agent, app, call } = open();
   await call(app, "items.add", { inputs: [{ kind: "note", text: "mine" }] });
-  const [own] = (await call(app, "history.list", {}, undefined)).activities as {
-    batchId: string;
-  }[];
+  await call(agent, "items.query", { limit: 1 }, "");
+  const own = (
+    (await call(app, "history.list", {}, undefined)).activities as {
+      batchId: string;
+      command: string;
+    }[]
+  ).find((a) => a.command === "items.add");
   const refused = await agent.handle({
     v: 1,
     id: "x",
-    command: "items.get",
-    params: { ids: ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"] },
+    command: "items.query",
+    params: { limit: 1 },
     batchId: own?.batchId,
   });
   expect(refused).toMatchObject({
@@ -94,7 +138,8 @@ test("agent.activity names the read's activity, merged or new, and its batch", a
   const events: Record<string, unknown>[] = [];
   agent.subscribe((e) => events.push(e as never));
   await call(agent, "items.query", { limit: 2 });
-  await call(agent, "items.query", { limit: 2 });
+  // Merged from a request that names no batch: the event names the read's batch.
+  await call(agent, "items.query", { limit: 2 }, "");
   const [read] = await history();
   const named = events.filter((e) => e.event === "agent.activity");
   expect(named.map((e) => [e.activityId, e.batchId])).toEqual([
