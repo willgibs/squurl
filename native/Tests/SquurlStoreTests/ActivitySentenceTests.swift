@@ -1,3 +1,4 @@
+import SquurlModels
 import Testing
 
 @testable import SquurlStore
@@ -59,4 +60,30 @@ struct ActivitySentenceCutTests {
         let undone = String(repeating: "b", count: 493)
         #expect(ActivitySentence.undid(undone) == "Undid: " + undone)
     }
+}
+
+@Test("every recorded read has its sentence, one call and several") func readSentences() {
+    func said(_ command: String) -> [String] {
+        [
+            ActivitySentence.read(command, API.ActivityRead(calls: 1, items: 1)),
+            ActivitySentence.read(command, API.ActivityRead(calls: 3, items: 8)),
+        ]
+    }
+    #expect(said("items.query") == ["Searched the library", "Searched the library 3 times"])
+    #expect(
+        said("items.similar") == [
+            "Looked for similar pictures", "Looked for similar pictures 3 times",
+        ])
+    #expect(
+        said("sync.changes") == [
+            "Read changes to the library", "Read changes to the library 3 times",
+        ])
+    #expect(said("items.get") == ["Read 1 item", "Read 8 items"])
+    #expect(said("items.media") == ["Looked at 1 picture", "Looked at 8 pictures"])
+    #expect(
+        said("items.imageText") == ["Read the text in 1 picture", "Read the text in 8 pictures"])
+    #expect(
+        said("items.matches") == [
+            "Checked what matched in 1 item", "Checked what matched in 8 items",
+        ])
 }

@@ -1,0 +1,53 @@
+name: activity-reads-merge
+description: Two reads of one command in a row in a batch are one activity (calls 2, items added up), another command between them starts a new one, and agent.activity names the activity a read was recorded in. The 60 seconds are proven in each core's unit tests.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+covers: [items.query, items.get, history.list]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: one }, { kind: note, text: two }, { kind: note, text: three }] }
+    save: { a: result.outcomes.0.id }
+  - call: items.query
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
+    params: { limit: 2 }
+  - call: items.query
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
+    params: { limit: 1 }
+  - call: history.list
+    as: agent
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61 }
+    expect:
+      result:
+        activities:
+          - { command: items.query, summary: Searched the library 2 times, read: { calls: 2, items: 3 } }
+    save: { search: result.activities.0.id }
+  - await: agent.activity
+    note: the read's event names the activity it was recorded in
+    expect:
+      event:
+        {
+          command: items.query,
+          clientKind: agent,
+          activityId: "${search}",
+          batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61,
+          touched: { $absent: true },
+        }
+  - call: items.get
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
+    params: { ids: ["${a}"] }
+  - call: items.query
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61
+    params: { limit: 1 }
+  - call: history.list
+    as: agent
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R61 }
+    expect:
+      result:
+        activities:
+          - { command: items.query, summary: Searched the library, read: { calls: 1, items: 1 } }
+          - { command: items.get, summary: Read 1 item, read: { calls: 1, items: 1 } }
+          - { id: "${search}", read: { calls: 2, items: 3 } }

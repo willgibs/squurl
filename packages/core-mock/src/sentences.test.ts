@@ -44,3 +44,28 @@ describe("an undo's sentence keeps the contract's 500 UTF-16 code units", () => 
     expect(sentence.undid(undone)).toBe(`Undid: ${undone}`);
   });
 });
+
+it("every recorded read has its sentence, one call and several", () => {
+  const one = { calls: 1, items: 1 };
+  const many = { calls: 3, items: 8 };
+  const said = (command: string) => [sentence.read(command, one), sentence.read(command, many)];
+  expect(said("items.query")).toEqual(["Searched the library", "Searched the library 3 times"]);
+  expect(said("items.similar")).toEqual([
+    "Looked for similar pictures",
+    "Looked for similar pictures 3 times",
+  ]);
+  expect(said("sync.changes")).toEqual([
+    "Read changes to the library",
+    "Read changes to the library 3 times",
+  ]);
+  expect(said("items.get")).toEqual(["Read 1 item", "Read 8 items"]);
+  expect(said("items.media")).toEqual(["Looked at 1 picture", "Looked at 8 pictures"]);
+  expect(said("items.imageText")).toEqual([
+    "Read the text in 1 picture",
+    "Read the text in 8 pictures",
+  ]);
+  expect(said("items.matches")).toEqual([
+    "Checked what matched in 1 item",
+    "Checked what matched in 8 items",
+  ]);
+});

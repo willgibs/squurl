@@ -1,0 +1,51 @@
+name: activity-reads-no-undo
+description: A read cannot be undone, alone or as a batch of reads (CONFLICT nothing_to_undo, nothing changes); undoing a batch with a change and a read undoes the change and keeps the read.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+covers: [items.get, history.undo, history.list]
+steps:
+  - call: items.add
+    params: { inputs: [{ kind: note, text: kept }] }
+    save: { a: result.outcomes.0.id }
+  - call: items.get
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R62
+    params: { ids: ["${a}"] }
+  - call: history.list
+    as: agent
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R62 }
+    save: { read: result.activities.0.id }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: activity, id: "${read}" } }
+    expect: { error: { code: CONFLICT, details: { reason: nothing_to_undo } } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R62 } }
+    expect: { error: { code: CONFLICT, details: { reason: nothing_to_undo } } }
+  - call: history.undo
+    note: the app cannot undo a read either
+    params: { target: { kind: activity, id: "${read}" } }
+    expect: { error: { code: CONFLICT, details: { reason: nothing_to_undo } } }
+  - call: items.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R62
+    params: { inputs: [{ kind: note, text: undone }] }
+    save: { added: result.activityId }
+  - call: items.get
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R62
+    params: { ids: ["${a}"] }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R62 } }
+    expect: { result: { undone: ["${added}"] } }
+  - call: history.list
+    as: agent
+    params: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R62 }
+    expect:
+      result:
+        activities:
+          - { command: items.get, read: { calls: 1, items: 1 }, undoneBy: { $absent: true } }
+          - { command: items.add, undoneBy: { $any: true } }
+          - { id: "${read}", undoneBy: { $absent: true } }
