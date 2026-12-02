@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clickSelect,
+  dragSelection,
   keyboardSelect,
   lassoSelect,
   Selection,
@@ -103,5 +104,24 @@ describe("lasso selection", () => {
     const base = Selection.of(["a"]);
     expect(lassoSelect(base, ["b", "c"], false).toArray(["a", "b", "c"])).toEqual(["b", "c"]);
     expect(lassoSelect(base, ["b", "c"], true).toArray(["a", "b", "c"])).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("what a drag carries", () => {
+  const ids = ["a", "b", "c", "d"];
+  it("a selected card carries the whole selection", () => {
+    const sel = Selection.of(["a", "c"]);
+    expect(dragSelection("c", sel)).toBe(sel);
+    const all = Selection.everything<string>().toggle("d");
+    expect(dragSelection("b", all).toArray(ids)).toEqual(["a", "b", "c"]);
+  });
+  it("a card beside the selection travels alone and the selection stays", () => {
+    const sel = Selection.of(["a", "c"]);
+    expect(dragSelection("b", sel).toArray(ids)).toEqual(["b"]);
+    expect(sel.toArray(ids)).toEqual(["a", "c"]);
+    expect(dragSelection("d", Selection.everything<string>().toggle("d")).toArray(ids)).toEqual([
+      "d",
+    ]);
+    expect(dragSelection("a", Selection.none<string>()).toArray(ids)).toEqual(["a"]);
   });
 });

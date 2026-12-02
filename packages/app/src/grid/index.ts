@@ -9,6 +9,8 @@ export {
   MAX_GRID_COLUMNS,
   MIN_COLUMNS,
 } from "./controller.ts";
+export { DragStack, type DragStackHandle, type DragStackStart } from "./DragStack.tsx";
+export { type DropHandlers, dropTargetAt, followDrop, SCROLL_EDGE } from "./drop.ts";
 export {
   type FocusMorphHandle,
   FocusMorphLayer,
@@ -41,6 +43,7 @@ export {
   rectOf,
 } from "./layout.ts";
 export {
+  type DragPicture,
   type GridHandle,
   type ItemDragSession,
   type ItemDragStart,
@@ -57,6 +60,7 @@ export {
 export { cssColour, RowStore } from "./rows.ts";
 export {
   clickSelect,
+  dragSelection,
   keyboardSelect,
   lassoSelect,
   type Modifiers,
