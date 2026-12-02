@@ -133,15 +133,18 @@ struct AgentCollectionsBinaryTests {
         chosen = Array(chosen.dropLast(10)) + extra
         #expect(Set(try await reader.everyID(["collectionId": collectionID]).ids) == Set(chosen))
 
-        // 5. One session in the activity list; undo takes the collection away, never an item.
+        // 5. One session in the activity list, its reads below it, each with `read`; undo takes
+        // the collection away, never an item.
         let mine = try await curator.call("list_activity", ["mine": true])
         let activities = mine.structured["activities"] as? [[String: Any]] ?? []
         #expect(
-            activities.map { $0["command"] as? String } == [
+            activities.prefix(4).map { $0["command"] as? String } == [
                 "collections.addItems", "collections.removeItems", "collections.addItems",
                 "collections.create",
             ])
-        let batches = Set(activities.compactMap { $0["batchId"] as? String })
+        let reads = activities.dropFirst(4)
+        #expect(!reads.isEmpty && reads.allSatisfy { $0["read"] is [String: Any] })
+        let batches = Set(activities.prefix(4).compactMap { $0["batchId"] as? String })
         #expect(batches.count == 1, "\(batches)")
         let undone = try await curator.call("undo", ["target": try #require(batches.first)])
         #expect(!undone.isError, "\(undone.structured)")
