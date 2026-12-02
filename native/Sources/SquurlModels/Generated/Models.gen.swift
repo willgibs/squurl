@@ -2416,17 +2416,21 @@ extension API {
     public struct ItemFilter: APIPayload {
         public var scope: ItemScope?
         public var collectionId: CollectionID?
+        public var collectionIds: [CollectionID]?
         public var tagId: TagID?
+        public var tagIds: [TagID]?
         public var kinds: [ItemKind]?
         public var text: String?
         public var untagged: Bool?
         public var addedAfter: Date?
         public var addedBefore: Date?
 
-        public init(scope: ItemScope? = nil, collectionId: CollectionID? = nil, tagId: TagID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil) {
+        public init(scope: ItemScope? = nil, collectionId: CollectionID? = nil, collectionIds: [CollectionID]? = nil, tagId: TagID? = nil, tagIds: [TagID]? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil) {
             self.scope = scope
             self.collectionId = collectionId
+            self.collectionIds = collectionIds
             self.tagId = tagId
+            self.tagIds = tagIds
             self.kinds = kinds
             self.text = text
             self.untagged = untagged
@@ -2437,7 +2441,9 @@ extension API {
         private enum CodingKeys: String, CodingKey {
             case scope
             case collectionId
+            case collectionIds
             case tagId
+            case tagIds
             case kinds
             case text
             case untagged
@@ -2449,7 +2455,9 @@ extension API {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.scope = try c.decodeAbsentOrValue(ItemScope.self, forKey: .scope)
             self.collectionId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .collectionId)
+            self.collectionIds = try c.decodeAbsentOrValue([CollectionID].self, forKey: .collectionIds)
             self.tagId = try c.decodeAbsentOrValue(TagID.self, forKey: .tagId)
+            self.tagIds = try c.decodeAbsentOrValue([TagID].self, forKey: .tagIds)
             self.kinds = try c.decodeAbsentOrValue([ItemKind].self, forKey: .kinds)
             self.text = try c.decodeAbsentOrValue(String.self, forKey: .text)
             self.untagged = try c.decodeAbsentOrValue(Bool.self, forKey: .untagged)
@@ -2461,7 +2469,9 @@ extension API {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encodeIfPresent(scope, forKey: .scope)
             try c.encodeIfPresent(collectionId, forKey: .collectionId)
+            try c.encodeIfPresent(collectionIds, forKey: .collectionIds)
             try c.encodeIfPresent(tagId, forKey: .tagId)
+            try c.encodeIfPresent(tagIds, forKey: .tagIds)
             try c.encodeIfPresent(kinds, forKey: .kinds)
             try c.encodeIfPresent(text, forKey: .text)
             try c.encodeIfPresent(untagged, forKey: .untagged)
@@ -2470,6 +2480,12 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.collectionIds {
+                APICheck.count(v.count, at: path + ".collectionIds", max: 20, into: &issues)
+            }
+            if let v = self.tagIds {
+                APICheck.count(v.count, at: path + ".tagIds", max: 20, into: &issues)
+            }
             if let v = self.kinds {
                 APICheck.count(v.count, at: path + ".kinds", max: 7, into: &issues)
             }
@@ -2499,6 +2515,45 @@ extension API {
         case post = "post"
         case note = "note"
         case file = "file"
+    }
+
+    public struct ItemMatch: APIPayload {
+        public var id: ItemID
+        public var fields: [MatchField]
+        public var imageTextSnippet: String?
+
+        public init(id: ItemID, fields: [MatchField], imageTextSnippet: String? = nil) {
+            self.id = id
+            self.fields = fields
+            self.imageTextSnippet = imageTextSnippet
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case fields
+            case imageTextSnippet
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(ItemID.self, forKey: .id)
+            self.fields = try c.decode([MatchField].self, forKey: .fields)
+            self.imageTextSnippet = try c.decodeAbsentOrValue(String.self, forKey: .imageTextSnippet)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(fields, forKey: .fields)
+            try c.encodeIfPresent(imageTextSnippet, forKey: .imageTextSnippet)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.fields.count, at: path + ".fields", max: 8, into: &issues)
+            if let v = self.imageTextSnippet {
+                APICheck.string(v, at: path + ".imageTextSnippet", min: 1, max: 120, into: &issues)
+            }
+        }
     }
 
     /// library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.
@@ -2775,6 +2830,37 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             for (i0, e0) in self.texts.enumerated() {
                 e0.validate(at: path + ".texts" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
+    public struct ItemsMatchesParams: APIPayload {
+        public var text: String
+        public var ids: [ItemID]
+
+        public init(text: String, ids: [ItemID]) {
+            self.text = text
+            self.ids = ids
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.text, at: path + ".text", max: 500, into: &issues)
+            APICheck.count(self.ids.count, at: path + ".ids", min: 1, max: 200, into: &issues)
+        }
+    }
+
+    public struct ItemsMatchesResult: APIPayload {
+        public var matches: [ItemMatch]
+        public var missing: [ItemID]
+
+        public init(matches: [ItemMatch], missing: [ItemID]) {
+            self.matches = matches
+            self.missing = missing
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            for (i0, e0) in self.matches.enumerated() {
+                e0.validate(at: path + ".matches" + "[\(i0)]", into: &issues)
             }
         }
     }
@@ -3281,6 +3367,18 @@ extension API {
             self.latestCursor.validate(at: path + ".latestCursor", into: &issues)
             self.caller.validate(at: path + ".caller", into: &issues)
         }
+    }
+
+    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.
+    public enum MatchField: String, Codable, Hashable, Sendable, CaseIterable {
+        case title = "title"
+        case note = "note"
+        case author = "author"
+        case fileName = "fileName"
+        case source = "source"
+        case url = "url"
+        case tag = "tag"
+        case imageText = "imageText"
     }
 
     public struct MediaFile: APIPayload {

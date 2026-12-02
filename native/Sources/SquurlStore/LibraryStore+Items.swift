@@ -376,7 +376,8 @@ extension LibraryStore {
         case .trash: parts = ["trashed_at IS NOT NULL"]
         case .all: parts = ["trashed_at IS NULL"]
         }
-        if let collection = filter.collection {
+        // Every collection and every tag must hold: one condition for each distinct id.
+        for collection in filter.collections.union(filter.collection.map { [$0] } ?? []).sorted() {
             parts.append(
                 """
                 EXISTS (SELECT 1 FROM collection_items c
@@ -384,7 +385,7 @@ extension LibraryStore {
                 """)
             arguments += [collection.rawValue]
         }
-        if let tag = filter.tag {
+        for tag in filter.tags.union(filter.tag.map { [$0] } ?? []).sorted() {
             parts.append(
                 "EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = items.id AND t.tag_id = ?)")
             arguments += [tag.rawValue]
@@ -427,6 +428,12 @@ extension LibraryStore {
     /// diacritics (U+0300 to U+0331, those `remove_diacritics 2` drops) join them, and every
     /// other character separates them. Quoting each word keeps query syntax out.
     static func ftsQuery(_ text: String) -> String? {
+        ftsPhrases(text)?.joined(separator: " ")
+    }
+
+    /// The phrases `ftsQuery` joins: each word of the text as a quoted prefix, or nil when the
+    /// text has no words. `items.matches` asks for any of them where the search asks for all.
+    static func ftsPhrases(_ text: String) -> [String]? {
         var words: [String] = []
         var word = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
@@ -439,7 +446,7 @@ extension LibraryStore {
         }
         if !word.isEmpty { words.append(String(word)) }
         guard !words.isEmpty else { return nil }
-        return words.map { "\"\($0)\"*" }.joined(separator: " ")
+        return words.map { "\"\($0)\"*" }
     }
 
     static func isWordScalar(_ scalar: Unicode.Scalar) -> Bool {

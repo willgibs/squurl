@@ -178,7 +178,11 @@ public struct ItemFilter: Hashable, Sendable {
 
     public var scope: Scope
     public var collection: CollectionID?
+    /// The item is in every one of these too (`collection` is one more).
+    public var collections: Set<CollectionID>
     public var tag: TagID?
+    /// The item carries every one of these too (`tag` is one more).
+    public var tags: Set<TagID>
     public var kinds: Set<ItemKind>?
     /// Full-text search over title, note, item text and source.
     public var text: String?
@@ -187,13 +191,16 @@ public struct ItemFilter: Hashable, Sendable {
     public var addedBefore: Date?
 
     public init(
-        scope: Scope = .library, collection: CollectionID? = nil, tag: TagID? = nil,
+        scope: Scope = .library, collection: CollectionID? = nil,
+        collections: Set<CollectionID> = [], tag: TagID? = nil, tags: Set<TagID> = [],
         kinds: Set<ItemKind>? = nil, text: String? = nil, untagged: Bool = false,
         addedAfter: Date? = nil, addedBefore: Date? = nil
     ) {
         self.scope = scope
         self.collection = collection
+        self.collections = collections
         self.tag = tag
+        self.tags = tags
         self.kinds = kinds
         self.text = text
         self.untagged = untagged

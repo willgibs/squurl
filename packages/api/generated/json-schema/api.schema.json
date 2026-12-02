@@ -1897,6 +1897,13 @@
         "collectionId": {
           "$ref": "#/$defs/CollectionID"
         },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
         "kinds": {
           "items": {
             "$ref": "#/$defs/ItemKind"
@@ -1909,6 +1916,13 @@
         },
         "tagId": {
           "$ref": "#/$defs/TagID"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagID"
+          },
+          "maxItems": 20,
+          "type": "array"
         },
         "text": {
           "maxLength": 500,
@@ -1953,6 +1967,30 @@
         "file"
       ],
       "type": "string"
+    },
+    "ItemMatch": {
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/MatchField"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "imageTextSnippet": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "fields"
+      ],
+      "type": "object"
     },
     "ItemScope": {
       "description": "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
@@ -2202,6 +2240,48 @@
         "texts",
         "pending",
         "none",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsMatchesParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsMatchesResult": {
+      "properties": {
+        "matches": {
+          "items": {
+            "$ref": "#/$defs/ItemMatch"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "matches",
         "missing"
       ],
       "type": "object"
@@ -2698,6 +2778,20 @@
         "caller"
       ],
       "type": "object"
+    },
+    "MatchField": {
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.",
+      "enum": [
+        "title",
+        "note",
+        "author",
+        "fileName",
+        "source",
+        "url",
+        "tag",
+        "imageText"
+      ],
+      "type": "string"
     },
     "MediaFile": {
       "properties": {

@@ -227,8 +227,8 @@ extension CLI {
 
     struct SearchRequest: Sendable {
         var text: String?
-        var collection: String?
-        var tag: String?
+        var collections: [String] = []
+        var tags: [String] = []
         var kinds: [String] = []
         var scope: String?
         var limit = 50
@@ -239,7 +239,7 @@ extension CLI {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
             var filter = try await itemFilter(
-                collection: request.collection, tag: request.tag, kinds: request.kinds,
+                collections: request.collections, tags: request.tags, kinds: request.kinds,
                 scope: request.scope)
             if let text = request.text, !text.isEmpty { filter["text"] = text }
             let page = try await call("items.query", ["filter": filter, "limit": request.limit])
@@ -275,8 +275,8 @@ extension CLI {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
             let filter = try await itemFilter(
-                collection: request.collection, tag: request.tag, kinds: request.kinds,
-                scope: request.scope)
+                collections: request.collection.map { [$0] } ?? [],
+                tags: request.tag.map { [$0] } ?? [], kinds: request.kinds, scope: request.scope)
             var params: [String: Any] = ["id": request.id, "limit": request.limit]
             if !filter.isEmpty { params["filter"] = filter }
             let found = try await call("items.similar", params)
@@ -298,13 +298,24 @@ extension CLI {
         }
     }
 
-    /// The filter of `search` and `similar`: names turned into ids, unknown ones NOT_FOUND.
+    /// The filter of `search` and `similar`: names turned into ids (one list call for each kind),
+    /// unknown ones NOT_FOUND. Every collection and every tag must hold.
     func itemFilter(
-        collection: String?, tag: String?, kinds: [String], scope: String?
+        collections: [String], tags: [String], kinds: [String], scope: String?
     ) async throws(Failure) -> [String: Any] {
         var filter: [String: Any] = [:]
-        if let collection { filter["collectionId"] = try await collectionID(collection) }
-        if let tag { filter["tagId"] = try await tagID(tag) }
+        if !collections.isEmpty {
+            let list = try await call("collections.list")["collections"] as? [[String: Any]] ?? []
+            var ids: [String] = []
+            for name in collections { ids.append(try Self.found(name, in: list, "collection")) }
+            filter["collectionIds"] = ids
+        }
+        if !tags.isEmpty {
+            let list = try await call("tags.list")["tags"] as? [[String: Any]] ?? []
+            var ids: [String] = []
+            for name in tags { ids.append(try Self.found(name, in: list, "tag")) }
+            filter["tagIds"] = ids
+        }
         if !kinds.isEmpty { filter["kinds"] = kinds }
         if let scope { filter["scope"] = scope }
         return filter
@@ -335,17 +346,23 @@ extension CLI {
     /// A collection id from an id or a name (case-insensitive); unknown is NOT_FOUND (exit 6).
     func collectionID(_ nameOrID: String) async throws(Failure) -> String {
         let list = try await call("collections.list")
-        let collections = list["collections"] as? [[String: Any]] ?? []
-        if let match = Self.match(nameOrID, in: collections) { return match }
-        let message = "No collection named \(nameOrID)."
-        throw Failure(code: 6, message: message, error: Self.apiError("NOT_FOUND", message))
+        return try Self.found(
+            nameOrID, in: list["collections"] as? [[String: Any]] ?? [], "collection")
     }
 
+    /// A tag id from an id or a name (case-insensitive); unknown is NOT_FOUND (exit 6).
     func tagID(_ nameOrID: String) async throws(Failure) -> String {
-        let tags = try await call("tags.list")["tags"] as? [[String: Any]] ?? []
-        if let match = Self.match(nameOrID, in: tags) { return match }
-        let message = "No tag named \(nameOrID)."
-        throw Failure(code: 6, message: message, error: Self.apiError("NOT_FOUND", message))
+        let list = try await call("tags.list")
+        return try Self.found(nameOrID, in: list["tags"] as? [[String: Any]] ?? [], "tag")
+    }
+
+    /// The id of the record with this name or id; "No <noun> named <name>." (exit 6) if none.
+    static func found(_ nameOrID: String, in records: [[String: Any]], _ noun: String)
+        throws(Failure) -> String
+    {
+        if let match = match(nameOrID, in: records) { return match }
+        let message = "No \(noun) named \(nameOrID)."
+        throw Failure(code: 6, message: message, error: apiError("NOT_FOUND", message))
     }
 
     /// Tag names for `items.add`, which creates unknown names; a tag id is turned into its name.

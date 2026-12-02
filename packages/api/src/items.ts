@@ -128,8 +128,21 @@ export const ItemFilter = named(
   "ItemFilter",
   z.object({
     scope: ItemScope.optional(),
+    /** The older single form of collectionIds: one more collection the item must be in. */
     collectionId: CollectionID.optional(),
+    /**
+     * Only items in every one of these collections. An id that names no collection makes the
+     * result empty; it is not an error.
+     */
+    collectionIds: z.array(CollectionID).max(20).optional(),
+    /** The older single form of tagIds: one more tag the item must carry. */
     tagId: TagID.optional(),
+    /**
+     * Only items that carry every one of these tags. An id that names no tag makes the result
+     * empty; it is not an error.
+     */
+    tagIds: z.array(TagID).max(20).optional(),
+    /** Any of these kinds. */
     kinds: z.array(ItemKind).max(7).optional(),
     /**
      * Words to find: an item matches when every word starts some word of its title, note, author,
@@ -493,6 +506,56 @@ export const ItemsImageTextResult = named(
     /** Analysed with no text found, failed, or never analysed (no picture of its own). */
     none: z.array(ItemID),
     /** Ids that do not exist. Trashed and hidden items are answered like any other. */
+    missing: z.array(ItemID),
+  }),
+);
+
+// items.matches ------------------------------------------------------------
+
+export const ItemsMatchesParams = named(
+  "ItemsMatchesParams",
+  z.object({
+    /** The words, as filter.text takes them. */
+    text: z.string().max(500),
+    ids: z.array(ItemID).min(1).max(200),
+  }),
+);
+
+export const MatchField = named(
+  "MatchField",
+  z.enum(["title", "note", "author", "fileName", "source", "url", "tag", "imageText"]),
+  {
+    description:
+      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.",
+  },
+);
+
+export const ItemMatch = named(
+  "ItemMatch",
+  z.object({
+    id: ItemID,
+    /**
+     * The item's texts in which at least one of the words matched, by the rule of filter.text,
+     * in the order of MatchField. Empty when none matched, and for every item when the text has
+     * no words.
+     */
+    fields: z.array(MatchField).max(8),
+    /**
+     * Only when fields holds imageText: the first place in the picture's text where a word
+     * matched, as the matched word with up to 40 characters before and after it, cut at word
+     * ends, line breaks turned into spaces, at most 120 characters (API README, "Why an item
+     * matched").
+     */
+    imageTextSnippet: z.string().min(1).max(120).optional(),
+  }),
+);
+
+export const ItemsMatchesResult = named(
+  "ItemsMatchesResult",
+  z.object({
+    /** One for each id that exists, in the order asked for. Trashed and hidden items too. */
+    matches: z.array(ItemMatch),
+    /** Ids that do not exist. */
     missing: z.array(ItemID),
   }),
 );

@@ -35,6 +35,7 @@ enum Routes {
             Route.make(C.TagsUpdate.self, Handlers.tagsUpdate),
             Route.make(C.ItemsMedia.self, Handlers.itemsMedia),
             Route.make(C.ItemsImageText.self, Handlers.itemsImageText),
+            Route.make(C.ItemsMatches.self, Handlers.itemsMatches),
             Route.make(C.ItemsSimilar.self, Handlers.itemsSimilar),
             Route.make(C.TagsDelete.self, Handlers.tagsDelete),
             Route.make(C.HistoryList.self, Handlers.historyList),
@@ -119,6 +120,25 @@ enum Handlers {
             case .none?: result.none.append(id)
             case nil: result.missing.append(id)
             }
+        }
+        return result
+    }
+
+    /// In which of each item's texts the words matched (`LibraryStore.textMatches`), in the
+    /// order asked; ids that do not exist are missing.
+    static func itemsMatches(_ call: Call, _ params: API.ItemsMatchesParams) async throws
+        -> API.ItemsMatchesResult
+    {
+        let found = try await call.store.textMatches(params.text, ids: params.ids)
+        var result = API.ItemsMatchesResult(matches: [], missing: [])
+        for id in params.ids {
+            guard let match = found[id] else {
+                result.missing.append(id)
+                continue
+            }
+            result.matches.append(
+                API.ItemMatch(
+                    id: id, fields: match.fields, imageTextSnippet: match.imageTextSnippet))
         }
         return result
     }

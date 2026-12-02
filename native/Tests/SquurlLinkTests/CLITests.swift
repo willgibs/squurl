@@ -372,7 +372,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect(params["id"] as? String == start)
         #expect(params["limit"] as? Int == 3)
         let filter = params["filter"] as? [String: Any]
-        #expect(filter?["tagId"] as? String == "tag_01JD3T00000000000000000001")
+        #expect(filter?["tagIds"] as? [String] == ["tag_01JD3T00000000000000000001"])
         #expect(filter?["kinds"] as? [String] == ["image", "url"])
 
         let json = Printed()

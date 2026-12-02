@@ -58,6 +58,8 @@ import {
   ItemsGetResult,
   ItemsImageTextParams,
   ItemsImageTextResult,
+  ItemsMatchesParams,
+  ItemsMatchesResult,
   ItemsMediaParams,
   ItemsMediaResult,
   ItemsQueryParams,
@@ -184,6 +186,17 @@ export const commands = [
     scope: "read",
     mutates: false,
     mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "items.matches",
+    summary:
+      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
+    params: ItemsMatchesParams,
+    result: ItemsMatchesResult,
+    scope: "read",
+    mutates: false,
+    mcp: false,
     layer: "core",
   }),
   command({

@@ -13,8 +13,10 @@ import type {
   ItemFilter,
   ItemID,
   ItemKind,
+  ItemMatch,
   ItemSort,
   LayoutRow,
+  MatchField,
   MediaFile,
   MediaVariant,
   SyncCursor,
@@ -39,7 +41,7 @@ import {
   Tx,
   undoConflicts,
 } from "./store.ts";
-import { queryWords, textMatches } from "./text-search.ts";
+import { firstMatch, queryWords, snippet, textMatches } from "./text-search.ts";
 import { deleteItemRows, sealDeletion, sortIds, trashedIds } from "./trash.ts";
 
 type Handlers = { [K in CommandName]: (ctx: Context, params: ParamsOf<K>) => ResultOf<K> };
@@ -151,10 +153,14 @@ function matches(
     case "all":
       if (row.trashedAt !== undefined) return false;
   }
-  if (f.collectionId && !lib.tables.collection_item.has(`${f.collectionId}/${row.id}`)) {
-    return false;
+  for (const c of f.collectionId
+    ? [f.collectionId, ...(f.collectionIds ?? [])]
+    : (f.collectionIds ?? [])) {
+    if (!lib.tables.collection_item.has(`${c}/${row.id}`)) return false;
   }
-  if (f.tagId && !lib.tables.item_tag.has(`${row.id}/${f.tagId}`)) return false;
+  for (const t of f.tagId ? [f.tagId, ...(f.tagIds ?? [])] : (f.tagIds ?? [])) {
+    if (!lib.tables.item_tag.has(`${row.id}/${t}`)) return false;
+  }
   if (f.kinds && !f.kinds.includes(row.kind)) return false;
   if (f.untagged && lib.tables.item_tag.countForItem(row.id) > 0) return false;
   if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
@@ -967,6 +973,40 @@ export const handlers: Handlers = {
       if (answer === "pending") result.pending.push(id);
       else if (answer === "none") result.none.push(id);
       else result.texts.push(answer);
+    }
+    return result;
+  },
+
+  "items.matches": (ctx, p) => {
+    const lib = ctx.lib;
+    const query = queryWords(p.text) ?? [];
+    const result: ResultOf<"items.matches"> = { matches: [], missing: [] };
+    for (const id of p.ids) {
+      const row = lib.tables.item.get(id);
+      if (!row) {
+        result.missing.push(id);
+        continue;
+      }
+      const tags = lib.tables.item_tag.forItem(row.id);
+      const read = lib.analysis.searchText(row.id);
+      const texts: [MatchField, (string | undefined)[]][] = [
+        ["title", [row.title]],
+        ["note", [row.note]],
+        ["author", [row.author]],
+        ["fileName", [row.fileName]],
+        ["source", [row.sourceTitle, row.sourceUrl]],
+        ["url", [row.url]],
+        ["tag", tags.map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name)],
+        ["imageText", [read]],
+      ];
+      const match: ItemMatch = { id, fields: [] };
+      for (const [field, own] of texts) {
+        if (!own.some((text) => firstMatch(query, text))) continue;
+        match.fields.push(field);
+        const at = field === "imageText" && read ? firstMatch(query, read) : undefined;
+        if (read && at) match.imageTextSnippet = snippet(read, at);
+      }
+      result.matches.push(match);
     }
     return result;
   },

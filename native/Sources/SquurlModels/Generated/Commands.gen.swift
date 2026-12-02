@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.10.0"
+    public static let version = "0.11.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -59,6 +59,13 @@ extension API {
             public typealias Params = API.ItemsImageTextParams
             public typealias Result = API.ItemsImageTextResult
             public static let info = CommandInfo(name: "items.imageText", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture), with the place in the picture's text where a word matched. Lists apart ids that do not exist.
+        public enum ItemsMatches: APICommand {
+            public typealias Params = API.ItemsMatchesParams
+            public typealias Result = API.ItemsMatchesResult
+            public static let info = CommandInfo(name: "items.matches", scope: .read, mutates: false, mcp: false, layer: .core)
         }
 
         /// Find the items whose pictures look most like one item's picture (layout, color, subject), nearest first, with their distances. Compares pictures on this Mac, never words. The state says pending while pictures are still being read, and none when the item has no picture.
@@ -341,6 +348,7 @@ extension API {
             ItemsGet.info,
             ItemsMedia.info,
             ItemsImageText.info,
+            ItemsMatches.info,
             ItemsSimilar.info,
             ItemsAdd.info,
             ItemsUpdate.info,

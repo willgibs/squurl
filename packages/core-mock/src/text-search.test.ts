@@ -1,7 +1,7 @@
 import { loadTextPairs, textPairSteps } from "@squurl/api/conformance";
 import { expect, test } from "vitest";
 import { MockLibrary } from "./index.ts";
-import { queryWords, words } from "./text-search.ts";
+import { firstMatch, queryWords, snippet, words } from "./text-search.ts";
 
 // filter.text as both cores share it (conformance scenario 39). The Swift store's TextSearchTests
 // read the same table. Unlike the scenario, this reports every query that disagrees.
@@ -36,6 +36,48 @@ test("text search finds what the shared table says", async () => {
   expect(wrong).toEqual([]);
 });
 
+test("items.matches lists a text exactly when the search finds the item by one of the words", async () => {
+  // fields hold the texts where at least one word matched, so the search is asked word by word.
+  const wrong: string[] = [];
+  let agreedFound = 0;
+  for (const [n, c] of table.cases.entries()) {
+    const app = new MockLibrary({ items: 0 }).connect();
+    const call = async (command: string, params: unknown) =>
+      (
+        (await app.handle({ v: 1, id: "t", command, params } as never)) as {
+          result: Record<string, unknown>;
+        }
+      ).result;
+    let id = "";
+    const tags: Record<string, string> = {};
+    const fill = (v: unknown): unknown =>
+      JSON.parse(JSON.stringify(v).replace(/\$\{(\w+)\}/g, (_, k: string) => tags[k] ?? id));
+    for (const step of textPairSteps({ about: "", cases: [c] })) {
+      if (step.call === "items.trash") continue;
+      if (step.call !== "items.query") {
+        const result = await call(step.call ?? "", fill(step.params));
+        if (step.call === "items.add") id = (result.outcomes as { id: string }[])[0]?.id ?? "";
+        for (const name of Object.keys(step.save ?? {}).filter((k) => k.startsWith("tag"))) {
+          tags[name] = (result.tag as { id: string }).id;
+        }
+        continue;
+      }
+      const text = (step.params as { filter: { text: string } }).filter.text;
+      let found = false;
+      for (const word of queryWords(text) ?? []) {
+        if ((await call("items.query", { filter: { text: word } })).total === 1) found = true;
+      }
+      const matched = (await call("items.matches", { text, ids: [id] })).matches as {
+        fields: string[];
+      }[];
+      if ((matched[0]?.fields.length ?? 0) > 0 !== found) wrong.push(`case ${n + 1}: ${text}`);
+      if (found) agreedFound++;
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(agreedFound).toBeGreaterThan(100);
+});
+
 test("edges of the word rule", () => {
   expect(words("Ærø Straße ΟΔΟΣ µ ſ İstanbul")).toEqual([
     "ærø",
@@ -53,4 +95,21 @@ test("edges of the word rule", () => {
   // The longest text a filter takes, 500 characters, is 250 words: every one is honoured.
   expect(queryWords("a ".repeat(249).concat("b"))).toEqual(["a", "b"]);
   expect(words("x ".repeat(250)).length).toBe(250);
+});
+
+test("the snippet keeps whole code points next to emoji, marks and control characters", () => {
+  // The same table as the Swift core's ItemMatchesTests.snippetsNextToSpecialCharacters.
+  const [y, z] = ["y".repeat(50), "z".repeat(50)];
+  const cases: [string, string][] = [
+    [`${y} 😀quokka😀${z}`, "😀quokka"],
+    [`${y} quokka\u20DD${z}`, "quokka"],
+    [`${y} quokka\u0301 ${z}`, "quokka\u0301"],
+    [`${y} \u202Equokka\u202C${z}`, "\u202Equokka"],
+    [`${y} 👩\u200D👩\u200D👧quokka ${z}`, "👩\u200D👩\u200D👧quokka"],
+    [`${y} ab\u0001quokka\u0002 ${z}`, "ab\u0001quokka\u0002"],
+  ];
+  for (const [text, expected] of cases) {
+    const at = firstMatch(queryWords("quokka") ?? [], text);
+    expect(at && snippet(text, at)).toBe(expected);
+  }
 });

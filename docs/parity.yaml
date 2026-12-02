@@ -238,6 +238,9 @@ rows:
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
+      - packages/api/conformance/scenarios/57-filter-conditions.yaml
+      - native/Tests/SquurlMCPTests/SearchConditionsTests.swift
+      - native/Tests/SquurlLinkTests/CLISearchConditionsTests.swift
   - id: search.syntax
     area: search
     title: "Query syntax: tag:, from:@handle, collection:, color:, is:untagged, is:hidden, before:, after:"
@@ -254,6 +257,10 @@ rows:
       - packages/api/conformance/scenarios/39-text-search.yaml
       - packages/api/conformance/scenarios/40-text-search-history.yaml
       - packages/api/conformance/scenarios/43-image-text-search.yaml
+      - packages/api/conformance/scenarios/58-item-matches.yaml
+      - packages/api/conformance/scenarios/59-item-matches-snippet.yaml
+      - native/Tests/SquurlCoreTests/ItemMatchesTests.swift
+      - native/Tests/SquurlStoreTests/ItemMatchTableTests.swift
       - packages/core-mock/src/text-search.test.ts
       - native/Tests/SquurlCoreTests/TextSearchTests.swift
       - native/Tests/SquurlStoreTests/TagSearchTests.swift

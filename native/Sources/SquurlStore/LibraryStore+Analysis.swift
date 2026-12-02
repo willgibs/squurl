@@ -234,6 +234,7 @@ extension LibraryStore {
                 db,
                 sql: """
                     SELECT i.id, (\(Self.analysable)) AS analysable, a.state, a.languages,
+                           a.text_truncated,
                            (SELECT text FROM item_text t WHERE t.item_id = i.id AND t.source = 'ocr')
                                AS text
                     FROM items i LEFT JOIN item_analysis a ON a.item_id = i.id
@@ -248,8 +249,10 @@ extension LibraryStore {
                 } else if state == "done", let text, !text.isEmpty {
                     let cut = Self.cutImageText(text)
                     let languages: String = row["languages"]
+                    // More text than returned: cut here, or the recognizer stopped early.
+                    let stopped: Bool = row["text_truncated"] ?? false
                     answers[id] = .text(
-                        cut.text, truncated: cut.truncated,
+                        cut.text, truncated: cut.truncated || stopped,
                         languages: languages.split(separator: " ").map(String.init))
                 } else {
                     answers[id] = StoredImageText.none

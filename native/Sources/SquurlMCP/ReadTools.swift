@@ -48,8 +48,8 @@ enum ReadTools {
             ])
     }
 
-    /// The conditions `search_items` and `find_similar` take: the contract's `ItemFilter`, with a
-    /// tag by name.
+    /// The conditions `search_items` and `find_similar` take: the contract's `ItemFilter`, with
+    /// tags by name. Every condition given must hold.
     static let conditions: [String: JSON] = [
         "text": Schema.described(
             Schema.string(max: 500),
@@ -57,9 +57,17 @@ enum ReadTools {
         ),
         "tag": Schema.described(
             Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
+        "tags": Schema.described(
+            Schema.array(Schema.string(min: 1, max: 100), min: 1, max: 20),
+            "Only items with every one of these tags, each by name as tag takes it; a tag given in tag must be there too."
+        ),
         "collectionId": Schema.described(
             Schema.contract("CollectionID"),
             "Only items in this collection; collection ids come from list_collections."),
+        "collectionIds": Schema.described(
+            Schema.array(Schema.contract("CollectionID"), min: 1, max: 20),
+            "Only items in every one of these collections; a collection given in collectionId must hold too."
+        ),
         "kinds": Schema.array(Schema.contract("ItemKind"), max: 7),
         "scope": Schema.contract("ItemScope"),
         "untagged": Schema.described(Schema.boolean, "Only items with no tags."),
@@ -67,14 +75,24 @@ enum ReadTools {
         "addedBefore": Schema.contract("Timestamp"),
     ]
 
-    /// The `ItemFilter` for the conditions given, or nil when no tag has the name given.
+    /// The `ItemFilter` for the conditions given, or nil when a name given names no tag: `tag`
+    /// becomes `tagId` and `tags` `tagIds`, from one `tags.list`.
     static func filter(_ args: Arguments, _ context: Context) async throws -> [String: JSON]? {
         var filter = args.pick([
-            "text", "collectionId", "kinds", "scope", "untagged", "addedAfter", "addedBefore",
+            "text", "collectionId", "collectionIds", "kinds", "scope", "untagged", "addedAfter",
+            "addedBefore",
         ])
+        let names = args["tags"]?.array?.compactMap(\.string) ?? []
+        guard args.string("tag") != nil || !names.isEmpty else { return filter }
+        let find = try await TagNames.lookup(context)
         if let name = args.string("tag") {
-            guard let tag = try await TagNames.find(name, context) else { return nil }
+            guard let tag = find(name) else { return nil }
             filter["tagId"] = tag
+        }
+        if !names.isEmpty {
+            let ids = names.compactMap(find)
+            guard ids.count == names.count else { return nil }
+            filter["tagIds"] = .array(ids)
         }
         return filter
     }
@@ -85,7 +103,7 @@ enum ReadTools {
     static let searchItems = Tool(
         name: "search_items", title: "Search items",
         description:
-            "Find saved items by words, tag name, collection, kind, date or place (scope: library, unsorted, hidden, trash, all). Returns one page of short summaries, newest first by default; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null on the last page. Use get_items for full records and view_image to look at them. \(dataNotice)",
+            "Find saved items by words, tag names, collections, kind, date or place (scope: library, unsorted, hidden, trash, all). Every condition given must hold: an item must carry every tag named and be in every collection given. Returns one page of short summaries, newest first by default; for the next page pass the returned cursor (and the same limit; other filters are ignored then), until the cursor is null on the last page. Use get_items for full records and view_image to look at them. \(dataNotice)",
         inputSchema: Schema.object(
             conditions.merging([
                 "sort": Schema.contract("ItemSort"),
