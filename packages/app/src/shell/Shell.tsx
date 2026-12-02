@@ -59,9 +59,11 @@ import {
   type HostFiles,
   type HostServices,
   type MediaUse,
+  type SettingsControls,
 } from "../host.ts";
 import { ShellPalette } from "../palette/index.tsx";
 import { PREFERENCES, usePreference } from "../preferences.ts";
+import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
@@ -117,6 +119,8 @@ export interface AppProps {
   host?: HostServices;
   initial?: InitialState;
   library?: LibraryStoreOptions;
+  /** The toolbar's acorn: its clock (stories pin it). */
+  agents?: AgentsAtWorkOptions;
 }
 
 /** Test and probe hook: the grid, for scripted checks. Never read by the interface. */
@@ -196,7 +200,13 @@ function placeOf(view: ViewId): "library" | "hidden" | "trash" {
   return view === "trash" ? "trash" : view === "hidden" ? "hidden" : "library";
 }
 
-export function Shell({ client, host = browserHost, initial, library }: AppProps): ReactElement {
+export function Shell({
+  client,
+  host = browserHost,
+  initial,
+  library,
+  agents: agentOptions,
+}: AppProps): ReactElement {
   const { store, snap } = useLibrary(client, library);
   // One pairing store for the panel and for Settings, whose "Review request" brings the panel up.
   const pairing = usePairingStore(client);
@@ -378,6 +388,37 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
     log.push({ activityIds: [...activityIds], undone: false });
     if (log.length > UNDO_LIMIT) log.splice(0, log.length - UNDO_LIMIT);
   }, []);
+
+  // The toolbar's acorn (round 12, board 1): an undo from its popover goes on the same log.
+  const notice = useCallback((title: string) => void toasts.add({ title }), [toasts]);
+  const agents = useAgentsAtWork(client, {
+    clock: agentOptions?.clock,
+    announce,
+    onUndone: recordUndo,
+    notice,
+  });
+  // "Open Agents page": Settings' own controls, as its menu item and Cmd+, use them.
+  const settings = useRef<SettingsControls | null>(null);
+  const settingsHost = useMemo<HostServices>(
+    () => ({
+      ...host,
+      connectSettings: (controls) => {
+        settings.current = controls;
+        const off = host.connectSettings?.(controls);
+        return () => {
+          if (settings.current === controls) settings.current = null;
+          off?.();
+        };
+      },
+    }),
+    [host],
+  );
+  const setAgentsOpen = agents.setOpen;
+  const openAgentsPage = useCallback(() => {
+    setAgentsOpen(false);
+    // After the popover hands focus back to the acorn, so Settings returns it there.
+    requestAnimationFrame(() => settings.current?.open());
+  }, [setAgentsOpen]);
 
   // ----------------------------------------------------------------- actions
 
@@ -1237,6 +1278,8 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
             onNewCollection={mode === "collections" ? startCreate : undefined}
             tag={tagName}
             onClearTag={clearTag}
+            agents={agents}
+            onOpenAgentsPage={openAgentsPage}
           />
         </div>
         {mode === "library" ? (
@@ -1378,7 +1421,7 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
           }}
         />
         <PairingPrompt client={client} store={pairing} onError={toast} />
-        <Settings client={client} host={host} pairing={pairing} onUndone={recordUndo} />
+        <Settings client={client} host={settingsHost} pairing={pairing} onUndone={recordUndo} />
         {announcer}
       </div>
     </ToastProvider>

@@ -27,6 +27,40 @@
     padding: 4px;
     border-radius: var(--sq-radius-capsule);
   }
+  /* §11 The agent capsule: Ember only for an agent at work, on the acorn's cap and the edge. */
+  .sq-agent-capsule {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-2);
+    box-sizing: border-box;
+    height: var(--sq-control-lg);
+    padding: 0 4px 0 12px;
+    border-radius: var(--sq-radius-capsule);
+    box-shadow: var(--sq-glass-specular), var(--sq-agent-capsule-edge), var(--sq-glass-lift);
+    font: var(--sq-type-ui);
+    font-weight: 500;
+    white-space: nowrap;
+    animation: sq-agent-capsule-in var(--sq-dur-crossfade) var(--sq-ease-standard) both;
+  }
+  .sq-agent-capsule[data-leaving] {
+    animation-name: sq-agent-capsule-out;
+  }
+  @keyframes sq-agent-capsule-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes sq-agent-capsule-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sq-agent-capsule,
+    .sq-agent-capsule[data-leaving] {
+      animation: none;
+    }
+  }
 
   .sq-rail {
     display: flex;
