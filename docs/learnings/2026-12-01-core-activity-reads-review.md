@@ -1,0 +1,5 @@
+- `node packages/api/conformance/run.ts --stdio native/.build/debug/squurl <name>` plays only the scenarios whose name holds `<name>`, over stdio and the socket: a mutation probe needs `swift build --product squurl` first, not a whole `just test`.
+- `swift test --filter "SuiteA|SuiteB"` takes a regular expression: one build runs probes and new tests of several suites together.
+- The Swift core refuses `null` for any optional parameter with INVALID, as Zod does (checked on `history.list` and `items.query`).
+- To prove that a command fails closed when its record cannot be written, a test can add a SQLite trigger that raises ABORT on the row it writes; GRDB's error then maps to INTERNAL with no result.
+- When a probe searches a library's files for what it sent, search whole words or multi-byte characters: a lone byte (a control character such as BEL) in a binary file proves nothing either way.
