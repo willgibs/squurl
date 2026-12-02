@@ -71,7 +71,6 @@ struct CLIBinaryTests {
         #expect(repaired.code == 0, "\(repaired.err)")
     }
 
-    /// `show`, `tag`, `history`, `undo`, `trash`, `restore` and `rpc` with the built tool.
     /// A change, then a read, then `undo --last`: the change is undone. `--last` asks for the
     /// command line's last change (`history.list` with `changes: true`), not its newest activity,
     /// which is the read.
@@ -96,6 +95,7 @@ struct CLIBinaryTests {
         #expect(try await rig.run(["show", id]).code == 6)
     }
 
+    /// `show`, `tag`, `history`, `undo`, `trash`, `restore` and `rpc` with the built tool.
     @Test func showTagHistoryUndoAndRpcWithTheBuiltTool() async throws {
         let rig = try await ServiceRig()
         defer { rig.stop() }
