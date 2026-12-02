@@ -7,18 +7,33 @@ import SquurlModels
 /// table on every core. Names are as they are at that moment; never an item's title, address,
 /// note or file name.
 enum ActivitySentence {
-    /// A collection or tag name keeps at most this many characters (Unicode scalars), "…" included.
+    /// A collection or tag name keeps at most this many characters, "…" included.
     static let nameLimit = 60
-    /// The contract's limit on `summary`.
+    /// The contract's limit on `summary`, in UTF-16 code units (the unit of its `max(500)`).
     static let summaryLimit = 500
 
-    /// Cuts text to `limit` Unicode scalars, the last one "…", when it is longer.
+    /// Cuts text to `limit` user-perceived characters (`Character`s: a joined emoji, a flag or a
+    /// letter with its accent is one), the last one "…", when it is longer.
     static func cut(_ text: String, _ limit: Int) -> String {
-        guard text.unicodeScalars.count > limit else { return text }
-        var scalars = String.UnicodeScalarView(text.unicodeScalars.prefix(limit - 1))
-        scalars.append("…")
-        return String(scalars)
+        guard text.count > limit else { return text }
+        return text.prefix(limit - 1) + "…"
     }
+
+    /// Cuts text to at most `limit` UTF-16 code units, "…" included, never inside a character.
+    static func cutUnits(_ text: String, _ limit: Int) -> String {
+        guard text.utf16.count > limit else { return text }
+        var kept = ""
+        var units = 1
+        for character in text {
+            units += character.utf16.count
+            if units > limit { break }
+            kept.append(character)
+        }
+        return kept + "…"
+    }
+
+    /// A stored sentence as the contract allows it.
+    static func listed(_ text: String) -> String { cutUnits(text, summaryLimit) }
 
     static func name(_ text: String) -> String { cut(text, nameLimit) }
     static func items(_ n: Int) -> String { "\(n) item\(n == 1 ? "" : "s")" }
@@ -62,7 +77,7 @@ enum ActivitySentence {
     static func deletedTag(_ tag: String) -> String { "Deleted tag \(name(tag))" }
     /// An undo: none when the undone activity has no sentence (one written before 0.10.0).
     static func undid(_ undone: String?) -> String? {
-        undone.map { cut("Undid: \($0)", summaryLimit) }
+        undone.map { cutUnits("Undid: \($0)", summaryLimit) }
     }
     static func imported(_ n: Int) -> String { "Imported \(items(n))" }
     static func deleted(_ command: String, _ n: Int) -> String {

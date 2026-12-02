@@ -121,7 +121,8 @@ extension LibraryStore {
         ActivityRecord(
             id: ActivityID(unchecked: row["id"]), batchID: BatchID(unchecked: row["batch_id"]),
             clientID: ClientID(unchecked: row["client_id"]), clientKind: row["client_kind"],
-            clientName: row["client_name"], kind: row["kind"], summary: row["summary"],
+            clientName: row["client_name"], kind: row["kind"],
+            summary: (row["summary"] as String?).map(ActivitySentence.listed),
             touched: decodeTouched(row["touched"]), at: Date(millis: row["at"]),
             undoes: (row["undoes"] as String?).map(ActivityID.init(unchecked:)),
             undoneBy: (row["undone_by"] as String?).map(ActivityID.init(unchecked:)),

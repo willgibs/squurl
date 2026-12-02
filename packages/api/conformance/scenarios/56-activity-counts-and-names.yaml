@@ -1,5 +1,5 @@
 name: activity-counts-and-names
-description: A sentence and what it touched count only the items that really changed, hiding touches no collection, and a name is kept as stored and cut to 60 without splitting a code point.
+description: A sentence and what it touched count only the items that really changed, hiding touches no collection, and a name is kept as stored and cut to 60 without splitting a character (a joined emoji, a flag, a letter with its accent).
 covers: [history.list]
 steps:
   - call: collections.create
@@ -106,7 +106,7 @@ steps:
             activities:
               [
                 {
-                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u2026",
+                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaae\u0301\u2026",
                 },
               ],
           },
@@ -115,7 +115,7 @@ steps:
     note: a joined emoji at the cut
     params:
       {
-        name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F468\u200D\U0001F469\u200D\U0001F467",
+        name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F468\u200D\U0001F469\u200D\U0001F467xyz",
       }
   - call: history.list
     params: { limit: 1 }
@@ -126,11 +126,18 @@ steps:
             activities:
               [
                 {
-                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F468\u200D\u2026",
+                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F468\u200D\U0001F469\u200D\U0001F467\u2026",
                 },
               ],
           },
       }
+  - call: collections.create
+    note: a flag at the cut stays whole
+    params: { name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F1E8\U0001F1EDxyz" }
+  - call: history.list
+    params: { limit: 1 }
+    expect:
+      { result: { activities: [{ summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F1E8\U0001F1ED\u2026" }] } }
   - call: collections.create
     note: a surrogate pair at the cut stays whole
     params:

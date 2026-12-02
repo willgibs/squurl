@@ -526,7 +526,7 @@ enum Handlers {
                     },
                     clientKind: a.clientKind.flatMap(API.ClientKind.init(rawValue:)),
                     command: a.kind,
-                    summary: a.summary.map { String($0.unicodeScalars.prefix(500)) },
+                    summary: a.summary,
                     touched: a.touched, at: a.at, undoes: a.undoes, undoneBy: a.undoneBy,
                     deleted: a.deleted,
                     cannotUndo: a.cannotUndo.flatMap(API.ActivityCannotUndo.init(rawValue:)))

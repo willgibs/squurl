@@ -5,17 +5,31 @@ import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api";
 import type { ActivityTouched } from "@squurl/api/types";
 import type { RowOp } from "./store.ts";
 
-/** A collection or tag name keeps at most this many characters (code points), "…" included. */
+/** A collection or tag name keeps at most this many characters, "…" included. */
 const NAME_MAX = 60;
-/** The contract's limit on `summary`. */
+/** The contract's limit on `summary`, in UTF-16 code units (the unit of its `max(500)`). */
 const SUMMARY_MAX = 500;
 /** `touched` lists at most this many ids each. */
 const TOUCHED_IDS_MAX = 20;
 
-/** Cuts text to `max` code points, the last one "…", when it is longer. */
+/** User-perceived characters: a joined emoji, a flag or a letter with its accent is one. */
+const characters = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+/** Cuts text to `max` user-perceived characters, the last one "…", when it is longer. */
 export function cut(text: string, max: number): string {
-  const points = [...text];
-  return points.length <= max ? text : `${points.slice(0, max - 1).join("")}…`;
+  const chars = Array.from(characters.segment(text), (s) => s.segment);
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
+}
+
+/** Cuts text to at most `max` UTF-16 code units, "…" included, never inside a character. */
+export function cutUnits(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let kept = "";
+  for (const { segment } of characters.segment(text)) {
+    if (kept.length + segment.length + 1 > max) break;
+    kept += segment;
+  }
+  return `${kept}…`;
 }
 
 const name = (text: string): string => cut(text, NAME_MAX);
@@ -51,7 +65,7 @@ export const sentence = {
   deletedTag: (tag: string): string => `Deleted tag ${name(tag)}`,
   /** An undo: none when the undone activity has no sentence (one written before 0.10.0). */
   undid: (undone: string | undefined): string | undefined =>
-    undone === undefined ? undefined : cut(`Undid: ${undone}`, SUMMARY_MAX),
+    undone === undefined ? undefined : cutUnits(`Undid: ${undone}`, SUMMARY_MAX),
   imported: (n: number): string => `Imported ${items(n)}`,
   deleted: (command: string, n: number): string => {
     switch (command) {
