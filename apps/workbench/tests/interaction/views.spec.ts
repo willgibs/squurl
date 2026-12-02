@@ -518,13 +518,35 @@ test("under Most viewed a hovered card says how often it was viewed; not under N
   await settle(page);
   await expect.poll(async () => (await shown(page)).views.length).toBeGreaterThan(0);
   const [views] = (await shown(page)).views;
+  const caption = card(page, 0).locator(".sq-grid-caption");
+  await expect(caption).toHaveText(views === 1 ? "Viewed once" : `Viewed ${views} times`);
+  await expect(caption).toHaveCSS("opacity", "0");
   await card(page, 0).hover();
-  await expect(card(page, 0).locator(".sq-shell-viewed")).toHaveText(
-    views === 1 ? "Viewed once" : `Viewed ${views} times`,
-  );
+  await expect(caption).toHaveCSS("opacity", "1");
   await viewButton(page).click();
   await order(page, "Newest first").click();
   await card(page, 1).hover();
   await card(page, 0).hover();
-  await expect(page.locator(".sq-shell-viewed")).toHaveCount(0);
+  await expect(page.locator(".sq-grid-caption")).toHaveCount(0);
+});
+
+test("the Trash under Most viewed: a card's one hover caption is its days left", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.__storyPreferences = { "library.order": '"most_viewed"' };
+  });
+  await openStory(page, "app-trash--open");
+  await settle(page);
+  const idx = await page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    const moved = window.__trashMock?.moved[0];
+    if (!ctl || moved === undefined) return -1;
+    return [...Array(ctl.rows.count).keys()].findIndex((i) => ctl.rows.idAt(i) === moved);
+  });
+  expect(idx).toBeGreaterThanOrEqual(0);
+  await card(page, idx).hover();
+  await expect(card(page, idx).locator(".sq-grid-caption")).toHaveText("12 days left");
+  await expect(card(page, idx).locator(".sq-card-source")).toHaveCount(1);
+  await expect(page.locator(".sq-shell-grid").getByText(/^Viewed /)).toHaveCount(0);
 });

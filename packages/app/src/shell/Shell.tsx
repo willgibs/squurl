@@ -21,7 +21,8 @@ import {
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
-import { Button, createToastManager, modalOpen, ToastProvider } from "@squurl/ui";
+import { Button, createToastManager, Icon, modalOpen, ToastProvider } from "@squurl/ui";
+import { History } from "lucide-react";
 import {
   type ReactElement,
   useCallback,
@@ -76,7 +77,6 @@ import {
   NoKindResults,
   NoResults,
   PlaceholderScreen,
-  ViewedCaption,
   ViewLine,
 } from "./States.tsx";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
@@ -92,6 +92,7 @@ import {
   tagOf,
   tagView,
   type ViewId,
+  viewedCaption,
   viewLine,
 } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
@@ -151,6 +152,9 @@ const CLOCK = (
     <path d="M12 7.5V12l3 2" />
   </svg>
 );
+/** Board R11-2 w8: under Most viewed, a card's hover caption says how often it was viewed. */
+const viewedOf = (item: Item): string | null => viewedCaption(item.viewCount);
+const VIEWED = <Icon icon={History} size={14} />;
 
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
@@ -1146,19 +1150,18 @@ export function Shell({ client, host = browserHost, initial, library }: AppProps
               options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
               imageOf={imageOf}
               labelOf={itemLabel}
-              {...(inTrash ? { captionOf: trashCaption, captionIcon: CLOCK } : {})}
+              // NOT DRAWN: the Trash ordered by Most viewed keeps the Trash's own caption.
+              {...(inTrash
+                ? { captionOf: trashCaption, captionIcon: CLOCK }
+                : viewQuery?.sort === "most_viewed"
+                  ? { captionOf: viewedOf, captionIcon: VIEWED }
+                  : {})}
               aria-label={collection ? "Collection" : "Library"}
               onProgress={onProgress}
               onError={onGridError}
               onSelectionChange={onSelectionChange}
               onOpen={onOpen}
               onItemDragStart={itemDrag.onItemDragStart}
-            />
-          ) : null}
-          {viewQuery?.sort === "most_viewed" ? (
-            <ViewedCaption
-              area={area}
-              countAt={(idx) => grid.current?.controller.record(idx)?.viewCount}
             />
           ) : null}
           {overlay}

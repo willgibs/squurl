@@ -1,20 +1,11 @@
-// The grid's empty, loading, no-results and error states, the placeholder screens, and what the
-// grid says about a view (its line under the toolbar, a card's view count).
+// The grid's empty, loading, no-results and error states, the placeholder screens, and a view's
+// line under the toolbar.
 // DERIVED: the states before board R11-2 are not drawn; they use the quietest form the system
 // allows (title type, secondary text, a neutral button), centred in the grid area.
-import { Button, Glass, Icon } from "@squurl/ui";
-import { History } from "lucide-react";
-import {
-  type ReactElement,
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { createPortal } from "react-dom";
+import { Button } from "@squurl/ui";
+import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { TRASH_EMPTY_TEXT } from "./messages.ts";
-import { type FixedView, viewedCaption } from "./views.ts";
+import type { FixedView } from "./views.ts";
 
 function Message({
   title,
@@ -176,50 +167,6 @@ export function ViewLine({
       {text}
       {action}
     </p>
-  );
-}
-
-const CARD = ".sq-shell-grid [role='option'][data-idx]";
-
-/**
- * Under Most viewed, the card under the pointer says how often it was viewed (board R11-2, w8),
- * in the card's source-chip recipe at its foot. It lives in that card while the pointer does.
- */
-export function ViewedCaption({
-  area,
-  countAt,
-}: {
-  area: RefObject<HTMLElement | null>;
-  /** The view count of the item at a grid index, once its record has loaded. */
-  countAt(idx: number): number | undefined;
-}): ReactElement | null {
-  const [card, setCard] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    const over = (e: PointerEvent) =>
-      setCard((e.target as Element | null)?.closest?.<HTMLElement>(CARD) ?? null);
-    const leave = () => setCard(null);
-    el.addEventListener("pointerover", over);
-    el.addEventListener("pointerleave", leave);
-    return () => {
-      el.removeEventListener("pointerover", over);
-      el.removeEventListener("pointerleave", leave);
-    };
-  }, [area]);
-  const text = card?.isConnected ? viewedCaption(countAt(Number(card.dataset.idx)) ?? 0) : null;
-  if (!card || !text) return null;
-  return createPortal(
-    <Glass
-      material="chip"
-      shape="none"
-      className="sq-card-source sq-shell-viewed"
-      aria-hidden="true"
-    >
-      <Icon icon={History} size={14} />
-      <span>{text}</span>
-    </Glass>,
-    card,
   );
 }
 

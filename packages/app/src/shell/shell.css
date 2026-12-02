@@ -137,11 +137,6 @@
   font-weight: var(--sq-weight-medium);
   color: var(--sq-text-primary);
 }
-/* Board R11-2, w8: a card's view count under Most viewed, faded in like the card's own chips. */
-.sq-shell-viewed {
-  animation: sq-fade-in var(--sq-dur-hover-in) var(--sq-ease-standard) both;
-  pointer-events: none;
-}
 
 /* ------------------------------------------------------------------ cards */
 

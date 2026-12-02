@@ -167,7 +167,7 @@ export const EmptyInCollection: Story = {
 /** No item of the chosen kind in the whole library: no other place to look. */
 export const EmptyInAll: Story = { args: { initial: { kinds: ["file"] } } };
 
-/** Ordered by most viewed: the card under the pointer says how often it was viewed. */
+/** Ordered by most viewed: a hovered card says how often it was viewed (its hover state, shown). */
 export const MostViewedHover: Story = {
   args: {
     preferences: { "library.order": '"most_viewed"' },
@@ -175,8 +175,8 @@ export const MostViewedHover: Story = {
       const card = await until(() =>
         document.querySelector<HTMLElement>(".sq-shell-grid [role='option'][data-idx='0']"),
       );
-      card.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
-      await until(() => document.querySelector(".sq-shell-viewed"));
+      await until(() => card.querySelector(".sq-grid-caption"));
+      card.dataset.preview = "hover";
     },
   },
 };
