@@ -308,6 +308,11 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
   // Wide enough again: the capsule is back at once and takes the focus the acorn had.
   await page.setViewportSize({ width: 1095, height: 800 });
   await expect(capsule(page)).toBeVisible();
+  // Back by a resize, it does not fade in again.
+  const fading = await capsule(page).evaluate(
+    (el) => el.getAnimations().filter((a) => a.playState === "running").length,
+  );
+  expect(fading).toBe(0);
   await expect(acorn(page)).toHaveCount(0);
   await expect(page.locator("#sq-agents-capsule")).toBeFocused();
 });
