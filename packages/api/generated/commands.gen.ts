@@ -12,7 +12,7 @@ export interface CommandInfo {
 }
 
 /** Command namespaces; `boards` is reserved and has no commands yet. */
-export const namespaces = ["app", "library", "items", "collections", "tags", "boards", "history", "sync", "clients", "inbox"] as const;
+export const namespaces = ["app", "library", "items", "collections", "tags", "boards", "history", "sync", "clients", "inbox", "extension"] as const;
 
 /** The command table. */
 export const commandTable = {
@@ -392,6 +392,22 @@ export const commandTable = {
     mcp: false,
     layer: "service",
   },
+  "extension.browsers": {
+    name: "extension.browsers",
+    summary: "The browsers on this Mac, whether the extension is on in each, and when each was last used.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "extension.setBrowser": {
+    name: "extension.setBrowser",
+    summary: "Turns the extension on or off in one browser.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
 } as const satisfies Record<string, CommandInfo>;
 
 export type CommandName = keyof typeof commandTable;
@@ -445,6 +461,8 @@ export interface CommandMap {
   "inbox.discard": { params: T.InboxEntryParams; result: T.InboxDiscardResult };
   "app.info": { params: T.AppInfoParams; result: T.AppInfoResult };
   "library.storage": { params: T.LibraryStorageParams; result: T.LibraryStorageResult };
+  "extension.browsers": { params: T.ExtensionBrowsersParams; result: T.ExtensionBrowsersResult };
+  "extension.setBrowser": { params: T.ExtensionSetBrowserParams; result: T.ExtensionSetBrowserResult };
 }
 
 export type ParamsOf<K extends CommandName> = CommandMap[K]["params"];

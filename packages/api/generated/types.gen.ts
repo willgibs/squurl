@@ -150,6 +150,10 @@ export interface AppInfoResult {
 /** A group of activities that undo together: "bat_" and a 26-character ULID. */
 export type BatchID = string & z.$brand<"BatchID">;
 
+/** A browser the extension runs in: Google Chrome, Chrome Beta, Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order. */
+export type BrowserId = "chrome" | "chrome-beta" | "chrome-canary" | "chromium" | "edge" | "brave" | "arc";
+export const BrowserIdValues = ["chrome", "chrome-beta", "chrome-canary", "chromium", "edge", "brave", "arc"] as const;
+
 /** The client making the request, as the core sees it. */
 export interface CallerInfo {
   id: ClientID;
@@ -429,6 +433,34 @@ export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONF
 
 /** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one. */
 export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent;
+
+/** Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish. */
+export type ExtensionBlocked = "transient_place";
+export const ExtensionBlockedValues = ["transient_place"] as const;
+
+export interface ExtensionBrowser {
+  id: BrowserId;
+  name: string;
+  enabled: boolean;
+  extensionSeenAt?: Timestamp | undefined;
+  lastSaveAt?: Timestamp | undefined;
+}
+
+export type ExtensionBrowsersParams = Record<string, never>;
+
+export interface ExtensionBrowsersResult {
+  browsers: ExtensionBrowser[];
+  blocked?: ExtensionBlocked | undefined;
+}
+
+export interface ExtensionSetBrowserParams {
+  id: BrowserId;
+  enabled: boolean;
+}
+
+export interface ExtensionSetBrowserResult {
+  browser: ExtensionBrowser;
+}
 
 /** Lowercase #rrggbb. */
 export type HexColor = string;
