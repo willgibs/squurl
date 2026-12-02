@@ -814,9 +814,6 @@
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.2),
     0 12px 28px -6px rgba(0, 0, 0, 0.45);
-  transition-property: left, top, width, height;
-  transition-duration: var(--sq-dur-crossfade);
-  transition-timing-function: var(--sq-ease-travel);
   animation: sq-drag-fan var(--sq-dur-bar-in) var(--sq-ease-travel);
 }
 .sq-drag-image {
@@ -846,9 +843,6 @@
   font: var(--sq-type-caption);
   font-weight: var(--sq-weight-semibold);
   font-variant-numeric: var(--sq-numeric);
-  transition:
-    left var(--sq-dur-crossfade) var(--sq-ease-travel),
-    top var(--sq-dur-crossfade) var(--sq-ease-travel);
 }
 /* w4, w8: the words by the pointer, at its height; over the rail, level with the stack's near edge. */
 .sq-drag-label {
@@ -863,10 +857,8 @@
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sq-drag-picture,
-  .sq-drag-count {
+  .sq-drag-picture {
     animation: none;
-    transition: none;
   }
 }
 /* w1, w2: a dragged card stays as a faded place (its picture at 35 %); its ring and tick stay. */

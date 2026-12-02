@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { cardHeight } from "./layout.ts";
 import type { DragPicture } from "./MasonryGrid.tsx";
 
 export interface DragStackStart {
@@ -33,8 +34,6 @@ export interface DragStackHandle {
 /** Board R11-5 w1, w2: the picture is 150 px wide; w4: 80 px over the rail. */
 const WIDE = 150;
 const SMALL = 80;
-/** NOT DRAWN: a picture taller than 2:1 or wider than 1:2 is cut to that ratio. */
-const RATIO = 2;
 /** Board R11-5 w2: each picture under the top one sits 2 px up and left, turned 4 then -6 degrees. */
 const TURN = [0, 4, -6];
 /** DERIVED: room between the stack (and its badge) and the words. */
@@ -51,10 +50,8 @@ const follow = (el: HTMLElement | null, at: { x: number; y: number }) => {
   if (el) el.style.transform = `translate(${at.x}px, ${at.y}px)`;
 };
 
-const fit = (p: DragPicture, w: number) => {
-  const ratio = p.w > 0 && p.h > 0 ? p.h / p.w : 1;
-  return { w, h: Math.round(w * Math.min(RATIO, Math.max(1 / RATIO, ratio))) };
-};
+/** The picture at a width, in its own ratio, as its card shows it. */
+const fit = (p: DragPicture, w: number) => ({ w, h: cardHeight(w, p.w, p.h) });
 
 export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement | null {
   const [shown, setShown] = useState<DragStackStart | null>(null);
