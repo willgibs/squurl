@@ -2,7 +2,8 @@ name: activity-reads
 description: An agent's search, read of items, look at pictures, read of their text, check of what matched and read of changes are each in the record with read and their sentence, counts only and touching nothing; the app's own reads are not recorded.
 clients:
   agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
-covers: [items.query, items.get, items.media, items.imageText, items.matches, sync.changes, history.list]
+covers:
+  [items.query, items.get, items.media, items.imageText, items.matches, sync.changes, history.list]
 steps:
   - call: items.add
     params:
@@ -51,9 +52,25 @@ steps:
     expect:
       result:
         activities:
-          - { command: sync.changes, clientKind: agent, clientName: Claude, summary: Read changes to the library, read: { calls: 1, items: 3 }, touched: { $absent: true } }
-          - { command: items.matches, summary: Checked what matched in 2 items, read: { calls: 1, items: 2 }, touched: { $absent: true } }
-          - { command: items.imageText, summary: Read the text in 0 pictures, read: { calls: 1, items: 0 } }
+          - {
+              command: sync.changes,
+              clientKind: agent,
+              clientName: Claude,
+              summary: Read changes to the library,
+              read: { calls: 1, items: 3 },
+              touched: { $absent: true },
+            }
+          - {
+              command: items.matches,
+              summary: Checked what matched in 2 items,
+              read: { calls: 1, items: 2 },
+              touched: { $absent: true },
+            }
+          - {
+              command: items.imageText,
+              summary: Read the text in 0 pictures,
+              read: { calls: 1, items: 0 },
+            }
           - { command: items.media, summary: Looked at 1 picture, read: { calls: 1, items: 1 } }
           - { command: items.get, summary: Read 2 items, read: { calls: 1, items: 2 } }
           - { command: items.query, summary: Searched the library, read: { calls: 1, items: 1 } }

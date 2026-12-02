@@ -5,7 +5,10 @@ clients:
 covers: [items.query, items.get, history.list]
 steps:
   - call: items.add
-    params: { inputs: [{ kind: note, text: one }, { kind: note, text: two }, { kind: note, text: three }] }
+    params:
+      {
+        inputs: [{ kind: note, text: one }, { kind: note, text: two }, { kind: note, text: three }],
+      }
     save: { a: result.outcomes.0.id }
   - call: items.query
     as: agent
@@ -21,7 +24,11 @@ steps:
     expect:
       result:
         activities:
-          - { command: items.query, summary: Searched the library 2 times, read: { calls: 2, items: 3 } }
+          - {
+              command: items.query,
+              summary: Searched the library 2 times,
+              read: { calls: 2, items: 3 },
+            }
     save: { search: result.activities.0.id }
   - await: agent.activity
     note: the read's event names the activity it was recorded in

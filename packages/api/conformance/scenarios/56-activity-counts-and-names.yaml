@@ -133,11 +133,22 @@ steps:
       }
   - call: collections.create
     note: a flag at the cut stays whole
-    params: { name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F1E8\U0001F1EDxyz" }
+    params:
+      { name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F1E8\U0001F1EDxyz" }
   - call: history.list
     params: { limit: 1 }
     expect:
-      { result: { activities: [{ summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F1E8\U0001F1ED\u2026" }] } }
+      {
+        result:
+          {
+            activities:
+              [
+                {
+                  summary: "Created collection aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\U0001F1E8\U0001F1ED\u2026",
+                },
+              ],
+          },
+      }
   - call: collections.create
     note: a surrogate pair at the cut stays whole
     params:
