@@ -3,14 +3,15 @@
 // with Undo on a change, Pause all (Resume all while paused), and the way to the Agents page.
 //
 // Who is connected and pausing come from the clients store; who works and the rows from the
-// events this window receives (AgentWatch); a change's words, its undone state and its undo from
-// the activity store, as the Agents page's feed has them, read while the popover is open. An undo
-// made here is the person's own change: it goes on the shell's undo log (no toast), as the feed's
-// does. A change of state (an app starts working, agents are paused) is announced once.
+// events this window receives (AgentWatch); a row's words, a change's undone state and its undo
+// from the activity store, as the Agents page's feed has them, read while the popover is open. An
+// undo made here is the person's own change: it goes on the shell's undo log (no toast), as the
+// feed's does. A change of state (an app starts working, agents are paused) is announced once.
 import type { ActivityID } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type ActivityChange,
+  type ActivityStore,
   type AgentAtWork,
   type AgentClock,
   AgentWatch,
@@ -60,7 +61,7 @@ export interface AgentDone {
   words: string;
   /** "<App> · 2 min ago". */
   who: string;
-  /** A change and its undo; null for a read. */
+  /** A change and its undo; null for a batch of reads only. */
   change: { id: ActivityID; undone?: "you" | "app" | undefined; pending: boolean } | null;
 }
 
@@ -191,21 +192,36 @@ export function useAgentsAtWork(
   const changes = new Map<string, ActivityChange>();
   for (const s of activity.snap?.sessions ?? []) for (const c of s.changes) changes.set(c.id, c);
   const now = watch?.now() ?? Date.now();
-  const rows: AgentDone[] = snap.rows.map((r) => {
+  const rows: AgentDone[] = [];
+  for (const r of snap.rows) {
     const c = r.activityId ? changes.get(r.activityId) : undefined;
-    return {
+    // A read has no words of its own: it waits for the history's, as the feed shows it.
+    if (r.read && !c && !r.summary) continue;
+    rows.push({
       key: r.key,
       words: agentRowWords(r, c),
       who: `${agentName(r.clientName)} · ${agentAgo(now - r.at)}`,
-      change: r.activityId
-        ? {
-            id: r.activityId,
-            undone: c?.undone,
-            pending: activity.snap?.undoing.has(`activity:${r.activityId}`) ?? false,
-          }
-        : null,
-    };
-  });
+      change:
+        r.activityId && !r.read
+          ? {
+              id: r.activityId,
+              undone: c?.undone,
+              pending: activity.snap?.undoing.has(`activity:${r.activityId}`) ?? false,
+            }
+          : null,
+    });
+  }
+  // A read changes nothing, so no `changes` event reads the history again: each read that arrives
+  // while the popover is open does, for its words (and its count, as reads of a kind merge).
+  const history = activity.store;
+  const readsSeen = snap.rows.flatMap((r) => (r.read ? [`${r.key}@${r.at}`] : [])).join(" ");
+  const asked = useRef<{ store: ActivityStore | null; seen: string }>({ store: null, seen: "" });
+  useEffect(() => {
+    const was = asked.current;
+    asked.current = { store: history, seen: readsSeen };
+    // A new store reads the history as it starts.
+    if (history && was.store === history && was.seen !== readsSeen) void history.refresh();
+  }, [history, readsSeen]);
 
   const store = clients.store;
   const changing = clients.snap?.changing.agentsPaused;
@@ -221,7 +237,6 @@ export function useAgentsAtWork(
   );
   // The feed's undo: one per change at a time; a refusal leaves the row as it was.
   const sending = useRef(new Set<string>());
-  const history = activity.store;
   const undo = useCallback(
     (id: ActivityID) => {
       const key = `activity:${id}`;

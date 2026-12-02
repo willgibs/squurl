@@ -56,17 +56,19 @@ function eventsOnly() {
   const watch = new AgentWatch(client, { clock });
   watch.start();
   let n = 0;
-  const act = (command: string, batch?: string, clientId = "cli_a") =>
+  // With a batch the library recorded it: a change says what it touched, a read does not.
+  const act = (command: string, batch?: string, read = false) =>
     send({
       event: "agent.activity",
       at: new Date(0).toISOString(),
-      clientId: clientId as ClientID,
+      clientId: "cli_a" as ClientID,
       clientName: "Claude Desktop",
       clientKind: "agent",
       command,
-      ...(batch
-        ? { activityId: `act_${++n}` as never, batchId: batch as BatchID }
-        : ({} as Record<string, never>)),
+      ...(batch ? { activityId: `act_${++n}` as never, batchId: batch as BatchID } : {}),
+      ...(batch && !read
+        ? { touched: { items: 1, collectionIds: [], tagIds: [], truncated: false } }
+        : {}),
     } as Event);
   return { watch, clock, act, send: (e: Event) => send(e) };
 }
@@ -74,6 +76,7 @@ function eventsOnly() {
 describe("AgentWatch", () => {
   it("counts an app as working until two seconds after its last command", async () => {
     const { watch, clock, agent } = setup();
+    expect(AGENT_WORKING_MS).toBe(2000);
     const claude = agent("Claude Desktop");
     expect(watch.getSnapshot().working).toEqual([]);
     await claude.client.call("tags.list", {});
@@ -123,7 +126,25 @@ describe("AgentWatch", () => {
     expect(watch.getSnapshot().rows).toHaveLength(AGENT_ROWS);
   });
 
-  it("a read makes the app work but adds no row unless the core put it in words", () => {
+  it("a read the library recorded is a row with nothing to undo; in a batch with a change, the change's", () => {
+    const { watch, clock, act } = eventsOnly();
+    act("items.query", "b1", true);
+    expect(watch.getSnapshot().rows).toMatchObject([
+      { command: "items.query", activityId: "act_1", batchId: "b1", read: true },
+    ]);
+    act("tags.add", "b2");
+    clock.advance(500);
+    act("items.get", "b2", true);
+    const rows = watch.getSnapshot().rows;
+    expect(rows.map((r) => [r.batchId, r.command, r.activityId, r.read])).toEqual([
+      ["b2", "tags.add", "act_2", false],
+      ["b1", "items.query", "act_1", true],
+    ]);
+    // The batch did something just now: its row is the newest, with its change's undo.
+    expect(rows[0]?.at).toBe(clock.now());
+  });
+
+  it("a read nothing recorded makes the app work but adds no row unless the event has words", () => {
     const { watch, act, send } = eventsOnly();
     act("items.query");
     expect(watch.getSnapshot().working).toHaveLength(1);
@@ -150,9 +171,26 @@ describe("AgentWatch", () => {
     await claude.client.call("items.query", {});
     await tick();
     const rows = watch.getSnapshot().rows;
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ command: "collections.create", clientName: "Claude Desktop" });
+    // The search is recorded too (contract 0.14.0), in a batch of its own and with no undo.
+    expect(rows).toMatchObject([
+      { command: "items.query", clientName: "Claude Desktop", read: true },
+      { command: "collections.create", clientName: "Claude Desktop", read: false },
+    ]);
     expect(rows[0]?.activityId).toBeTruthy();
+    expect(rows[1]?.activityId).toBeTruthy();
+    expect(rows[0]?.batchId).not.toBe(rows[1]?.batchId);
     expect(made.collection.name).toBe("Picks");
+  });
+
+  it("keeps one row with its change when the mock core files a read in the change's batch", async () => {
+    const { watch, agent } = setup();
+    const claude = agent("Claude Desktop");
+    const batchId = "bat_01JD3R5V8Q2W6Y9Z0A1B2C3D9R" as BatchID;
+    await claude.client.call("collections.create", { name: "Picks" }, { batchId });
+    await claude.client.call("items.query", {}, { batchId });
+    await tick();
+    expect(watch.getSnapshot().rows).toMatchObject([
+      { command: "collections.create", batchId, read: false },
+    ]);
   });
 });

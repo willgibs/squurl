@@ -7,9 +7,10 @@
 // after its last one, or until it disconnects. Who is connected, and pausing, are the clients
 // store's; a change's words and its undo are the activity store's (the Agents page's own).
 //
-// The rows are what changed the library (an event with an `activityId`), one row per batch, and a
-// read only when the core put it in words (`summary`): neither core does today, and a read has no
-// words of its own. Newest first, at most five.
+// The rows are what the library recorded (an event with an `activityId`), one row per batch: a
+// change (its event says what it `touched`) or a read (no `touched`), which has no undo. A batch
+// that changed something keeps its newest change's command and activity when a read joins it.
+// Newest first, at most five.
 import type { ActivityID, BatchID, ClientID, Event } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 
@@ -40,17 +41,19 @@ export interface AgentAtWork {
   command: string;
 }
 
-/** One thing agent apps did: a batch of changes, or a read the core put in words. */
+/** One thing agent apps did: a batch the library recorded, or a read the event put in words. */
 export interface AgentRow {
   key: string;
   clientId: ClientID;
   /** Untrusted. */
   clientName: string;
-  /** The row's newest command, its words (a read's) and, for a change, its activity. */
+  /** Its newest change, or with none its newest read: command, the event's words, activity. */
   command: string;
   summary?: string;
   activityId?: ActivityID;
   batchId?: BatchID;
+  /** Only reads: nothing to undo, and no words but the history's (or the event's). */
+  read: boolean;
   /** When this window received the newest command (the store's clock). */
   at: number;
 }
@@ -120,7 +123,10 @@ export class AgentWatch {
     const row = rowOf(e, at, this.reads);
     if (row) {
       if (!row.activityId) this.reads++;
-      this.rows = [row, ...this.rows.filter((r) => r.key !== row.key)].slice(0, AGENT_ROWS);
+      const was = this.rows.find((r) => r.key === row.key);
+      // A read in a batch that changed something: the row keeps its change, newest now.
+      const next = was && !was.read && row.read ? { ...was, at } : row;
+      this.rows = [next, ...this.rows.filter((r) => r.key !== row.key)].slice(0, AGENT_ROWS);
     }
     this.emit();
   }
@@ -148,13 +154,17 @@ export class AgentWatch {
   }
 }
 
-/** A change is its batch's row; a read is a row of its own when the core put it in words. */
+/**
+ * What the library recorded is its batch's row; a change is told from a read by `touched` (the
+ * contract sets it only for a change). A read nothing recorded is a row only with words of its own.
+ */
 function rowOf(e: ActivityEvent, at: number, reads: number): AgentRow | null {
   const base = {
     clientId: e.clientId,
     clientName: e.clientName,
     command: e.command,
     ...(e.summary ? { summary: e.summary } : {}),
+    read: !e.touched,
     at,
   };
   if (e.activityId) {
