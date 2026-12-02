@@ -276,6 +276,15 @@ test("app.info and library.storage answer what a story sets, within the contract
   await expect(core.call("library.storage")).rejects.toThrow();
 });
 
+test("a phone is refused app.info and library.storage, even one that asks for settings", async () => {
+  const lib = new MockLibrary({ items: 0 });
+  const phone = lib.connect({ kind: "phone", name: "iPhone", scopes: ["add", "settings"] });
+  for (const command of ["app.info", "library.storage"] as const) {
+    const reply = await phone.handle({ v: 1, id: command, command, params: {} });
+    expect(reply).toMatchObject({ status: "error", error: { code: "SCOPE_DENIED" } });
+  }
+});
+
 test("latency is adjustable and the library can be locked", async () => {
   const core = createMockCore({ items: 0, latency: 30 });
   const t0 = performance.now();

@@ -28,8 +28,8 @@ public struct PairingLimits: Sendable, Hashable {
 /// The app-level service: the consent store (docs/protocols/socket.md, docs/adr/0005, 0007).
 ///
 /// It keeps the app-wide client registry and credential files, turns what a connecting client
-/// presents into an identity or a refusal, runs pairing, answers `clients.*` (and routes
-/// `inbox.*`), and tells the host when sessions must change. It is independent of the socket:
+/// presents into an identity or a refusal, runs pairing, answers `clients.*`, `app.info` and
+/// `library.storage` (and routes `inbox.*`), and tells the host when sessions must change. It is independent of the socket:
 /// the transport calls `authenticate`, `requestPairing`, `sessionOpened`/`sessionClosed`,
 /// `checkAccess` before every core request, and `handle` for service commands.
 ///
@@ -63,6 +63,8 @@ public final class ClientService: Sendable {
         public var home = FileManager.default.homeDirectoryForCurrentUser
         /// Tests only: called before each file step, to simulate a crash there.
         var fault: FaultHook?
+        /// Tests only: how `library.storage` measures the folder.
+        var walk: @Sendable (URL) -> Int? = LibrarySize.walk
 
         public init(
             folder: URL, library: URL? = nil, now: @escaping @Sendable () -> Date = { Date() },
@@ -152,7 +154,9 @@ public final class ClientService: Sendable {
         helperPath = configuration.helperPath
         appBundle = configuration.appBundle
         size = configuration.library.map {
-            LibrarySize(folder: $0, home: configuration.home, now: configuration.now)
+            LibrarySize(
+                folder: $0, home: configuration.home, now: configuration.now,
+                walk: configuration.walk)
         }
         var initial = State()
         do {

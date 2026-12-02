@@ -1,5 +1,6 @@
 import Foundation
 import SquurlModels
+import Synchronization
 import Testing
 
 @testable import SquurlIPC
@@ -166,6 +167,35 @@ final class Tree {
             #expect(LibrarySize.display(other, home: real) == "~/" + library)
         }
     }
+
+    @Test func aLockedFolderALockedFileAHardLinkOrAVanishedLibraryStayWellFormed() async throws {
+        let tree = try Tree()
+        let library = tree.root.appending(path: "Main.squurllibrary")
+        try tree.file("Main.squurllibrary/squurl.db", bytes: 10)
+        let shut = try tree.file("Main.squurllibrary/shut/a.png", bytes: 100)
+            .deletingLastPathComponent()
+        let locked = try tree.file("Main.squurllibrary/locked.png", bytes: 1000)
+        try FileManager.default.linkItem(at: locked, to: library.appending(path: "hard.png"))
+        let manager = FileManager.default
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: shut.path)
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        // A folder that cannot be listed is skipped; a file that cannot be read still has a
+        // size; a hard link is one more regular file, counted again.
+        #expect(LibrarySize.walk(library) == 10 + 1000 + 1000)
+        try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shut.path)
+
+        // A library that is gone keeps the newest size measured.
+        let clock = TestClock()
+        let size = LibrarySize(folder: library, home: tree.root, now: { clock.now })
+        _ = size.bytes()
+        await size.settle()
+        try manager.removeItem(at: library)
+        clock.advance(61)
+        #expect(size.bytes() == 2110)
+        await size.settle()
+        #expect(size.bytes() == 2110)
+        withExtendedLifetime(tree) {}
+    }
 }
 
 @Suite struct SettingsFactsCommandTests {
@@ -206,5 +236,78 @@ final class Tree {
     @Test func withoutALibraryItFailsInTheApp() async {
         let r = await Fixture().call("library.storage")
         #expect(r.code == "INTERNAL", "\(r.json)")
+    }
+
+    @Test func noRequestWaitsOnTheWalkAndOneWalkRunsAtATime() async throws {
+        let tree = try Tree()
+        let gate = DispatchSemaphore(value: 0)
+        let walks = Mutex(0)
+        let fixture = Fixture()
+        fixture.home = tree.root
+        fixture.library = tree.root.appending(path: "Main.squurllibrary")
+        // The first walk lasts until it is let go, as a walk of a very large library would.
+        fixture.walk = { _ in
+            if walks.withLock({
+                $0 += 1
+                return $0
+            }) == 1 {
+                gate.wait()
+            }
+            return 50_000
+        }
+        fixture.relaunch()
+        // Lets the walk go in ten seconds if nothing else does: a request that waited for it
+        // would take that long.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { gate.signal() }
+        let first = await fixture.call("library.storage")
+        #expect(first.result != nil && first.result?["bytes"] == nil, "\(first.json)")
+        // The walk is under way (held at the gate) before anything else is asked.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while walks.withLock({ $0 }) == 0, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(walks.withLock { $0 } == 1)
+        let started = ContinuousClock.now
+        for _ in 0..<3 {
+            fixture.clock.advance(61)
+            let r = await fixture.call("library.storage")
+            #expect(r.result != nil && r.result?["bytes"] == nil, "\(r.json)")
+        }
+        #expect((await fixture.call("app.info")).result != nil)
+        #expect((await fixture.call("clients.list")).result != nil)
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(walks.withLock { $0 } == 1, "one walk at a time")
+
+        gate.signal()
+        await fixture.service.size?.settle()
+        let measured = await fixture.call("library.storage")
+        #expect(measured.result?["bytes"] as? Int == 50_000, "\(measured.json)")
+        await fixture.service.size?.settle()
+    }
+
+    @Test func aPhoneIsRefusedBoth() async throws {
+        let fixture = Fixture()
+        let made = try await fixture.create(
+            "iphone", kind: "phone", scopes: ["add"], setup: "iphone")
+        var phone = ClientIdentity.app(id: ClientID(unchecked: try #require(made["id"] as? String)))
+        (phone.kind, phone.label, phone.scopes) = (.phone, "iphone", [.add, .settings])
+        for command in ["app.info", "library.storage"] {
+            let r = await fixture.call(command, as: phone)
+            #expect(r.result == nil && r.code == "SCOPE_DENIED", "\(command): \(r.json)")
+        }
+    }
+
+    @Test func aPathPastTheLimitFailsWholeAndOneAtTheLimitIsAnswered() async throws {
+        let fixture = Fixture()
+        fixture.home = URL(filePath: "/Users/someone")
+        let atLimit = "/" + String(repeating: "x", count: 1023)
+        for (path, answered) in [(atLimit, true), (atLimit + "y", false)] {
+            fixture.library = URL(filePath: path)
+            fixture.relaunch()
+            let r = await fixture.call("library.storage")
+            let shown = r.result?["displayPath"] as? String
+            #expect(answered ? shown == atLimit : r.code == "INTERNAL", "\(r.json)")
+            await fixture.service.size?.settle()
+        }
     }
 }

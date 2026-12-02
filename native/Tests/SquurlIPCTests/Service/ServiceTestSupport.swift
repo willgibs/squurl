@@ -48,6 +48,7 @@ final class Fixture {
     var appBundle: URL?
     var library: URL?
     var home: URL?
+    var walk: (@Sendable (URL) -> Int?)?
     private(set) var service: ClientService!
     let app = ClientIdentity.app(id: ClientID.generate())
 
@@ -79,6 +80,7 @@ final class Fixture {
         config.appBundle = appBundle
         config.library = library
         if let home { config.home = home }
+        if let walk { config.walk = walk }
         let service = ClientService(config)
         service.setHooks(recorder.hooks)
         return service

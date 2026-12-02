@@ -11,6 +11,8 @@ final class LibrarySize: Sendable {
     /// The folder's path with the home folder written as `~`.
     let displayPath: String
     private let now: @Sendable () -> Date
+    /// How the folder is measured: `walk`, or a stand-in in tests.
+    private let walker: @Sendable (URL) -> Int?
     private let state = Mutex(State())
 
     private struct State {
@@ -20,10 +22,14 @@ final class LibrarySize: Sendable {
         var running: Task<Void, Never>?
     }
 
-    init(folder: URL, home: URL, now: @escaping @Sendable () -> Date) {
+    init(
+        folder: URL, home: URL, now: @escaping @Sendable () -> Date,
+        walk: @escaping @Sendable (URL) -> Int? = LibrarySize.walk
+    ) {
         self.folder = folder
         displayPath = Self.display(folder, home: home)
         self.now = now
+        walker = walk
     }
 
     /// The newest size, nil until a measurement has ended. Starts one when there is none yet or
@@ -43,11 +49,11 @@ final class LibrarySize: Sendable {
     func settle() async { await state.withLock { $0.running }?.value }
 
     private func measure(at start: Date) async {
-        let folder = self.folder
+        let (folder, walk) = (self.folder, walker)
         // The walk blocks on the file system, so it runs on a dispatch queue rather than in
         // Swift's cooperative pool.
         let measured = await withCheckedContinuation { done in
-            DispatchQueue.global(qos: .utility).async { done.resume(returning: Self.walk(folder)) }
+            DispatchQueue.global(qos: .utility).async { done.resume(returning: walk(folder)) }
         }
         state.withLock { s in
             if let measured { s.bytes = measured }
