@@ -34,7 +34,9 @@ async function choose(page: Page, size: string): Promise<void> {
 
 /** Mounts the app again on the same host, and waits until it has settled. */
 async function remount(page: Page): Promise<void> {
+  const old = await page.locator(".sq-grid").first().elementHandle();
   await page.evaluate(() => window.__remountShell?.());
+  await page.waitForFunction((el) => !el?.isConnected, old);
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
   await expect(page.locator(".sq-grid [aria-setsize]").first()).toBeVisible();
 }
