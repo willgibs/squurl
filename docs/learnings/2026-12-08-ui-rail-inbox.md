@@ -1,0 +1,5 @@
+- 2026-12-08 (ui rail inbox): `elementFromPoint` at a fractional point answers for the next whole pixel in both engines, and Playwright's WebKit floors pointer coordinates (266.5 arrives as 266) while Chromium keeps them; a test that aims half a pixel off an edge gets different rows per engine, so aim at whole pixels.
+- A pseudo-element hit area over a whole row (`inset: -1px 0`) paints above the row's own label and count and takes the pointer from them; two 1 px strips (`::before` above, `::after` below) cover only the gap.
+- `just ui-snap update` writes new baselines but never removes a renamed story's old ones: `git rm` them by hand.
+- Removing a rail row moves the "rows >= N" waits of three stories (Views, Place, Reading: `.sq-shell-rail-list .sq-rail-row`) and views.spec's thirty-collections count.
+- At 1280 the search capsule is a fixed 420 px, centered; below about 1100 px it takes the room left, so a narrower places capsule widens it there.
