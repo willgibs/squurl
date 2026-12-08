@@ -146,3 +146,93 @@ test("the page reads again when the extension connects", async ({ page }) => {
   });
   await expect(line(page)).toHaveText("Extension connected");
 });
+
+test("rows follow the core's order and show its names as text", async ({ page }) => {
+  const long = `Browser ${"with a very long name ".repeat(8)}end`;
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (!lib) return;
+    lib.service.browsers = [
+      { id: "chrome", name: "Google Chrome", enabled: true },
+      { id: "edge", name: `<img src=x>${String.fromCharCode(0x202e)}evil`, enabled: false },
+      { id: "brave", name: "Brave", enabled: false },
+      { id: "arc", name: `Browser ${"with a very long name ".repeat(8)}end`, enabled: false },
+    ];
+  });
+  const names = settings(page).locator(".sq-browser-row .sq-settings-row-title");
+  await expect(names).toHaveText([
+    "Google Chrome",
+    `<img src=x>${String.fromCharCode(0x202e)}evil`,
+    "Brave",
+    long,
+  ]);
+  await expect(settings(page).locator(".sq-browser-row img")).toHaveCount(0);
+  // What a screen reader says for a switch: its role, its name and whether it is on.
+  await expect(chrome(page)).toMatchAriaSnapshot(`- switch "Google Chrome, extension" [checked]`);
+  await expect(
+    settings(page).getByRole("switch", { name: "Brave, extension" }),
+  ).toMatchAriaSnapshot(`- switch "Brave, extension"`);
+});
+
+test("a held Return turns a browser once", async ({ page }) => {
+  await open(page);
+  await chrome(page).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(chrome(page)).toBeChecked();
+  await page.waitForTimeout(100);
+  expect(await sent(page)).toBe(1);
+});
+
+test("refused because the app runs from a temporary place: the note comes, focus stays", async ({
+  page,
+}) => {
+  await open(page);
+  await chrome(page).focus();
+  await page.evaluate(() => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsersBlocked = "transient_place";
+  });
+  await page.keyboard.press("Space");
+  await expect(settings(page).getByRole("alert")).toHaveText(
+    /^Could not turn on Google Chrome\. Squurl runs from a place that will vanish\./,
+  );
+  await expect(settings(page).getByText("Move Squurl to Applications")).toBeVisible();
+  await expect(chrome(page)).toBeDisabled();
+  await expect(chrome(page)).not.toBeChecked();
+  await expect(heading(page)).toBeFocused();
+  expect(await enabled(page)).toBe(false);
+});
+
+test("refused because the browser is gone: the list empties, focus stays", async ({ page }) => {
+  await open(page);
+  await chrome(page).focus();
+  await page.evaluate(() => {
+    const lib = window.__settingsMock?.library;
+    if (lib) lib.service.browsers = [];
+  });
+  await page.keyboard.press("Space");
+  await expect(settings(page).getByRole("alert")).toHaveText(
+    "Could not turn on Google Chrome. That browser is not on this Mac.Dismiss",
+  );
+  await expect(settings(page).getByText("Browsers on this Mac")).toHaveCount(0);
+  await expect(settings(page).getByText("Saves are not kept")).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});
+
+test("from a temporary place, a browser that never connected keeps its own line", async ({
+  page,
+}) => {
+  await open(page, () => {
+    const lib = window.__settingsMock?.library;
+    if (!lib) return;
+    lib.service.browsers = [{ id: "chrome", name: "Google Chrome", enabled: true }];
+    lib.service.browsersBlocked = "transient_place";
+  });
+  await expect(chrome(page)).toBeDisabled();
+  await expect(line(page)).toHaveText(
+    "No extension found. Install it from the browser’s store, then come back.",
+  );
+});

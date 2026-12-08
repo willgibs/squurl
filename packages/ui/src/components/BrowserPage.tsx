@@ -1,6 +1,6 @@
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Info } from "lucide-react";
-import { type ReactElement, type Ref, useId, useRef } from "react";
+import { type ReactElement, type Ref, useId, useLayoutEffect, useRef } from "react";
 import { type AgentsNotice, lastUsed, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
 import { tileLetter } from "./untrusted.ts";
@@ -50,13 +50,16 @@ export function browserLine(
     blocked = false,
   }: { now: number; timeZone?: string | undefined; blocked?: boolean },
 ): string {
-  if (b.enabled && blocked) return "Can’t connect while Squurl runs from a temporary place";
   if (!b.enabled) return b.extensionSeenAt ? "Extension installed · turned off" : "Turned off";
   if (!b.extensionSeenAt) {
     return "No extension found. Install it from the browser’s store, then come back.";
   }
+  // w6: the connected browser says why it cannot connect; one never seen keeps its own line.
+  if (blocked) return "Can’t connect while Squurl runs from a temporary place";
   if (!b.lastSaveAt) return "Extension connected";
   const at = Date.parse(b.lastSaveAt);
+  // A time that cannot be read says nothing about it (and would throw in timeOfDay).
+  if (Number.isNaN(at)) return "Extension connected";
   const when = lastUsed(b.lastSaveAt, now, timeZone);
   // A time of day is today's: "today at 14:02". Other days as the Agents page writes them.
   const today = when === timeOfDay(at, timeZone);
@@ -72,8 +75,17 @@ export function browserLine(
 export function BrowserPage(props: BrowserPageProps): ReactElement {
   const id = useId();
   const now = props.now ?? Date.now();
+  const page = useRef<HTMLElement>(null);
+  // A switch that becomes still (the app turned out to run from a temporary place) while it has
+  // focus would drop focus to the page body: it goes to the heading, where the page starts.
+  useLayoutEffect(() => {
+    const a = document.activeElement;
+    if (a instanceof HTMLButtonElement && a.disabled && page.current?.contains(a)) {
+      page.current.querySelector<HTMLElement>("h1")?.focus();
+    }
+  });
   return (
-    <section className="sq-settings-page" aria-labelledby={id}>
+    <section ref={page} className="sq-settings-page" aria-labelledby={id}>
       <header className="sq-settings-page-header">
         <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
           Browser

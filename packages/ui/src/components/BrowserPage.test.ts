@@ -25,6 +25,12 @@ describe("browserLine", () => {
     expect(line).not.toContain("today");
   });
 
+  it("on and connected, with a save time that cannot be read: no time", () => {
+    expect(
+      browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: "soon" }, at),
+    ).toBe("Extension connected");
+  });
+
   it("on and connected, before any save", () => {
     expect(browserLine({ ...chrome, enabled: true, extensionSeenAt: seen }, at)).toBe(
       "Extension connected",
@@ -50,13 +56,14 @@ describe("browserLine", () => {
     expect(browserLine({ ...chrome, enabled: false, lastSaveAt: seen }, at)).toBe("Turned off");
   });
 
-  it("from a temporary place, a browser that is on says why it cannot connect", () => {
+  it("from a temporary place, the browser that is on and connected says why it cannot connect", () => {
     const blocked = { ...at, blocked: true };
     expect(
       browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: seen }, blocked),
     ).toBe("Can’t connect while Squurl runs from a temporary place");
+    // w6 draws the browser that never connected (Tern) with its own line, not the reason.
     expect(browserLine({ ...chrome, enabled: true }, blocked)).toBe(
-      "Can’t connect while Squurl runs from a temporary place",
+      "No extension found. Install it from the browser’s store, then come back.",
     );
     expect(browserLine({ ...chrome, enabled: false, extensionSeenAt: seen }, blocked)).toBe(
       "Extension installed · turned off",
