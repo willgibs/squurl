@@ -29,11 +29,14 @@ export function usePictureCaptions(
     store ? store.getSnapshot : () => EMPTY,
   );
   const onScreen = useRef<readonly ItemID[]>([]);
+  // New words ask nothing yet: the grid's new result tells its own cards once it has arrived.
   useEffect(() => {
-    if (!store) return;
-    store.setText(text);
-    store.want(onScreen.current);
+    store?.setText(text);
   }, [store, text]);
+  // The cards the grid told before the store existed.
+  useEffect(() => {
+    store?.want(onScreen.current);
+  }, [store]);
   const onVisibleIds = useCallback(
     (ids: readonly ItemID[]) => {
       onScreen.current = ids.filter(Boolean);
