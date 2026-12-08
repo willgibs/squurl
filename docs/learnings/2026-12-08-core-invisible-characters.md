@@ -2,3 +2,4 @@
 - The cores' name comparison (`Names.comparable`, `comparableName`) is deliberately looser (every default-ignorable goes) and does not follow this file.
 - Generate such tables from a Python script with `chr()` and `json.dumps(ensure_ascii=True)`, then `biome format --write`; Biome wants long pairs split over lines.
 - Swift has no Extended_Pictographic; the only emoji property both languages share is Emoji (`\p{Emoji}`, `isEmoji`), which includes 0 to 9, `#` and `*`.
+- Swift 6.4's `isEmoji` is newer than Node 22's ICU: seven Unicode 17 emoji (U+1F6D8, U+1FA8A, U+1FA8E, U+1FAC8, U+1FACD, U+1FAEA, U+1FAEF) are Emoji in Swift only, so shared pairs must use older emoji.
