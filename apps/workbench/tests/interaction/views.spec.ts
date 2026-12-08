@@ -309,7 +309,7 @@ test("thirty collections: the list scrolls and Hidden and Trash stay at the rail
     el.scrollTop = 0;
   });
   const top = await rail(page);
-  expect(top.rows).toHaveLength(34);
+  expect(top.rows).toHaveLength(32);
   expect(top.foot.map((r) => r.name)).toEqual(["Hidden", "Trash"]);
   expect(top.max).toBeGreaterThan(0);
   const [hidden, trash] = top.foot;
