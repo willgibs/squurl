@@ -1,0 +1,4 @@
+- 2026-12-08 (spike drag-out): a window never ordered on screen delivers no mouse event through `NSWindow.sendEvent`; call the view's `mouseDown`/`mouseDragged` directly to drive a WKWebView page in a windowless script (no Accessibility needed).
+- WebKit fills a pointer event's `buttons` from the real mouse (`NSEvent.pressedMouseButtons`), so synthesized drags report `buttons=0`: never gate page logic on `e.buttons` in such a test.
+- `beginDraggingSession` from a window never on screen begins (willBeginAt fires) but never ends, so its continuation never resumes: run one scripted drag per process.
+- When a native drag session begins from a WKWebView, the page gets no `pointercancel`, no lost capture and no drag event: the page must end its own pointer drag when it asks for the native one.
