@@ -163,7 +163,9 @@ test("the section arrives with analysis.ready, after Note and before Palette", a
 test("the line said once, closed, stays closed on another item and is stored", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text");
   await expect(once(page)).toBeVisible();
-  const close = section(page).getByRole("button", { name: "Close" });
+  const close = section(page).getByRole("button", { name: "Dismiss" });
+  await close.hover();
+  await expect(page.locator(".sq-tooltip")).toHaveText("Dismiss");
   await close.focus();
   await page.keyboard.press("Enter");
   await expect(once(page)).toHaveCount(0);
@@ -223,7 +225,7 @@ test("the text is read once each time its item is focused", async ({ page }) => 
 
 test("the line said once stays closed after the app starts again", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text");
-  await section(page).getByRole("button", { name: "Close" }).click();
+  await section(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(once(page)).toHaveCount(0);
   await page.evaluate(() => window.__remountShell?.());
   // The new app's grid has its first record before the card opens.
@@ -254,7 +256,7 @@ test("the line's × closes it once on a held Return, and its repeats copy nothin
   page,
 }) => {
   await openStory(page, "app-inspector--edit-text");
-  await section(page).getByRole("button", { name: "Close" }).focus();
+  await section(page).getByRole("button", { name: "Dismiss" }).focus();
   await hold(page, "Enter");
   await expect(once(page)).toHaveCount(0);
   await expect(copyButton(page)).toBeFocused();
@@ -265,7 +267,7 @@ test("the line's × closes it once on a held Return, and its repeats copy nothin
 
 test("the line's × closes it on a double click, and nothing else happens", async ({ page }) => {
   await openStory(page, "app-inspector--edit-text");
-  await section(page).getByRole("button", { name: "Close" }).dblclick();
+  await section(page).getByRole("button", { name: "Dismiss" }).dblclick();
   await expect(once(page)).toHaveCount(0);
   await page.waitForTimeout(300);
   expect(await copied(page)).toEqual([]);
