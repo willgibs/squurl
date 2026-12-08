@@ -184,6 +184,7 @@ steps:
   - call: items.similar
     note: equal distances are listed in id order, the one added first (the lower id) first
     params: { id: "${a}", filter: { collectionIds: ["${twins}"] } }
+    save: { tie: result.distances.0 }
     expect:
       result:
         rows:
@@ -191,3 +192,7 @@ steps:
           - ["${t2}", { $type: number }, { $type: number }, { $any: true }]
         distances: [{ $gte: 0, $lte: 2 }, { $gte: 0, $lte: 2 }]
         state: ready
+  - call: items.similar
+    note: the two are equally near
+    params: { id: "${a}", filter: { collectionIds: ["${twins}"] } }
+    expect: { result: { distances: ["${tie}", "${tie}"] } }
