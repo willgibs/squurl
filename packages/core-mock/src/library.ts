@@ -422,6 +422,12 @@ export class MockLibrary {
 
     // The app-level service refuses the client itself before any command runs.
     const denied = this.service.access(client);
+    if (denied && "retryAfterMs" in denied) {
+      return fail("RATE_LIMITED", denied.message, {
+        retryable: true,
+        details: { retryAfterMs: denied.retryAfterMs },
+      });
+    }
     if (denied) {
       const { reason, message, retryable } = denied;
       return fail("ACCESS_DENIED", message, {

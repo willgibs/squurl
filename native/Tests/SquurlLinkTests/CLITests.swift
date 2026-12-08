@@ -404,6 +404,43 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         #expect(Set(ids.withLock { $0 }).count == 3)
     }
 
+    /// RATE_LIMITED: wait `retryAfterMs` and send again as a new request, writes too, for at
+    /// most 30 seconds in all; then exit 9 with the app's message (cli.md).
+    @Test(arguments: [2, 99])
+    func rateLimitedIsWaitedOutForThirtySeconds(refusals: Int) async throws {
+        let ids = Mutex<[String]>([])
+        let app = try FakeApp { peer, _ in
+            peer.welcome()
+            while let request = peer.read(within: 10), let id = request["id"] as? String {
+                let n = ids.withLock {
+                    $0.append(id)
+                    return $0.count
+                }
+                peer.write(
+                    n > refusals
+                        ? #"{"v":1,"id":"\#(id)","status":"ok","result":{}}"#
+                        : #"{"v":1,"id":"\#(id)","status":"error","error":{"code":"RATE_LIMITED","message":"Too many requests; wait 12000 ms.","retryable":true,"details":{"retryAfterMs":12000}}}"#
+                )
+            }
+        }
+        defer { app.stop() }
+        let printed = Printed()
+        let slept = Mutex<[Duration]>([])
+        var cli = CLI(link: cliLink(app.location), output: printed.output())
+        cli.sleep = { d in slept.withLock { $0.append(d) } }
+        if refusals == 2 {
+            _ = try await cli.connect()
+            _ = try await cli.call(
+                "tags.rename", ["id": "tag_01JD0000000000000000000001", "name": "Moss"])
+            #expect(Set(ids.withLock { $0 }).count == 3)
+        } else {
+            #expect(await cli.search(CLI.SearchRequest()) == 9)
+            #expect(printed.err.joined().contains("Too many requests; wait 12000 ms."))
+            #expect(ids.withLock { $0 }.count == 3)
+        }
+        #expect(slept.withLock { $0 } == [.seconds(12), .seconds(12)])
+    }
+
     @Test(arguments: [
         ["add", "a.png", "b.png", "--title", "T"], ["add"], ["search", "--kind", "poster"],
         ["search", "--limit", "0"], ["search", "--in", "everywhere"], ["similar"],

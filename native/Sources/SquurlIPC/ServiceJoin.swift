@@ -29,6 +29,8 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         public var poll: Duration = .milliseconds(100)
         /// How long an agent's batch stays current without a write.
         public var batchIdle: Duration = .seconds(600)
+        /// The clock of the batches' idle time and of the rate limit (a test moves its own).
+        public var now: @Sendable () -> ContinuousClock.Instant = { .now }
 
         public init() {}
     }
@@ -37,6 +39,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
     let opener: any CoreSessionOpener
     let timing: Timing
     let batches: Batches
+    let budgets: RequestBudgets
     private let state = Mutex(State())
 
     private struct Live {
@@ -55,7 +58,8 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         self.service = service
         self.opener = opener
         self.timing = timing
-        batches = Batches(idle: timing.batchIdle)
+        batches = Batches(idle: timing.batchIdle, now: timing.now)
+        budgets = RequestBudgets(now: timing.now)
     }
 
     /// The server whose connections directives reach. Set once, after `SocketServer.start`.
@@ -232,7 +236,7 @@ public final class ServiceJoin: SocketAuthenticator, SocketSessionProvider {
         }
         let session = JoinedSession(
             service: service, opener: opener, identity: identity, first: core,
-            ticket: service.sessionOpened(identity), batches: batches)
+            ticket: service.sessionOpened(identity), batches: batches, budgets: budgets)
         return .opened(session, library: library)
     }
 
@@ -376,6 +380,7 @@ final class JoinedSession: SocketSession, SocketEventHold {
     private let ticket: SessionTicket
     private let cores: Mutex<Cores>
     private let batches: Batches
+    private let budgets: RequestBudgets
     /// The connection, for `batch` lines, and a `cli` connection's one batch.
     private let link = Mutex<(connection: SocketConnection?, batch: String?)>((nil, nil))
 
@@ -396,9 +401,10 @@ final class JoinedSession: SocketSession, SocketEventHold {
 
     init(
         service: ClientService, opener: any CoreSessionOpener, identity: ClientIdentity,
-        first: any SocketSession, ticket: SessionTicket, batches: Batches
+        first: any SocketSession, ticket: SessionTicket, batches: Batches, budgets: RequestBudgets
     ) {
         self.batches = batches
+        self.budgets = budgets
         self.service = service
         self.opener = opener
         self.identity = identity
@@ -423,6 +429,10 @@ final class JoinedSession: SocketSession, SocketEventHold {
         switch service.checkAccess(identity) {
         case .failure(let error): return ClientService.encode(id: header.id, error)
         case .success(let now): current = now
+        }
+        // An agent's or the CLI's request over its client's rate limit runs and records nothing.
+        if let refused = budgets.take(for: identity) {
+            return ClientService.encode(id: header.id, refused)
         }
         if let command = header.command, ClientService.commands.contains(command) {
             return await service.handle(request, caller: identity)
@@ -561,14 +571,18 @@ final class Batches: Sendable {
     }
 
     let idle: Duration
+    private let now: @Sendable () -> ContinuousClock.Instant
     private let state = Mutex(State())
 
-    init(idle: Duration) { self.idle = idle }
+    init(idle: Duration, now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }) {
+        self.idle = idle
+        self.now = now
+    }
 
     /// The agent's batch while it is current, for `welcome`.
     func current(of client: ClientID) -> String? {
         state.withLock { s in
-            guard let c = s.current[client], ContinuousClock.now - c.lastWrite < idle else {
+            guard let c = s.current[client], now() - c.lastWrite < idle else {
                 return nil
             }
             return c.id
@@ -578,7 +592,7 @@ final class Batches: Sendable {
     /// The agent's batch for a write now, and whether it was minted for this one.
     func forWrite(by client: ClientID) -> (String, minted: Bool) {
         state.withLock { s in
-            let now = ContinuousClock.now
+            let now = self.now()
             if let c = s.current[client], now - c.lastWrite < idle {
                 s.current[client]?.lastWrite = now
                 return (c.id, false)

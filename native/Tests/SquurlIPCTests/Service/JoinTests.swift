@@ -437,7 +437,9 @@ func filedBatch(_ response: [String: Any]) -> String? {
     @Test func anAgentsWritesShareABatchThatSurvivesReconnects() async throws {
         let f = Fixture()
         await f.setAccess(["agentAccess": true])
-        var timing = ServiceJoin.Timing()
+        // The batches' clock is the test's: no step races the real one.
+        let clock = StepClock()
+        var timing = clock.timing()
         timing.batchIdle = .milliseconds(600)
         let rig = try JoinRig(f, timing: timing)
         defer { rig.finish() }
@@ -460,7 +462,7 @@ func filedBatch(_ response: [String: Any]) -> String? {
         try await b.writeLine(write("r-4"))
         #expect(filedBatch(try await line(b)) == batch)
         // After the idle time a write starts a new batch.
-        try await Task.sleep(for: .milliseconds(700))
+        clock.advance(.milliseconds(700))
         try await b.writeLine(write("r-5"))
         let next = try await line(b)
         #expect(next["control"] as? String == "batch")

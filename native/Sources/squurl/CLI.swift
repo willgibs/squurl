@@ -64,6 +64,10 @@ struct CLI: Sendable {
     var output = Output()
     /// Waits before the two retries of LIBRARY_LOCKED (cli.md, exit 9).
     var lockedRetries: [Duration] = [.milliseconds(500), .seconds(2)]
+    /// How long RATE_LIMITED answers are waited out in all before the command fails (exit 9).
+    var rateLimitPatience: Duration = .seconds(30)
+    /// Every wait before a retry (a test passes its own).
+    var sleep: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     private let counter = Counter()
 
     init(link: any CoreLink, output: Output = Output(), socketProblem: String? = nil) {
@@ -151,12 +155,14 @@ struct CLI: Sendable {
     }
 
     /// Sends one command and returns its result. Each attempt is a new request with a new id;
-    /// only a LIBRARY_LOCKED answer (the command did not run) is tried again. A dropped
+    /// only a LIBRARY_LOCKED or RATE_LIMITED answer (the command did not run) is tried again,
+    /// RATE_LIMITED after its `retryAfterMs` for at most `rateLimitPatience` in all. A dropped
     /// connection is never retried: for a write the message says it may have run.
     func call(_ command: String, _ params: [String: Any] = [:]) async throws(Failure) -> [String:
         Any]
     {
         var waits = lockedRetries[...]
+        var waited = Duration.zero
         while true {
             let id = "cli-\(counter.next())"
             let body: [String: Any] = ["v": 1, "id": id, "command": command, "params": params]
@@ -173,8 +179,18 @@ struct CLI: Sendable {
                 ?? Self.apiError("INTERNAL", "Squurl sent an answer this tool can't read.")
             let code = error["code"] as? String ?? "INTERNAL"
             if code == "LIBRARY_LOCKED", let wait = waits.popFirst() {
-                try? await Task.sleep(for: wait)
+                await sleep(wait)
                 continue
+            }
+            if code == "RATE_LIMITED" {
+                let details = error["details"] as? [String: Any]
+                let ms = max((details?["retryAfterMs"] as? NSNumber)?.intValue ?? 100, 1)
+                let wait = Duration.milliseconds(ms)
+                if waited + wait <= rateLimitPatience {
+                    waited += wait
+                    await sleep(wait)
+                    continue
+                }
             }
             throw Self.failure(from: error, command: command)
         }
@@ -206,7 +222,7 @@ struct CLI: Sendable {
             exit = 7
             if let reason { message += " (\(reason))" }
         case "INVALID": exit = 8
-        case "LIBRARY_LOCKED": exit = 9
+        case "LIBRARY_LOCKED", "RATE_LIMITED": exit = 9
         case "UNKNOWN_COMMAND", "CURSOR_EXPIRED": exit = 10
         default: exit = 1
         }
