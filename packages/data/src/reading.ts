@@ -25,8 +25,9 @@ export function nextReading(
   prev: ReadingProgress | null,
   pending: unknown,
 ): ReadingProgress | null {
-  if (typeof pending !== "number" || !Number.isFinite(pending) || pending <= 0) return null;
+  if (typeof pending !== "number" || !Number.isFinite(pending)) return null;
   const waiting = Math.floor(pending);
+  if (waiting <= 0) return null;
   if (prev === null) {
     return waiting >= READING_NOTE_FROM ? { total: waiting, done: 0, share: 0 } : null;
   }
