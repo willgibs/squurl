@@ -47,4 +47,16 @@ import Testing
         #expect((renamed.result?["client"] as? [String: Any])?["nameShared"] == nil)
         #expect(await shared(f) == ["claude-code": false, "claude-code-2": false])
     }
+
+    @Test("look-alike and invisible-character twins are marked as name-pairs.json says")
+    func namePairs() async throws {
+        // clients.create takes a name of 1 to 120 characters; the table's empty names are left out.
+        for (a, b, same) in try RegistryParityTests.namePairs() where !a.isEmpty && !b.isEmpty {
+            let f = Fixture()
+            await f.setAccess(["agentAccess": true])
+            try await f.create("first", name: a)
+            try await f.create("second", name: b)
+            #expect(await shared(f) == ["first": same, "second": same], "\(a) vs \(b)")
+        }
+    }
 }

@@ -186,4 +186,51 @@ import Testing
         #expect(sealed["cannotUndo"] as? String == "needs_deleted_item")
         #expect(sealed["summary"] == nil && sealed["undoesSummary"] == nil)
     }
+
+    @Test("a hostile client name is cut on the item and the undo as on the activity")
+    func hostileName() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        // 111 UTF-16 units, then a family emoji of 11 across the cut at 120; 113 characters, so
+        // the session takes it.
+        let name =
+            "\u{202E}\u{07}\u{200B}" + String(repeating: "\u{0430}", count: 108) + "👩‍👩‍👧‍👦x"
+        let agent = try await h.session(.agent, name: name)
+        let id = try #require(try await app.notes(["trashed by a hostile name"]).first)
+        let trashed = try await agent.send("items.trash", ["ids": [id]])
+        let target = try #require(trashed.result["activityId"] as? String)
+        let undoID = try #require(try await undo(agent, target).first)
+        _ = try await undo(app, undoID)  // redone: in the trash again, named by the agent
+        let cut = try #require(
+            (try await item(app, id)["trashedBy"] as? [String: String])?["clientName"])
+        let rows = try await history(app)
+        #expect(cut == rows[target]?["clientName"] as? String)
+        #expect(cut.utf16.count == 111 && name.utf16.starts(with: cut.utf16))
+        let undid = rows[undoID]?["undoneByClient"] as? [String: String]
+        #expect(undid?["clientName"] == "app")
+        let undo = try #require(rows[undoID])
+        #expect(undo["clientName"] as? String == cut)
+    }
+
+    @Test("a page without the undo still says who undid it and when")
+    func pagedUndo() async throws {
+        let h = try Harness()
+        let app = try await h.session()
+        let agent = try await h.session(.agent, name: "Claude Desktop")
+        let id = try #require(try await app.notes(["paged"]).first)
+        let trashed = try await agent.send("items.trash", ["ids": [id]])
+        let target = try #require(trashed.result["activityId"] as? String)
+        let undoID = try #require(try await undo(app, target).first)
+        for params: [String: Any] in [
+            ["limit": 1, "before": undoID], ["limit": 1, "before": undoID, "changes": true],
+            ["clientId": agent.caller.id.rawValue],
+        ] {
+            let page = try await app.send("history.list", params)
+            let rows = page.result["activities"] as? [[String: Any]] ?? []
+            let row = try #require(rows.first { $0["id"] as? String == target })
+            #expect(row["undoneBy"] as? String == undoID)
+            #expect(row["undoneAt"] != nil)
+            #expect((row["undoneByClient"] as? [String: String])?["clientKind"] == "app")
+        }
+    }
 }
