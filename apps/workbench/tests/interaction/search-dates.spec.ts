@@ -1,6 +1,6 @@
 // Choosing dates and forgetting recent searches (round 13, board 1, A).
 import { expect as baseExpect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { openStory, remountStory } from "../helpers/story.ts";
 
 const expect = baseExpect.configure({ timeout: 60_000 });
 
@@ -18,12 +18,8 @@ async function open(page: Page, story: string): Promise<void> {
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
 }
 /** Mounts the window again and waits for the new one: acting sooner reaches the old field. */
-async function remount(page: Page): Promise<void> {
-  const old = await input(page).elementHandle();
-  await page.evaluate(() => window.__datesMock?.remount?.());
-  await page.waitForFunction((el) => !el?.isConnected, old);
-  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
-}
+const remount = (page: Page) =>
+  remountStory(page, input(page), () => window.__datesMock?.remount?.());
 /** Another library's recent searches, as kept: forgetting never touches them. */
 const otherLibrary = (page: Page) =>
   page.evaluate(() => window.__datesMock?.preferences?.initial["search.recent:lib_other"]);

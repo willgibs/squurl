@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { openStory, remountStory } from "../helpers/story.ts";
 
 // "Text in image" (round 12, board 2) in WebKit and Chromium: Copy puts all of the text on the
 // clipboard, once on a double click and once for a held Return; Show all and Show less work by
@@ -227,7 +227,7 @@ test("the line said once stays closed after the app starts again", async ({ page
   await openStory(page, "app-inspector--edit-text");
   await section(page).getByRole("button", { name: "Dismiss" }).click();
   await expect(once(page)).toHaveCount(0);
-  await page.evaluate(() => window.__remountShell?.());
+  await remountStory(page, page.locator(".sq-grid").first(), () => window.__remountShell?.());
   // The new app's grid has its first record before the card opens.
   const card = page.locator(".sq-grid [role='option']").first();
   await expect(card).toHaveAccessibleName("Harbor Festival poster");

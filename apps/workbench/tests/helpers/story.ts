@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 export type Scheme = "light" | "dark";
 
@@ -38,4 +38,20 @@ export async function openStory(page: Page, id: string, scheme: Scheme = "light"
       !!document.querySelector("[data-never-settles]"),
   );
   await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Mounts a story's window again and waits for the new one. A remount is a React update that lands
+ * after `evaluate` returns, so a test that acts at once can reach the old element: hold one
+ * element of the old mount, remount, wait until it has left the document and nothing settles.
+ */
+export async function remountStory(
+  page: Page,
+  old: Locator,
+  remount: () => unknown,
+): Promise<void> {
+  const el = await old.elementHandle();
+  await page.evaluate(remount);
+  await page.waitForFunction((e) => !e?.isConnected, el);
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
 }
