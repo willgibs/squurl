@@ -72,9 +72,15 @@ test: resolve-native
     node packages/api/conformance/run.ts --stdio native/.build/debug/squurl
     pnpm test
 
+# Third-party notices of what ships (THIRD-PARTY-NOTICES.md and .json), from the bundlers' module lists and native/Package.resolved.
+notices:
+    node scripts/notices.mjs
+
 # Formatting, lint, types, AppKit boundary and secret scan.
 lint:
     node packages/api/codegen/main.ts --check
+    node scripts/notices.mjs --check
+    node scripts/provenance-check.mjs
     pnpm exec biome check .
     pnpm run typecheck
     swift format lint --strict --recursive native/Package.swift native/Sources native/Tests native/App/Sources

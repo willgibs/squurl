@@ -58,6 +58,8 @@ targets:
           rm -rf "$UI_DST"
           mkdir -p "$UI_DST"
           cp -R "$UI_SRC/." "$UI_DST/"
+          # What Squurl is built from, for About (read through the app, never a Core API command).
+          cp "$SRCROOT/../../THIRD-PARTY-NOTICES.json" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/THIRD-PARTY-NOTICES.json"
           HELPERS="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
           mkdir -p "$HELPERS"
           for helper in squurl SquurlNativeHost; do

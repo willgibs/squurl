@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
+import { noticesModules } from "../../scripts/notices-modules-plugin.mjs";
 import { pemBody } from "./src/build-check.ts";
 
 /**
@@ -14,7 +15,10 @@ const devKey = () =>
 
 export default defineConfig({
   // No module-preload polyfill: it is a fetch() the popup never needs (it preloads nothing).
-  vite: () => ({ build: { modulePreload: { polyfill: false } } }),
+  vite: () => ({
+    build: { modulePreload: { polyfill: false } },
+    plugins: [noticesModules("extension")],
+  }),
   srcDir: "src",
   manifest: ({ mode }) => ({
     name: "Squurl",

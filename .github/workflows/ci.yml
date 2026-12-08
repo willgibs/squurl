@@ -34,6 +34,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: API drift check (generated code matches the Zod schemas)
         run: node packages/api/codegen/main.ts --check
+      - name: Third-party notices are current and every license is allowed
+        run: node scripts/notices.mjs --check
+      - name: Every tracked picture, video and font has a provenance line
+        run: node scripts/provenance-check.mjs
       - run: pnpm exec biome check .
       - run: pnpm run typecheck
       - run: pnpm test
