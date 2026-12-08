@@ -60,6 +60,7 @@ export function useSearchConditions(o: {
   focusSearch(): void;
 }): SearchConditionsState {
   const [chips, setChips] = useState<readonly Condition[]>(o.initial ?? []);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const day = useDay(chips.some((c) => c.type === "added"));
   // biome-ignore lint/correctness/useExhaustiveDependencies: `day` works the ranges out again.
   const filter = useMemo(() => conditionsFilter(chips, { now: new Date() }), [chips, day]);
@@ -109,6 +110,8 @@ export function useSearchConditions(o: {
       scope,
       onClearScope: () => onView("all"),
       recent,
+      dismissed,
+      onDismissed: setDismissed,
       onRemember,
       onRestore: (s) => {
         setSearch(s.words);
@@ -124,7 +127,19 @@ export function useSearchConditions(o: {
         focusSearch();
       },
     }),
-    [chips, catalog, markOf, scope, onView, recent, onRemember, setSearch, setKinds, focusSearch],
+    [
+      chips,
+      catalog,
+      markOf,
+      scope,
+      onView,
+      recent,
+      dismissed,
+      onRemember,
+      setSearch,
+      setKinds,
+      focusSearch,
+    ],
   );
   return { chips, setChips, filter, props };
 }

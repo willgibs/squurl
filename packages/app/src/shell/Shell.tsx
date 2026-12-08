@@ -246,8 +246,11 @@ export function Shell({
     focusSearch: focusField,
   });
   const chipFilter = conditions.filter;
-  // The core never sees a typed form still being written (round 11, board 3).
-  const words = searchWords(raw, conditions.props.catalog);
+  // The core never sees a typed form still being written; Escape keeps it as words (round 11, board 3).
+  const words =
+    raw !== "" && raw === conditions.props.dismissed
+      ? raw
+      : searchWords(raw, conditions.props.catalog);
   const text = words.trim() === "" ? "" : words;
   const clearChips = conditions.setChips;
   const viewQuery = useMemo(

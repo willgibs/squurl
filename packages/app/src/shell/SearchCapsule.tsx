@@ -70,6 +70,9 @@ export interface SearchConditions {
   recent: readonly Search[];
   onRemember(search: Search): void;
   onRestore(search: Search): void;
+  /** The words Escape kept as plain words (w5): the core searches them whole. */
+  dismissed: string | null;
+  onDismissed(words: string | null): void;
   /** Words, chips and kinds: the capsule's clear button and the no-results button. */
   onClearAll(): void;
 }
@@ -96,10 +99,11 @@ const FORM_ICONS: Record<Form, LucideIcon> = {
   added: CalendarDays,
   untagged: TagX,
 };
-const TYPED_TITLES: Record<Form, string> = {
+// "Tags" and "Added" are the board's; "Collections" is the rail's; the kinds' list has no title.
+const TYPED_TITLES: Record<Form, string | undefined> = {
   tag: "Tags",
   in: "Collections",
-  kind: "Kinds",
+  kind: undefined,
   added: "Added",
   untagged: "Untagged",
 };
@@ -159,7 +163,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const input = useRef<HTMLInputElement | null>(null);
   const [focused, setFocused] = useState(false);
   const [emptyOpen, setEmptyOpen] = useState(false);
-  const [dismissed, setDismissed] = useState<string | null>(null);
+  const { dismissed, onDismissed: setDismissed } = p;
   const [fit, setFit] = useState({ shown: Number.POSITIVE_INFINITY, wide: false });
   const list = usePickList();
 
@@ -341,12 +345,11 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   useEffect(() => {
     if (focused) return;
     setEmptyOpen(false);
-    setDismissed(null);
     remembered.current.remember(remembered.current.search);
   }, [focused]);
   useEffect(() => {
     if (dismissed !== null && dismissed !== p.search) setDismissed(null);
-  }, [dismissed, p.search]);
+  }, [dismissed, p.search, setDismissed]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new list starts at its first row.
   useEffect(() => list.setActive(0), [typed?.form, typed?.value, empty]);
 
@@ -389,6 +392,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   });
 
   const hidden = ordered.slice(Math.min(fit.shown, ordered.length));
+  // The board's words for what waits behind "+N" (w3).
+  const also = `Also: ${hidden.map((s) => s.name).join(" · ")}`;
   const chipFor = (s: Shown, i: number): ReactElement => {
     const collapsed = i >= fit.shown;
     if (s.condition.type === "kinds") {
@@ -463,13 +468,13 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         {ordered.map(chipFor)}
         {hidden.length > 0 ? (
           <Menu>
-            <Tooltip content={hidden.map((s) => s.name).join(", ")}>
+            <Tooltip content={also}>
               <MenuTrigger
                 render={
                   <button
                     type="button"
                     className="sq-unbutton sq-tag sq-shell-search-chip-more"
-                    aria-label={`${hidden.length} more: ${hidden.map((s) => s.name).join(", ")}`}
+                    aria-label={also}
                   />
                 }
               >
@@ -504,9 +509,10 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           <div
             role="listbox"
             id={`${list.id}-list`}
-            aria-label={typed ? TYPED_TITLES[typed.form] : "Search"}
+            // The list's title names it; no board gives a name for the others.
+            aria-label={typed ? TYPED_TITLES[typed.form] : undefined}
           >
-            {typed && offered.length > 0 ? (
+            {typed && offered.length > 0 && TYPED_TITLES[typed.form] ? (
               <div className="sq-menu-group-label" role="presentation">
                 {TYPED_TITLES[typed.form]}
               </div>
@@ -637,7 +643,8 @@ function Option(props: {
       data-size={props.button ? "sm" : undefined}
       data-highlighted={props.on ? "" : undefined}
       onPointerMove={() => !props.on && props.list.setActive(props.i)}
-      onClick={() => props.row?.choose()}
+      // The second click of a double click lands on the row that took this one's place.
+      onClick={(e) => e.detail <= 1 && props.row?.choose()}
     >
       {props.children}
     </div>
