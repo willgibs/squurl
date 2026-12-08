@@ -205,6 +205,7 @@ export class ClientsStore {
         clients: res.clients.map(clientView),
         pending: oldestFirst(res.pending).map(requestView),
       };
+      if (res.agentsPaused) this.stopAllWorking();
       this.status = "ready";
       this.error = null;
     } catch (error) {
@@ -229,6 +230,7 @@ export class ClientsStore {
     return this.change("paused", { agentsPaused: paused }, async () => {
       const r = await this.client.call("clients.setAccess", { agentsPaused: paused });
       this.server = { ...this.server, ...r };
+      if (this.server.agentsPaused) this.stopAllWorking();
     });
   }
 
@@ -275,7 +277,7 @@ export class ClientsStore {
     return this.change("registry", { resetRegistry: true }, async () => {
       await this.client.call("clients.resetRegistry", {});
       this.server = { ...EMPTY };
-      for (const id of [...this.working.keys()]) this.stopWorking(id);
+      this.stopAllWorking();
     });
   }
 
@@ -344,6 +346,11 @@ export class ClientsStore {
       this.stopWorking(id),
     );
     if (first) this.emit();
+  }
+
+  /** None is working, at once: agents paused, or a new registry. */
+  private stopAllWorking(): void {
+    for (const id of [...this.working.keys()]) this.stopWorking(id);
   }
 
   private stopWorking(id: ClientID): void {
