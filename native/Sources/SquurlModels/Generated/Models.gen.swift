@@ -849,7 +849,7 @@ extension API {
         }
     }
 
-    /// A browser the extension runs in: Google Chrome, Chrome Beta, Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.
+    /// A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.
     public enum BrowserId: String, Codable, Hashable, Sendable, CaseIterable {
         case chrome = "chrome"
         case chromeBeta = "chrome-beta"
@@ -1159,6 +1159,7 @@ extension API {
         case watchFolder = "watch_folder"
     }
 
+    /// Who did it: the client's id and the name it had when the act was written.
     public struct ClientStamp: APIPayload {
         public var clientId: ClientID
         public var clientName: String?
@@ -1989,7 +1990,7 @@ extension API {
     /// Opaque page cursor. Pass it back unchanged; never parse it.
     public typealias Cursor = String
 
-    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. INTERNAL: a bug.
+    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client); retry after details.retryAfterMs. INTERNAL: a bug.
     public enum ErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
         case invalid = "INVALID"
         case unknownCommand = "UNKNOWN_COMMAND"
@@ -2002,6 +2003,7 @@ extension API {
         case `internal` = "INTERNAL"
         case accessDenied = "ACCESS_DENIED"
         case fetchFailed = "FETCH_FAILED"
+        case rateLimited = "RATE_LIMITED"
     }
 
     /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.

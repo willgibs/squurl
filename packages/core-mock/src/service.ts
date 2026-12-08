@@ -187,6 +187,9 @@ export function labelFrom(name: string): string {
   return slug || "client";
 }
 
+/** How fast an agent or the command line may call: a burst of 120, then 10 a second per client. */
+export const RATE_LIMIT = { burst: 120, perSecond: 10 } as const;
+
 export class MockService {
   readonly records = new Map<ClientID, RecordRow>();
   readonly pending: PairingRequest[] = [];
@@ -216,6 +219,13 @@ export class MockService {
   /** Set for an app that runs from a place that will vanish: no browser can be turned on or off. */
   browsersBlocked: ExtensionBlocked | undefined = undefined;
   private requests = 0;
+  /**
+   * The rate limit's clock, in ms, apart from the library's (which moves 1 ms a call). Tests set
+   * their own.
+   */
+  rateNow: () => number = () => Date.now();
+  /** Each agent's or command line's bucket, by client record. */
+  private readonly buckets = new Map<ClientID, { available: number; last: number }>();
 
   constructor(
     private readonly lib: MockLibrary,
@@ -377,15 +387,44 @@ export class MockService {
    * ACCESS_DENIED reason. Refreshes the session's name and scopes from its record, so changes
    * apply to the next request.
    */
-  access(client: MockClient): { reason: string; message: string; retryable?: boolean } | null {
+  access(
+    client: MockClient,
+  ):
+    | { reason: string; message: string; retryable?: boolean }
+    | { retryAfterMs: number; message: string }
+    | null {
     const denied = this.denial(client);
     if (denied) return denied;
+    // The rate limit: refused before anything runs or is recorded.
+    const retryAfterMs = this.take(client);
+    if (retryAfterMs !== null) {
+      return { retryAfterMs, message: `Too many requests; wait ${retryAfterMs} ms.` };
+    }
     const row = this.records.get(client.id);
     if (row && client.kind !== "app") {
       client.name = row.name;
       client.scopes = [...row.scopes];
       row.lastSeenAt = this.lib.now();
     }
+    return null;
+  }
+
+  /**
+   * Takes one request from the client's bucket (`RATE_LIMIT`, agents and the command line only):
+   * null when it may run, otherwise the whole milliseconds until one may.
+   */
+  private take(client: MockClient): number | null {
+    if (client.kind !== "agent" && client.kind !== "cli") return null;
+    const now = this.rateNow();
+    const b = this.buckets.get(client.id) ?? { available: RATE_LIMIT.burst, last: now };
+    b.available = Math.min(
+      RATE_LIMIT.burst,
+      b.available + (Math.max(now - b.last, 0) / 1000) * RATE_LIMIT.perSecond,
+    );
+    b.last = now;
+    this.buckets.set(client.id, b);
+    if (b.available < 1) return Math.ceil(((1 - b.available) / RATE_LIMIT.perSecond) * 1000);
+    b.available -= 1;
     return null;
   }
 

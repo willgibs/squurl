@@ -104,7 +104,7 @@ struct ToolError: Error, Sendable {
             case "INVALID": Sentence.invalid
             case "NOT_FOUND", "CONFLICT": Sentence.notApplied
             case "CURSOR_EXPIRED": Sentence.cursorExpired
-            case "LIBRARY_LOCKED": Sentence.locked
+            case "LIBRARY_LOCKED", "RATE_LIMITED": Sentence.locked
             case "UNKNOWN_COMMAND": Sentence.unknownCommand
             default: Sentence.internalError
             }

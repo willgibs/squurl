@@ -163,6 +163,7 @@
       "type": "string"
     },
     "ClientStamp": {
+      "description": "Who did it: the client's id and the name it had when the act was written.",
       "properties": {
         "clientId": {
           "$ref": "#/$defs/ClientID"

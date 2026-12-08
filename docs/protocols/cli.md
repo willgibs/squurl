@@ -62,7 +62,7 @@ A write that gets no answer in time is worded "may or may not have run", like a 
 | 6 | NOT_FOUND, including an unknown collection name. |
 | 7 | CONFLICT; the message carries `details.reason`. |
 | 8 | INVALID; each issue on its own stderr line. |
-| 9 | LIBRARY_LOCKED, after two retries (0.5 s, 2 s). |
+| 9 | LIBRARY_LOCKED, after two retries (0.5 s, 2 s), or RATE_LIMITED after 30 seconds of waiting. |
 | 10 | UNKNOWN_COMMAND or CURSOR_EXPIRED: this Squurl does not support the call, or the query moved on. |
 | 11 | Partial: some inputs of `add` or a multi-call action failed, or some ids of `show`, `tag`, `trash` or `restore` were missing, the rest succeeded. |
 | 64 | Usage error (bad arguments), swift-argument-parser's validation failure, `EX_USAGE` (verified: swift-argument-parser `Platform.exitCodeValidationFailure`). |

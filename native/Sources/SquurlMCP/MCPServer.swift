@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIPC
 import SquurlModels
 import Synchronization
 
@@ -31,7 +32,7 @@ public final class MCPServer: Sendable {
         /// Cancelled or shut down: their responses are never written.
         var silenced: Set<JSON> = []
         var shuttingDown = false
-        var budget: ToolCallBudget
+        var budget: RequestBucket
     }
 
     /// `output` receives each outgoing message as one line, newline included; calls never
@@ -45,7 +46,7 @@ public final class MCPServer: Sendable {
         self.output = output
         state = Mutex(
             State(
-                budget: ToolCallBudget(
+                budget: RequestBucket(
                     burst: configuration.toolCallBurst,
                     perSecond: configuration.toolCallsPerSecond)))
     }

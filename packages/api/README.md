@@ -28,9 +28,11 @@ activity record, `read` on `Activity`, `changes` on `history.list` and the CONFL
 `nothing_to_undo`; see "Activity"; in 0.15.0 a read joins the client's newest read of the same
 command, not only its newest activity; see "Activity"; in 0.16.0 `trashedBy` on an item, who undid
 an activity and when, what an undo reversed, and `nameShared` on a listed client; see "Trash",
-"Undo" and "Pairing"; in 0.17.0 `batchId` in `ItemFilter`, the items one batch added or changed,
+"Undo" and "Clients and pairing"; in 0.17.0 `batchId` in `ItemFilter`, the items one batch added or changed,
 and `ItemFilter` loses the single forms `collectionId` and `tagId` (use `collectionIds` and
-`tagIds`; an old field is now ignored like any unknown key); see "Windowed queries").
+`tagIds`; an old field is now ignored like any unknown key); see "Windowed queries"; in 0.18.0 the
+code RATE_LIMITED, the app-level service's limit on how fast an agent or the command line may
+call; see "Conventions").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -125,7 +127,10 @@ SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId`
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
 when a socket session has 64 requests unanswered), APP_NOT_RUNNING (raised by transports,
-retryable), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
+retryable), RATE_LIMITED (retryable; `details.retryAfterMs`: the app-level service allows each
+agent or command-line client record a burst of 120 requests, refilled at 10 a second, shared by
+all its connections; a refused request runs and records nothing; the app itself, the extension
+and a phone are never limited), INTERNAL, and ACCESS_DENIED. ACCESS_DENIED is raised by the app-level service before
 any command runs, when the client itself may not act: `details.reason` `not_paired` (no or unknown
 token), `paused` (agents and the CLI are paused; retryable), `revoked`, `denied` (the user
 declined its pairing), `agents_off` (agent access was turned off) or `registry_unavailable` (the

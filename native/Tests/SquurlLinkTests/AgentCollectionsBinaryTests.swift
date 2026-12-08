@@ -482,7 +482,7 @@ final class CollectionAgent: Sendable {
         return try #require(answer["result"] as? [String: Any], "\(line.prefix(400))")
     }
 
-    /// How many calls the shim's rate limit turned away (each waited out and sent again).
+    /// How many calls a rate limit (the shim's or the service's) turned away (each waited out and sent again).
     let rateLimited = Mutex(0)
 
     /// A tool call; one turned away by the rate limit waits `retryAfterMs` and goes again, as the
@@ -492,7 +492,7 @@ final class CollectionAgent: Sendable {
             let result = ToolResult(
                 raw: try await request("tools/call", ["name": tool, "arguments": arguments]))
             let details = result.error?["details"] as? [String: Any]
-            guard details?["reason"] as? String == "rate_limited" else { return result }
+            guard result.error?["code"] as? String == "RATE_LIMITED" else { return result }
             rateLimited.withLock { $0 += 1 }
             try await Task.sleep(for: .milliseconds(details?["retryAfterMs"] as? Int ?? 100))
         }

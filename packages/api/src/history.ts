@@ -57,6 +57,9 @@ export const ClientStamp = named(
      */
     clientKind: ClientKind.optional(),
   }),
+  {
+    description: "Who did it: the client's id and the name it had when the act was written.",
+  },
 );
 
 export const Activity = named(

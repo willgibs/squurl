@@ -159,10 +159,11 @@ Protocol errors are JSON-RPC errors: unknown tool or prompt, or arguments that a
 | NOT_FOUND, CONFLICT | "Squurl couldn't apply that; see the reason." (`changed_since`: refetch and retry; `depends_on_later`: tell the user, who can undo in Squurl.) | |
 | CURSOR_EXPIRED | "The search moved on; run it again without a cursor." | |
 | LIBRARY_LOCKED | "Squurl is busy; try again shortly." | Read tools retry twice (0.5 s, 2 s) first. |
+| RATE_LIMITED | "Squurl is busy; try again shortly." | No retry, reads included: the error carries `details.retryAfterMs` at once, and the agent waits that long. |
 | UNKNOWN_COMMAND | "This version of Squurl doesn't support that yet; the user may need to update Squurl." | |
 | INTERNAL | "Something went wrong in Squurl." (`details.reason: "timeout"`: the app did not answer in time.) | Logs to stderr. |
 
-**Rate limit.** The shim allows a burst of 120 tool calls, refilling at 10 a second (so a look-through of 250 pictures one per call is turned away dozens of times: 84 and 121 in two runs of `AgentCollectionsBinaryTests`). A call over the limit is not sent; it fails as LIBRARY_LOCKED (retryable) with `details.reason: "rate_limited"` and `details.retryAfterMs`, and the sentence above.
+**Rate limit.** The shim allows a burst of 120 tool calls, refilling at 10 a second (so a look-through of 250 pictures one per call is turned away dozens of times: 84 and 121 in two runs of `AgentCollectionsBinaryTests`). A call over the limit is not sent; it fails as RATE_LIMITED (retryable) with `details.retryAfterMs`, and the sentence above. The shim's bucket is an early answer: the limit that binds is the app-level service's, the same numbers per client record, shared by every process and connection of one `--client` and by an agent that opens the socket itself (`docs/protocols/socket.md`, "In a session"). A RATE_LIMITED from the service reaches the agent the same way.
 
 ## Worked example (modern era)
 
