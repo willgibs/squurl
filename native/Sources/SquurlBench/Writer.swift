@@ -8,6 +8,11 @@ import SquurlStore
 /// thumbnails by the real ingest worker, then its analysis row (the words it "reads" and a fixed
 /// vector, under the real methods, so the app has nothing left to analyse) is written straight
 /// through the store. Never used by the app; a library it makes lives in a temporary folder.
+///
+/// No measured figure reads an item's original or its 1536 px thumbnail (the grid draws the 768
+/// px one, the searches read the database), so once its thumbnails are made each of those two
+/// files becomes a hard link to the item's own 768 px thumbnail: still a picture the app can
+/// open, and no bytes of its own. The 768 and 256 px thumbnails stay what the real ingest made.
 public enum BenchWriter {
     /// Adds pictures `existing..<count` to the library at `url`, creating it if needed. Returns
     /// how many were added.
@@ -20,6 +25,7 @@ public enum BenchWriter {
             ? try LibraryStore.open(at: url) : try LibraryStore.create(at: url, name: "Bench")
         defer { try? store.close() }
         let worker = IngestWorker(store: store)
+        let locator = MediaLocator(store: store)
         try await worker.start()
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         let start = try await store.queryLayout().total
@@ -28,6 +34,7 @@ public enum BenchWriter {
             _ = await worker.waitUntilIdle(timeout: .seconds(600))
             for (id, index) in batch {
                 _ = try await store.recordAnalysis(id, analysis(index, seed: seed))
+                try await slim(id, locator: locator)
             }
             batch.removeAll()
         }
@@ -50,6 +57,16 @@ public enum BenchWriter {
         try await settle()
         await worker.stop()
         return max(0, count - start)
+    }
+
+    /// Makes the item's original and 1536 px thumbnail hard links to its 768 px thumbnail.
+    static func slim(_ id: ItemID, locator: MediaLocator) async throws {
+        guard let medium = await locator.locate(id, .thumb768) else { return }
+        for variant in [MediaVariant.thumb1536, .original] {
+            guard let file = await locator.locate(id, variant) else { continue }
+            try FileManager.default.removeItem(at: file)
+            try FileManager.default.linkItem(at: medium, to: file)
+        }
     }
 
     /// The analysis row of picture `index`: its words, and a fixed unit vector.

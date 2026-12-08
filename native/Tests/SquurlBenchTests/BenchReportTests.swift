@@ -108,3 +108,28 @@ import Testing
         #expect(BenchArt.spec(0, seed: 2) != first[0])
     }
 }
+
+@Suite struct BenchWriterTests {
+    /// The original and the 1536 px thumbnail are links to the 768 px one; the 256 px stands alone.
+    @Test func onlyTheGridsThumbnailsTakeRoom() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "bench-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = folder.appending(path: "Bench.squurllibrary")
+        let added = try await BenchWriter.fill(
+            library: library, count: 2, scratch: folder.appending(path: "scratch"))
+        #expect(added == 2)
+        func links(_ name: String) throws -> [Int] {
+            let all = FileManager.default.enumerator(at: library, includingPropertiesForKeys: nil)
+            return try (all?.allObjects as? [URL] ?? []).filter {
+                $0.lastPathComponent.hasPrefix(name)
+            }
+            .map {
+                try FileManager.default.attributesOfItem(atPath: $0.path)[.referenceCount] as? Int
+                    ?? 0
+            }
+        }
+        #expect(try links("thumb768") == [3, 3])
+        #expect(try links("thumb1536") == [3, 3])
+        #expect(try links("thumb256") == [1, 1])
+    }
+}
