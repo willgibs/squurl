@@ -143,10 +143,12 @@ public final class AppService: Sendable {
         self.paths = paths
         self.library = opened
         let library = try? opened.get()
-        // Bounded like the bridge's own queue: the page re-reads `clients.list` (with the pending
-        // requests) when it loads, so an event dropped while nothing drains is not lost state.
+        // Bounded against a consumer that has stopped. `CoreConnection.forwardEvents` drains it on
+        // the main actor into the bridge's queue whether or not the window can be seen; that queue
+        // is where events wait for frames, and it tells the page (`core.reconnected`) when it could
+        // not keep them, so the page reads `clients.list` and the pending requests again.
         let (events, sink) = AsyncStream<Data>.makeStream(
-            bufferingPolicy: .bufferingNewest(BridgeEventQueue.maxPending))
+            bufferingPolicy: .bufferingNewest(10_000))
         self.events = events
         eventSink = sink
         let lock = try held ?? InstanceLock.acquire(paths.socket)

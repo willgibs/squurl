@@ -103,33 +103,54 @@ public struct BridgeError: Error, Equatable, Codable, Sendable {
 
 /// Native-to-page events waiting for the next frame. Delivered as one JSON string per frame: an
 /// array of `[name, payload]` pairs, in the order they were emitted.
+///
+/// No frame comes while the window cannot be seen (ordered out, hidden, the displays asleep), so
+/// events wait here. When more than `limit` wait, the core's events (`core.event`) are no longer
+/// kept: they are dropped, every later one too until the next batch, and that batch starts with
+/// one `core.reconnected`, on which the page reads again everything it shows (BRIDGE.md). Other
+/// events are kept in order; only if they alone pass the limit are the oldest of them dropped.
 public struct BridgeEventQueue: Sendable {
-    /// Beyond this many pending events the oldest are dropped, so a stalled page cannot make the
-    /// queue grow without bound.
+    /// How many events may wait by default. A batch this size blocked the page for about 45 ms
+    /// (measured 8 December 2026), so catching up never needs the reread on its own account.
     public static let maxPending = 10_000
+    /// The bridge event that tells the page some of the core's events were not kept.
+    public static let missedEvent = "core.reconnected"
 
+    /// Lowered only by the smoke run, to reach the bound with a few real changes.
+    public var limit: Int
     private(set) var pending: [[String]] = []
+    /// Set once core events were dropped; cleared when the batch carrying the notice is drained.
+    public private(set) var missed = false
     public private(set) var dropped = 0
 
-    public init() {}
+    public init(limit: Int = Self.maxPending) {
+        self.limit = max(1, limit)
+    }
 
-    public var isEmpty: Bool { pending.isEmpty }
+    public var isEmpty: Bool { pending.isEmpty && !missed }
     public var count: Int { pending.count }
 
     public mutating func append(_ name: String, payload: String) {
-        pending.append([name, payload])
-        if pending.count > Self.maxPending {
-            let excess = pending.count - Self.maxPending
-            pending.removeFirst(excess)
-            dropped += excess
+        if missed, name == CoreConnection.eventName {
+            dropped += 1
+            return
         }
+        pending.append([name, payload])
+        guard pending.count > limit else { return }
+        let before = pending.count
+        pending.removeAll { $0[0] == CoreConnection.eventName }
+        if pending.count < before { missed = true }
+        if pending.count > limit { pending.removeFirst(pending.count - limit) }
+        dropped += before - pending.count
     }
 
-    /// The batch as a JSON string, emptying the queue; nil if there is nothing to send.
+    /// The batch as a JSON string, emptying the queue; nil if there is nothing to send. After a
+    /// loss the batch starts with the one notice.
     public mutating func drain() -> String? {
-        guard !pending.isEmpty else { return nil }
-        let batch = pending
+        guard !isEmpty else { return nil }
+        let batch = (missed ? [[Self.missedEvent, "null"]] : []) + pending
         pending.removeAll(keepingCapacity: true)
+        missed = false
         guard let data = try? JSONSerialization.data(withJSONObject: batch) else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
