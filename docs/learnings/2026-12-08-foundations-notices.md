@@ -2,3 +2,4 @@
 - A Swift package needs its license text and an entry in scripts/notices/swift/packages.json; an npm package that ships no license file (the wxt ones) needs its upstream text in scripts/notices/npm/ and texts.json.
 - Provenance lines must carry full repo paths (or a `*` glob) in backticks; a bare file name does not match.
 - A new network call goes into docs/privacy-facts.md in the same change.
+- The license gate passes only an exact allowed SPDX id: an expression such as `MIT OR Apache-2.0` fails until it is in scripts/notices/reviewed.json with a reason. `--check` also rebuilds apps/extension/.output/chrome-mv3 (production).
