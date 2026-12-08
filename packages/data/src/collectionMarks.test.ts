@@ -2,7 +2,7 @@ import type { BatchID, CollectionID, Event, ItemID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
-import { AGENT_WORKING_MS, type AgentClock, AgentWatch, CollectionMarks } from "./index.ts";
+import { type AgentClock, AgentWatch, CollectionMarks, WORKING_MS } from "./index.ts";
 
 /** A clock that moves only when told to, firing what falls due. */
 function manualClock(): AgentClock & { advance(ms: number): void } {
@@ -52,7 +52,7 @@ describe("CollectionMarks", () => {
     const claude = agent("Claude Desktop");
     await claude.call("collections.addItems", { id: picks, itemIds: items.slice(0, 3) });
     expect(mark()).toEqual({ working: true, clientName: "Claude Desktop" });
-    clock.advance(AGENT_WORKING_MS);
+    clock.advance(WORKING_MS);
     expect(mark()).toEqual({ working: false, clientName: "Claude Desktop" });
     marks.open(picks);
     expect(mark()).toBeUndefined();
@@ -125,7 +125,7 @@ describe("CollectionMarks", () => {
       id: picks,
       name: "Best picks",
     });
-    clock.advance(AGENT_WORKING_MS);
+    clock.advance(WORKING_MS);
     expect(mark()).toEqual({ working: false, clientName: "Claude Desktop" });
     marks.open(picks);
     expect(marks.lineFor(picks)).toBeNull();
@@ -150,7 +150,7 @@ describe("CollectionMarks", () => {
       working: true,
       clientName: "Claude Desktop",
     });
-    clock.advance(AGENT_WORKING_MS);
+    clock.advance(WORKING_MS);
     expect(marks.getSnapshot().marks.get(id)?.working).toBe(false);
   });
 
@@ -204,7 +204,7 @@ describe("CollectionMarks", () => {
       inputs: [{ kind: "note", text: "one" }],
       collectionId: id,
     });
-    clock.advance(AGENT_WORKING_MS);
+    clock.advance(WORKING_MS);
     expect(marks.getSnapshot().marks.get(id)?.working).toBe(false);
     marks.open(id);
     expect(marks.lineFor(id)?.items).toBe(1);

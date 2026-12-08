@@ -1,0 +1,4 @@
+- One idea of "working": `WORKING_MS` and `markWorking` in packages/data/src/working.ts; both stores and any new place use them, never a timer of their own.
+- A WebKit "ResizeObserver loop completed" page error in a story may be Storybook's highlight observer on body (it is recreated on every DOM change), not the app; `.storybook/preview.tsx` switches it off. Find it by wrapping `ResizeObserver` in an init script and logging `observe` targets with a stack.
+- A `Menu` that closes after the selection bar went inert returns focus to its trigger (inert, so body): give `MenuContent` a `finalFocus` that checks the bar is still open.
+- `timeout` does not exist on macOS; run long Playwright runs detached with an exit file.

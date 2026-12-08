@@ -188,12 +188,25 @@ export const collectionAdded = (name: string, items: number, ago: string): strin
 /** The popover's foot (w6): shown because the contract keeps activity this long. */
 export const ACTIVITY_KEPT = `Kept on this Mac for ${ACTIVITY_KEEP_DAYS} days`;
 
-type Said = { command: string; summary?: string | undefined };
+type Said = {
+  command: string;
+  summary?: string | undefined;
+  /** A row of reads (a flag) or a history change that is one (its counts). */
+  read?: boolean | { calls: number; items: number } | undefined;
+};
 /**
  * A row's words in "Just now": the words the Agents page's feed shows for the same activity (its
- * `changeWords`, with the history's summary once read), else those of the event itself.
+ * `changeWords`, with the history's summary once read), else those of the event itself. A read
+ * with no sentence has no words, never "Changed your library".
  */
-export const agentRowWords = (row: Said, change?: Said): string => changeWords(change ?? row);
+export const agentRowWords = (row: Said, change?: Said): string => {
+  const said = change ?? row;
+  return changeWords({
+    command: said.command,
+    summary: said.summary,
+    read: said.read ? { calls: 1, items: 0 } : undefined,
+  });
+};
 
 /** The reading note's first line (board R12-2, w9): the pictures to read since it appeared. */
 export const readingTitle = (total: number): string => `Reading ${total.toLocaleString()} pictures`;

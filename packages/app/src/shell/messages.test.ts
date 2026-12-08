@@ -236,6 +236,17 @@ describe("an agent at work", () => {
     // Before the history is read: the feed's table, as the feed shows a change without words.
     expect(agentRowWords({ command: "tags.add" })).toBe("Tagged items");
     expect(agentRowWords({ command: "items.query", summary: "Searched" })).toBe("Searched");
+    // A read with no sentence has no words, as the feed shows it: never "Changed your library".
+    expect(agentRowWords({ command: "items.query", read: true })).toBe("");
+    expect(agentRowWords({ command: "items.query", read: true, summary: "Searched" })).toBe(
+      "Searched",
+    );
+    expect(agentRowWords({ command: "items.query" })).toBe("Changed your library");
+    // An empty or hostile sentence is cleaned as the feed cleans it, never a changed library.
+    expect(agentRowWords({ command: "items.query", read: true, summary: "" })).toBe("");
+    const hostile = { command: "items.query", read: true, summary: "\u202e<b>Read</b>\n\u0000" };
+    expect(agentRowWords(hostile)).toBe(changeWords({ ...hostile, read: { calls: 1, items: 0 } }));
+    expect(agentRowWords(hostile)).not.toContain("\u202e");
   });
 });
 

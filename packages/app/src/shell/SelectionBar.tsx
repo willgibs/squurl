@@ -150,6 +150,15 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
   useLayoutEffect(() => {
     if (focusWasInside) onFocusLeaving?.();
   }, [focusWasInside, onFocusLeaving]);
+  // A menu closing after the bar did hands focus back to its trigger, which is inert by now: the
+  // grid gets it instead (the same place as when the bar closes first).
+  const openNow = useRef(open);
+  openNow.current = open;
+  const menuFinalFocus = () => {
+    if (openNow.current) return undefined;
+    onFocusLeaving?.();
+    return false;
+  };
   return (
     <div
       ref={root}
@@ -195,7 +204,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
                   </Button>
                 }
               />
-              <MenuContent side="top" align="center">
+              <MenuContent side="top" align="center" finalFocus={menuFinalFocus}>
                 {p.collections
                   .filter((c) => c.id !== p.inCollection?.id)
                   .map((c) => (

@@ -5,7 +5,7 @@
 // text only (never markup, never a link), with its own direction, apart from the interface's.
 import type { Item } from "@squurl/api/types";
 import type { ImageTextStore, ImageTextValue } from "@squurl/data";
-import { Icon, useToast } from "@squurl/ui";
+import { Icon, Tooltip, useToast } from "@squurl/ui";
 import { Copy, X } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -109,19 +109,21 @@ function TextSection({ value, shown }: { value: ImageTextValue; shown: string })
           <p>
             Squurl reads the text in your pictures on this Mac. Nothing is sent anywhere to do it.
           </p>
-          <button
-            type="button"
-            className="sq-unbutton sq-shell-once-close"
-            aria-label="Close"
-            onClick={(e) => {
-              // Closed for good. Focus that was on the × goes to Copy, not to the page.
-              const focused = document.activeElement === e.currentTarget;
-              setSeen(true);
-              if (focused) copyButton.current?.focus();
-            }}
-          >
-            <Icon icon={X} size={12} />
-          </button>
+          <Tooltip content="Dismiss">
+            <button
+              type="button"
+              className="sq-unbutton sq-shell-once-close"
+              aria-label="Dismiss"
+              onClick={(e) => {
+                // Closed for good. Focus that was on the × goes to Copy, not to the page.
+                const focused = document.activeElement === e.currentTarget;
+                setSeen(true);
+                if (focused) copyButton.current?.focus();
+              }}
+            >
+              <Icon icon={X} size={12} />
+            </button>
+          </Tooltip>
         </div>
       )}
       <p

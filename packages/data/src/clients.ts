@@ -21,9 +21,7 @@ import type {
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { type PairingLevel, type PairingRequestView, requestView, scopesFor } from "./pairing.ts";
-
-/** How long a client shows as working after its last action. */
-export const WORKING_MS = 5000;
+import { markWorking, systemClock, WORKING_MS } from "./working.ts";
 
 /** A paired app as the store shows it: `paused` is always there (absent on the wire is false). */
 export type ClientView = ClientRecord & { paused: boolean };
@@ -120,7 +118,7 @@ export class ClientsStore {
   /** Changes on their way, by what they change: one at a time for each. */
   private readonly inFlight = new Map<ChangeKey, Promise<void>>();
   private changing: ClientsChanging = { clients: new Map() };
-  private readonly working = new Map<ClientID, ReturnType<typeof setTimeout>>();
+  private readonly working = new Map<ClientID, unknown>();
   private snap: ClientsSnapshot;
   private readonly listeners = new Set<() => void>();
   private unsubscribe: (() => void) | null = null;
@@ -207,6 +205,7 @@ export class ClientsStore {
         clients: res.clients.map(clientView),
         pending: oldestFirst(res.pending).map(requestView),
       };
+      if (res.agentsPaused) this.stopAllWorking();
       this.status = "ready";
       this.error = null;
     } catch (error) {
@@ -231,6 +230,7 @@ export class ClientsStore {
     return this.change("paused", { agentsPaused: paused }, async () => {
       const r = await this.client.call("clients.setAccess", { agentsPaused: paused });
       this.server = { ...this.server, ...r };
+      if (this.server.agentsPaused) this.stopAllWorking();
     });
   }
 
@@ -277,7 +277,7 @@ export class ClientsStore {
     return this.change("registry", { resetRegistry: true }, async () => {
       await this.client.call("clients.resetRegistry", {});
       this.server = { ...EMPTY };
-      for (const id of [...this.working.keys()]) this.stopWorking(id);
+      this.stopAllWorking();
     });
   }
 
@@ -342,19 +342,21 @@ export class ClientsStore {
   }
 
   private markWorking(id: ClientID): void {
-    const old = this.working.get(id);
-    if (old !== undefined) clearTimeout(old);
-    this.working.set(
-      id,
-      setTimeout(() => this.stopWorking(id), this.workingMs),
+    const first = markWorking(this.working, systemClock, id, this.workingMs, () =>
+      this.stopWorking(id),
     );
-    if (old === undefined) this.emit();
+    if (first) this.emit();
+  }
+
+  /** None is working, at once: agents paused, or a new registry. */
+  private stopAllWorking(): void {
+    for (const id of [...this.working.keys()]) this.stopWorking(id);
   }
 
   private stopWorking(id: ClientID): void {
     const t = this.working.get(id);
     if (t === undefined) return;
-    clearTimeout(t);
+    systemClock.clearTimeout(t);
     this.working.delete(id);
     this.emit();
   }
@@ -366,7 +368,7 @@ export class ClientsStore {
     this.unsubscribe = null;
     this.offReconnect?.();
     this.offReconnect = null;
-    for (const t of this.working.values()) clearTimeout(t);
+    for (const t of this.working.values()) systemClock.clearTimeout(t);
     this.working.clear();
     this.listeners.clear();
   }

@@ -29,9 +29,7 @@ export {
 } from "./activity.ts";
 export {
   AGENT_ROWS,
-  AGENT_WORKING_MS,
   type AgentAtWork,
-  type AgentClock,
   type AgentRow,
   AgentWatch,
   type AgentWatchOptions,
@@ -49,7 +47,6 @@ export {
   isAgentClient,
   levelOf,
   setupText,
-  WORKING_MS,
 } from "./clients.ts";
 export {
   type CollectionLine,
@@ -134,6 +131,7 @@ export {
   type ReadingProgress,
   systemClock,
 } from "./reading.ts";
+export { type AgentClock, markWorking, WORKING_MS } from "./working.ts";
 
 /** Stable query keys, one per Core API command and input. */
 export function queryKey(command: string, input?: unknown): readonly unknown[] {

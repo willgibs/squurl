@@ -2,7 +2,14 @@ import type { ClientID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClientsStore, isAgentClient, levelOf, setupText } from "./index.ts";
+import {
+  AgentWatch,
+  ClientsStore,
+  isAgentClient,
+  levelOf,
+  setupText,
+  WORKING_MS,
+} from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -436,6 +443,74 @@ describe("ClientsStore", () => {
     expect(t.store.getSnapshot().working.has(id)).toBe(true);
     await new Promise((r) => setTimeout(r, 80));
     expect(t.store.getSnapshot().working.has(id)).toBe(false);
+  });
+
+  it("uses the one figure of working, five seconds, by default", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup();
+      const store = new ClientsStore(t.real, {});
+      disposers.push(() => store.dispose());
+      const agent = createCoreClient(inProcessTransport(t.pair("Claude Desktop", ["read"])));
+      await started({ ...t, store });
+      const id = store.getSnapshot().clients[0]?.id as ClientID;
+      await agent.call("tags.list", {});
+      await vi.advanceTimersByTimeAsync(WORKING_MS - 1);
+      expect(store.getSnapshot().working.has(id)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(store.getSnapshot().working.has(id)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says what the agent watch says: the same events, the same answer, ended by disconnect and pause", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup();
+      const store = new ClientsStore(t.real, {});
+      const watch = new AgentWatch(t.real);
+      disposers.push(
+        () => store.dispose(),
+        () => watch.dispose(),
+      );
+      watch.start();
+      const conn = t.pair("Claude Desktop", ["read"]);
+      const agent = createCoreClient(inProcessTransport(conn));
+      await started({ ...t, store });
+      const id = store.getSnapshot().clients[0]?.id as ClientID;
+      const both = () => [
+        store.getSnapshot().working.has(id),
+        watch.getSnapshot().working.some((w) => w.clientId === id),
+      ];
+      expect(both()).toEqual([false, false]);
+      await agent.call("tags.list", {});
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(both()).toEqual([true, true]);
+      // A second command restarts both.
+      await agent.call("tags.list", {});
+      await vi.advanceTimersByTimeAsync(WORKING_MS - 1);
+      expect(both()).toEqual([true, true]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(both()).toEqual([false, false]);
+      // Agents paused: both end at once (the toolbar stops its watch when the store says paused).
+      await agent.call("tags.list", {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(both()).toEqual([true, true]);
+      await store.setAgentsPaused(true);
+      if (store.getSnapshot().agentsPaused) watch.stopAll();
+      expect(both()).toEqual([false, false]);
+      await store.setAgentsPaused(false);
+      // A disconnect: both end at once.
+      await agent.call("tags.list", {});
+      await vi.advanceTimersByTimeAsync(0);
+      expect(both()).toEqual([true, true]);
+      conn.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(both()).toEqual([false, false]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lists waiting requests but cannot answer them (only the pairing panel can)", async () => {

@@ -60,7 +60,7 @@ async function pauseAhead(page: Page): Promise<void> {
   }
 }
 
-/** The app adds, then stops: two seconds after its last command it no longer works. */
+/** The app adds, then stops: five seconds after its last command it no longer works. */
 async function addsAndStops(page: Page, counts: number[]): Promise<void> {
   await page.clock.install();
   await openStory(page, LIVE);
@@ -70,7 +70,7 @@ async function addsAndStops(page: Page, counts: number[]): Promise<void> {
   const dot = row(page, "Interiors").locator(".sq-shell-rail-dot");
   await expect(dot).toHaveAttribute("data-working", "");
   await expect(dot).toHaveAccessibleName(`${named("Claude Desktop")} is working here`);
-  await page.clock.runFor(2100);
+  await page.clock.runFor(5100);
   await page.clock.resume();
   await expect(dot).not.toHaveAttribute("data-working");
 }

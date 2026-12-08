@@ -69,7 +69,7 @@ async function listen(page: Page): Promise<() => Promise<string[]>> {
   return () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
 }
 
-test("an app connects (a dot), works (the capsule), and two seconds after its last command the dot is back", async ({
+test("an app connects (a dot), works (the capsule), and five seconds after its last command the dot is back", async ({
   page,
 }) => {
   await page.clock.install();
@@ -83,7 +83,7 @@ test("an app connects (a dot), works (the capsule), and two seconds after its la
   await act(page, "Claude Desktop", "tag");
   await expect(capsule(page)).toContainText(`${named("Claude Desktop")} is tagging`);
   await expect(acorn(page)).toHaveCount(0);
-  await page.clock.runFor(1900);
+  await page.clock.runFor(4900);
   await expect(capsule(page)).not.toHaveAttribute("data-leaving");
   await page.clock.runFor(200);
   await page.clock.resume();
@@ -159,7 +159,7 @@ test("Undo on a row undoes that change and the row says so; Cmd+Z takes the undo
   await act(page, "Claude Desktop", "collect");
   await expect(capsule(page)).toBeVisible();
   // Once the app has stopped, the acorn opens the popover.
-  await page.clock.runFor(2100);
+  await page.clock.runFor(5100);
   await page.clock.resume();
   await expect(capsule(page)).toHaveCount(0);
   await acorn(page).click();
@@ -261,7 +261,7 @@ test("focus is never left to the page: not when the capsule leaves, nor when the
   await pauseAhead(page);
   await act(page, "Claude Desktop", "tag");
   await page.locator("#sq-agents-capsule").focus();
-  await page.clock.runFor(2100);
+  await page.clock.runFor(5100);
   await page.clock.resume();
   await expect(capsule(page)).toHaveCount(0);
   await expect(acorn(page)).toBeFocused();
@@ -367,6 +367,15 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
 }) => {
   await page.setViewportSize({ width: 1095, height: 800 });
   await openStory(page, "app-agents-at-work--working-narrow");
+  // The capsule's own fade-in on opening has ended: only then does "it does not fade in again"
+  // below mean the resize, not a slow machine still showing the first fade.
+  await expect
+    .poll(() =>
+      capsule(page).evaluate(
+        (el) => el.getAnimations().filter((a) => a.playState === "running").length,
+      ),
+    )
+    .toBe(0);
   const pause = capsule(page).getByRole("button", { name: "Pause" });
   await pause.focus();
   await page.setViewportSize({ width: 1024, height: 800 });
