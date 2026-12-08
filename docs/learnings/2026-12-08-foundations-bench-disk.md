@@ -1,0 +1,4 @@
+- A browser's NativeMessagingHosts folder is shared: other apps rewrite their manifests there at any time, so a guard that stats the whole folder fails falsely; watch entry names plus `com.squurl.*` facts only.
+- The bench's library: the grid reads only `thumb768` (apps/mac-ui/src/media.ts), so the writer hard-links each item's original and `thumb1536` to it: about 72 KB an item, 3.6 GB at 50,000.
+- `du` counts a hard-linked file once, under whichever path it meets first: measure a library whole, not folder by folder.
+- `just bench` checks free space before writing anything and exits 75 when short; give it at least 15 GB free.
