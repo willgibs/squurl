@@ -241,7 +241,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   // Round 11 lists "Choose dates…" last among the dates.
   const choosing =
     typed?.form === "added" &&
-    offered.length > 0 &&
+    dismissed !== p.search &&
     CHOOSE.toLowerCase().includes(typed.value.trim().toLowerCase());
   if (choosing && typed)
     rows.push({
@@ -600,7 +600,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             // The list's title names it; no board gives a name for the others.
             aria-label={typed ? TYPED_TITLES[typed.form] : undefined}
           >
-            {typed && offered.length > 0 && TYPED_TITLES[typed.form] ? (
+            {typed && (offered.length > 0 || choosing) && TYPED_TITLES[typed.form] ? (
               <div className="sq-menu-group-label" role="presentation">
                 {TYPED_TITLES[typed.form]}
               </div>

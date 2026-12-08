@@ -1694,11 +1694,16 @@
   color: inherit;
 }
 .sq-shell-search-chip-open:focus-visible {
+  outline: none;
   border-radius: 4px;
   box-shadow: var(--sq-focus-ring);
 }
 
-/* Round 13, board 1 (w1): the picker of chosen dates, in place of the list. */
+/* Round 13, board 1 (w1): the picker of chosen dates, in place of the list. While focus is in
+   it the capsule keeps its ring, as drawn. */
+.sq-shell-search:has(.sq-shell-dates:focus-within) .sq-search {
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-lift);
+}
 .sq-shell-dates {
   right: auto;
   width: 586px;

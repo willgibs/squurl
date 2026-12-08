@@ -102,7 +102,13 @@ function DatesStory({ prepare, drive }: Setup): ReactElement {
       const start = await prepare(client);
       const { libraryId } = await ids(client);
       const key = `search.recent:${libraryId}`;
-      const kept = storyPreferences(start.recent ? { [key]: JSON.stringify(start.recent) } : {});
+      // Another library's recent searches sit beside this one's: forgetting never touches them.
+      const other = {
+        "search.recent:lib_other": JSON.stringify([{ words: "kept", conditions: [] }]),
+      };
+      const kept = storyPreferences(
+        start.recent ? { [key]: JSON.stringify(start.recent), ...other } : {},
+      );
       window.__datesMock = {
         library,
         preferences: kept,

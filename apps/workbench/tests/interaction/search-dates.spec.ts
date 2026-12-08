@@ -17,6 +17,10 @@ async function open(page: Page, story: string): Promise<void> {
   await openStory(page, `app-search-dates--${story}`);
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
 }
+/** Another library's recent searches, as kept: forgetting never touches them. */
+const otherLibrary = (page: Page) =>
+  page.evaluate(() => window.__datesMock?.preferences?.initial["search.recent:lib_other"]);
+const OTHER = JSON.stringify([{ words: "kept", conditions: [] }]);
 /** The recent searches as kept in the preference store. */
 const kept = (page: Page) =>
   page.evaluate(() => {
@@ -32,12 +36,16 @@ test("Choose dates… by keyboard: arrows, Page Up and Down, Return on a day, Es
   await input(page).fill("added:");
   const choose = page.locator(".sq-shell-suggest").getByRole("option", { name: "Choose dates…" });
   await expect(choose).toBeVisible();
+  const ring = () => page.locator(".sq-search").evaluate((el) => getComputedStyle(el).boxShadow);
+  const focusedRing = await ring();
   // Choose dates… is the last row, after Before this year.
   for (let i = 0; i < 5; i++) await input(page).press("ArrowDown");
   await expect(choose).toHaveAttribute("aria-selected", "true");
   await input(page).press("Enter");
   await expect(from(page)).toBeFocused();
   await expect(page.getByText("Added: choose dates")).toBeVisible();
+  // The capsule keeps its ring while focus is in the picker, as drawn (w1).
+  await expect.poll(ring).toBe(focusedRing);
   // The month's one Tab stop is today; WebKit does not Tab to buttons, so focus it.
   const stop = picker(page).locator(".sq-shell-dates-grid [tabindex='0']");
   await expect(stop).toHaveAccessibleName("Monday, March 9, 2026");
@@ -66,14 +74,15 @@ test("Choose dates… by keyboard: arrows, Page Up and Down, Return on a day, Es
 });
 
 test("Tab goes From, To, the month, Add", async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", "Playwright WebKit does not Tab to buttons");
+  // WebKit, as Safari by default, Tabs only to fields; Option-Tab reaches buttons too.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   await open(page, "picker-filled");
   await from(page).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(to(page)).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(day(page, "Friday, March 27, 2026")).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(picker(page).getByRole("button", { name: "Add" })).toBeFocused();
 });
 
@@ -153,6 +162,7 @@ test("the × forgets one recent search; it never runs it, and stays forgotten", 
   await expect(page.getByText("Remove from Recent", { exact: true }).first()).toBeVisible();
   await x.dblclick();
   await expect(recentRows(page)).toHaveCount(3);
+  expect(await otherLibrary(page)).toBe(OTHER);
   await expect(input(page)).toBeFocused();
   await expect(input(page)).toHaveValue("");
   expect((await kept(page)).map((s) => s.words)).toEqual(["grid", "", ""]);
@@ -190,6 +200,7 @@ test("Clear forgets them all and the list stays open", async ({ page }) => {
   await open(page, "recent-forget");
   await page.locator(".sq-shell-suggest-clear").dblclick();
   await expect(recentRows(page)).toHaveCount(0);
+  expect(await otherLibrary(page)).toBe(OTHER);
   await expect(page.locator(".sq-shell-suggest")).toBeVisible();
   await expect(input(page)).toBeFocused();
   expect(await kept(page)).toEqual([]);
@@ -206,4 +217,15 @@ test("the picker stays inside a 1024 px window", async ({ page }) => {
   const box = await picker(page).boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 1024).toBe(true);
   expect(box?.width).toBe(586);
+});
+
+test("Choose dates… stays while its own name is typed", async ({ page }) => {
+  await open(page, "chip-since");
+  await input(page).focus();
+  await input(page).fill("added: choose");
+  const choose = page.locator(".sq-shell-suggest").getByRole("option", { name: "Choose dates…" });
+  await expect(choose).toBeVisible();
+  await expect(page.locator(".sq-shell-suggest [role='option']")).toHaveCount(1);
+  await input(page).press("Enter");
+  await expect(from(page)).toBeFocused();
 });
