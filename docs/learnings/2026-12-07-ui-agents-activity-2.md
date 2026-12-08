@@ -1,0 +1,5 @@
+- 2026-12-07 (activity feed complete): the feed classifies by `Activity.clientKind` (`activityKind` in packages/data/src/activity.ts); only rows written before 0.10.0 fall back to `clients.list`. Reads stay in `ActivitySession.changes` with `read` set (the toolbar popover reads its words from there).
+- packages/ui cannot import `@squurl/api` (not a dependency): a contract constant reaches a ui component as a prop from packages/app (the feed's `kept` sentence is `ACTIVITY_KEPT` from shell/messages.ts).
+- `Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" })` gives "9:38 PM" in en-US and "9:05" (not "09:05") in en-GB; the snap matrix records in en-US, so any time in a picture is 12-hour.
+- At 12 px system-ui with tabular numbers, "12:59 AM" is about 66 px wide and "21:38" about 36.5 px (WebKit and Chromium alike).
+- In the mock, an agent call with no `batchId` is its own batch, so a story makes a session of reads only by reading without one, and a mixed session by passing the batch of its first change.
