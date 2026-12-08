@@ -122,6 +122,69 @@ import Testing
         #expect(available == 3)
     }
 
+    /// Odd names, a missing file and a symbolic link are held and answered exactly as a drop
+    /// answers them (`items.add` then takes or refuses each as it does a drop's); nothing crashes.
+    @Test func oddPathsAreAnsweredAsADropAnswersThem() throws {
+        let (opened, root) = makeOpened()
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: "squurl-odd-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: root)
+        }
+        let names = [
+            "with space.png", "Ünïcødé 写真.png", "new\nline.png", "\u{202E}gnp.exe",
+            String(repeating: "a", count: 250) + ".png", "missing.png", "link.png",
+        ]
+        let urls = names.map { folder.appending(path: $0) }
+        for url in urls.dropLast(2) { try Data([0x89, 0x50]).write(to: url) }
+        try FileManager.default.createSymbolicLink(at: urls[6], withDestinationURL: urls[0])
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        opened.libraryOpened()
+
+        #expect(opened.receive(urls))
+        #expect(opened.take() == FileIntake.paths(urls))
+
+        board.clearContents()
+        board.writeObjects(urls.map { $0 as NSURL })
+        var error: NSString?
+        SquurlServices(opened: opened).addToSquurl(board, userData: nil, error: &error)
+        #expect(try paths(opened) == urls.map { $0.path(percentEncoded: false) })
+        #expect(error == nil)
+    }
+
+    /// A paste and a Services picture share the temporary folder; each token releases its own
+    /// file only.
+    @Test func aPasteAndAServicesPictureAreReleasedApart() throws {
+        let (opened, root) = makeOpened()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let intake = FileIntake(
+            webView: ShellWebView(frame: .zero, configuration: .init()), temporaryRoot: root)
+        let board = NSPasteboard(name: NSPasteboard.Name("squurl-test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        intake.pasteboard = board
+        opened.libraryOpened()
+
+        board.clearContents()
+        board.setData(Data([1, 2]), forType: .png)
+        let paste = try json(try intake.pasteFiles())
+        let pastePath = try #require((paste["paths"] as? [String])?.first)
+        let pasteToken = try #require(paste["release"] as? String)
+        #expect(opened.receive(picture: Data([3, 4]), ext: "png"))
+        let sent = try json(opened.take())
+        let sentPath = try #require((sent["paths"] as? [String])?.first)
+        let sentToken = try #require(sent["release"] as? String)
+        #expect(pastePath != sentPath && pasteToken != sentToken)
+
+        try intake.releasePasted(#"{"release":"\#(pasteToken)"}"#)
+        #expect(!FileManager.default.fileExists(atPath: pastePath))
+        #expect(FileManager.default.contents(atPath: sentPath) == Data([3, 4]))
+        try intake.releasePasted(#"{"release":"\#(sentToken)"}"#)
+        #expect(!FileManager.default.fileExists(atPath: sentPath))
+    }
+
     /// A copy that hands over quits before it reads anything the system gave it; the running
     /// copy hears only "show the window", whatever a notification carries.
     @Test func aCopyHandingOverPassesNoFiles() async throws {
@@ -163,8 +226,12 @@ import Testing
             #expect(document["CFBundleTypeRole"] as? String == "Viewer")
             #expect(document["LSHandlerRank"] as? String == "Alternate")
             let types = try #require(document["LSItemContentTypes"] as? [String])
-            #expect(types.count == 12)
-            #expect(!types.contains { $0 == "public.folder" || $0.hasPrefix("public.plain") })
+            #expect(
+                types == [
+                    "public.png", "public.jpeg", "public.heic", "public.heif", "public.avif",
+                    "org.webmproject.webp", "com.compuserve.gif", "com.microsoft.bmp",
+                    "public.tiff", "com.adobe.pdf", "public.mpeg-4", "com.apple.quicktime-movie",
+                ])
         }
         #expect(plist["CFBundleURLTypes"] == nil)
         let service = try #require((plist["NSServices"] as? [[String: Any]])?.first)
