@@ -12,6 +12,7 @@ rows:
       - "canvases"
     lane: ui
     status: in-progress
+    note: "Files dropped on the window are tested. Missing: the page takes a drag only when it carries files (Shell.tsx), so a dropped link or a picture dragged from a browser is ignored; files dropped on a collection in the rail still go to the whole library. No test of either."
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - apps/mac-ui/src/hosts.test.ts
@@ -25,6 +26,7 @@ rows:
       - "a preview of the page behind a link"
     lane: ui
     status: in-progress
+    note: "A pasted picture or file is tested. Missing: the paste handler takes files only, so a pasted web address adds nothing; no test of one."
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - apps/mac-ui/src/hosts.test.ts
@@ -38,6 +40,7 @@ rows:
       - "a live page inside the app"
     lane: core
     status: in-progress
+    note: "Links from the extension, an agent and the command line are tested (scenarios, extension tests), and Open link goes to the browser. Missing: the window cannot save an address (see drag-drop and paste), and the extension cannot keep a picture of the visible page (no captureVisibleTab; lane EX2 has not landed)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/13-sync-upsert.yaml
@@ -52,7 +55,8 @@ rows:
     title: "Drop files on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
     reference: "Dock-icon drops, file associations, a macOS Services item"
     lane: shell
-    status: in-progress
+    status: done
+    note: "Done by tests down to the system's edge: the Info.plist test checks the document types and the Add to Squurl service, OpenedFilesTests the Services provider and held paths, and smoke-debug.sh sends an open-documents event. A real Dock drop, Open With and the Services menu are hand checks for Will, NOT PROVEN BY A SCRIPT."
     tests:
       - native/Tests/SquurlShellTests/OpenedFilesTests.swift
       - packages/app/src/shell/opened.test.ts
@@ -63,7 +67,8 @@ rows:
     title: "The same file is never added twice: the window says it is already in your library, in the Trash or hidden."
     reference: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
-    status: done
+    status: in-progress
+    note: "The core says duplicate, trashed or hidden (scenario 03), and the toast for a duplicate in the library is tested. Missing: no test of the window's words when the duplicate is in the Trash or hidden (Shell.tsx has the branches). Done again when one test asserts both."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/03-duplicate-add.yaml
@@ -77,6 +82,7 @@ rows:
       - "videos that play in the grid under the pointer"
     lane: core
     status: in-progress
+    note: "Thumbnails, posters and playing a video in the focused view are tested. Missing: FocusPlayer has a failed state, but no test shows that a video that cannot be played says so."
     tests:
       - native/Tests/SquurlIngestTests/PipelineTests.swift
       - native/Tests/SquurlIngestTests/ProbeTests.swift
@@ -98,6 +104,7 @@ rows:
       - "keeping the samples as the start of a library"
     lane: ui
     status: planned
+    note: "Lane FL1 has not landed: no Try the sample library button, no swap to the samples, no Leave."
     tests: []
   - id: organize.collections
     area: organize
@@ -105,6 +112,7 @@ rows:
     reference: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
     lane: core
     status: in-progress
+    note: "Create, rename, delete, reorder, color, choosing a cover (collections.spec.ts Use as cover; collections.test.ts) and a save in many collections are tested; an agent's nesting is tested (scenario 08, collections-review.spec.ts). Missing: nesting by hand, because the window never sends a parentId."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/08-collections.yaml
@@ -112,7 +120,6 @@ rows:
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/collections-review.spec.ts
       - native/Tests/SquurlStoreTests/ReorderTests.swift
-    note: "Create, rename, delete, reorder, colour and membership are covered. Missing: choosing a cover image (only 'show newest'), a UI for the one level of nesting (the API has it), tests of nesting end to end."
   - id: organize.featured-crate
     area: organize
     title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
@@ -128,6 +135,7 @@ rows:
       - "suggestions to merge tags that look alike"
     lane: core
     status: in-progress
+    note: "Autocomplete, tagging, and renaming and deleting through the core are tested. Missing: no test of tagging a whole selection from the selection bar (the button exists), and no Tags page in Settings (its pages are General, Browser, Agents, Activity, About)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/09-tags.yaml
@@ -142,11 +150,16 @@ rows:
       - "a filter by source"
       - "a slider for the card size"
     lane: ui
-    status: in-progress
+    status: done
+    note: "All, Inbox, Hidden, Trash, the kind filter, three orders and three card sizes are tested (views.spec.ts, trash.spec.ts, dragging.spec.ts for Hidden, preferences.spec.ts)."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/07-trash-hide.yaml
       - apps/workbench/tests/interaction/shell.spec.ts
+      - apps/workbench/tests/interaction/views.spec.ts
+      - apps/workbench/tests/interaction/trash.spec.ts
+      - apps/workbench/tests/interaction/dragging.spec.ts
+      - apps/workbench/tests/interaction/preferences.spec.ts
   - id: organize.hide-trash
     area: organize
     title: "Hide from the library; the Trash with Restore, Delete Forever and Empty Trash, and deletion after thirty days."
@@ -233,6 +246,7 @@ rows:
       - "a toolbar that rolls away on scroll"
     lane: ui
     status: in-progress
+    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested. Missing: no test that a card shows its own color until its picture loads (MasonryGrid sets it; grid.spec.ts only checks the loaded mark)."
     tests:
       - packages/app/demo/e2e/grid.spec.ts
       - packages/app/src/grid/layout.test.ts
@@ -248,6 +262,7 @@ rows:
       - "a strip of neighboring pictures"
     lane: ui
     status: in-progress
+    note: "The morph, zoom and pan, J and K, and video play, seek and mute are tested. Missing: no test that the Inspector steps aside in a narrow window."
     tests:
       - packages/app/demo/e2e/grid.spec.ts
       - apps/workbench/tests/interaction/shell.spec.ts
@@ -258,7 +273,7 @@ rows:
     reference: "Quick Look on spacebar"
     lane: shell
     status: in-progress
-    note: "The only test is that a reload clears the Quick Look items. Missing: a test that Space on a selected save reaches shell.quickLook."
+    note: "The only test is that a reload clears the Quick Look items. Missing: a test that Space on a selected save reaches shell.quickLook and that a second Space closes it."
     tests:
       - native/Tests/SquurlShellTests/NativeCommandTests.swift
   - id: view.detail-panel
@@ -270,6 +285,7 @@ rows:
       - "a thumbnail that tilts"
     lane: ui
     status: in-progress
+    note: "Title, date, source, palette, tags, collections, note, picture text and file facts are tested. Missing: similar saves (lane ML1 has not landed)."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
   - id: view.find-similar
@@ -280,7 +296,7 @@ rows:
       - "falling back to the palette when a picture has not been read"
     lane: intelligence
     status: in-progress
-    note: "items.similar answers on both cores, for agents as find_similar and on the command line as squurl similar; the app has no way to ask for it yet (nothing drawn)."
+    note: "items.similar answers on both cores, for agents as find_similar and on the command line as squurl similar, and says when pictures are still being read (SimilarToolTests, CLITests). Missing: the window has no way to ask (lane ML1 has not landed)."
     tests:
       - native/Tests/SquurlIntelligenceTests/SimilarityTests.swift
       - packages/api/conformance/scenarios/49-similar-pictures.yaml
@@ -298,7 +314,7 @@ rows:
       - "save a copy elsewhere"
     lane: shell
     status: in-progress
-    note: "Open link, Copy link address and Show in Finder (the Inspector) go through shell.openExternal, shell.copyText and shell.reveal in the Mac app; the menu has no reveal item yet."
+    note: "Open link, Copy link address, Add to collection, Use as cover and, in the Trash, Restore and Delete Forever are tested. Missing: Quick Look, copy the picture, share, show in Finder, open in the default app, more like this, rename, hide and move to the Trash are not in the card menu."
     tests:
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/host-commands.spec.ts
@@ -309,7 +325,7 @@ rows:
     reference: "Drag out of the app as a native file"
     lane: shell
     status: in-progress
-    note: "shell.beginFileDrag exists but the page never calls it, and no test covers it."
+    note: "shell.beginFileDrag exists but the page never calls it, and no test covers it. The spike (docs/spikes) measured it; the lane has not landed."
     tests: []
   - id: search.view-chips
     area: search
@@ -319,6 +335,7 @@ rows:
       - "a condition for an author"
     lane: ui
     status: in-progress
+    note: "Tag, collection, kind, preset and chosen dates, untagged, recent searches and filtering in place are tested. Missing: the color chip (CO1 has not landed; ItemFilter has no color)."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
@@ -338,6 +355,7 @@ rows:
       - "before: and after:"
     lane: core
     status: planned
+    note: "tag:, in:, kind:, added: and untagged turn into chips (conditions.test.ts, search-chips.spec.ts), but the title also asks for color:, which waits for CO1. Status stays planned until CO1 lands."
     tests: []
   - id: search.full-text
     area: search
@@ -347,6 +365,7 @@ rows:
       - "the text of tweets"
     lane: core
     status: in-progress
+    note: "Title, note, source, file name, tags and the text in the picture are found, with a reason for each match (scenarios 39, 43, 58, 59). Missing: what the picture shows is not searchable (labels are stored only as suggested tags; lanes LB1 and LB2), and no test for matching in every script."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
@@ -368,6 +387,7 @@ rows:
     reference: "Color search by Delta-E in LAB against stored palettes"
     lane: core
     status: in-progress
+    note: "Palettes are stored in Lab (ColourTests). Missing: no way to find saves by color; the color filter in the API and the chip wait for CO0 and CO1."
     tests:
       - native/Tests/SquurlIngestTests/ColourTests.swift
   - id: search.semantic
@@ -383,11 +403,13 @@ rows:
     after_1_0:
       - "boards"
     lane: ui
-    status: in-progress
+    status: done
+    note: "Saves, collections, tags, commands and the same conditions (chips carried over, typed forms, the caption) are tested."
     tests:
       - apps/workbench/tests/interaction/palette.spec.ts
       - packages/app/src/palette/registry.test.ts
       - packages/data/src/palette.test.ts
+      - apps/workbench/tests/interaction/search-palette.spec.ts
   - id: boards.list
     area: boards
     title: "Boards list with canvas previews and sorting"
@@ -428,6 +450,7 @@ rows:
       - "reading a library again on demand"
     lane: intelligence
     status: in-progress
+    note: "Text, vector and suggested tags are read on this Mac and tested, with the note at the rail's foot (reading.spec.ts). Missing: no test that what a picture shows reaches search, and labels are not yet shown to a person (lanes LB1 and LB2)."
     tests:
       - packages/api/conformance/scenarios/41-picture-analysis.yaml
       - packages/api/conformance/scenarios/42-image-text-cut.yaml
@@ -458,6 +481,7 @@ rows:
       - "export and wipe"
     lane: ui
     status: in-progress
+    note: "General, Browser, Agents, Activity and About pages exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-browser.spec.ts). Missing: Capture (folders Squurl watches, the iPhone), a Tags page, appearance and updates."
     tests:
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/api/conformance/scenarios/63-app-info.yaml
@@ -466,7 +490,6 @@ rows:
       - native/Tests/SquurlIPCTests/Service/SettingsFactsTests.swift
       - native/Tests/SquurlIPCTests/Service/ServiceTwinsTests.swift
       - native/Tests/SquurlShellTests/HostCommandTests.swift
-    note: "app.info, library.storage (API 0.12.0), shell.revealLibrary and shell.revealApp answer what the General and About pages need (version, build, an app that runs from a temporary place, where the library is and its size); the pages themselves are not built yet."
   - id: system.snapshots
     area: system
     title: "Squurl copies the library's index every day (seven daily and four weekly copies are kept), checks the library for damage, and offers the newest copy when the library cannot be opened."
@@ -475,6 +498,7 @@ rows:
       - "exporting the library as a zip"
     lane: core
     status: in-progress
+    note: "Daily copies with seven daily and four weekly kept, and the integrity check, are tested (SnapshotTests, HardeningTests). Missing: a library that cannot be opened is said so (LibraryOpenFailureTests) but nothing offers the newest copy."
     tests:
       - native/Tests/SquurlStoreTests/SnapshotTests.swift
       - native/Tests/SquurlStoreTests/HardeningTests.swift
@@ -487,6 +511,7 @@ rows:
       - "a toast in a window of its own"
     lane: shell
     status: in-progress
+    note: "One running copy and window restore are tested (SingleInstanceTests, WindowPlacementTests), and the undo toast. Missing: the first-launch sample library (FL1), What's new (ST5), the daily update check, and a test of the menu bar and icon."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - native/Tests/SquurlShellTests/SingleInstanceTests.swift
@@ -504,6 +529,7 @@ rows:
       - "the canvas tool keys"
     lane: ui
     status: in-progress
+    note: "Cmd+K, Cmd+F, Cmd+1 and 2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K and Escape are tested. Missing: no test that Space reaches Quick Look from the grid."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
@@ -536,6 +562,7 @@ rows:
       - "capturing an area"
     lane: extension
     status: planned
+    note: "Right-click saves and the popup's connection state are tested. Missing: the popup has no Save this page, Keep the visible page, Show in Squurl or Open Squurl, and no count of waiting saves (lane EX2 has not landed)."
     tests: []
   - id: extension.x-sync
     area: extension
