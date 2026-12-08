@@ -1,0 +1,5 @@
+- A macOS 26 `.icon` is plain files (`icon.json` + `Assets/*.svg`): a script can write it; keys are `fill`, `fill-specializations` (`{appearance: "dark", value: "automatic"}`), `groups[].layers[]` (`image-name`, `name`, layer `fill-specializations`). No per-size pictures: only appearance, idiom and localization specialize.
+- `/usr/bin/ictool` is only the actool shim; the real one is `Icon Composer.app/Contents/Executables/ictool` and renders any rendition headless (`--export-image --platform macOS --rendition Default|Dark|ClearLight|TintedDark ...`), no window.
+- XcodeGen 2.46 takes `- path: AppIcon.icon, type: file, buildPhase: resources` (as `wrapper.icon`); `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` makes actool write `AppIcon.icns`, `Assets.car` and CFBundleIconName/CFBundleIconFile into the processed Info.plist.
+- Vite (the site) imports `?raw` from outside its folder (`brand/icon/app-icon.svg`) without config.
+- `scripts/icons.ts --check` compares PNGs by their inflated rows, not their bytes: zlib builds may deflate differently on Linux CI.
