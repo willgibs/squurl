@@ -369,6 +369,26 @@ export class MockService {
    * apply to the next request.
    */
   access(client: MockClient): { reason: string; message: string; retryable?: boolean } | null {
+    const denied = this.denial(client);
+    if (denied) return denied;
+    const row = this.records.get(client.id);
+    if (row && client.kind !== "app") {
+      client.name = row.name;
+      client.scopes = [...row.scopes];
+      row.lastSeenAt = this.lib.now();
+    }
+    return null;
+  }
+
+  /** True while the session's client is paused, alone or with every agent. Changes nothing. */
+  paused(client: MockClient): boolean {
+    return this.denial(client)?.reason === "paused";
+  }
+
+  /** `access` without its refresh: the ACCESS_DENIED reason, or null. */
+  private denial(
+    client: MockClient,
+  ): { reason: string; message: string; retryable?: boolean } | null {
     if (client.kind === "app") return null;
     if (this.registryUnavailable) {
       return {
@@ -397,9 +417,6 @@ export class MockService {
         retryable: true,
       };
     }
-    client.name = row.name;
-    client.scopes = [...row.scopes];
-    row.lastSeenAt = this.lib.now();
     return null;
   }
 

@@ -4,6 +4,12 @@ import Foundation
 import SquurlModels
 import Synchronization
 
+/// A session whose client can be paused. While `eventsHeld` is true its connection writes no
+/// event line; `control` lines still go out, so the client learns it is paused and resumed.
+protocol SocketEventHold: AnyObject, Sendable {
+    var eventsHeld: Bool { get }
+}
+
 /// One accepted connection. The host uses it to send `control` lines (`state`, `scopes`,
 /// `batch`) and to end it with `bye`.
 public final class SocketConnection: Sendable {
@@ -30,6 +36,8 @@ public final class SocketConnection: Sendable {
         var answering = 0
         var nextToken = 0
         var eventPump: Task<Void, Never>?
+        /// Event lines dropped because the client was paused when each was due.
+        var heldEvents = 0
         /// Host code the handshake is waiting on (authenticator, session provider); cancelled
         /// when the connection ends so a pairing prompt can be withdrawn.
         var hostTask: Task<Void, Never>?
@@ -62,6 +70,8 @@ public final class SocketConnection: Sendable {
     var session: (any SocketSession)? { state.withLock { $0.session } }
     /// What the client said in `hello`.
     public var hello: SocketHello? { state.withLock { $0.hello } }
+    /// Event lines dropped so far because the client was paused (tests wait on it).
+    var heldEvents: Int { state.withLock { $0.heldEvents } }
 
     /// Sends one host-made `control` line (a JSON object) to a client that has had `welcome`.
     /// False before `welcome` (the authenticator talks through `SocketHandshake` instead) and
@@ -337,10 +347,18 @@ public final class SocketConnection: Sendable {
     private func startEvents(_ session: any SocketSession, wanted: Set<String>) {
         guard !wanted.isEmpty else { return }
         let channel = self.channel
-        let pump = Task {
+        let hold = session as? any SocketEventHold
+        let pump = Task { [weak self] in
             for await event in session.events {
                 guard let name = Self.eventName(event), wanted.contains(name) else { continue }
-                guard await channel.waitForCapacity(), channel.send(event) else { break }
+                guard await channel.waitForCapacity() else { break }
+                // Asked as the line is written, so nothing reaches a client paused meanwhile;
+                // the line is dropped, never kept for later.
+                if hold?.eventsHeld == true {
+                    self?.state.withLock { $0.heldEvents += 1 }
+                    continue
+                }
+                guard channel.send(event) else { break }
             }
         }
         let stopped = state.withLock { state -> Bool in

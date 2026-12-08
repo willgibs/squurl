@@ -534,3 +534,47 @@ test("pausing or revoking a client refuses its requests already under way", asyn
   });
   await expect(revoked).rejects.toMatchObject({ error: { details: { reason: "revoked" } } });
 });
+
+test("a paused connection hears no event, and none is replayed after a resume", async () => {
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
+  const app = createApi(createCoreClient(inProcessTransport(lib.connect())));
+  const heard = new Map<string, string[]>();
+  const listen = (name: string, kind: "agent" | "cli") => {
+    const seen: string[] = [];
+    heard.set(name, seen);
+    lib.connect({ kind, name }).subscribe((e) => {
+      if (e.event === "changes") seen.push(e.activityId);
+    });
+  };
+  const counts = () => Object.fromEntries([...heard].map(([name, seen]) => [name, seen.length]));
+  let notes = 0;
+  const note = async () => {
+    notes += 1;
+    await app.items.add({ inputs: [{ kind: "note", text: `Note ${notes}` }] });
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  listen("One", "agent");
+  listen("Two", "cli");
+  await note();
+  expect(counts()).toEqual({ One: 1, Two: 1 });
+  // Paused alone while connected.
+  const one = (await app.clients.list()).clients.find((c) => c.name === "One");
+  const id = one?.id as NonNullable<typeof one>["id"];
+  await app.clients.setPaused({ id, paused: true });
+  await note();
+  expect(counts()).toEqual({ One: 1, Two: 2 });
+  await app.clients.setPaused({ id, paused: false });
+  expect(counts()).toEqual({ One: 1, Two: 2 });
+  await note();
+  expect(counts()).toEqual({ One: 2, Two: 3 });
+  // Every agent paused while connected, and a client paused at `hello`.
+  await app.clients.setAccess({ agentsPaused: true });
+  listen("Three", "agent");
+  await note();
+  expect(counts()).toEqual({ One: 2, Two: 3, Three: 0 });
+  await app.clients.setAccess({ agentsPaused: false });
+  expect(counts()).toEqual({ One: 2, Two: 3, Three: 0 });
+  await note();
+  expect(counts()).toEqual({ One: 3, Two: 4, Three: 1 });
+  expect(heard.get("Three")).toEqual(heard.get("One")?.slice(-1));
+});

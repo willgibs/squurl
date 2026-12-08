@@ -191,6 +191,8 @@ The extension and the iPhone are set up only in Settings, never by prompt. The e
 | Library switched | `bye` reason `library_changed` | Reconnect; unanswered requests fail APP_NOT_RUNNING, retryable. |
 | App quitting | `bye` reason `quitting` | Unanswered requests fail APP_NOT_RUNNING, retryable. |
 
+Events are not sent while a connection is paused, and none are replayed after a resume: the client catches up with `sync.changes` from its last position, as after any gap.
+
 A connection that closes without `bye` fails every unanswered request with APP_NOT_RUNNING, retryable. A client never re-sends a mutating request after a drop: it may have run.
 
 ## Worked examples

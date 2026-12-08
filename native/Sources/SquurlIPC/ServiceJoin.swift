@@ -368,7 +368,7 @@ extension ServiceError {
 /// One connection's session: every request is checked by the service against the identity
 /// from `welcome`, passed unchanged; the `layer: service` commands go to the service,
 /// everything else to a core session opened with the client's current name and scopes.
-final class JoinedSession: SocketSession {
+final class JoinedSession: SocketSession, SocketEventHold {
     let events: AsyncStream<Data>
     private let service: ClientService
     private let opener: any CoreSessionOpener
@@ -406,6 +406,15 @@ final class JoinedSession: SocketSession {
         // The first core session carries the events for the connection's whole life.
         events = first.events
         cores = Mutex(Cores(open: [Key(name: identity.name, scopes: identity.scopes): first]))
+    }
+
+    /// The registry's state as each event is due, never a directive's flag: a paused client
+    /// (alone, or with every agent) is written no event line.
+    var eventsHeld: Bool {
+        guard Grants.pausable(identity.kind),
+            case .failure(let error) = service.checkAccess(identity)
+        else { return false }
+        return error.reason == .paused
     }
 
     func handle(_ request: Data) async -> Data {
