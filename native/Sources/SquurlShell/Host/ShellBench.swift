@@ -37,6 +37,7 @@ import WebKit
             return out
         }
         let shown = options.frames && host.window?.isVisible == true
+        line("fact", "refreshHz", "\(NSScreen.main?.maximumFramesPerSecond ?? 0)")
         let laidOut = (try? await page(host, gridLaidOut))?["at"] as? Double
         line(
             "figure", "launchLaidOut", laidOut.map { seconds($0 / 1000 - processStart()) } ?? "",
@@ -70,7 +71,7 @@ import WebKit
             "samples", "searchP95", times.map { String(format: "%.3f", $0) }.joined(separator: ","),
             note)
         try? await Task.sleep(for: .seconds(60))
-        let (megabytes, processes) = memory()
+        let (megabytes, processes) = memory(host.webView)
         line(
             "figure", "memory", String(format: "%.1f", megabytes),
             processes + (shown ? "" : "; window not shown"))
@@ -242,19 +243,17 @@ import WebKit
         return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
     }
 
-    /// The memory a person sees in Activity Monitor: this process and every process the system
-    /// holds it responsible for (WebKit's content, networking and GPU processes), each named.
-    static func memory() -> (Double, String) {
-        typealias Responsible = @convention(c) (pid_t) -> pid_t
-        let symbol = dlsym(
-            UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
-        let responsible = symbol.map { unsafeBitCast($0, to: Responsible.self) }
-        let me = getpid()
-        var pids = [pid_t](repeating: 0, count: 8192)
-        let count = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
-        let mine =
-            [me]
-            + pids.prefix(max(count, 0)).filter { $0 != me && $0 > 0 && responsible?($0) == me }
+    /// The memory a person sees in Activity Monitor: this process and the page's WebKit
+    /// processes (content, GPU, networking), each named. WebKit's processes are children of
+    /// launchd and are attributed to whoever launched this copy (a terminal), so they are asked
+    /// of the web view itself, by its pid properties (WebKit SPI, read only in the bench).
+    static func memory(_ webView: WKWebView?) -> (Double, String) {
+        let keys = ["_webProcessIdentifier", "_gpuProcessIdentifier", "_networkProcessIdentifier"]
+        let web = keys.compactMap { key -> pid_t? in
+            guard let webView, webView.responds(to: NSSelectorFromString(key)) else { return nil }
+            return (webView.value(forKey: key) as? NSNumber).map { pid_t($0.int32Value) }
+        }
+        let mine = [getpid()] + Set(web.filter { $0 > 0 }).sorted()
         var total = 0.0
         var parts: [String] = []
         for pid in mine {

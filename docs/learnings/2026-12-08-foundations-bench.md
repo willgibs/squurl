@@ -1,0 +1,5 @@
+- `just bench` fills its library with `squurl-bench fill` (real ingest worker for thumbnails, analysis rows written directly under the real Vision method names, so the app queues no analysis); the real ingest with Vision took 380 s per 1,000 pictures under load 17, the writer 32 s.
+- A socket client of kind `cli` is rate limited (burst 120, then 10 a second): a timing loop must pace itself or it measures the bucket. `clients.create` through `AppService.handleAppRequest` writes `credentials/<label>.token` in the run's support folder; connect with that token, no pairing panel.
+- Memory as Activity Monitor counts it: `proc_pid_rusage` `ri_phys_footprint` of the app plus every pid whose `responsibility_get_pid_responsible_for_pid` (dlsym) is the app: that finds its WebKit processes, which have launchd as parent.
+- An off-screen window (Release `--bench`, Debug `--off-screen`) still lays the grid out, but `requestAnimationFrame` never fires: frame probes need a timeout and must say "no frames were drawn".
+- `CGWindowListCopyWindowInfo` with the app's pid (kCGWindowIsOnscreen) proves from a script, without showing anything, that a run put no window on the screen.

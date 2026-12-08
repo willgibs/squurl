@@ -30,13 +30,16 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/squurl-bench.XXXXXX")"
 lines="$tmp/lines.tsv"
 pid=""
 cleanup() {
+  local status=$?
   if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
   rm -rf "$tmp"
+  exit "$status"
 }
 trap cleanup EXIT
 
 load() { sysctl -n vm.loadavg | awk '{print $2}'; }
 fact() { printf 'bench\tfact\t%s\t%s\n' "$1" "$2" >> "$lines"; }
+div() { awk -v n="$1" -v d="$2" 'BEGIN { printf "%.1f", n / d }'; }
 figure() { printf 'bench\tfigure\t%s\t%s\t%s\t%s\n' "$1" "$2" "$(load)" "${3:-}" >> "$lines"; }
 
 # The real folders the app could serve from: the run must leave each as it found it (smoke.sh).
@@ -85,29 +88,28 @@ fact chip "$(sysctl -n machdep.cpu.brand_string)"
 fact cores "$(sysctl -n hw.ncpu)"
 fact memory "$(($(sysctl -n hw.memsize) / 1073741824)) GB"
 fact macOS "$(sw_vers -productVersion)"
-fact refreshHz "$(system_profiler SPDisplaysDataType 2>/dev/null | grep -o '[0-9.]*Hz' | head -n 1 || true)"
 fact commit "$(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo -dirty)"
 fact launch "cold: the first launch after the bench's own build, files in the OS cache"
 
 ditto -c -k --keepParent "$app" "$tmp/app.zip"
-figure download "$(awk "BEGIN{printf \"%.1f\", $(stat -f %z "$tmp/app.zip") / 1000000}")" "ditto zip of Squurl.app"
+figure download "$(div "$(stat -f %z "$tmp/app.zip")" 1000000)" "ditto zip of Squurl.app"
 
 ui="$app/Contents/Resources/ui"
 bytes=0
 for file in $(grep -oE '(src|href)="[^"]+\.js"' "$ui/index.html" | sed -E 's/^[a-z]+="\.?\/?//; s/"$//'); do
   bytes=$((bytes + $(gzip -c "$ui/$file" | wc -c)))
 done
-figure initialJS "$(awk "BEGIN{printf \"%.1f\", $bytes / 1000}")" "scripts index.html loads, gzip -6"
+figure initialJS "$(div "$bytes" 1000)" "scripts index.html loads, gzip -6"
 
 start=$(date +%s)
 "$helper" fill "$lib" 10000 2> /dev/null
 fact fill10k "$(($(date +%s) - start)) s"
-run_app --bench-launch "${frames[@]}" --library "$lib"
+run_app --bench-launch ${frames[@]+"${frames[@]}"} --library "$lib"
 
 start=$(date +%s)
 "$helper" fill "$lib" 50000 2> /dev/null
 fact fill50k "$(($(date +%s) - start)) s more"
-run_app --bench "${frames[@]}" --library "$lib"
+run_app --bench ${frames[@]+"${frames[@]}"} --library "$lib"
 
 if pnpm --filter @squurl/site measure > "$tmp/site.log" 2>&1; then :; fi
 lcp="$(grep -m1 'unthrottled' "$tmp/site.log" | sed -nE 's/.*LCP median ([0-9.]+) ms.*/\1/p')"
