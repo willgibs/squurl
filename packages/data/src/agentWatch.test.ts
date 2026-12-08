@@ -2,7 +2,7 @@ import type { BatchID, ClientID, Event } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
-import { AGENT_ROWS, AGENT_WORKING_MS, type AgentClock, AgentWatch } from "./index.ts";
+import { AGENT_ROWS, type AgentClock, AgentWatch, WORKING_MS } from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -74,9 +74,9 @@ function eventsOnly() {
 }
 
 describe("AgentWatch", () => {
-  it("counts an app as working until two seconds after its last command", async () => {
+  it("counts an app as working until five seconds after its last command", async () => {
     const { watch, clock, agent } = setup();
-    expect(AGENT_WORKING_MS).toBe(2000);
+    expect(WORKING_MS).toBe(5000);
     const claude = agent("Claude Desktop");
     expect(watch.getSnapshot().working).toEqual([]);
     await claude.client.call("tags.list", {});
@@ -84,12 +84,12 @@ describe("AgentWatch", () => {
     expect(watch.getSnapshot().working).toMatchObject([
       { name: "Claude Desktop", command: "tags.list" },
     ]);
-    clock.advance(AGENT_WORKING_MS - 1);
+    clock.advance(WORKING_MS - 1);
     expect(watch.getSnapshot().working).toHaveLength(1);
-    // Another command keeps it working: two seconds from this one.
+    // Another command keeps it working: five seconds from this one.
     await claude.client.call("items.query", {});
     await tick();
-    clock.advance(AGENT_WORKING_MS - 1);
+    clock.advance(WORKING_MS - 1);
     expect(watch.getSnapshot().working).toMatchObject([{ command: "items.query" }]);
     clock.advance(1);
     expect(watch.getSnapshot().working).toEqual([]);

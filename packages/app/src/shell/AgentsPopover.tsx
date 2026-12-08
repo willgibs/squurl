@@ -51,7 +51,7 @@ import {
 import { useActivity } from "./Settings.tsx";
 
 export interface AgentsAtWorkOptions {
-  /** Time for "how long ago" and the two seconds after a command (stories pass their own). */
+  /** Time for "how long ago" and the five seconds after a command (stories pass their own). */
   clock?: AgentClock | undefined;
 }
 

@@ -3,7 +3,7 @@
 //
 // Only `agent.activity` and `client.presence` events feed it: they are what this window received,
 // and nothing here is read back. The contract sends `agent.activity` when a request has been
-// answered (reads included), so an app counts as working from its first event until two seconds
+// answered (reads included), so an app counts as working from its first event until five seconds
 // after its last one, or until it disconnects. Who is connected, and pausing, are the clients
 // store's; a change's words and its undo are the activity store's (the Agents page's own).
 //
@@ -13,24 +13,10 @@
 // Newest first, at most five.
 import type { ActivityID, BatchID, ClientID, Event } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
+import { type AgentClock, markWorking, systemClock, WORKING_MS } from "./working.ts";
 
-/** How long an app still counts as working after its last command. */
-export const AGENT_WORKING_MS = 2000;
 /** How many rows "Just now" lists. */
 export const AGENT_ROWS = 5;
-
-/** Time for the store: tests and stories pass their own. */
-export interface AgentClock {
-  now(): number;
-  setTimeout(fn: () => void, ms: number): unknown;
-  clearTimeout(handle: unknown): void;
-}
-
-const systemClock: AgentClock = {
-  now: () => Date.now(),
-  setTimeout: (fn, ms) => setTimeout(fn, ms),
-  clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-};
 
 /** An app with a command under way or just answered. */
 export interface AgentAtWork {
@@ -110,12 +96,7 @@ export class AgentWatch {
 
   private saw(e: ActivityEvent): void {
     const at = this.clock.now();
-    const old = this.timers.get(e.clientId);
-    if (old !== undefined) this.clock.clearTimeout(old);
-    this.timers.set(
-      e.clientId,
-      this.clock.setTimeout(() => this.stop(e.clientId), AGENT_WORKING_MS),
-    );
+    markWorking(this.timers, this.clock, e.clientId, WORKING_MS, () => this.stop(e.clientId));
     const was = this.working.findIndex((w) => w.clientId === e.clientId);
     const now: AgentAtWork = { clientId: e.clientId, name: e.clientName, command: e.command };
     this.working =

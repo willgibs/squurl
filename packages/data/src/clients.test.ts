@@ -2,7 +2,7 @@ import type { ClientID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClientsStore, isAgentClient, levelOf, setupText } from "./index.ts";
+import { ClientsStore, isAgentClient, levelOf, setupText, WORKING_MS } from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -436,6 +436,25 @@ describe("ClientsStore", () => {
     expect(t.store.getSnapshot().working.has(id)).toBe(true);
     await new Promise((r) => setTimeout(r, 80));
     expect(t.store.getSnapshot().working.has(id)).toBe(false);
+  });
+
+  it("uses the one figure of working, five seconds, by default", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = setup();
+      const store = new ClientsStore(t.real, {});
+      disposers.push(() => store.dispose());
+      const agent = createCoreClient(inProcessTransport(t.pair("Claude Desktop", ["read"])));
+      await started({ ...t, store });
+      const id = store.getSnapshot().clients[0]?.id as ClientID;
+      await agent.call("tags.list", {});
+      await vi.advanceTimersByTimeAsync(WORKING_MS - 1);
+      expect(store.getSnapshot().working.has(id)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(store.getSnapshot().working.has(id)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lists waiting requests but cannot answer them (only the pairing panel can)", async () => {
