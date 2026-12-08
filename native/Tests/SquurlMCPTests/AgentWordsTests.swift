@@ -64,4 +64,13 @@ import Testing
         let get = Self.words(try #require(Catalog.toolsByName["get_items"]))
         #expect(get.contains("up to 100"), "\(get)")
     }
+
+    /// Reads are in the activity, so an agent is told they are not undone.
+    @Test func undoSaysReadsCannotBeUndone() throws {
+        let undo = try #require(Catalog.toolsByName["undo"])
+        #expect(
+            undo.description.hasSuffix(
+                " Searches and other reads are listed in the activity too, but they changed nothing, so they cannot be undone."
+            ))
+    }
 }
