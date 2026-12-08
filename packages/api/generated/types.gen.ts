@@ -24,7 +24,7 @@ export const ActivityCannotUndoValues = ["deleted_forever", "needs_deleted_item"
 /** One entry in the activity log: "act_" and a 26-character ULID. */
 export type ActivityID = string & z.$brand<"ActivityID">;
 
-/** A read by an agent or the command line, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the client's newest activity, whatever its batch, when that is a read of the same command less than 60 seconds old; it cannot be undone. */
+/** A read by an agent or the command line, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the client's newest read of the same command when that read is less than 60 seconds old and the client has changed nothing since; it cannot be undone. */
 export interface ActivityRead {
   calls: number;
   items: number;

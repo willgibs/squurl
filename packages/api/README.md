@@ -25,7 +25,8 @@ in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings f
 `extension.browsers` and `extension.setBrowser`, the browser extension turned on per browser; see
 "The extension in each browser"; in 0.14.0 the reads of an agent or the command line in the
 activity record, `read` on `Activity`, `changes` on `history.list` and the CONFLICT reason
-`nothing_to_undo`; see "Activity").
+`nothing_to_undo`; see "Activity"; in 0.15.0 a read joins the client's newest read of the same
+command, not only its newest activity; see "Activity").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -497,14 +498,17 @@ person's items: `items.query`, `items.get`, `items.media`, `items.imageText`, `i
 commands were merged into it, and `items`, how many items they returned, added up call by call
 (`sync.changes`: the distinct items its changes name); it has no `touched`. Counts only: nothing
 says which items were read, and the words of a search are not kept. A read joins the client's
-newest activity, whatever its batch, when that is a read of the same command and less than 60
-seconds old (`calls` and `items` grow, `at` becomes now, the sentence is written again);
-otherwise it is a new activity, in the batch the request names, else in a batch of its own. So a
-change by that client between two reads ends the merging. Its `agent.activity` names the activity
-it was recorded in and that activity's batch. A read that names another client's batch is refused
-(SCOPE_DENIED `not_own_batch`), and a read that cannot be recorded is refused with the store's
-error, never answered unrecorded. A read by the app, the extension or a phone is not recorded.
-Reads are kept `ACTIVITY_KEEP_DAYS` like every activity, and cannot be undone (see "Undo").
+newest read of the same command, whatever its batch and whatever reads of other commands came
+after it, when that read is less than 60 seconds old and the client has changed nothing since
+(`calls` and `items` grow, `at` becomes now, the sentence is written again; the activity keeps its
+id and its place in the list); otherwise it is a new activity, in the batch the request names,
+else in a batch of its own. So a search through MCP, which reads with `items.query` and then
+`items.get`, counts up in two rows, and a change by that client starts new rows after it. Its
+`agent.activity` names the activity it was recorded in and that activity's batch. A read that
+names another client's batch is refused (SCOPE_DENIED `not_own_batch`), and a read that cannot be
+recorded is refused with the store's error, never answered unrecorded. A read by the app, the
+extension or a phone is not recorded. Reads are kept `ACTIVITY_KEEP_DAYS` like every activity, and
+cannot be undone (see "Undo").
 
 `summary` is one sentence per command, the same on every core: sentence case, no full stop,
 American English; "item" or "items" with the number that really changed; a collection or a tag

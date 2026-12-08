@@ -1,7 +1,8 @@
 name: activity-reads-merge
-description: Two reads of one command in a row that name no batch (what MCP and the command line send) are one activity (calls 2, items added up) and agent.activity names the activity and batch each was recorded in; another command or a change by the client between two reads starts a new one. The 60 seconds are proven in each core's unit tests.
+description: Reads that name no batch (what MCP and the command line send) join the client's newest read of the same command (calls and items added up), also across reads of other commands, and agent.activity names the activity and batch each was recorded in; another client's reads never join, a change by the client starts new rows after it, and so does a read more than 60 seconds after the last read of its command. The exact edge of the 60 seconds is proven in each core's unit tests.
 clients:
   agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+  codex: { kind: agent, name: Codex, scopes: [read] }
 covers: [items.query, items.get, items.add, history.list]
 steps:
   - call: items.add
@@ -49,22 +50,49 @@ steps:
     params: { ids: ["${a}"] }
   - call: items.query
     as: agent
+    note: a read of another command in between does not stop the join
     params: { limit: 1 }
-  - call: items.add
+  - call: items.get
     as: agent
-    note: a change by the client ends the merging
-    params: { inputs: [{ kind: note, text: four }] }
+    params: { ids: ["${a}"] }
+  - call: items.query
+    as: codex
+    note: another client's read is its own row
+    params: { limit: 1 }
   - call: items.query
     as: agent
     params: { limit: 1 }
   - call: history.list
     as: agent
-    params: { limit: 5 }
+    params: { limit: 3 }
+    expect:
+      result:
+        activities:
+          - { command: items.query, clientName: Codex, read: { calls: 1, items: 1 } }
+          - { command: items.get, summary: Read 2 items, read: { calls: 2, items: 2 } }
+          - { id: "${search}", summary: Searched the library 4 times, read: { calls: 4, items: 5 } }
+  - call: items.add
+    as: agent
+    note: a change by the client keeps the reads before it apart from the reads after it
+    params: { inputs: [{ kind: note, text: four }] }
+  - call: items.query
+    as: agent
+    params: { limit: 1 }
+  - advanceDays: 0.0008
+    note: about 69 seconds
+  - call: items.query
+    as: agent
+    note: more than 60 seconds after the last read of its command
+    params: { limit: 1 }
+  - call: history.list
+    as: agent
+    params: { limit: 6 }
     expect:
       result:
         activities:
           - { command: items.query, summary: Searched the library, read: { calls: 1, items: 1 } }
-          - { command: items.add, read: { $absent: true } }
           - { command: items.query, summary: Searched the library, read: { calls: 1, items: 1 } }
-          - { command: items.get, summary: Read 1 item, read: { calls: 1, items: 1 } }
-          - { id: "${search}", read: { calls: 2, items: 3 } }
+          - { command: items.add, read: { $absent: true } }
+          - { command: items.query, clientName: Codex, read: { calls: 1, items: 1 } }
+          - { command: items.get, read: { calls: 2, items: 2 } }
+          - { id: "${search}", read: { calls: 4, items: 5 } }
