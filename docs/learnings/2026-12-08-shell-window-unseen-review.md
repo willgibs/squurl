@@ -1,0 +1,2 @@
+- 2026-12-08 (shell window unseen, second review): a check that hides the smoke window must put it back where it was among the other windows (`order(_:relativeTo:)` beside its old neighbor), never `orderFrontRegardless()` again: the person may have covered it.
+- Read the window stack with `NSWindow.windowNumbers(options: .allApplications)` (numbers only). Calling `CGWindowListCopyWindowInfo` before `orderOut` kept the web view's frames coming in two smoke runs out of two, so the window never went unseen.
