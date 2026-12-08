@@ -253,6 +253,49 @@ import Testing
         #expect(try Self.tree(dir.url) == everything)
     }
 
+    /// (b) A folder that can be written but not read is refused too.
+    @Test func aFolderThatCannotBeReadIsRefused() throws {
+        let dir = try Self.library(replacing: "derived") {
+            try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true)
+        }
+        let entry = dir.libraryURL.appending(path: "derived", directoryHint: .isDirectory)
+        func mode(_ bits: Int) throws {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: bits], ofItemAtPath: entry.path)
+        }
+        defer { try? mode(0o755) }
+        let everything = try Self.tree(dir.url)  // read while it can be read
+        try mode(0o300)
+        guard access(entry.path, R_OK) != 0 else { return }  // running as root
+        #expect(throws: StoreError.folderNotUsable("derived")) {
+            try LibraryStore.open(at: dir.libraryURL)
+        }
+        try mode(0o755)
+        #expect(try Self.tree(dir.url) == everything)
+    }
+
+    /// A library whose path has spaces, letters outside ASCII and a long name is judged the same.
+    @Test func aFileIsRefusedWhateverTheLibraryIsCalled() throws {
+        let dir = try TempDir()
+        let folder = dir.url.appending(
+            path: "Mes inspirations \u{00E9}t\u{00E9} \u{1F43F}\u{FE0F} "
+                + String(repeating: "x", count: 150),
+            directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(
+            path: "Caf\u{00E9} library.squurllibrary", directoryHint: .isDirectory)
+        try LibraryStore.create(at: url, name: "Test", options: TestClock(Date()).options).close()
+        let entry = url.appending(path: "originals", directoryHint: .notDirectory)
+        try FileManager.default.removeItem(at: entry)
+        try Data("plain".utf8).write(to: entry)
+        let everything = try Self.tree(dir.url)
+        #expect(throws: StoreError.folderIsAFile("originals")) { try LibraryStore.open(at: url) }
+        #expect(try Self.tree(dir.url) == everything)
+        try FileManager.default.removeItem(at: entry)
+        try LibraryStore.open(at: url).close()  // a missing folder is made, as before
+        #expect(FileManager.default.fileExists(atPath: entry.path))
+    }
+
     /// (c) Ownership alone is not a reason: a folder that is not this user's but can be read and
     /// written (here, a library of this user with its entries opened to everyone) still opens.
     /// A test cannot make another user's folder without root, so it pins the rule on what the
