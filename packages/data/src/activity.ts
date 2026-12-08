@@ -1,12 +1,14 @@
 // What agents did (Settings → Agents, "Recent activity", and the Activity page), from
 // `history.list`, grouped into sessions: one session is one batch.
 //
-// Whose activity: changes made by the agent apps and command-line tools that `clients.list`
-// names (kinds agent and cli, active or revoked). The person's own changes (the app's client, never
-// in `clients.list`), the browser extension's saves and a removed app's changes are not listed:
-// `Activity` carries no client kind, so an app that is gone cannot be told from the app itself.
+// Whose activity: what agent apps and command-line tools did, told by the kind the activity
+// carries (`clientKind` agent or cli), so a removed app's sessions stay under the name they carry.
+// An activity written before contract 0.10.0 carries no kind: it is listed when `clients.list`
+// names its client as agent or cli (active or revoked). The person's own changes and the core's own
+// housekeeping (kind app, `trash.expire` among them) and the browser extension's saves are out.
 // The person's undo of an agent's change is not a row of its own: it is the "undone by you" state
-// of what it undid. Reads are not in `history.list` on either core, so there are no read rows.
+// of what it undid. Reads are in `history.list` (contract 0.14.0): a read is a row of its session
+// (`read` set) that is never sent to undo; the core skips reads when it undoes a batch.
 //
 // No polling: the history is read when the store starts, on every `changes` event (an agent's
 // change, or an undo), when a pairing is answered, when the transport reconnects, and when the
@@ -18,6 +20,7 @@
 import type {
   Activity,
   ActivityID,
+  ActivityRead,
   BatchID,
   ClientID,
   ClientRecord,
@@ -38,9 +41,11 @@ export interface ActivityChange {
   at: string;
   /** Undone by the person ("you"), or by the app or a tool itself ("app"). */
   undone?: "you" | "app";
+  /** A read (how many calls and items): it changed nothing and has no undo. */
+  read?: ActivityRead;
 }
 
-/** One batch: what one app did in one session, newest change first. */
+/** One batch: what one app did in one session, newest first; `changes` holds its reads too. */
 export interface ActivitySession {
   batchId: BatchID;
   clientId: ClientID;
@@ -52,7 +57,7 @@ export interface ActivitySession {
   startedAt: string;
 }
 
-/** An app that appears in the history, for the filter. */
+/** An app that appears in the history, for the filter: a removed app has the name it carried. */
 export interface ActivityApp {
   id: ClientID;
   name: string;
@@ -65,7 +70,7 @@ export interface ActivitySnapshot {
   error: unknown;
   /** Newest first, only the filtered app's when a filter is set. */
   sessions: readonly ActivitySession[];
-  /** Apps with activity, in the order they were paired. */
+  /** Apps with activity: the paired ones in the order they were paired, then removed ones. */
   apps: readonly ActivityApp[];
   filter: ClientID | null;
   /** Older activity the core has not sent yet. */
@@ -219,20 +224,20 @@ export class ActivityStore {
 
   private compute(): ActivitySnapshot {
     const listed = this.clients.filter(isAgentClient);
-    const agents = new Map(listed.map((c) => [c.id, c.kind as "agent" | "cli"]));
     const names = new Map(listed.map((c) => [c.id, c.name]));
+    const kind = activityKind(this.clients);
     const byId = new Map(this.raw.map((a) => [a.id, a]));
     const sessions = new Map<BatchID, ActivitySession & { changes: ActivityChange[] }>();
     for (const a of this.raw) {
-      const kind = agents.get(a.clientId);
-      if (!kind) continue;
+      const clientKind = kind(a);
+      if (!clientKind) continue;
       let s = sessions.get(a.batchId);
       if (!s) {
         s = {
           batchId: a.batchId,
           clientId: a.clientId,
           clientName: a.clientName ?? names.get(a.clientId) ?? "",
-          clientKind: kind,
+          clientKind,
           changes: [],
           startedAt: a.at,
         };
@@ -245,19 +250,28 @@ export class ActivityStore {
         ...(a.summary ? { summary: a.summary } : {}),
         at: a.at,
         // Undone by an agent or a tool itself ("app"); otherwise by the person, the app's client.
-        ...(a.undoneBy ? { undone: undoer && agents.has(undoer.clientId) ? "app" : "you" } : {}),
+        ...(a.undoneBy ? { undone: undoer && kind(undoer) ? "app" : "you" } : {}),
+        ...(a.read ? { read: a.read } : {}),
       });
       s.startedAt = a.at;
     }
     const all = [...sessions.values()];
     const seen = new Set(all.map((s) => s.clientId));
+    const paired = listed.filter((c) => seen.has(c.id));
+    const pairedIds = new Set(paired.map((c) => c.id));
+    const removed = new Map<ClientID, ActivityApp>();
+    for (const s of all) {
+      if (pairedIds.has(s.clientId) || removed.has(s.clientId)) continue;
+      removed.set(s.clientId, { id: s.clientId, name: s.clientName, kind: s.clientKind });
+    }
     return {
       status: this.status,
       error: this.error,
       sessions: this.filter ? all.filter((s) => s.clientId === this.filter) : all,
-      apps: this.clients
-        .filter((c) => seen.has(c.id))
-        .map((c) => ({ id: c.id, name: c.name, kind: c.kind as "agent" | "cli" })),
+      apps: [
+        ...paired.map((c) => ({ id: c.id, name: c.name, kind: c.kind as "agent" | "cli" })),
+        ...removed.values(),
+      ],
       filter: this.filter,
       hasMore: this.hasMore,
       loadingMore: this.loadingMore,
@@ -278,6 +292,21 @@ export class ActivityStore {
     this.off = [];
     this.listeners.clear();
   }
+}
+
+/**
+ * Whose an activity is: agent or cli when the feed lists it, else undefined. The kind it carries
+ * decides; an activity written before contract 0.10.0 carries none and takes its client's kind from
+ * `clients.list`, so it leaves the feed when its client is removed.
+ */
+export function activityKind(
+  clients: readonly Pick<ClientRecord, "id" | "kind">[],
+): (a: Pick<Activity, "clientId" | "clientKind">) => "agent" | "cli" | undefined {
+  const listed = new Map(clients.map((c) => [c.id, c.kind]));
+  return (a) => {
+    const k = a.clientKind ?? listed.get(a.clientId);
+    return k === "agent" || k === "cli" ? k : undefined;
+  };
 }
 
 /** Why an undo was refused, in a person's words: the reason the core gives, or its message. */

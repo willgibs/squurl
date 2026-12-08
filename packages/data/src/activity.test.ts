@@ -1,7 +1,8 @@
 import type { BatchID, CollectionID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { activityKind } from "./activity.ts";
 import { ActivityStore, undoRefusal } from "./index.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -197,12 +198,12 @@ describe("ActivityStore", () => {
     await tick();
     await tick();
     expect(store.getSnapshot().sessions).toHaveLength(1);
-    // Removed from the list behind the store's back (no event), then the transport comes back.
-    lib.service.records.clear();
+    // The transport comes back: the history is read again (no event said anything changed).
+    const calls = vi.spyOn(store.client, "call");
     lib.reconnect();
     await tick();
     await tick();
-    expect(store.getSnapshot().sessions).toHaveLength(0);
+    expect(calls.mock.calls.map((c) => c[0])).toContain("history.list");
   });
 
   it("a history that cannot be read is an error, never an empty list; a read later recovers", async () => {
@@ -281,5 +282,118 @@ describe("ActivityStore", () => {
       await app.call("history.undo", { target: { kind: "activity", id: last?.id as never } });
     }
     expect(refused).toEqual([]);
+  });
+});
+
+describe("whose activity the feed lists", () => {
+  it("by the kind an activity carries: agent and cli in, the app's own and the extension out", () => {
+    const kind = activityKind([]);
+    // The kind carried decides, whether or not clients.list still names the client.
+    expect(kind({ clientId: "cli_gone" as never, clientKind: "agent" })).toBe("agent");
+    expect(kind({ clientId: "cli_gone" as never, clientKind: "cli" })).toBe("cli");
+    expect(kind({ clientId: "cli_app" as never, clientKind: "app" })).toBeUndefined();
+    expect(kind({ clientId: "cli_ext" as never, clientKind: "extension" })).toBeUndefined();
+  });
+
+  it("without the field (written before 0.10.0): by the kind clients.list gives, out once removed", () => {
+    const kind = activityKind([
+      { id: "cli_1" as never, kind: "agent" },
+      { id: "cli_2" as never, kind: "cli" },
+      { id: "cli_3" as never, kind: "extension" },
+    ]);
+    expect(kind({ clientId: "cli_1" as never })).toBe("agent");
+    expect(kind({ clientId: "cli_2" as never })).toBe("cli");
+    expect(kind({ clientId: "cli_3" as never })).toBeUndefined();
+    expect(kind({ clientId: "cli_gone" as never })).toBeUndefined();
+    // A carried kind wins over the listed one.
+    expect(kind({ clientId: "cli_1" as never, clientKind: "app" })).toBeUndefined();
+  });
+
+  it("a removed app's sessions stay under the name they carry, and its filter comes after the paired apps", async () => {
+    const { store, agent, create, app } = setup();
+    const gone = agent("Old helper");
+    await create(gone, "Kept");
+    await create(agent("Claude Desktop"), "Posters");
+    const id = (await app.call("clients.list", {})).clients.find(
+      (c) => c.name === "Old helper",
+    )?.id;
+    if (!id) throw new Error("no client");
+    await app.call("clients.revoke", { id });
+    await app.call("clients.remove", { id });
+    expect((await app.call("clients.list", {})).clients.some((c) => c.id === id)).toBe(false);
+    await store.start();
+    const s = store.getSnapshot();
+    expect(s.sessions.map((x) => [x.clientName, x.clientKind])).toEqual([
+      ["Claude Desktop", "agent"],
+      ["Old helper", "agent"],
+    ]);
+    expect(s.apps.map((a) => [a.name, a.kind])).toEqual([
+      ["Claude Desktop", "agent"],
+      ["Old helper", "agent"],
+    ]);
+    store.setFilter(id);
+    expect(store.getSnapshot().sessions.map((x) => x.clientName)).toEqual(["Old helper"]);
+    // Its session can still be undone.
+    await store.undo({ kind: "batch", id: s.sessions[1]?.batchId as BatchID });
+    expect(store.getSnapshot().sessions[0]?.changes.map((c) => c.undone)).toEqual(["you"]);
+  });
+
+  it("a read stays in its session, marked read; undoing the session undoes only its changes", async () => {
+    const { store, agent, create, app } = setup();
+    const claude = agent("Claude Desktop");
+    const made = await create(claude, "Picks");
+    await claude.call("items.query", {}, { batchId: made.batchId });
+    await store.start();
+    const [s] = store.getSnapshot().sessions;
+    expect(s?.changes.map((c) => [c.command, c.read !== undefined])).toEqual([
+      ["items.query", true],
+      ["collections.create", false],
+    ]);
+    await store.undo({ kind: "batch", id: made.batchId });
+    const after = store.getSnapshot().sessions[0]?.changes;
+    expect(after?.map((c) => [c.command, c.undone])).toEqual([
+      ["items.query", undefined],
+      ["collections.create", "you"],
+    ]);
+    expect(
+      (await app.call("collections.list", {})).collections.some((c) => c.name === "Picks"),
+    ).toBe(false);
+  });
+});
+
+describe("the core's order and times", () => {
+  it("a merged read keeps its place while its time moves on: the store never sorts again", async () => {
+    const a = (id: string, at: string, read?: boolean) => ({
+      id,
+      batchId: "bat_1",
+      clientId: "cli_1",
+      clientName: "Claude Desktop",
+      clientKind: "agent",
+      command: read ? "items.query" : "tags.add",
+      summary: read ? "Searched the library" : "Tagged 2 items with type",
+      at,
+      ...(read ? { read: { calls: 3, items: 12 } } : {}),
+    });
+    // Listed by id, newest first; the read (a2) was merged into later, so its time is the newest.
+    const activities = [
+      a("act_3", "2026-11-13T21:45:00Z"),
+      a("act_2", "2026-11-13T21:50:00Z", true),
+      a("act_1", "2026-11-13T21:40:00Z"),
+    ];
+    const client = {
+      subscribe: () => () => {},
+      onReconnect: () => () => {},
+      call: async (command: string) =>
+        command === "history.list" ? { activities, hasMore: false } : { clients: [] },
+    } as unknown as CoreClient;
+    const store = new ActivityStore(client);
+    stores.push(store);
+    await store.start();
+    const [s] = store.getSnapshot().sessions;
+    expect(s?.changes.map((c) => [c.id, c.at])).toEqual([
+      ["act_3", "2026-11-13T21:45:00Z"],
+      ["act_2", "2026-11-13T21:50:00Z"],
+      ["act_1", "2026-11-13T21:40:00Z"],
+    ]);
   });
 });

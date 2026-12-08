@@ -1,6 +1,6 @@
 import { Terminal } from "lucide-react";
 import { type ReactElement, type RefObject, useEffect, useId, useRef } from "react";
-import { lastUsed } from "./AgentsPage.tsx";
+import { lastUsed, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
@@ -11,8 +11,10 @@ import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
 // focus. An undone session stays, marked "Undone", and its rows say "Undone by you" (or "Undone"
 // when the app undid the change itself). A history that could not be read shows no list at all:
 // "Nothing yet" would be false (UNDRAWN).
-// Left out: "Kept on this Mac for 30 days" (neither core removes old activity yet) and read rows
-// (reads are not in the history). UNDRAWN: "Undoing…" while an undo is on its way.
+// A read is a row without Undo ("Reading changes nothing"); a session of reads only says "read
+// only" and has no "Undo session"; elsewhere a session counts its changes only. The host passes the
+// sentence on how long activity is kept (the number is the contract's). Times follow the person's
+// locale and hour cycle. UNDRAWN: "Undoing…" while an undo is on its way.
 
 /** One change, as the feed shows it. */
 export interface ActivityChangeView {
@@ -23,6 +25,8 @@ export interface ActivityChangeView {
   at: string;
   /** Undone by the person, or by the app or a tool itself. */
   undone?: "you" | "app" | undefined;
+  /** A read: it changed nothing, so it has no Undo. */
+  read?: { calls: number; items: number } | undefined;
 }
 
 /** One session (a batch) of one app, newest change first. */
@@ -48,6 +52,10 @@ export interface ActivityFeedProps {
   /** Clock and time zone (stories pin both). */
   now?: number | undefined;
   timeZone?: string | undefined;
+  /** Locale for times (default: the person's own; tests pin one). */
+  locale?: string | undefined;
+  /** "Kept on this Mac for … days.", from the host: under the list and in the empty state. */
+  kept?: string | undefined;
 }
 
 /** Plain words for a change the core gave no summary for. */
@@ -73,29 +81,34 @@ const WORDS: Record<string, string> = {
   "sync.upsert": "Synced items",
 };
 
-/** A change in words: the core's summary, cleaned and capped, or the table's words. */
-export function changeWords(c: Pick<ActivityChangeView, "command" | "summary">): string {
-  return (
-    (c.summary ? cleanUntrustedText(c.summary, 120) : "") ||
-    WORDS[c.command] ||
-    "Changed your library"
-  );
+/**
+ * A change in words: the core's summary, cleaned and capped, or the table's words. A read the core
+ * gave no summary for has no words (none are drawn), never "Changed your library".
+ */
+export function changeWords(c: Pick<ActivityChangeView, "command" | "summary" | "read">): string {
+  const said = c.summary ? cleanUntrustedText(c.summary, 120) : "";
+  if (said || c.read) return said;
+  return WORDS[c.command] || "Changed your library";
 }
 
-const time = (iso: string, timeZone?: string) =>
-  new Intl.DateTimeFormat("en-GB", {
-    ...(timeZone ? { timeZone } : {}),
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(Date.parse(iso));
+const time = (iso: string, timeZone?: string, locale?: string) =>
+  timeOfDay(Date.parse(iso), timeZone, locale);
 
-/** "Today, 21:38 · 3 changes", "Tuesday, 14:05 · 1 change", "2 Nov, 09:12 · 2 changes". */
-export function sessionWhen(s: ActivitySessionView, now: number, timeZone?: string): string {
-  const day = lastUsed(s.startedAt, now, timeZone);
-  const at = time(s.startedAt, timeZone);
-  const n = s.changes.length;
-  return `${day === at ? "Today" : day}, ${at} · ${n} ${n === 1 ? "change" : "changes"}`;
+/**
+ * "Today, 9:38 PM · 3 changes", "Tuesday, 2:05 PM · read only", "Nov 2, 9:12 AM · 2 changes" (in
+ * the person's locale): a session counts its changes, never its reads.
+ */
+export function sessionWhen(
+  s: ActivitySessionView,
+  now: number,
+  timeZone?: string,
+  locale?: string,
+): string {
+  const day = lastUsed(s.startedAt, now, timeZone, locale);
+  const at = time(s.startedAt, timeZone, locale);
+  const n = s.changes.filter((c) => !c.read).length;
+  const count = n === 0 ? "read only" : `${n} ${n === 1 ? "change" : "changes"}`;
+  return `${day === at ? "Today" : day}, ${at} · ${count}`;
 }
 
 const shown = (name: string) => cleanUntrustedText(name) || "Unnamed app";
@@ -148,7 +161,8 @@ function UndoButton({
 function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProps }): ReactElement {
   const id = useId();
   const name = shown(s.clientName);
-  const left = s.changes.filter((c) => !c.undone);
+  const changes = s.changes.filter((c) => !c.read);
+  const left = changes.filter((c) => !c.undone);
   const sessionPending = props.undoing.has(`batch:${s.batchId}`);
   return (
     <li className="sq-activity-session" aria-labelledby={id}>
@@ -159,10 +173,10 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
             {name}
           </bdi>
           <span className="sq-agents-sub">
-            {sessionWhen(s, props.now ?? Date.now(), props.timeZone)}
+            {sessionWhen(s, props.now ?? Date.now(), props.timeZone, props.locale)}
           </span>
         </span>
-        {left.length === 0 ? (
+        {changes.length === 0 ? null : left.length === 0 ? (
           <span className="sq-activity-tag">Undone</span>
         ) : (
           <UndoButton
@@ -178,24 +192,27 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
       <ul className="sq-activity-changes">
         {s.changes.map((c) => {
           const words = changeWords(c);
-          const pending = sessionPending || props.undoing.has(`activity:${c.id}`);
+          const pending = !c.read && (sessionPending || props.undoing.has(`activity:${c.id}`));
           return (
             <li
               key={c.id}
               className="sq-activity-row"
               data-undone={c.undone ? "" : undefined}
+              data-read={c.read ? "" : undefined}
               data-pending={pending ? "" : undefined}
             >
-              <span className="sq-activity-time">{time(c.at, props.timeZone)}</span>
+              <span className="sq-activity-time">{time(c.at, props.timeZone, props.locale)}</span>
               <span className="sq-activity-text">
                 <span className="sq-activity-words">{words}</span>
-                {c.undone ? (
+                {c.read ? (
+                  <span className="sq-agents-sub">Reading changes nothing</span>
+                ) : c.undone ? (
                   <span className="sq-agents-sub">
                     {c.undone === "you" ? "Undone by you" : "Undone"}
                   </span>
                 ) : null}
               </span>
-              {c.undone || sessionPending ? null : (
+              {c.read || c.undone || sessionPending ? null : (
                 <UndoButton
                   className="sq-activity-undo"
                   pending={pending}
@@ -213,9 +230,18 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
   );
 }
 
+/** Whether times read on a 12-hour clock ("9:38 PM"): their column is wider, the same on every row. */
+const twelveHours = (locale?: string) => {
+  const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+  return cycle === "h12" || cycle === "h11";
+};
+
 function Sessions(props: ActivityFeedProps): ReactElement {
   return (
-    <ul className="sq-agents-panel sq-activity-panel">
+    <ul
+      className="sq-agents-panel sq-activity-panel"
+      data-hours={twelveHours(props.locale) ? "12" : "24"}
+    >
       {props.sessions.map((s) => (
         <Session key={s.batchId} s={s} props={props} />
       ))}
@@ -226,14 +252,16 @@ function Sessions(props: ActivityFeedProps): ReactElement {
 /** The list, "Nothing yet" once the history is read and empty, or nothing while it cannot be. */
 function List(props: ActivityFeedProps): ReactElement | null {
   if (props.sessions.length > 0) return <Sessions {...props} />;
-  return (props.status ?? "ready") === "ready" ? <Empty /> : null;
+  return (props.status ?? "ready") === "ready" ? <Empty kept={props.kept} /> : null;
 }
 
-function Empty(): ReactElement {
+function Empty({ kept }: { kept?: string | undefined }): ReactElement {
   return (
     <div className="sq-agents-panel sq-activity-empty">
       <span className="sq-agents-strong">Nothing yet</span>
-      <span className="sq-agents-sub">What agents do appears here, each change with Undo.</span>
+      <span className="sq-agents-sub">
+        What agents do appears here, each change with Undo.{kept ? ` ${kept}` : ""}
+      </span>
     </div>
   );
 }
@@ -258,6 +286,9 @@ export function RecentActivity(props: ActivityFeedProps & { onShowAll: () => voi
         ) : null}
       </div>
       <List {...props} sessions={recent} />
+      {recent.length > 0 && props.kept ? (
+        <p className="sq-agents-sub sq-activity-kept">{props.kept}</p>
+      ) : null}
     </section>
   );
 }
@@ -305,6 +336,7 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
           </h1>
           <p className="sq-agents-lede">
             Everything agents did in your library, newest first. Undo one change or a whole session.
+            {props.kept ? ` ${props.kept}` : ""}
           </p>
         </div>
         {props.apps.length > 0 ? (
@@ -328,7 +360,8 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
           </Button>
         </div>
       ))}
-      <List {...props} />
+      {/* The lede says how long activity is kept; the page's empty state is not drawn with it. */}
+      <List {...props} kept={undefined} />
       <div ref={end} aria-hidden="true" />
     </section>
   );
