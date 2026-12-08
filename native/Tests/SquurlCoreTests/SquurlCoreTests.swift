@@ -72,9 +72,9 @@ import Testing
         // Three bad values: two fail decoding (an enum and an id), one fails validate().
         let reply = try await app.send(
             "items.query",
-            ["limit": 0, "sort": "sideways", "filter": ["collectionId": "itm_nope", "text": "x"]])
+            ["limit": 0, "sort": "sideways", "filter": ["batchId": "itm_nope", "text": "x"]])
         let paths = Set(reply.issues.compactMap { $0["path"] as? String })
-        #expect(paths == ["$.params.sort", "$.params.filter.collectionId", "$.params.limit"])
+        #expect(paths == ["$.params.sort", "$.params.filter.batchId", "$.params.limit"])
         // A missing required value stops collecting.
         let missing = try await app.send("items.get", [:])
         #expect(

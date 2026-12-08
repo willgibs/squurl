@@ -202,7 +202,7 @@ import Testing
         }
         #expect(viewed.total == count)
         let tagged = try await timed("tag filter (5,000 matches)") {
-            try await store.queryLayout(ItemFilter(tag: tag))
+            try await store.queryLayout(ItemFilter(tags: [tag]))
         }
         #expect(tagged.total == count / 10)
         let searched = try await timed("full-text 'poster' (500 matches)") {

@@ -3,8 +3,8 @@ import Testing
 
 @testable import SquurlMCP
 
-/// The conditions `search_items` (and `find_similar`, which takes the same) send: `tag` as
-/// `tagId`, `tags` as `tagIds` from one `tags.list`, collection ids as they are.
+/// The conditions `search_items` (and `find_similar`, which takes the same) send: `tag` and
+/// `tags` as `tagIds` from one `tags.list`, `collectionId` joined to `collectionIds`, each id once.
 @Suite struct SearchConditionsTests {
     static let poster = "tag_01JD3T00000000000000000001"
     static let swiss = "tag_01JD3T00000000000000000002"
@@ -44,10 +44,8 @@ import Testing
         #expect(
             query.params["filter"]
                 == [
-                    "tagId": .string(Self.poster),
-                    "tagIds": [.string(Self.swiss), .string(Self.poster)],
-                    "collectionId": .string(Self.warm), "collectionIds": [.string(Self.cool)],
-                    "text": "grid",
+                    "tagIds": [.string(Self.poster), .string(Self.swiss)],
+                    "collectionIds": [.string(Self.warm), .string(Self.cool)], "text": "grid",
                 ])
     }
 

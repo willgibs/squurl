@@ -260,10 +260,23 @@ describe("affectsQuery", () => {
   it("refreshes only for entities the filter depends on", () => {
     expect(affectsQuery({}, ["item"])).toBe(true);
     expect(affectsQuery({}, ["item_tag"])).toBe(false);
-    expect(affectsQuery({ tagId: "tag_x" as never }, ["item_tag"])).toBe(true);
+    expect(affectsQuery({ tagIds: ["tag_x" as never] }, ["item_tag"])).toBe(true);
     expect(affectsQuery({}, ["collection_item"])).toBe(false);
     expect(affectsQuery({ scope: "unsorted" }, ["collection_item"])).toBe(true);
     expect(affectsQuery({}, ["tag", "collection"])).toBe(false);
+  });
+
+  it("reads the lists, and a batch reacts to tags and memberships", () => {
+    const tagIds = ["tag_x" as never];
+    const collectionIds = ["col_x" as never];
+    const batchId = "bat_x" as never;
+    expect(affectsQuery({ tagIds }, ["item_tag"])).toBe(true);
+    expect(affectsQuery({ tagIds }, ["collection_item"])).toBe(false);
+    expect(affectsQuery({ collectionIds }, ["collection_item"])).toBe(true);
+    expect(affectsQuery({ collectionIds }, ["item_tag"])).toBe(false);
+    expect(affectsQuery({ batchId }, ["item_tag"])).toBe(true);
+    expect(affectsQuery({ batchId }, ["collection_item"])).toBe(true);
+    expect(affectsQuery({ batchId }, ["tag", "collection"])).toBe(false);
   });
 });
 

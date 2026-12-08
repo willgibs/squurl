@@ -76,25 +76,33 @@ enum ReadTools {
     ]
 
     /// The `ItemFilter` for the conditions given, or nil when a name given names no tag: `tag`
-    /// becomes `tagId` and `tags` `tagIds`, from one `tags.list`.
+    /// and `tags` become `tagIds`, from one `tags.list`, and `collectionId` joins
+    /// `collectionIds` (the filter has only the lists; an id given twice is sent once).
     static func filter(_ args: Arguments, _ context: Context) async throws -> [String: JSON]? {
-        var filter = args.pick([
-            "text", "collectionId", "collectionIds", "kinds", "scope", "untagged", "addedAfter",
-            "addedBefore",
-        ])
+        var filter = args.pick(["text", "kinds", "scope", "untagged", "addedAfter", "addedBefore"])
+        let collections = joined(args["collectionId"], args["collectionIds"]?.array ?? [])
+        if !collections.isEmpty { filter["collectionIds"] = .array(collections) }
         let names = args["tags"]?.array?.compactMap(\.string) ?? []
         guard args.string("tag") != nil || !names.isEmpty else { return filter }
         let find = try await TagNames.lookup(context)
+        var tags: [JSON] = []
         if let name = args.string("tag") {
             guard let tag = find(name) else { return nil }
-            filter["tagId"] = tag
+            tags.append(tag)
         }
-        if !names.isEmpty {
-            let ids = names.compactMap(find)
-            guard ids.count == names.count else { return nil }
-            filter["tagIds"] = .array(ids)
-        }
+        let ids = names.compactMap(find)
+        guard ids.count == names.count else { return nil }
+        filter["tagIds"] = .array(joined(nil, tags + ids))
         return filter
+    }
+
+    /// `one` (when given) and then `many`, each value once, in the order given.
+    private static func joined(_ one: JSON?, _ many: [JSON]) -> [JSON] {
+        var out: [JSON] = []
+        for value in (one.map { [$0] } ?? []) + many where !out.contains(value) {
+            out.append(value)
+        }
+        return out
     }
 
     /// Said when a `tag` condition names no tag.

@@ -68,7 +68,7 @@ steps:
         state: ready
   - call: items.similar
     note: the filter narrows to a collection
-    params: { id: "${a}", filter: { collectionId: "${picks}" } }
+    params: { id: "${a}", filter: { collectionIds: ["${picks}"] } }
     expect:
       result:
         rows: [["${b}", { $type: number }, { $type: number }, { $any: true }]]

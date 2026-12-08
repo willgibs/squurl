@@ -41,8 +41,8 @@ describe("the query a view builds", () => {
     ["unsorted", { scope: "unsorted" }],
     ["hidden", { scope: "hidden" }],
     ["trash", { scope: "trash" }],
-    [TYPOGRAPHY, { collectionId: "col_typography" }],
-    [SERIF, { tagId: "tag_serif" }],
+    [TYPOGRAPHY, { collectionIds: ["col_typography"] }],
+    [SERIF, { tagIds: ["tag_serif"] }],
   ])("%s: its scope, the window's order and kinds", (view, scope) => {
     expect(queryFor(view, "")).toEqual({ filter: scope, sort: "newest" });
     expect(queryFor(view, "", "most_viewed", ["video", "gif"])).toEqual({

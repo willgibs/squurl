@@ -1,5 +1,5 @@
 name: filter-conditions
-description: tagIds and collectionIds admit only items that carry every one of the tags and are in every one of the collections; tagId and collectionId are one more each; an id that names no tag or collection makes the result empty, not an error; every condition of a filter holds together, and a cursor carries the lists.
+description: tagIds and collectionIds admit only items that carry every one of the tags and are in every one of the collections; an id that names no tag or collection makes the result empty, not an error; every condition of a filter holds together, and a cursor carries the lists.
 covers: [items.query, tags.add, collections.create, collections.addItems]
 steps:
   - call: items.add
@@ -24,13 +24,8 @@ steps:
     params: { filter: { tagIds: ["${tagBlue}"] } }
     expect: { result: { total: 2 } }
   - call: items.query
-    note: tagId is one more tag that must be there
-    params: { filter: { tagId: "${tagRed}", tagIds: ["${tagBlue}"] } }
-    expect:
-      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
-  - call: items.query
     note: the same tag twice is one condition
-    params: { filter: { tagId: "${tagRed}", tagIds: ["${tagRed}", "${tagRed}"] } }
+    params: { filter: { tagIds: ["${tagRed}", "${tagRed}"] } }
     expect: { result: { total: 2 } }
   - call: items.query
     note: an id that names no tag makes the result empty; it is not an error
@@ -56,16 +51,11 @@ steps:
     expect:
       { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
   - call: items.query
-    note: collectionId is one more collection the item must be in
-    params: { filter: { collectionId: "${cool}", collectionIds: ["${warm}"] } }
-    expect:
-      { result: { total: 1, rows: [["${both}", { $any: true }, { $any: true }, { $any: true }]] } }
-  - call: items.query
     params: { filter: { collectionIds: ["${warm}", col_00000000000000000000000000] } }
     expect: { result: { total: 0 } }
   - call: items.query
     note: the same collection twice is one condition
-    params: { filter: { collectionId: "${warm}", collectionIds: ["${warm}", "${warm}"] } }
+    params: { filter: { collectionIds: ["${warm}", "${warm}"] } }
     expect: { result: { total: 2 } }
   - call: items.query
     note: at most 20 collections

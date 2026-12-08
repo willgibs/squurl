@@ -179,12 +179,12 @@ public struct ItemFilter: Hashable, Sendable {
     }
 
     public var scope: Scope
-    public var collection: CollectionID?
-    /// The item is in every one of these too (`collection` is one more).
+    /// The item is in every one of these.
     public var collections: Set<CollectionID>
-    public var tag: TagID?
-    /// The item carries every one of these too (`tag` is one more).
+    /// The item carries every one of these.
     public var tags: Set<TagID>
+    /// Only items a change recorded in this batch added or changed.
+    public var batch: BatchID?
     public var kinds: Set<ItemKind>?
     /// Full-text search over title, note, item text and source.
     public var text: String?
@@ -193,16 +193,14 @@ public struct ItemFilter: Hashable, Sendable {
     public var addedBefore: Date?
 
     public init(
-        scope: Scope = .library, collection: CollectionID? = nil,
-        collections: Set<CollectionID> = [], tag: TagID? = nil, tags: Set<TagID> = [],
-        kinds: Set<ItemKind>? = nil, text: String? = nil, untagged: Bool = false,
-        addedAfter: Date? = nil, addedBefore: Date? = nil
+        scope: Scope = .library, collections: Set<CollectionID> = [], tags: Set<TagID> = [],
+        batch: BatchID? = nil, kinds: Set<ItemKind>? = nil, text: String? = nil,
+        untagged: Bool = false, addedAfter: Date? = nil, addedBefore: Date? = nil
     ) {
         self.scope = scope
-        self.collection = collection
         self.collections = collections
-        self.tag = tag
         self.tags = tags
+        self.batch = batch
         self.kinds = kinds
         self.text = text
         self.untagged = untagged

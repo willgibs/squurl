@@ -74,7 +74,7 @@ extension MCPServer {
                 let page = try await context.call(
                     "items.query",
                     [
-                        "filter": ["collectionId": .string(id.rawValue), "scope": "all"],
+                        "filter": ["collectionIds": [.string(id.rawValue)], "scope": "all"],
                         "limit": 200,
                     ])
                 let ids = (page["rows"]?.array ?? []).compactMap { $0.array?.first }

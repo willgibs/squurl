@@ -390,7 +390,7 @@ export class LibraryStore {
     await Promise.all(
       sorted.map(async (c) => {
         const res = await this.client.call("items.query", {
-          filter: { collectionId: c.id },
+          filter: { collectionIds: [c.id] },
           sort: "newest",
           limit: 4,
         });

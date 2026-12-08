@@ -56,7 +56,7 @@ import Testing
         #expect(
             sent.params == [
                 "id": .string(Self.start), "limit": 24,
-                "filter": ["kinds": ["image"], "scope": "all", "tagId": .string(Self.poster)],
+                "filter": ["kinds": ["image"], "scope": "all", "tagIds": [.string(Self.poster)]],
             ])
         let items = result.structured["items"]?.array ?? []
         #expect(items.compactMap { $0["id"]?.string } == [Self.near, Self.far])

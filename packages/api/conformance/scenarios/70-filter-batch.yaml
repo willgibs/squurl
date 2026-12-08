@@ -1,0 +1,59 @@
+name: filter-batch
+description: batchId admits only items that a change recorded in that batch added or changed; a read in the batch counts for nothing; it combines with kinds; a batch that names nothing gives an empty result, not an error; after the batch is undone it gives what still exists.
+clients:
+  agent: { kind: agent, name: Claude, scopes: [read, add, organize] }
+covers: [items.query, items.add, tags.add, items.get, history.undo]
+steps:
+  - call: items.add
+    note: the app adds the older item and one the batch only reads
+    params:
+      inputs:
+        - { kind: note, text: An older poster, title: Older }
+        - { kind: note, text: Only read, title: Read }
+    save: { older: result.outcomes.0.id, read: result.outcomes.1.id }
+  - call: items.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          fileName: blue.png
+          # A 2 x 3 PNG.
+          base64: iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAEUlEQVR4nGOwiq+xiq9hQKEAQrQGf77G3PgAAAAASUVORK5CYII=
+          title: Blue swatch
+        - { kind: note, text: First new note, title: One }
+        - { kind: note, text: Second new note, title: Two }
+    save: { image: result.outcomes.0.id }
+  - call: tags.add
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70
+    params: { name: kept, itemIds: ["${older}"] }
+  - call: items.get
+    as: agent
+    batch: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70
+    params: { ids: ["${read}", "${older}"] }
+  - call: items.query
+    note: three added and one tagged; the item only read is not among them
+    params: { filter: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70 } }
+    expect: { result: { total: 4 } }
+  - call: items.query
+    note: every condition holds together
+    params: { filter: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70, kinds: [image] } }
+    expect:
+      { result: { total: 1, rows: [["${image}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.query
+    params: { filter: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70, kinds: [note] } }
+    expect: { result: { total: 3 } }
+  - call: items.query
+    note: a batch that names nothing is an empty result, not an error
+    params: { filter: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3X70 } }
+    expect: { result: { total: 0, rows: [] } }
+  - call: history.undo
+    as: agent
+    params: { target: { kind: batch, id: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70 } }
+  - call: items.query
+    note: the three added items are gone; the older item it tagged still exists
+    params: { filter: { batchId: bat_01JD3R5V8Q2W6Y9Z0A1B2C3R70 } }
+    expect:
+      { result: { total: 1, rows: [["${older}", { $any: true }, { $any: true }, { $any: true }]] } }

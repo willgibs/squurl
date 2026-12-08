@@ -362,6 +362,24 @@ extension LibraryStore {
         }
     }
 
+    /// The items a batch's changes added or changed, read from each activity's `forward`
+    /// journal as `touched(_:)` counts them: an `items` row by its `id`, a `collection_items` or
+    /// `item_tags` row by its `item_id` (an insert carries the row, an update or a delete its
+    /// key). A read's journal is `[]`, and so is a deletion forever's and a sealed activity's.
+    /// Only the batch's activities are opened, by the `activity_batch` index. One argument: the
+    /// batch id.
+    static let batchItemIDs = """
+        SELECT CASE json_extract(op.value, '$.table')
+                 WHEN 'items' THEN coalesce(json_extract(op.value, '$.row.id'),
+                                            json_extract(op.value, '$.key.id'))
+                 ELSE coalesce(json_extract(op.value, '$.row.item_id'),
+                               json_extract(op.value, '$.key.item_id'))
+               END
+        FROM activity a, json_each(a.forward) one, json_each(one.value) op
+        WHERE a.batch_id = ?
+          AND json_extract(op.value, '$.table') IN ('items', 'collection_items', 'item_tags')
+        """
+
     static func whereClause(for filter: ItemFilter) -> (String, StatementArguments) {
         var parts: [String]
         var arguments = StatementArguments()
@@ -376,8 +394,12 @@ extension LibraryStore {
         case .trash: parts = ["trashed_at IS NOT NULL"]
         case .all: parts = ["trashed_at IS NULL"]
         }
+        if let batch = filter.batch {
+            parts.append("items.id IN (\(batchItemIDs))")
+            arguments += [batch.rawValue]
+        }
         // Every collection and every tag must hold: one condition for each distinct id.
-        for collection in filter.collections.union(filter.collection.map { [$0] } ?? []).sorted() {
+        for collection in filter.collections.sorted() {
             parts.append(
                 """
                 EXISTS (SELECT 1 FROM collection_items c
@@ -385,7 +407,7 @@ extension LibraryStore {
                 """)
             arguments += [collection.rawValue]
         }
-        for tag in filter.tags.union(filter.tag.map { [$0] } ?? []).sorted() {
+        for tag in filter.tags.sorted() {
             parts.append(
                 "EXISTS (SELECT 1 FROM item_tags t WHERE t.item_id = items.id AND t.tag_id = ?)")
             arguments += [tag.rawValue]

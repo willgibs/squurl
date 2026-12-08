@@ -114,7 +114,7 @@ function SearchPaletteStory({ titles = [], readings = [], start, palette }: Setu
           const inside = collections[0]
             ? (
                 await real.call("items.query", {
-                  filter: { collectionId: collections[0].id },
+                  filter: { collectionIds: [collections[0].id] },
                   limit: 3,
                 })
               ).rows.map((r) => r[0])
