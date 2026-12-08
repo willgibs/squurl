@@ -154,6 +154,8 @@ test("an undo from the feed is the person's change: Cmd+Z, once Settings is clos
   );
   await page.keyboard.press("ControlOrMeta+,");
   await expect(settings(page)).toBeVisible();
+  // Settings opens on General the first time (R11-4); the feed is on Agents.
+  await settings(page).getByRole("link", { name: "Agents" }).click();
   const session = recent(page).getByRole("listitem", { name: "Story agent" });
   await session.getByRole("button", { name: "Undo session of Story agent" }).click();
   await expect(session.getByText("Undone", { exact: true })).toBeVisible();

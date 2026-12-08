@@ -5,7 +5,13 @@
 // Settings never answers a pairing request: "Review request" asks the shell's pairing store to
 // show that request in the panel, the one consent surface. And it never shows an access change
 // as done before the core confirms it; a refusal leaves an error on the page until dismissed.
-import type { ActivityID, ClientRecord, PairingRequestID } from "@squurl/api/types";
+import type {
+  ActivityID,
+  AppInfoResult,
+  ClientRecord,
+  LibraryStorageResult,
+  PairingRequestID,
+} from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
   type ActivitySnapshot,
@@ -19,6 +25,7 @@ import {
   undoRefusal,
 } from "@squurl/data";
 import {
+  AboutPage,
   ActivityPage,
   type ActivityUndo,
   type AgentAppView,
@@ -27,10 +34,12 @@ import {
   AgentsPage,
   type AgentsPageProps,
   cleanUntrustedText,
+  GeneralPage,
   modalOpen,
   RecentActivity,
   type SettingsPage,
   SettingsSurface,
+  SITE_URL,
   useToast,
 } from "@squurl/ui";
 import {
@@ -43,8 +52,16 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
+import { openAddress } from "./address.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
-import { ACTIVITY_KEPT } from "./messages.ts";
+import { byteWords } from "./details.ts";
+import {
+  ACTIVITY_KEPT,
+  ACTIVITY_KEPT_FOR,
+  aboutVersion,
+  libraryContents,
+  TRASH_KEPT_FOR,
+} from "./messages.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
@@ -119,6 +136,60 @@ export function useActivity(
   return { store, snap };
 }
 
+/** While the library's size is not measured yet, General asks again this often. */
+const STORAGE_AGAIN_MS = 10_000;
+
+/** What a fact is: undefined while it is asked for, null when the app could not say. */
+type Fact<T> = T | null | undefined;
+
+/**
+ * What General and About show from the app (`app.info`, `library.storage`): asked when Settings
+ * opens; the storage again each time General opens, and every 10 s while its size is unknown.
+ */
+function useSettingsFacts(
+  client: CoreClient,
+  active: boolean,
+  general: boolean,
+): { info: Fact<AppInfoResult>; storage: Fact<LibraryStorageResult> } {
+  const [info, setInfo] = useState<Fact<AppInfoResult>>(undefined);
+  const [storage, setStorage] = useState<Fact<LibraryStorageResult>>(undefined);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    client.call("app.info").then(
+      (r) => live && setInfo(r),
+      () => live && setInfo((was) => was ?? null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, active]);
+  useEffect(() => {
+    if (!active || !general) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      client.call("library.storage").then(
+        (r) => {
+          if (!live) return;
+          setStorage(r);
+          if (r.bytes === undefined) timer = setTimeout(ask, STORAGE_AGAIN_MS);
+        },
+        () => {
+          if (!live) return;
+          setStorage((was) => was ?? null);
+          timer = setTimeout(ask, STORAGE_AGAIN_MS);
+        },
+      );
+    void ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [client, active, general]);
+  return { info, storage };
+}
+
 function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
   const working = snap?.working ?? new Set<string>();
   return {
@@ -154,8 +225,11 @@ export interface SettingsProps {
   copyText?: (text: string) => Promise<boolean>;
   /** A page overlay open from the start (stories hold it). */
   initialPanel?: AgentsPageProps["initialOpen"];
-  /** The page shown first (stories open Activity). */
+  /** The page Settings opens on the first time (default General); later it opens on the last. */
   initialPage?: SettingsPage;
+  /** Items in the library (`library.info`) and in the Inbox, as the rail counts them. */
+  itemCount?: number | null;
+  inboxCount?: number | null;
   /**
    * An undo made in the activity feed went through: the activities that record it. The shell puts
    * them on its undo log, so Cmd+Z takes the feed's undo back like any change the person made.
@@ -173,7 +247,9 @@ export function Settings({
   workingMs,
   copyText = copySayingItself,
   initialPanel,
-  initialPage = "agents",
+  initialPage = "general",
+  itemCount = null,
+  inboxCount = null,
   onUndone,
 }: SettingsProps): ReactElement | null {
   const [open, setOpen] = useState(initialOpen);
@@ -191,12 +267,13 @@ export function Settings({
   // The shell's toasts (Settings sits inside its ToastProvider): "Removed <app>" (R8-2 A).
   const toasts = useToast();
 
-  const show = useCallback(() => {
+  // Opens on the page asked for, else on the one open last (R11-4).
+  const show = useCallback((asked?: SettingsPage) => {
     if (openRef.current || modalOpen("consent")) return;
     const a = document.activeElement;
     returnTo.current = a instanceof HTMLElement && a !== document.body ? a : null;
     setMounted(true);
-    setPage("agents");
+    if (asked) setPage(asked);
     setOpen(true);
     setNotices([]);
   }, []);
@@ -231,6 +308,7 @@ export function Settings({
 
   const { store, snap } = useClients(client, mounted, workingMs);
   const activity = useActivity(client, mounted);
+  const facts = useSettingsFacts(client, mounted, page === "general");
   // A page chosen in the rail: focus starts at its heading, as when Settings opens.
   const turned = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes.
@@ -303,6 +381,8 @@ export function Settings({
     // The number is the contract's (ACTIVITY_KEEP_DAYS), the same sentence as the toolbar popover's.
     kept: `${ACTIVITY_KEPT}.`,
   };
+  // A refused reveal says nothing: no board gives words for it.
+  const revealLibrary = host.revealLibrary;
   const turn = (next: SettingsPage) => {
     turned.current = true;
     setPage(next);
@@ -323,12 +403,33 @@ export function Settings({
       initialFocus={heading}
       finalFocus={() => (returnTo.current?.isConnected ? returnTo.current : null)}
       settling={
-        !snap || snap.status === "loading" || !activity.snap || activity.snap.status === "loading"
+        !snap ||
+        snap.status === "loading" ||
+        !activity.snap ||
+        activity.snap.status === "loading" ||
+        (page === "general" && facts.storage === undefined) ||
+        (page === "about" && facts.info === undefined)
       }
       page={page}
       onPage={turn}
     >
-      {page === "activity" ? (
+      {page === "general" ? (
+        <GeneralPage
+          headingRef={heading}
+          location={facts.storage?.displayPath ?? null}
+          onShowLocation={revealLibrary ? () => void revealLibrary().catch(() => {}) : undefined}
+          contents={itemCount === null ? null : libraryContents(itemCount, inboxCount)}
+          size={facts.storage?.bytes === undefined ? null : byteWords(facts.storage.bytes)}
+          trashAfter={TRASH_KEPT_FOR}
+          activityFor={ACTIVITY_KEPT_FOR}
+        />
+      ) : page === "about" ? (
+        <AboutPage
+          headingRef={heading}
+          version={facts.info ? aboutVersion(facts.info.version, facts.info.build) : null}
+          onOpenSite={() => openAddress(SITE_URL)}
+        />
+      ) : page === "activity" ? (
         <ActivityPage
           {...feed}
           headingRef={heading}

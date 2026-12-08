@@ -1,6 +1,7 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
 import type { Item, ItemID } from "@squurl/api/types";
+import type { SettingsPage } from "@squurl/ui";
 /** What an image is for: a card in the grid, the focused view, or what plays there (a video's
  * or an animated picture's file, served so the web view can seek it by byte ranges). */
 export type MediaUse = "card" | "focus" | "play";
@@ -97,7 +98,8 @@ export function connectedHost(): Connected | null {
 
 /** Settings, for the host's menu (Squurl › Settings…, Cmd+,). */
 export interface SettingsControls {
-  open(): void;
+  /** Opens Settings on `page`, or on the page open last (General the first time). */
+  open(page?: SettingsPage): void;
   close(): void;
   /** Opens Settings, or closes it when open: what Cmd+, does in the page. */
   toggle(): void;

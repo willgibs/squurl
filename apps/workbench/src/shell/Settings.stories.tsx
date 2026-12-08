@@ -1,12 +1,12 @@
-// Settings → Agents on the mock core, one story per state the boards draw (R4-AgentSettings), plus
-// long and hostile names. The page is rendered on its own (it fills the window), with the clock
+// Settings on the mock core: Agents, one story per state the boards draw (R4-AgentSettings), plus
+// long and hostile names; General and About (R11-4). The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
 import type { ClientID, Event } from "@squurl/api/types";
 import { Settings } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
-import { MockLibrary } from "@squurl/core-mock";
-import { type ConnectApp, ToastProvider } from "@squurl/ui";
+import { MOCK_LONG_LIBRARY_PATH, MockLibrary } from "@squurl/core-mock";
+import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 
@@ -43,7 +43,13 @@ interface Setup {
   setupText?: "hold" | "fail";
   /** The helper somewhere with a long path: the core's text names it. */
   helperPath?: string;
+  /** The page shown (default Agents). */
+  page?: SettingsPage;
+  /** library.storage: the longest path, or no size measured yet. */
+  storage?: "long-path" | "not-measured";
 }
+
+const noReveal = () => Promise.resolve();
 
 const noCopy = () => Promise.resolve(true);
 
@@ -55,6 +61,8 @@ function SettingsStory({
   connect,
   setupText,
   helperPath,
+  page = "agents",
+  storage,
 }: Setup) {
   const [client] = useState(() => {
     // Requests are made "a moment ago": the mock clock starts just before NOW.
@@ -75,6 +83,12 @@ function SettingsStory({
       if (a.working) working.push({ id: c.client.id, name: a.name });
     }
     for (const name of asking) lib.connect({ kind: "agent", name, state: "pending" });
+    // The board's numbers (R11-4, w1).
+    lib.service.storage = {
+      displayPath: storage === "long-path" ? MOCK_LONG_LIBRARY_PATH : "~/Pictures/Squurl Library",
+      ...(storage === "not-measured" ? {} : { bytes: 4_200_000_000 }),
+    };
+    lib.service.appInfo = { version: "1.0.0", build: "214" };
     lib.service.agentAccess = access;
     lib.service.agentsPaused = paused;
     const real = createCoreClient(inProcessTransport(lib.connect()));
@@ -122,8 +136,11 @@ function SettingsStory({
       <ToastProvider>
         <Settings
           client={client}
-          host={{ mediaUrl: () => undefined }}
+          host={{ mediaUrl: () => undefined, revealLibrary: noReveal }}
           initialOpen
+          initialPage={page}
+          itemCount={1284}
+          inboxCount={38}
           now={NOW}
           timeZone="UTC"
           workingMs={DAY}
@@ -259,3 +276,12 @@ export const ConnectHostileText: Story = {
   },
   tags: ["no-snap"],
 };
+
+/** R11-4 w1: General, with the board's library. */
+export const General: Story = { args: { page: "general" } };
+/** General before the first walk of the library has ended: no size yet. */
+export const GeneralNotMeasured: Story = { args: { page: "general", storage: "not-measured" } };
+/** General with the longest path library.storage gives (1,024 characters). */
+export const GeneralLongPath: Story = { args: { page: "general", storage: "long-path" } };
+/** R11-4 w3: About, as far as it is built. */
+export const About: Story = { args: { page: "about" } };

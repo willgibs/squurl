@@ -4,7 +4,7 @@
 import type { HostPreferences, HostServices } from "@squurl/app";
 import { memoryPreferences } from "@squurl/app/sample";
 
-type Command = "openExternal" | "copyText" | "reveal";
+type Command = "openExternal" | "copyText" | "reveal" | "revealLibrary" | "revealApp";
 
 declare global {
   interface Window {
@@ -26,7 +26,7 @@ declare global {
   }
 }
 
-/** `base` with the three host commands, recorded in `window.__hostMock`. */
+/** `base` with the host commands, recorded in `window.__hostMock`. */
 export function withFakeHost(base: HostServices): HostServices {
   const held: (() => void)[] = [];
   const mock: NonNullable<Window["__hostMock"]> = {
@@ -51,6 +51,8 @@ export function withFakeHost(base: HostServices): HostServices {
     openExternal: (url) => run("openExternal", url),
     copyText: (text) => run("copyText", text),
     reveal: (id) => run("reveal", id),
+    revealLibrary: () => run("revealLibrary", ""),
+    revealApp: () => run("revealApp", ""),
   };
 }
 

@@ -1,0 +1,4 @@
+- 2026-12-08 (ui settings general): Settings opens on the page open last (General the first time); `SettingsControls.open(page?)` asks for one. The in-app Settings stories pass `initial.settings: "agents"` so older tests still start on Agents; `FromGeneral` starts as the app does.
+- `library.storage` is asked when General opens and every 10 s while `bytes` is absent: a test installs `page.clock`, sets `library.service.storage.bytes` and runs the clock 10 s.
+- The shell settles only after `app.info` has answered (the temporary-place card); `__placeMock.setPlace()` plus a window `focus` event shows or hides the card without a reload.
+- The fake host (`__useFakeHost`) now records `revealLibrary` and `revealApp` too, each with an empty value.
