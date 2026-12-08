@@ -4,6 +4,7 @@ import { ClientStamp } from "./history.ts";
 import { IMAGE_TEXT_MAX, SIMILAR_LIMIT_MAX } from "./limits.ts";
 import {
   ActivityID,
+  BatchID,
   CollectionID,
   Cursor,
   HttpUrl,
@@ -134,20 +135,21 @@ export const ItemFilter = named(
   "ItemFilter",
   z.object({
     scope: ItemScope.optional(),
-    /** The older single form of collectionIds: one more collection the item must be in. */
-    collectionId: CollectionID.optional(),
     /**
      * Only items in every one of these collections. An id that names no collection makes the
      * result empty; it is not an error.
      */
     collectionIds: z.array(CollectionID).max(20).optional(),
-    /** The older single form of tagIds: one more tag the item must carry. */
-    tagId: TagID.optional(),
     /**
      * Only items that carry every one of these tags. An id that names no tag makes the result
      * empty; it is not an error.
      */
     tagIds: z.array(TagID).max(20).optional(),
+    /**
+     * Only items that a change recorded in this batch added or changed; reads count for nothing.
+     * A batch that names nothing, or holds only reads, makes the result empty; it is not an error.
+     */
+    batchId: BatchID.optional(),
     /** Any of these kinds. */
     kinds: z.array(ItemKind).max(7).optional(),
     /**

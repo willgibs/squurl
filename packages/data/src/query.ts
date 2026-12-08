@@ -48,8 +48,14 @@ const sameRows = (a: readonly LayoutRow[], b: readonly LayoutRow[]): boolean => 
 export function affectsQuery(filter: ItemFilter, entities: readonly ChangeEntity[]): boolean {
   for (const e of entities) {
     if (e === "item" || e === "item_media" || e === "item_color") return true;
-    if (e === "item_tag" && (filter.tagId || filter.untagged || filter.text)) return true;
-    if (e === "collection_item" && (filter.collectionId || filter.scope === "unsorted")) {
+    // A batch's later change may tag an item or put it in a collection, which adds it.
+    if (e === "item_tag" && (filter.tagIds || filter.untagged || filter.text || filter.batchId)) {
+      return true;
+    }
+    if (
+      e === "collection_item" &&
+      (filter.collectionIds || filter.scope === "unsorted" || filter.batchId)
+    ) {
       return true;
     }
     if (e === "item_text" && filter.text) return true;

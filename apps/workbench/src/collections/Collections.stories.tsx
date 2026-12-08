@@ -102,9 +102,9 @@ function CollectionsStory({
       call: ((command: string, ...args: unknown[]) => {
         counts.set(command, (counts.get(command) ?? 0) + 1);
         if (held && command === "collections.list") return held;
-        const q = args[0] as { filter?: { collectionId?: string }; limit?: number } | undefined;
+        const q = args[0] as { filter?: { collectionIds?: string[] }; limit?: number } | undefined;
         // Covers ask for three items (COVER_TILES); the rail's mosaics ask for four colours.
-        if (command === "items.query" && q?.filter?.collectionId && q.limit === 3) coverQueries++;
+        if (command === "items.query" && q?.filter?.collectionIds && q.limit === 3) coverQueries++;
         if (core === "loading" && command === "collections.list") return new Promise(() => {});
         if (failAdd && command === "collections.addItems" && ++adds === failAdd.call) {
           return Promise.reject(Object.assign(new Error("The library is busy"), { code: "BUSY" }));

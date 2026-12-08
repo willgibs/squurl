@@ -48,7 +48,7 @@ steps:
     params: { id: "${grain}", itemIds: ["${a}", "${a}"] }
     expect: { result: { removed: 1, notTagged: 0 } }
   - call: items.query
-    params: { filter: { tagId: "${grain}" } }
+    params: { filter: { tagIds: ["${grain}"] } }
     expect: { result: { total: 1 } }
   - call: tags.delete
     params: { id: "${grain}" }

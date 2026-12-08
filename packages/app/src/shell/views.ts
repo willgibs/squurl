@@ -73,13 +73,10 @@ export function queryFor(
   let sort: ItemSort = order;
   const collection = collectionOf(view);
   const tag = tagOf(view);
-  // With chips the view's collection or tag joins their ids, never the single form beside them.
+  // The view's collection or tag joins the chips' ids, once.
   const join = <T>(ids: readonly T[], id: T) => (ids.includes(id) ? [...ids] : [...ids, id]);
-  if (collection && filter.collectionIds) {
-    filter.collectionIds = join(filter.collectionIds, collection);
-  } else if (collection) filter.collectionId = collection;
-  else if (tag && filter.tagIds) filter.tagIds = join(filter.tagIds, tag);
-  else if (tag) filter.tagId = tag;
+  if (collection) filter.collectionIds = join(filter.collectionIds ?? [], collection);
+  else if (tag) filter.tagIds = join(filter.tagIds ?? [], tag);
   else if (view === "inbox" || view === "unsorted") filter.scope = "unsorted";
   else if (view === "hidden") filter.scope = "hidden";
   else if (view === "trash") filter.scope = "trash";

@@ -87,7 +87,7 @@ describe("collection commands", () => {
     const gone = await deleteCollection(client, collection.id);
     expect((await client.call("items.get", { ids })).items).toHaveLength(3);
     await undo(client, gone.activityIds);
-    const res = await client.call("items.query", { filter: { collectionId: collection.id } });
+    const res = await client.call("items.query", { filter: { collectionIds: [collection.id] } });
     expect(res.total).toBe(3);
   });
 
@@ -135,10 +135,10 @@ describe("collection commands", () => {
       const partial = error as PartialChangeError;
       expect(partial.doneIds).toEqual(ids.slice(0, 10));
       expect(partial.requested).toBe(25);
-      const left = await real.call("items.query", { filter: { collectionId: collection.id } });
+      const left = await real.call("items.query", { filter: { collectionIds: [collection.id] } });
       expect(left.total).toBe(15);
       await undo(real, partial.done.activityIds);
-      const all = await real.call("items.query", { filter: { collectionId: collection.id } });
+      const all = await real.call("items.query", { filter: { collectionIds: [collection.id] } });
       expect(all.total).toBe(25);
     } finally {
       (LIMITS as { ids: number }).ids = original;
@@ -255,8 +255,8 @@ describe("review: nothing lost, nothing drifts", () => {
     await undo(client, gone.activityIds);
     const list = (await client.call("collections.list")).collections;
     expect(list.find((c) => c.id === child.id)?.parentId).toBe(parent.id);
-    const inChild = await client.call("items.query", { filter: { collectionId: child.id } });
-    const inParent = await client.call("items.query", { filter: { collectionId: parent.id } });
+    const inChild = await client.call("items.query", { filter: { collectionIds: [child.id] } });
+    const inParent = await client.call("items.query", { filter: { collectionIds: [parent.id] } });
     expect(new Set(inChild.rows.map((r) => r[0]))).toEqual(new Set(ids.slice(2, 4)));
     expect(inParent.total).toBe(2);
   });

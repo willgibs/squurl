@@ -205,7 +205,7 @@ export async function loadCovers(
   await Promise.all(
     collections.map(async (c) => {
       const res = await client.call("items.query", {
-        filter: { collectionId: c.id },
+        filter: { collectionIds: [c.id] },
         sort: "newest",
         limit: COVER_TILES,
       });

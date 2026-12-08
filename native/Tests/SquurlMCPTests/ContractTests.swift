@@ -94,10 +94,11 @@ import Testing
         }
     }
 
-    /// (tool, field, command, path of the field in the command's params).
+    /// (tool, field, command, path of the field in the command's params; `items` steps into an
+    /// array's elements: the tool's single `collectionId` joins the filter's `collectionIds`).
     static let fields: [(String, String, String, [String])] = [
         ("search_items", "text", "items.query", ["filter", "text"]),
-        ("search_items", "collectionId", "items.query", ["filter", "collectionId"]),
+        ("search_items", "collectionId", "items.query", ["filter", "collectionIds", "items"]),
         ("search_items", "kinds", "items.query", ["filter", "kinds"]),
         ("search_items", "scope", "items.query", ["filter", "scope"]),
         ("search_items", "untagged", "items.query", ["filter", "untagged"]),
@@ -112,7 +113,7 @@ import Testing
         ("find_similar", "id", "items.similar", ["id"]),
         ("find_similar", "limit", "items.similar", ["limit"]),
         ("find_similar", "text", "items.similar", ["filter", "text"]),
-        ("find_similar", "collectionId", "items.similar", ["filter", "collectionId"]),
+        ("find_similar", "collectionId", "items.similar", ["filter", "collectionIds", "items"]),
         ("find_similar", "collectionIds", "items.similar", ["filter", "collectionIds"]),
         ("search_items", "collectionIds", "items.query", ["filter", "collectionIds"]),
         ("find_similar", "kinds", "items.similar", ["filter", "kinds"]),
@@ -158,7 +159,9 @@ import Testing
             let schema = try #require(Catalog.toolsByName[tool]?.inputSchema["properties"]?[field])
             var contract = try Self.params(command)
             for key in path {
-                contract = try #require(contract["properties"]?[key], "\(command) \(path)")
+                contract = try #require(
+                    key == "items" ? contract["items"] : contract["properties"]?[key],
+                    "\(command) \(path)")
             }
             let problems = Self.compatible(schema, contract, "\(tool).\(field)")
             #expect(problems.isEmpty, "\(problems)")

@@ -29,7 +29,7 @@ import { paletteDistance } from "./analysis.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
-import { sentence, touchedBy } from "./sentences.ts";
+import { sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import {
   type ActivityRow,
   applyInverse,
@@ -137,12 +137,27 @@ interface Query {
   sort: ItemSort;
 }
 
-/** `text` is `queryWords(f.text)`, worked out once per query. */
+/**
+ * The items a batch's changes added or changed, from each activity's journal (a read's is
+ * empty); undefined when the filter names no batch.
+ */
+function batchItems(lib: MockLibrary, f: ItemFilter): Set<string> | undefined {
+  if (!f.batchId) return undefined;
+  const ids = new Set<string>();
+  for (const a of lib.tables.activities) if (a.batchId === f.batchId) touchedItemIds(a.ops, ids);
+  return ids;
+}
+
+/**
+ * `text` is `queryWords(f.text)` and `batch` is `batchItems(lib, f)`, each worked out once per
+ * query.
+ */
 function matches(
   lib: MockLibrary,
   row: ItemRow,
   f: ItemFilter,
   text: string[] | null | undefined,
+  batch: Set<string> | undefined,
 ): boolean {
   const scope = f.scope ?? "library";
   const inLibrary = row.trashedAt === undefined && row.hiddenAt === undefined;
@@ -163,12 +178,11 @@ function matches(
     case "all":
       if (row.trashedAt !== undefined) return false;
   }
-  for (const c of f.collectionId
-    ? [f.collectionId, ...(f.collectionIds ?? [])]
-    : (f.collectionIds ?? [])) {
+  if (batch && !batch.has(row.id)) return false;
+  for (const c of f.collectionIds ?? []) {
     if (!lib.tables.collection_item.has(`${c}/${row.id}`)) return false;
   }
-  for (const t of f.tagId ? [f.tagId, ...(f.tagIds ?? [])] : (f.tagIds ?? [])) {
+  for (const t of f.tagIds ?? []) {
     if (!lib.tables.item_tag.has(`${row.id}/${t}`)) return false;
   }
   if (f.kinds && !f.kinds.includes(row.kind)) return false;
@@ -217,8 +231,9 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
     queryId = lib.rememberQuery(query);
   }
   const text = queryWords(query.filter.text);
+  const batch = batchItems(lib, query.filter);
   const all = [...lib.tables.item.values()]
-    .filter((r) => matches(lib, r, query.filter, text))
+    .filter((r) => matches(lib, r, query.filter, text, batch))
     .map((r) => ({ row: r, key: [sortKey(r, query.sort), r.id] as [number, string] }))
     .sort((a, b) => compare(query.sort, a.key, b.key));
   const start = after
@@ -1047,10 +1062,11 @@ export const handlers: Handlers = {
     if (!own.palette) return { rows: [], distances: [], state: "none" };
     const filter = p.filter ?? {};
     const text = queryWords(filter.text);
+    const batch = batchItems(lib, filter);
     let pending = false;
     const found: { row: ItemRow; distance: number }[] = [];
     for (const row of lib.tables.item.values()) {
-      if (row.id === start.id || !matches(lib, row, filter, text)) continue;
+      if (row.id === start.id || !matches(lib, row, filter, text, batch)) continue;
       const theirs = lib.analysis.fields(row);
       if (theirs.analysis === "pending") pending = true;
       if (theirs.palette) {

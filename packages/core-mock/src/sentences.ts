@@ -101,20 +101,32 @@ export const sentence = {
 };
 
 /**
+ * The items a change's row operations touched, as `touchedBy` counts them: an item's own row,
+ * its tags and its memberships. The `batchId` filter reads the same rule.
+ */
+export function touchedItemIds(ops: readonly RowOp[], into = new Set<string>()): Set<string> {
+  for (const op of ops) {
+    const row = (op.after ?? op.before) as unknown as Record<string, string>;
+    if (op.entity === "item") into.add(row.id as string);
+    else if (op.entity === "collection_item" || op.entity === "item_tag") {
+      into.add(row.itemId as string);
+    }
+  }
+  return into;
+}
+
+/**
  * What a change's row operations touched: items through their own rows, their tags and their
  * memberships; collections through their rows and memberships; tags through their rows and
  * their items. Ids are sorted and cut at 20.
  */
 export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
-  const itemIds = new Set<string>();
+  const itemIds = touchedItemIds(ops);
   const collectionIds = new Set<string>();
   const tagIds = new Set<string>();
   for (const op of ops) {
     const row = (op.after ?? op.before) as unknown as Record<string, string>;
     switch (op.entity) {
-      case "item":
-        itemIds.add(row.id as string);
-        break;
       case "collection":
         collectionIds.add(row.id as string);
         break;
@@ -122,11 +134,9 @@ export function touchedBy(ops: readonly RowOp[]): ActivityTouched {
         tagIds.add(row.id as string);
         break;
       case "collection_item":
-        itemIds.add(row.itemId as string);
         collectionIds.add(row.collectionId as string);
         break;
       case "item_tag":
-        itemIds.add(row.itemId as string);
         tagIds.add(row.tagId as string);
         break;
     }
