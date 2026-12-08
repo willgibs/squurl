@@ -10,6 +10,9 @@
 //
 // Scripted runs feed synthesized NSEvents to the window in process (no CGEvent posting, so no
 // Accessibility permission), and stand in for the held button with a flag: the real check
+// NEVER begins a session in scripted mode: a drag session belongs to the whole Mac and follows
+// the person's real pointer over every app (8 December). It logs the session it would begin and
+// answers `none`. Only `--hand`, run by a person, begins one.
 // (`NSEvent.pressedMouseButtons`) needs a real mouse and is part of the hand check.
 import AppKit
 import WebKit
@@ -94,6 +97,10 @@ final class ProbeWebView: WKWebView, NSDraggingSource {
         NSRect(x: start.x - 32 + offset, y: start.y - 32 - offset, width: 64, height: 64),
         contents: icon)
       return item
+    }
+    if scripted {
+      log("native", "would-begin-session items=\(items.count) eventAge=\(String(format: "%.2f", now() - event.timestamp * 1000))")
+      return "none"
     }
     let operation = await withCheckedContinuation { continuation in
       dragEnded = { continuation.resume(returning: $0) }

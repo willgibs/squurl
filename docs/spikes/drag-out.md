@@ -26,17 +26,19 @@ A costs the board's drag look everywhere; C costs a person a gesture nobody disc
 
 ## How to run
 
-`spikes/drag-out/run.sh [runs]` builds the probe with `swiftc` into `$TMPDIR/sq-drag-out` (or `DRAG_OUT_TMP`) and runs it once per run (default 10) with no window shown and no focus taken, then once with the 600-save card, then prints the timings from `events-scripted.log`. `spikes/drag-out/run.sh hand` opens a window for the hand check. The probe is DragOut.swift (the shell's drag source and mouse bookkeeping, copied) and page.html (a pointer drag with a 4 px slop, a stack, two rail rows).
+`spikes/drag-out/run.sh [runs]` builds the probe with `swiftc` into `$TMPDIR/sq-drag-out` (or `DRAG_OUT_TMP`) and runs it once per run (default 10) with no window shown and no focus taken, then once with the 600-save card, then prints the timings from `events-scripted.log`. Scripted mode now NEVER begins a drag session: it logs the session it would begin and answers `none`, so it times the crossing and the call only. `spikes/drag-out/run.sh hand` opens a window and begins real sessions: it is for Will at the Mac, never a script or an agent. The probe is DragOut.swift (the shell's drag source and mouse bookkeeping, copied) and page.html (a pointer drag with a 4 px slop, a stack, two rail rows).
+
+The measurements above come from three runs made once, on 8 December between 12:54 and 12:56 (lane logs run1.log to run3.log and events-scripted.log; only run3 gave timings), when scripted mode still began real sessions. Those sessions followed Will's real pointer over the app he was typing in, so they are not repeatable by rule (brief, 13:05): no script may begin a drag session again.
 
 ## What a script proved, and what it cannot
 
-- Proved: the page's drag crosses the edge and calls; the call's guards pass with the latest drag event (about 1 ms old, far inside 2 s); the session begins; the timings above; 600 items answer `badRequest` before any file is touched.
+- Proved by those runs: the page's drag crosses the edge and calls; the call's guards pass with the latest drag event (about 1 ms old, far inside 2 s); the session begins; the timings above; 600 items answer `badRequest` before any file is touched.
 - The probe feeds synthesized `NSEvent`s straight to the view (an unshown window's `sendEvent` delivers no mouse event; posting `CGEvent`s would need Accessibility) and stands in for the held button with a flag, because `NSEvent.pressedMouseButtons` is the real mouse. WebKit reports `buttons=0` for these events: the page must not test `e.buttons` to decide.
-- A session begun from a window never on screen never ends (no `endedAt` within 2 s, in all ten runs), so the answer, a drop, a return over the window and Escape cannot be scripted. The page's later `pointerup` in the log is the probe's own synthesized mouse-up; under a real drag AppKit's session takes the mouse-up, so DR1 may never see one (hand check).
+- A session begun from a window never on screen never ends (no `endedAt` within 2 s, in all ten runs), so the answer, a drop, a return over the window and Escape cannot be scripted. NOT PROVEN BY A SCRIPT, waiting for hands: the drop in Finder, what the page gets when a real session begins and on a return (`dragenter` types), Escape, and the visible hand-off from the DragStack to the pile. The page's later `pointerup` in the log is the probe's own synthesized mouse-up; under a real drag AppKit's session takes the mouse-up, so DR1 may never see one (hand check).
 
 ## Hand check (five steps)
 
-1. Run `spikes/drag-out/run.sh hand`; it prints a drop folder in the temporary folder. `open` that folder in Finder beside the window.
+1. Will, at the Mac, runs `spikes/drag-out/run.sh hand`; it prints a drop folder in the temporary folder. `open` that folder in Finder beside the window.
 2. Drag "3 saves" over Interiors: the stack follows and the row lights. Release: the log says `page-drop a`.
 3. Drag "3 saves" out of the window into the Finder window: the pile replaces the stack at the edge, Finder shows the copy badge, three files land, the log says `answer copy`.
 4. Drag "1 save" out, come back over Interiors and release: the row lights and the log says `own-drop on rail row a` and no `foreign-drop`. Drag it out again and press Escape: the pile flies back and the log says `answer none`.
