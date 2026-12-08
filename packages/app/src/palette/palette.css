@@ -16,3 +16,12 @@
 .sq-shell:has(.sq-shell-palette[data-open]) .sq-shell-toolbar .sq-search {
   visibility: hidden;
 }
+/* Round 11, board 3, w9: the search's chips in the field, before its words. */
+.sq-shell-palette-chips {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}

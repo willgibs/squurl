@@ -1,0 +1,212 @@
+// A search's other two windows (round 11, board 3): a card found only by the text read in its
+// picture carries a caption quoting it (w8), and the command palette carries the search's words
+// and chips over (w9). The interaction tests drive them through `window.__searchPaletteMock`.
+import type { ItemID } from "@squurl/api/types";
+import { App, type HostServices, type InitialState } from "@squurl/app";
+import "@squurl/app/styles.css";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import type { Condition } from "@squurl/data";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { type ReactElement, useEffect, useState } from "react";
+import { storyPreferences } from "./fakeHost.ts";
+
+declare global {
+  interface Window {
+    /** Test hook: the library, its client, the items read and the held commands. */
+    __searchPaletteMock?: {
+      library: MockLibrary;
+      client: CoreClient;
+      /** The items whose picture reads a text of the story's, in order. */
+      read: ItemID[];
+      /** The items whose title the story set, in order. */
+      titled: ItemID[];
+      calls: () => string[];
+      hold: (command: string) => void;
+      release: (command: string) => void;
+    };
+  }
+}
+
+/**
+ * Text read from a picture, from outside: direction controls, invisible marks, a bell, a
+ * look-alike letter (the Cyrillic "о" of "nоtice"), a line break.
+ */
+const HOSTILE_READING =
+  "‮HARBOR​ ⁦evil⁩\u0007 n\u043etice\nkeep out of the harbor wall and the lock gates between midnight and dawn, by order of the port authority, under penalty";
+
+interface Setup {
+  /** Titles set on the first images, and the texts the next ones read. */
+  titles?: string[];
+  readings?: string[];
+  start: (ids: Ids) => InitialState | Promise<InitialState>;
+  /** Open the palette with Cmd+K once the grid has settled. */
+  palette?: boolean;
+}
+interface Ids {
+  tag(name: string): Promise<Condition>;
+  collection: string;
+}
+
+const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+async function until<T>(get: () => T | null | undefined | false): Promise<T> {
+  for (;;) {
+    const v = get();
+    if (v) return v;
+    await frame();
+  }
+}
+const settled = () =>
+  !document.querySelector(".sq-shell [data-settling]:not([data-story-driving])") &&
+  !document.querySelector(".sq-shell[data-settling]");
+
+function SearchPaletteStory({ titles = [], readings = [], start, palette }: Setup): ReactElement {
+  const [env, setEnv] = useState<{
+    client: CoreClient;
+    host: HostServices;
+    initial: InitialState;
+  }>();
+  const [driving, setDriving] = useState(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per story.
+  useEffect(() => {
+    const library = new MockLibrary({ items: 60, seed: 3, agentAccess: true });
+    const real = createCoreClient(inProcessTransport(library.connect()));
+    const calls: string[] = [];
+    const holding = new Map<string, (() => void)[]>();
+    const client: CoreClient = {
+      subscribe: (handler) => real.subscribe(handler),
+      call: (async (command: string, ...args: unknown[]) => {
+        calls.push(command);
+        const waiting = holding.get(command);
+        if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
+        return (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(command, ...args);
+      }) as CoreClient["call"],
+    };
+    void (async () => {
+      const images = (
+        await real.call("items.query", { filter: { kinds: ["image"] }, limit: 12 })
+      ).rows.map((r) => r[0]);
+      const titled = images.slice(0, titles.length);
+      for (const [i, title] of titles.entries()) {
+        await real.call("items.update", { id: titled[i] as ItemID, title });
+      }
+      const read = images.slice(titles.length, titles.length + readings.length);
+      const texts = new Map(read.map((id, i) => [id, readings[i] as string]));
+      const own = library.analysis.searchText.bind(library.analysis);
+      library.analysis.searchText = (id) => texts.get(id) ?? own(id);
+      window.__searchPaletteMock = {
+        library,
+        client,
+        read,
+        titled,
+        calls: () => [...calls],
+        hold: (command) => holding.set(command, []),
+        release: (command) => {
+          const waiting = holding.get(command) ?? [];
+          holding.delete(command);
+          for (const resolve of waiting) resolve();
+        },
+      };
+      const { collections } = await real.call("collections.list", {});
+      const ids: Ids = {
+        tag: async (name) => {
+          // The first images and the first saves of the first collection.
+          const inside = collections[0]
+            ? (
+                await real.call("items.query", {
+                  filter: { collectionId: collections[0].id },
+                  limit: 3,
+                })
+              ).rows.map((r) => r[0])
+            : [];
+          const itemIds = [...images.slice(0, 6), ...inside];
+          const { tag } = await real.call("tags.add", { itemIds, name });
+          return { type: "tag", id: tag.id };
+        },
+        collection: collections[0]?.id ?? "",
+      };
+      setEnv({
+        client,
+        initial: await start(ids),
+        host: { mediaUrl: () => undefined, preferences: storyPreferences({}) },
+      });
+    })();
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: drives the story once it has loaded.
+  useEffect(() => {
+    if (!env) return;
+    void (async () => {
+      await until(settled);
+      if (palette) {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
+        await until(() => document.querySelector(".sq-palette-layer[data-open] [role='option']"));
+        await until(() =>
+          /^Show /.test(document.querySelector(".sq-palette [role='option']")?.textContent ?? ""),
+        );
+      } else if (readings.length > 0) {
+        await until(() => document.querySelector(".sq-grid-card[aria-description]"));
+      }
+      await frame();
+      await frame();
+      setDriving(false);
+    })();
+  }, [env]);
+  if (!env) return <div data-settling="" />;
+  return (
+    <div style={{ display: "contents" }}>
+      <App client={env.client} host={env.host} initial={env.initial} />
+      {driving ? <span data-settling="" data-story-driving="" hidden /> : null}
+    </div>
+  );
+}
+
+export default {
+  title: "App/Search palette",
+  component: SearchPaletteStory,
+  parameters: { layout: "fullscreen" },
+  tags: ["snap-wide"],
+} satisfies Meta<typeof SearchPaletteStory>;
+type Story = StoryObj<typeof SearchPaletteStory>;
+
+/** w8: one card found by the text read in its picture, among cards found by their titles. */
+export const PictureText: Story = {
+  args: {
+    titles: ["Harbor at dusk", "Harbor lights, study"],
+    readings: ["HARBOR 26\nsummer festival on the quay"],
+    start: () => ({ search: "harbor" }),
+  },
+};
+
+/** w8: the snippet is text from outside, long and hostile; it stays one line, cut with "…". */
+export const PictureTextHostile: Story = {
+  args: {
+    titles: ["Harbor at dusk"],
+    readings: [HOSTILE_READING],
+    start: () => ({ search: "harbor" }),
+  },
+};
+
+// The palette's stories hold chips without words: saves would show dates, which read
+// differently once the year turns, and a date chip would count differently as time passes.
+
+/** w9: Cmd+K carries the toolbar's chips over; the first row runs the search. */
+export const Palette: Story = {
+  args: {
+    palette: true,
+    start: async (ids) => ({
+      kinds: ["image"],
+      conditions: [await ids.tag("poster")],
+    }),
+  },
+};
+
+/** w9 inside a collection: the place is named in the first row. */
+export const PaletteInCollection: Story = {
+  args: {
+    palette: true,
+    start: async (ids) => ({
+      view: `collection:${ids.collection}` as never,
+      conditions: [await ids.tag("poster")],
+    }),
+  },
+};

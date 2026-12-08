@@ -1,0 +1,5 @@
+- The grid's card is `CardImpl` in packages/app/src/grid/MasonryGrid.tsx, not `Card` in packages/ui; a caption at rest is its `noteOf` prop, and `onVisibleIds` tells the host which cards are mounted.
+- Every named export of a `*.stories.tsx` file becomes a story: keep helper constants unexported.
+- A story waiting on a palette row must query inside `.sq-palette`: grid cards are `role="option"` too.
+- CommandPalette's `onKeyDown` sits on the layer: in `onInputKeyDown` read the field from `e.target`, not `e.currentTarget`.
+- Snap stories that list saves or use date chips drift with the wall clock (dates gain a year in January); chips without words keep a palette picture steady.

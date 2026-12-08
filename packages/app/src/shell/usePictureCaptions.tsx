@@ -1,0 +1,72 @@
+// The grid's side of the picture-text caption (round 11, board 3, w8): the cards on screen are
+// asked about once the search's words are in, and a card found only by its picture's text
+// carries the caption at rest. The grid never waits for it.
+import type { ItemID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import { PictureTextMatches } from "@squurl/data";
+import { Icon } from "@squurl/ui";
+import { Type } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { GridNote } from "../grid/MasonryGrid.tsx";
+import { pictureCaption, snippetText } from "./matchCaption.ts";
+
+const EMPTY: ReadonlyMap<ItemID, string> = new Map();
+const none = () => () => {};
+
+export function usePictureCaptions(
+  client: CoreClient,
+  /** The words of the grid's query (`filter.text`), "" without words. */
+  text: string,
+): { noteOf(id: ItemID): GridNote | null; onVisibleIds(ids: readonly ItemID[]): void } {
+  const [store, setStore] = useState<PictureTextMatches | null>(null);
+  useEffect(() => {
+    const s = new PictureTextMatches(client);
+    setStore(s);
+    return () => s.dispose();
+  }, [client]);
+  const snippets = useSyncExternalStore(
+    store ? store.subscribe : none,
+    store ? store.getSnapshot : () => EMPTY,
+  );
+  const onScreen = useRef<readonly ItemID[]>([]);
+  // New words ask nothing yet: the grid's new result tells its own cards once it has arrived.
+  useEffect(() => {
+    store?.setText(text);
+  }, [store, text]);
+  // The cards the grid told before the store existed.
+  useEffect(() => {
+    store?.want(onScreen.current);
+  }, [store]);
+  const onVisibleIds = useCallback(
+    (ids: readonly ItemID[]) => {
+      onScreen.current = ids.filter(Boolean);
+      store?.want(onScreen.current);
+    },
+    [store],
+  );
+  // One note per snippet, kept while the answers stand, so a card redraws only when its own changes.
+  const notes = useMemo(() => {
+    const out = new Map<ItemID, GridNote>();
+    for (const [id, snippet] of snippets) {
+      const label = pictureCaption(snippet);
+      if (!label) continue;
+      out.set(id, {
+        label,
+        content: (
+          <>
+            <Icon icon={Type} size={14} />
+            <span>
+              Text in the picture: “<bdi>{snippetText(snippet)}</bdi>”
+            </span>
+          </>
+        ),
+      });
+    }
+    return out;
+  }, [snippets]);
+  const noteOf = useCallback(
+    (id: ItemID) => (text ? (notes.get(id) ?? null) : null),
+    [notes, text],
+  );
+  return { noteOf, onVisibleIds };
+}

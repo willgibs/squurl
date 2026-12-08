@@ -28,6 +28,8 @@ export interface PaletteOption {
   hint?: string;
   /** A 40 px row (commands) instead of 48 px. */
   compact?: boolean;
+  /** Its title is not an answer to the typed text: no part of it is drawn bold. */
+  plain?: boolean;
 }
 
 export interface PaletteGroup {
@@ -67,6 +69,13 @@ export interface CommandPaletteProps {
   onFocusLost?: () => void;
   /** Stories: the row drawn active before any key is pressed. */
   defaultActive?: string;
+  /** Drawn in the field before the text: a search's chips. */
+  chips?: ReactNode;
+  /**
+   * A key in the field (its `target`), before the palette's own: preventing its default keeps it
+   * from them.
+   */
+  onInputKeyDown?: (e: KeyboardEvent<HTMLElement>) => void;
 }
 
 /** The first case-insensitive match of `needle` in `text`, as [before, match, after]. */
@@ -119,6 +128,8 @@ export function CommandPalette({
   pending = false,
   onFocusLost,
   defaultActive,
+  chips,
+  onInputKeyDown,
 }: CommandPaletteProps): ReactElement {
   const uid = useId();
   const listId = `${uid}-list`;
@@ -202,6 +213,10 @@ export function CommandPalette({
     // Nothing typed here acts on the page behind (the shell listens on the window).
     e.stopPropagation();
     if (composing(e)) return;
+    if (onInputKeyDown && e.target === input.current) {
+      onInputKeyDown(e);
+      if (e.defaultPrevented) return;
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       move(e.key === "ArrowDown" ? 1 : -1);
@@ -243,6 +258,7 @@ export function CommandPalette({
             <span className="sq-palette-search-icon">
               <Icon icon={Search} size={20} />
             </span>
+            {chips}
             <input
               ref={(el) => {
                 input.current = el;
@@ -319,11 +335,11 @@ export function CommandPalette({
                       {o.leading}
                       {o.subtitle ? (
                         <span className="sq-palette-text">
-                          <Title text={o.title} match={match} />
+                          <Title text={o.title} match={o.plain ? undefined : match} />
                           <span className="sq-palette-subtitle">{o.subtitle}</span>
                         </span>
                       ) : (
-                        <Title text={o.title} match={match} />
+                        <Title text={o.title} match={o.plain ? undefined : match} />
                       )}
                       {o.shortcut ? (
                         <span className="sq-palette-end">

@@ -1,0 +1,225 @@
+// Round 11, board 3, w8 and w9: the picture-text caption on a card, and the search's words and
+// chips in the command palette.
+import { expect as baseExpect, type Locator, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+const expect = baseExpect.configure({ timeout: 60_000 });
+
+const toolbar = (page: Page) => page.locator("input[aria-label='Search this view']");
+const palette = (page: Page) => page.locator(".sq-palette-layer[data-open]");
+const paletteInput = (page: Page) => palette(page).locator("input");
+const captioned = (page: Page) => page.locator(".sq-grid-card[aria-description]");
+const matchCalls = (page: Page) =>
+  page.evaluate(
+    () => window.__searchPaletteMock?.calls().filter((c) => c === "items.matches").length ?? 0,
+  );
+
+async function open(page: Page, story: string): Promise<void> {
+  await openStory(page, `app-search-palette--${story}`);
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+}
+
+test("the caption is on the card found only by its picture's text, and goes with the words", async ({
+  page,
+}) => {
+  await open(page, "picture-text");
+  await expect(captioned(page)).toHaveCount(1);
+  await expect(captioned(page)).toHaveAttribute(
+    "aria-description",
+    /^Text in the picture: “HARBOR 26 summer festival on the quay”$/,
+  );
+  await expect(captioned(page).locator(".sq-card-source")).toContainText("Text in the picture:");
+  // The cards found by their titles carry none.
+  for (const title of ["Harbor at dusk", "Harbor lights, study"]) {
+    await expect(page.getByRole("option", { name: new RegExp(title) })).not.toHaveAttribute(
+      "aria-description",
+      /.*/,
+    );
+  }
+  // Cmd+K carries the words over.
+  await page.keyboard.press("Meta+k");
+  await expect(paletteInput(page)).toHaveValue("harbor");
+  await paletteInput(page).press("Escape");
+  await toolbar(page).fill("");
+  await expect(captioned(page)).toHaveCount(0);
+  await expect(page.locator(".sq-grid-card .sq-card-source:not(.sq-grid-caption)")).toHaveCount(0);
+});
+
+test("an answer for words that have changed is dropped", async ({ page }) => {
+  await open(page, "picture-text");
+  await expect(captioned(page)).toHaveCount(1);
+  // The card read "quay" also gets a note, so "lighthouse" finds it by its note alone.
+  await page.evaluate(async () => {
+    const m = window.__searchPaletteMock;
+    if (m) await m.client.call("items.update", { id: m.read[0] as never, note: "lighthouse" });
+  });
+  await page.evaluate(() => window.__searchPaletteMock?.hold("items.matches"));
+  const before = await matchCalls(page);
+  await toolbar(page).fill("quay");
+  await expect.poll(() => matchCalls(page)).toBeGreaterThan(before);
+  const asked = await matchCalls(page);
+  await toolbar(page).fill("lighthouse");
+  await expect.poll(() => matchCalls(page)).toBeGreaterThan(asked);
+  await page.evaluate(() => window.__searchPaletteMock?.release("items.matches"));
+  await expect(page.locator(".sq-grid-card")).toHaveCount(1);
+  // Give a late answer time to land: it must not.
+  await page.waitForTimeout(300);
+  await expect(captioned(page)).toHaveCount(0);
+});
+
+test("the palette carries the chips over and its first row runs the search", async ({ page }) => {
+  await open(page, "palette");
+  await expect(paletteInput(page)).toHaveValue("");
+  await expect(palette(page).getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
+  await expect(palette(page).getByRole("button", { name: "Remove Images" })).toHaveCount(1);
+  const first = palette(page).getByRole("option").first();
+  await expect(first).toHaveText(/^Show \d+ items? in the library/);
+  await paletteInput(page).fill("render");
+  // A typed form makes a chip here too, through the same module.
+  await paletteInput(page).fill("render added:last 7");
+  // NOT DRAWN: a list of the form's values in the palette; Return takes the first, as in the capsule.
+  await expect(palette(page).getByRole("option", { name: "Last 7 days" })).toHaveCount(0);
+  await paletteInput(page).press("Enter");
+  await expect(paletteInput(page)).toHaveValue("render");
+  await expect(
+    palette(page).getByRole("button", { name: "Added: Last 7 days. Remove" }),
+  ).toHaveCount(1);
+  await expect(first).toHaveText(/^Show /);
+  const shown = (await first.textContent()) ?? "";
+  const n = Number(/Show ([\d,]+)/.exec(shown)?.[1]?.replace(/,/g, ""));
+  await paletteInput(page).press("Enter");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(toolbar(page)).toHaveValue("render");
+  await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Added: Last 7 days. Remove" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Remove Images" })).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate(() => window.__squurlShell?.grid?.controller?.total ?? -1))
+    .toBe(n);
+});
+
+test("Clear conditions clears the chips; Escape changes nothing", async ({ page }) => {
+  await open(page, "palette");
+  // Backspace at the start removes the last chip, in the palette only.
+  await paletteInput(page).evaluate((el: HTMLInputElement) => el.setSelectionRange(0, 0));
+  await paletteInput(page).press("Backspace");
+  await expect(palette(page).getByRole("button", { name: "Remove Images" })).toHaveCount(0);
+  await expect(palette(page).getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
+  await paletteInput(page).fill("other words");
+  await paletteInput(page).press("Escape");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(toolbar(page)).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Remove Images" })).toHaveCount(1);
+
+  await page.keyboard.press("Meta+k");
+  await expect(palette(page).getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
+  await paletteInput(page).fill("render");
+  await palette(page).getByRole("option", { name: "Clear conditions" }).click();
+  await expect(palette(page)).toHaveCount(0);
+  await expect(toolbar(page)).toHaveValue("render");
+  await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Remove Images" })).toHaveCount(0);
+  await page.keyboard.press("Meta+k");
+  await expect(palette(page).getByRole("option", { name: "Clear conditions" })).toHaveCount(0);
+});
+
+/** Every picture reads "beacon", so a search for it finds each one by its picture's text alone. */
+async function allRead(page: Page, word: string): Promise<void> {
+  await page.evaluate((w) => {
+    const m = window.__searchPaletteMock;
+    if (m) m.library.analysis.searchText = () => `${w} on the quay`;
+  }, word);
+}
+const boxes = (page: Page) =>
+  page
+    .locator(".sq-grid-card")
+    .evaluateAll((cards) => cards.map((c) => JSON.stringify(c.getBoundingClientRect())));
+
+test("nothing is asked before the new result has arrived, and no card moves when a caption comes", async ({
+  page,
+}) => {
+  await open(page, "picture-text");
+  await expect(captioned(page)).toHaveCount(1);
+  await page.evaluate(() => window.__searchPaletteMock?.hold("items.query"));
+  const before = await matchCalls(page);
+  await toolbar(page).fill("quay");
+  await page.waitForTimeout(400);
+  expect(await matchCalls(page)).toBe(before);
+  await page.evaluate(() => window.__searchPaletteMock?.hold("items.matches"));
+  await page.evaluate(() => window.__searchPaletteMock?.release("items.query"));
+  await expect.poll(() => matchCalls(page)).toBeGreaterThan(before);
+  await expect(page.locator(".sq-grid-card")).toHaveCount(1);
+  const at = await boxes(page);
+  await page.evaluate(() => window.__searchPaletteMock?.release("items.matches"));
+  await expect(captioned(page)).toHaveCount(1);
+  expect(await boxes(page)).toEqual(at);
+});
+
+test("cards that scroll into view are asked about then, and only those", async ({ page }) => {
+  await open(page, "picture-text");
+  await allRead(page, "beacon");
+  await toolbar(page).fill("beacon");
+  await expect
+    .poll(() => page.evaluate(() => window.__squurlShell?.grid?.controller?.total))
+    .toBeGreaterThan(40);
+  await expect.poll(() => captioned(page).count()).toBeGreaterThan(0);
+  const mounted = await page.locator(".sq-grid-card").count();
+  expect(mounted).toBeLessThan(40);
+  const asked = await matchCalls(page);
+  await page.locator(".sq-grid-card").last().scrollIntoViewIfNeeded();
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => matchCalls(page)).toBeGreaterThan(asked);
+  await expect(page.getByRole("option", { name: /./ }).last()).toHaveAttribute(
+    "aria-description",
+    /^Text in the picture: “beacon on the quay”$/,
+  );
+});
+
+async function holdReturn(page: Page, control: Locator): Promise<void> {
+  await control.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+}
+
+test("the first row and Clear conditions act once on a double click and on a held Return", async ({
+  page,
+}) => {
+  const selected = page.locator(".sq-grid-card[aria-selected='true']");
+  await open(page, "palette");
+  await palette(page).getByRole("option").first().dblclick();
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
+  await expect(selected).toHaveCount(0);
+
+  await page.keyboard.press("Meta+k");
+  await palette(page).getByRole("option", { name: "Clear conditions" }).dblclick();
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(0);
+  await expect(selected).toHaveCount(0);
+
+  await open(page, "palette");
+  await holdReturn(page, paletteInput(page));
+  await expect(palette(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(1);
+  await expect(selected).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("focus stays in the field when a chip is removed, and leaves the palette where it was", async ({
+  page,
+}) => {
+  await open(page, "palette");
+  await paletteInput(page).press("Escape");
+  await toolbar(page).focus();
+  await page.keyboard.press("Meta+k");
+  await palette(page).getByRole("button", { name: "Tag: poster. Remove" }).click();
+  await expect(palette(page).getByRole("button", { name: "Tag: poster. Remove" })).toHaveCount(0);
+  await expect(paletteInput(page)).toBeFocused();
+  await paletteInput(page).press("Escape");
+  await expect(palette(page)).toHaveCount(0);
+  await expect(toolbar(page)).toBeFocused();
+});

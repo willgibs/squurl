@@ -71,6 +71,13 @@ export interface MasonryGridProps<Id, R> {
    */
   captionOf?(record: R): string | null;
   captionIcon?: ReactNode;
+  /**
+   * A caption shown at rest, in the hover caption's place, which it replaces (round 11, board 3,
+   * w8: the search matched only the text read in the picture). Null draws none.
+   */
+  noteOf?(id: Id): GridNote | null;
+  /** The ids of the mounted cards, after each change: what the core is asked about. */
+  onVisibleIds?(ids: readonly Id[]): void;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
   /** Defaults to the `prefers-reduced-motion` media query. */
   reducedMotion?: boolean;
@@ -86,6 +93,12 @@ export interface MasonryGridProps<Id, R> {
   className?: string;
   style?: CSSProperties;
   ref?: Ref<GridHandle<Id, R>>;
+}
+
+/** A caption at rest: its words (the card's accessible description) and what it shows. */
+export interface GridNote {
+  label: string;
+  content: ReactNode;
 }
 
 export interface GridHandle<Id, R> {
@@ -134,6 +147,7 @@ interface CardProps<Id, R> {
   label: string;
   caption: string | null | undefined;
   captionIcon: ReactNode;
+  note: GridNote | null;
   /** The query total, for aria-setsize. */
   setSize: number;
   /** Being dragged: the card stays as a faded place. */
@@ -159,6 +173,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       aria-setsize={p.setSize}
       aria-selected={p.selected}
       aria-label={p.label}
+      aria-description={p.note?.label}
       tabIndex={p.tabStop ? 0 : -1}
       data-idx={idx}
       data-held={p.held ? "" : undefined}
@@ -184,7 +199,12 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
           }}
         />
       ) : null}
-      {p.caption ? (
+      {p.note ? (
+        // The same source chip as the hover caption, shown at rest.
+        <span className="sq-glass sq-card-source" data-material="chip" aria-hidden="true">
+          {p.note.content}
+        </span>
+      ) : p.caption ? (
         // The card recipe's source chip (§4), revealed by grid.css on hover or focus.
         <span
           className="sq-glass sq-card-source sq-grid-caption"
@@ -553,9 +573,22 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const tabStop = ctl.tabStop();
   const labelOf = props.labelOf;
   const captionOf = props.captionOf;
+  const noteOf = props.noteOf;
   const imageOf = props.imageOf;
   const lasso = ctl.lassoBox();
   const empty = ctl.visible.length === 0;
+
+  // The mounted cards, told after each change (never during a render).
+  const onVisibleIds = props.onVisibleIds;
+  const toldVisible = useRef<readonly Id[]>([]);
+  useEffect(() => {
+    if (!onVisibleIds) return;
+    const ids = ctl.visible.map((i) => ctl.rows.idAt(i));
+    const told = toldVisible.current;
+    if (ids.length === told.length && ids.every((id, i) => id === told[i])) return;
+    toldVisible.current = ids;
+    onVisibleIds(ids);
+  });
   const selectedCount = sel.size(ctl.total);
 
   // Selection count changes are announced once they settle, so a lasso or a
@@ -615,6 +648,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 label={(rec !== undefined && labelOf?.(rec, id)) || `Item ${idx + 1}`}
                 caption={rec !== undefined ? captionOf?.(rec) : null}
                 captionIcon={props.captionIcon}
+                note={noteOf?.(id) ?? null}
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}
               />
