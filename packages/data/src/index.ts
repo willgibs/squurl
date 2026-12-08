@@ -119,6 +119,14 @@ export {
   type ViewQuery,
   withOptimisticRemoval,
 } from "./query.ts";
+export {
+  type Clock,
+  nextReading,
+  READING_INFO_GAP_MS,
+  READING_NOTE_FROM,
+  type ReadingProgress,
+  systemClock,
+} from "./reading.ts";
 
 /** Stable query keys, one per Core API command and input. */
 export function queryKey(command: string, input?: unknown): readonly unknown[] {

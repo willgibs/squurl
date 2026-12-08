@@ -16,6 +16,13 @@ import type {
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { ImageTextStore } from "./imageText.ts";
+import {
+  type Clock,
+  nextReading,
+  READING_INFO_GAP_MS,
+  type ReadingProgress,
+  systemClock,
+} from "./reading.ts";
 
 export interface LibrarySnapshot {
   status: "loading" | "ready" | "error";
@@ -28,6 +35,8 @@ export interface LibrarySnapshot {
   inboxCount: number | null;
   /** Up to four dominant colours per collection, newest items first. */
   mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
+  /** The note while many pictures wait to be read; null when there is none. */
+  reading: ReadingProgress | null;
 }
 
 export interface ItemChange {
@@ -72,6 +81,8 @@ export interface LibraryStoreOptions {
   countInbox?: boolean;
   /** Coalescing delay for list refreshes after events, ms. Default 50. */
   debounceMs?: number;
+  /** Time for the limit on reading `library.info` after `analysis.ready`. Default the system's. */
+  clock?: Clock;
 }
 
 const INITIAL: LibrarySnapshot = {
@@ -82,6 +93,7 @@ const INITIAL: LibrarySnapshot = {
   tags: [],
   inboxCount: null,
   mosaics: new Map(),
+  reading: null,
 };
 
 const ITEM_ENTITIES = new Set<ChangeEntity>([
@@ -104,6 +116,10 @@ export class LibraryStore {
   private disposed = false;
   private readonly countInbox: boolean;
   private readonly debounceMs: number;
+  private readonly clock: Clock;
+  /** Cancels the read of `library.info` that is due after `analysis.ready`, if one is. */
+  private infoDue: (() => void) | null = null;
+  private lastAnalysisInfo = Number.NEGATIVE_INFINITY;
   /** The id of this window's client, once library.info says it. */
   private selfId: string | null = null;
   /**
@@ -133,6 +149,7 @@ export class LibraryStore {
   ) {
     this.countInbox = options.countInbox ?? true;
     this.debounceMs = options.debounceMs ?? 50;
+    this.clock = options.clock ?? systemClock;
     this.imageTexts = new ImageTextStore(client);
   }
 
@@ -251,9 +268,36 @@ export class LibraryStore {
     };
     for (const l of this.itemListeners) l(change);
     this.imageTexts.reread(event.truncated ? "all" : event.itemIds);
-    this.dirty.add("info");
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), this.debounceMs);
+    this.readInfoSoon();
+  }
+
+  /**
+   * The pending count after `analysis.ready`: read at once, or at the end of the two-second gap
+   * since the last such read. That trailing read delivers the final count.
+   */
+  private readInfoSoon(): void {
+    if (this.infoDue) return;
+    const wait = this.lastAnalysisInfo + READING_INFO_GAP_MS - this.clock.now();
+    if (wait <= 0) {
+      this.readInfoForAnalysis();
+      return;
+    }
+    this.infoDue = this.clock.after(wait, () => {
+      this.infoDue = null;
+      this.readInfoForAnalysis();
+    });
+  }
+
+  private readInfoForAnalysis(): void {
+    if (this.disposed) return;
+    this.lastAnalysisInfo = this.clock.now();
+    this.loadInfo().catch(() => {});
+  }
+
+  /** Reads `library.info` again now (the window became active). */
+  refreshInfo(): void {
+    if (this.disposed) return;
+    this.loadInfo().catch(() => {});
   }
 
   private onChanges(event: ChangesEvent): void {
@@ -296,7 +340,9 @@ export class LibraryStore {
     const n = ++this.started.info;
     const info = await this.client.call("library.info");
     this.selfId = info.caller.id;
-    if (n === this.started.info) this.set({ info });
+    if (n === this.started.info) {
+      this.set({ info, reading: nextReading(this.snap.reading, info.analysisPendingCount) });
+    }
   }
 
   // ----------------------------------------------------- optimistic collections
@@ -376,6 +422,8 @@ export class LibraryStore {
   dispose(): void {
     this.disposed = true;
     clearTimeout(this.timer);
+    this.infoDue?.();
+    this.infoDue = null;
     this.unsubscribe?.();
     this.offReconnect?.();
     this.listeners.clear();

@@ -1,4 +1,5 @@
 import type { Collection, CollectionID, RGB24 } from "@squurl/api/types";
+import type { ReadingProgress } from "@squurl/data";
 import {
   Icon,
   RailHeader,
@@ -12,6 +13,7 @@ import { Box, EyeOff, History, Inbox, LayoutGrid, type LucideIcon, Trash2 } from
 import { memo, type ReactElement } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { plural } from "./messages.ts";
+import { ReadingNote } from "./ReadingNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
 import {
   collectionOf,
@@ -42,6 +44,8 @@ export interface RailProps {
   mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
   inboxCount: number | null;
   sample: boolean;
+  /** The note while many pictures wait to be read; none when null or absent. */
+  reading?: ReadingProgress | null;
 }
 
 /** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
@@ -146,7 +150,10 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
             </>
           ) : null}
         </div>
-        <div className="sq-shell-rail-foot">{FOOT_VIEWS.map(row)}</div>
+        <div className="sq-shell-rail-foot">
+          {props.reading ? <ReadingNote reading={props.reading} /> : null}
+          {FOOT_VIEWS.map(row)}
+        </div>
       </RailNav>
       {props.sample ? (
         // DERIVED: the sample-library marker sits quietly at the foot of the rail.

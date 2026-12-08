@@ -73,6 +73,7 @@ import { tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { daysLeft, deletedForever, failureMessage, plural, TRASH_LINE } from "./messages.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { dropLabel, Rail, railDrop } from "./Rail.tsx";
+import { useReadingNote } from "./ReadingNote.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
 import { Settings } from "./Settings.tsx";
 import { ShellToolbar } from "./ShellToolbar.tsx";
@@ -247,6 +248,7 @@ export function Shell({
     [reveal, toasts],
   );
   const [announcer, announce] = useAnnouncer();
+  useReadingNote(store, snap?.reading ?? null, announce);
 
   const [status, setStatus] = useState<{ state: "loading" | "ready" | "error"; total: number }>({
     state: "loading",
@@ -1258,6 +1260,7 @@ export function Shell({
           mosaics={snap?.mosaics ?? new Map()}
           inboxCount={snap?.inboxCount ?? null}
           sample={host.sample === true}
+          reading={snap?.reading ?? null}
         />
         <div className="sq-shell-toolbar-wrap">
           <ShellToolbar
