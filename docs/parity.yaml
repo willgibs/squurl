@@ -68,7 +68,7 @@ rows:
     reference: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
     status: in-progress
-    note: "The core says duplicate, trashed or hidden (scenario 03), and the toast for a duplicate in the library is tested. Missing: no test of the window's words when the duplicate is in the Trash or hidden (Shell.tsx has the branches). Done again when one test asserts both."
+    note: "The core says duplicate, trashed or hidden (scenario 03), and the toast for one duplicate in the library is tested. Missing: no test of the window's words for a duplicate in the Trash or hidden (Shell.tsx has the branches), and for several duplicates the toast always says 'in your library', wherever they are."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/03-duplicate-add.yaml
@@ -112,7 +112,7 @@ rows:
     reference: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
     lane: core
     status: in-progress
-    note: "Create, rename, delete, reorder, color, choosing a cover (collections.spec.ts Use as cover; collections.test.ts) and a save in many collections are tested; an agent's nesting is tested (scenario 08, collections-review.spec.ts). Missing: nesting by hand, because the window never sends a parentId."
+    note: "Create, rename, delete, reorder, color, choosing a cover (collections.spec.ts Use as cover; collections.test.ts) and a save in many collections are tested; an agent's nesting is tested (scenario 08, collections-review.spec.ts). Missing: nesting by hand: the window never makes a collection inside another (its create and update calls carry no parentId)."
     tests:
       - native/Tests/SquurlStoreTests/BusStoreTests.swift
       - packages/api/conformance/scenarios/08-collections.yaml
@@ -150,8 +150,8 @@ rows:
       - "a filter by source"
       - "a slider for the card size"
     lane: ui
-    status: done
-    note: "All, Inbox, Hidden, Trash, the kind filter, three orders and three card sizes are tested (views.spec.ts, trash.spec.ts, dragging.spec.ts for Hidden, preferences.spec.ts)."
+    status: in-progress
+    note: "All, Inbox, Hidden, Trash, the kind filter, newest and oldest first, and three card sizes are tested (views.spec.ts, trash.spec.ts, dragging.spec.ts for Hidden, preferences.spec.ts). Missing: nothing counts a view (no command or core code raises view_count, so on the Mac every save stays at 0), and no test asserts that Most viewed puts the most viewed save first."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/07-trash-hide.yaml
@@ -262,7 +262,7 @@ rows:
       - "a strip of neighboring pictures"
     lane: ui
     status: in-progress
-    note: "The morph, zoom and pan, J and K, and video play, seek and mute are tested. Missing: no test that the Inspector steps aside in a narrow window."
+    note: "The morph, zoom and pan, J and K, and video play, seek and mute are tested. Missing: the Inspector does not step aside in a narrow window (the stage always leaves its width, zoom.ts stageRect), and no test of it."
     tests:
       - packages/app/demo/e2e/grid.spec.ts
       - apps/workbench/tests/interaction/shell.spec.ts
@@ -314,7 +314,7 @@ rows:
       - "save a copy elsewhere"
     lane: shell
     status: in-progress
-    note: "Open link, Copy link address, Add to collection, Use as cover and, in the Trash, Restore and Delete Forever are tested. Missing: Quick Look, copy the picture, share, show in Finder, open in the default app, more like this, rename, hide and move to the Trash are not in the card menu."
+    note: "Open link, Copy link address, Add to collection, Use as cover and, in the Trash, Open, Restore and Delete Forever are tested. Missing: outside the Trash the card menu has no Open, and no Quick Look, copy the picture, share, show in Finder, open in the default app, more like this, rename, hide or move to the Trash."
     tests:
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/host-commands.spec.ts
@@ -354,9 +354,11 @@ rows:
       - "is:hidden"
       - "before: and after:"
     lane: core
-    status: planned
-    note: "tag:, in:, kind:, added: and untagged turn into chips (conditions.test.ts, search-chips.spec.ts), but the title also asks for color:, which waits for CO1. Status stays planned until CO1 lands."
-    tests: []
+    status: in-progress
+    note: "tag:, in:, kind:, added: and untagged turn into chips (conditions.test.ts, search-chips.spec.ts). Missing: color:, which waits for the color filter (CO1)."
+    tests:
+      - packages/data/src/conditions.test.ts
+      - apps/workbench/tests/interaction/search-chips.spec.ts
   - id: search.full-text
     area: search
     title: "Words find saves by title, note, source, file name, tags, the text in the picture and what the picture shows, in every script, and each result says why it matched."
@@ -481,7 +483,7 @@ rows:
       - "export and wipe"
     lane: ui
     status: in-progress
-    note: "General, Browser, Agents, Activity and About pages exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-browser.spec.ts). Missing: Capture (folders Squurl watches, the iPhone), a Tags page, appearance and updates."
+    note: "General, Browser, Agents, Activity and About pages exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-browser.spec.ts). Missing: Capture (folders Squurl watches, the iPhone), a Tags page, appearance and updates; General shows what is kept for how long, but no test asserts it."
     tests:
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/api/conformance/scenarios/63-app-info.yaml
@@ -561,9 +563,10 @@ rows:
       - "a panel inside the page"
       - "capturing an area"
     lane: extension
-    status: planned
-    note: "Right-click saves and the popup's connection state are tested. Missing: the popup has no Save this page, Keep the visible page, Show in Squurl or Open Squurl, and no count of waiting saves (lane EX2 has not landed)."
-    tests: []
+    status: in-progress
+    note: "The popup's connection state is tested (popup.test.ts). Missing: the popup has no Save this page, Keep the visible page, Show in Squurl or Open Squurl, and no count of waiting saves (lane EX2 has not landed)."
+    tests:
+      - apps/extension/src/popup.test.ts
   - id: extension.x-sync
     area: extension
     title: "X bookmark sync (optional sources extension, opt-in and visible)"
