@@ -1,0 +1,4 @@
+- 2026-12-08 (core invisible characters): `conformance/invisible-pairs.json` is the one rule for removing characters nobody can see; `removeInvisible` (packages/ui untrusted.ts) and `Terminal.removeInvisible` (squurl CLI) each keep a copy of its ranges, and their tests fail if a copy drifts from the file.
+- The cores' name comparison (`Names.comparable`, `comparableName`) is deliberately looser (every default-ignorable goes) and does not follow this file.
+- Generate such tables from a Python script with `chr()` and `json.dumps(ensure_ascii=True)`, then `biome format --write`; Biome wants long pairs split over lines.
+- Swift has no Extended_Pictographic; the only emoji property both languages share is Emoji (`\p{Emoji}`, `isEmoji`), which includes 0 to 9, `#` and `*`.
