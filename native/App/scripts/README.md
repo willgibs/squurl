@@ -18,6 +18,8 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
   (`apps/site/scripts/measure.ts`, called as it is). It exits 1 when a budget is missed, 2 when a
   figure could not be measured, and 0 when the one-minute load is above the number of cores
   ("this Mac is too busy to judge").
+  Before it writes anything it checks the disk: with less free than the run needs plus 5 GB it
+  says both numbers and exits 75.
 - `just bench report`: the same, and never fails.
 - `just bench window`: also the two figures that need drawn frames, the cold launch to the
   grid's first frame (10,000 items) and the longest frame of a 5 s scripted scroll (50,000

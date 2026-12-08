@@ -23,6 +23,18 @@ if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
   exec env SQUURL_BENCH_SLOTTED=1 scripts/slot "$0" "$mode"
 fi
 
+# The disk, before anything is written: what the run puts in its temporary folder (in kB: about
+# 80 an item of the writer's library, measured; compare also holds 1,000 pictures and a library
+# the real ingest made, about 500 an item; 300,000 for the app zipped and the logs), and 5 GB to
+# spare. Short of that it ends here and judges nothing (exit 75).
+case "$mode" in compare) need=$((1000 * 500 + 300000)) ;; *) need=$((50000 * 80 + 300000)) ;; esac
+free="$(df -k "${TMPDIR:-/tmp}" | awk 'NR == 2 { print $4 }')"
+if [ "$free" -lt $((need + 5 * 1048576)) ]; then
+  gb() { awk -v k="$1" 'BEGIN { printf "%.1f", k / 1048576 }'; }
+  echo "bench: this run needs about $(gb "$need") GB in its temporary folder and 5 GB to spare, but only $(gb "$free") GB are free there, so it wrote nothing." >&2
+  exit 75
+fi
+
 app=native/.build/xcode/Build/Products/Release/Squurl.app
 bin="$app/Contents/MacOS/Squurl"
 helper=native/.build/release/squurl-bench
