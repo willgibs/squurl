@@ -88,7 +88,7 @@ rows:
     tests: []
   - id: capture.starter-pack
     area: capture
-    title: "An empty library offers \"Try the sample library\": the samples open in the window, nothing done there is kept, and Leave returns to the person's own library."
+    title: 'An empty library offers "Try the sample library": the samples open in the window, nothing done there is kept, and Leave returns to the person''s own library.'
     reference: "Starter pack on first run, with keep or start fresh"
     after_1_0:
       - "keeping the samples as the start of a library"
