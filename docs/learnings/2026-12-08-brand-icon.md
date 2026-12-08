@@ -2,4 +2,4 @@
 - `/usr/bin/ictool` is only the actool shim; the real one is `Icon Composer.app/Contents/Executables/ictool` and renders any rendition headless (`--export-image --platform macOS --rendition Default|Dark|ClearLight|TintedDark ...`), no window.
 - XcodeGen 2.46 takes `- path: AppIcon.icon, type: file, buildPhase: resources` (as `wrapper.icon`); `ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon` makes actool write `AppIcon.icns`, `Assets.car` and CFBundleIconName/CFBundleIconFile into the processed Info.plist.
 - Vite (the site) imports `?raw` from outside its folder (`brand/icon/app-icon.svg`) without config.
-- `scripts/icons.ts --check` compares PNGs by their inflated rows, not their bytes: zlib builds may deflate differently on Linux CI.
+- `scripts/icons.ts --check` compares every byte: Node's zlib at level 9 deflated the same rows to the same bytes on arm64 and x86_64 (Rosetta), Node 20 and 22.
