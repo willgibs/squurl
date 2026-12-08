@@ -76,12 +76,17 @@
   .sq-activity-row:focus-within {
     background: var(--sq-fill-current);
   }
+  /* The time column fits "21:38", or "10:42 PM" on a 12-hour clock, the same width on every row. */
   .sq-activity-time {
     flex-shrink: 0;
-    width: 36px;
+    min-width: 36px;
+    white-space: nowrap;
     font: var(--sq-type-caption);
     font-variant-numeric: tabular-nums;
     color: var(--sq-text-secondary);
+  }
+  .sq-activity-panel[data-hours="12"] .sq-activity-time {
+    min-width: 52px;
   }
   .sq-activity-text {
     display: flex;
@@ -124,6 +129,9 @@
     font-weight: var(--sq-weight-medium);
     color: var(--sq-text-primary);
     cursor: default;
+  }
+  .sq-activity-kept {
+    margin: 10px 4px 0;
   }
   .sq-activity-empty {
     display: flex;

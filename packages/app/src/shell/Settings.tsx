@@ -44,6 +44,7 @@ import {
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
+import { ACTIVITY_KEPT } from "./messages.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
@@ -299,6 +300,8 @@ export function Settings({
     onUndo: undo,
     ...(now === undefined ? {} : { now }),
     timeZone,
+    // The number is the contract's (ACTIVITY_KEEP_DAYS), the same sentence as the toolbar popover's.
+    kept: `${ACTIVITY_KEPT}.`,
   };
   const turn = (next: SettingsPage) => {
     turned.current = true;
