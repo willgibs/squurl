@@ -32,13 +32,19 @@ for browser in "Google/Chrome" "Google/Chrome Beta" "Google/Chrome Canary" "Chro
   "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
   real+=("$support/$browser/NativeMessagingHosts")
 done
+# A browser's NativeMessagingHosts folder is shared with other apps: there the snapshot holds the
+# name of every entry (a file Squurl adds or removes is caught whatever its name) and the facts of
+# Squurl's own `com.squurl.*` entries only, so another app rewriting its manifest is no failure.
 snapshot() {
   local folder
   for folder in "${real[@]}"; do
-    if [ -e "$folder" ]; then
-      find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
-    else
+    if [ ! -e "$folder" ]; then
       echo "absent: $folder"
+    elif [ "${folder##*/}" = NativeMessagingHosts ]; then
+      find "$folder" -mindepth 1 2>&1 | LC_ALL=C sort
+      find "$folder" -mindepth 1 -name 'com.squurl.*' -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
+    else
+      find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
     fi
   done
 }

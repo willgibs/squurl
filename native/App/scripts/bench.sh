@@ -48,10 +48,19 @@ real=("$support/Squurl" "$support/Squurl Debug" "$HOME/Pictures/Squurl" "$(getco
 for browser in "Google/Chrome" "Google/Chrome Beta" "Chromium" "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
   real+=("$support/$browser/NativeMessagingHosts")
 done
+# In a browser's shared NativeMessagingHosts folder: every entry's name, and the facts of Squurl's
+# own `com.squurl.*` entries only (as smoke.sh does).
 snapshot() {
   local folder
   for folder in "${real[@]}"; do
-    if [ -e "$folder" ]; then find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort; else echo "absent: $folder"; fi
+    if [ ! -e "$folder" ]; then
+      echo "absent: $folder"
+    elif [ "${folder##*/}" = NativeMessagingHosts ]; then
+      find "$folder" -mindepth 1 2>&1 | LC_ALL=C sort
+      find "$folder" -mindepth 1 -name 'com.squurl.*' -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
+    else
+      find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort
+    fi
   done
 }
 before="$(snapshot)"
