@@ -47,6 +47,37 @@ private let notice = [BridgeEventQueue.missedEvent, "null"]
         #expect(queue.dropped == 0)
     }
 
+    @Test func exactlyTheDefaultBoundKeepsEveryEventAndSendsNoNotice() throws {
+        var queue = BridgeEventQueue()
+        for i in 0..<BridgeEventQueue.maxPending { queue.append(core, payload: "\(i)") }
+        let batch = try pairs(queue.drain())
+        #expect(batch.count == BridgeEventQueue.maxPending)
+        #expect(batch.first == [core, "0"])
+        #expect(!batch.contains(notice))
+        #expect(queue.dropped == 0)
+    }
+
+    @Test func twoLossesBeforeOneDeliveryMeanOneNotice() throws {
+        var queue = BridgeEventQueue(limit: 2)
+        for i in 0..<3 { queue.append(core, payload: "\(i)") }
+        queue.append("shell.settings", payload: "null")
+        for i in 3..<9 { queue.append(core, payload: "\(i)") }
+        #expect(try pairs(queue.drain()) == [notice, ["shell.settings", "null"]])
+        #expect(queue.drain() == nil)
+    }
+
+    /// Seen, then unseen again quickly: each loss has its own one notice, and core events between
+    /// the two are delivered as usual.
+    @Test func aLossAfterTheNoticeWasSentIsToldAgainOnce() throws {
+        var queue = BridgeEventQueue(limit: 2)
+        for i in 0..<3 { queue.append(core, payload: "\(i)") }
+        #expect(try pairs(queue.drain()) == [notice])
+        queue.append(core, payload: "seen")
+        #expect(try pairs(queue.drain()) == [[core, "seen"]])
+        for i in 0..<3 { queue.append(core, payload: "again \(i)") }
+        #expect(try pairs(queue.drain()) == [notice])
+    }
+
     @Test func otherEventsAlonePastTheBoundDropTheOldest() throws {
         var queue = BridgeEventQueue(limit: 2)
         for i in 0..<4 { queue.append("shell.smoke", payload: "\(i)") }
@@ -59,15 +90,23 @@ private let notice = [BridgeEventQueue.missedEvent, "null"]
 @MainActor final class HeldFrames {
     var asked = 0
     var batches: [String] = []
-    /// When false, a delivered batch is never acknowledged (a page still busy with it).
+    /// When false, a delivered batch is not acknowledged (a page still busy with it) until
+    /// `release()`.
     var acknowledge = true
+    private var held: [@MainActor () -> Void] = []
 
     func attach(to bridge: ShellBridge) {
         bridge.requestFrames = { [unowned self] in asked += 1 }
         bridge.deliver = { [unowned self] batch, done in
             batches.append(batch)
-            if acknowledge { done() }
+            if acknowledge { done() } else { held.append(done) }
         }
+    }
+
+    /// The page takes the batches it was given.
+    func release() {
+        for done in held { done() }
+        held.removeAll()
     }
 }
 
@@ -119,6 +158,28 @@ private let notice = [BridgeEventQueue.missedEvent, "null"]
         bridge.emit(core, payload: "2")
         #expect(bridge.deliverNextBatch())
         #expect(frames.batches.count == 1)
+    }
+
+    /// A loss while a batch is still with the page: that batch is unchanged, and the next one,
+    /// once the page has taken it, starts with the one notice.
+    @Test func aLossWhileABatchIsInFlightIsToldInTheNextBatch() throws {
+        let bridge = bridge()
+        let frames = HeldFrames()
+        frames.attach(to: bridge)
+        frames.acknowledge = false
+        bridge.eventLimit = 2
+        bridge.emit(core, payload: "1")
+        #expect(bridge.deliverNextBatch())
+        for i in 2..<6 { bridge.emit(core, payload: "\(i)") }
+        bridge.emit("shell.settings")
+        #expect(bridge.deliverNextBatch())
+        #expect(frames.batches.count == 1)
+        frames.release()
+        frames.acknowledge = true
+        #expect(bridge.deliverNextBatch())
+        #expect(try pairs(frames.batches.first) == [[core, "1"]])
+        #expect(try pairs(frames.batches.last) == [notice, ["shell.settings", "null"]])
+        #expect(!bridge.deliverNextBatch())
     }
 }
 

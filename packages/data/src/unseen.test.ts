@@ -65,15 +65,11 @@ function macBridge(lib: MockLibrary) {
 }
 
 it("after a loss, core.reconnected makes each store read again, without a loading state", async () => {
-  const lib = new MockLibrary({ items: 3 });
+  const lib = new MockLibrary({ items: 3, agentAccess: true });
   const page = macBridge(lib);
   const library = new LibraryStore(page.client, { debounceMs: 0 });
-  const stores = [
-    library,
-    new ActivityStore(page.client),
-    new ClientsStore(page.client),
-    new PairingStore(page.client),
-  ];
+  const pairing = new PairingStore(page.client);
+  const stores = [library, new ActivityStore(page.client), new ClientsStore(page.client), pairing];
   await Promise.all(stores.map((s) => s.start()));
   await tick();
   const startedWith = new Set(page.sent);
@@ -89,13 +85,17 @@ it("after a loss, core.reconnected makes each store read again, without a loadin
   page.hide();
   const other = createCoreClient(inProcessTransport(lib.connect({ kind: "app" })));
   await other.call("collections.create", { name: "Made meanwhile" });
+  lib.connect({ kind: "agent", name: "Asked meanwhile", state: "pending" });
   await tick();
   expect(library.getSnapshot().collections.length).toBe(before);
+  expect(pairing.getSnapshot().current).toBeNull();
 
   page.sent.length = 0;
   page.showAfterALoss();
   for (let i = 0; i < 5; i++) await tick();
   expect(library.getSnapshot().collections.length).toBe(before + 1);
+  // Decision 4: a pairing request still waiting shows its panel when the window is seen again.
+  expect(pairing.getSnapshot().current?.name).toBe("Asked meanwhile");
   // Every read a store made when it loaded is made again; nothing showed a loading state.
   expect([...startedWith].filter((c) => !page.sent.includes(c))).toEqual([]);
   expect(statuses.filter((s) => s !== "ready")).toEqual([]);
