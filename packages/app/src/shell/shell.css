@@ -45,6 +45,38 @@
   flex-direction: column;
   gap: 2px;
 }
+/* Board R12-2 (w9): the note while many pictures wait to be read, above Hidden and Trash. The
+   bar's track is the built video track (the board's own track has no token). The bar changes
+   without animation. */
+.sq-shell-reading {
+  margin-bottom: 6px;
+  padding: 10px;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-fill-control);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-primary);
+}
+.sq-shell-reading-title {
+  margin: 0 0 2px;
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-shell-reading-done {
+  margin: 0;
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-reading-bar {
+  height: 3px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sq-line-in-capsule);
+}
+.sq-shell-reading-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--sq-text-primary);
+}
 /* DERIVED: the sample-library marker, quiet text at the rail's foot. */
 .sq-shell-sample {
   margin: auto 0 0;

@@ -172,3 +172,11 @@ type Said = { command: string; summary?: string | undefined };
  * `changeWords`, with the history's summary once read), else those of the event itself.
  */
 export const agentRowWords = (row: Said, change?: Said): string => changeWords(change ?? row);
+
+/** The reading note's first line (board R12-2, w9): the pictures to read since it appeared. */
+export const readingTitle = (total: number): string => `Reading ${total.toLocaleString()} pictures`;
+/** The reading note's second line: how many are read, and where. */
+export const readingDone = (done: number): string =>
+  `${done.toLocaleString()} done. On this Mac only; nothing is sent anywhere to do it.`;
+/** Heard once when the reading note goes. */
+export const READ_ALL = "Squurl has read your pictures";
