@@ -242,6 +242,11 @@ describe("an agent at work", () => {
       "Searched",
     );
     expect(agentRowWords({ command: "items.query" })).toBe("Changed your library");
+    // An empty or hostile sentence is cleaned as the feed cleans it, never a changed library.
+    expect(agentRowWords({ command: "items.query", read: true, summary: "" })).toBe("");
+    const hostile = { command: "items.query", read: true, summary: "\u202e<b>Read</b>\n\u0000" };
+    expect(agentRowWords(hostile)).toBe(changeWords({ ...hostile, read: { calls: 1, items: 0 } }));
+    expect(agentRowWords(hostile)).not.toContain("\u202e");
   });
 });
 
