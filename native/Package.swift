@@ -21,6 +21,7 @@ let package = Package(
         .library(name: "SquurlShell", targets: ["SquurlShell"]),
         .executable(name: "squurl", targets: ["squurl"]),
         .executable(name: "SquurlNativeHost", targets: ["SquurlNativeHost"]),
+        .executable(name: "squurl-bench", targets: ["squurl-bench"]),
     ],
     dependencies: [
         // SQLite toolkit. MIT. Pinned exactly; bump deliberately.
@@ -90,6 +91,12 @@ let package = Package(
                 "SquurlStore",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]),
+        // The bench's library maker and report (`just bench`); never linked into the app.
+        .target(
+            name: "SquurlBench",
+            dependencies: ["SquurlIngest", "SquurlIntelligence", "SquurlModels", "SquurlStore"]),
+        .testTarget(name: "SquurlBenchTests", dependencies: ["SquurlBench"]),
+        .executableTarget(name: "squurl-bench", dependencies: ["SquurlBench"]),
         .executableTarget(
             name: "SquurlNativeHost", dependencies: ["SquurlIPC", "SquurlSpool", "SquurlModels"]),
         .testTarget(

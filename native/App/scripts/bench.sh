@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# `just bench [report|window|compare]`: measures the plan's budgets (docs/plan.md section 7) on
+# a library it generates in a temporary folder, prints a table and writes bench/latest.json.
+# See README.md beside this script. It fixes nothing it measures.
+#   (none)   no window: size, launch to the grid laid out, searches, memory, first JavaScript,
+#            the site; exits 1 on a missed budget (0 when the Mac is too busy to judge)
+#   report   the same, never fails
+#   window   ALSO shows a Squurl window, for the first frame and the scroll: run by hand only
+#   compare  times the real ingest over the socket against the writer, on 1,000 pictures
+set -euo pipefail
+mode="${1:-judge}"
+case "$mode" in judge | report | window | compare) ;; *) echo "usage: just bench [report|window|compare]" >&2; exit 64 ;; esac
+
+if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
+  if [ "$mode" = window ]; then
+    echo "This shows a Squurl window on your screen for about two minutes."
+    echo "Press Return to start, then do not touch the Mac until the table prints."
+    read -r _
+  else
+    echo "just bench shows no window: it starts its own copy of Squurl (no Dock icon, no focus)"
+    echo "on a library it makes in a temporary folder, and leaves nothing running."
+  fi
+  exec env SQUURL_BENCH_SLOTTED=1 scripts/slot "$0" "$mode"
+fi
+
+app=native/.build/xcode/Build/Products/Release/Squurl.app
+bin="$app/Contents/MacOS/Squurl"
+helper=native/.build/release/squurl-bench
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/squurl-bench.XXXXXX")"
+lines="$tmp/lines.tsv"
+pid=""
+cleanup() {
+  if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+load() { sysctl -n vm.loadavg | awk '{print $2}'; }
+fact() { printf 'bench\tfact\t%s\t%s\n' "$1" "$2" >> "$lines"; }
+figure() { printf 'bench\tfigure\t%s\t%s\t%s\t%s\n' "$1" "$2" "$(load)" "${3:-}" >> "$lines"; }
+
+# The real folders the app could serve from: the run must leave each as it found it (smoke.sh).
+support="$HOME/Library/Application Support"
+real=("$support/Squurl" "$support/Squurl Debug" "$HOME/Pictures/Squurl" "$(getconf DARWIN_USER_TEMP_DIR)com.squurl.app")
+for browser in "Google/Chrome" "Google/Chrome Beta" "Chromium" "Microsoft Edge" "BraveSoftware/Brave-Browser" "Arc/User Data"; do
+  real+=("$support/$browser/NativeMessagingHosts")
+done
+snapshot() {
+  local folder
+  for folder in "${real[@]}"; do
+    if [ -e "$folder" ]; then find "$folder" -exec stat -f '%N %p %z %m %c' {} + 2>&1 | LC_ALL=C sort; else echo "absent: $folder"; fi
+  done
+}
+before="$(snapshot)"
+
+fact loadBefore "$(load)"
+echo "building (just build)..."
+just build > "$tmp/build.log" 2>&1 || { tail -n 30 "$tmp/build.log"; exit 1; }
+
+# Runs the bench copy of the app; its `bench` lines join the others. Quit in this function.
+run_app() {
+  "$bin" "$@" > "$tmp/app.out" 2> "$tmp/app.err" &
+  pid=$!
+  wait "$pid" || true
+  pid=""
+  grep '^bench' "$tmp/app.out" | grep -v '^bench: ' >> "$lines" || true
+  grep '^bench: FAIL' "$tmp/app.out" >&2 || true
+}
+frames=()
+[ "$mode" = window ] && frames=(--bench-window)
+lib="$tmp/library/Bench.squurllibrary"
+
+if [ "$mode" = compare ]; then
+  "$helper" art "$tmp/art" 1000
+  start=$(date +%s)
+  run_app --bench --bench-ingest "$tmp/art" --library "$tmp/ingest/Ingest.squurllibrary"
+  echo "real ingest over the socket (wall $(($(date +%s) - start)) s, app included):"
+  grep 'ingest' "$lines" | cut -f4- || true
+  echo "the writer: $("$helper" fill "$lib" 1000 2>/dev/null)"
+  exit 0
+fi
+
+fact model "$(sysctl -n hw.model)"
+fact chip "$(sysctl -n machdep.cpu.brand_string)"
+fact cores "$(sysctl -n hw.ncpu)"
+fact memory "$(($(sysctl -n hw.memsize) / 1073741824)) GB"
+fact macOS "$(sw_vers -productVersion)"
+fact refreshHz "$(system_profiler SPDisplaysDataType 2>/dev/null | grep -o '[0-9.]*Hz' | head -n 1 || true)"
+fact commit "$(git rev-parse --short HEAD)$(git diff --quiet HEAD || echo -dirty)"
+fact launch "cold: the first launch after the bench's own build, files in the OS cache"
+
+ditto -c -k --keepParent "$app" "$tmp/app.zip"
+figure download "$(awk "BEGIN{printf \"%.1f\", $(stat -f %z "$tmp/app.zip") / 1000000}")" "ditto zip of Squurl.app"
+
+ui="$app/Contents/Resources/ui"
+bytes=0
+for file in $(grep -oE '(src|href)="[^"]+\.js"' "$ui/index.html" | sed -E 's/^[a-z]+="\.?\/?//; s/"$//'); do
+  bytes=$((bytes + $(gzip -c "$ui/$file" | wc -c)))
+done
+figure initialJS "$(awk "BEGIN{printf \"%.1f\", $bytes / 1000}")" "scripts index.html loads, gzip -6"
+
+start=$(date +%s)
+"$helper" fill "$lib" 10000 2> /dev/null
+fact fill10k "$(($(date +%s) - start)) s"
+run_app --bench-launch "${frames[@]}" --library "$lib"
+
+start=$(date +%s)
+"$helper" fill "$lib" 50000 2> /dev/null
+fact fill50k "$(($(date +%s) - start)) s more"
+run_app --bench "${frames[@]}" --library "$lib"
+
+if pnpm --filter @squurl/site measure > "$tmp/site.log" 2>&1; then :; fi
+lcp="$(grep -m1 'unthrottled' "$tmp/site.log" | sed -nE 's/.*LCP median ([0-9.]+) ms.*/\1/p')"
+figure siteLCP "$lcp" "apps/site/scripts/measure.ts${lcp:+, median of its runs}"
+
+fact loadAfter "$(load)"
+mkdir -p bench
+status=0
+"$helper" report "$mode" "$lines" bench/latest.json || status=$?
+echo "written: bench/latest.json"
+if [ "$(snapshot)" != "$before" ]; then
+  echo "bench: FAIL a real Squurl, library or browser folder changed during the run" >&2
+  exit 3
+fi
+exit "$status"
