@@ -248,7 +248,9 @@ export const ClientsSetupTextResult = named(
   "ClientsSetupTextResult",
   z.object({
     setup: AgentAppSetup,
-    /** What Connect an app's Copy button copies: the config entry, or for claude_code the command. */
+    /**
+     * What Connect an app's Copy button copies: the config entry, or for claude_code the command.
+     */
     text: z.string().min(1).max(4096),
     /** The absolute path of the bundled helper that text names. */
     helperPath: z.string().min(2).max(4096).regex(/^\//),
