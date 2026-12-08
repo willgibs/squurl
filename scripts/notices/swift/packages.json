@@ -1,0 +1,8 @@
+{
+  "grdb.swift": { "name": "GRDB.swift", "license": "MIT", "file": "grdb.swift.txt" },
+  "swift-argument-parser": {
+    "name": "swift-argument-parser",
+    "license": "Apache-2.0",
+    "file": "swift-argument-parser.txt"
+  }
+}

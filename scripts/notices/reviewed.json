@@ -1,0 +1,4 @@
+{
+  "note": "Packages whose license is not on the allowed list, or whose license file holds a second license, reviewed by hand. Each entry: name, license (as declared), reason. A package's license changing makes the entry stale.",
+  "reviewed": []
+}

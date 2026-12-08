@@ -7,7 +7,16 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!spikes", "!pnpm-lock.yaml", "!native", "!**/dist", "!**/*.md"]
+    "includes": [
+      "**",
+      "!spikes",
+      "!pnpm-lock.yaml",
+      "!native",
+      "!**/dist",
+      "!**/*.md",
+      "!THIRD-PARTY-NOTICES.json",
+      "!scripts/notices"
+    ]
   },
   "formatter": {
     "enabled": true,

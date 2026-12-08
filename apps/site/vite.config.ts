@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { sampleArt } from "@squurl/app/sample-art";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { noticesModules } from "../../scripts/notices-modules-plugin.mjs";
 import { PAGES, prerender } from "./src/build/prerender.ts";
 
 const src = fileURLToPath(new URL("./src/", import.meta.url));
@@ -18,8 +19,8 @@ export default defineConfig({
   // Copied as they are (_headers and the hero stills).
   publicDir: `${src}static`,
   base: "/",
-  plugins: [react(), sampleArt(), prerender()],
-  worker: { format: "es" },
+  plugins: [react(), sampleArt(), prerender(), noticesModules("site")],
+  worker: { format: "es", plugins: () => [noticesModules("site")] },
   build: {
     outDir: fileURLToPath(new URL("./dist/", import.meta.url)),
     emptyOutDir: true,
