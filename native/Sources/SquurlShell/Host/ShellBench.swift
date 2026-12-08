@@ -111,13 +111,16 @@ import WebKit
         const deltas = [];
         await new Promise((done) => {
           let first = null, last = null;
-          const quiet = setTimeout(done, 2000);
+          // No frame in 2 s: none drawn at all, or frames that stopped (then the wait is one).
+          let quiet = setTimeout(done, 2000);
           const step = (t) => {
             clearTimeout(quiet);
             if (first === null) first = t; else deltas.push(t - last);
             last = t;
             el.scrollTop = 2000 * (t - first) / 1000;
-            if (t - first < 5000) requestAnimationFrame(step); else done();
+            if (t - first >= 5000) return done();
+            quiet = setTimeout(() => { deltas.push(performance.now() - last); done(); }, 2000);
+            requestAnimationFrame(step);
           };
           requestAnimationFrame(step);
         });
