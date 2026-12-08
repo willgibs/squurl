@@ -1,6 +1,7 @@
 // Who moved an item to the trash, who undid an activity and what an undo reversed, and names
 // that read the same (contract 0.16.0). The Swift cores hold the same test names
 // (WhoAndTwinsTests, ServiceTwinsTests).
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { MockLibrary } from "./index.ts";
 
@@ -115,6 +116,24 @@ test("a redone activity says nothing of its undo", async () => {
   expect(redone).not.toHaveProperty("undoneByClient");
 });
 
+test("a page without the undo still says who undid it and when", async () => {
+  const { agent, app, call, note, undo } = open();
+  const id = await note("paged");
+  const target = (await call(agent, "items.trash", { ids: [id] })).activityId;
+  const [undoId] = await undo(target);
+  for (const params of [
+    { limit: 1, before: undoId },
+    { limit: 1, before: undoId, changes: true },
+    { clientId: agent.client.id },
+  ]) {
+    const rows = (await call(app, "history.list", params)).activities as Record<string, unknown>[];
+    const row = rows.find((a) => a.id === target);
+    expect(row?.undoneBy).toBe(undoId);
+    expect(row?.undoneAt).toBeDefined();
+    expect((row?.undoneByClient as { clientKind?: string })?.clientKind).toBe("app");
+  }
+});
+
 test("an undo says the command and sentence it reversed", async () => {
   const { agent, call, note, history, undo } = open();
   const id = await note("reversed");
@@ -200,4 +219,16 @@ test("a rename that makes two names differ clears the mark", async () => {
   const renamed = await call("clients.update", { id: twin.client.id, name: "Claude Code (work)" });
   expect(renamed.client).not.toHaveProperty("nameShared");
   expect(await shared()).toEqual({ "claude-code": false, "claude-code-2": false });
+});
+
+test("look-alike and invisible-character twins are marked as name-pairs.json says", async () => {
+  const { pairs } = JSON.parse(
+    readFileSync(new URL("../../api/conformance/name-pairs.json", import.meta.url), "utf8"),
+  ) as { pairs: [string, string, boolean][] };
+  for (const [a, b, same] of pairs) {
+    const { lib, shared } = registry();
+    lib.connect({ kind: "agent", name: a, label: "first" });
+    lib.connect({ kind: "agent", name: b, label: "second" });
+    expect(await shared(), `${a} vs ${b}`).toEqual({ first: same, second: same });
+  }
 });

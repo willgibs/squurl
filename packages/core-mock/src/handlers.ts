@@ -1386,8 +1386,8 @@ export const handlers: Handlers = {
         undoneAt: iso(undo.at),
         undoneByClient: {
           clientId: undo.clientId,
-          clientName: undo.clientName,
-          clientKind: undo.clientKind,
+          ...(undo.clientName !== undefined ? { clientName: undo.clientName } : {}),
+          ...(undo.clientKind !== undefined ? { clientKind: undo.clientKind } : {}),
         },
       };
     };
