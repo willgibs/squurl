@@ -286,10 +286,7 @@ export class MockService {
       return;
     }
     const requestId = `pair_${++this.requests}`;
-    const name = comparableName(client.name);
-    const nameInUse = [...this.records.values()].some(
-      (r) => r.state === "active" && comparableName(r.name) === name,
-    );
+    const nameInUse = this.nameInUse(client.name);
     const request: PairingRequest = {
       requestId,
       kind: client.kind,
@@ -338,16 +335,19 @@ export class MockService {
       createdAt: this.lib.iso(createdAt),
       ...(lastSeenAt !== undefined ? { lastSeenAt: this.lib.iso(lastSeenAt) } : {}),
       sessions: this.sessionCount(row.id),
-      ...(this.nameShared(row) ? { nameShared: true } : {}),
+      ...(this.nameInUse(row.name, row.id) ? { nameShared: true } : {}),
     };
   }
 
-  /** Another active client's name reads the same as this one's (the `nameInUse` rule). */
-  nameShared(row: RecordRow): boolean {
-    const name = comparableName(row.name);
-    for (const r of this.records.values())
-      if (r.id !== row.id && r.state === "active" && comparableName(r.name) === name) return true;
-    return false;
+  /**
+   * Whether an active client already has a name that reads the same (`comparableName`);
+   * `except` leaves one client out, for `nameShared`, which asks it of a listed client.
+   */
+  nameInUse(name: string, except?: ClientID): boolean {
+    const wanted = comparableName(name);
+    return [...this.records.values()].some(
+      (r) => r.id !== except && r.state === "active" && comparableName(r.name) === wanted,
+    );
   }
 
   sessionCount(id: ClientID): number {
