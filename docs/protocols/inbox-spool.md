@@ -1,6 +1,6 @@
 # The Inbox spool
 
-Status: accepted (2026-11-13). Contract: Core API 0.14.0. Depends on `socket.md`. Decision record: `docs/adr/0009`.
+Status: accepted (2026-11-13). Contract: the Core API (`packages/api`; its version is `API_VERSION` there). Depends on `socket.md`. Decision record: `docs/adr/0009`.
 
 Anything that arrives while Squurl is closed, or from outside the app, goes through one intake: the spool. It has one entry format, one importer inside the app, and one working folder the app owns. Three kinds of writer feed it:
 
@@ -65,6 +65,7 @@ new/01JD3T6W2K8M4N6P8Q0R2S4T6V/
 | `createdAt` | Contract timestamp. Becomes `capturedAt` for inputs that have none. |
 | `source.kind` | `extension` in the local root, `phone` in the iCloud root. Any other pairing of source and root is rejected (`wrong_root`). |
 | `source.app` | Optional, up to 120 characters, for display only. |
+| `source.browser` | Extension entries only, optional: the browser the extension queued the entry in, one of the ids in `native-host.md` ("Host manifest"); absent when the host cannot tell. An id not on that list counts as absent, and a phone entry's is ignored. It only dates the browser's last save in Settings (contract 0.13.0). |
 | `command` | `items.add` or `sync.upsert`. Nothing else. |
 | `params` | That command's params, with one spool-only input kind `{ kind: "spoolFile", file, mime, ...details }` in place of `data` (the bytes are a file in the entry, not base64), in `inputs` for `items.add` and in each record's `input` for `sync.upsert`. `file` inputs (absolute paths) make the entry `bad_entry`. At import a `spoolFile` input becomes the `data` input it stands for (its `mime`, `fileName` and details kept; a `phone` input without `fileName` is given the payload's name). A payload the `data` input cannot carry (over 21,000,000 bytes, the contract's `base64` limit, or past what fits in one request) becomes a `file` input instead: it still imports, but its `mime` and `fileName` are dropped and the core takes the name and type from the payload's name, whose extension the writer picks the way the core's `data` path does (the MIME type's extension first, then the file name's, else `bin`). `force` is dropped. `collectionId` is dropped, with a note in the import log, if the open library has no such collection. |
 | `files` | Every payload file and its size in bytes. Required for local entries; optional for iCloud entries (a Shortcut may not know sizes). |

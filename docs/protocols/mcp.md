@@ -1,6 +1,6 @@
 # The `squurl mcp` shim
 
-Status: accepted (2026-11-13). Contract: Core API 0.14.0. Depends on `socket.md`. Decision record: `docs/adr/0008`.
+Status: accepted (2026-11-13). Contract: the Core API (`packages/api`; its version is `API_VERSION` there). Depends on `socket.md`. Decision record: `docs/adr/0008`.
 
 `squurl mcp` is an MCP server over stdio, bundled at `Squurl.app/Contents/Helpers/squurl`. The agent app launches it; it connects to the running app's socket as a client of kind `agent` and turns MCP requests into Core API commands. It never opens the database, never listens on a port, and holds no state worth keeping: it can be killed at any time. It is hand-rolled over the generated JSON Schemas (no SDK).
 

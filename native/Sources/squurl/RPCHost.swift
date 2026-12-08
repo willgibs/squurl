@@ -119,7 +119,7 @@
         private let output = Mutex(FileHandle.standardOutput)
         private let inFlight = Mutex(0)
 
-        /// With `--service`: answers the app session's `clients.*` and `inbox.*`.
+        /// With `--service`: answers the app session's `layer: service` commands.
         let service: ClientService?
 
         init(core: Core, service: ClientService?) {
