@@ -51,6 +51,12 @@ export {
   WORKING_MS,
 } from "./clients.ts";
 export {
+  type CollectionLine,
+  type CollectionMark,
+  CollectionMarks,
+  type CollectionMarksSnapshot,
+} from "./collectionMarks.ts";
+export {
   applyReorder,
   COVER_TILES,
   type CollectionPatch,

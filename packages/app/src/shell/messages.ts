@@ -163,6 +163,28 @@ export function agentAgo(ms: number): string {
   return min < 1 ? "now" : `${min.toLocaleString()} min ago`;
 }
 
+/** A collection's dot in the rail (w7, w8): its name for a screen reader. */
+export const collectionDot = (name: string, working: boolean): string =>
+  working ? `${agentName(name)} is working here` : `Changed by ${agentName(name)}`;
+
+/** Said once when a collection gains its dot. */
+export const collectionChanged = (name: string, collection: string): string =>
+  `${agentName(name)} changed ${FSI}${collection}${PDI}`;
+
+/** How long ago, inside a sentence: "just now", "a minute ago", whole minutes, then hours. */
+export function addedAgo(ms: number): string {
+  const min = Math.floor(Math.max(0, ms) / 60_000);
+  if (min < 1) return "just now";
+  if (min === 1) return "a minute ago";
+  if (min < 60) return `${min.toLocaleString()} minutes ago`;
+  const hours = Math.floor(min / 60);
+  return hours === 1 ? "an hour ago" : `${hours.toLocaleString()} hours ago`;
+}
+
+/** The line inside a collection an app added to (w9). */
+export const collectionAdded = (name: string, items: number, ago: string): string =>
+  `${agentName(name)} added ${plural(items, "item")} here ${ago}.`;
+
 /** The popover's foot (w6): shown because the contract keeps activity this long. */
 export const ACTIVITY_KEPT = `Kept on this Mac for ${ACTIVITY_KEEP_DAYS} days`;
 

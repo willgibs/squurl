@@ -1,0 +1,189 @@
+// A collection an agent app changed (round 12, board 1, option A, w7 to w9): the dot on its rail
+// row (Ember while the app works, neutral until the person opens it) and, inside, one line that
+// says what the app's newest session added there, with Undo. The facts are the events this window
+// receives (CollectionMarks, in memory only); who works is the toolbar's rule (AgentWatch).
+//
+// The line is decided as the collection opens, so nothing in the grid moves by itself while the
+// person looks at it; it goes when they leave, and after its Undo. That Undo is the Agents page
+// feed's own (one `history.undo` per activity counted), on the shell's undo log, so Cmd+Z takes it
+// back; nothing shows as undone before the core confirms.
+import type { ActivityID, Collection, CollectionID } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import {
+  type AgentWatch,
+  type CollectionMark,
+  CollectionMarks,
+  type CollectionMarksSnapshot,
+  undoRefusal,
+} from "@squurl/data";
+import { AgentMark, Button, cleanUntrustedText } from "@squurl/ui";
+import {
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { fullName } from "../collections/names.ts";
+import { addedAgo, collectionAdded, collectionChanged } from "./messages.ts";
+import { useActivity } from "./Settings.tsx";
+import { onlyFirstReturn } from "./Trash.tsx";
+
+/** The line, ready to show. */
+export interface CollectionLineView {
+  text: string;
+  undoing: boolean;
+  undo(): void;
+}
+
+export interface CollectionMarksView {
+  marks: ReadonlyMap<CollectionID, CollectionMark>;
+  line: CollectionLineView | null;
+}
+
+const NONE: CollectionMarksSnapshot = { marks: new Map() };
+const noop = () => () => {};
+
+function message(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error) return String(error.message);
+  return String(error);
+}
+
+export function useCollectionMarks(
+  client: CoreClient,
+  watch: AgentWatch | null,
+  options: {
+    /** The collection that is the current view, or null. */
+    current: CollectionID | null;
+    collections: readonly Collection[];
+    announce: (text: string) => void;
+    /** The activities that record the undo: the shell's undo log. */
+    onUndone: (activityIds: readonly ActivityID[]) => void;
+    /** A refusal, said once. */
+    notice: (text: string) => void;
+    /** The line goes with focus on its Undo: where focus goes instead. */
+    onFocusLeaving: () => void;
+  },
+): CollectionMarksView {
+  const { current, collections, announce, onUndone, notice, onFocusLeaving } = options;
+  const [store, setStore] = useState<CollectionMarks | null>(null);
+  useEffect(() => {
+    if (!watch) return;
+    const s = new CollectionMarks(client, watch);
+    s.start();
+    setStore(s);
+    return () => {
+      s.dispose();
+      setStore(null);
+    };
+  }, [client, watch]);
+  const snap = useSyncExternalStore(
+    store ? store.subscribe : noop,
+    () => store?.getSnapshot() ?? NONE,
+    () => store?.getSnapshot() ?? NONE,
+  );
+  // Before paint: the row of the collection just opened never shows its dot.
+  useLayoutEffect(() => store?.open(current), [store, current]);
+
+  // The line shows only if the collection had one as it opened; Undo takes it away.
+  const opened = useRef<{ id: CollectionID | null; shown: boolean }>({ id: null, shown: false });
+  if (opened.current.id !== current) {
+    opened.current = { id: current, shown: !!(current && store?.lineFor(current)) };
+  }
+  const line = opened.current.shown && current && store ? store.lineFor(current) : null;
+
+  // "a minute ago" moves on at most once a minute while the line shows.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!line) return;
+    const t = setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => clearInterval(t);
+  }, [line]);
+
+  // Said once, as a collection gains its dot; never for every command.
+  const had = useRef<ReadonlySet<CollectionID>>(new Set());
+  const names = useRef(collections);
+  names.current = collections;
+  useEffect(() => {
+    const was = had.current;
+    had.current = new Set(snap.marks.keys());
+    for (const [id, mark] of snap.marks) {
+      if (was.has(id)) continue;
+      const c = names.current.find((x) => x.id === id);
+      if (c) announce(collectionChanged(mark.clientName, cleanUntrustedText(fullName(c))));
+      return;
+    }
+  }, [snap, announce]);
+
+  // The feed's undo, once per click: every activity counted, each by its id.
+  const activity = useActivity(client, line !== null);
+  const history = activity.store;
+  const [undoing, setUndoing] = useState(false);
+  const sending = useRef(false);
+  const ids = line?.activityIds;
+  const undo = useCallback(() => {
+    if (!history || !ids || sending.current) return;
+    sending.current = true;
+    setUndoing(true);
+    const at = opened.current;
+    void Promise.allSettled(ids.map((id) => history.undo({ kind: "activity", id }))).then(
+      (outcomes) => {
+        sending.current = false;
+        setUndoing(false);
+        const records: ActivityID[] = [];
+        let refused: unknown = null;
+        for (const o of outcomes) {
+          if (o.status === "fulfilled") records.push(...o.value);
+          else refused ??= o.reason;
+        }
+        if (records.length > 0) onUndone(records);
+        if (refused !== null) {
+          const why = undoRefusal(refused) ?? cleanUntrustedText(message(refused), 200);
+          notice(`Could not undo. ${why}`.trim());
+        } else if (opened.current === at) {
+          if (document.activeElement?.closest(".sq-shell-view-line")) onFocusLeaving();
+          at.shown = false;
+          setTick((n) => n + 1);
+        }
+      },
+    );
+  }, [history, ids, onUndone, notice, onFocusLeaving]);
+
+  const now = watch?.now() ?? Date.now();
+  return {
+    marks: snap.marks,
+    line: line
+      ? {
+          text: collectionAdded(line.clientName, line.items, addedAgo(now - line.at)),
+          undoing,
+          undo,
+        }
+      : null,
+  };
+}
+
+/** The line's words and Undo (w9), for the view's line under the toolbar. */
+export function CollectionLineContent({ line }: { line: CollectionLineView }): ReactElement {
+  return (
+    <>
+      <span className="sq-shell-collection-line">
+        <AgentMark />
+        <span>{line.text}</span>
+      </span>
+      <Button
+        variant="neutral"
+        size="sm"
+        onKeyDown={onlyFirstReturn}
+        onClick={(e) => {
+          // One undo per click, also on a double click.
+          if (e.detail > 1) return;
+          line.undo();
+        }}
+      >
+        {line.undoing ? "Undoing…" : "Undo"}
+      </Button>
+    </>
+  );
+}

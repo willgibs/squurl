@@ -79,6 +79,8 @@ export interface AgentsAtWork {
   pause(): void;
   resume(): void;
   undo(id: ActivityID): void;
+  /** Who works, from the events this window receives: the collections' marks follow it. */
+  watch: AgentWatch | null;
 }
 
 const noop = () => () => {};
@@ -270,6 +272,7 @@ export function useAgentsAtWork(
     pause: () => setPaused(true),
     resume: () => setPaused(false),
     undo,
+    watch,
   };
 }
 

@@ -263,5 +263,97 @@ export const PopoverPaused: Story = {
     open: true,
   },
 };
+/** The sample's Interiors, and twelve saves it does not keep yet ("added 12 items"). */
+async function interiors({ own, items }: Drive) {
+  const { collections } = await own.call("collections.list", {});
+  const found = collections.find((c) => c.name === "Interiors");
+  if (!found) throw new Error("The sample library has no Interiors");
+  const there = await own.call("items.query", { filter: { collectionIds: [found.id] } });
+  const kept = new Set(there.rows.map((r) => r[0]));
+  return { id: found.id, twelve: items.filter((id) => !kept.has(id)).slice(0, 12) };
+}
+/** An app adds twelve saves to Interiors a minute before the picture. */
+const addsTo = (name: string, later?: (d: Drive) => Promise<void>) => async (d: Drive) => {
+  const { id, twelve } = await interiors(d);
+  d.at(1);
+  await d.app(name).call("collections.addItems", { id, itemIds: twelve });
+  await later?.(d);
+};
+/** Opens a collection from the rail, as a person clicks its row, once the app has stopped. */
+const opens = (name: string) => async (d: Drive) => {
+  d.at(0);
+  const row = await until(() =>
+    [...document.querySelectorAll<HTMLElement>(".sq-shell-rail a")].find(
+      (a) => a.querySelector(".sq-shell-rail-name, .sq-rail-label")?.textContent === name,
+    ),
+  );
+  row.click();
+  await until(() => document.querySelector(".sq-shell-collection-line"));
+  await until(() => document.querySelector(".sq-grid-card"));
+};
+/** Every character a name must not use against the sentence: an override, controls, 112 letters. */
+const HOSTILE = `${String.fromCodePoint(0x202e)}Moodboard${String.fromCodePoint(0x0007, 0x200b)} ${"Research ".repeat(11)}`;
+
+/** w7: an app adds to Interiors and still works: the Ember dot on its row. */
+export const CollectionWorking: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: async (d) => {
+      const { id, twelve } = await interiors(d);
+      // Its last command was just now, so it still works at the picture's time.
+      d.at(0);
+      await d.app("Claude Desktop").call("collections.addItems", { id, itemIds: twelve });
+    },
+  },
+};
+/** w8: the app has stopped: the dot turns neutral and stays until Interiors is opened. */
+export const CollectionChanged: Story = {
+  args: { connected: ["Claude Desktop"], drive: addsTo("Claude Desktop") },
+};
+/** w9: Interiors opened: no dot, and one line says what was added, with Undo. */
+export const CollectionOpened: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: addsTo("Claude Desktop", opens("Interiors")),
+  },
+};
+/** A collection the app made sits in its place in the list with the same dot. */
+export const CollectionCreated: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: async ({ app, at }) => {
+      at(1);
+      await app("Claude Desktop").call("collections.create", { name: "Brutalist type" });
+    },
+  },
+};
+/** The line with a long, hostile app name: isolated and shortened, the line never wraps. */
+export const CollectionHostileName: Story = {
+  args: { connected: [HOSTILE], drive: addsTo(HOSTILE, opens("Interiors")) },
+};
+/** Many collections: the list scrolls with a dotted one in view, the bins stay at the foot. */
+export const CollectionScrolled: Story = {
+  args: {
+    connected: ["Claude Desktop"],
+    drive: async ({ app, own, items, at }) => {
+      let last = "";
+      for (let n = 1; n <= 24; n++) {
+        last = `Moodboard ${n}`;
+        await own.call("collections.create", { name: last });
+      }
+      const { collections } = await own.call("collections.list", {});
+      const target = collections.find((c) => c.name === last);
+      if (!target) throw new Error("No collection made");
+      at(1);
+      await app("Claude Desktop").call("collections.addItems", {
+        id: target.id,
+        itemIds: items.slice(0, 3),
+      });
+      const dot = await until(() => document.querySelector<HTMLElement>(".sq-shell-rail-dot"));
+      dot.closest("a")?.scrollIntoView({ block: "nearest" });
+    },
+  },
+};
+
 /** For the interaction tests: the real clock; tests connect apps with `__agentsMock.app(name)`. */
 export const Live: Story = { args: { live: true }, tags: ["no-snap"] };
