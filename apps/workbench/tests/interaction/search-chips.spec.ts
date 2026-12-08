@@ -6,7 +6,8 @@ const expect = baseExpect.configure({ timeout: 60_000 });
 
 const field = (page: Page) => page.getByRole("combobox", { name: "Search this view" });
 const input = (page: Page) => page.locator("input[aria-label='Search this view']");
-const option = (page: Page, name: string | RegExp) => page.getByRole("option", { name });
+const option = (page: Page, name: string | RegExp) =>
+  page.locator(".sq-shell-suggest").getByRole("option", { name });
 const chips = (page: Page) =>
   page.locator(
     ".sq-search > .sq-tag:not([data-collapsed]):not(.sq-shell-search-chip-collapsed):not(.sq-shell-search-chip-more)",
