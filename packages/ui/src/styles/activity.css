@@ -1,8 +1,9 @@
 /*
  * What agents did (board R8-6): "Recent activity" in the Agents page's right-hand column and the
  * Activity page. Values the board introduces stay literal: session header 12 / 12 / 6 / 14 (page
- * 14 / 16 / 6 / 18), app tile 20 px / radius 5, rows 44 px inset 4 px with radius 8, time 36 px,
- * the "Undone" tag 18 px, the column's buttons 24 px, the empty panel 240 px high.
+ * 14 / 16 / 6 / 18), app tile 20 px / radius 5, rows 44 px inset 4 px with radius 8, time 36 px
+ * (66 px on a 12-hour clock, which "12:59 AM" fills), the "Undone" tag 18 px, the column's
+ * buttons 24 px, the empty panel 240 px high.
  * The app tile keeps the built letter tile's colors (not the board's lighter dark tile).
  */
 @layer components {
@@ -86,7 +87,7 @@
     color: var(--sq-text-secondary);
   }
   .sq-activity-panel[data-hours="12"] .sq-activity-time {
-    min-width: 52px;
+    min-width: 66px;
   }
   .sq-activity-text {
     display: flex;
