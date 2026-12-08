@@ -226,7 +226,10 @@ test("a double click on Oldest first does not reach the card under the menu", as
   page,
   browserName,
 }) => {
-  test.fail(browserName === "chromium", "known: the second click reaches the card under the menu");
+  test.fixme(
+    browserName === "chromium",
+    "known in Chromium, which is not the app's engine: the second click reaches the card under the menu",
+  );
   await openStory(page, PLAYGROUND);
   await settle(page);
   await viewButton(page).click();
@@ -460,10 +463,14 @@ test("Unsorted, Inbox, Unsorted, All, Unsorted: the line and its room show only 
   }
 });
 
-/** Selects the first card of Unsorted and adds it to Swiss from the selection bar. */
-async function addFirstToSwiss(page: Page): Promise<void> {
+/** Selects the first card of Unsorted (or the Inbox) and adds it to Swiss from the selection bar. */
+async function addFirstToSwiss(page: Page, view?: "Inbox"): Promise<void> {
   await openStory(page, "app-views--unsorted-open");
   await settle(page);
+  if (view) {
+    await page.getByRole("link", { name: new RegExp(`^${view}`) }).click();
+    await settle(page);
+  }
   const before = (await shown(page)).total;
   const first = await card(page, 0).getAttribute("aria-label");
   await card(page, 0).click();
@@ -480,11 +487,17 @@ test("a card added to a collection from the selection bar leaves Unsorted", asyn
 });
 
 test("after the card leaves, focus is not lost to the page body", async ({ page }) => {
-  // KNOWN, and the same in Inbox on main: the card leaves the view, the selection empties and the
-  // bar closes while focus is in its menu, so the menu hands focus back to an inert button. The
-  // fix belongs to SelectionBar.tsx, outside this lane.
-  test.fail();
   await addFirstToSwiss(page);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-selection")).toHaveAttribute("inert", "");
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});
+
+test("the same in the Inbox: focus is not lost to the page body", async ({ page }) => {
+  await addFirstToSwiss(page, "Inbox");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(page.locator(".sq-shell-selection")).toHaveAttribute("inert", "");
   await page.evaluate(
