@@ -41,7 +41,10 @@ export function readCells(
       /^<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#8E8E93|#161616)"\/>$/.exec(
         r,
       );
-    const [x, y, w, h] = [1, 2, 3, 4].map((i) => Number(m?.[i]));
+    const x = Number(m?.[1]);
+    const y = Number(m?.[2]);
+    const w = Number(m?.[3]);
+    const h = Number(m?.[4]);
     if (!m || (x - ox) % unit || (y - oy) % unit || w % unit || !w || h !== unit)
       throw new Error(`not a whole cell of the acorn in one of its two colors: ${r}`);
     for (let k = 0; k < w / unit; k++) {
