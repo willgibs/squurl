@@ -129,4 +129,23 @@ import Testing
         #expect(deleted.ok, "\(deleted.error)")
         #expect(try await ids(app, ["batchId": batch.rawValue]) == [mine[2]])
     }
+
+    @Test("removing a tag or a membership in the batch counts its item")
+    func removals() async throws {
+        let (app, agent) = try await open()
+        let mine = try await notes(app, ["a", "b", "c", "d"])
+        func id(_ reply: Reply, _ key: String) -> String {
+            (reply.result[key] as? [String: Any])?["id"] as? String ?? ""
+        }
+        let kept = try await app.send("tags.add", ["name": "kept", "itemIds": [mine[0]]])
+        let gone = try await app.send("tags.add", ["name": "gone", "itemIds": [mine[2]]])
+        let picks = id(try await app.send("collections.create", ["name": "Picks"]), "collection")
+        try await app.send("collections.addItems", ["id": picks, "itemIds": [mine[1], mine[3]]])
+        try await agent.send(
+            "tags.remove", ["id": id(kept, "tag"), "itemIds": [mine[0]]], batch: batch)
+        try await agent.send(
+            "collections.removeItems", ["id": picks, "itemIds": [mine[1]]], batch: batch)
+        try await agent.send("tags.delete", ["id": id(gone, "tag")], batch: batch)
+        #expect(try await ids(app, ["batchId": batch.rawValue]) == Set(mine[0..<3]))
+    }
 }

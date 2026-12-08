@@ -110,3 +110,18 @@ test("an activity sealed by a deletion forever no longer counts its other items"
   await call(app, "items.deleteForever", { ids: [b] });
   expect(await ids({ batchId: BATCH })).toEqual(new Set([c]));
 });
+
+test("removing a tag or a membership in the batch counts its item", async () => {
+  const { agent, app, call, notes, ids } = open();
+  const [untagged, removed, dropped, other] = await notes(["a", "b", "c", "d"]);
+  const kept = await call(app, "tags.add", { name: "kept", itemIds: [untagged] });
+  const gone = await call(app, "tags.add", { name: "gone", itemIds: [dropped] });
+  const made = await call(app, "collections.create", { name: "Picks" });
+  const picks = (made.collection as { id: string }).id;
+  await call(app, "collections.addItems", { id: picks, itemIds: [removed, other] });
+  const keptId = (kept.tag as { id: string }).id;
+  await call(agent, "tags.remove", { id: keptId, itemIds: [untagged] }, BATCH);
+  await call(agent, "collections.removeItems", { id: picks, itemIds: [removed] }, BATCH);
+  await call(agent, "tags.delete", { id: (gone.tag as { id: string }).id }, BATCH);
+  expect(await ids({ batchId: BATCH })).toEqual(new Set([untagged, removed, dropped]));
+});
