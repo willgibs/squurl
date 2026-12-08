@@ -8,9 +8,9 @@ The plan's phase 2 asks for 90% of the parity rows. The checklist was the refere
 
 ## Decision
 
-Version 1.0 is the 32 rows that say what a person does every day: collect, file, look, find, and let an agent help. 14 rows wait: Boards (four rows), the Sources extension and text tweets (three), a screen-capture tool, several libraries, triage, Rediscover, the featured crate, semantic search, and generated variations (which an agent connected over MCP can already do).
+Version 1.0 is the 32 rows that say what a person does every day (collect, file, look, find, and let an agent help). 14 rows wait: Boards (four rows), the Sources extension and text tweets (three), a screen-capture tool, several libraries, triage, Rediscover, the featured crate, semantic search, and generated variations (which an agent connected over MCP can already do).
 
-Each kept row is reworded to what 1.0 does, with the reference's wording kept beside it in `reference:` and what waits listed in `after_1_0`. The 90% of the plan's exit is counted over the 32.
+Each kept row is reworded to what 1.0 does, with the reference's wording kept beside it and what waits listed in `after_1_0`. The 90% of the plan's exit is counted over the 32.
 
 ## Consequences
 
