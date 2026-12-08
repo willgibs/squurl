@@ -122,6 +122,31 @@ test("scrubbing by pointer and by keyboard; on the track ← and → still step 
     .toBe(true);
 });
 
+test("after a seek the slider says where the video is, without waiting for timeupdate", async ({
+  page,
+}) => {
+  // A busy engine can send timeupdate late or not at all after a seek on a paused video.
+  await page.addInitScript(() =>
+    window.addEventListener("timeupdate", (e) => e.stopImmediatePropagation(), true),
+  );
+  await open(page);
+  await holdAt(page, 0);
+  await track(page).focus();
+  await page.keyboard.press("End");
+  await expect.poll(() => time(page)).toBeGreaterThan(3.9);
+  await expect(track(page)).toHaveAttribute("aria-valuetext", "0:04 of 0:04");
+  await expect(track(page)).toHaveAttribute("aria-valuenow", "4");
+  const b = await track(page).boundingBox();
+  if (!b) throw new Error("no track");
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await expect(track(page)).toHaveAttribute("data-scrubbing", "");
+  await page.mouse.up();
+  await expect.poll(() => time(page)).toBeCloseTo(2, 0);
+  await expect(track(page)).toHaveAttribute("aria-valuetext", "0:02 of 0:04");
+  await expect(track(page)).not.toHaveAttribute("data-scrubbing");
+});
+
 test("the volume slider rises on focus and sets the sound", async ({ page }) => {
   await open(page);
   const volume = page.getByRole("slider", { name: "Volume" });
