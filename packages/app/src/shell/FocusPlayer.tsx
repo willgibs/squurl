@@ -268,14 +268,15 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     if (!v.muted && v.volume === 0) v.volume = 1;
     say(v.muted ? "Sound off" : "Sound on");
   };
-  const seek = (to: number) => {
+  const seek = (to: number): number | null => {
     const v = video.current;
-    if (!v) return;
+    if (!v) return null;
     const at = seekTo(to, 0, v.duration);
     v.currentTime = at;
     // The slider says the new time at once; an engine under load may be slow to send seeked.
     setS((was) => ({ ...was, second: Math.floor(at) }));
     if (v.ended || v.paused) paint(v);
+    return at;
   };
 
   useImperativeHandle(
@@ -290,8 +291,8 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
         else {
           const v = video.current;
           if (!v) return false;
-          seek(v.currentTime + k.by);
-          say(clockOf(seekTo(v.currentTime, k.by, v.duration), v.duration));
+          const at = seek(v.currentTime + k.by);
+          if (at !== null) say(clockOf(at, v.duration));
         }
         return true;
       },
