@@ -1,0 +1,3 @@
+- "Working" ends on pause in both stores: the clients store stops its timers when it reads or sets `agentsPaused`; the toolbar stops its watch itself. A test in clients.test.ts feeds both and expects one answer.
+- TypeScript lets extra fields through a narrower parameter type, so a helper that "drops" a field may still pass it at run time: prove a unit test can fail by removing the line, not by checking out the old file.
+- `npx tsc ... | tail` hides tsc's exit code in a `&&` chain; check the code, not the pipe.
