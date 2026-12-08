@@ -96,8 +96,12 @@ public enum ShellSmoke {
         return fake
     }
 
+    /// The run's host, for the service half's check of a window that cannot be seen.
+    static weak var host: ShellHost?
+
     public static func run(host: ShellHost, library: LibraryHost?) async -> Result {
         let started = ContinuousClock.now
+        Self.host = host
         var checks: [(name: String, ok: Bool, detail: String)] = []
         func check(_ name: String, _ ok: Bool, _ detail: String) {
             checks.append((name, ok, detail))

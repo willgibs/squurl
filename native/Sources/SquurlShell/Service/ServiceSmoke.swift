@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SquurlIPC
 import SquurlModels
@@ -10,9 +11,11 @@ import SquurlSpool
 /// transport.
 @MainActor public enum ServiceSmoke {
     /// The pairing waits, the two host-style handshakes and the import wait, each at its limit.
-    nonisolated public static let worstCaseSeconds = 2 * pairSeconds + importSeconds + 40
+    nonisolated public static let worstCaseSeconds =
+        2 * pairSeconds + importSeconds + 2 * unseenSeconds + 40
     nonisolated static let pairSeconds = 30
     nonisolated static let importSeconds = 60
+    nonisolated static let unseenSeconds = 30
 
     public typealias Check = (name: String, ok: Bool, detail: String)
 
@@ -168,6 +171,9 @@ import SquurlSpool
             "Inbox entry imported", after == before + 1 && failed?.isEmpty == true,
             "items \(before) -> \(after), failed \(failed.map { "\($0.count)" } ?? "?")")
 
+        setStep("changing while the window cannot be seen")
+        checks += await whileUnseen(client, page: page)
+
         // What Settings shows, asked through the page's bridge as the page asks.
         let facts = (try? await page(settingsFacts, [:])) ?? [:]
         let info = facts["app"] as? [String: Any] ?? [:]
@@ -186,6 +192,92 @@ import SquurlSpool
             shown.map { !$0.isEmpty && !$0.contains(home) } == true, "\(facts["storage"] ?? "?")")
         return checks
     }
+
+    /// The bridge's bound while the window is out, low enough that a few real changes pass it.
+    static let unseenLimit = 20
+    /// Adds made while the window is out: each sends at least a `changes` and an
+    /// `agent.activity` event, so together they pass `unseenLimit`.
+    static let unseenAdds = 12
+
+    /// Nothing is lost while the window cannot be seen: with the window ordered out (no frame
+    /// comes) the paired client adds more than the bridge's bound, each answered; ordered in
+    /// again, the page is told first, once, and its Inbox count is the core's, with no reload.
+    static func whileUnseen(_ client: SocketClient, page: Page) async -> [Check] {
+        let name =
+            "seen again: core.reconnected first, once; the Inbox count is the core's, no reload"
+        guard let host = ShellSmoke.host, let window = host.window else {
+            return [(name, false, "no window")]
+        }
+        let began = ContinuousClock.now
+        do { _ = try await page(armUnseen, [:]) } catch { return [(name, false, "\(error)")] }
+        let bridge = host.bridge
+        let navigations = host.navigationCount
+        bridge.eventLimit = unseenLimit
+        defer { bridge.eventLimit = BridgeEventQueue.maxPending }
+        window.orderOut(nil)
+        var answered = 0
+        for index in 0..<unseenAdds {
+            let input: [String: Any] = [
+                "kind": "data", "mime": "image/svg+xml",
+                "base64": drawingData("unseen \(index)").base64EncodedString(),
+            ]
+            let added = await call(client, "items.add", ["inputs": [input]])
+            let status = (added?["outcomes"] as? [[String: Any]])?.first?["status"] as? String
+            if status == "added" { answered += 1 }
+        }
+        let inbox =
+            await call(client, "items.query", ["filter": ["scope": "unsorted"], "limit": 1])?[
+                "total"] as? Int ?? -1
+        let deadline = ContinuousClock.now + .seconds(unseenSeconds)
+        while !bridge.hasMissedEvents, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        let gaveWay = bridge.hasMissedEvents
+        let shown = ContinuousClock.now
+        window.orderFrontRegardless()
+        let seen =
+            (try? await page(awaitUnseen, ["inbox": inbox, "ceiling": unseenSeconds * 1000]))
+            ?? [:]
+        let took = (ContinuousClock.now - shown) / .milliseconds(1)
+        return [
+            (
+                "changes while the window cannot be seen are each answered",
+                answered == unseenAdds && inbox >= unseenAdds,
+                "\(answered) of \(unseenAdds) adds answered, core Inbox \(inbox)"
+            ),
+            (
+                name,
+                gaveWay && seen["first"] as? String == "reconnected"
+                    && seen["reconnects"] as? Int == 1 && seen["count"] as? Int == inbox
+                    && host.navigationCount == navigations,
+                "gave way \(gaveWay), first \(seen["first"] ?? "none"),"
+                    + " notices \(seen["reconnects"] ?? "?"), page Inbox \(seen["count"] ?? "?")"
+                    + " of \(inbox), navigations \(navigations) -> \(host.navigationCount)"
+            ),
+            (
+                "seen again: caught up in (info)", true,
+                "\(Int(took)) ms; the check took \((ContinuousClock.now - began).components.seconds) s"
+            ),
+        ]
+    }
+
+    static let armUnseen = #"""
+        const p = window.__squurlUnseen = { order: [] };
+        window.squurlBridge.subscribe("core.reconnected", () => { p.order.push("reconnected"); });
+        window.squurlBridge.subscribe("core.event", () => { p.order.push("event"); });
+        return "{}";
+        """#
+
+    static let awaitUnseen = #"""
+        const p = window.__squurlUnseen;
+        const count = () => Number(document.querySelector(".sq-rail-count")?.textContent ?? NaN);
+        const end = Date.now() + ceiling;
+        while ((p.order.length === 0 || count() !== inbox) && Date.now() < end) {
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        return JSON.stringify({ first: p.order[0] ?? null, count: count(),
+          reconnects: p.order.filter((o) => o === "reconnected").length });
+        """#
 
     /// `app.info` and `library.storage` through `core.request`; each result, or its error.
     static let settingsFacts = #"""
