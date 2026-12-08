@@ -320,4 +320,23 @@ describe("a collection an agent app changed (round 12, board 1, w7 to w9)", () =
     expect(collectionDot("Cursor", true)).toBe(`${iso("Cursor")} is working here`);
     expect(collectionDot("Cursor", false)).toBe(`Changed by ${iso("Cursor")}`);
   });
+  it("keeps a hostile app name from breaking or reordering the line and the dot's name", () => {
+    const rlo = String.fromCodePoint(0x202e);
+    const bad = `${rlo}Cl\u0007aude\u200b ${"x".repeat(5000)}`;
+    for (const text of [
+      collectionAdded(bad, 3, "just now"),
+      collectionDot(bad, true),
+      collectionDot(bad, false),
+    ]) {
+      // One isolate around the name, nothing that can break a line or override a direction.
+      expect([...text].some((ch) => /\p{Cc}|[\u202a-\u202e\u200b]/u.test(ch))).toBe(false);
+      expect(text.length).toBeLessThan(200);
+    }
+    expect(collectionAdded(bad, 3, "just now")).toMatch(/ added 3 items here just now\.$/);
+    // A look-alike stays as it is (the Agents page shortens, it does not judge letters).
+    expect(collectionDot("Сlaude", false)).toBe(`Changed by ${iso("Сlaude")}`);
+    expect(collectionAdded("", 2, "a minute ago")).toBe(
+      `${iso("Unnamed app")} added 2 items here a minute ago.`,
+    );
+  });
 });
