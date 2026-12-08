@@ -62,7 +62,7 @@ extension LibraryStore {
         let limit = max(1, min(limit, 200))
         let (clause, arguments) = Self.whereClause(for: filter)
         let walk = """
-            SELECT items.rid, e.vector FROM items
+            SELECT items.rid, e.vector, items.id FROM items
             JOIN embeddings e ON e.item_id = items.id AND e.model_id = ?
             WHERE \(clause) AND items.id <> ?
             """
@@ -126,7 +126,8 @@ extension LibraryStore {
             guard let bytes = sqlite3_column_blob(handle, 1) else { continue }
             let count = Int(sqlite3_column_bytes(handle, 1))
             if let measured = distance(UnsafeRawBufferPointer(start: bytes, count: count)) {
-                kept.offer(measured, rid: sqlite3_column_int64(handle, 0))
+                let id = sqlite3_column_text(handle, 2).map { String(cString: $0) } ?? ""
+                kept.offer(measured, rid: sqlite3_column_int64(handle, 0), id: id)
             }
         }
         return kept.nearestFirst
@@ -134,9 +135,16 @@ extension LibraryStore {
 }
 
 /// The nearest `limit` rows offered so far: a heap with the farthest on top, so a row that is
-/// not nearer than it costs one comparison. Equal distances keep the older row (lower rid).
+/// not nearer than it costs one comparison. Distances are equal as answered, rounded to four
+/// decimal places, and equal distances are ordered by id, as the mock does.
 struct NearestRows {
-    struct Near { var distance: Float, rid: Int64 }
+    struct Near {
+        var distance: Float, rid: Int64, id: String
+        /// The distance as a client sees it: ten-thousandths, inside 0...2.
+        var answered: Int {
+            Int(min(20_000, max(0, (Double(distance) * 10_000).rounded())))
+        }
+    }
 
     let limit: Int
     private var heap: [Near] = []
@@ -147,11 +155,11 @@ struct NearestRows {
     }
 
     static func isFarther(_ a: Near, _ b: Near) -> Bool {
-        a.distance != b.distance ? a.distance > b.distance : a.rid > b.rid
+        a.answered != b.answered ? a.answered > b.answered : a.id > b.id
     }
 
-    mutating func offer(_ distance: Float, rid: Int64) {
-        let near = Near(distance: distance, rid: rid)
+    mutating func offer(_ distance: Float, rid: Int64, id: String) {
+        let near = Near(distance: distance, rid: rid, id: id)
         if heap.count < limit {
             heap.append(near)
             var child = heap.count - 1
