@@ -268,7 +268,9 @@ import WebKit
             var name = [CChar](repeating: 0, count: 256)
             proc_name(pid, &name, 256)
             total += megabytes
-            parts.append("\(String(cString: name)) \(String(format: "%.1f", megabytes))")
+            parts.append(
+                "\(String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)) \(String(format: "%.1f", megabytes))"
+            )
         }
         return (total, parts.joined(separator: ", "))
     }
