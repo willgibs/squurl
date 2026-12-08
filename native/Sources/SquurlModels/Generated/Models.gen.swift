@@ -2702,22 +2702,20 @@ extension API {
 
     public struct ItemFilter: APIPayload {
         public var scope: ItemScope?
-        public var collectionId: CollectionID?
         public var collectionIds: [CollectionID]?
-        public var tagId: TagID?
         public var tagIds: [TagID]?
+        public var batchId: BatchID?
         public var kinds: [ItemKind]?
         public var text: String?
         public var untagged: Bool?
         public var addedAfter: Date?
         public var addedBefore: Date?
 
-        public init(scope: ItemScope? = nil, collectionId: CollectionID? = nil, collectionIds: [CollectionID]? = nil, tagId: TagID? = nil, tagIds: [TagID]? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil) {
+        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil) {
             self.scope = scope
-            self.collectionId = collectionId
             self.collectionIds = collectionIds
-            self.tagId = tagId
             self.tagIds = tagIds
+            self.batchId = batchId
             self.kinds = kinds
             self.text = text
             self.untagged = untagged
@@ -2727,10 +2725,9 @@ extension API {
 
         private enum CodingKeys: String, CodingKey {
             case scope
-            case collectionId
             case collectionIds
-            case tagId
             case tagIds
+            case batchId
             case kinds
             case text
             case untagged
@@ -2741,10 +2738,9 @@ extension API {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.scope = try c.decodeAbsentOrValue(ItemScope.self, forKey: .scope)
-            self.collectionId = try c.decodeAbsentOrValue(CollectionID.self, forKey: .collectionId)
             self.collectionIds = try c.decodeAbsentOrValue([CollectionID].self, forKey: .collectionIds)
-            self.tagId = try c.decodeAbsentOrValue(TagID.self, forKey: .tagId)
             self.tagIds = try c.decodeAbsentOrValue([TagID].self, forKey: .tagIds)
+            self.batchId = try c.decodeAbsentOrValue(BatchID.self, forKey: .batchId)
             self.kinds = try c.decodeAbsentOrValue([ItemKind].self, forKey: .kinds)
             self.text = try c.decodeAbsentOrValue(String.self, forKey: .text)
             self.untagged = try c.decodeAbsentOrValue(Bool.self, forKey: .untagged)
@@ -2755,10 +2751,9 @@ extension API {
         public func encode(to encoder: any Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encodeIfPresent(scope, forKey: .scope)
-            try c.encodeIfPresent(collectionId, forKey: .collectionId)
             try c.encodeIfPresent(collectionIds, forKey: .collectionIds)
-            try c.encodeIfPresent(tagId, forKey: .tagId)
             try c.encodeIfPresent(tagIds, forKey: .tagIds)
+            try c.encodeIfPresent(batchId, forKey: .batchId)
             try c.encodeIfPresent(kinds, forKey: .kinds)
             try c.encodeIfPresent(text, forKey: .text)
             try c.encodeIfPresent(untagged, forKey: .untagged)

@@ -590,10 +590,9 @@ export interface Item {
 
 export interface ItemFilter {
   scope?: ItemScope | undefined;
-  collectionId?: CollectionID | undefined;
   collectionIds?: CollectionID[] | undefined;
-  tagId?: TagID | undefined;
   tagIds?: TagID[] | undefined;
+  batchId?: BatchID | undefined;
   kinds?: ItemKind[] | undefined;
   text?: string | undefined;
   untagged?: boolean | undefined;

@@ -1,5 +1,11 @@
 {
   "$defs": {
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    },
     "CollectionID": {
       "description": "A collection: \"col_\" and a 26-character ULID.",
       "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -14,8 +20,8 @@
         "addedBefore": {
           "$ref": "#/$defs/Timestamp"
         },
-        "collectionId": {
-          "$ref": "#/$defs/CollectionID"
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
         },
         "collectionIds": {
           "items": {
@@ -33,9 +39,6 @@
         },
         "scope": {
           "$ref": "#/$defs/ItemScope"
-        },
-        "tagId": {
-          "$ref": "#/$defs/TagID"
         },
         "tagIds": {
           "items": {

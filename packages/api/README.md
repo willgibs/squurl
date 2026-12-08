@@ -28,7 +28,9 @@ activity record, `read` on `Activity`, `changes` on `history.list` and the CONFL
 `nothing_to_undo`; see "Activity"; in 0.15.0 a read joins the client's newest read of the same
 command, not only its newest activity; see "Activity"; in 0.16.0 `trashedBy` on an item, who undid
 an activity and when, what an undo reversed, and `nameShared` on a listed client; see "Trash",
-"Undo" and "Pairing").
+"Undo" and "Pairing"; in 0.17.0 `batchId` in `ItemFilter`, the items one batch added or changed,
+and `ItemFilter` loses the single forms `collectionId` and `tagId` (use `collectionIds` and
+`tagIds`; an old field is now ignored like any unknown key); see "Windowed queries").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -219,10 +221,13 @@ record, until ingest measures it (a `media.ready` event follows); lay it out at 
 aspect and refetch its row then. Filters: every condition given must hold, and none is "not" or
 "or". `tagIds` admits only items that carry every one of its tags, and `collectionIds` only items
 in every one of its collections (at most 20 ids each); an id that names no tag or collection makes
-the result empty, it is not an error. `tagId` and `collectionId` are the older single forms of the
-two lists: each is one more that must hold. `kinds` admits any of its kinds. `addedAfter` and
-`addedBefore` are strict bounds (an item added at exactly that time is left out); `text` is
-described under "Text search".
+the result empty, it is not an error. `batchId` admits only items that a change recorded in that
+batch added or changed, found from each activity's journal, so a read counts for nothing; a batch
+that names nothing, holds only reads or was removed after `ACTIVITY_KEEP_DAYS` makes the result
+empty, it is not an error. An activity that changed an item since deleted forever keeps no journal
+(see "Trash"), so the other items it changed no longer count. `kinds` admits any of its kinds.
+`addedAfter` and `addedBefore` are strict bounds (an item added at exactly that time is left out);
+`text` is described under "Text search".
 
 **Text search.** `filter.text` is split into words. An item matches when every word starts some
 word of its searchable text, in any order (`posters brutalist` finds "Brutalist posters"; `alist`

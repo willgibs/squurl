@@ -2078,8 +2078,8 @@
         "addedBefore": {
           "$ref": "#/$defs/Timestamp"
         },
-        "collectionId": {
-          "$ref": "#/$defs/CollectionID"
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
         },
         "collectionIds": {
           "items": {
@@ -2097,9 +2097,6 @@
         },
         "scope": {
           "$ref": "#/$defs/ItemScope"
-        },
-        "tagId": {
-          "$ref": "#/$defs/TagID"
         },
         "tagIds": {
           "items": {
