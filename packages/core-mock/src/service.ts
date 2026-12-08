@@ -616,7 +616,14 @@ export class MockService {
         row.state = "revoked";
         this.presence(row.id); // its sessions are closed
       }
-      return { client: this.view(row) };
+      const revoked = { client: this.view(row) };
+      if (row.label === EXTENSION_CLIENT.label) {
+        // The path of turning off the last browser, whole: every switch off (unless the app runs
+        // from a place that will vanish, where nothing can be written), the record removed.
+        if (!this.browsersBlocked) for (const b of this.browsers) b.enabled = false;
+        this.extensionOff();
+      }
+      return revoked;
     },
 
     "clients.answerPairing": (

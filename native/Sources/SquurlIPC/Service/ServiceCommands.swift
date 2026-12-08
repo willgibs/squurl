@@ -77,7 +77,7 @@ extension ClientService {
             }
         case API.Commands.ClientsRevoke.info.name:
             return await run(API.Commands.ClientsRevoke.self, request, id, caller) {
-                try self.revoke($0)
+                try await self.revokeClient($0)
             }
         case API.Commands.ClientsAnswerPairing.info.name:
             return await run(API.Commands.ClientsAnswerPairing.self, request, id, caller) {
