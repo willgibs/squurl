@@ -119,6 +119,10 @@ export interface HostIntake {
   paste(): Promise<HostFiles>;
   /** Asks for files with the system's open panel (the Add button). */
   choose(): Promise<HostFiles>;
+  /** Files opened with the app (its Dock icon, Open With, the Services item), once. */
+  opened?(): Promise<HostFiles>;
+  /** Calls `listener` when there are opened files to take; returns the unsubscribe. */
+  onOpened?(listener: () => void): () => void;
 }
 
 /** A browser with nothing native: colour placeholders, no Quick Look. */

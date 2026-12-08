@@ -22,6 +22,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let claim: SingleInstance.Claim?
     /// Another copy started on the same support folder asks this one to show its window.
     private var handOvers: (any NSObjectProtocol)?
+    /// Files the system gives the app (Dock icon, Open With, `open -a`, the Services item), held
+    /// until the page takes them as it takes a drop. Made first: an open that launches the app
+    /// arrives before `applicationDidFinishLaunching`.
+    private let opened = OpenedFiles()
+    private lazy var services = SquurlServices(opened: opened)
 
     /// `--off-screen` (debug build only): the window is made but never shown and the app never
     /// takes the focus, for the Debug app's checks in `just smoke`.
@@ -32,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.offScreen = offScreen
         standardPaths = paths
         self.claim = claim
+        // Only what the system opens is a file to add: AppKit would otherwise treat a
+        // command-line argument such as `--library`'s path as one.
+        UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": false])
+        super.init()
     }
 
     private static var isDebugBuild: Bool {
@@ -51,6 +60,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Before launch finishes, so the system never shows its fallback menu.
         MainMenu.install(appName: Self.appName)
+        // Not in the checks' runs, so they never take the Services port of a copy a person runs.
+        if !smoke, !offScreen, let port = Self.servicesPort {
+            NSRegisterServicesProvider(services, NSServiceProviderName(port))
+        }
+    }
+
+    /// The port the Services item names (Info.plist `NSServices`, `NSPortName`), per build.
+    private static var servicesPort: String? {
+        let entries = Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]]
+        return entries?.first?["NSPortName"] as? String
+    }
+
+    /// A drop on the Dock icon, Open With in Finder, `open -a`: the same path as a drop on the
+    /// window, once the library is open.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        opened.receive(urls)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -113,6 +138,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             connection = CoreConnection(
                 session: Task { try await library.value.openAppSession() }, service: service)
             resolver = OpeningLibraryMediaResolver(library: library)
+            Task { [opened] in
+                do {
+                    _ = try await library.value
+                    opened.libraryOpened()
+                } catch {
+                    opened.libraryUnavailable()
+                }
+            }
+        } else {
+            // The sample library: there is no library to add to.
+            opened.libraryUnavailable()
         }
 
         var configuration = ShellConfiguration(
@@ -141,6 +177,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
+        opened.register(on: host.bridge)
+        opened.onArrival = { [weak host] in host?.showWindow() }
+        opened.onAvailable = { [weak host] in host?.bridge.emit("shell.filesOpened") }
         if smoke { ShellSmoke.installFakeEffects(on: host) }
         host.start(activate: !smoke && !offScreen)
         if smoke { runSmoke(host) }

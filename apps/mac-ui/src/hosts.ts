@@ -56,6 +56,8 @@ export function macIntake(bridge: SquurlBridge): HostIntake {
     drop: () => ask("shell.takeDrop"),
     paste: () => ask("shell.pasteFiles"),
     choose: () => ask("shell.chooseFiles"),
+    opened: () => ask("shell.takeOpened"),
+    onOpened: (listener) => bridge.subscribe("shell.filesOpened", listener),
   };
 }
 

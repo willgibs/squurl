@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 /// - `shell.chooseFiles`: the open panel, as a sheet; the chosen files.
 /// - `shell.pasteFiles`: the files on the general pasteboard, or pasted image data written to a
 ///   temporary file, which `shell.releasePasted` removes once the add is done.
+///
+/// Files the system gives the app (the Dock icon, Open With, the Services item) take the same
+/// path through `OpenedFiles` and `shell.takeOpened`.
 @MainActor
 final class FileIntake {
     /// A drop older than this is not the one the page is asking about.
@@ -20,8 +23,7 @@ final class FileIntake {
     static let maxPastedBytes = 512 * 1024 * 1024
 
     private weak var webView: ShellWebView?
-    private let temporaryRoot: URL
-    private var pasted: [String: URL] = [:]
+    private let pasted: PastedFiles
     private var panelOpen = false
     /// The general pasteboard; tests use a private one.
     var pasteboard = NSPasteboard.general
@@ -29,7 +31,7 @@ final class FileIntake {
 
     init(webView: ShellWebView, temporaryRoot: URL) {
         self.webView = webView
-        self.temporaryRoot = temporaryRoot
+        pasted = PastedFiles.at(temporaryRoot)
     }
 
     /// Where every running copy keeps its pasted data, one folder per process, inside the user's
@@ -121,45 +123,12 @@ final class FileIntake {
     // MARK: shell.pasteFiles
 
     func pasteFiles() throws -> String {
-        let board = pasteboard
-        if let files = board.readObjects(
-            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-            !files.isEmpty
-        {
-            return Self.paths(files)
-        }
-        // Image data with no file (a screenshot copied to the clipboard, an image copied from a
-        // browser): written to a temporary file the core copies from.
-        let candidates: [(NSPasteboard.PasteboardType, String)] = [
-            (.png, "png"), (NSPasteboard.PasteboardType(UTType.jpeg.identifier), "jpg"),
-            (.tiff, "tiff"),
-        ]
-        for (type, ext) in candidates {
-            guard let data = board.data(forType: type) else { continue }
-            guard data.count <= Self.maxPastedBytes else {
-                throw BridgeError.failed("the pasted image is too large")
-            }
-            let token = UUID().uuidString
-            let file = try writeTemporary(data, token: token, ext: ext)
-            pasted[token] = file
+        switch PasteboardContent.read(pasteboard) {
+        case .files(let files): return Self.paths(files)
+        case .picture(let data, let ext):
+            let (file, token) = try pasted.keep(data, ext: ext)
             return Self.paths([file], release: token)
-        }
-        return Self.paths([])
-    }
-
-    private func writeTemporary(_ data: Data, token: String, ext: String) throws -> URL {
-        let folder = temporaryRoot.appending(path: token, directoryHint: .isDirectory)
-        do {
-            try FileManager.default.createDirectory(
-                at: folder, withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700])
-            let file = folder.appending(path: "Pasted image.\(ext)")
-            try data.write(to: file, options: [.withoutOverwriting])
-            return file
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            throw BridgeError.failed(
-                "could not keep the pasted image: \(error.localizedDescription)")
+        case .nothing: return Self.paths([])
         }
     }
 
@@ -169,14 +138,88 @@ final class FileIntake {
 
     /// Removes a pasted file by its token. Unknown tokens are ignored; a path is never accepted.
     func releasePasted(_ payload: String) throws {
-        let request = try ShellPayload.decode(Release.self, payload)
-        guard let file = pasted.removeValue(forKey: request.release) else { return }
-        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        pasted.release(try ShellPayload.decode(Release.self, payload).release)
     }
 
     /// Removes every pasted file of this process, released or not (launch and quit).
-    func removeAllPasted() {
-        pasted.removeAll()
-        try? FileManager.default.removeItem(at: temporaryRoot)
+    func removeAllPasted() { pasted.removeAll() }
+}
+
+/// What a pasteboard holds for the intake: its files, or else picture data with no file (a
+/// screenshot copied to the clipboard, an image copied from a browser). Text gives nothing.
+enum PasteboardContent {
+    case files([URL])
+    case picture(Data, ext: String)
+    case nothing
+
+    static func read(_ board: NSPasteboard) -> Self {
+        if let files = board.readObjects(
+            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+            !files.isEmpty
+        {
+            return .files(files)
+        }
+        let candidates: [(NSPasteboard.PasteboardType, String)] = [
+            (.png, "png"), (NSPasteboard.PasteboardType(UTType.jpeg.identifier), "jpg"),
+            (.tiff, "tiff"),
+        ]
+        for (type, ext) in candidates {
+            if let data = board.data(forType: type) { return .picture(data, ext: ext) }
+        }
+        return .nothing
+    }
+}
+
+/// Picture data kept in a temporary file the core copies from, until `shell.releasePasted` says
+/// the add is done. One store per folder, so a file is released whichever way it came in (a
+/// paste or the Services item).
+@MainActor
+final class PastedFiles {
+    private static var stores: [URL: PastedFiles] = [:]
+
+    static func at(_ root: URL) -> PastedFiles {
+        if let store = stores[root] { return store }
+        let store = PastedFiles(root: root)
+        stores[root] = store
+        return store
+    }
+
+    let root: URL
+    private var files: [String: URL] = [:]
+
+    private init(root: URL) { self.root = root }
+
+    /// Writes `data` to a new private folder; answers the file and the token that releases it.
+    func keep(_ data: Data, ext: String) throws -> (file: URL, token: String) {
+        guard data.count <= FileIntake.maxPastedBytes else {
+            throw BridgeError.failed("the pasted image is too large")
+        }
+        let token = UUID().uuidString
+        let folder = root.appending(path: token, directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(
+                at: folder, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            let file = folder.appending(path: "Pasted image.\(ext)")
+            try data.write(to: file, options: [.withoutOverwriting])
+            files[token] = file
+            return (file, token)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw BridgeError.failed(
+                "could not keep the pasted image: \(error.localizedDescription)")
+        }
+    }
+
+    /// Removes a kept file by its token. Unknown tokens are ignored; a path is never accepted.
+    func release(_ token: String) {
+        guard let file = files.removeValue(forKey: token) else { return }
+        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+    }
+
+    /// Removes every kept file, released or not (launch and quit).
+    func removeAll() {
+        files.removeAll()
+        try? FileManager.default.removeItem(at: root)
     }
 }
