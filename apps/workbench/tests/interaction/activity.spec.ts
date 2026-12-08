@@ -11,7 +11,7 @@ const history = (page: Page) => page.evaluate(() => window.__settingsMock?.histo
 const undone = async (page: Page) =>
   ((await history(page)) ?? []).filter((a) => a.undone).map((a) => a.command);
 
-async function open(page: Page, story: "worked" | "paired"): Promise<void> {
+async function open(page: Page, story: "worked" | "paired" | "reads-and-removed"): Promise<void> {
   await page.clock.install();
   await openStory(page, `app-settings-in-app--${story}`);
   await page.keyboard.press("ControlOrMeta+,");
@@ -179,4 +179,68 @@ test("an undo from the feed is the person's change: Cmd+Z, once Settings is clos
       .getByRole("listitem", { name: "Story agent" })
       .getByRole("button", { name: "Undo session of Story agent" }),
   ).toBeVisible();
+});
+
+// ReadsAndRemoved: Zed tagged items and was removed; Claude Desktop searched in its session;
+// Cursor then read items in a session of its own.
+
+test("a removed app's session stays, its filter after the paired apps, and it can be undone", async ({
+  page,
+}) => {
+  await open(page, "reads-and-removed");
+  await recent(page).getByRole("button", { name: "Show all" }).click();
+  const filter = settings(page).getByRole("group", { name: "Show" });
+  await expect(filter.getByRole("button")).toHaveText([
+    "All apps",
+    "Claude Desktop",
+    "Cursor",
+    "Zed",
+  ]);
+  await filter.getByRole("button", { name: "Zed" }).click();
+  const session = settings(page).getByRole("listitem", { name: "Zed" });
+  await expect(session).toContainText("Tagged 4 items with type");
+  await session.getByRole("button", { name: "Undo session of Zed" }).click();
+  await expect(session.getByText("Undone", { exact: true })).toBeVisible();
+  expect(await undone(page)).toEqual(["tags.add"]);
+});
+
+test("a read row has no Undo, by mouse or by keyboard; a session of reads says read only", async ({
+  page,
+  browserName,
+}) => {
+  // WebKit on macOS moves focus to buttons with Option+Tab.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await open(page, "reads-and-removed");
+  const reading = recent(page).getByRole("listitem", { name: "Cursor" }).first();
+  await expect(reading).toContainText("read only");
+  const read = reading.getByRole("listitem").filter({ hasText: "Read 3 items" });
+  await expect(read).toContainText("Reading changes nothing");
+  await read.hover();
+  await expect(reading.getByRole("button")).toHaveCount(0);
+  // From Show all, Tab passes the session of reads by: it has nothing to press.
+  await recent(page).getByRole("button", { name: "Show all" }).focus();
+  await page.keyboard.press(tab);
+  await expect(recent(page).getByRole("button", { name: "Undo session of Cursor" })).toBeFocused();
+  // In a session with changes, Tab from Undo session passes the read row to the first change.
+  await recent(page).getByRole("button", { name: "Undo session of Claude Desktop" }).focus();
+  await page.keyboard.press(tab);
+  await expect(
+    recent(page).getByRole("button", { name: "Undo: Added 2 items to Picks" }),
+  ).toBeFocused();
+  expect(await page.evaluate(() => window.__settingsMock?.sent("history.undo"))).toBe(0);
+});
+
+test("Undo session on a session with reads and changes undoes only the changes", async ({
+  page,
+}) => {
+  await open(page, "reads-and-removed");
+  const session = recent(page).getByRole("listitem", { name: "Claude Desktop" });
+  await expect(session).toContainText("· 2 changes");
+  await expect(session).toContainText("Searched the library");
+  await session.getByRole("button", { name: "Undo session of Claude Desktop" }).click();
+  await expect(session.getByText("Undone", { exact: true })).toBeVisible();
+  await expect(session.getByText("Undone by you")).toHaveCount(2);
+  await expect(session.getByText("Reading changes nothing")).toBeVisible();
+  expect((await undone(page)).sort()).toEqual(["collections.addItems", "collections.create"]);
+  expect(await page.evaluate(() => window.__settingsMock?.sent("history.undo"))).toBe(1);
 });

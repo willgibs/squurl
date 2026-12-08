@@ -46,11 +46,17 @@ function SettingsInAppStory({
   access = false,
   apps = [],
   activity = false,
+  reads = false,
 }: {
   access?: boolean;
   apps?: string[];
   /** Claude Desktop made a collection and filled it in one session; Cursor tagged items in another. */
   activity?: boolean;
+  /**
+   * Before them, Zed tagged items and was then revoked and removed; Claude Desktop also searched in
+   * its session; after them, Cursor read items in a session of its own.
+   */
+  reads?: boolean;
 }): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 24, seed: 5, agentAccess: true });
@@ -66,6 +72,14 @@ function SettingsInAppStory({
         );
       void (async () => {
         const ids = (await real.call("items.query", {})).rows.map((r) => r[0]);
+        if (reads) {
+          await agent("Zed").call("tags.add", { name: "type", itemIds: ids.slice(5, 9) });
+          const zed = (await real.call("clients.list", {})).clients.find((c) => c.name === "Zed");
+          if (zed) {
+            await real.call("clients.revoke", { id: zed.id });
+            await real.call("clients.remove", { id: zed.id });
+          }
+        }
         const claude = agent("Claude Desktop");
         const made = await claude.call("collections.create", { name: "Picks" });
         const h = await real.call("history.list", { limit: 1 });
@@ -75,7 +89,10 @@ function SettingsInAppStory({
           { id: made.collection.id, itemIds: ids.slice(0, 2) },
           batchId ? { batchId } : {},
         );
-        await agent("Cursor").call("tags.add", { name: "wayfinding", itemIds: ids.slice(2, 5) });
+        if (reads) await claude.call("items.query", {}, batchId ? { batchId } : {});
+        const cursor = agent("Cursor");
+        await cursor.call("tags.add", { name: "wayfinding", itemIds: ids.slice(2, 5) });
+        if (reads) await cursor.call("items.get", { ids: ids.slice(0, 3) });
       })();
     }
     const failing = new Set<string>();
@@ -180,3 +197,5 @@ export const Fresh: Story = { args: {} };
 export const Paired: Story = { args: { access: true, apps: ["Claude Desktop", "Cursor"] } };
 /** Agents on, and two apps that changed things in two sessions (R8-6). */
 export const Worked: Story = { args: { access: true, activity: true } };
+/** Worked, with reads and with the history of an app the person removed. */
+export const ReadsAndRemoved: Story = { args: { access: true, activity: true, reads: true } };

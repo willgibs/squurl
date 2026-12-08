@@ -106,6 +106,48 @@ const cursorUndidItself: ActivitySessionView = {
   ],
 };
 
+/** Cursor only read: a row without Undo, a session without "Undo session". */
+const cursorRead: ActivitySessionView = {
+  ...cursor,
+  changes: [
+    {
+      id: "r1",
+      command: "items.get",
+      summary: "Read 24 items",
+      at: at(10, 14, 5),
+      read: { calls: 2, items: 24 },
+    },
+  ],
+};
+/** Claude Desktop searched, then changed: the header counts the changes only. */
+const claudeMixed: ActivitySessionView = {
+  ...claude(),
+  changes: [
+    {
+      id: "r2",
+      command: "items.query",
+      summary: "Searched the library",
+      at: at(13, 21, 44),
+      read: { calls: 1, items: 12 },
+    },
+    ...claude().changes,
+  ],
+};
+/** An app the person removed: its session stays under the name it carries. */
+const removed: ActivitySessionView = {
+  batchId: "bat_9",
+  clientId: "cli_9",
+  clientName: "Zed",
+  clientKind: "agent",
+  startedAt: at(11, 16, 20),
+  changes: [
+    { id: "z1", command: "tags.add", summary: "Tagged 4 items with type", at: at(11, 16, 20) },
+  ],
+};
+
+/** The host's sentence (Settings builds it from the contract's ACTIVITY_KEEP_DAYS; ui cannot import it). */
+const KEPT = "Kept on this Mac for 30 days.";
+
 const apps: AgentAppView[] = [
   {
     id: "cli_1",
@@ -134,11 +176,27 @@ interface Args {
   notice?: string;
   page?: boolean;
   filter?: string;
+  /** The page's filter, when not the three apps every story has. */
+  filterApps?: { id: string; name: string }[];
 }
 
-function Story({ sessions, undoing = [], notice, page = false, filter }: Args): ReactElement {
+function Story({
+  sessions,
+  undoing = [],
+  notice,
+  page = false,
+  filter,
+  filterApps,
+}: Args): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
-  const feed = { sessions, undoing: new Set(undoing), onUndo: noop, now: NOW, timeZone: "UTC" };
+  const feed = {
+    sessions,
+    undoing: new Set(undoing),
+    onUndo: noop,
+    now: NOW,
+    timeZone: "UTC",
+    kept: KEPT,
+  };
   const notices = notice ? [{ id: "n1", text: notice }] : [];
   return (
     <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
@@ -155,13 +213,14 @@ function Story({ sessions, undoing = [], notice, page = false, filter }: Args): 
             sessions={filter ? sessions.filter((s) => s.clientId === filter) : sessions}
             headingRef={heading}
             apps={
-              sessions.length > 0
+              filterApps ??
+              (sessions.length > 0
                 ? [
                     { id: "cli_1", name: "Claude Desktop" },
                     { id: "cli_2", name: "Cursor" },
                     { id: "cli_3", name: "squurl" },
                   ]
-                : []
+                : [])
             }
             filter={filter ?? null}
             onFilter={noop}
@@ -208,7 +267,7 @@ export const SessionUndoing: S = {
 };
 /** R8-6 A after Undo session: the session stays, marked Undone. */
 export const SessionUndone: S = { args: { sessions: [claude("you"), cursor, tool] } };
-/** R8-6 A: nothing yet (without the 30-day line, which is not true yet). */
+/** R8-6 A: nothing yet, and how long activity is kept. */
 export const Empty: S = { args: { sessions: [] } };
 /** UNDRAWN: a refused undo leaves the session as it was and a notice that stays. */
 export const Refused: S = {
@@ -229,3 +288,19 @@ export const PageOneApp: S = {
 };
 /** R8-6 B with nothing yet (the column's empty state). */
 export const PageEmpty: S = { args: { page: true, sessions: [] } };
+/** R8-6 A: a session of reads only: "read only", no "Undo session", its row without Undo. */
+export const ReadOnly: S = { args: { sessions: [claude(), cursorRead, tool] } };
+/** A session with reads and changes: the header counts the changes; the read has no Undo. */
+export const ReadsAndChanges: S = { args: { sessions: [claudeMixed, cursor] } };
+/** R8-6 B: a removed app's session stays; the filter lists it after the paired apps. */
+export const PageRemovedApp: S = {
+  args: {
+    page: true,
+    sessions: [claude(), removed, cursor],
+    filterApps: [
+      { id: "cli_1", name: "Claude Desktop" },
+      { id: "cli_2", name: "Cursor" },
+      { id: "cli_9", name: "Zed" },
+    ],
+  },
+};
