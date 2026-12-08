@@ -118,7 +118,9 @@ open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBB
       const files = $.NSAppleEventDescriptor.listDescriptor;
       files.insertDescriptorAtIndex($.NSAppleEventDescriptor.descriptorWithFileURL($.NSURL.fileURLWithPath(argv[1])), 0);
       event.setParamDescriptorForKeyword(files, 0x2d2d2d2d);
-      const reply = event.sendEventWithOptionsTimeoutError(3, 5, Ref());
+      // No reply is awaited (kAENoReply): a send that waits gets none from the app and sends
+      // the file again every 5 seconds. Until the copy can receive, the send fails at once.
+      const reply = event.sendEventWithOptionsTimeoutError(1, 5, Ref());
       if (!reply.isNil()) return "sent";
       delay(0.05);
     }

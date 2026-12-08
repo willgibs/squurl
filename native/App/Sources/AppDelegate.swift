@@ -37,8 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.offScreen = offScreen
         standardPaths = paths
         self.claim = claim
-        // Only what the system opens is a file to add: AppKit would otherwise treat a
-        // command-line argument such as `--library`'s path as one.
+        // Only what the system opens is a file to add, never a command-line argument. A guard:
+        // a direct launch with a path argument gave the open handler nothing even with this on.
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": false])
         super.init()
     }
