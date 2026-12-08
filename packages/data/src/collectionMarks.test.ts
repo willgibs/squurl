@@ -1,4 +1,4 @@
-import type { BatchID, CollectionID, ItemID } from "@squurl/api/types";
+import type { BatchID, CollectionID, Event, ItemID } from "@squurl/api/types";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
@@ -159,6 +159,39 @@ describe("CollectionMarks", () => {
     await agent("Claude Desktop").call("items.query", { filter: { collectionIds: [picks] } });
     await own.call("collections.addItems", { id: picks, itemIds: items.slice(0, 3) });
     expect(marks.getSnapshot().marks.size).toBe(0);
+  });
+
+  it("takes only an agent's or the command line's change, never a read or another kind", () => {
+    let send: (e: Event) => void = () => {};
+    const subscribe = (fn: (e: Event) => void) => {
+      send = fn;
+      return () => {};
+    };
+    const client = { subscribe } as unknown as CoreClient;
+    const clock = manualClock();
+    const watch = new AgentWatch(client, { clock });
+    const marks = new CollectionMarks(client, watch);
+    marks.start();
+    const id = "c1" as CollectionID;
+    const activity = (over: object): Event =>
+      ({
+        event: "agent.activity",
+        clientId: "k1",
+        clientName: "Claude Desktop",
+        clientKind: "agent",
+        command: "collections.addItems",
+        activityId: "a1",
+        touched: { items: 2, collectionIds: [id], tagIds: [] },
+        at: "2026-12-08T00:00:00Z",
+        ...over,
+      }) as unknown as Event;
+    // A read the library records: an activity, but nothing touched.
+    send(activity({ command: "items.query", touched: undefined }));
+    send(activity({ clientKind: "app", activityId: "a2" }));
+    send(activity({ activityId: "a3", touched: { items: 2, collectionIds: [], tagIds: [] } }));
+    expect(marks.getSnapshot().marks.size).toBe(0);
+    send(activity({ clientKind: "cli", activityId: "a4" }));
+    expect(marks.getSnapshot().marks.get(id)?.clientName).toBe("Claude Desktop");
   });
 
   it("marks a collection the app created, and counts an items.add into it", async () => {
