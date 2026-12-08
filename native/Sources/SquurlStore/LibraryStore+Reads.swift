@@ -11,9 +11,10 @@ extension LibraryStore {
     /// A read joins a read of the same command younger than this, in milliseconds.
     static let readMergeMillis: Int64 = 60_000
 
-    /// Records a read: it joins the client's newest activity, whatever its batch, when that is a
-    /// read of the same command less than 60 seconds old (`calls` and `items` grow, `at` becomes
-    /// now, the sentence is written again); otherwise it is a new activity in the context's batch,
+    /// Records a read: it joins the client's newest read of the same command, whatever its batch
+    /// and whatever reads of other commands came after it, when that read is less than 60 seconds
+    /// old and the client has recorded no change since (`calls` and `items` grow, `at` becomes
+    /// now, the sentence is written again; the activity keeps its id and place); otherwise it is a new activity in the context's batch,
     /// with empty journals, nothing in the change feed and `rev` at the feed's position. Counts
     /// only. Answers the activity and its batch. Throws when it cannot be written
     /// (`batchOfAnotherClient` for a batch another client wrote in first), so the read is refused
@@ -35,12 +36,15 @@ extension LibraryStore {
                 if let newest = try Row.fetchOne(
                     db,
                     sql: """
-                        SELECT id, batch_id, kind, at, read_calls, read_items FROM activity
-                        WHERE client_id = ? ORDER BY id DESC LIMIT 1
+                        SELECT id, batch_id, at, read_calls, read_items FROM activity
+                        WHERE client_id = ? AND kind = ? AND read_calls IS NOT NULL
+                          AND id > COALESCE((
+                              SELECT id FROM activity WHERE client_id = ? AND read_calls IS NULL
+                              ORDER BY id DESC LIMIT 1), '')
+                        ORDER BY id DESC LIMIT 1
                         """,
-                    arguments: [context.client.rawValue]),
+                    arguments: [context.client.rawValue, command, context.client.rawValue]),
                     let calls = newest["read_calls"] as Int?,
-                    newest["kind"] as String == command,
                     now.millis - (newest["at"] as Int64) < Self.readMergeMillis
                 {
                     let id: String = newest["id"]

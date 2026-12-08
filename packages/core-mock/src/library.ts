@@ -536,9 +536,10 @@ export class MockLibrary {
   }
 
   /**
-   * Records a read: it joins the client's newest activity, whatever its batch, when that is a
-   * read of the same command less than `READ_MERGE_MS` old; else it is a new activity in the
-   * request's batch (its own when the request names none). A batch of another client is refused.
+   * Records a read: it joins the client's newest read of the same command, whatever its batch and
+   * whatever reads of other commands came after it, when that read is less than `READ_MERGE_MS`
+   * old and the client has recorded no change since; else it is a new activity in the request's
+   * batch (its own when the request names none). A batch of another client is refused.
    */
   private recordRead(
     client: MockClient,
@@ -548,8 +549,13 @@ export class MockLibrary {
   ): ActivityRow {
     const now = this.now();
     this.assertBatchOwner(client, batchId);
-    const newest = this.tables.activities.findLast((a) => a.clientId === client.id);
-    if (newest?.read && newest.command === command && now - newest.at < READ_MERGE_MS) {
+    const activities = this.tables.activities;
+    const lastChange = activities.findLastIndex((a) => a.clientId === client.id && !a.read);
+    const at = activities.findLastIndex(
+      (a) => a.clientId === client.id && a.read !== undefined && a.command === command,
+    );
+    const newest = at > lastChange ? activities[at] : undefined;
+    if (newest?.read && now - newest.at < READ_MERGE_MS) {
       newest.read = { calls: newest.read.calls + 1, items: newest.read.items + items };
       newest.at = now;
       newest.summary = sentence.read(command, newest.read);

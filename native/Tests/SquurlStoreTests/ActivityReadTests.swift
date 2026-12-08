@@ -31,21 +31,39 @@ import Testing
         #expect(read.at == clock.now && read.clientKind == "agent" && read.clientName == "Claude")
     }
 
-    @Test("a read 60 seconds after the last one is a new activity") func newAfterAMinute()
-        async throws
-    {
+    @Test("a read 60 seconds after the last read of its command is a new activity")
+    func newAfterAMinute() async throws {
         let dir = try TempDir()
         let clock = TestClock()
         let store = try makeStore(dir, clock: clock)
         _ = try await store.recordRead("items.get", items: 1, context: context)
-        clock.advance(60)
+        clock.advance(30)
+        _ = try await store.recordRead("items.media", items: 3, context: context)
+        clock.advance(30)
         _ = try await store.recordRead("items.get", items: 2, context: context)
-        let reads = try await store.activities().activities.map(\.read)
-        #expect(
-            reads == [API.ActivityRead(calls: 1, items: 2), API.ActivityRead(calls: 1, items: 1)])
+        let rows = try await store.activities().activities
+        #expect(rows.map(\.kind) == ["items.get", "items.media", "items.get"])
+        #expect(rows.map { $0.read?.calls } == [1, 1, 1])
     }
 
-    @Test("a different command or a change between two reads starts a new activity")
+    @Test("reads of one command join across reads of other commands")
+    func joinedAcrossOtherCommands() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        for _ in 0..<3 {
+            _ = try await store.recordRead("items.query", items: 2, context: context)
+            _ = try await store.recordRead("items.get", items: 1, context: context)
+        }
+        let rows = try await store.activities().activities
+        #expect(rows.map(\.kind) == ["items.get", "items.query"])
+        #expect(
+            rows.map(\.read) == [
+                API.ActivityRead(calls: 3, items: 3), API.ActivityRead(calls: 3, items: 6),
+            ])
+        #expect(rows.map(\.summary) == ["Read 3 items", "Searched the library 3 times"])
+    }
+
+    @Test("a change by the client between two reads of one command keeps them apart")
     func interrupted() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)
@@ -53,11 +71,32 @@ import Testing
         _ = try await store.recordRead("items.imageText", items: 1, context: context)
         _ = try await store.addItems([NewItem(.note("between"))], context: context)
         _ = try await store.recordRead("items.imageText", items: 1, context: context)
-        let kinds = try await store.activities().activities.map(\.kind)
-        #expect(kinds == ["items.imageText", "items.add", "items.imageText", "items.media"])
+        _ = try await store.recordRead("items.media", items: 1, context: context)
+        let rows = try await store.activities().activities
+        #expect(
+            rows.map(\.kind) == [
+                "items.media", "items.imageText", "items.add", "items.imageText", "items.media",
+            ])
+        #expect(rows.map { $0.read?.calls } == [1, 1, nil, 1, 1])
     }
 
-    @Test("a read joins the client's newest activity whatever its batch, and only that")
+    @Test("another client's reads never join") func anotherClientsReads() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let other = MutationContext(
+            client: ClientID.generate(), batch: BatchID.generate(), clientKind: .agent,
+            clientName: "Codex")
+        _ = try await store.recordRead("items.query", items: 1, context: context)
+        _ = try await store.recordRead("items.query", items: 1, context: other)
+        _ = try await store.recordRead("items.query", items: 1, context: context)
+        _ = try await store.recordRead("items.query", items: 1, context: other)
+        let rows = try await store.activities().activities
+        #expect(rows.map(\.clientName) == ["Codex", "Claude"])
+        #expect(
+            rows.map(\.read) == Array(repeating: API.ActivityRead(calls: 2, items: 2), count: 2))
+    }
+
+    @Test("a read joins the newest read of its command whatever its batch")
     func mergedAcrossBatches() async throws {
         let dir = try TempDir()
         let store = try makeStore(dir)

@@ -30,7 +30,9 @@ function open() {
   };
   const history = async () =>
     (await call(app, "history.list", {}, undefined)).activities as Record<string, unknown>[];
-  return { lib, agent, app, call, history };
+  const firstId = async () =>
+    ((await call(app, "items.query", { limit: 1 }, undefined)).rows as [string][])[0]?.[0];
+  return { lib, agent, app, call, history, firstId };
 }
 
 test("reads of one command less than 60 seconds apart are one activity, counted call by call", async () => {
@@ -48,19 +50,23 @@ test("reads of one command less than 60 seconds apart are one activity, counted 
   expect(read?.touched).toBeUndefined();
 });
 
-test("a read 60 seconds after the last one is a new activity", async () => {
-  const { lib, agent, call, history } = open();
+test("a read 60 seconds after the last read of its command is a new activity", async () => {
+  const { lib, agent, call, history, firstId } = open();
+  const id = await firstId();
   await call(agent, "items.query", { limit: 5 });
-  lib.advanceClock(60_000);
+  lib.advanceClock(30_000);
+  await call(agent, "items.get", { ids: [id] });
+  lib.advanceClock(30_000);
   await call(agent, "items.query", { limit: 5 });
   const reads = await history();
-  expect(reads.map((a) => a.read)).toEqual([
-    { calls: 1, items: 5 },
-    { calls: 1, items: 5 },
+  expect(reads.map((a) => [a.command, a.read])).toEqual([
+    ["items.query", { calls: 1, items: 5 }],
+    ["items.get", { calls: 1, items: 1 }],
+    ["items.query", { calls: 1, items: 5 }],
   ]);
 });
 
-test("a read joins the client's newest activity whatever its batch, and only that", async () => {
+test("a read joins the newest read of its command whatever its batch", async () => {
   const { lib, agent, app, call, history } = open();
   const other = lib.connect({ kind: "agent", name: "Codex" });
   await call(agent, "items.query", { limit: 2 });
@@ -72,6 +78,52 @@ test("a read joins the client's newest activity whatever its batch, and only tha
   await call(agent, "items.query", { limit: 2 }, "");
   const [, , mine] = await history();
   expect(mine).toMatchObject({ batchId: BATCH, read: { calls: 4, items: 8 } });
+});
+
+test("reads of one command join across reads of other commands", async () => {
+  const { agent, call, history, firstId } = open();
+  const id = await firstId();
+  for (let i = 0; i < 3; i++) {
+    await call(agent, "items.query", { limit: 2 }, "");
+    await call(agent, "items.get", { ids: [id] }, "");
+  }
+  const reads = await history();
+  expect(reads.map((a) => [a.command, a.read, a.summary])).toEqual([
+    ["items.get", { calls: 3, items: 3 }, "Read 3 items"],
+    ["items.query", { calls: 3, items: 6 }, "Searched the library 3 times"],
+  ]);
+});
+
+test("a change by the client between two reads of one command keeps them apart", async () => {
+  const { agent, call, history, firstId } = open();
+  const id = await firstId();
+  await call(agent, "items.query", { limit: 1 }, "");
+  await call(agent, "items.get", { ids: [id] }, "");
+  await call(agent, "items.add", { inputs: [{ kind: "note", text: "between" }] }, "");
+  await call(agent, "items.get", { ids: [id] }, "");
+  await call(agent, "items.query", { limit: 1 }, "");
+  const rows = await history();
+  expect(rows.map((a) => [a.command, a.read?.calls])).toEqual([
+    ["items.query", 1],
+    ["items.get", 1],
+    ["items.add", undefined],
+    ["items.get", 1],
+    ["items.query", 1],
+  ]);
+});
+
+test("another client's reads never join", async () => {
+  const { lib, agent, call, history } = open();
+  const other = lib.connect({ kind: "agent", name: "Codex" });
+  await call(agent, "items.query", { limit: 1 }, "");
+  await call(other, "items.query", { limit: 1 }, "");
+  await call(agent, "items.query", { limit: 1 }, "");
+  await call(other, "items.query", { limit: 1 }, "");
+  const rows = await history();
+  expect(rows.map((a) => [a.clientName, a.read])).toEqual([
+    ["Codex", { calls: 2, items: 2 }],
+    ["Claude", { calls: 2, items: 2 }],
+  ]);
 });
 
 test("a change by the client between two reads starts a new activity, in the batch named", async () => {
