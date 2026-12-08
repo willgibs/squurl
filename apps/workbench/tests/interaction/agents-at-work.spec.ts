@@ -369,7 +369,13 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
   await openStory(page, "app-agents-at-work--working-narrow");
   // The capsule's own fade-in on opening has ended: only then does "it does not fade in again"
   // below mean the resize, not a slow machine still showing the first fade.
-  await expect.poll(() => capsule(page).evaluate((el) => el.getAnimations().length)).toBe(0);
+  await expect
+    .poll(() =>
+      capsule(page).evaluate(
+        (el) => el.getAnimations().filter((a) => a.playState === "running").length,
+      ),
+    )
+    .toBe(0);
   const pause = capsule(page).getByRole("button", { name: "Pause" });
   await pause.focus();
   await page.setViewportSize({ width: 1024, height: 800 });

@@ -155,7 +155,7 @@ export const SelectionBar = memo(function SelectionBar(p: SelectionBarProps): Re
   const openNow = useRef(open);
   openNow.current = open;
   const menuFinalFocus = () => {
-    if (openNow.current) return true;
+    if (openNow.current) return undefined;
     onFocusLeaving?.();
     return false;
   };
