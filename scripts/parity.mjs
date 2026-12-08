@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Prints a status summary of docs/parity.yaml and fails if a row marked done has no tests.
+// Prints a status summary of docs/parity.yaml and fails if a row marked done has no tests,
+// a kept row has no reference, or an after_1_0 is not a list of strings.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -7,7 +8,7 @@ import { parse } from "yaml";
 const file = fileURLToPath(new URL("../docs/parity.yaml", import.meta.url));
 const { rows } = parse(readFileSync(file, "utf8"));
 
-const statuses = ["planned", "in-progress", "done"];
+const statuses = ["planned", "in-progress", "done", "later"];
 const problems = [];
 const ids = new Set();
 const byArea = new Map();
@@ -19,17 +20,31 @@ for (const row of rows) {
   if (row.status === "done" && (!Array.isArray(row.tests) || row.tests.length === 0)) {
     problems.push(`${row.id}: marked done but has no tests`);
   }
-  const area = byArea.get(row.area) ?? { planned: 0, "in-progress": 0, done: 0 };
+  if (row.status !== "later" && (typeof row.reference !== "string" || row.reference === "")) {
+    problems.push(`${row.id}: has no reference`);
+  }
+  if (
+    row.after_1_0 !== undefined &&
+    !(
+      Array.isArray(row.after_1_0) &&
+      row.after_1_0.every((s) => typeof s === "string" && s.trim() !== "")
+    )
+  ) {
+    problems.push(`${row.id}: after_1_0 must be a list of non-empty strings`);
+  }
+  const area = byArea.get(row.area) ?? { planned: 0, "in-progress": 0, done: 0, later: 0 };
   if (row.status in area) area[row.status] += 1;
   byArea.set(row.area, area);
 }
 
-const total = rows.length;
+const later = rows.filter((r) => r.status === "later").length;
+const kept = rows.length - later;
 const done = rows.filter((r) => r.status === "done").length;
-console.log(`parity: ${done}/${total} done (${Math.round((done / total) * 100)}%)`);
+console.log(`parity: ${done}/${kept} done (${Math.round((done / kept) * 100)}%), ${later} later`);
 for (const [area, c] of byArea) {
+  const tail = c.later > 0 ? ` later ${c.later}` : "";
   console.log(
-    `  ${area.padEnd(10)} done ${c.done}  in-progress ${c["in-progress"]}  planned ${c.planned}`,
+    `  ${area.padEnd(10)} done ${c.done}  in-progress ${c["in-progress"]}  planned ${c.planned}${tail}`,
   );
 }
 
