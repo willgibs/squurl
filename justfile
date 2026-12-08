@@ -144,7 +144,7 @@ extension-real: resolve-native
 # Measure the plan's budgets on a generated library in a temporary folder (native/App/scripts/README.md).
 # Not part of verify. `report` never fails; `window` shows a window and is run by hand only.
 bench mode="judge":
-    native/App/scripts/bench.sh {{ mode }}
+    @native/App/scripts/bench.sh {{ mode }}
 
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override; then the
 # Debug app on a temporary folder: its name, one copy per folder, a signal during launch, the window.
