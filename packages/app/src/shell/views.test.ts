@@ -52,6 +52,22 @@ describe("the query a view builds", () => {
     expect(queryFor(view, "  poster  ", "oldest").filter.text).toBe("poster");
   });
 
+  it("puts the view's collection or tag among the chips' ids, never beside them", () => {
+    const chips = { tagIds: ["tag_a"], collectionIds: ["col_b"] } as never;
+    expect(queryFor(TYPOGRAPHY, "", "newest", [], chips).filter).toEqual({
+      tagIds: ["tag_a"],
+      collectionIds: ["col_b", "col_typography"],
+    });
+    expect(queryFor(SERIF, "", "newest", [], chips).filter).toEqual({
+      tagIds: ["tag_a", "tag_serif"],
+      collectionIds: ["col_b"],
+    });
+    const same = { collectionIds: ["col_typography"] } as never;
+    expect(queryFor(TYPOGRAPHY, "", "newest", [], same).filter).toEqual({
+      collectionIds: ["col_typography"],
+    });
+  });
+
   it("keeps Rediscover's own order and applies the kinds there", () => {
     expect(queryFor("rediscover", "", "most_viewed", ["note"])).toEqual({
       filter: { kinds: ["note"] },
