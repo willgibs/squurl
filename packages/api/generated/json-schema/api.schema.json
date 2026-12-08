@@ -46,8 +46,22 @@
         "undoes": {
           "$ref": "#/$defs/ActivityID"
         },
+        "undoesCommand": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "undoesSummary": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "undoneAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
         "undoneBy": {
           "$ref": "#/$defs/ActivityID"
+        },
+        "undoneByClient": {
+          "$ref": "#/$defs/ClientStamp"
         }
       },
       "required": [
@@ -848,6 +862,9 @@
           "minLength": 1,
           "type": "string"
         },
+        "nameShared": {
+          "type": "boolean"
+        },
         "paused": {
           "type": "boolean"
         },
@@ -916,6 +933,24 @@
         "watch_folder"
       ],
       "type": "string"
+    },
+    "ClientStamp": {
+      "properties": {
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "type": "object"
     },
     "ClientsAnswerPairingParams": {
       "description": "Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request.",
@@ -2000,6 +2035,9 @@
         },
         "trashedAt": {
           "$ref": "#/$defs/Timestamp"
+        },
+        "trashedBy": {
+          "$ref": "#/$defs/ClientStamp"
         },
         "updatedAt": {
           "$ref": "#/$defs/Timestamp"

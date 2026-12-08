@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "./envelope.ts";
+import { ClientStamp } from "./history.ts";
 import { IMAGE_TEXT_MAX, SIMILAR_LIMIT_MAX } from "./limits.ts";
 import {
   ActivityID,
@@ -105,6 +106,11 @@ export const Item = named(
     hiddenAt: Timestamp.optional(),
     /** Set while the item is in the trash. */
     trashedAt: Timestamp.optional(),
+    /**
+     * Who moved the item to the trash, as an activity names its client: set with trashedAt.
+     * Absent on items trashed before contract 0.16.0.
+     */
+    trashedBy: ClientStamp.optional(),
     rev: z.int().nonnegative(),
     tags: z.array(ItemTag),
     collectionIds: z.array(CollectionID),

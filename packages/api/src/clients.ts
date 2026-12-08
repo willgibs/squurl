@@ -56,6 +56,11 @@ export const ClientRecord = named(
      * refuses. Absent means not paused.
      */
     paused: z.boolean().optional(),
+    /**
+     * True when another active client's name reads the same (the nameInUse rule), so the list
+     * can tell the two apart. Absent means false.
+     */
+    nameShared: z.boolean().optional(),
   }),
   { description: "A client in the app's registry. Never carries a token or its hash." },
 );

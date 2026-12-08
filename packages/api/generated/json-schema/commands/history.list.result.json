@@ -46,8 +46,22 @@
         "undoes": {
           "$ref": "#/$defs/ActivityID"
         },
+        "undoesCommand": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "undoesSummary": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "undoneAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
         "undoneBy": {
           "$ref": "#/$defs/ActivityID"
+        },
+        "undoneByClient": {
+          "$ref": "#/$defs/ClientStamp"
         }
       },
       "required": [
@@ -147,6 +161,24 @@
         "phone"
       ],
       "type": "string"
+    },
+    "ClientStamp": {
+      "properties": {
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "type": "object"
     },
     "CollectionID": {
       "description": "A collection: \"col_\" and a 26-character ULID.",

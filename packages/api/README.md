@@ -26,7 +26,9 @@ in 0.12.0 `app.info` and `library.storage`, what Settings shows; see "Settings f
 "The extension in each browser"; in 0.14.0 the reads of an agent or the command line in the
 activity record, `read` on `Activity`, `changes` on `history.list` and the CONFLICT reason
 `nothing_to_undo`; see "Activity"; in 0.15.0 a read joins the client's newest read of the same
-command, not only its newest activity; see "Activity").
+command, not only its newest activity; see "Activity"; in 0.16.0 `trashedBy` on an item, who undid
+an activity and when, what an undo reversed, and `nameShared` on a listed client; see "Trash",
+"Undo" and "Pairing").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -466,7 +468,8 @@ A record is `active` or `revoked`; the person may delete a revoked one (`clients
 Pause is one switch for every `agent` and `cli` session (`clients.setAccess { agentsPaused }`) or
 one client's own state (`clients.setPaused`, shown as `paused`); either refuses with ACCESS_DENIED
 `paused`, retryable, from the next request on, including one already sent. Pending pairing requests
-and declined labels are listed by `clients.list`. When the registry cannot be read, the service
+and declined labels are listed by `clients.list`. `clients.list` marks each client whose name reads
+the same as another active client's with `nameShared` (the `nameInUse` rule). When the registry cannot be read, the service
 fails closed: `clients.list` answers empty with `registryUnavailable: true`, every other client
 gets ACCESS_DENIED `registry_unavailable`, no pairing request is taken, and of the `clients.*`
 commands only `clients.list`, `clients.setupText` and `clients.resetRegistry` run (the rest are
@@ -558,11 +561,17 @@ activities, and a batch only when every activity in it is theirs; otherwise SCOP
 and changes nothing; undoing a batch skips its reads, and a batch with nothing left to undo but
 reads answers the same CONFLICT. To find a client's last change, list with `changes: true`, which
 leaves reads out (the command line's `undo --last` and MCP's `last_batch` do so). `history.list`
-stays readable with the read scope.
+stays readable with the read scope. An undone activity has `undoneAt` and `undoneByClient` (the
+undoing client's `clientId`, `clientName` and `clientKind`) beside `undoneBy`; an undo has
+`undoesCommand` and `undoesSummary`, the command and sentence of what it reversed, copied when it
+was recorded, so they stay after that activity is removed.
 Mutating results return `activityId` (null when nothing changed) so callers can undo exactly
 what they did.
 
-**Trash.** `items.trash` is undoable. `items.deleteForever` (ids) and `items.emptyTrash` (all)
+**Trash.** `items.trash` is undoable. An item in the trash has `trashedBy`, the client that moved
+it there, named as an activity names its client (`clientId`, the `clientName` it had then, its
+`clientKind`); it goes with `trashedAt` when the item is restored, and an item trashed before
+0.16.0 has none. `items.deleteForever` (ids) and `items.emptyTrash` (all)
 delete items that are in the trash forever: the record, its tags, collection memberships, search
 rows, recognized text, vectors and palette, and its files inside the library (the original and
 every derived file). An id not in the trash is answered in `notInTrash` and left alone. Both need

@@ -42,6 +42,23 @@ export const ActivityRead = named(
   },
 );
 
+export const ClientStamp = named(
+  "ClientStamp",
+  z.object({
+    clientId: ClientID,
+    /**
+     * The name the client had when the act was written, kept with it. On an act written before
+     * contract 0.10.0 it is the client's name now, as far as the library knows it.
+     */
+    clientName: z.string().max(120).optional(),
+    /**
+     * The kind of the client when the act was written, kept with it (so it stays after the
+     * client is removed). Absent only on acts written before contract 0.10.0.
+     */
+    clientKind: ClientKind.optional(),
+  }),
+);
+
 export const Activity = named(
   "Activity",
   z.object({
@@ -69,8 +86,22 @@ export const Activity = named(
     at: Timestamp,
     /** Set when this activity is an undo. */
     undoes: ActivityID.optional(),
+    /** The command of the activity this undo reversed, copied when the undo was recorded. */
+    undoesCommand: z.string().max(64).optional(),
+    /**
+     * The sentence of the activity this undo reversed, copied when the undo was recorded; absent
+     * when it had none.
+     */
+    undoesSummary: z.string().max(500).optional(),
     /** Set while this activity is undone. */
     undoneBy: ActivityID.optional(),
+    /** When the activity was undone (with undoneBy). */
+    undoneAt: Timestamp.optional(),
+    /**
+     * The client that undid it, with its name and kind then, as an activity names its client
+     * (with undoneBy).
+     */
+    undoneByClient: ClientStamp.optional(),
     /** How many items this activity deleted forever (items.deleteForever, items.emptyTrash, trash.expire). */
     deleted: z.int().nonnegative().optional(),
     /**

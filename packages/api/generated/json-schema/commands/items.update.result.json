@@ -15,6 +15,40 @@
       ],
       "type": "string"
     },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "ClientKind": {
+      "enum": [
+        "app",
+        "agent",
+        "extension",
+        "cli",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "ClientStamp": {
+      "properties": {
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "type": "object"
+    },
     "CollectionID": {
       "description": "A collection: \"col_\" and a 26-character ULID.",
       "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
@@ -122,6 +156,9 @@
         },
         "trashedAt": {
           "$ref": "#/$defs/Timestamp"
+        },
+        "trashedBy": {
+          "$ref": "#/$defs/ClientStamp"
         },
         "updatedAt": {
           "$ref": "#/$defs/Timestamp"
