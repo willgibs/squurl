@@ -1,0 +1,5 @@
+- 2026-12-08 (rate limit): the binding limit is the app-level service's (`SquurlIPC/RateLimit.swift`, `RequestBudgets` in `ServiceJoin`), one bucket per client record for `agent` and `cli`; the MCP helper's bucket is only an early answer with the same constants. It is taken after the access check, so a paused or revoked request costs no token.
+- `ServiceJoin.Timing.now` is the clock of both the rate limit and the batches' idle time; tests move a `StepClock` (SquurlIPCTests) instead of sleeping, so no batch test races the real clock.
+- A test that sends more than 120 requests as one agent or `cli` client through the real service, or through the mock (`MockService.rateNow`), now meets RATE_LIMITED; honor `retryAfterMs` or move the clock.
+- `API.JSONValue` has no `.int`: an integer detail is `.number(Double(n))`; the MCP `JSON` type does have `.int`.
+- `CLI.call` needs `cli.connect()` first in a test; the commands (`search`, …) connect for you.
