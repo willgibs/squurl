@@ -236,6 +236,12 @@ describe("an agent at work", () => {
     // Before the history is read: the feed's table, as the feed shows a change without words.
     expect(agentRowWords({ command: "tags.add" })).toBe("Tagged items");
     expect(agentRowWords({ command: "items.query", summary: "Searched" })).toBe("Searched");
+    // A read with no sentence has no words, as the feed shows it: never "Changed your library".
+    expect(agentRowWords({ command: "items.query", read: true })).toBe("");
+    expect(agentRowWords({ command: "items.query", read: true, summary: "Searched" })).toBe(
+      "Searched",
+    );
+    expect(agentRowWords({ command: "items.query" })).toBe("Changed your library");
   });
 });
 
