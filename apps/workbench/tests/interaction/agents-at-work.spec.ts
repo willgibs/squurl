@@ -365,7 +365,7 @@ test("as the window narrows the search gives way, then the name, then the capsul
 test("folded, the acorn says what the capsule would, opens the popover, and keeps the focus as the window changes", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1095, height: 800 });
+  await page.setViewportSize({ width: 1021, height: 800 });
   await openStory(page, "app-agents-at-work--working-narrow");
   // The capsule's own fade-in on opening has ended: only then does "it does not fade in again"
   // below mean the resize, not a slow machine still showing the first fade.
@@ -378,7 +378,7 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
     .toBe(0);
   const pause = capsule(page).getByRole("button", { name: "Pause" });
   await pause.focus();
-  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.setViewportSize({ width: 951, height: 800 });
   await expect(capsule(page)).toBeHidden();
   await expect(acorn(page)).toBeFocused();
   await expect(acorn(page)).toHaveAccessibleName(`${named("Claude Desktop")} is tagging`);
@@ -388,7 +388,7 @@ test("folded, the acorn says what the capsule would, opens the popover, and keep
   await page.keyboard.press("Escape");
   await expect(acorn(page)).toBeFocused();
   // Wide enough again: the capsule is back at once and takes the focus the acorn had.
-  await page.setViewportSize({ width: 1095, height: 800 });
+  await page.setViewportSize({ width: 1021, height: 800 });
   await expect(capsule(page)).toBeVisible();
   // Back by a resize, it does not fade in again.
   const fading = await capsule(page).evaluate(

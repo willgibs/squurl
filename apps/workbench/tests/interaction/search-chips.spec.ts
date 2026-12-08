@@ -90,6 +90,8 @@ test("removing the collection chip widens the same words to the library", async 
 });
 
 test("Backspace and the arrow keys move through the chips", async ({ page }) => {
+  // Narrow enough that the last chip waits in "+1".
+  await page.setViewportSize({ width: 1206, height: 800 });
   await open(page, "chips");
   await expect(chips(page)).toHaveCount(3);
   await toStart(page);
@@ -195,7 +197,7 @@ test("with chips nothing in the toolbar ends further right, beside the agent cap
 }) => {
   test.setTimeout(240_000);
   for (const story of ["live", "working"]) {
-    for (const w of [1024, 1095, 1280]) {
+    for (const w of [951, 1021, 1280]) {
       const where = `${story} at ${w}px`;
       await page.setViewportSize({ width: w, height: 800 });
       await openStory(page, `app-agents-at-work--${story}`);
