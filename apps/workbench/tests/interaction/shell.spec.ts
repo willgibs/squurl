@@ -188,8 +188,13 @@ test("keyboard: modes, search, select all, Escape", async ({ page }) => {
   await page.getByRole("option").first().focus();
   await page.keyboard.press("ControlOrMeta+2");
   await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
+  // Boards is not in 1.0: Cmd+3 changes nothing.
   await page.keyboard.press("ControlOrMeta+3");
-  await expect(page.getByRole("heading", { name: "Boards" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Boards" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Mode" }).getByRole("link", { name: "Collections" }),
+  ).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("ControlOrMeta+1");
   await expect(page.getByRole("option").first()).toBeVisible();
   await page.keyboard.press("ControlOrMeta+f");

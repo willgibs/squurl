@@ -1,8 +1,8 @@
 import { expect as baseExpect, type Page, test } from "@playwright/test";
-import { openStory } from "../helpers/story.ts";
+import { openStory, remountStory } from "../helpers/story.ts";
 
 // The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
-// kind chip, the empty result's two ways out, Unsorted, and the view count under Most viewed.
+// kind chip, the empty result's two ways out, the Inbox's line, and the view count under Most viewed.
 
 // Every step waits on a condition; these limits only bound a hang on a loaded machine.
 test.describe.configure({ timeout: 180_000 });
@@ -74,7 +74,7 @@ test("an order is one choice: the first card changes, and it is remembered after
   await page.getByRole("link", { name: /^Inbox/ }).click();
   await page.getByRole("link", { name: "All", exact: true }).click();
   await expect(card(page, 0)).toHaveAttribute("aria-label", oldest ?? "");
-  await page.evaluate(() => window.__remountShell?.());
+  await remountStory(page, page.locator(".sq-grid").first(), () => window.__remountShell?.());
   await settle(page);
   await expect(card(page, 0)).toHaveAttribute("aria-label", oldest ?? "");
   await viewButton(page).click();
@@ -240,16 +240,13 @@ test("a double click on Oldest first does not reach the card under the menu", as
   expect(await page.getByRole("option", { selected: true }).count()).toBe(0);
 });
 
-test("Unsorted lists only items in no collection; one added to a collection leaves it", async ({
+test("Inbox lists only items in no collection; one added to a collection leaves it", async ({
   page,
 }) => {
-  await openStory(page, "app-views--unsorted-open");
+  await openStory(page, "app-views--inbox-open");
   await settle(page);
   await expect(page.getByText("Saves that are in no collection yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Unsorted" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(page.getByRole("link", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
   const loose = await page.evaluate(() => {
     const ctl = window.__squurlShell?.grid?.controller;
     const ids = [...Array(ctl?.rows.count ?? 0).keys()].map((i) => ctl?.record(i));
@@ -409,10 +406,18 @@ test("names a person cannot trust: rows keep their height and order, and the foo
   ).toHaveCount(30 + names.length);
 });
 
-test("Unsorted, Inbox, Unsorted, All, Unsorted: the line and its room show only in Unsorted", async ({
-  page,
-}) => {
-  await openStory(page, "app-views--unsorted-open");
+test("Inbox empty keeps its own words, under the line", async ({ page }) => {
+  await openStory(page, "app-views--inbox-empty");
+  await settle(page);
+  await expect(page.getByText("Saves that are in no collection yet.")).toBeVisible();
+  const state = page.locator(".sq-shell-state");
+  await expect(state.getByText("Inbox is empty")).toBeVisible();
+  await expect(state.getByText("Items that are in no collection show here.")).toBeVisible();
+  await expect(page.getByText("Everything is in a collection.")).toHaveCount(0);
+});
+
+test("Inbox, All, Inbox: the line and its room show only in the Inbox", async ({ page }) => {
+  await openStory(page, "app-views--inbox-open");
   await settle(page);
   const views = page.getByRole("navigation", { name: "Library views" });
   const line = page.getByText("Saves that are in no collection yet.");
@@ -427,18 +432,17 @@ test("Unsorted, Inbox, Unsorted, All, Unsorted: the line and its room show only 
     });
   await expect(line).toBeVisible();
   await expect.poll(inset).toBe(112);
-  const unsorted = (await shown(page)).total;
-  // Inbox sends the same query as Unsorted, so only the line and its room tell them apart.
-  for (const name of ["Inbox", "Unsorted", "All", "Unsorted"]) {
+  const inbox = (await shown(page)).total;
+  for (const name of ["All", "Inbox"]) {
     const link = views.getByRole("link", { name: new RegExp(`^${name}(, \\d+)?$`) });
     await link.click();
     await expect(link).toHaveAttribute("aria-current", "page");
     await settle(page);
-    await expect(line).toHaveCount(name === "Unsorted" ? 1 : 0);
-    await expect.poll(inset).toBe(name === "Unsorted" ? 112 : 64);
+    await expect(line).toHaveCount(name === "Inbox" ? 1 : 0);
+    await expect.poll(inset).toBe(name === "Inbox" ? 112 : 64);
     const total = (await shown(page)).total;
-    if (name === "All") expect(total).toBeGreaterThan(unsorted);
-    else expect(total).toBe(unsorted);
+    if (name === "All") expect(total).toBeGreaterThan(inbox);
+    else expect(total).toBe(inbox);
   }
   // The line rides with the cards, so they never run under it, and leaves the window with them.
   const grid = page.locator(".sq-shell-grid");
@@ -463,14 +467,10 @@ test("Unsorted, Inbox, Unsorted, All, Unsorted: the line and its room show only 
   }
 });
 
-/** Selects the first card of Unsorted (or the Inbox) and adds it to Swiss from the selection bar. */
-async function addFirstToSwiss(page: Page, view?: "Inbox"): Promise<void> {
-  await openStory(page, "app-views--unsorted-open");
+/** Selects the first card of the Inbox and adds it to Swiss from the selection bar. */
+async function addFirstToSwiss(page: Page): Promise<void> {
+  await openStory(page, "app-views--inbox-open");
   await settle(page);
-  if (view) {
-    await page.getByRole("link", { name: new RegExp(`^${view}`) }).click();
-    await settle(page);
-  }
   const before = (await shown(page)).total;
   const first = await card(page, 0).getAttribute("aria-label");
   await card(page, 0).click();
@@ -482,7 +482,7 @@ async function addFirstToSwiss(page: Page, view?: "Inbox"): Promise<void> {
   await expect(card(page, 0)).not.toHaveAttribute("aria-label", first ?? "");
 }
 
-test("a card added to a collection from the selection bar leaves Unsorted", async ({ page }) => {
+test("a card added to a collection from the selection bar leaves the Inbox", async ({ page }) => {
   await addFirstToSwiss(page);
 });
 
@@ -498,34 +498,20 @@ test("after the card leaves, focus is not lost to the page body", async ({ page 
   await expect(card(page, 0)).toBeFocused();
 });
 
-test("the same in the Inbox: focus is not lost to the page body", async ({ page }) => {
-  await addFirstToSwiss(page, "Inbox");
-  await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(page.locator(".sq-shell-selection")).toHaveAttribute("inert", "");
-  await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-  );
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
-  // The grid's own rule, as after Delete: the card that took the place of the one that left.
-  await expect(card(page, 0)).toBeFocused();
-});
-
 test("the rail's rows by keyboard, in order, with their names", async ({ page, browserName }) => {
-  await openStory(page, "app-views--unsorted-open");
+  await openStory(page, "app-views--inbox-open");
   await settle(page);
   const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   const views = page.getByRole("navigation", { name: "Library views" });
   await views.getByRole("link", { name: "All", exact: true }).focus();
   const names: string[] = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 10; i++) {
     names.push(await focusedName(page));
     await page.keyboard.press(tab);
   }
   expect(names).toEqual([
     "All",
     "Inbox, 38",
-    "Unsorted",
-    "Rediscover",
     "Typography",
     "Motion",
     "Interiors",
@@ -535,7 +521,7 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page, b
     "Hidden",
     "Trash",
   ]);
-  for (const name of ["Unsorted", "Hidden", "Trash"]) {
+  for (const name of ["All", "Hidden", "Trash"]) {
     const link = views.getByRole("link", { name, exact: true });
     await expect(link).toHaveAccessibleName(name);
     await link.focus();
@@ -574,7 +560,7 @@ test("a change of view keeps the typed words, and the chip does the same", async
   await kind(page, "Videos").click();
   await page.keyboard.press("Escape");
   await field.fill("dusk");
-  for (const name of ["Unsorted", "Swiss", "Hidden", "Trash", "All"]) {
+  for (const name of [/^Inbox/, "Swiss", "Hidden", "Trash", "All"]) {
     await page.getByRole("link", { name, exact: true }).click();
     await expect(field).toHaveValue("dusk");
     await expect(chip(page)).toHaveText("Videos");
