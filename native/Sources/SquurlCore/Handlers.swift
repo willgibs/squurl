@@ -514,20 +514,31 @@ enum Handlers {
         let page = try await call.store.activities(
             batch: params.batchId, client: params.clientId, before: params.before,
             changesOnly: params.changes ?? false, limit: params.limit ?? 50)
+        // Who undid an activity and when, from the undo's own row (contract 0.16.0).
+        let undos = try await call.store.undoRecords(of: page.activities)
         // An activity keeps its client's name; one written before 0.10.0 takes the name now.
         let names = try await call.store.clientNames(
-            Set(page.activities.filter { $0.clientName == nil }.map(\.clientID)))
+            Set((page.activities + undos.values).filter { $0.clientName == nil }.map(\.clientID)))
+        func name(_ a: ActivityRecord) -> String? {
+            (a.clientName ?? names[a.clientID]).map(LibraryStore.listedClientName)
+        }
         return API.HistoryListResult(
             activities: page.activities.map { a in
-                API.Activity(
+                let undo = a.undoneBy.flatMap { undos[$0] }
+                return API.Activity(
                     id: a.id, batchId: a.batchID, clientId: a.clientID,
-                    clientName: (a.clientName ?? names[a.clientID]).map(
-                        LibraryStore.listedClientName),
+                    clientName: name(a),
                     clientKind: a.clientKind.flatMap(API.ClientKind.init(rawValue:)),
                     command: a.kind,
                     summary: a.summary,
                     touched: a.touched, read: a.read, at: a.at, undoes: a.undoes,
-                    undoneBy: a.undoneBy,
+                    undoesCommand: a.undoesCommand, undoesSummary: a.undoesSummary,
+                    undoneBy: a.undoneBy, undoneAt: undo?.at,
+                    undoneByClient: undo.map {
+                        API.ClientStamp(
+                            clientId: $0.clientID, clientName: name($0),
+                            clientKind: $0.clientKind.flatMap(API.ClientKind.init(rawValue:)))
+                    },
                     deleted: a.deleted,
                     cannotUndo: a.cannotUndo.flatMap(API.ActivityCannotUndo.init(rawValue:)))
             }, hasMore: page.hasMore)

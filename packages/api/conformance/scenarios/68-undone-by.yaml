@@ -1,0 +1,51 @@
+name: undone-by
+description: An agent's change undone by the app says when and by whom (undoneAt, undoneByClient), read from the undo's own row; the undo says the command and sentence it reversed (undoesCommand, undoesSummary), copied when it was recorded (contract 0.16.0).
+clients:
+  agent: { kind: agent, name: Claude Desktop, scopes: [read, add, organize] }
+covers: [history.undo, history.list]
+steps:
+  - call: items.add
+    as: agent
+    params: { inputs: [{ kind: note, text: undone by the app }] }
+    save: { item: result.outcomes.0.id }
+  - call: items.trash
+    as: agent
+    params: { ids: ["${item}"] }
+    save: { trash: result.activityId }
+  - call: history.undo
+    params: { target: { kind: activity, id: "${trash}" } }
+    expect: { result: { undone: ["${trash}"] } }
+  - call: history.list
+    params: { limit: 2 }
+    expect:
+      result:
+        activities:
+          - command: history.undo
+            undoes: "${trash}"
+            undoesCommand: items.trash
+            undoesSummary: Moved 1 item to Trash
+            summary: "Undid: Moved 1 item to Trash"
+            clientKind: app
+          - id: "${trash}"
+            undoneBy: { $type: string }
+            undoneAt: { $type: string }
+            undoneByClient: { clientId: { $type: string }, clientKind: app }
+    save:
+      {
+        undo: result.activities.0.id,
+        undoAt: result.activities.0.at,
+        app: result.activities.0.clientId,
+      }
+  - call: history.list
+    params: { limit: 2 }
+    expect:
+      result:
+        activities:
+          - { id: "${undo}", undoneBy: { $absent: true } }
+          - {
+              id: "${trash}",
+              undoneBy: "${undo}",
+              undoneAt: "${undoAt}",
+              undoneByClient: { clientId: "${app}" },
+            }
+    note: who undid it and when are the undo's own client and time

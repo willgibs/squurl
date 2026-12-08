@@ -1,0 +1,28 @@
+name: name shared
+description: clients.list marks each client whose name reads the same as another active client's with nameShared (the nameInUse rule, contract 0.16.0); a client whose name differs is not marked, and a rename with clients.update that makes the names differ clears the mark on both.
+layer: service
+clients:
+  first: { kind: agent, name: Claude Code, label: claude-code }
+  second: { kind: agent, name: CLAUDE CODE, label: claude-code-2 }
+  other: { kind: agent, name: Cursor, label: cursor }
+covers: [clients.list, clients.update]
+steps:
+  - call: clients.list
+    expect:
+      result:
+        clients:
+          - { label: claude-code, nameShared: true }
+          - { label: claude-code-2, nameShared: true }
+          - { label: cursor, nameShared: { $absent: true } }
+    save: { second: result.clients.1.id }
+  - call: clients.update
+    params: { id: "${second}", name: Claude Code (work) }
+    expect: { result: { client: { id: "${second}", nameShared: { $absent: true } } } }
+  - call: clients.list
+    expect:
+      result:
+        clients:
+          - { label: claude-code, nameShared: { $absent: true } }
+          - { label: claude-code-2, nameShared: { $absent: true } }
+          - { label: cursor, nameShared: { $absent: true } }
+    note: the rename tells the two apart

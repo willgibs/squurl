@@ -117,6 +117,23 @@ extension LibraryStore {
         }
     }
 
+    /// The undos that undid these activities, by id: who undid each and when is read from the
+    /// undo's own row, which is kept as long as what it undid (contract 0.16.0).
+    public func undoRecords(of activities: [ActivityRecord]) async throws -> [ActivityID:
+        ActivityRecord]
+    {
+        let ids = Set(activities.compactMap(\.undoneBy).map(\.rawValue))
+        guard !ids.isEmpty else { return [:] }
+        return try await pool.read { db in
+            let marks = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+            let rows = try Row.fetchAll(
+                db, sql: "SELECT * FROM activity WHERE id IN (\(marks))",
+                arguments: StatementArguments(Array(ids)))
+            return Dictionary(
+                rows.map(Self.activityRecord).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+    }
+
     static func activityRecord(_ row: Row) -> ActivityRecord {
         ActivityRecord(
             id: ActivityID(unchecked: row["id"]), batchID: BatchID(unchecked: row["batch_id"]),
@@ -125,6 +142,8 @@ extension LibraryStore {
             summary: (row["summary"] as String?).map(ActivitySentence.listed),
             touched: decodeTouched(row["touched"]), at: Date(millis: row["at"]),
             undoes: (row["undoes"] as String?).map(ActivityID.init(unchecked:)),
+            undoesCommand: row["undoes_command"],
+            undoesSummary: (row["undoes_summary"] as String?).map(ActivitySentence.listed),
             undoneBy: (row["undone_by"] as String?).map(ActivityID.init(unchecked:)),
             deleted: row["deleted"], cannotUndo: row["cannot_undo"],
             read: (row["read_calls"] as Int?).map {
@@ -254,6 +273,15 @@ extension LibraryStore {
                     tx.summary = ActivitySentence.undid(row["summary"])
                     try Self.recordActivity(
                         db, tx: tx, kind: "history.undo", context: context, undoes: target)
+                    // What it reversed, copied now so it stays after that activity is removed
+                    // (contract 0.16.0).
+                    try db.execute(
+                        sql:
+                            "UPDATE activity SET undoes_command = ?, undoes_summary = ? WHERE id = ?",
+                        arguments: [
+                            row["kind"] as String, row["summary"] as String?,
+                            tx.activityID.rawValue,
+                        ])
                     created.append(UndoStep(undone: target, activity: tx.activityID))
                 }
                 return created

@@ -241,7 +241,11 @@ extension ClientService {
             id: record.id, label: record.label, name: record.name, kind: record.kind,
             scopes: record.scopes, state: record.state, setup: record.setup,
             createdAt: record.createdAt, lastSeenAt: record.lastSeenAt,
-            sessions: sessionCount(record, in: s), paused: record.paused == true)
+            sessions: sessionCount(record, in: s), paused: record.paused == true,
+            // Another active client's name reads the same (contract 0.16.0).
+            nameShared: s.registry.flatMap {
+                Self.nameInUse(record.name, in: $0, except: record.id) ? true : nil
+            })
     }
 
     func list(for caller: ClientIdentity) throws -> API.ClientsListResult {

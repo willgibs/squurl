@@ -13,7 +13,11 @@ export interface Activity {
   read?: ActivityRead | undefined;
   at: Timestamp;
   undoes?: ActivityID | undefined;
+  undoesCommand?: string | undefined;
+  undoesSummary?: string | undefined;
   undoneBy?: ActivityID | undefined;
+  undoneAt?: Timestamp | undefined;
+  undoneByClient?: ClientStamp | undefined;
   deleted?: number | undefined;
   cannotUndo?: ActivityCannotUndo | undefined;
 }
@@ -243,6 +247,7 @@ export interface ClientRecord {
   lastSeenAt?: Timestamp | undefined;
   sessions: number;
   paused?: boolean | undefined;
+  nameShared?: boolean | undefined;
 }
 
 /** active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name. */
@@ -256,6 +261,12 @@ export interface ClientResult {
 /** How the client was set up: an agent app's config written from Settings, by hand, by an allowed prompt, or a capture source. */
 export type ClientSetup = "claude_desktop" | "claude_code" | "cursor" | "vscode" | "manual" | "prompt" | "extension" | "iphone" | "watch_folder";
 export const ClientSetupValues = ["claude_desktop", "claude_code", "cursor", "vscode", "manual", "prompt", "extension", "iphone", "watch_folder"] as const;
+
+export interface ClientStamp {
+  clientId: ClientID;
+  clientName?: string | undefined;
+  clientKind?: ClientKind | undefined;
+}
 
 /** Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request. */
 export interface ClientsAnswerPairingParams {
@@ -571,6 +582,7 @@ export interface Item {
   viewCount: number;
   hiddenAt?: Timestamp | undefined;
   trashedAt?: Timestamp | undefined;
+  trashedBy?: ClientStamp | undefined;
   rev: number;
   tags: ItemTag[];
   collectionIds: CollectionID[];

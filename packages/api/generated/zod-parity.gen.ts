@@ -31,6 +31,7 @@ export type ClientRecordOk = Assert<Same<T.ClientRecord, z.infer<typeof S.Client
 export type ClientRecordStateOk = Assert<Same<T.ClientRecordState, z.infer<typeof S.ClientRecordState>>>;
 export type ClientResultOk = Assert<Same<T.ClientResult, z.infer<typeof S.ClientResult>>>;
 export type ClientSetupOk = Assert<Same<T.ClientSetup, z.infer<typeof S.ClientSetup>>>;
+export type ClientStampOk = Assert<Same<T.ClientStamp, z.infer<typeof S.ClientStamp>>>;
 export type ClientsAnswerPairingParamsOk = Assert<Same<T.ClientsAnswerPairingParams, z.infer<typeof S.ClientsAnswerPairingParams>>>;
 export type ClientsAnswerPairingResultOk = Assert<Same<T.ClientsAnswerPairingResult, z.infer<typeof S.ClientsAnswerPairingResult>>>;
 export type ClientsCreateParamsOk = Assert<Same<T.ClientsCreateParams, z.infer<typeof S.ClientsCreateParams>>>;

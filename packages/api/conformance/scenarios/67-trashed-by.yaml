@@ -1,0 +1,31 @@
+name: trashed-by
+description: An item in the trash says who moved it there, named as an activity names its client (contract 0.16.0); restoring it clears that with trashedAt.
+clients:
+  agent: { kind: agent, name: Claude Desktop, scopes: [read, add, organize] }
+covers: [items.trash, items.restore, items.get]
+steps:
+  - call: items.add
+    as: agent
+    params: { inputs: [{ kind: note, text: trashed by an agent }] }
+    save: { item: result.outcomes.0.id }
+  - call: items.trash
+    as: agent
+    params: { ids: ["${item}"] }
+  - call: history.list
+    as: agent
+    params: { limit: 1 }
+    expect: { result: { activities: [{ command: items.trash }] } }
+    save: { agentId: result.activities.0.clientId }
+  - call: items.get
+    params: { ids: ["${item}"] }
+    expect:
+      result:
+        items:
+          - trashedAt: { $type: string }
+            trashedBy: { clientId: "${agentId}", clientName: Claude Desktop, clientKind: agent }
+  - call: items.restore
+    params: { ids: ["${item}"] }
+  - call: items.get
+    params: { ids: ["${item}"] }
+    expect: { result: { items: [{ trashedAt: { $absent: true }, trashedBy: { $absent: true } }] } }
+    note: restoring clears who trashed it

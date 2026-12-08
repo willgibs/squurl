@@ -144,6 +144,8 @@ public struct ItemRecord: Hashable, Sendable, Identifiable {
     public var viewCount: Int
     public var hiddenAt: Date?
     public var trashedAt: Date?
+    /// Who moved it to the trash, as an activity names its client; nil before contract 0.16.0.
+    public var trashedBy: API.ClientStamp? = nil
     public var rev: Int64
     public var tags: [ItemTag]
     public var collectionIDs: [CollectionID]
@@ -330,6 +332,9 @@ public struct ActivityRecord: Hashable, Sendable, Identifiable {
     public var touched: API.ActivityTouched? = nil
     public var at: Date
     public var undoes: ActivityID?
+    /// On an undo: the command and sentence of what it reversed, copied when it was recorded.
+    public var undoesCommand: String? = nil
+    public var undoesSummary: String? = nil
     public var undoneBy: ActivityID?
     /// How many items this activity deleted forever.
     public var deleted: Int? = nil

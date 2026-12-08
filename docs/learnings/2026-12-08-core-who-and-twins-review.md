@@ -1,0 +1,4 @@
+- The Swift core refuses a session name over 120 characters (not UTF-16 units): to test a cut inside an emoji, keep the name under 120 characters and put the emoji across unit 120.
+- name-pairs.json holds empty names that `clients.create` refuses ("shorter than 1"); a service test that walks the table must leave them out.
+- The mock never cuts a client name to 120 units (library.ts stores `client.name` as given); only the Swift core cuts with `listedClientName`, so a long-name test belongs on the Swift side.
+- A rule shared by two answers (nameInUse and nameShared) belongs in one function with an `except` argument, in each core, so a later change to the rule reaches both.

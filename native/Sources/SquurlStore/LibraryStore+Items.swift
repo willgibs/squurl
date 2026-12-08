@@ -541,7 +541,7 @@ extension LibraryStore {
             duration: row["duration"], capturedAt: date("captured_at"),
             addedAt: Date(millis: row["added_at"]), updatedAt: Date(millis: row["updated_at"]),
             viewCount: row["view_count"], hiddenAt: date("hidden_at"),
-            trashedAt: date("trashed_at"),
+            trashedAt: date("trashed_at"), trashedBy: Self.stamp(row, "trashed_by"),
             rev: row["rev"], tags: [], collectionIDs: [],
             placeholder: (row["placeholder"] as Int64?).map { UInt32(truncatingIfNeeded: $0) })
     }
@@ -586,6 +586,7 @@ extension LibraryStore {
         _ column: String, on ids: [ItemID], to enabled: Bool, kind: String,
         _ context: MutationContext?
     ) async throws {
+        let context = context ?? MutationContext(client: appClientID)
         try await write(kind, context) { tx in
             for id in ids {
                 let key: SQLRow = ["id": .text(id.rawValue)]
@@ -595,10 +596,25 @@ extension LibraryStore {
                 let isSet = (row[column] ?? .null) != .null
                 guard isSet != enabled else { continue }
                 try tx.update(
-                    "items", key: key,
-                    set: [column: enabled ? .int(tx.now) : .null, "updated_at": .int(tx.now)])
+                    "items", key: key, set: Self.stateColumns(column, enabled, tx, context))
             }
         }
+    }
+
+    /// What a trash, restore, hide or unhide sets. Who trashed it goes with `trashed_at`, named as
+    /// this request's activity names its client (contract 0.16.0).
+    static func stateColumns(
+        _ column: String, _ on: Bool, _ tx: WriteTx, _ context: MutationContext
+    ) throws -> SQLRow {
+        var set: SQLRow = [column: on ? .int(tx.now) : .null, "updated_at": .int(tx.now)]
+        if column == "trashed_at" {
+            var writer: (kind: String?, name: String?) = (nil, nil)
+            if on { writer = try Self.writer(tx.db, context) }
+            set["trashed_by"] = on ? .text(context.client.rawValue) : .null
+            set["trashed_by_name"] = .of(writer.name)
+            set["trashed_by_kind"] = .of(writer.kind)
+        }
+        return set
     }
 
     static func clean(_ text: String?) -> String? {

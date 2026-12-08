@@ -15,11 +15,15 @@ extension API {
         public var read: ActivityRead?
         public var at: Date
         public var undoes: ActivityID?
+        public var undoesCommand: String?
+        public var undoesSummary: String?
         public var undoneBy: ActivityID?
+        public var undoneAt: Date?
+        public var undoneByClient: ClientStamp?
         public var deleted: Int?
         public var cannotUndo: ActivityCannotUndo?
 
-        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil, command: String, summary: String? = nil, touched: ActivityTouched? = nil, read: ActivityRead? = nil, at: Date, undoes: ActivityID? = nil, undoneBy: ActivityID? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
+        public init(id: ActivityID, batchId: BatchID, clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil, command: String, summary: String? = nil, touched: ActivityTouched? = nil, read: ActivityRead? = nil, at: Date, undoes: ActivityID? = nil, undoesCommand: String? = nil, undoesSummary: String? = nil, undoneBy: ActivityID? = nil, undoneAt: Date? = nil, undoneByClient: ClientStamp? = nil, deleted: Int? = nil, cannotUndo: ActivityCannotUndo? = nil) {
             self.id = id
             self.batchId = batchId
             self.clientId = clientId
@@ -31,7 +35,11 @@ extension API {
             self.read = read
             self.at = at
             self.undoes = undoes
+            self.undoesCommand = undoesCommand
+            self.undoesSummary = undoesSummary
             self.undoneBy = undoneBy
+            self.undoneAt = undoneAt
+            self.undoneByClient = undoneByClient
             self.deleted = deleted
             self.cannotUndo = cannotUndo
         }
@@ -48,7 +56,11 @@ extension API {
             case read
             case at
             case undoes
+            case undoesCommand
+            case undoesSummary
             case undoneBy
+            case undoneAt
+            case undoneByClient
             case deleted
             case cannotUndo
         }
@@ -66,7 +78,11 @@ extension API {
             self.read = try c.decodeAbsentOrValue(ActivityRead.self, forKey: .read)
             self.at = try c.decode(Date.self, forKey: .at)
             self.undoes = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoes)
+            self.undoesCommand = try c.decodeAbsentOrValue(String.self, forKey: .undoesCommand)
+            self.undoesSummary = try c.decodeAbsentOrValue(String.self, forKey: .undoesSummary)
             self.undoneBy = try c.decodeAbsentOrValue(ActivityID.self, forKey: .undoneBy)
+            self.undoneAt = try c.decodeAbsentOrValue(Date.self, forKey: .undoneAt)
+            self.undoneByClient = try c.decodeAbsentOrValue(ClientStamp.self, forKey: .undoneByClient)
             self.deleted = try c.decodeAbsentOrValue(Int.self, forKey: .deleted)
             self.cannotUndo = try c.decodeAbsentOrValue(ActivityCannotUndo.self, forKey: .cannotUndo)
         }
@@ -84,7 +100,11 @@ extension API {
             try c.encodeIfPresent(read, forKey: .read)
             try c.encode(at, forKey: .at)
             try c.encodeIfPresent(undoes, forKey: .undoes)
+            try c.encodeIfPresent(undoesCommand, forKey: .undoesCommand)
+            try c.encodeIfPresent(undoesSummary, forKey: .undoesSummary)
             try c.encodeIfPresent(undoneBy, forKey: .undoneBy)
+            try c.encodeIfPresent(undoneAt, forKey: .undoneAt)
+            try c.encodeIfPresent(undoneByClient, forKey: .undoneByClient)
             try c.encodeIfPresent(deleted, forKey: .deleted)
             try c.encodeIfPresent(cannotUndo, forKey: .cannotUndo)
         }
@@ -102,6 +122,15 @@ extension API {
             }
             if let v = self.read {
                 v.validate(at: path + ".read", into: &issues)
+            }
+            if let v = self.undoesCommand {
+                APICheck.string(v, at: path + ".undoesCommand", max: 64, into: &issues)
+            }
+            if let v = self.undoesSummary {
+                APICheck.string(v, at: path + ".undoesSummary", max: 500, into: &issues)
+            }
+            if let v = self.undoneByClient {
+                v.validate(at: path + ".undoneByClient", into: &issues)
             }
             if let v = self.deleted {
                 APICheck.number(Double(v), at: path + ".deleted", min: 0, max: 9007199254740991, into: &issues)
@@ -1027,8 +1056,9 @@ extension API {
         public var lastSeenAt: Date?
         public var sessions: Int
         public var paused: Bool?
+        public var nameShared: Bool?
 
-        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int, paused: Bool? = nil) {
+        public init(id: ClientID, label: ClientLabel, name: String, kind: ClientKind, scopes: [Scope], state: ClientRecordState, setup: ClientSetup, createdAt: Date, lastSeenAt: Date? = nil, sessions: Int, paused: Bool? = nil, nameShared: Bool? = nil) {
             self.id = id
             self.label = label
             self.name = name
@@ -1040,6 +1070,7 @@ extension API {
             self.lastSeenAt = lastSeenAt
             self.sessions = sessions
             self.paused = paused
+            self.nameShared = nameShared
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -1054,6 +1085,7 @@ extension API {
             case lastSeenAt
             case sessions
             case paused
+            case nameShared
         }
 
         public init(from decoder: any Decoder) throws {
@@ -1069,6 +1101,7 @@ extension API {
             self.lastSeenAt = try c.decodeAbsentOrValue(Date.self, forKey: .lastSeenAt)
             self.sessions = try c.decode(Int.self, forKey: .sessions)
             self.paused = try c.decodeAbsentOrValue(Bool.self, forKey: .paused)
+            self.nameShared = try c.decodeAbsentOrValue(Bool.self, forKey: .nameShared)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -1084,6 +1117,7 @@ extension API {
             try c.encodeIfPresent(lastSeenAt, forKey: .lastSeenAt)
             try c.encode(sessions, forKey: .sessions)
             try c.encodeIfPresent(paused, forKey: .paused)
+            try c.encodeIfPresent(nameShared, forKey: .nameShared)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -1123,6 +1157,44 @@ extension API {
         case `extension` = "extension"
         case iphone = "iphone"
         case watchFolder = "watch_folder"
+    }
+
+    public struct ClientStamp: APIPayload {
+        public var clientId: ClientID
+        public var clientName: String?
+        public var clientKind: ClientKind?
+
+        public init(clientId: ClientID, clientName: String? = nil, clientKind: ClientKind? = nil) {
+            self.clientId = clientId
+            self.clientName = clientName
+            self.clientKind = clientKind
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case clientId
+            case clientName
+            case clientKind
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.clientId = try c.decode(ClientID.self, forKey: .clientId)
+            self.clientName = try c.decodeAbsentOrValue(String.self, forKey: .clientName)
+            self.clientKind = try c.decodeAbsentOrValue(ClientKind.self, forKey: .clientKind)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(clientId, forKey: .clientId)
+            try c.encodeIfPresent(clientName, forKey: .clientName)
+            try c.encodeIfPresent(clientKind, forKey: .clientKind)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.clientName {
+                APICheck.string(v, at: path + ".clientName", max: 120, into: &issues)
+            }
+        }
     }
 
     /// Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request.
@@ -2441,11 +2513,12 @@ extension API {
         public var viewCount: Int
         public var hiddenAt: Date?
         public var trashedAt: Date?
+        public var trashedBy: ClientStamp?
         public var rev: Int
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -2470,6 +2543,7 @@ extension API {
             self.viewCount = viewCount
             self.hiddenAt = hiddenAt
             self.trashedAt = trashedAt
+            self.trashedBy = trashedBy
             self.rev = rev
             self.tags = tags
             self.collectionIds = collectionIds
@@ -2500,6 +2574,7 @@ extension API {
             case viewCount
             case hiddenAt
             case trashedAt
+            case trashedBy
             case rev
             case tags
             case collectionIds
@@ -2531,6 +2606,7 @@ extension API {
             self.viewCount = try c.decode(Int.self, forKey: .viewCount)
             self.hiddenAt = try c.decodeAbsentOrValue(Date.self, forKey: .hiddenAt)
             self.trashedAt = try c.decodeAbsentOrValue(Date.self, forKey: .trashedAt)
+            self.trashedBy = try c.decodeAbsentOrValue(ClientStamp.self, forKey: .trashedBy)
             self.rev = try c.decode(Int.self, forKey: .rev)
             self.tags = try c.decode([ItemTag].self, forKey: .tags)
             self.collectionIds = try c.decode([CollectionID].self, forKey: .collectionIds)
@@ -2562,6 +2638,7 @@ extension API {
             try c.encode(viewCount, forKey: .viewCount)
             try c.encodeIfPresent(hiddenAt, forKey: .hiddenAt)
             try c.encodeIfPresent(trashedAt, forKey: .trashedAt)
+            try c.encodeIfPresent(trashedBy, forKey: .trashedBy)
             try c.encode(rev, forKey: .rev)
             try c.encode(tags, forKey: .tags)
             try c.encode(collectionIds, forKey: .collectionIds)
@@ -2613,6 +2690,9 @@ extension API {
                 APICheck.number(Double(v), at: path + ".imageTextLength", min: 0, max: 9007199254740991, into: &issues)
             }
             APICheck.number(Double(self.viewCount), at: path + ".viewCount", min: 0, max: 9007199254740991, into: &issues)
+            if let v = self.trashedBy {
+                v.validate(at: path + ".trashedBy", into: &issues)
+            }
             APICheck.number(Double(self.rev), at: path + ".rev", min: 0, max: 9007199254740991, into: &issues)
             for (i0, e0) in self.tags.enumerated() {
                 e0.validate(at: path + ".tags" + "[\(i0)]", into: &issues)
