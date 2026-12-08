@@ -136,3 +136,79 @@ test("the mock's own pictures: 100 added show the note, reading them all takes i
   await expect(note(page)).toHaveCount(0);
   await expect(announcer(page)).toHaveText("Squurl has read your pictures");
 });
+
+test("heard once when it appears: not again as the count grows or the window comes back", async ({
+  page,
+}) => {
+  await openStory(page, "app-reading--quiet");
+  await expect(page.locator(".sq-shell-rail-foot")).toBeVisible();
+  await page.evaluate(() => {
+    const said: string[] = [];
+    (window as unknown as { __said: string[] }).__said = said;
+    const el = document.querySelector("[data-announcer]");
+    if (!el) throw new Error("no announcer");
+    new MutationObserver(() => {
+      if (el.textContent) said.push(el.textContent);
+    }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  const said = () => page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+  await setPending(page, 150);
+  await expect
+    .poll(said)
+    .toEqual([
+      "Reading 150 pictures. 0 done. On this Mac only; nothing is sent anywhere to do it.",
+    ]);
+  await setPending(page, 400);
+  await expect(title(page)).toHaveText("Reading 400 pictures");
+  await setPending(page, 300);
+  await expect(done(page)).toHaveText(/^100 done\./);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  // Longer than the announcer's settle time and the two-second limit.
+  await page.waitForTimeout(2500);
+  expect(await said()).toHaveLength(1);
+  await setPending(page, 0);
+  await expect.poll(said).toHaveLength(2);
+  expect((await said())[1]).toBe("Squurl has read your pictures");
+});
+
+test("focus on Trash stays there when the note goes, and Tab never lands in the note", async ({
+  page,
+  browserName,
+}) => {
+  // WebKit reaches links with Option-Tab, as Safari does.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await openStory(page, "app-reading--quiet");
+  await setPending(page, 150);
+  await expect(note(page)).toBeVisible();
+  const hidden = page.locator(".sq-shell-rail-foot").getByRole("link", { name: /^Hidden/ });
+  await hidden.focus();
+  await page.keyboard.press(`Shift+${tab}`);
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".sq-shell-reading"))).toBe(
+    false,
+  );
+  await hidden.focus();
+  await page.keyboard.press(tab);
+  const onTrash = () =>
+    page.evaluate(() => document.activeElement?.textContent?.trim().startsWith("Trash") ?? false);
+  expect(await onTrash()).toBe(true);
+  await setPending(page, 0);
+  await expect(note(page)).toHaveCount(0);
+  expect(await onTrash()).toBe(true);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});
+
+test("a very large count fits the note without widening the rail", async ({ page }) => {
+  await openStory(page, "app-reading--quiet");
+  const rail = page.locator(".sq-shell-rail");
+  await expect(rail).toBeVisible();
+  const before = await rail.evaluate((el) => el.getBoundingClientRect().width);
+  await setPending(page, 2 ** 31 + 5);
+  await expect(title(page)).toHaveText("Reading 2,147,483,653 pictures");
+  expect(await rail.evaluate((el) => el.getBoundingClientRect().width)).toBe(before);
+  const fits = await note(page).evaluate(
+    (el) =>
+      el.scrollWidth <= el.clientWidth &&
+      [...el.querySelectorAll("p")].every((p) => p.scrollWidth <= p.clientWidth),
+  );
+  expect(fits).toBe(true);
+});
