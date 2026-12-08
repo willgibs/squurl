@@ -121,7 +121,11 @@ rows:
       - packages/api/conformance/scenarios/45-empty-trash.yaml
       - packages/api/conformance/scenarios/46-undo-batch-after-undone.yaml
       - packages/api/conformance/scenarios/54-trash-expire-under-the-app.yaml
+      - packages/api/conformance/scenarios/67-trashed-by.yaml
       - packages/core-mock/src/trash.test.ts
+      - packages/core-mock/src/who-and-twins.test.ts
+      - native/Tests/SquurlCoreTests/WhoAndTwinsCoreTests.swift
+      - native/Tests/SquurlStoreTests/WhoAndTwinsMigrationTests.swift
       - native/Tests/SquurlStoreTests/TrashTests.swift
       - native/Tests/SquurlCoreTests/TrashCoreTests.swift
       - apps/workbench/tests/interaction/shell.spec.ts
@@ -152,6 +156,7 @@ rows:
       - packages/api/conformance/scenarios/61-activity-reads-merge.yaml
       - packages/api/conformance/scenarios/62-activity-reads-no-undo.yaml
       - packages/api/conformance/scenarios/66-activity-changes-only.yaml
+      - packages/api/conformance/scenarios/68-undone-by.yaml
       - packages/core-mock/src/reads.test.ts
       - packages/core-mock/src/sentences.test.ts
       - native/Tests/SquurlStoreTests/ActivityReadTests.swift
@@ -364,7 +369,9 @@ rows:
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/api/conformance/scenarios/63-app-info.yaml
       - packages/api/conformance/scenarios/64-library-storage.yaml
+      - packages/api/conformance/scenarios/69-name-shared.yaml
       - native/Tests/SquurlIPCTests/Service/SettingsFactsTests.swift
+      - native/Tests/SquurlIPCTests/Service/ServiceTwinsTests.swift
       - native/Tests/SquurlShellTests/HostCommandTests.swift
     note: "app.info, library.storage (API 0.12.0), shell.revealLibrary and shell.revealApp answer what the General and About pages need (version, build, an app that runs from a temporary place, where the library is and its size); the pages themselves are not built yet."
   - id: system.snapshots
