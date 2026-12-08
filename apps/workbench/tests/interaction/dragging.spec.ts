@@ -167,12 +167,10 @@ test("Escape ends a drag and nothing is sent; the selection stays", async ({ pag
 test("a drop on All, or anywhere but a target, does nothing", async ({ page }) => {
   await select(page, [0, 1]);
   await lift(page, 1);
-  // Inbox, Unsorted and Rediscover take nothing either.
-  for (const name of [/^Inbox/, "Unsorted", "Rediscover"]) {
-    await over(page, rail(page).getByRole("link", { name }));
-    await expect(label(page)).toHaveCount(0);
-    await expect(rail(page).locator("[data-drop-target]")).toHaveCount(0);
-  }
+  // The Inbox takes nothing either.
+  await over(page, rail(page).getByRole("link", { name: /^Inbox/ }));
+  await expect(label(page)).toHaveCount(0);
+  await expect(rail(page).locator("[data-drop-target]")).toHaveCount(0);
   await over(page, row(page, "All"));
   await expect(stack(page).last()).toBeVisible();
   await expect(label(page)).toHaveCount(0);
@@ -323,6 +321,74 @@ test("the stack fans out as it appears; with reduced motion it appears at once",
   expect(await fans()).toEqual(["none", "none", "none"]);
   await page.keyboard.press("Escape");
   await page.mouse.up();
+});
+
+test("a point between two rail rows belongs to the nearer row, held or clicked", async ({
+  page,
+  browserName,
+}) => {
+  const upper = row(page, "Interiors");
+  const lower = row(page, "Posters");
+  const a = await upper.boundingBox();
+  const b = await lower.boundingBox();
+  if (!a || !b) throw new Error("no rows");
+  // The rows are 30 px tall at a 32 px pitch: the gap between them is 2 px, painted by neither.
+  expect(a.height).toBe(30);
+  const gap = a.y + a.height;
+  expect(b.y - gap).toBe(2);
+  const mid = gap + 1;
+  const x = a.x + a.width / 2;
+  // The gap's two pixel rows. WebKit (the Mac app's engine) reports the pointer at whole pixels,
+  // so there 0.5 px above and below the middle are the same two rows; Chromium hit-tests a
+  // fractional point at the next whole pixel, so it is tested at the whole pixels only.
+  const points =
+    browserName === "webkit"
+      ? [
+          [gap, "Interiors"],
+          [mid - 0.5, "Interiors"],
+          [mid, "Posters"],
+          [mid + 0.5, "Posters"],
+        ]
+      : [
+          [gap, "Interiors"],
+          [mid, "Posters"],
+        ];
+  /** The names of the rows that carry `data-drop-target`. */
+  const lit = () =>
+    rail(page)
+      .locator("[data-drop-target] .sq-rail-label")
+      .evaluateAll((els) => els.map((el) => el.textContent));
+  const ids = await idsAt(page, [0]);
+  const interiors = await collectionId(page, "Interiors");
+  await page.evaluate(
+    async ({ id, items }) =>
+      window.__dragMock?.client.call("collections.removeItems", {
+        id: id as never,
+        itemIds: items as never,
+      }),
+    { id: interiors, items: ids },
+  );
+  await select(page, [0]);
+  await lift(page, 0);
+  await page.mouse.move(x, mid, { steps: 10 });
+  // At the exact middle either neighbor is the nearer one.
+  await expect.poll(lit).toHaveLength(1);
+  expect(["Interiors", "Posters"]).toContain((await lit())[0]);
+  for (const [y, name] of [...points].reverse()) {
+    await page.mouse.move(x, y as number);
+    await expect.poll(lit).toEqual([name]);
+  }
+  await expect(label(page)).toHaveText("Add 1 item to Interiors");
+  await page.mouse.up();
+  await expect.poll(() => inCollection(page, interiors, ids)).toBe(1);
+  await expect(stack(page)).toHaveCount(0);
+  // Without a drag, a click in the gap opens the nearer row.
+  for (const [y, name] of points) {
+    await row(page, "All").click();
+    await expect(row(page, "All")).toHaveAttribute("aria-current", "page");
+    await page.mouse.click(x, y as number);
+    await expect(name === "Interiors" ? upper : lower).toHaveAttribute("aria-current", "page");
+  }
 });
 
 test("a press that moves 4 px or less is a click; past 4 px it is a drag", async ({ page }) => {

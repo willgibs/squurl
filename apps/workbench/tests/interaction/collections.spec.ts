@@ -81,7 +81,7 @@ test("rename in place with F2; Escape cancels; Cmd+Z undoes", async ({ page }) =
 });
 
 // The sample's collections, in order: Typography, Motion (inside Typography), Interiors,
-// Posters, Swiss, Colour studies. These tests use top-level collections with no children.
+// Posters, Swiss, Color studies. These tests use top-level collections with no children.
 const swap = (list: string[], i: number, j: number) => {
   const out = [...list];
   const [x] = out.splice(i, 1);

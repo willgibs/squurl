@@ -209,12 +209,22 @@ test("a long or hostile name is plain text on one line, cleaned, in rows and the
   expect(await page.evaluate(() => (window as { __pwned?: number }).__pwned)).toBeUndefined();
 });
 
+test("no command goes to Boards or shows Rediscover: neither is in 1.0", async ({ page }) => {
+  await open(page);
+  for (const words of ["boards", "rediscover"]) {
+    await field(page).fill(words);
+    await expect(palette(page).getByText(`No results for “${words}”`)).toBeVisible();
+  }
+});
+
 test("a command does what it says", async ({ page }) => {
   await open(page);
-  await page.keyboard.type("go to boards");
-  await expect(group(page, "Commands").getByRole("option", { name: "Go to Boards" })).toBeVisible();
+  await page.keyboard.type("go to collections");
+  await expect(
+    group(page, "Commands").getByRole("option", { name: "Go to Collections" }),
+  ).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Boards" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
   await open(page);
   await page.keyboard.type("search this");
   await expect(
@@ -241,12 +251,12 @@ test("an older answer never replaces a newer one", async ({ page }) => {
 
 test("Return right after typing chooses from the answer to what was typed", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => window.__paletteMock?.hold("go to boards"));
-  await page.keyboard.type("go to boards");
+  await page.evaluate(() => window.__paletteMock?.hold("go to collections"));
+  await page.keyboard.type("go to collections");
   await page.keyboard.press("Enter");
   await expect(palette(page)).toBeVisible();
-  await page.evaluate(() => window.__paletteMock?.release("go to boards"));
-  await expect(page.getByRole("heading", { name: "Boards" })).toBeVisible();
+  await page.evaluate(() => window.__paletteMock?.release("go to collections"));
+  await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
 });
 
 test("Return before the answer on a command that focuses something: it gets focus", async ({
@@ -254,10 +264,10 @@ test("Return before the answer on a command that focuses something: it gets focu
 }) => {
   await page.getByRole("link", { name: "Trash" }).click();
   await open(page);
-  await page.keyboard.type("go to boards");
+  await page.keyboard.type("go to collections");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Boards" })).toBeVisible();
-  // From Boards, so the search field exists only once the choice has been rendered.
+  await expect(page.getByRole("list", { name: "Collections" })).toBeVisible();
+  // From Collections, so the search field exists only once the choice has been rendered.
   await open(page);
   await page.evaluate(() => window.__paletteMock?.hold("search this"));
   await page.keyboard.type("search this");
@@ -271,7 +281,7 @@ test("no results says so, and input-method composition never chooses", async ({ 
   await open(page);
   await page.keyboard.type("zzqx");
   await expect(palette(page).getByText("No results for “zzqx”")).toBeVisible();
-  await field(page).fill("go to boards");
+  await field(page).fill("go to collections");
   await expect(group(page, "Commands").getByRole("option")).toHaveCount(1);
   await field(page).evaluate((el) =>
     el.dispatchEvent(
@@ -279,7 +289,7 @@ test("no results says so, and input-method composition never chooses", async ({ 
     ),
   );
   await expect(palette(page)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Boards" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Collections" })).toHaveCount(0);
 });
 
 test("Return before the answer: the save opens and focus lands on its card, not behind", async ({

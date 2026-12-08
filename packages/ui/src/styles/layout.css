@@ -97,6 +97,7 @@
     color: var(--sq-text-secondary);
   }
   .sq-rail-row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--sq-space-2);
@@ -108,6 +109,25 @@
     text-decoration: none;
     cursor: default;
     transition: background-color var(--sq-dur-hover-out) var(--sq-ease-standard);
+  }
+  /* A point in the 2 px between two rows belongs to the nearer row, for the pointer only: each
+     row answers for one unpainted pixel above and below itself. Two strips rather than one box
+     over the row, so the row's own label and count stay what the pointer is over inside it.
+     WebKit reports the pointer at whole pixels; Chromium hit-tests a fractional point at the
+     next whole pixel, so there the split sits up to 1 px higher. */
+  .sq-rail-row::before,
+  .sq-rail-row::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+  }
+  .sq-rail-row::before {
+    top: -1px;
+  }
+  .sq-rail-row::after {
+    bottom: -1px;
   }
   .sq-rail-row:hover,
   .sq-rail-row[data-preview~="hover"] {

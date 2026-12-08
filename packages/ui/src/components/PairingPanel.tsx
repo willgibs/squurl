@@ -20,7 +20,7 @@ export type PairingLevel = "read" | "add" | "organize";
 
 // Copy exactly as drawn on board R4-Pairing, option B (recipes §15).
 const LEVELS: readonly { level: PairingLevel; name: string; desc: string }[] = [
-  { level: "read", name: "Read", desc: "See saves, collections and boards" },
+  { level: "read", name: "Read", desc: "See saves, collections and tags" },
   { level: "add", name: "Add", desc: "Also save new items to your Inbox" },
   { level: "organize", name: "Organise", desc: "Also tag, file, arrange and move to Trash" },
 ];

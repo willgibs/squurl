@@ -50,13 +50,19 @@ describe("shellCommands", () => {
     expect(now).not.toContain("history.undo");
     expect(now).not.toContain("item.openFocused");
     expect(now).not.toContain("mode.library");
-    expect(now).toContain("mode.boards");
+    expect(now).toContain("mode.collections");
     const later = available(actions({ canUndo: () => true, hasFocused: () => true }));
     expect(later).toContain("history.undo");
     expect(later).toContain("item.openFocused");
-    const boards = available(actions({ mode: () => "boards" }));
-    expect(boards).toContain("mode.library");
-    expect(boards).not.toContain("selection.all");
+    const collections = available(actions({ mode: () => "collections" }));
+    expect(collections).toContain("mode.library");
+    expect(collections).not.toContain("selection.all");
+  });
+
+  it("goes to no Boards and shows no Rediscover: neither is in 1.0", () => {
+    const all = shellCommands(actions());
+    expect(all.map((c) => c.id)).not.toContain("mode.boards");
+    expect(all.filter((c) => /boards|rediscover/i.test(c.label))).toEqual([]);
   });
 
   it("runs the action it names", () => {

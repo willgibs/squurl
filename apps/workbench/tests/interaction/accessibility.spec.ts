@@ -30,7 +30,6 @@ test("landmarks lead to the rail, the toolbar and the grid", async ({ page }) =>
       - navigation "Mode":
         - link "Library"
         - link "Collections"
-        - link "Boards"
       - searchbox "Search this view"
       - toolbar "Library actions":
         - button "View"
@@ -49,8 +48,6 @@ test("the rail is navigation with the current destination marked", async ({ page
     - navigation "Library views":
       - link "All"
       - link /^Inbox(, \\d+)?$/
-      - link "Unsorted"
-      - link "Rediscover"
       - navigation "Collections"
       - link "Hidden"
       - link "Trash"

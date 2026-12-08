@@ -147,7 +147,7 @@ export const LongList: Story = {
       window.__readingMock?.setPending(928);
       await until(() => noteSays("312 done."));
       const list = await until(() =>
-        document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length >= 34
+        document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length >= 32
           ? document.querySelector<HTMLElement>(".sq-shell-rail-list")
           : null,
       );
