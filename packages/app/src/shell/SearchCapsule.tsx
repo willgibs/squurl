@@ -125,7 +125,7 @@ function Chip(props: {
   return (
     <Tooltip content={props.tip}>
       <span
-        className="sq-tag sq-shell-chip"
+        className="sq-tag sq-shell-search-chip"
         data-removable=""
         data-scope={props.scope ? "" : undefined}
         data-collapsible={props.scope ? undefined : ""}
@@ -244,7 +244,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     if (!cap || !input.current) return;
     const controls = [
       ...cap.querySelectorAll<HTMLElement>(
-        ".sq-tag:not([data-collapsed]):not(.sq-shell-chip-collapsed) .sq-tag-remove, .sq-shell-chip-more",
+        ".sq-tag:not([data-collapsed]):not(.sq-shell-search-chip-collapsed) .sq-tag-remove, .sq-shell-search-chip-more",
       ),
     ];
     const take = () => {
@@ -294,7 +294,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       (controls[i + 1] ?? input.current).focus();
     } else if (
       (e.key === "Backspace" || e.key === "Delete") &&
-      !controls[i]?.classList.contains("sq-shell-chip-more")
+      !controls[i]?.classList.contains("sq-shell-search-chip-more")
     ) {
       take();
       controls[i]?.click();
@@ -371,7 +371,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       const w = (el as HTMLElement).offsetWidth;
       if (el === input.current) continue;
       if (el.matches("[data-collapsible], .sq-shell-kind-chip")) chips.push(w);
-      else if (el.matches(".sq-shell-chip-more")) plus = w;
+      else if (el.matches(".sq-shell-search-chip-more")) plus = w;
       else fixed += w + gap;
     }
     const rest = Number.parseFloat(style.getPropertyValue("--sq-search-width")) || 420;
@@ -393,7 +393,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       return (
         <Tag
           key="kinds"
-          className={`sq-shell-tag-token sq-shell-kind-chip${collapsed ? " sq-shell-chip-collapsed" : ""}`}
+          className={`sq-shell-tag-token sq-shell-kind-chip${collapsed ? " sq-shell-search-chip-collapsed" : ""}`}
           onRemove={p.onClearKinds}
           removeLabel={`Remove ${s.name}`}
         >
@@ -463,7 +463,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 render={
                   <button
                     type="button"
-                    className="sq-unbutton sq-tag sq-shell-chip-more"
+                    className="sq-unbutton sq-tag sq-shell-search-chip-more"
                     aria-label={`${hidden.length} more: ${hidden.map((s) => s.name).join(", ")}`}
                   />
                 }
@@ -482,7 +482,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                     requestAnimationFrame(() => input.current?.focus());
                   }}
                 >
-                  <bdi className="sq-shell-chip-more-name">{s.name}</bdi>
+                  <bdi className="sq-shell-search-chip-more-name">{s.name}</bdi>
                   <Icon icon={X} size={12} />
                 </MenuItem>
               ))}
@@ -543,7 +543,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                     const name =
                       c.type === "kinds" ? kindsChip(c.kinds) : conditionName(c, p.catalog);
                     return (
-                      <span key={JSON.stringify(c)} className="sq-tag sq-shell-chip">
+                      <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
                         {iconOf(c, p, p.kindIcon)}
                         <bdi className="sq-shell-tag-token-text">{name}</bdi>
                       </span>

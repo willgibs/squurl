@@ -1515,36 +1515,35 @@
   .sq-toolbar:has(.sq-shell-search-wide):not(:has(.sq-agent-capsule:not([data-folded]))) {
   grid-template-columns: max-content minmax(200px, 1fr) max-content;
 }
-.sq-shell-chip {
+.sq-shell-search-chip {
   flex: none;
   min-width: 0;
   max-width: 170px;
 }
-.sq-shell-chip > .sq-icon,
-.sq-shell-chip > .sq-rail-mosaic,
-.sq-shell-chip > .sq-tag-remove {
+.sq-shell-search-chip > .sq-icon,
+.sq-shell-search-chip > .sq-rail-mosaic {
   flex: none;
 }
 .sq-search > .sq-shell-kind-chip {
   flex: none;
 }
 /* Chips that do not fit wait out of sight, still measured, behind "+N" (decision 7). */
-.sq-shell-chip[data-collapsed],
-.sq-shell-chip-collapsed {
+.sq-shell-search-chip[data-collapsed],
+.sq-shell-search-chip-collapsed {
   position: absolute;
   left: 0;
   visibility: hidden;
   pointer-events: none;
 }
-.sq-shell-chip-more {
+.sq-shell-search-chip-more {
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-.sq-shell-chip-more:focus-visible {
+.sq-shell-search-chip-more:focus-visible {
   outline: none;
   box-shadow: var(--sq-focus-ring);
 }
-.sq-shell-chip-more-name {
+.sq-shell-search-chip-more-name {
   flex: 1;
   min-width: 0;
   max-width: 240px;
@@ -1560,7 +1559,7 @@
   z-index: 1;
   pointer-events: auto;
 }
-.sq-shell-suggest .sq-menu-item > .sq-shell-chip,
+.sq-shell-suggest .sq-menu-item > .sq-shell-search-chip,
 .sq-shell-suggest .sq-menu-item > .sq-icon,
 .sq-shell-suggest-icon {
   flex: none;
