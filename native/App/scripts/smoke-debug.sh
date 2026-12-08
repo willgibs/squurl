@@ -95,6 +95,47 @@ debug_checks() {
     kill -9 "$first" 2>/dev/null || true
   fi
 
+  # A file opened with the app reaches its library as a drop does (the page's own ingest). The
+  # open-documents event goes to this copy by its process id: no LaunchServices launch (which
+  # could start a copy on the real folder), no Finder, no pointer.
+  start
+  first=$pid
+  if serving "$first"; then
+    t="$sandbox/opened"
+    mkdir -p "$t"
+    python3 -I -c 'import os,struct,sys,zlib
+c=lambda k,d:struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d))
+px=os.urandom(3)
+raw=b"".join(b"\0"+px*8 for _ in range(8))
+open(sys.argv[1],"wb").write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBBB",8,8,8,2,0,0,0))+c(b"IDAT",zlib.compress(raw))+c(b"IEND",b""))' "$t/Opened file.png"
+    osascript -l JavaScript -e 'function run(argv) {
+      ObjC.import("Foundation");
+      const target = $.NSAppleEventDescriptor.descriptorWithProcessIdentifier(Number(argv[0]));
+      const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
+        0x61657674, 0x6f646f63, target, -1, 0);
+      const files = $.NSAppleEventDescriptor.listDescriptor;
+      files.insertDescriptorAtIndex($.NSAppleEventDescriptor.descriptorWithFileURL($.NSURL.fileURLWithPath(argv[1])), 0);
+      event.setParamDescriptorForKeyword(files, 0x2d2d2d2d);
+      const error = Ref();
+      const reply = event.sendEventWithOptionsTimeoutError(3, 30, error);
+      return reply.isNil() ? "not sent" : "sent";
+    }' "$first" "$t/Opened file.png" >"$t/send.log" 2>&1 || true
+    got=""
+    for i in $(seq 1 600); do
+      got="$(find "$sandbox/Main.squurllibrary/originals" -type f \
+        -exec cmp -s "$t/Opened file.png" {} \; -print 2>/dev/null | head -1)"
+      [ -n "$got" ] && break
+      sleep 0.1
+    done
+    [ -n "$got" ] && pass "a file opened with the app is in its library" ||
+      fail "a file opened with the app never reached its library ($(head -c 200 "$t/send.log"))"
+    quit "$first" || fail "a quit after a file was opened: exit $code"
+    rm -rf "$t"
+  else
+    fail "the Debug app never served on its sandbox (opened files)"
+    kill -9 "$first" 2>/dev/null || true
+  fi
+
   # Two copies started at the same instant: exactly one serves, the other exits 0.
   start
   first=$pid
