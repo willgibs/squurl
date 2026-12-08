@@ -103,6 +103,21 @@ public struct LibraryPackage: Hashable, Sendable {
         try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
+    /// Refuses a library whose `originals`, `derived` or `snapshots` entry is a symbolic link:
+    /// the store would read, write and prune through it, outside the library. Read with `lstat`,
+    /// so the link itself is judged. A missing folder passes (`ensureFolders` makes it).
+    func checkFolders() throws {
+        for url in [originalsURL, derivedURL, snapshotsURL] {
+            // No trailing slash: `lstat("snapshots/")` would follow the link.
+            let entry = root.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
+            var info = stat()
+            guard lstat(entry.path(percentEncoded: false), &info) == 0 else { continue }
+            if info.st_mode & S_IFMT == S_IFLNK {
+                throw StoreError.unsafeFolder(url.lastPathComponent)
+            }
+        }
+    }
+
     /// Ensures the regenerable folders exist (they may be deleted to save space).
     func ensureFolders() throws {
         for url in [originalsURL, derivedURL, snapshotsURL] {

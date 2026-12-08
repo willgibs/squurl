@@ -104,6 +104,8 @@ public final class LibraryStore: Sendable {
         guard creating || FileManager.default.fileExists(atPath: package.databaseURL.path) else {
             throw StoreError.integrityCheckFailed(["squurl.db is missing"])
         }
+        // Before anything is written: a linked folder would take the writes (and the pruning).
+        try package.checkFolders()
         try package.ensureFolders()
         // Held by the lock, so no other process is adding; this one skips its live copies.
         PartialFiles.sweep(originals: package.originalsURL)
