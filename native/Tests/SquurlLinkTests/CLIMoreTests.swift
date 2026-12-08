@@ -312,6 +312,23 @@ final class Sent: @unchecked Sendable {
         #expect(object(Data(printed.out[1].utf8))["id"] as? String == "two")
     }
 
+    /// cli.md: `rpc --stdio` ignores `--quiet`: every response envelope is printed.
+    @Test func rpcStreamPrintsEveryEnvelopeWhenQuiet() async throws {
+        let app = try app(["library.info": Self.ok(#"{"name":"Main"}"#)])
+        defer { app.stop() }
+        let printed = Printed()
+        var output = printed.output()
+        output.quiet = true
+        let lines = Mutex<[String]>([
+            #"{"v":1,"id":"one","command":"library.info","params":{}}"#,
+            #"{"v":1,"id":"two","command":"nope.nothing","params":{}}"#,
+        ])
+        let code = await CLI(link: cliLink(app.location), output: output)
+            .rpcStream { lines.withLock { $0.isEmpty ? nil : $0.removeFirst() } }
+        #expect(code == 0)
+        #expect(printed.out.map { object(Data($0.utf8))["id"] as? String } == ["one", "two"])
+    }
+
     /// cli.md: `rpc --stdio` ends with 3 when Squurl closes, after answering the envelope it
     /// was waiting on, and reads no further line.
     @Test func rpcStreamEndsWithThreeWhenSquurlCloses() async throws {

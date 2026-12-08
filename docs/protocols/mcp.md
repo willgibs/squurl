@@ -71,7 +71,7 @@ Annotations (2026-07-28 schema, `ToolAnnotations`; defaults readOnly false, dest
 | `search_items` | `items.query`, then `items.get` for the page | read | ✓ · · · | `{ total, items: ItemSummary[], cursor }`; `limit` ≤ 100 (default 30) |
 | `get_items` | `items.get`, then `items.imageText` (20 ids a call) when `withImageText` is true | read | ✓ · · · | `{ items: Item[], missing }`; ≤ 100 ids; with `withImageText`, an item whose picture holds text also has `imageText` and `imageTextTruncated` |
 | `view_image` | `items.media`, then a local file read | read | ✓ · · · | `{ images: [{id, variant, width, height, mime}], missing, pending, unavailable: [{id, reason}] }`, plus `image` content blocks |
-| `find_similar` | `items.similar`, then `items.get` for the rows | read | ✓ · · · | `{ items: ItemSummary[] }`, each with its `distance`, nearest first; `limit` ≤ 100 (default 24) |
+| `find_similar` | `items.similar`, then `items.get` for the rows | read | ✓ · · · | `{ items: ItemSummary[], state }`, each with its `distance`, nearest first; `limit` ≤ 100 (default 24) |
 | `list_collections` | `collections.list` | read | ✓ · · · | `{ collections }` |
 | `list_tags` | `tags.list` | read | ✓ · · · | `{ tags }` |
 | `add_items` | `items.add` | add | · · · ✓ | `{ outcomes, activityId, batchId }`; inputs `url`, `note` or `image` (`base64`, `mime`); ≤ 50 |

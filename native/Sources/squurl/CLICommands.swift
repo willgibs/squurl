@@ -262,8 +262,8 @@ extension CLI {
 
     struct SimilarRequest: Sendable {
         var id: String
-        var collection: String?
-        var tag: String?
+        var collections: [String] = []
+        var tags: [String] = []
         var kinds: [String] = []
         var scope: String?
         var limit = 50
@@ -275,8 +275,8 @@ extension CLI {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
             let filter = try await itemFilter(
-                collections: request.collection.map { [$0] } ?? [],
-                tags: request.tag.map { [$0] } ?? [], kinds: request.kinds, scope: request.scope)
+                collections: request.collections, tags: request.tags, kinds: request.kinds,
+                scope: request.scope)
             var params: [String: Any] = ["id": request.id, "limit": request.limit]
             if !filter.isEmpty { params["filter"] = filter }
             let found = try await call("items.similar", params)

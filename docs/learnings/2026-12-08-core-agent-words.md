@@ -1,0 +1,3 @@
+- The pre-commit hook runs swift format: a long `#expect(a == (cond ? "…" : "…"))` gets rewrapped in the worktree after the commit is made, leaving a stray diff; hoist the expected sentence into a `let` first and run `swift format lint --strict` before committing.
+- `CLI.Output.quiet` is a `var`: a test sets it on `Printed().output()` without touching the shared helper in CLITests.swift.
+- A field of a `CLI.*Request` used by another test file (CLITests.swift builds `SimilarRequest`) breaks the whole SquurlLinkTests build when renamed; grep `Request(` across native/Tests first.

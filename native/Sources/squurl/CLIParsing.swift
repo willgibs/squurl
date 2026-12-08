@@ -151,11 +151,12 @@ struct Similar: AsyncParsableCommand {
     @Argument(help: "The id of the item whose picture to start from.")
     var id: String
 
-    @Option(name: .long, help: "A collection, by name or id.")
-    var collection: String?
+    @Option(
+        name: .long, help: "A collection, by name or id (repeatable: the item is in every one).")
+    var collection: [String] = []
 
-    @Option(name: .long, help: "A tag, by name or id.")
-    var tag: String?
+    @Option(name: .long, help: "A tag, by name or id (repeatable: the item has every one).")
+    var tag: [String] = []
 
     @Option(name: .long, help: "image, gif, video, url, post, note or file (repeatable).")
     var kind: [String] = []
@@ -181,7 +182,7 @@ struct Similar: AsyncParsableCommand {
 
     func run() async throws {
         let request = CLI.SimilarRequest(
-            id: id, collection: collection, tag: tag, kinds: kind, scope: scope, limit: limit)
+            id: id, collections: collection, tags: tag, kinds: kind, scope: scope, limit: limit)
         throw ExitCode(await global.cli().similar(request))
     }
 }

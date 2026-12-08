@@ -71,5 +71,54 @@ import Testing
         ])
         #expect(search.tag == ["a", "b"])
         #expect(search.collection == ["c", "d"])
+        let similar = try Similar.parse([
+            "itm_01JD3V00000000000000000001", "--tag", "a", "--tag", "b", "--collection", "c",
+            "--collection", "d",
+        ])
+        #expect(similar.tag == ["a", "b"])
+        #expect(similar.collection == ["c", "d"])
+    }
+
+    /// `squurl similar --tag A --tag B --collection C --collection D` sends both ids of each.
+    @Test func similarSendsEveryTagAndCollection() async throws {
+        let asked = Mutex<[String]>([])
+        let sent = Mutex<[Data]>([])
+        let app = try FakeApp { peer, _ in
+            serve(peer) { command, params in
+                asked.withLock { $0.append(command) }
+                switch command {
+                case "tags.list":
+                    return
+                        #""status":"ok","result":{"tags":[{"id":"tag_01JD3T00000000000000000001","name":"A"},{"id":"tag_01JD3T00000000000000000002","name":"B"}]}"#
+                case "collections.list":
+                    return
+                        #""status":"ok","result":{"collections":[{"id":"col_01JD3C00000000000000000001","name":"C"},{"id":"col_01JD3C00000000000000000002","name":"D"}]}"#
+                case "items.similar":
+                    let data = try? JSONSerialization.data(withJSONObject: params)
+                    sent.withLock { $0.append(data ?? Data()) }
+                    return #""status":"ok","result":{"rows":[],"distances":[],"state":"ready"}"#
+                default: return nil
+                }
+            }
+        }
+        defer { app.stop() }
+        let parsed = try Similar.parse([
+            "itm_01JD3V00000000000000000001", "--tag", "A", "--tag", "B", "--collection", "C",
+            "--collection", "D",
+        ])
+        let code = await CLI(link: cliLink(app.location), output: Printed().output())
+            .similar(
+                CLI.SimilarRequest(
+                    id: parsed.id, collections: parsed.collection, tags: parsed.tag))
+        #expect(code == 0)
+        let params = object(try #require(sent.withLock { $0.first }))
+        let filter = params["filter"] as? [String: Any]
+        #expect(
+            filter?["tagIds"] as? [String]
+                == ["tag_01JD3T00000000000000000001", "tag_01JD3T00000000000000000002"])
+        #expect(
+            filter?["collectionIds"] as? [String]
+                == ["col_01JD3C00000000000000000001", "col_01JD3C00000000000000000002"])
+        #expect(asked.withLock { $0 }.filter { $0.hasSuffix(".list") }.count == 2)
     }
 }

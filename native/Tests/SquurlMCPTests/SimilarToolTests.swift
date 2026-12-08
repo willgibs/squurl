@@ -63,10 +63,11 @@ import Testing
         #expect(items.compactMap { $0["distance"] } == [0.0076, 0.5])
         #expect(items.first?["tags"] == ["Poster"])
         #expect(items.first?["note"] == nil)
+        #expect(result.structured["state"] == "ready")
         #expect(result.summary == "Returning 2 items.")
     }
 
-    /// The state the core gives is not put into words: no sentence for it is written yet.
+    /// A state other than `ready` is in the answer and, after the count, in one sentence.
     @Test(arguments: ["pending", "none"])
     func otherStatesAnswerWhatThereIs(_ state: String) async {
         let rows = state == "none" ? [] : [Self.near]
@@ -78,7 +79,12 @@ import Testing
         let sent = link.sent.withLock { $0 }.first { $0.command == "items.similar" }
         #expect(sent?.params == ["id": .string(Self.start), "limit": 100])
         #expect(result.structured["items"]?.array?.count == rows.count)
-        #expect(result.summary == (state == "none" ? "Returning 0 items." : "Returning 1 item."))
+        #expect(result.structured["state"] == .string(state))
+        let sentence =
+            state == "none"
+            ? "Returning 0 items. This item has no picture to compare."
+            : "Returning 1 item. Some pictures are not read yet; ask again later for more."
+        #expect(result.summary == sentence)
     }
 
     /// Without the read scope, and while access is paused, `find_similar` is refused exactly as
@@ -116,7 +122,9 @@ import Testing
         let link = Self.link([Self.near], [0.1], state: "ready")
         let h = Harness(link: { _ in link })
         let result = await h.call("find_similar", ["id": .string(Self.start), "tag": "nope"])
+        // Nothing was compared, so there is no `state` to give.
         #expect(result.structured == ["items": []])
+        #expect(result.schemaIssues.isEmpty, "\(result.schemaIssues)")
         #expect(result.summary == "No tag has that name; found 0 items.")
         #expect(link.commands == ["tags.list"])
     }

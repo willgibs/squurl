@@ -368,7 +368,7 @@ enum WriteTools {
     static let undo = Tool(
         name: "undo", title: "Undo",
         description:
-            "Undo this agent's own work: an activity id (act_...), a batch id (bat_...), or last_batch for everything in its current batch. Fails without changing anything if the user edited those records since, if one of them has since been deleted forever, or if it is not this agent's work.",
+            "Undo this agent's own work: an activity id (act_...), a batch id (bat_...), or last_batch for everything in its current batch. Fails without changing anything if the user edited those records since, if one of them has since been deleted forever, or if it is not this agent's work. Searches and other reads are listed in the activity too, but they changed nothing, so they cannot be undone.",
         inputSchema: Schema.object(
             [
                 "target": Schema.described(
@@ -404,7 +404,7 @@ enum WriteTools {
     }
 
     /// The batch `last_batch` means: the link's current batch, else this client's latest
-    /// activity's batch.
+    /// change's batch.
     static func lastBatch(_ context: Context) async throws -> String? {
         if let batch = await context.currentBatch() { return batch.rawValue }
         let recent = try await context.call(
