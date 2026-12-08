@@ -15,11 +15,20 @@ export const DATE_LABELS: Record<DateRange, string> = {
   beforeThisYear: "Before this year",
 };
 
+/** A local calendar day as kept: "YYYY-MM-DD". */
+export type Day = string;
+/** Chosen dates (round 13): local days, To included; either end may be left open. */
+export interface DateSpan {
+  from?: Day;
+  to?: Day;
+}
+
 export type Condition =
   | { type: "tag"; id: TagID }
   | { type: "collection"; id: CollectionID }
   | { type: "kinds"; kinds: ItemKind[] }
   | { type: "added"; range: DateRange }
+  | ({ type: "added" } & DateSpan)
   | { type: "untagged" };
 export type ConditionType = Condition["type"];
 
@@ -193,11 +202,20 @@ export function sameCondition(a: Condition, b: Condition): boolean {
       const k = (b as typeof a).kinds;
       return a.kinds.length === k.length && a.kinds.every((x, i) => x === k[i]);
     }
-    case "added":
-      return a.range === (b as typeof a).range;
+    case "added": {
+      const x = a as AddedFields;
+      const y = b as AddedFields;
+      return x.range === y.range && x.from === y.from && x.to === y.to;
+    }
     case "untagged":
       return true;
   }
+}
+
+type AddedFields = { range?: DateRange } & DateSpan;
+/** The chosen dates of a date condition, or null for a preset or another condition. */
+export function spanOf(c: Condition): DateSpan | null {
+  return c.type === "added" && !("range" in c) ? c : null;
 }
 
 export function sameSearch(a: Search, b: Search): boolean {
@@ -209,7 +227,11 @@ export function sameSearch(a: Search, b: Search): boolean {
 }
 
 /** A condition's shown name, or null when its tag or collection no longer exists. */
-export function conditionName(c: Condition, catalog: Catalog): string | null {
+export function conditionName(
+  c: Condition,
+  catalog: Catalog,
+  clock: Clock = { now: new Date() },
+): string | null {
   switch (c.type) {
     case "tag":
       return catalog.tags.find((t) => t.id === c.id)?.name ?? null;
@@ -218,7 +240,7 @@ export function conditionName(c: Condition, catalog: Catalog): string | null {
     case "kinds":
       return c.kinds.map((k) => catalog.kinds.find((n) => n.id === k)?.name ?? k).join(", ");
     case "added":
-      return DATE_LABELS[c.range];
+      return "range" in c ? DATE_LABELS[c.range] : spanWords(c, clock);
     case "untagged":
       return FORM_LABELS.untagged;
   }
@@ -231,12 +253,14 @@ export function removeLabel(c: Condition, name: string): string {
     : `${FORM_LABELS[FORM_OF[c.type]]}: ${name}. Remove`;
 }
 
-/** The clock a query is worked out by: now, and the person's time zone (the system's if absent). */
+/** The clock a query is worked out by: now, the person's time zone and locale (the system's). */
 export interface Clock {
   now: Date;
   timeZone?: string;
+  locale?: string;
 }
 
+/** The wall clock at an instant in the time zone, as if it were UTC, to the second. */
 function wallClock(t: number, timeZone: string | undefined): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -249,19 +273,93 @@ function wallClock(t: number, timeZone: string | undefined): number {
     second: "numeric",
   }).formatToParts(new Date(t));
   const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  return Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"), n("second"));
+  const wall = new Date(0);
+  wall.setUTCFullYear(n("year"), n("month") - 1, n("day"));
+  wall.setUTCHours(n("hour"), n("minute"), n("second"));
+  return wall.getTime();
 }
 
-/** The instant a day starts in the time zone; the day may be out of range (day 0, day -5). */
-function midnight(y: number, m: number, d: number, timeZone: string | undefined): number {
-  const wall = Date.UTC(y, m, d);
-  let t = wall;
-  for (let i = 0; i < 3; i++) {
-    const next = wall - (wallClock(t, timeZone) - Math.floor(t / 1000) * 1000);
-    if (next === t) break;
-    t = next;
-  }
+const HOUR = 3_600_000;
+const utcDay = (y: number, m: number, d: number): Date => {
+  const t = new Date(0);
+  t.setUTCFullYear(y, m, d);
   return t;
+};
+const pad = (n: number, w = 2) => String(n).padStart(w, "0");
+const dayOfDate = (t: Date): Day =>
+  `${pad(t.getUTCFullYear(), 4)}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+/** A day from its year, month (0 to 11) and day; out-of-range parts roll over. */
+export const dayOf = (y: number, m: number, d: number): Day => dayOfDate(utcDay(y, m, d));
+/** A day's year, month (0 to 11) and day of the month. */
+export function dayParts(day: Day): [number, number, number] {
+  const [y, m, d] = day.split("-").map(Number);
+  return [y ?? 0, (m ?? 1) - 1, d ?? 1];
+}
+export function addDays(day: Day, n: number): Day {
+  const [y, m, d] = dayParts(day);
+  return dayOf(y, m, d + n);
+}
+/** Today in the clock's time zone. */
+export function today(clock: Clock): Day {
+  return dayOfDate(new Date(wallClock(clock.now.getTime(), clock.timeZone)));
+}
+
+/**
+ * The instant a local day starts, from the calendar (never by adding 24 hours). A day whose
+ * midnight does not exist in the zone starts at its first local moment; one whose midnight
+ * comes twice starts at the first.
+ */
+function dayStart(day: Day, timeZone: string | undefined): number {
+  const [y, m, d] = dayParts(day);
+  const wall = utcDay(y, m, d).getTime();
+  let best = Number.POSITIVE_INFINITY;
+  for (const probe of [wall - 36 * HOUR, wall, wall + 36 * HOUR]) {
+    const offset = wallClock(probe, timeZone) - Math.floor(probe / 1000) * 1000;
+    const t = wall - offset;
+    if (wallClock(t, timeZone) >= wall && t < best) best = t;
+  }
+  return best;
+}
+
+/** The two ends in order: a To before the From is swapped with it. */
+export function ordered(span: DateSpan): DateSpan {
+  const { from, to } = span;
+  if (from !== undefined && to !== undefined && to < from) return { from: to, to: from };
+  return { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) };
+}
+
+/**
+ * Local days as the core's bounds, To included: `addedAfter` is the instant From starts less
+ * 1 ms (the contract's bound is strict), `addedBefore` the instant the day after To starts.
+ */
+export function spanBounds(
+  span: DateSpan,
+  clock: Pick<Clock, "timeZone">,
+): Pick<ItemFilter, "addedAfter" | "addedBefore"> {
+  const { from, to } = ordered(span);
+  const iso = (t: number) => new Date(t).toISOString();
+  return {
+    ...(from === undefined ? {} : { addedAfter: iso(dayStart(from, clock.timeZone) - 1) }),
+    ...(to === undefined ? {} : { addedBefore: iso(dayStart(addDays(to, 1), clock.timeZone)) }),
+  };
+}
+
+/** A preset's days, worked out from today. */
+export function rangeSpan(range: DateRange, clock: Clock): DateSpan {
+  const day = today(clock);
+  const [y] = dayParts(day);
+  switch (range) {
+    case "today":
+      return { from: day };
+    case "last7":
+      return { from: addDays(day, -6) };
+    case "last30":
+      return { from: addDays(day, -29) };
+    case "thisYear":
+      return { from: dayOf(y, 0, 1) };
+    case "beforeThisYear":
+      return { to: dayOf(y - 1, 11, 31) };
+  }
 }
 
 /** A date range as the core's bounds, by whole days in the time zone. */
@@ -269,23 +367,179 @@ export function rangeBounds(
   range: DateRange,
   clock: Clock,
 ): Pick<ItemFilter, "addedAfter" | "addedBefore"> {
-  const today = new Date(wallClock(clock.now.getTime(), clock.timeZone));
-  const y = today.getUTCFullYear();
-  const m = today.getUTCMonth();
-  const d = today.getUTCDate();
-  const iso = (t: number) => new Date(t).toISOString();
-  switch (range) {
-    case "today":
-      return { addedAfter: iso(midnight(y, m, d, clock.timeZone)) };
-    case "last7":
-      return { addedAfter: iso(midnight(y, m, d - 6, clock.timeZone)) };
-    case "last30":
-      return { addedAfter: iso(midnight(y, m, d - 29, clock.timeZone)) };
-    case "thisYear":
-      return { addedAfter: iso(midnight(y, 0, 1, clock.timeZone)) };
-    case "beforeThisYear":
-      return { addedBefore: iso(midnight(y, 0, 1, clock.timeZone)) };
+  return spanBounds(rangeSpan(range, clock), clock);
+}
+
+const format = (clock: Clock, o: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(clock.locale, { ...o, timeZone: "UTC" });
+const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
+const NUMERIC: Intl.DateTimeFormatOptions = { month: "numeric", day: "numeric", year: "numeric" };
+const dateOf = (day: Day) => utcDay(...dayParts(day));
+
+/**
+ * A day as a field shows it ("Mar 9, 2026"); without the year ("Mar 9"); or, with `dayOnly`,
+ * without the month ("27", "27, 2025") for the second end of a range within one month.
+ */
+export function dayText(day: Day, clock: Clock, year = true, dayOnly = false): string {
+  const parts = format(clock, year ? SHORT : { month: "short", day: "numeric" }).formatToParts(
+    dateOf(day),
+  );
+  if (dayOnly) {
+    const i = parts.findIndex((p) => p.type === "month");
+    if (parts[i + 1]?.type === "literal") parts.splice(i, 2);
+    else if (i > 0 && parts[i - 1]?.type === "literal") parts.splice(i - 1, 2);
+    else parts.splice(i, 1);
   }
+  return parts
+    .map((p) => p.value)
+    .join("")
+    .trim();
+}
+
+/** The words of chosen dates (round 13): the chip's, or with `every` year the tooltip's. */
+function rangeText(span: DateSpan, clock: Clock, every: boolean, since: string, until: string) {
+  const { from, to } = ordered(span);
+  const current = every ? Number.NaN : dayParts(today(clock))[0];
+  const shown = (day: Day) => dayParts(day)[0] !== current;
+  if (from !== undefined && to !== undefined && from !== to) {
+    const [yf, mf] = dayParts(from);
+    const [yt, mt] = dayParts(to);
+    if (yf !== yt) return `${dayText(from, clock, shown(from))} – ${dayText(to, clock, shown(to))}`;
+    return `${dayText(from, clock, false)} – ${dayText(to, clock, shown(to), mf === mt)}`;
+  }
+  if (from !== undefined && to !== undefined) return dayText(from, clock, shown(from));
+  if (from !== undefined) return `${since}${dayText(from, clock, shown(from))}`;
+  if (to !== undefined) return `${until}${dayText(to, clock, shown(to))}`;
+  return "";
+}
+
+/** The chip's words: "Mar 9 – 27", "Since Mar 9", "Nov 3, 2025 – Feb 2". */
+export function spanWords(span: DateSpan, clock: Clock): string {
+  return rangeText(span, clock, false, "Since ", "Until ");
+}
+
+/** The chip's tooltip: "Added Mar 9 – 27, 2026. Click to change the dates." */
+export function spanTip(span: DateSpan, clock: Clock): string {
+  return `Added ${rangeText(span, clock, true, "since ", "until ")}. Click to change the dates.`;
+}
+
+/** The sentence that replaces the picker's hint after a date that cannot be read. */
+export function dateMistake(clock: Clock): string {
+  return `Type a date like ${dayText(today(clock), clock)}.`;
+}
+
+/** The order of the month, day and year in one of the locale's forms. */
+function orderOf(clock: Clock, o: Intl.DateTimeFormatOptions) {
+  const parts = format(clock, o).formatToParts(utcDay(2026, 10, 23));
+  return {
+    order: parts.map((p) => p.type).filter((t) => t === "month" || t === "day" || t === "year"),
+    separators: parts.filter((p) => p.type === "literal").map((p) => p.value.trim()),
+  };
+}
+
+function validDay(y: number, m: number, d: number): Day | null {
+  if (!(y >= 1 && y <= 9999 && m >= 1 && m <= 12 && d >= 1)) return null;
+  const day = dayOf(y, m - 1, d);
+  return dayParts(day)[2] === d ? day : null;
+}
+
+/**
+ * A typed day (round 13): the form a field shows ("Mar 9, 2026"), the same without the year,
+ * the locale's numeric form with or without the year ("3/9/2026", "3/9"; a two-digit year is
+ * 20YY) and ISO "2026-03-09"; spaces at either end are ignored. Anything else is null.
+ */
+export function parseDay(text: string, clock: Clock): Day | null {
+  const t = text.trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
+  if (iso) return validDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+  const year = (s: string | undefined) =>
+    s === undefined ? dayParts(today(clock))[0] : s.length === 2 ? 2000 + Number(s) : Number(s);
+  const tokens = t.match(/\p{L}+\.?|\d+/gu) ?? [];
+  // Between the tokens only spaces, commas, dots, slashes and dashes.
+  if (t.replace(/\p{L}+\.?|\d+/gu, "").replace(/[\s,./-]/g, "") !== "") return null;
+  if (tokens.some((x) => /^\d+$/.test(x) && x.length > 4)) return null;
+  const words = tokens.filter((x) => !/^\d/.test(x));
+  if (words.length === 1) {
+    const { order } = orderOf(clock, SHORT);
+    const have = tokens.length === 3 ? order : order.filter((x) => x !== "year");
+    if (tokens.length !== have.length) return null;
+    const at = (type: string) => tokens[have.indexOf(type as never)];
+    const name = (at("month") ?? "").replace(/\.$/, "").toLowerCase();
+    const month = Array.from({ length: 12 }, (_, m) =>
+      (
+        format(clock, SHORT)
+          .formatToParts(utcDay(2026, m, 15))
+          .find((p) => p.type === "month")?.value ?? ""
+      )
+        .replace(/\.$/, "")
+        .toLowerCase(),
+    ).indexOf(name);
+    const y = at("year");
+    if (month < 0 || (y !== undefined && y.length !== 4 && y.length !== 2)) return null;
+    if (!/^\d{1,2}$/.test(at("day") ?? "")) return null;
+    return validDay(year(y), month + 1, Number(at("day")));
+  }
+  if (words.length > 0 || tokens.length < 2 || tokens.length > 3) return null;
+  const { order, separators } = orderOf(clock, NUMERIC);
+  const between = t.split(/\d+/).slice(1, -1);
+  const sep = separators.find((s) => s !== "") ?? "/";
+  if (between.some((s) => s.trim() !== sep)) return null;
+  const have = tokens.length === 3 ? order : order.filter((x) => x !== "year");
+  const at = (type: string) => tokens[have.indexOf(type as never)];
+  const y = at("year");
+  if (y !== undefined && y.length !== 4 && y.length !== 2) return null;
+  if ((at("month") ?? "").length > 2 || (at("day") ?? "").length > 2) return null;
+  return validDay(year(y), Number(at("month")), Number(at("day")));
+}
+
+/** "March 2026": the month's title. */
+export function monthTitle(y: number, m: number, clock: Clock): string {
+  return format(clock, { month: "long", year: "numeric" }).format(utcDay(y, m, 1));
+}
+
+/** A day's full name for a screen reader: "Monday, March 9, 2026". */
+export function dayName(day: Day, clock: Clock): string {
+  return format(clock, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(dateOf(day));
+}
+
+/** The locale's first day of the week, 0 for Sunday (Sunday when the engine cannot say). */
+export function firstWeekday(clock: Clock): number {
+  try {
+    const locale = new Intl.Locale(
+      clock.locale ?? new Intl.DateTimeFormat().resolvedOptions().locale,
+    ) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    const info = locale.getWeekInfo?.() ?? locale.weekInfo;
+    return info ? info.firstDay % 7 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** The weekday letters in the month's order: S M T W T F S in en-US. */
+export function weekdayLetters(clock: Clock): string[] {
+  const first = firstWeekday(clock);
+  // 2026-03-01 is a Sunday.
+  return Array.from({ length: 7 }, (_, i) =>
+    format(clock, { weekday: "narrow" }).format(utcDay(2026, 2, 1 + ((first + i) % 7))),
+  );
+}
+
+/** The month's days in weeks, null before the first day. */
+export function monthDays(y: number, m: number, clock: Clock): (Day | null)[] {
+  const start = (utcDay(y, m, 1).getUTCDay() - firstWeekday(clock) + 7) % 7;
+  const count = dayParts(dayOf(y, m + 1, 0))[2];
+  return [
+    ...Array.from({ length: start }, () => null),
+    ...Array.from({ length: count }, (_, i) => dayOf(y, m, i + 1)),
+  ];
 }
 
 /** The contract allows at most this many tags and collections in one filter. */
@@ -300,7 +554,8 @@ export function conditionsFilter(list: readonly Condition[], clock: Clock): Item
     if (c.type === "tag") tagIds.push(c.id);
     else if (c.type === "collection") collectionIds.push(c.id);
     else if (c.type === "kinds" && c.kinds.length > 0) filter.kinds = [...c.kinds];
-    else if (c.type === "added") Object.assign(filter, rangeBounds(c.range, clock));
+    else if (c.type === "added")
+      Object.assign(filter, "range" in c ? rangeBounds(c.range, clock) : spanBounds(c, clock));
     else if (c.type === "untagged") filter.untagged = true;
   }
   if (tagIds.length > 0) filter.tagIds = tagIds.slice(0, MAX_IDS);

@@ -136,29 +136,29 @@ describe("dates", () => {
   it("counts whole days from midnight in the person's time zone", () => {
     // 00:30 on 2 March in New York is still 1 March's evening in Los Angeles.
     const ny = at("2026-03-02T05:30:00.000Z", "America/New_York");
-    expect(rangeBounds("today", ny)).toEqual({ addedAfter: "2026-03-02T05:00:00.000Z" });
-    expect(rangeBounds("last7", ny)).toEqual({ addedAfter: "2026-02-24T05:00:00.000Z" });
-    expect(rangeBounds("last30", ny)).toEqual({ addedAfter: "2026-02-01T05:00:00.000Z" });
+    expect(rangeBounds("today", ny)).toEqual({ addedAfter: "2026-03-02T04:59:59.999Z" });
+    expect(rangeBounds("last7", ny)).toEqual({ addedAfter: "2026-02-24T04:59:59.999Z" });
+    expect(rangeBounds("last30", ny)).toEqual({ addedAfter: "2026-02-01T04:59:59.999Z" });
     const la = at("2026-03-02T05:30:00.000Z", "America/Los_Angeles");
-    expect(rangeBounds("today", la)).toEqual({ addedAfter: "2026-03-01T08:00:00.000Z" });
+    expect(rangeBounds("today", la)).toEqual({ addedAfter: "2026-03-01T07:59:59.999Z" });
   });
   it("works a range out again after midnight and across a year's end", () => {
     const before = at("2026-12-31T22:59:00.000Z", "Europe/Berlin");
     const after = at("2026-12-31T23:01:00.000Z", "Europe/Berlin");
-    expect(rangeBounds("today", before)).toEqual({ addedAfter: "2026-12-30T23:00:00.000Z" });
-    expect(rangeBounds("today", after)).toEqual({ addedAfter: "2026-12-31T23:00:00.000Z" });
-    expect(rangeBounds("thisYear", before)).toEqual({ addedAfter: "2025-12-31T23:00:00.000Z" });
-    expect(rangeBounds("thisYear", after)).toEqual({ addedAfter: "2026-12-31T23:00:00.000Z" });
+    expect(rangeBounds("today", before)).toEqual({ addedAfter: "2026-12-30T22:59:59.999Z" });
+    expect(rangeBounds("today", after)).toEqual({ addedAfter: "2026-12-31T22:59:59.999Z" });
+    expect(rangeBounds("thisYear", before)).toEqual({ addedAfter: "2025-12-31T22:59:59.999Z" });
+    expect(rangeBounds("thisYear", after)).toEqual({ addedAfter: "2026-12-31T22:59:59.999Z" });
     expect(rangeBounds("beforeThisYear", after)).toEqual({
       addedBefore: "2026-12-31T23:00:00.000Z",
     });
-    expect(rangeBounds("last7", after)).toEqual({ addedAfter: "2026-12-25T23:00:00.000Z" });
+    expect(rangeBounds("last7", after)).toEqual({ addedAfter: "2026-12-25T22:59:59.999Z" });
   });
   it("keeps whole days across a change of the clocks", () => {
     // Summer time starts in New York on 8 March 2026.
     const ny = at("2026-03-09T12:00:00.000Z", "America/New_York");
-    expect(rangeBounds("today", ny)).toEqual({ addedAfter: "2026-03-09T04:00:00.000Z" });
-    expect(rangeBounds("last7", ny)).toEqual({ addedAfter: "2026-03-03T05:00:00.000Z" });
+    expect(rangeBounds("today", ny)).toEqual({ addedAfter: "2026-03-09T03:59:59.999Z" });
+    expect(rangeBounds("last7", ny)).toEqual({ addedAfter: "2026-03-03T04:59:59.999Z" });
   });
 });
 
@@ -181,7 +181,7 @@ describe("conditionsFilter", () => {
       tagIds: ["t1", "t2"],
       collectionIds: ["c1"],
       kinds: ["image", "video"],
-      addedAfter: "2026-06-15T00:00:00.000Z",
+      addedAfter: "2026-06-14T23:59:59.999Z",
       untagged: true,
     });
     expect(conditionsFilter([], clock)).toEqual({});
