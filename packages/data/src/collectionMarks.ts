@@ -141,7 +141,8 @@ export class CollectionMarks {
       if (id !== this.current) this.unseen.set(id, e.clientName);
       live.set(id, e.clientName);
     }
-    this.sync();
+    // Not sync(): the watch may hear this event after us; it counts the app as working anyway.
+    this.emit();
   }
 
   private sync(): void {

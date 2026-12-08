@@ -131,6 +131,29 @@ describe("CollectionMarks", () => {
     expect(marks.lineFor(picks)).toBeNull();
   });
 
+  it("is Ember whichever of the two hears an event first", async () => {
+    const lib = new MockLibrary({ items: 30, seed: 1, agentAccess: true });
+    const own = createCoreClient(inProcessTransport(lib.connect()));
+    const clock = manualClock();
+    const watch = new AgentWatch(own, { clock });
+    const marks = new CollectionMarks(own, watch);
+    marks.start();
+    watch.start();
+    const claude = createCoreClient(
+      inProcessTransport(
+        lib.connect({ kind: "agent", name: "Claude Desktop", scopes: ["organize"] }),
+      ),
+    );
+    const made = await claude.call("collections.create", { name: "Picks" });
+    const id = made.collection.id as CollectionID;
+    expect(marks.getSnapshot().marks.get(id)).toEqual({
+      working: true,
+      clientName: "Claude Desktop",
+    });
+    clock.advance(AGENT_WORKING_MS);
+    expect(marks.getSnapshot().marks.get(id)?.working).toBe(false);
+  });
+
   it("marks nothing for a read or for the window's own change", async () => {
     const { own, marks, agent, items, picks } = await setup();
     await agent("Claude Desktop").call("items.query", { filter: { collectionIds: [picks] } });
