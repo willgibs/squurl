@@ -494,6 +494,8 @@ test("after the card leaves, focus is not lost to the page body", async ({ page 
     () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
   );
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  // The grid's own rule, as after Delete: the card that took the place of the one that left.
+  await expect(card(page, 0)).toBeFocused();
 });
 
 test("the same in the Inbox: focus is not lost to the page body", async ({ page }) => {
@@ -504,6 +506,8 @@ test("the same in the Inbox: focus is not lost to the page body", async ({ page 
     () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
   );
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  // The grid's own rule, as after Delete: the card that took the place of the one that left.
+  await expect(card(page, 0)).toBeFocused();
 });
 
 test("the rail's rows by keyboard, in order, with their names", async ({ page, browserName }) => {
