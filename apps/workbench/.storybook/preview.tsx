@@ -3,6 +3,14 @@ import type { Decorator, Preview } from "@storybook/react-vite";
 import { useEffect } from "react";
 import "./preview.css";
 
+// Storybook's built-in "highlight" feature (nothing here uses it) watches the page with a
+// ResizeObserver on <body> that it creates again at every change of the page. A change made while
+// the app's own observers deliver (the grid laying out as the window resizes) leaves that new
+// observation undelivered, and WebKit reports "ResizeObserver loop completed with undelivered
+// notifications" as a page error. The app does not do this; the story harness does. Storybook's
+// own guard against starting it twice keeps it off.
+Object.assign(globalThis, { __STORYBOOK_HIGHLIGHT_INITIALIZED: true });
+
 /**
  * Sets the same root attributes a design-token system would:
  *   data-scheme="light|dark"   from the toolbar (or the URL: ?globals=scheme:dark)
