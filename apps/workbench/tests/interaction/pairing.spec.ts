@@ -61,6 +61,8 @@ test("a request shows the panel with Read chosen and focus off Allow", async ({ 
   await open(page, "request");
   await armed(page, "Claude Desktop");
   await expect(panel(page)).toContainText("Through Squurl’s built-in MCP server, on this Mac");
+  // Boards are not in 1.0, so Read names what an app can see today.
+  await expect(panel(page)).toContainText("See saves, collections and tags");
   await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
   await expect(radio(page, "Read")).toBeFocused();
   await expect(allow(page)).not.toBeFocused();
