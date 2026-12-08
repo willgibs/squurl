@@ -67,6 +67,10 @@ export interface CommandPaletteProps {
   onFocusLost?: () => void;
   /** Stories: the row drawn active before any key is pressed. */
   defaultActive?: string;
+  /** Drawn in the field before the text: a search's chips. */
+  chips?: ReactNode;
+  /** A key in the field, before the palette's own: preventing its default keeps it from them. */
+  onInputKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
 }
 
 /** The first case-insensitive match of `needle` in `text`, as [before, match, after]. */
@@ -119,6 +123,8 @@ export function CommandPalette({
   pending = false,
   onFocusLost,
   defaultActive,
+  chips,
+  onInputKeyDown,
 }: CommandPaletteProps): ReactElement {
   const uid = useId();
   const listId = `${uid}-list`;
@@ -202,6 +208,10 @@ export function CommandPalette({
     // Nothing typed here acts on the page behind (the shell listens on the window).
     e.stopPropagation();
     if (composing(e)) return;
+    if (onInputKeyDown && e.target === input.current) {
+      onInputKeyDown(e as KeyboardEvent<HTMLInputElement>);
+      if (e.defaultPrevented) return;
+    }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       move(e.key === "ArrowDown" ? 1 : -1);
@@ -243,6 +253,7 @@ export function CommandPalette({
             <span className="sq-palette-search-icon">
               <Icon icon={Search} size={20} />
             </span>
+            {chips}
             <input
               ref={(el) => {
                 input.current = el;

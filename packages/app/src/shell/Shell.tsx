@@ -97,6 +97,7 @@ import {
   ViewLine,
 } from "./States.tsx";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
+import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { useSearchConditions } from "./useSearchConditions.tsx";
 import {
   collectionOf,
@@ -268,6 +269,7 @@ export function Shell({
     [mode, view, text, order, kinds, chipFilter],
   );
   const query = useItemQuery(client, viewQuery);
+  const pictureNotes = usePictureCaptions(client, viewQuery?.filter.text ?? "");
 
   const grid = useRef<GridHandle<ItemID, Item>>(null);
   const morph = useRef<FocusMorphHandle<ItemID>>(null);
@@ -1055,6 +1057,30 @@ export function Shell({
   onViewRef.current = onView;
   const openCollection = useCallback((c: Collection) => onView(collectionView(c.id)), [onView]);
   const openTag = useCallback((t: Tag) => onView(tagView(t.id)), [onView]);
+  // Round 11, board 3, w9: the palette carries the toolbar's search over and runs its own.
+  const paletteSearch = useMemo(
+    () => ({
+      view,
+      words: search,
+      conditions: [
+        ...conditions.chips,
+        ...(kinds.length > 0 ? [{ type: "kinds" as const, kinds: [...kinds] }] : []),
+      ],
+    }),
+    [view, search, conditions.chips, kinds],
+  );
+  const { onRemember } = conditions.props;
+  const runSearch = useCallback(
+    (s: { view: ViewId; words: string; conditions: readonly Condition[] }) => {
+      onView(s.view);
+      setSearch(s.words);
+      const k = s.conditions.find((c) => c.type === "kinds");
+      clearChips(s.conditions.filter((c) => c.type !== "kinds"));
+      setKinds(k?.type === "kinds" ? k.kinds : []);
+      onRemember({ words: s.words, conditions: [...s.conditions] });
+    },
+    [onView, clearChips, onRemember],
+  );
   // The palette closed and what had focus before it is gone (a menu item, a removed card).
   const paletteFocusLost = useCallback(() => grid.current?.focus(), []);
   // The token's remove button: the library without the tag, keeping any text being searched.
@@ -1300,6 +1326,8 @@ export function Shell({
                 : viewQuery?.sort === "most_viewed"
                   ? { captionOf: viewedOf, captionIcon: VIEWED }
                   : {})}
+              noteOf={pictureNotes.noteOf}
+              onVisibleIds={pictureNotes.onVisibleIds}
               aria-label={collection ? "Collection" : "Library"}
               onProgress={onProgress}
               onError={onGridError}
@@ -1464,6 +1492,10 @@ export function Shell({
           openCollection={openCollection}
           openTag={openTag}
           onFocusLost={paletteFocusLost}
+          search={paletteSearch}
+          catalog={conditions.props.catalog}
+          markOf={conditions.props.markOf}
+          onRunSearch={runSearch}
           actions={{
             mode: () => state.current.mode,
             setMode,

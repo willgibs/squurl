@@ -1,0 +1,320 @@
+// Round 11, board 3, w9: the palette carries the toolbar's search over (its place, words and
+// chips), takes the same typed forms through `@squurl/data`'s conditions, and its first row runs
+// the search in the grid. Nothing here reaches the toolbar until a row is chosen.
+import type { CollectionID, ItemKind } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import {
+  type Catalog,
+  type Condition,
+  choices,
+  choose,
+  complete,
+  conditionName,
+  conditionsFilter,
+  type Form,
+  removeCondition,
+  removeLabel,
+  searchWords,
+  typedForm,
+} from "@squurl/data";
+import { Icon, type PaletteGroup, type PaletteOption, PaletteTile } from "@squurl/ui";
+import {
+  CalendarDays,
+  Folder,
+  FolderOpen,
+  LayoutGrid,
+  type LucideIcon,
+  Search as SearchIcon,
+  TagIcon,
+  TagX,
+  X,
+} from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { KIND_ICONS } from "../shell/ShellToolbar.tsx";
+import {
+  collectionOf,
+  kindsChip,
+  placeName,
+  queryFor,
+  tagOf,
+  type ViewId,
+} from "../shell/views.ts";
+
+/** A search as the toolbar holds it: its place, its words and its chips, the kinds among them. */
+export interface PaletteSearchState {
+  view: ViewId;
+  words: string;
+  conditions: readonly Condition[];
+}
+
+export interface PaletteConditionsProps {
+  /** The toolbar's search, carried in at each opening. */
+  search: PaletteSearchState;
+  catalog: Catalog;
+  /** A collection's mark (its four colors), as the rail shows it. */
+  markOf(id: CollectionID): ReactNode;
+  /** Runs a search in the grid. */
+  onRunSearch(search: PaletteSearchState): void;
+}
+
+const FORM_ICONS: Record<Form, LucideIcon> = {
+  tag: TagIcon,
+  in: Folder,
+  kind: LayoutGrid,
+  added: CalendarDays,
+  untagged: TagX,
+};
+// The search capsule's list titles; the kinds' list, untitled there, takes its button's word.
+const TYPED_TITLES: Record<Form, string> = {
+  tag: "Tags",
+  in: "Collections",
+  kind: "Kind",
+  added: "Added",
+  untagged: "Untagged",
+};
+const ORDER: Condition["type"][] = ["tag", "collection", "kinds", "added", "untagged"];
+const DEBOUNCE_MS = 120;
+
+const kindsOf = (list: readonly Condition[]): ItemKind[] => {
+  const k = list.find((c) => c.type === "kinds");
+  return k?.type === "kinds" ? k.kinds : [];
+};
+
+function iconOf(c: Condition, markOf: (id: CollectionID) => ReactNode): ReactNode {
+  if (c.type === "collection") return markOf(c.id);
+  if (c.type === "kinds") return <Icon icon={KIND_ICONS[c.kinds[0] ?? "image"]} size={14} />;
+  return (
+    <Icon
+      icon={FORM_ICONS[c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged"]}
+      size={14}
+    />
+  );
+}
+
+/** One chip, as the search capsule draws it: its name isolated, stopping at 170 px, with its ×. */
+function Chip(props: {
+  icon: ReactNode;
+  name: string;
+  label: string;
+  onRemove(): void;
+}): ReactElement {
+  return (
+    <span className="sq-tag sq-shell-search-chip" data-removable="">
+      {props.icon}
+      <bdi className="sq-shell-tag-token-text">{props.name}</bdi>
+      <button
+        type="button"
+        className="sq-unbutton sq-tag-remove"
+        aria-label={props.label}
+        tabIndex={-1}
+        onClick={(e) => e.detail <= 1 && props.onRemove()}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        <Icon icon={X} size={10} />
+      </button>
+    </span>
+  );
+}
+
+export function usePaletteConditions(client: CoreClient, open: boolean, p: PaletteConditionsProps) {
+  const [view, setView] = useState<ViewId>(p.search.view);
+  const [words, setWords] = useState(p.search.words);
+  const [conds, setConds] = useState<readonly Condition[]>(p.search.conditions);
+  // Each opening starts from the toolbar's search.
+  const [shownOpen, setShownOpen] = useState(open);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) {
+      setView(p.search.view);
+      setWords(p.search.words);
+      setConds(p.search.conditions);
+    }
+  }
+  const { catalog, markOf, onRunSearch } = p;
+  const typed = typedForm(words);
+  const offered = typed ? choices(typed, catalog) : [];
+  /** The words the core sees: without a typed form still being written. */
+  const coreWords = searchWords(words, catalog).trim();
+  const started = coreWords !== "" || conds.length > 0;
+  const placeView: ViewId = started ? view : "all";
+  const scope = collectionOf(placeView);
+  const tag = tagOf(placeView);
+  const placeLabel = scope ? (catalog.collections.find((c) => c.id === scope)?.name ?? null) : null;
+  const tagLabel = tag ? (catalog.tags.find((t) => t.id === tag)?.name ?? null) : null;
+  const shown = useMemo(
+    () =>
+      [...conds]
+        .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
+        .map((c) => ({
+          c,
+          name: c.type === "kinds" ? kindsChip(c.kinds) : conditionName(c, catalog),
+        }))
+        .filter((s): s is { c: Condition; name: string } => s.name !== null),
+    [conds, catalog],
+  );
+
+  // The total of the search as it stands in the palette, asked once typing pauses.
+  const query = useMemo(() => {
+    if (!started) return null;
+    const chips = conds.filter((c) => c.type !== "kinds");
+    return queryFor(
+      view,
+      coreWords,
+      "newest",
+      kindsOf(conds),
+      conditionsFilter(chips, { now: new Date() }),
+    );
+  }, [started, view, coreWords, conds]);
+  const key = query ? JSON.stringify(query) : "";
+  const [count, setCount] = useState<{ key: string; total: number } | null>(null);
+  useEffect(() => {
+    if (!open || !query) return;
+    let live = true;
+    const t = setTimeout(() => {
+      client.call("items.query", { ...query, limit: 1 }).then(
+        (r) => live && setCount({ key, total: r.total }),
+        () => {},
+      );
+    }, DEBOUNCE_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [client, open, query, key]);
+  const total = count?.key === key ? count.total : null;
+
+  const removeLast = useCallback(() => {
+    const last = shown.at(-1);
+    if (last) setConds(removeCondition(conds, last.c));
+    else if (tag || scope) setView("all");
+  }, [shown, conds, tag, scope]);
+
+  const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    const el = e.currentTarget;
+    const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
+    if (e.key === "Backspace" && atStart && (shown.length > 0 || tag || scope)) {
+      e.preventDefault();
+      removeLast();
+    } else if (e.key === "Tab" && typed && offered[0]) {
+      e.preventDefault();
+      setWords(complete(words, typed, offered[0].name));
+    }
+  };
+
+  const chips =
+    tagLabel !== null || placeLabel !== null || shown.length > 0 ? (
+      <span className="sq-shell-palette-chips">
+        {placeLabel !== null ? (
+          <Chip
+            icon={<Icon icon={FolderOpen} size={14} />}
+            name={`In ${placeLabel}`}
+            label={`In ${placeLabel}. Remove`}
+            onRemove={() => setView("all")}
+          />
+        ) : null}
+        {tagLabel !== null ? (
+          <Chip
+            icon={<Icon icon={TagIcon} size={14} />}
+            name={tagLabel}
+            label={removeLabel({ type: "tag", id: tag as never }, tagLabel)}
+            onRemove={() => setView("all")}
+          />
+        ) : null}
+        {shown.map((s) => (
+          <Chip
+            key={JSON.stringify(s.c)}
+            icon={iconOf(s.c, markOf)}
+            name={s.name}
+            label={removeLabel(s.c, s.name)}
+            onRemove={() => setConds(removeCondition(conds, s.c))}
+          />
+        ))}
+      </span>
+    ) : null;
+
+  /** Rows before the palette's own groups, and what each does; a choice keeps the palette open. */
+  const rows = (run: Map<string, () => void>, stay: Set<string>): PaletteGroup[] => {
+    const out: PaletteGroup[] = [];
+    if (typed && offered.length > 0) {
+      out.push({
+        id: "typed",
+        label: TYPED_TITLES[typed.form],
+        options: offered.map((o, i): PaletteOption => {
+          const id = `typed:${i}`;
+          stay.add(id);
+          run.set(id, () => {
+            const next = choose({ words, conditions: [...conds] }, typed, o.condition);
+            setWords(next.words);
+            setConds(next.conditions);
+          });
+          return {
+            id,
+            title: o.name,
+            compact: true,
+            leading: <PaletteTile compact>{iconOf(o.condition, markOf)}</PaletteTile>,
+          };
+        }),
+      });
+    }
+    if (total !== null) {
+      const place = placeName(placeView, placeLabel ?? "");
+      run.set("search:run", () => onRunSearch({ view: placeView, words, conditions: conds }));
+      out.push({
+        id: "search",
+        label: "Search",
+        options: [
+          {
+            id: "search:run",
+            title: `Show ${total.toLocaleString()} ${total === 1 ? "item" : "items"} in ${place}`,
+            compact: true,
+            shortcut: ["↵"],
+            leading: (
+              <PaletteTile compact>
+                <Icon icon={SearchIcon} size={14} />
+              </PaletteTile>
+            ),
+          },
+        ],
+      });
+    }
+    return out;
+  };
+
+  /** "Clear conditions", listed first among the commands while there are chips. */
+  const clearRow = (run: Map<string, () => void>): PaletteOption | null => {
+    if (conds.length === 0) return null;
+    run.set("search:clear", () => onRunSearch({ view: placeView, words, conditions: [] }));
+    return {
+      id: "search:clear",
+      title: "Clear conditions",
+      compact: true,
+      leading: (
+        <PaletteTile compact>
+          <Icon icon={X} size={14} />
+        </PaletteTile>
+      ),
+    };
+  };
+
+  return {
+    words,
+    setWords,
+    /** The text the palette's own groups answer. */
+    coreWords,
+    chips,
+    hasChips: shown.length > 0 || tagLabel !== null || placeLabel !== null,
+    /** The first row's total is still being asked for. */
+    pending: query !== null && total === null,
+    onInputKeyDown,
+    rows,
+    clearRow,
+  };
+}

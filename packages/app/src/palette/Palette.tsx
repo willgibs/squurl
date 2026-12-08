@@ -36,6 +36,7 @@ import {
 import { flushSync } from "react-dom";
 import type { MediaUse } from "../host.ts";
 import { type ShellCommandActions, useShellCommands } from "./builtins.ts";
+import { type PaletteConditionsProps, usePaletteConditions } from "./conditions.tsx";
 import { type PaletteCommand, paletteCommands } from "./registry.ts";
 
 /** Rows per group while searching (saves are limited by the query itself). */
@@ -45,7 +46,7 @@ const COMMANDS = 6;
 /** Untrusted names are cut here; the row's ellipsis does the rest. */
 const NAME_MAX = 200;
 
-export interface PaletteProps {
+export interface PaletteProps extends PaletteConditionsProps {
   client: CoreClient;
   snap: LibrarySnapshot | null;
   /** An image for a save's thumbnail, or undefined for its colour alone. */
@@ -104,9 +105,11 @@ export function Palette({
   onOpenChange,
   actions: shellActions,
   onFocusLost,
+  ...searchProps
 }: PaletteProps): ReactElement {
   useShellCommands(shellActions);
-  const [value, setValue] = useState("");
+  const cond = usePaletteConditions(client, open, searchProps);
+  const value = cond.words;
   // Created in an effect, so StrictMode's mount, unmount, mount gets a live one.
   const [search, setSearch] = useState<PaletteSearch | null>(null);
   useEffect(() => {
@@ -123,24 +126,14 @@ export function Palette({
     paletteCommands.getVersion,
   );
 
-  // Each opening starts empty.
-  const [shownOpen, setShownOpen] = useState(open);
-  if (open !== shownOpen) {
-    setShownOpen(open);
-    if (open) setValue("");
-  }
-  // Before the first frame of an opening, so it never shows the last search's results.
+  // Each opening starts with the toolbar's search (usePaletteConditions). The saves are asked for
+  // its words without a typed form still being written; before the first frame of an opening, so
+  // an empty one never shows the last search's results.
+  const coreWords = cond.coreWords;
   useLayoutEffect(() => {
-    if (open) search?.setText("");
-  }, [open, search]);
-
-  const onValueChange = useCallback(
-    (v: string) => {
-      setValue(v);
-      search?.setText(v);
-    },
-    [search],
-  );
+    if (open) search?.setText(coreWords);
+  }, [open, search, coreWords]);
+  const onValueChange = cond.setWords;
 
   // What the list shows answers `saves.text`: names and commands are matched against the same
   // text as the saves, so the whole list changes at once when the core answers.
@@ -149,10 +142,13 @@ export function Palette({
   const tags = snap?.tags;
   const mosaics = snap?.mosaics;
   const actions = useRef(new Map<string, () => void>());
+  /** Rows that act inside the palette (a typed form's values): choosing one keeps it open. */
+  const staying = useRef(new Set<string>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: commandsVersion re-reads the registry; open re-reads `available`.
   const groups = useMemo((): PaletteGroup[] => {
     const run = new Map<string, () => void>();
-    const out: PaletteGroup[] = [];
+    const stay = new Set<string>();
+    const out: PaletteGroup[] = cond.rows(run, stay);
     const names = new Map((collections ?? []).map((c) => [c.id, clean(c.name)]));
     if (text && saves.items && saves.items.length > 0) {
       out.push({
@@ -237,34 +233,40 @@ export function Palette({
     const cmds: PaletteCommand[] = text
       ? matchByName(all, text, (c) => [c.label, ...(c.keywords ?? [])], COMMANDS)
       : all;
-    if (cmds.length > 0) {
+    const clear = cond.clearRow(run);
+    if (cmds.length > 0 || clear) {
       out.push({
         id: "commands",
         label: "Commands",
-        options: cmds.map((c): PaletteOption => {
-          const id = `command:${c.id}`;
-          run.set(id, c.run);
-          return {
-            id,
-            title: c.label,
-            compact: true,
-            ...(c.shortcut ? { shortcut: c.shortcut } : {}),
-            ...(c.icon
-              ? {
-                  leading: (
-                    <PaletteTile compact>
-                      <Icon icon={c.icon} size={14} />
-                    </PaletteTile>
-                  ),
-                }
-              : {}),
-          };
-        }),
+        options: [
+          ...(clear ? [clear] : []),
+          ...cmds.map((c): PaletteOption => {
+            const id = `command:${c.id}`;
+            run.set(id, c.run);
+            return {
+              id,
+              title: c.label,
+              compact: true,
+              ...(c.shortcut ? { shortcut: c.shortcut } : {}),
+              ...(c.icon
+                ? {
+                    leading: (
+                      <PaletteTile compact>
+                        <Icon icon={c.icon} size={14} />
+                      </PaletteTile>
+                    ),
+                  }
+                : {}),
+            };
+          }),
+        ],
       });
     }
     actions.current = run;
+    staying.current = stay;
     return out;
   }, [
+    cond,
     text,
     saves,
     collections,
@@ -281,6 +283,10 @@ export function Palette({
   const onChoose = useCallback(
     (option: PaletteOption) => {
       const act = actions.current.get(option.id);
+      if (staying.current.has(option.id)) {
+        act?.();
+        return;
+      }
       // Close first, so focus is back where it was before the choice moves it anywhere. The
       // choice's own updates are committed at once too: a choice made once a late answer arrives
       // runs outside any event, and a command that focuses something on the next frame (Search
@@ -301,18 +307,24 @@ export function Palette({
       onValueChange={onValueChange}
       groups={groups}
       match={text}
-      pending={paletteText(value) !== text}
+      pending={paletteText(coreWords) !== text || cond.pending}
       onChoose={onChoose}
       onClose={onClose}
       {...(onFocusLost ? { onFocusLost } : {})}
       // UNDRAWN: the field's placeholder and the no-results line.
       placeholder="Search saves, collections, tags and commands"
       emptyText={text && saves.items ? `No results for “${cleanUntrustedText(text, 60)}”` : null}
+      chips={cond.chips}
+      onInputKeyDown={cond.onInputKeyDown}
       footer={
-        <>
-          <PaletteHint keys={["↑", "↓"]}>Move</PaletteHint>
-          <PaletteHint keys={["↵"]}>Open</PaletteHint>
-        </>
+        cond.hasChips ? (
+          <PaletteHint keys={["⌫"]}>at the start removes the last chip</PaletteHint>
+        ) : (
+          <>
+            <PaletteHint keys={["↑", "↓"]}>Move</PaletteHint>
+            <PaletteHint keys={["↵"]}>Open</PaletteHint>
+          </>
+        )
       }
     />
   );
