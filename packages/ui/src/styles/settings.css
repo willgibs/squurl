@@ -596,4 +596,40 @@
     font: var(--sq-type-body);
     color: var(--sq-text-secondary);
   }
+  /* Browser (board R11-4, w2 and w6): a row is the board's 60 px, its 24 px letter tile (radius 6)
+     beside the name and the state line under both; the note leads the page while the app runs
+     from a temporary place. The tile is the built one, in its size on the board. */
+  .sq-browser-row {
+    min-height: 60px;
+    padding: 8px 16px;
+  }
+  .sq-browser-text {
+    gap: 2px;
+  }
+  .sq-browser-name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .sq-agents-tile.sq-browser-tile {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+  .sq-browser-place {
+    display: flex;
+    align-items: center;
+    gap: var(--sq-space-3);
+    padding: 12px 16px;
+  }
+  .sq-browser-place > .sq-icon {
+    flex: none;
+    color: var(--sq-icon-default);
+  }
+  .sq-browser-place-title {
+    font: var(--sq-type-ui);
+    font-weight: var(--sq-weight-semibold);
+  }
 }

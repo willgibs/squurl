@@ -1,0 +1,233 @@
+import { Switch as BaseSwitch } from "@base-ui/react/switch";
+import { Info } from "lucide-react";
+import { type ReactElement, type Ref, useId, useRef } from "react";
+import { type AgentsNotice, lastUsed, timeOfDay } from "./AgentsPage.tsx";
+import { Button } from "./Button.tsx";
+import { tileLetter } from "./untrusted.ts";
+import { Icon } from "./util.tsx";
+
+/** One browser on this Mac as the core lists it (`extension.browsers`). */
+export interface BrowserView {
+  id: string;
+  /** The browser's own name, from the core's fixed list ("Google Chrome"). */
+  name: string;
+  enabled: boolean;
+  /** The last time the extension connected from this browser; absent when it never has. */
+  extensionSeenAt?: string | undefined;
+  /** The last save that arrived from this browser; absent when none has. */
+  lastSaveAt?: string | undefined;
+}
+
+export interface BrowserPageProps {
+  /** The page heading, where focus starts. */
+  headingRef?: Ref<HTMLHeadingElement>;
+  /** Until the first read answers, and when it fails, only the header shows. */
+  status: "loading" | "ready" | "error";
+  /** In the core's order; empty when no browser was found. */
+  browsers: readonly BrowserView[];
+  /** Per browser, the state a change on its way asks for. */
+  changing?: ReadonlyMap<string, boolean> | undefined;
+  /** No browser can be turned on or off: the note leads the page and every switch is still. */
+  blocked?: { title: string; text: string } | undefined;
+  /** "Show in Finder" in the note; absent where the host cannot show the app. */
+  onShowApp?: (() => void) | undefined;
+  onChange: (id: string, enabled: boolean) => void;
+  notices?: readonly AgentsNotice[];
+  onDismissNotice?: (id: string) => void;
+  now?: number;
+  timeZone?: string | undefined;
+}
+
+/**
+ * What a browser's row says (R11-4, w2 and w6), from what the core knows and nothing more: the
+ * app cannot tell whether the extension is installed in a browser it has never heard from.
+ */
+export function browserLine(
+  b: BrowserView,
+  {
+    now,
+    timeZone,
+    blocked = false,
+  }: { now: number; timeZone?: string | undefined; blocked?: boolean },
+): string {
+  if (b.enabled && blocked) return "Can’t connect while Squurl runs from a temporary place";
+  if (!b.enabled) return b.extensionSeenAt ? "Extension installed · turned off" : "Turned off";
+  if (!b.extensionSeenAt) {
+    return "No extension found. Install it from the browser’s store, then come back.";
+  }
+  if (!b.lastSaveAt) return "Extension connected";
+  const at = Date.parse(b.lastSaveAt);
+  const when = lastUsed(b.lastSaveAt, now, timeZone);
+  // A time of day is today's: "today at 14:02". Other days as the Agents page writes them.
+  const today = when === timeOfDay(at, timeZone);
+  return `Extension connected · last save ${today ? `today at ${when}` : when}`;
+}
+
+/**
+ * Settings → Browser (board R11-4, w2 and w6): one row per browser the core finds, each with the
+ * extension's switch. A switch shows a change only once the core confirms it, is still while the
+ * change is on its way, and a refusal leaves it as it was (the host adds a notice). NOT BUILT:
+ * "How to install" (there is no page to send a person to yet).
+ */
+export function BrowserPage(props: BrowserPageProps): ReactElement {
+  const id = useId();
+  const now = props.now ?? Date.now();
+  return (
+    <section className="sq-settings-page" aria-labelledby={id}>
+      <header className="sq-settings-page-header">
+        <h1 id={id} ref={props.headingRef} tabIndex={-1} className="sq-agents-title">
+          Browser
+        </h1>
+        <p className="sq-agents-lede">
+          Save images, links and pages from your browser with the Squurl extension. Saves arrive in
+          your Inbox.
+        </p>
+      </header>
+      {(props.notices ?? []).map((n) => (
+        <div key={n.id} className="sq-agents-panel sq-agents-banner" role="alert">
+          <span className="sq-agents-grow">{n.text}</span>
+          <Button variant="neutral" onClick={() => props.onDismissNotice?.(n.id)}>
+            Dismiss
+          </Button>
+        </div>
+      ))}
+      {props.status !== "ready" ? null : (
+        <>
+          {props.blocked ? <PlaceNote {...props.blocked} onShow={props.onShowApp} /> : null}
+          {props.browsers.length > 0 ? (
+            <>
+              <h2 className="sq-agents-h2">Browsers on this Mac</h2>
+              <ul className="sq-agents-panel sq-agents-list">
+                {props.browsers.map((b) => (
+                  <BrowserRow
+                    key={b.id}
+                    browser={b}
+                    line={browserLine(b, {
+                      now,
+                      timeZone: props.timeZone,
+                      blocked: !!props.blocked,
+                    })}
+                    turning={props.changing?.get(b.id)}
+                    still={!!props.blocked}
+                    onChange={props.onChange}
+                  />
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <h2 className="sq-agents-h2">While a browser is off</h2>
+          <div className="sq-agents-panel">
+            <div className="sq-settings-row">
+              <div className="sq-settings-row-text">
+                <span className="sq-settings-row-title">Saves are not kept</span>
+                <span className="sq-settings-row-detail">
+                  The extension says Squurl is off and saves nothing. Turn the browser on here to
+                  save again.
+                </span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function BrowserRow({
+  browser,
+  line,
+  turning,
+  still,
+  onChange,
+}: {
+  browser: BrowserView;
+  line: string;
+  /** The state a change on its way asks for. */
+  turning: boolean | undefined;
+  /** Blocked: shown as it is, and cannot be changed. */
+  still: boolean;
+  onChange: (id: string, enabled: boolean) => void;
+}): ReactElement {
+  const id = useId();
+  // The second click of a double click is not another change.
+  const repeated = useRef(false);
+  const pending = turning !== undefined;
+  return (
+    <li className="sq-settings-row sq-browser-row" aria-busy={pending || undefined}>
+      <div className="sq-settings-row-text sq-browser-text">
+        <span className="sq-browser-name">
+          <span className="sq-agents-tile sq-browser-tile" aria-hidden="true">
+            {tileLetter(browser.name)}
+          </span>
+          <bdi className="sq-settings-row-title">{browser.name}</bdi>
+        </span>
+        <span id={`${id}-line`} className="sq-settings-row-detail" aria-live="polite">
+          {pending ? (turning ? "Turning on…" : "Turning off…") : line}
+        </span>
+      </div>
+      <BaseSwitch.Root
+        className="sq-unbutton sq-switch"
+        render={<button type="button" />}
+        nativeButton
+        checked={browser.enabled}
+        disabled={still}
+        readOnly={pending}
+        aria-label={`${browser.name}, extension`}
+        aria-describedby={`${id}-line`}
+        onClickCapture={(e) => {
+          repeated.current = e.detail > 1;
+        }}
+        onKeyDown={(e) => {
+          // A held Return turns it once: the keys it repeats are not more clicks.
+          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+        }}
+        onCheckedChange={(next: boolean) => {
+          if (!pending && !repeated.current) onChange(browser.id, next);
+        }}
+      >
+        <BaseSwitch.Thumb className="sq-switch-thumb" />
+      </BaseSwitch.Root>
+    </li>
+  );
+}
+
+/** The temporary place, where it bites (w6): the rail card's words, leading the page. */
+function PlaceNote({
+  title,
+  text,
+  onShow,
+}: {
+  title: string;
+  text: string;
+  onShow: (() => void) | undefined;
+}): ReactElement {
+  const id = useId();
+  return (
+    <div className="sq-agents-panel sq-browser-place">
+      <Icon icon={Info} />
+      <div className="sq-settings-row-text">
+        <span id={`${id}-title`} className="sq-browser-place-title">
+          {title}
+        </span>
+        <span id={`${id}-text`} className="sq-settings-row-detail">
+          {text}
+        </span>
+      </div>
+      {onShow ? (
+        <Button
+          size="sm"
+          aria-describedby={`${id}-title ${id}-text`}
+          onClick={(e) => {
+            // A double click shows the app once: its second click is not another.
+            if (e.detail <= 1) onShow();
+          }}
+          onKeyDown={(e) => {
+            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+          }}
+        >
+          Show in Finder
+        </Button>
+      ) : null}
+    </div>
+  );
+}

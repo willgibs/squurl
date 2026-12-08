@@ -27,6 +27,12 @@ export {
   lastUsed,
 } from "./components/AgentsPage.tsx";
 export {
+  BrowserPage,
+  type BrowserPageProps,
+  type BrowserView,
+  browserLine,
+} from "./components/BrowserPage.tsx";
+export {
   Button,
   type ButtonProps,
   type ButtonSize,
