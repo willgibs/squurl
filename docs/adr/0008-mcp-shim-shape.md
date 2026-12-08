@@ -18,5 +18,5 @@ Agents reach Squurl through `squurl mcp`, a stdio shim with no SDK. MCP's curren
 ## Consequences
 
 - Two dispatch paths in the shim, one decision at the first message.
-- Proposed for 0.2, answered by the per-library core: `items.media` and `items.similar`. Until the shim is built against 0.2, `view_image` and `find_similar` are not in its list.
+- Proposed for 0.2, answered by the per-library core: `items.media` and `items.similar`. Both are in the contract (`items.media` since 0.4.0, `items.similar` since 0.9.0), and `view_image` and `find_similar` are in the shim's list.
 - Details: `docs/protocols/mcp.md`.

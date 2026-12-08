@@ -10,7 +10,7 @@
     /// `squurl rpc --stdio --library <dir> --service <folder>`: the rpc host plus the app-level
     /// service on a real socket, for the socket conformance adapter. `<folder>` stands in for
     /// the app's support folder: `clients.json`, `credentials/`, `Inbox/` and `run/core.sock`.
-    /// The `app` session's `clients.*` and `inbox.*` go to the service, as the bridge does.
+    /// The `app` session's `layer: service` commands go to the service, as the bridge does.
     final class ServiceHost: Sendable {
         let service: ClientService
         let core: Core

@@ -366,8 +366,8 @@ extension ServiceError {
 }
 
 /// One connection's session: every request is checked by the service against the identity
-/// from `welcome`, passed unchanged; `clients.*` and `inbox.*` go to the service, everything
-/// else to a core session opened with the client's current name and scopes.
+/// from `welcome`, passed unchanged; the `layer: service` commands go to the service,
+/// everything else to a core session opened with the client's current name and scopes.
 final class JoinedSession: SocketSession {
     let events: AsyncStream<Data>
     private let service: ClientService

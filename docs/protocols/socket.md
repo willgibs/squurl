@@ -1,12 +1,12 @@
 # The local socket and client identity
 
-Status: accepted (2026-11-13). Contract: Core API 0.14.0 (`packages/api`). Decision record: `docs/adr/0007`.
+Status: accepted (2026-11-13). Contract: the Core API (`packages/api`; its version is `API_VERSION` there). Decision record: `docs/adr/0007`.
 
 Every client other than the interface reaches the app through one Unix domain socket that the running app owns: the `squurl` CLI, the `squurl mcp` shim and `SquurlNativeHost`. The interface uses the web view bridge instead. Two layers answer on the socket: the **app-level service** (handshake, pairing, the client registry, pause, batches, the Inbox) and the **per-library core** (the Core API commands of the open library). Each accepted connection becomes one core session (client id, kind, name, scopes). Inside a session the messages are the Core API envelopes from `packages/api/src/envelope.ts`, unchanged.
 
 ## The honest boundary
 
-Any process running as the same macOS user can reach the socket, read the token files below, read `squurl.db` directly, and even impersonate the app by binding its own socket while Squurl is closed. A token identifies a client so the core can apply its scopes and label its activity; it does not stop local malware. Labels, names, kinds and origins sent in `hello` are claims; the only one checked is that the token belongs to that label and kind. The real controls are: agent access is off until the user turns it on; every action is visible and logged with its client; every change undoes in one click; and one switch pauses every `agent` and `cli` session. Settings → Agents says this in plain words. Nothing below should be read as a stronger claim; the file checks exist to stop accidents and other users, not same-user code.
+Any process running as the same macOS user can reach the socket, read the token files below, read `squurl.db` directly, and even impersonate the app by binding its own socket while Squurl is closed. A token identifies a client so the core can apply its scopes and label its activity; it does not stop local malware. Labels, names, kinds and origins sent in `hello` are claims; the only one checked is that the token belongs to that label and kind. The real controls are: agent access is off until the user turns it on; every action is visible and logged with its client; every change undoes in one click; and one switch pauses every `agent` and `cli` session. The pause holds agent apps and the command line. It does not hold the browser extension: a program on this Mac that can read the extension's credential can still add items, and each such item is listed in the activity under the browser extension's name. Settings → Agents says this in plain words. Nothing below should be read as a stronger claim; the file checks exist to stop accidents and other users, not same-user code.
 
 ## Location
 
@@ -219,7 +219,7 @@ Flow B, declined:
 
 ## Contract commands and events for clients
 
-All are in the contract (API 0.4.0, `packages/api/src/clients.ts`), settings scope, so the app only. The app-level service answers them; the bridge routes `clients.*` there, not to the library core. They never appear in the activity log.
+All are in the contract (API 0.4.0, `packages/api/src/clients.ts`), settings scope, so the app only. The app-level service answers them; the bridge routes the `layer: service` commands there, not to the library core. They never appear in the activity log.
 
 | Command | What it does |
 |---|---|
@@ -232,7 +232,7 @@ All are in the contract (API 0.4.0, `packages/api/src/clients.ts`), settings sco
 | `clients.setPaused` | Pauses or resumes one client. |
 | `clients.remove` | Deletes a revoked client's record. |
 | `clients.resetRegistry` | Starts a new, empty registry; every client pairs again. |
-| `clients.setupText` | The text Copy setup copies for an agent app. |
+| `clients.setupText` | The text that Connect an app's Copy button copies for an agent app. |
 
 The same service answers what Settings shows (API 0.12.0, `packages/api/src/app.ts` and `library.ts`), settings scope too: `app.info` (the app's version, its build and whether it runs from a place that will vanish) and `library.storage` (the library folder's path with the home folder written as `~`, and its size once measured in the background). The extension in each browser is turned on and off through it as well (API 0.13.0, `packages/api/src/extension.ts`), settings scope: `extension.browsers` and `extension.setBrowser` (`native-host.md`, "The extension in each browser").
 

@@ -15,8 +15,8 @@ public final class CoreConnection: Sendable {
     public static let eventName = "core.event"
 
     private let session: Task<Session, any Error>
-    /// The app-level service, which answers the page's `clients.*` and `inbox.*` (the same one
-    /// the socket uses). Nil, or a task that ends in nil, leaves them to the session.
+    /// The app-level service, which answers the page's `layer: service` commands (the same
+    /// one the socket uses). Nil, or a task that ends in nil, leaves them to the session.
     private let service: Task<AppService?, Never>?
 
     /// `session` is still opening when the window loads; requests wait for it.

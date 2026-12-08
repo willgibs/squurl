@@ -238,9 +238,9 @@ public final class Core: Sendable {
         }
     }
 
-    // Permanent deletion is not in API 0.1 (trash is undoable and keeps files). When it lands
-    // (emptying the trash, deleting for good), call `ingest.removeDerived(ids)` once the store
-    // delete has committed, as ingest keeps derived files while a deletion can be undone.
+    // Deleting for good (emptying the Trash, `items.deleteForever`) removes an item's files in the
+    // store, after the delete commits and only the item's own (LibraryStore+Trash.swift); never
+    // call `ingest.removeDerived(ids)` for it.
 
     /// Reads the pixel size from an image header at add time, so the grid can lay an item out
     /// before the worker has looked at it, and sizes derived files for `items.media` (within

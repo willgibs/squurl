@@ -1,0 +1,2 @@
+- Comments that name which commands go to the service should say "the `layer: service` commands", not a list; the list went stale when `extension.*`, `app.info` and `library.storage` joined it.
+- Line 3 of each docs/protocols file no longer names a contract number; the version is `API_VERSION` in `packages/api`.

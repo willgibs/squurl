@@ -97,8 +97,8 @@ public struct ServicePaths: Sendable {
 }
 
 /// The app-level service for the running app (`docs/protocols/socket.md`): one `ClientService`
-/// that both the socket and the page's `clients.*` and `inbox.*` reach, the socket server joined
-/// to it, and the Inbox importer. Only the running app serves; it stops at quit.
+/// that both the socket and the page's `layer: service` commands reach, the socket server
+/// joined to it, and the Inbox importer. Only the running app serves; it stops at quit.
 public final class AppService: Sendable {
     public let paths: ServicePaths
     public let service: ClientService
@@ -188,7 +188,7 @@ public final class AppService: Sendable {
 
     /// Starts serving once `library` has opened. Ends in nil when it did not open, or when the
     /// service cannot start (another copy of the app holds the socket): the app then runs without
-    /// serving, and the page's `clients.*` go to its session, which refuses them.
+    /// serving, and the page's `layer: service` commands go to its session, which refuses them.
     public static func start(
         library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
         lock: InstanceLock? = nil

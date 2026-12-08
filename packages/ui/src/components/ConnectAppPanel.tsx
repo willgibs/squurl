@@ -30,7 +30,7 @@ export const COPIED_MS = 2000;
 const Path = ({ children }: { children: string }) => <b className="sq-connect-mono">{children}</b>;
 
 /**
- * Where each app keeps the text, from docs/protocols/mcp.md ("Writing the agent app's config").
+ * Where each app keeps the text, from docs/protocols/mcp.md ("Setting up an agent app (the person pastes the text)").
  * The board words Claude Desktop and Claude Code; Cursor and VS Code follow Claude Desktop's
  * "Add this to <file>." with their own files.
  */
