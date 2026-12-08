@@ -109,13 +109,17 @@ struct MCPBinaryTests {
         let missed = try await agent.call("search_items", ["text": "bauhaus"])
         #expect(Self.ids(missed) == [])
 
-        // The reads are listed too, newest first, each with `read`; the add is the oldest.
+        // The reads are listed too, newest first, each with `read`; the add is the oldest. Each
+        // command's reads join one row: three searches and three gets (contract 0.15.0).
         let before = try await agent.call("list_activity", ["mine": true])
         let activities = before.structured["activities"] as? [[String: Any]] ?? []
         #expect(
             activities.map { $0["command"] as? String } == [
-                "items.query", "items.get", "items.query", "items.get", "items.query", "items.get",
-                "items.add",
+                "items.query", "items.get", "items.add",
+            ])
+        #expect(
+            activities.dropLast().map { ($0["read"] as? [String: Any])?["calls"] as? Int } == [
+                3, 3,
             ])
         #expect(activities.dropLast().allSatisfy { $0["read"] is [String: Any] })
         #expect(activities.last?["read"] == nil)
