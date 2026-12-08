@@ -1,7 +1,7 @@
 import { commandTable } from "@squurl/api/commands";
 import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limits";
 import { changeWords } from "@squurl/ui";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ACTIVITY_KEPT,
   AGENTS_PAUSED,
@@ -17,6 +17,9 @@ import {
   deleteForeverTitle,
   emptyTrashText,
   failureMessage,
+  READ_ALL,
+  readingDone,
+  readingTitle,
   TRASH_EMPTY_TEXT,
   TRASH_LINE,
 } from "./messages.ts";
@@ -225,5 +228,27 @@ describe("an agent at work", () => {
     // Before the history is read: the feed's table, as the feed shows a change without words.
     expect(agentRowWords({ command: "tags.add" })).toBe("Tagged items");
     expect(agentRowWords({ command: "items.query", summary: "Searched" })).toBe("Searched");
+  });
+});
+
+describe("the reading note's words", () => {
+  it("say the board's lines with the person's digit grouping", () => {
+    expect(readingDone(312)).toBe(
+      `${(312).toLocaleString()} done. On this Mac only; nothing is sent anywhere to do it.`,
+    );
+    expect(READ_ALL).toBe("Squurl has read your pictures");
+    // Another locale's grouping: the numbers follow it, nothing is fixed to en-US.
+    const german = new Intl.NumberFormat("de-DE");
+    const spy = vi.spyOn(Number.prototype, "toLocaleString").mockImplementation(function (
+      this: number,
+    ) {
+      return german.format(this);
+    });
+    try {
+      expect(readingTitle(1240)).toBe("Reading 1.240 pictures");
+      expect(readingDone(1240)).toMatch(/^1\.240 done\. /);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
