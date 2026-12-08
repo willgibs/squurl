@@ -1,0 +1,4 @@
+- `LibraryStore` reads `library.info` after `analysis.ready` through `readInfoSoon` (at most every `READING_INFO_GAP_MS`, with a trailing read); do not add the info refetch back to the 50 ms debounce for that event.
+- A story can stand in for the core's pending count by replacing `library.analysis.pendingCount` on its own `MockLibrary` and calling `library.emit({ event: "analysis.ready", … })`; see `Reading.stories.tsx` (`window.__readingMock.setPending`).
+- `items.add` in the mock dedupes identical bytes: give each test PNG a tEXt chunk whose keyword is not "Squurl text" (`distinctPng` in packages/data/src/reading.test.ts).
+- The snap matrix writes four baselines per story (light and dark, full and reduced motion); a test-only story needs the `no-snap` tag.
