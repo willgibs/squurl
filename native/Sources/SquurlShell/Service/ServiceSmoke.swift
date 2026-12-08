@@ -152,7 +152,7 @@ import SquurlSpool
                         ])
                     ])
                 ]), sourceApp: "Squurl smoke")
-            _ = try app.importer.spool.write(draft)
+            _ = try app.importer?.spool.write(draft)
         } catch {
             check("Inbox entry spooled", false, "\(error)")
             return checks
