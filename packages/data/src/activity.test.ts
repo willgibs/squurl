@@ -360,3 +360,40 @@ describe("whose activity the feed lists", () => {
     ).toBe(false);
   });
 });
+
+describe("the core's order and times", () => {
+  it("a merged read keeps its place while its time moves on: the store never sorts again", async () => {
+    const a = (id: string, at: string, read?: boolean) => ({
+      id,
+      batchId: "bat_1",
+      clientId: "cli_1",
+      clientName: "Claude Desktop",
+      clientKind: "agent",
+      command: read ? "items.query" : "tags.add",
+      summary: read ? "Searched the library" : "Tagged 2 items with type",
+      at,
+      ...(read ? { read: { calls: 3, items: 12 } } : {}),
+    });
+    // Listed by id, newest first; the read (a2) was merged into later, so its time is the newest.
+    const activities = [
+      a("act_3", "2026-11-13T21:45:00Z"),
+      a("act_2", "2026-11-13T21:50:00Z", true),
+      a("act_1", "2026-11-13T21:40:00Z"),
+    ];
+    const client = {
+      subscribe: () => () => {},
+      onReconnect: () => () => {},
+      call: async (command: string) =>
+        command === "history.list" ? { activities, hasMore: false } : { clients: [] },
+    } as unknown as CoreClient;
+    const store = new ActivityStore(client);
+    stores.push(store);
+    await store.start();
+    const [s] = store.getSnapshot().sessions;
+    expect(s?.changes.map((c) => [c.id, c.at])).toEqual([
+      ["act_3", "2026-11-13T21:45:00Z"],
+      ["act_2", "2026-11-13T21:50:00Z"],
+      ["act_1", "2026-11-13T21:40:00Z"],
+    ]);
+  });
+});

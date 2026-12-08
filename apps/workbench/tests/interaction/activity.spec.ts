@@ -244,3 +244,30 @@ test("Undo session on a session with reads and changes undoes only the changes",
   expect((await undone(page)).sort()).toEqual(["collections.addItems", "collections.create"]);
   expect(await page.evaluate(() => window.__settingsMock?.sent("history.undo"))).toBe(1);
 });
+
+test("Undo session on a mixed session and on a removed app's session sends one undo each, on a double click and a held Return", async ({
+  page,
+}) => {
+  await open(page, "reads-and-removed");
+  await recent(page).getByRole("button", { name: "Show all" }).click();
+  const sent = () => page.evaluate(() => window.__settingsMock?.sent("history.undo"));
+  await page.evaluate(() => window.__settingsMock?.hold("history.undo"));
+  await settings(page).getByRole("button", { name: "Undo session of Claude Desktop" }).dblclick();
+  await settings(page).getByRole("button", { name: "Undo session of Zed" }).focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(settings(page).getByRole("button", { name: "Undoing…" })).toHaveCount(2);
+  expect(await undone(page)).toEqual([]);
+  await page.evaluate(() => window.__settingsMock?.release("history.undo"));
+  await expect(settings(page).getByText("Undone", { exact: true })).toHaveCount(2);
+  expect(await sent()).toBe(2);
+  expect((await undone(page)).sort()).toEqual([
+    "collections.addItems",
+    "collections.create",
+    "tags.add",
+  ]);
+  // Focus left the pressed Undo session: it is on the page's heading, never the page body.
+  await expect(settings(page).getByRole("heading", { name: "Activity", level: 1 })).toBeFocused();
+});
