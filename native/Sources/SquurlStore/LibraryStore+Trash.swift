@@ -198,7 +198,7 @@ extension LibraryStore {
         try db.execute(
             sql: """
                 UPDATE activity SET cannot_undo = 'needs_deleted_item', forward = '[]',
-                    inverse = '[]', summary = NULL
+                    inverse = '[]', summary = NULL, undoes_summary = NULL
                 WHERE cannot_undo IS NULL AND id IN (
                     SELECT c.activity_id FROM changes c
                     JOIN deleted_rows d ON d.entity = c.entity AND d.entity_id = c.entity_id
@@ -222,7 +222,7 @@ extension LibraryStore {
             try db.execute(
                 sql: """
                     UPDATE activity SET cannot_undo = 'needs_deleted_item', forward = '[]',
-                        inverse = '[]', summary = NULL WHERE id = ?
+                        inverse = '[]', summary = NULL, undoes_summary = NULL WHERE id = ?
                     """, arguments: [id])
         }
         try db.execute(

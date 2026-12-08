@@ -36,7 +36,7 @@ extension API.Item {
             imageTextLength: record.analysis?.textLength, capturedAt: record.capturedAt,
             addedAt: record.addedAt,
             updatedAt: record.updatedAt, viewCount: record.viewCount, hiddenAt: record.hiddenAt,
-            trashedAt: record.trashedAt, rev: Int(record.rev),
+            trashedAt: record.trashedAt, trashedBy: record.trashedBy, rev: Int(record.rev),
             tags: record.tags.map {
                 API.ItemTag(
                     id: $0.tagID, name: $0.name,

@@ -345,6 +345,7 @@ extension LibraryStore {
         let summarize: @Sendable (ItemStateChange) -> String? = { change in
             ActivitySentence.itemState(kind, change.changed.count)
         }
+        let context = context ?? MutationContext(client: appClientID)
         let (result, activity) = try await recordedWrite(
             kind, context,
             summary: summarize
@@ -362,8 +363,7 @@ extension LibraryStore {
                     continue
                 }
                 try tx.update(
-                    "items", key: key,
-                    set: [flag.column: on ? .int(tx.now) : .null, "updated_at": .int(tx.now)])
+                    "items", key: key, set: Self.stateColumns(flag.column, on, tx, context))
                 change.changed.append(id)
             }
             return change

@@ -443,11 +443,12 @@ public final class ClientService: Sendable {
         }
     }
 
-    /// Whether an active client already has a name that reads the same (`Names.comparable`).
-    static func nameInUse(_ name: String, in registry: Registry) -> Bool {
+    /// Whether an active client already has a name that reads the same (`Names.comparable`);
+    /// `except` leaves one client out, for `nameShared`, which asks it of a listed client.
+    static func nameInUse(_ name: String, in registry: Registry, except: ClientID? = nil) -> Bool {
         let wanted = Names.comparable(name)
         return registry.clients.contains {
-            $0.state == .active && Names.comparable($0.name) == wanted
+            $0.id != except && $0.state == .active && Names.comparable($0.name) == wanted
         }
     }
 

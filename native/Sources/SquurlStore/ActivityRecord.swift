@@ -195,4 +195,15 @@ extension LibraryStore {
     public static func listedClientName(_ name: String) -> String {
         ActivitySentence.prefixUnits(name, 120)
     }
+
+    /// A client as an activity names it, from `<prefix>`, `<prefix>_name` and `<prefix>_kind`;
+    /// nil when `<prefix>` is NULL.
+    static func stamp(_ row: Row, _ prefix: String) -> API.ClientStamp? {
+        guard let id: String = row[prefix] else { return nil }
+        let name: String? = row["\(prefix)_name"]
+        let kind: String? = row["\(prefix)_kind"]
+        return API.ClientStamp(
+            clientId: ClientID(unchecked: id), clientName: name.map(listedClientName),
+            clientKind: kind.flatMap(API.ClientKind.init(rawValue:)))
+    }
 }

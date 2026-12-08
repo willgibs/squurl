@@ -90,6 +90,7 @@ enum Schema {
         migrator.registerMigration("v10_trash", migrate: v10Trash)
         migrator.registerMigration("v11_activity_record", migrate: v11ActivityRecord)
         migrator.registerMigration("v12_activity_reads", migrate: v12ActivityReads)
+        migrator.registerMigration("v13_who_and_twins", migrate: v13WhoAndTwins)
         for (identifier, body) in extra { migrator.registerMigration(identifier, migrate: body) }
         return migrator
     }

@@ -1,0 +1,5 @@
+- 2026-12-08 (core who and twins, contract 0.16.0): `trashedBy` is stored on `items` (`trashed_by`, `_name`, `_kind`, migration `v13_who_and_twins`) and written by `LibraryStore.stateColumns`, the one helper both trash paths (`setTimestamp`, `setItemState`) call; undo and redo carry it through the journal.
+- `undoneAt` and `undoneByClient` are not stored: `Handlers.historyList` reads them from the undo's own row (`LibraryStore.undoRecords(of:)`); the mock does the same at `history.list`.
+- `undoes_command` and `undoes_summary` are written by an `UPDATE` right after `recordActivity` in the undo loop; the sealing after a deletion forever clears `undoes_summary` with `summary` in both cores.
+- `nameShared` is `ClientService.nameInUse(name, in:, except: id)` (Swift) and `comparableName` (mock): one rule, active clients only; a revoked row is still marked when an active client's name reads the same as its own.
+- docs/parity.yaml has no row for the clients registry; scenario 69 and ServiceTwinsTests sit in `system.settings`.

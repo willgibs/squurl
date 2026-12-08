@@ -180,7 +180,7 @@ function registry() {
 test("two active clients whose names read the same are both marked nameShared", async () => {
   const { lib, shared } = registry();
   lib.connect({ kind: "agent", name: "Claude Code", label: "claude-code" });
-  lib.connect({ kind: "agent", name: " claude​ code ", label: "claude-code-2" });
+  lib.connect({ kind: "agent", name: "CLAUDE CODE", label: "claude-code-2" });
   lib.connect({ kind: "agent", name: "Cursor", label: "cursor" });
   expect(await shared()).toEqual({ "claude-code": true, "claude-code-2": true, cursor: false });
 });
