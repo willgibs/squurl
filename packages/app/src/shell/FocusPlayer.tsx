@@ -163,7 +163,14 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       ["durationchange", sync],
       ["volumechange", sync],
       ["progress", () => paint(v)],
-      ["seeked", () => paint(v)],
+      // A seek on a paused video may bring no timeupdate (a busy engine), so it syncs itself.
+      [
+        "seeked",
+        () => {
+          sync();
+          paint(v);
+        },
+      ],
       ["error", onError],
     ];
     for (const [n, f] of listen) v.addEventListener(n, f);
@@ -264,7 +271,10 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   const seek = (to: number) => {
     const v = video.current;
     if (!v) return;
-    v.currentTime = seekTo(to, 0, v.duration);
+    const at = seekTo(to, 0, v.duration);
+    v.currentTime = at;
+    // The slider says the new time at once; an engine under load may be slow to send seeked.
+    setS((was) => ({ ...was, second: Math.floor(at) }));
     if (v.ended || v.paused) paint(v);
   };
 
@@ -394,6 +404,7 @@ interface TrackProps {
 function Track(p: TrackProps): ReactElement {
   const [hover, setHover] = useState<number | null>(null);
   const drag = useRef<{ id: number; resume: boolean } | null>(null);
+  const [scrubbing, setScrubbing] = useState(false);
   const at = (e: ReactPointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     return ratio(e.clientX - box.left, box.width);
@@ -402,6 +413,7 @@ function Track(p: TrackProps): ReactElement {
     if (e.button !== 0) return;
     const v = p.video.current;
     drag.current = { id: e.pointerId, resume: !!v && !v.paused && !v.ended };
+    setScrubbing(true);
     v?.pause();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -418,6 +430,7 @@ function Track(p: TrackProps): ReactElement {
   const onUp = () => {
     const d = drag.current;
     drag.current = null;
+    setScrubbing(false);
     if (d?.resume) p.video.current?.play().catch(() => {});
   };
   const onKey = (e: ReactKeyboardEvent) => {
@@ -448,11 +461,12 @@ function Track(p: TrackProps): ReactElement {
       aria-valuenow={p.second}
       aria-valuetext={clockOf(p.second, p.length)}
       data-hover={hover === null ? undefined : ""}
-      data-scrubbing={drag.current ? "" : undefined}
+      data-scrubbing={scrubbing ? "" : undefined}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
+      onLostPointerCapture={onUp}
       onPointerLeave={() => setHover(null)}
       onKeyDown={onKey}
     >
