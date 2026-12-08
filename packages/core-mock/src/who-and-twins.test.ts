@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { MockLibrary } from "./index.ts";
+import { prefixUnits } from "./sentences.ts";
 
 let n = 0;
 
@@ -231,4 +232,33 @@ test("look-alike and invisible-character twins are marked as name-pairs.json say
     lib.connect({ kind: "agent", name: b, label: "second" });
     expect(await shared(), `${a} vs ${b}`).toEqual({ first: same, second: same });
   }
+});
+
+test("a long client name is listed within the contract, never cut inside a character", async () => {
+  // Twenty-four family emoji: each is one character of five scalars and eight code units.
+  const family = "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
+  const agent = lib.connect({ kind: "agent", name: family.repeat(24) });
+  const app = lib.connect();
+  const run = async (as: typeof agent, command: string, params: unknown) => {
+    const r = await as.handle({ v: 1, id: `n${n++}`, command, params } as never);
+    if (r.status !== "ok") throw new Error(`${command}: ${JSON.stringify(r.error)}`);
+    return r.result as Record<string, unknown>;
+  };
+  await run(agent, "items.add", { inputs: [{ kind: "note", text: "a" }] });
+  const listed = await run(app, "history.list", { clientId: agent.client.id });
+  const first = (listed.activities as Record<string, unknown>[])[0];
+  expect(first?.clientName).toBe(family.repeat(15));
+});
+
+test("a name that ends mid-character at 120 units keeps only whole characters, as Swift does", () => {
+  // Expected values are what Swift's `ActivitySentence.prefixUnits(_:120)` gives for each.
+  const a = "a".repeat(119);
+  expect(prefixUnits(`${a}\u{1F469}‍\u{1F469}‍\u{1F467}`, 120)).toBe(a);
+  expect(prefixUnits(`${a}é̂̃`, 120)).toBe(a);
+  expect(prefixUnits(`${"a".repeat(118)}éx`, 120)).toBe(`${"a".repeat(118)}é`);
+  expect(prefixUnits("‮ab‬".repeat(40), 120)).toBe("‮ab‬".repeat(30));
+  expect(prefixUnits("x​⁠﻿".repeat(40), 120)).toBe("x​⁠﻿".repeat(30));
+  expect(prefixUnits("\u{1F1EB}\u{1F1F7}".repeat(40), 120)).toBe("\u{1F1EB}\u{1F1F7}".repeat(30));
+  expect(prefixUnits("a".repeat(120), 120)).toBe("a".repeat(120));
 });

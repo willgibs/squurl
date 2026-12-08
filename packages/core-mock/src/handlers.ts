@@ -29,7 +29,7 @@ import { paletteDistance } from "./analysis.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
-import { sentence, touchedBy, touchedItemIds } from "./sentences.ts";
+import { prefixUnits, sentence, touchedBy, touchedItemIds } from "./sentences.ts";
 import {
   type ActivityRow,
   applyInverse,
@@ -1412,7 +1412,7 @@ export const handlers: Handlers = {
         id: a.id,
         batchId: a.batchId,
         clientId: a.clientId,
-        clientName: a.clientName,
+        clientName: prefixUnits(a.clientName, 120),
         clientKind: a.clientKind,
         command: a.command,
         ...(a.summary ? { summary: a.summary } : {}),

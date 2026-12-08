@@ -107,17 +107,41 @@ struct PreferenceRig {
         #expect(rig.store.load().count == 128)
     }
 
-    /// Nothing but decision 1's bounds is refused: in-bounds values that make the file pass
-    /// 1 MiB are kept, and the file then reads as any file over 1 MiB does (as empty, and the next
-    /// write replaces it).
-    @Test func onlyTheBoundsAreRefused() throws {
+    /// A change that would make the file pass 1 MiB is refused, and the file is unchanged byte
+    /// for byte; a removal is never refused for size.
+    @Test func aChangePastTheFileLimitIsRefused() throws {
         let rig = try PreferenceRig()
         let value = String(repeating: "\u{1}", count: 16_384)  // 98,304 bytes in the file
-        for i in 0..<11 { #expect(rig.refusal("k\(i)", value) == nil) }
-        #expect((rig.bytes?.count ?? 0) > PreferenceFile.maxFileBytes)
-        #expect(rig.store.load() == [:])
-        try rig.store.set("fresh", to: "1")
-        #expect(rig.store.load() == ["fresh": "1"])
+        for i in 0..<10 { #expect(rig.refusal("k\(i)", value) == nil) }
+        let before = try #require(rig.bytes)
+        #expect(before.count <= PreferenceFile.maxFileBytes)
+        #expect(rig.refusal("k10", value) == "bad_request")
+        #expect(rig.bytes == before)
+        #expect(rig.store.load().count == 10)
+        #expect(rig.refusal("k0", nil) == nil)
+        #expect(rig.store.load().count == 9)
+        #expect(rig.refusal("k10", value) == nil)
+    }
+
+    /// A file of exactly 1 MiB is written; one byte more is refused.
+    @Test func aFileOfExactlyTheLimitIsKept() throws {
+        let rig = try PreferenceRig()
+        let limit = PreferenceFile.maxFileBytes
+        var size: Int { rig.bytes?.count ?? 0 }
+        var i = 0
+        try rig.store.set("a", to: "")
+        // Adding `"z":"…"` before the closing brace adds seven bytes and the value.
+        while limit - size - 7 >= PreferenceFile.maxValueBytes {
+            try rig.store.set("m\(i)", to: String(repeating: "\u{1}", count: 2_000))
+            i += 1
+        }
+        let fits = limit - size - 7
+        let before = try #require(rig.bytes)
+        #expect(rig.refusal("z", String(repeating: "a", count: fits + 1)) == "bad_request")
+        #expect(rig.bytes == before)
+        #expect(rig.refusal("z", String(repeating: "a", count: fits)) == nil)
+        #expect(size == limit)
+        #expect(rig.store.load()["z"]?.utf8.count == fits)
     }
 
     static let damaged: [String] = [

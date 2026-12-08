@@ -73,6 +73,7 @@ public final class Core: Sendable {
             if let ready = analysisAnnouncer.note(id) { announcer.analysisReady(ready) }
         }
         announcer.start(core: self)
+        if let opened = store.takeOpeningExpiry() { logRefusedRemovals(opened.refusedRemovals) }
         // Observed before the worker starts, so no ingest event is missed.
         ingest.observe { [weak self] event in
             guard let self else { return }
@@ -118,10 +119,16 @@ public final class Core: Sendable {
         if due { runExpiry() }
     }
 
+    /// The one line about queued paths a pass left in place (the store has no logger).
+    func logRefusedRemovals(_ count: Int) {
+        if count > 0 { log("Left \(count) queued paths in place: not an item's own files.") }
+    }
+
     /// Runs the thirty-day rules now and tells subscribers what changed.
     func runExpiry() {
         do {
             let outcome = try store.expire()
+            logRefusedRemovals(outcome.refusedRemovals)
             if outcome.deleted > 0 { announcer.requestFinished(nil) }
         } catch {
             log("thirty-day rules failed: \(error)")

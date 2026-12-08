@@ -85,6 +85,11 @@ import Testing
         let linked = LibraryHost.openFailure(StoreError.unsafeFolder("derived"), creating: false)
         #expect(linked.step == "opening it")
         #expect(linked.reason == "the derived folder is a symbolic link")
+        let file = LibraryHost.openFailure(StoreError.folderIsAFile("snapshots"), creating: false)
+        #expect(file.reason == "there is a file where the snapshots folder should be")
+        let unusable = LibraryHost.openFailure(
+            StoreError.folderNotUsable("originals"), creating: false)
+        #expect(unusable.reason == "Squurl cannot read and write the originals folder")
         let other = LibraryHost.openFailure(
             StoreError.notALibrary("/private/secret"), creating: false)
         #expect(other.reason == "notALibrary")

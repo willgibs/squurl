@@ -23,6 +23,8 @@ interface Reading {
   /** Code points of the whole text before the cut (imageTextLength). */
   length: number;
   languages: string[];
+  /** A PNG's pixels: two files with the same pixels get the same palette, as on the Swift core. */
+  pixels?: string;
 }
 
 /** A reading of `text` in `languages`, cut once to the contract's limit. */
@@ -141,6 +143,18 @@ export function pngText(bytes: Uint8Array): string {
   return "";
 }
 
+/** A PNG's pixels (IHDR and IDAT chunks, not text chunks) hashed, or "" when it has none. */
+export function pngPixels(bytes: Uint8Array): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let pixels = "";
+  for (let at = 8; at + 12 <= bytes.length; at += 12 + view.getUint32(at)) {
+    const type = latin1(bytes.subarray(at + 4, at + 8));
+    if (type === "IHDR" || type === "IDAT")
+      pixels += latin1(bytes.subarray(at, at + 12 + view.getUint32(at)));
+  }
+  return pixels && contentHash(textBytes(pixels));
+}
+
 /** Invented texts for the newest sample images (original words, written for Squurl). */
 const SAMPLE_TEXTS: { text: string; languages: string[] }[] = [
   {
@@ -203,7 +217,8 @@ export class MockAnalysis {
     if (!PICTURE_KINDS.has(row.kind)) return;
     const text = bytes ? pngText(bytes) : "";
     const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
-    this.readings.set(row.id, reading(state, text, text ? ["en"] : []));
+    const pixels = bytes ? pngPixels(bytes) : "";
+    this.readings.set(row.id, { ...reading(state, text, text ? ["en"] : []), pixels });
     if (state === "pending" && !this.manual && this.timer === undefined) {
       this.timer = setTimeout(() => this.finish(), 0);
     }
@@ -241,7 +256,8 @@ export class MockAnalysis {
     return {
       // An item the mock gave no colour gets one from its content, the same on every run.
       palette: mockPalette(
-        row.color ?? Number.parseInt(contentHash(textBytes(row.contentKey)).slice(0, 6), 16),
+        row.color ??
+          Number.parseInt(contentHash(textBytes(reading.pixels || row.contentKey)).slice(0, 6), 16),
       ),
       analysis: "done",
       imageTextLength: reading.length,

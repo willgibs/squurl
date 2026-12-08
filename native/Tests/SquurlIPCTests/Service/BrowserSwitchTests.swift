@@ -98,6 +98,63 @@ import Testing
         #expect(inbox.calls == ["active"])
     }
 
+    @Test func revokingTheExtensionClientTurnsEveryBrowserOffAfterImportingTheInbox() async throws {
+        let f = try Self.fixture()
+        let inbox = OrderedInbox(service: f.service, app: f.app)
+        f.service.setInbox(inbox)
+        #expect(await Self.set(f, "chrome", true).ok)
+        #expect(await Self.set(f, "arc", true).ok)
+        let id = try #require(await Self.extensionClients(f).first?["id"] as? String)
+        let revoked = await f.call("clients.revoke", ["id": id])
+        #expect(revoked.ok, "\(revoked.json)")
+        #expect((revoked.result?["client"] as? [String: Any])?["state"] as? String == "revoked")
+        for browser in ["Google/Chrome", "Arc/User Data"] {
+            #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, browser).path))
+        }
+        #expect(inbox.calls == ["active"])  // imported while the client could still run it
+        #expect(await Self.extensionClients(f).isEmpty)
+        #expect(f.token("extension") == nil)
+        // browsers.json says both are off, across a relaunch.
+        f.relaunch()
+        let listed = await f.call("extension.browsers")
+        let browsers = try #require(listed.result?["browsers"] as? [[String: Any]])
+        #expect(browsers.map { $0["enabled"] as? Bool } == [false, false])
+    }
+
+    @Test func revokingAnotherClientLeavesTheBrowsersAsTheyAre() async throws {
+        let f = try Self.fixture()
+        let inbox = OrderedInbox(service: f.service, app: f.app)
+        f.service.setInbox(inbox)
+        #expect(await Self.set(f, "chrome", true).ok)
+        let agent = try await f.create("helper")
+        let revoked = await f.call("clients.revoke", ["id": agent["id"] as Any])
+        #expect((revoked.result?["client"] as? [String: Any])?["state"] as? String == "revoked")
+        #expect(FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(inbox.calls.isEmpty)
+        let states = await Self.extensionClients(f).compactMap { $0["state"] as? String }
+        #expect(states == ["active"])
+        let listed = await f.call("extension.browsers")
+        let browsers = try #require(listed.result?["browsers"] as? [[String: Any]])
+        #expect(browsers.map { $0["enabled"] as? Bool } == [true, false])
+        let clients = await f.call("clients.list")
+        let helper = (clients.result?["clients"] as? [[String: Any]])?.first {
+            $0["label"] as? String == "helper"
+        }
+        #expect(helper?["state"] as? String == "revoked")
+    }
+
+    @Test func aRevokeFromAPlaceThatWillVanishHoldsAndLeavesTheSwitches() async throws {
+        let f = try Self.fixture()
+        #expect(await Self.set(f, "chrome", true).ok)
+        let id = try #require(await Self.extensionClients(f).first?["id"] as? String)
+        f.appBundle = URL(filePath: "/tmp/Squurl.app")
+        f.relaunch()
+        let revoked = await f.call("clients.revoke", ["id": id])
+        #expect(revoked.ok, "\(revoked.json)")
+        #expect(await Self.extensionClients(f).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+    }
+
     @Test func refusesABrowserNotOnThisMacABlockedAppAndAnUnreadableRegistry() async throws {
         let f = try Self.fixture()
         let missing = await Self.set(f, "edge", true)
@@ -284,9 +341,9 @@ import Testing
         #expect(try saved()["lastSaveAt"] as? String == APITimestamp.format(first + 60))
     }
 
-    /// Not given by the brief: a revoke in Connected Apps leaves the switch on and the manifest
-    /// in place, and turning that browser on again makes a fresh client.
-    @Test func aRevokeLeavesTheSwitchOnAndOnAgainMakesAFreshClient() async throws {
+    /// A revoke in Connected Apps turns the switch off and removes the manifest and the record;
+    /// turning that browser on again makes a fresh client.
+    @Test func aRevokeTurnsTheSwitchOffAndOnAgainMakesAFreshClient() async throws {
         let f = try Self.fixture()
         #expect(await Self.set(f, "chrome", true).ok)
         let first = try #require(await Self.extensionClients(f).first?["id"] as? String)
@@ -294,11 +351,12 @@ import Testing
         #expect(f.token("extension") == nil)
         let listed = await f.call("extension.browsers")
         let browsers = listed.result?["browsers"] as? [[String: Any]]
-        #expect(browsers?.first?["enabled"] as? Bool == true)
-        #expect(FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(browsers?.first?["enabled"] as? Bool == false)
+        #expect(!FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
         #expect(await Self.set(f, "chrome", true).ok)
-        let states = await Self.extensionClients(f).compactMap { $0["state"] as? String }
-        #expect(states.sorted() == ["active", "revoked"])
+        let clients = await Self.extensionClients(f)
+        #expect(clients.compactMap { $0["state"] as? String } == ["active"])
+        #expect(clients.first?["id"] as? String != first)
         #expect(f.token("extension") != nil)
     }
 

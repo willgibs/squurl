@@ -337,6 +337,7 @@ enum Handlers {
         -> API.ItemsDeleteForeverResult
     {
         let outcome = try await call.store.deleteForever(params.ids, context: call.context)
+        call.core.logRefusedRemovals(outcome.refusedRemovals)
         call.wrote(outcome.activity)
         return API.ItemsDeleteForeverResult(
             deleted: outcome.deleted, notInTrash: outcome.notInTrash, missing: outcome.missing,
@@ -347,6 +348,7 @@ enum Handlers {
         -> API.ItemsEmptyTrashResult
     {
         let outcome = try await call.store.emptyTrash(context: call.context)
+        call.core.logRefusedRemovals(outcome.refusedRemovals)
         call.wrote(outcome.activity)
         return API.ItemsEmptyTrashResult(deleted: outcome.deleted, activityId: outcome.activity)
     }

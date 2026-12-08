@@ -76,8 +76,17 @@ extension ClientService {
     /// Imports what the extension queued, then revokes the `extension` client (its token goes and
     /// its connections close) and removes its record; a record left revoked by a quit goes too.
     func extensionOff() async {
+        await importWaitingSaves()
+        removeExtensionRecords()
+    }
+
+    func importWaitingSaves() async {
         let inbox = host.withLock { $0.inbox }
         await inbox?.importWaiting()
+    }
+
+    /// Revokes (when still active) and removes every record of the `extension` label.
+    func removeExtensionRecords() {
         let records = state.withLock { s in
             (s.registry?.clients ?? []).filter { $0.label == Self.extensionClient.label }.map {
                 ($0.id, $0.state)
@@ -90,6 +99,32 @@ extension ClientService {
             } catch {
                 log("the extension client was not removed: \(error)")
             }
+        }
+    }
+
+    /// `clients.revoke`. A revoke of the `extension` client takes the path of turning off the
+    /// last browser, whole: every browser that is on is turned off (its manifest removed,
+    /// `browsers.json` updated), the Inbox is imported while the client can still run it, and the
+    /// record is revoked and removed. The answer is the record as it was revoked. While the app
+    /// runs from a place that will vanish nothing can be written there, so the switches and
+    /// manifests stay and the client is still revoked and removed.
+    func revokeClient(_ p: API.ClientsRevokeParams) async throws -> API.ClientResult {
+        let isExtension = state.withLock {
+            $0.registry?.clients.first { $0.id == p.id }?.label == Self.extensionClient.label
+        }
+        guard isExtension else { return try revoke(p) }
+        return try await browsers.serially {
+            if browsers.setup.place() == nil {
+                for browser in browsers.found() where browsers.record(browser).enabled {
+                    do { try browsers.set(browser, on: false) } catch {
+                        log("the extension was not turned off in \(browser.name): \(error)")
+                    }
+                }
+            }
+            await importWaitingSaves()
+            let revoked = try revoke(p)
+            removeExtensionRecords()
+            return revoked
         }
     }
 

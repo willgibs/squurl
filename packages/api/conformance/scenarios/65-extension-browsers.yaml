@@ -73,3 +73,18 @@ steps:
   - call: extension.setBrowser
     params: { id: firefox, enabled: true }
     expect: { error: { code: INVALID } }
+  - call: extension.setBrowser
+    params: { id: chrome, enabled: true }
+    note: turned on again, the extension client is made anew
+  - call: clients.list
+    save: { extId: result.clients.3.id }
+    expect:
+      { result: { clients: { $contains: { label: extension, kind: extension, state: active } } } }
+  - call: clients.revoke
+    params: { id: "${extId}" }
+    note: a revoke of the extension client does what turning the last browser off does
+    expect: { result: { client: { id: "${extId}", label: extension, state: revoked } } }
+  - call: clients.list
+    expect: { result: { clients: { $not: { $contains: { label: extension } } } } }
+  - call: extension.browsers
+    expect: { result: { browsers: [{ id: chrome, enabled: false }] } }

@@ -1,9 +1,10 @@
 import Foundation
-import SquurlCore
 import SquurlModels
-import SquurlStore
 import Synchronization
 import Testing
+
+@testable import SquurlCore
+@testable import SquurlStore
 
 /// The core's side of deleting forever: the scope, and the daily run of the thirty-day rules.
 @Suite struct TrashCoreTests {
@@ -56,5 +57,58 @@ import Testing
         #expect(newest?["command"] as? String == "trash.expire")
         #expect(newest?["deleted"] as? Int == 1)
         await core.stop()
+    }
+
+    // MARK: Queued paths a pass leaves in place
+
+    private static let line = "Left 1 queued paths in place: not an item's own files."
+
+    private static func queue(_ store: LibraryStore, _ path: String) async throws {
+        try await store.pool.write { db in
+            try db.execute(
+                sql: "INSERT OR IGNORE INTO pending_removals (path, since) VALUES (?, 0)",
+                arguments: [path])
+        }
+    }
+
+    /// Each pass says it once, through the core's log (the store has no logger): the daily
+    /// pass, the pass at open (read once) and deleting for good.
+    @Test func eachPassLogsTheLineAboutRefusedPathsOnce() async throws {
+        let lines = Mutex<[String]>([])
+        let record: @Sendable (String) -> Void = { text in lines.withLock { $0.append(text) } }
+        let stray = "originals/2026/05/not-an-item.txt"
+        let h = try Harness(log: record)
+        try await Self.queue(h.core.store, stray)
+        h.core.runExpiry()
+        #expect(lines.withLock { $0 } == [Self.line])
+        h.core.runExpiry()
+        #expect(lines.withLock { $0 }.count == 1, "the path was forgotten, so nothing is said")
+
+        let app = try await h.session()
+        let ids = try await app.notes(["kept", "gone"])
+        try await app.send("items.trash", ["ids": ids])
+        for (command, params) in [
+            ("items.deleteForever", ["ids": [ids[0]]]), ("items.emptyTrash", [:]),
+        ] as [(String, [String: Any])] {
+            let before = lines.withLock { $0 }.count
+            try await Self.queue(h.core.store, stray)
+            let reply = try await app.send(command, params)
+            #expect(reply.ok, "\(command)")
+            #expect(lines.withLock { $0 }.count == before + 1, "\(command)")
+        }
+        #expect(lines.withLock { $0 }.allSatisfy { $0 == Self.line })
+
+        // The pass at open: the line waits in the outcome until the host reads it, once.
+        let url = h.core.store.package.root
+        let path = "originals/2026/05/stray-at-open.txt"
+        try await Self.queue(h.core.store, path)
+        try h.core.store.close()
+        let reopened = try LibraryStore.open(at: url)
+        let seen = Mutex<[String]>([])
+        let opened = Core(
+            store: reopened, log: { text in seen.withLock { $0.append(text) } })
+        #expect(seen.withLock { $0 } == [Self.line])
+        #expect(reopened.takeOpeningExpiry() == nil)
+        _ = opened
     }
 }

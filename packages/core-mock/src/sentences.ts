@@ -32,6 +32,17 @@ export function cutUnits(text: string, max: number): string {
   return `${kept}…`;
 }
 
+/** The longest run of whole characters within `max` UTF-16 code units, with no "…" added. */
+export function prefixUnits(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let kept = "";
+  for (const { segment } of characters.segment(text)) {
+    if (kept.length + segment.length > max) break;
+    kept += segment;
+  }
+  return kept;
+}
+
 const name = (text: string): string => cut(text, NAME_MAX);
 const items = (n: number): string => `${n} item${n === 1 ? "" : "s"}`;
 

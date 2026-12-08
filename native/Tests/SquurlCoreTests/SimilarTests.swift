@@ -10,14 +10,19 @@ import Testing
 /// Pictures written straight into the tables with a stored analysis, as the store's scale tests
 /// write items: `state` nil leaves a picture unread, and a vector is stored under its method.
 func seedPictures(
-    _ store: LibraryStore, _ pictures: [(state: String?, vector: ImageVector?)]
+    _ store: LibraryStore, _ pictures: [(state: String?, vector: ImageVector?)],
+    insertOrder: [Int]? = nil
 ) async throws -> [String] {
     try await store.pool.write { db in
-        var ids: [String] = []
         let start = Date(timeIntervalSince1970: 1_700_000_000)
-        for (n, picture) in pictures.enumerated() {
+        // Ids are made in order; rows go in `insertOrder`, so a row added later can have the lower id.
+        let ids = pictures.indices.map {
+            ItemID.generate(at: start.addingTimeInterval(Double($0))).rawValue
+        }
+        for n in insertOrder ?? Array(pictures.indices) {
+            let picture = pictures[n]
             let added = start.addingTimeInterval(Double(n))
-            let id = ItemID.generate(at: added).rawValue
+            let id = ids[n]
             let millis = Int64(added.timeIntervalSince1970 * 1000)
             try db.execute(
                 sql: """
@@ -44,7 +49,6 @@ func seedPictures(
                         VALUES (?, ?, ?, 0, 0)
                         """, arguments: [id, vector.method, vector.bytes])
             }
-            ids.append(id)
         }
         return ids
     }
@@ -97,6 +101,23 @@ func seedPictures(
         // From the other method's item, nothing of the first method is a candidate.
         let other = try await Self.similar(app, ["id": ids[5]])
         #expect(other.ids.isEmpty && other.state == "ready")
+    }
+
+    /// Equal as answered (four decimal places) are ordered by id, whichever row was added first.
+    @Test func equalDistancesAreOrderedById() async throws {
+        let h = try Harness()
+        // The rows are stored in the reverse order of their ids: the lowest id has the highest rid.
+        let ids = try await seedPictures(
+            h.core.store,
+            [
+                ("done", Self.turned(0)), ("done", Self.turned(20)), ("done", Self.turned(20)),
+                ("done", Self.turned(20.00001)),
+            ], insertOrder: [0, 3, 2, 1])
+        let app = try await h.session()
+        let found = try await Self.similar(app, ["id": ids[0]])
+        #expect(found.ids == [ids[1], ids[2], ids[3]])
+        let one = try await Self.similar(app, ["id": ids[0], "limit": 2])
+        #expect(one.ids == [ids[1], ids[2]])
     }
 
     /// The candidates are the items `items.query` finds for the same filter, in every scope and

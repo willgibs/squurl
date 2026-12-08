@@ -1,0 +1,5 @@
+- `ItemID.generate` is monotonic (a later call never gets a lower id), so a test of "lower id, higher rid" must generate ids first and insert rows in another order (`seedPictures(insertOrder:)`).
+- A listed name's cut on the mock is `prefixUnits` (no ellipsis); `cutUnits`/`cut` add "…" and are for sentences.
+- Revoking the `extension` client imports the Inbox while it is still active, so `revokeClient` imports before it revokes; any other client still goes through `revoke` alone.
+- The store has no logger: a pass reports `refusedRemovals` in its outcome (`removalPass()`), and `Core.logRefusedRemovals` writes the line; the pass at open is read once with `takeOpeningExpiry()`.
+- `LibraryPackage.checkFolders` judges an entry with `lstat` then `access(R_OK|W_OK|X_OK)`; ownership is never read, and a test cannot make another user's folder without root.

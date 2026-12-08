@@ -1,5 +1,5 @@
 name: similar-pictures
-description: items.similar compares an item's picture with the pictures the filter admits, nearest first with a distance each, and never returns the item itself. A note has nothing to compare (none); a picture not read yet makes the answer pending. Whether the nearest really look alike is proven in the Swift core's own tests; this checks the shape and the rules on every core.
+description: items.similar compares an item's picture with the pictures the filter admits, nearest first with a distance each, and never returns the item itself. A note has nothing to compare (none); a picture not read yet makes the answer pending. Whether the nearest really look alike is proven in the Swift core's own tests; this checks the shape and the rules on every core, and that pictures equally near are listed in id order.
 layer: core
 covers: [items.similar]
 steps:
@@ -155,3 +155,44 @@ steps:
         rows: { $len: 2, $contains: ["${c}", { $type: number }, { $type: number }, { $any: true }] }
         distances: [{ $gte: 0, $lte: 2 }, { $gte: 0, $lte: 2 }]
         state: ready
+  - call: collections.create
+    note: two pictures with the same pixels in files that differ (so neither is a duplicate) are equally near
+    params: { name: Twins }
+    save: { twins: result.collection.id }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAC3RFWHRDb21tZW50AG9uZQGnnC0AAAJRSURBVHicHZKxatRBEMZHjeflPDMhJOGMYVA8yHFk4JSQpBiISXEcLAkRUsjYiFpkIYhNYGwsRNhG0GqLYLug/ZIXWJ9g32DfRPj3w/B9v+8HAIAABMAAAuAAFMADGEAAiAAJIAMUgArQoDtHvEN4l/Ge4JLD+4o9jw8M+wGXIw4SPsw4LPio4krD7jnSXaIlpp5Q39FAaehpxWg10Fqk9USbmUaFtiptN+qiIN8j7jEvCw8do/Ka5w3jUeAnkSnxs8zjwjuVp4274ChLJH2Wociqk3WVkZdtk6dBxlEmSXazzIrsVTls0tVEd5/cgB2KW3fusTry7rm5SXAc3cvkDrKT4o6rmzfXQUHtkQ5Z10RHTkl17HVqOgu6H1WSnmRdFD2retG0Q4j+AfkV9hvit51/rn7q/Qvzh8EfRT9P/jT7i+LfVv+++Q44Wp9slW0k9tTZRG3m7dDsVbBFtPNkb7K9K3ZZ7XOzbh4MyxTWODyRMHaBNez7cGRhEcLrGDSFDzlclXBdw9cWujExDiiucySJExdfahQf5xbPQ9QYP6b4KUcr8VuNP1rspsf0kNImp2eSdl060HTi06mlNyF9iOlTSl9y+l7Sz5puWupEwTykPOI8ljxzWTQvfL6w/C7kq5gt5e85/yr5d81/Wu60wvKIyhaXHSl7rhxrOfPlrZXLUK5j+ZbKz1x+l/K3lttWOgmxrlDd5jqVeujqXOuFr++tfg71a6w/Ur3J9U+pt7X+a7VTFhtSI24sTVxz2tQ3b81CC7HF1FJuubRSW22t/QfaUxlQLEPt1QAAAABJRU5ErkJggg==
+    save: { t1: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${t1}" } } }
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAC3RFWHRDb21tZW50AHR3b2oBkLoAAAJRSURBVHicHZKxatRBEMZHjeflPDMhJOGMYVA8yHFk4JSQpBiISXEcLAkRUsjYiFpkIYhNYGwsRNhG0GqLYLug/ZIXWJ9g32DfRPj3w/B9v+8HAIAABMAAAuAAFMADGEAAiAAJIAMUgArQoDtHvEN4l/Ge4JLD+4o9jw8M+wGXIw4SPsw4LPio4krD7jnSXaIlpp5Q39FAaehpxWg10Fqk9USbmUaFtiptN+qiIN8j7jEvCw8do/Ka5w3jUeAnkSnxs8zjwjuVp4274ChLJH2Wociqk3WVkZdtk6dBxlEmSXazzIrsVTls0tVEd5/cgB2KW3fusTry7rm5SXAc3cvkDrKT4o6rmzfXQUHtkQ5Z10RHTkl17HVqOgu6H1WSnmRdFD2retG0Q4j+AfkV9hvit51/rn7q/Qvzh8EfRT9P/jT7i+LfVv+++Q44Wp9slW0k9tTZRG3m7dDsVbBFtPNkb7K9K3ZZ7XOzbh4MyxTWODyRMHaBNez7cGRhEcLrGDSFDzlclXBdw9cWujExDiiucySJExdfahQf5xbPQ9QYP6b4KUcr8VuNP1rspsf0kNImp2eSdl060HTi06mlNyF9iOlTSl9y+l7Sz5puWupEwTykPOI8ljxzWTQvfL6w/C7kq5gt5e85/yr5d81/Wu60wvKIyhaXHSl7rhxrOfPlrZXLUK5j+ZbKz1x+l/K3lttWOgmxrlDd5jqVeujqXOuFr++tfg71a6w/Ur3J9U+pt7X+a7VTFhtSI24sTVxz2tQ3b81CC7HF1FJuubRSW22t/QfaUxlQLEPt1QAAAABJRU5ErkJggg==
+    save: { t2: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${t2}" } } }
+  - call: collections.addItems
+    params: { id: "${twins}", itemIds: ["${t2}", "${t1}"] }
+  - call: items.similar
+    note: equal distances are listed in id order, the one added first (the lower id) first
+    params: { id: "${a}", filter: { collectionIds: ["${twins}"] } }
+    save: { tie: result.distances.0 }
+    expect:
+      result:
+        rows:
+          - ["${t1}", { $type: number }, { $type: number }, { $any: true }]
+          - ["${t2}", { $type: number }, { $type: number }, { $any: true }]
+        distances: [{ $gte: 0, $lte: 2 }, { $gte: 0, $lte: 2 }]
+        state: ready
+  - call: items.similar
+    note: the two are equally near
+    params: { id: "${a}", filter: { collectionIds: ["${twins}"] } }
+    expect: { result: { distances: ["${tie}", "${tie}"] } }

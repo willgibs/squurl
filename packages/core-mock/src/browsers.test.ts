@@ -80,3 +80,20 @@ test("a reset keeps what was on and makes the extension client again", async () 
     result: { browsers: [{ id: "chrome", enabled: true }] },
   });
 });
+
+test("revoking the extension client turns every browser off and removes the record", async () => {
+  const { lib, call, clients } = app();
+  lib.service.browsers = MOCK_BROWSERS_EACH_STATE.map((b) => ({ ...b, enabled: false }));
+  await call("extension.setBrowser", { id: "arc", enabled: true });
+  await call("extension.setBrowser", { id: "chrome", enabled: true });
+  const [made] = await clients();
+  const revoked = (await call("clients.revoke", { id: made?.id })) as {
+    result: { client: ClientRecord };
+  };
+  expect(revoked.result.client).toMatchObject({ id: made?.id, state: "revoked" });
+  expect(await clients()).toEqual([]);
+  const listed = (await call("extension.browsers")) as {
+    result: { browsers: { enabled: boolean }[] };
+  };
+  expect(listed.result.browsers.some((b) => b.enabled)).toBe(false);
+});

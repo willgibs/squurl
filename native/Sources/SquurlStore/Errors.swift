@@ -45,6 +45,10 @@ public enum StoreError: Error, Hashable, Sendable {
     /// The library's `snapshots`, `originals` or `derived` entry (its name is attached) is a
     /// symbolic link, so the library is not opened; nothing in it was changed.
     case unsafeFolder(String)
+    /// The library's `snapshots`, `originals` or `derived` entry is a plain file, not a folder.
+    case folderIsAFile(String)
+    /// The entry is a folder this user cannot read and write. Who owns it is not a reason.
+    case folderNotUsable(String)
     /// The store is closed.
     case closed
     /// Internal: a table missing from the schema key map.
@@ -52,11 +56,14 @@ public enum StoreError: Error, Hashable, Sendable {
 }
 
 extension StoreError: CustomStringConvertible {
-    /// `unsafeFolder` reads as a sentence, since the open failure reaches the window and the log;
-    /// every other case reads as Swift prints an enum case (its name and payload).
+    /// `unsafeFolder`, `folderIsAFile` and `folderNotUsable` read as a sentence, since the open
+    /// failure reaches the window and the log; every other case reads as Swift prints an enum
+    /// case (its name and payload).
     public var description: String {
         switch self {
         case .unsafeFolder(let name): return "the \(name) folder is a symbolic link"
+        case .folderIsAFile(let name): return "there is a file where the \(name) folder should be"
+        case .folderNotUsable(let name): return "Squurl cannot read and write the \(name) folder"
         case .nestingTooDeep: return "nestingTooDeep"
         case .siblingsChanged: return "siblingsChanged"
         case .libraryLocked: return "libraryLocked"
