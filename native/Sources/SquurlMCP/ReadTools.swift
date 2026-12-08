@@ -186,9 +186,12 @@ enum ReadTools {
                     Schema.contract("ItemID"), "The item whose picture to start from."),
                 "limit": Schema.integer(min: 1, max: 100, default: 24),
             ]) { _, new in new }, required: ["id"]),
-        outputSchema: Schema.object(["items": Schema.objects], required: ["items"]),
+        outputSchema: Schema.object(
+            ["items": Schema.objects, "state": Schema.contract("SimilarState")],
+            required: ["items"]),
         annotations: .read, scope: .read
     ) { context, args in
+        // An unknown tag compares nothing, so the answer carries no `state`.
         guard let filter = try await filter(args, context) else {
             return ToolOutput(summary: noSuchTag, structured: ["items": []])
         }
@@ -210,9 +213,16 @@ enum ReadTools {
             summary["distance"] = distance
             return .object(summary)
         }
+        let state = found["state"] ?? .null
+        let note =
+            switch state.string {
+            case "pending": " Some pictures are not read yet; ask again later for more."
+            case "none": " This item has no picture to compare."
+            default: ""
+            }
         return ToolOutput(
-            summary: "Returning \(counted(items.count, "item")).",
-            structured: ["items": .array(items)])
+            summary: "Returning \(counted(items.count, "item")).\(note)",
+            structured: ["items": .array(items), "state": state])
     }
 
     static let listCollections = Tool(
