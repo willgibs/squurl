@@ -200,4 +200,72 @@ import Testing
             "\(StoreError.cannotUndo(activity: "a", reason: "b"))"
                 == #"cannotUndo(activity: "a", reason: "b")"#)
     }
+
+    // MARK: A file where a folder should be, and a folder that cannot be used
+
+    /// A closed library whose `name` entry is replaced by `make`.
+    static func library(replacing name: String, _ make: (URL) throws -> Void) throws -> TempDir {
+        let dir = try TempDir()
+        try makeStore(dir, clock: TestClock(Date())).close()
+        let entry = dir.libraryURL.appending(path: name, directoryHint: .notDirectory)
+        try FileManager.default.removeItem(at: entry)
+        try make(entry)
+        return dir
+    }
+
+    /// (a) A plain file where the folder should be: refused before any write.
+    @Test(arguments: ["snapshots", "originals", "derived"])
+    func aFileWhereAFolderShouldBeIsRefused(_ name: String) throws {
+        let dir = try Self.library(replacing: name) { try Data("plain".utf8).write(to: $0) }
+        let everything = try Self.tree(dir.url)
+        #expect(throws: StoreError.folderIsAFile(name)) {
+            try LibraryStore.open(
+                at: dir.libraryURL, options: LibraryStore.OpenOptions(dailySnapshot: true))
+        }
+        #expect(
+            "\(StoreError.folderIsAFile(name))"
+                == "there is a file where the \(name) folder should be")
+        #expect(try Self.tree(dir.url) == everything)
+    }
+
+    /// (b) A folder that can be neither read nor written: refused before any write.
+    @Test(arguments: ["snapshots", "originals", "derived"])
+    func aFolderThatCannotBeUsedIsRefused(_ name: String) throws {
+        let dir = try Self.library(replacing: name) {
+            try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o500], ofItemAtPath: $0.path)
+        }
+        let entry = dir.libraryURL.appending(path: name, directoryHint: .isDirectory)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: entry.path)
+        }
+        guard access(entry.path, W_OK) != 0 else { return }  // running as root: nothing is refused
+        let everything = try Self.tree(dir.url)
+        #expect(throws: StoreError.folderNotUsable(name)) {
+            try LibraryStore.open(
+                at: dir.libraryURL, options: LibraryStore.OpenOptions(dailySnapshot: true))
+        }
+        #expect(
+            "\(StoreError.folderNotUsable(name))"
+                == "Squurl cannot read and write the \(name) folder")
+        #expect(try Self.tree(dir.url) == everything)
+    }
+
+    /// (c) Ownership alone is not a reason: a folder that is not this user's but can be read and
+    /// written (here, a library of this user with its entries opened to everyone) still opens.
+    /// A test cannot make another user's folder without root, so it pins the rule on what the
+    /// check reads: the access this user has, never the owner.
+    @Test func aUsableFolderOpensWhoeverOwnsIt() throws {
+        let dir = try TempDir()
+        try makeStore(dir, clock: TestClock(Date())).close()
+        let package = LibraryPackage(root: dir.libraryURL)
+        for url in [package.originalsURL, package.derivedURL, package.snapshotsURL] {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o777], ofItemAtPath: url.path)
+        }
+        try package.checkFolders()
+        try LibraryStore.open(at: dir.libraryURL).close()
+    }
 }

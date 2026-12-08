@@ -53,7 +53,7 @@ public final class LibraryHost: Sendable {
     }
 
     /// The public half of the log line for a failed open: which step, and a reason that holds
-    /// no path (a store error's case, the sentence of `unsafeFolder`, or an error's domain and
+    /// no path (a store error's case, the sentence of a refused folder, or an error's domain and
     /// code).
     static func openFailure(_ error: any Error, creating: Bool) -> (step: String, reason: String) {
         let step = creating ? "creating it" : "opening it"
@@ -61,7 +61,10 @@ public final class LibraryHost: Sendable {
             let error = error as NSError
             return (step, "\(error.domain) \(error.code)")
         }
-        if case .unsafeFolder = storeError { return (step, storeError.description) }
+        switch storeError {
+        case .unsafeFolder, .folderIsAFile, .folderNotUsable: return (step, storeError.description)
+        default: break
+        }
         return (step, Mirror(reflecting: storeError).children.first?.label ?? "\(storeError)")
     }
 

@@ -103,17 +103,25 @@ public struct LibraryPackage: Hashable, Sendable {
         try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
-    /// Refuses a library whose `originals`, `derived` or `snapshots` entry is a symbolic link:
-    /// the store would read, write and prune through it, outside the library. Read with `lstat`,
-    /// so the link itself is judged. A missing folder passes (`ensureFolders` makes it).
+    /// Refuses a library whose `originals`, `derived` or `snapshots` entry is a symbolic link
+    /// (the store would read, write and prune through it, outside the library), a plain file, or
+    /// a folder this user cannot read and write. Read with `lstat`, so the link itself is judged.
+    /// Who owns a folder is not a reason: a library on a shared drive opens when it can be used.
+    /// A missing folder passes (`ensureFolders` makes it).
     func checkFolders() throws {
         for url in [originalsURL, derivedURL, snapshotsURL] {
             // No trailing slash: `lstat("snapshots/")` would follow the link.
             let entry = root.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
             var info = stat()
             guard lstat(entry.path(percentEncoded: false), &info) == 0 else { continue }
-            if info.st_mode & S_IFMT == S_IFLNK {
-                throw StoreError.unsafeFolder(url.lastPathComponent)
+            let name = url.lastPathComponent
+            switch info.st_mode & S_IFMT {
+            case S_IFLNK: throw StoreError.unsafeFolder(name)
+            case S_IFDIR:
+                if access(entry.path(percentEncoded: false), R_OK | W_OK | X_OK) != 0 {
+                    throw StoreError.folderNotUsable(name)
+                }
+            default: throw StoreError.folderIsAFile(name)
             }
         }
     }
