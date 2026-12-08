@@ -17,6 +17,13 @@ async function open(page: Page, story: string): Promise<void> {
   await openStory(page, `app-search-dates--${story}`);
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
 }
+/** Mounts the window again and waits for the new one: acting sooner reaches the old field. */
+async function remount(page: Page): Promise<void> {
+  const old = await input(page).elementHandle();
+  await page.evaluate(() => window.__datesMock?.remount?.());
+  await page.waitForFunction((el) => !el?.isConnected, old);
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+}
 /** Another library's recent searches, as kept: forgetting never touches them. */
 const otherLibrary = (page: Page) =>
   page.evaluate(() => window.__datesMock?.preferences?.initial["search.recent:lib_other"]);
@@ -166,7 +173,7 @@ test("the × forgets one recent search; it never runs it, and stays forgotten", 
   await expect(input(page)).toBeFocused();
   await expect(input(page)).toHaveValue("");
   expect((await kept(page)).map((s) => s.words)).toEqual(["grid", "", ""]);
-  await page.evaluate(() => window.__datesMock?.remount?.());
+  await remount(page);
   await input(page).focus();
   await input(page).dispatchEvent("pointerdown");
   await expect(recentRows(page)).toHaveCount(3);
@@ -204,7 +211,7 @@ test("Clear forgets them all and the list stays open", async ({ page }) => {
   await expect(page.locator(".sq-shell-suggest")).toBeVisible();
   await expect(input(page)).toBeFocused();
   expect(await kept(page)).toEqual([]);
-  await page.evaluate(() => window.__datesMock?.remount?.());
+  await remount(page);
   await input(page).focus();
   await input(page).dispatchEvent("pointerdown");
   await expect(page.getByText("Add a condition")).toBeVisible();

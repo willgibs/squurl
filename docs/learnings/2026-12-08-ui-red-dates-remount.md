@@ -1,0 +1,4 @@
+- A story's `remount` (a `setMount` state update) lands after `page.evaluate` returns: a test that acts at once reaches the old element, which React then replaces, and focus falls to the body.
+- Wait for it: take an element handle first, remount, then `page.waitForFunction((el) => !el?.isConnected, handle)`. `[data-settling]` and assertions alone pass on the old tree.
+- To prove such a race, delaying the remount by a fixed time is not enough (the test may finish on the old tree first); arm it on the test's next `pointerdown` instead.
+- views.spec.ts (line 77) and inspector-text.spec.ts (line 228) still act right after `__remountShell` without that wait.
