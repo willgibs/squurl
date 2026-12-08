@@ -1,0 +1,5 @@
+- `@squurl/data` re-exports `conditions.ts` with `export *` beside an explicit `Clock` from reading.ts: a same-named export there is silently shadowed, so the search's clock is `SearchClock`.
+- A chosen date range is `{type:"added", from?, to?}` (local "YYYY-MM-DD" days) beside the presets' `{type:"added", range}`; tell them apart with `spanOf`. Every date bound goes through `spanBounds` (From's start minus 1 ms, the start of the day after To).
+- Stories pin the search's dates with the App prop `search={{ now, timeZone, locale }}`; `conditionName` takes the clock as a third argument (the palette's calls fall back to now).
+- Tab order follows the DOM, so the picker lays its body out as a CSS grid to put Add after the month without positive tabindex. Playwright WebKit still skips buttons on Tab: test the order in Chromium.
+- Focus moving from the search field into the picker is not a blur of the search (`.sq-shell-dates` is checked in the field's blur); the picker reports leaving through `onLeave`.

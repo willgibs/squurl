@@ -9,6 +9,8 @@ import {
   liveSearches,
   remember,
   type Search,
+  type SearchClock,
+  sameSearch,
 } from "@squurl/data";
 import { RailMosaic } from "@squurl/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
@@ -38,6 +40,13 @@ function useDay(on: boolean): number {
   return day;
 }
 
+/** The search's clock (stories pin it): now, and the time zone and locale dates are read by. */
+export interface SearchClockOptions {
+  now?: () => Date;
+  timeZone?: string;
+  locale?: string;
+}
+
 export interface SearchConditionsState {
   chips: readonly Condition[];
   setChips(list: Condition[]): void;
@@ -58,12 +67,23 @@ export function useSearchConditions(o: {
   setSearch(text: string): void;
   setKinds(kinds: readonly ItemKind[]): void;
   focusSearch(): void;
+  clock?: SearchClockOptions | undefined;
 }): SearchConditionsState {
   const [chips, setChips] = useState<readonly Condition[]>(o.initial ?? []);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const day = useDay(chips.some((c) => c.type === "added"));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `day` works the ranges out again.
-  const filter = useMemo(() => conditionsFilter(chips, { now: new Date() }), [chips, day]);
+  const c = o.clock;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `day` reads the clock again.
+  const clock = useMemo<SearchClock>(
+    () => ({
+      now: c?.now?.() ?? new Date(),
+      ...(c?.timeZone ? { timeZone: c.timeZone } : {}),
+      ...(c?.locale ? { locale: c.locale } : {}),
+    }),
+    [c, day],
+  );
+  // `day` works the ranges out again: the clock is read again at each midnight.
+  const filter = useMemo(() => conditionsFilter(chips, clock), [chips, clock]);
   const catalog = useMemo<Catalog>(
     () => ({
       tags: o.tags.map((t) => ({ id: t.id as never, name: tagName(t), count: t.itemCount })),
@@ -94,6 +114,11 @@ export function useSearchConditions(o: {
     },
     [libraryId, recent, stored, store],
   );
+  const onForget = useCallback(
+    (s: Search) => store(stored.filter((x) => !sameSearch(x, s))),
+    [stored, store],
+  );
+  const onForgetAll = useCallback(() => store([]), [store]);
   const markOf = useCallback(
     (id: CollectionID): ReactNode => {
       const m = mosaics.get(id) ?? [];
@@ -113,6 +138,9 @@ export function useSearchConditions(o: {
       dismissed,
       onDismissed: setDismissed,
       onRemember,
+      onForget,
+      onForgetAll,
+      clock,
       onRestore: (s) => {
         setSearch(s.words);
         setChips(s.conditions.filter((c) => c.type !== "kinds"));
@@ -136,6 +164,9 @@ export function useSearchConditions(o: {
       recent,
       dismissed,
       onRemember,
+      onForget,
+      onForgetAll,
+      clock,
       setSearch,
       setKinds,
       focusSearch,

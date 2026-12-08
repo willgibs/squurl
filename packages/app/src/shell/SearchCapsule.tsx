@@ -11,6 +11,7 @@ import {
   choose,
   complete,
   conditionName,
+  type DateSpan,
   FORM_LABELS,
   FORM_TEXT,
   FORMS,
@@ -18,6 +19,9 @@ import {
   removeCondition,
   removeLabel,
   type Search,
+  type SearchClock,
+  spanOf,
+  spanTip,
   typedForm,
 } from "@squurl/data";
 import {
@@ -52,6 +56,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { DatePicker } from "./DatePicker.tsx";
 import { marked, usePickList } from "./PickList.tsx";
 import { kindsChip } from "./views.ts";
 
@@ -69,6 +74,11 @@ export interface SearchConditions {
   onClearScope(): void;
   recent: readonly Search[];
   onRemember(search: Search): void;
+  /** Forgets one recent search, or all of them (round 13, w4): for this library only. */
+  onForget(search: Search): void;
+  onForgetAll(): void;
+  /** Today, the time zone and the locale the dates are read and named by. */
+  clock: SearchClock;
   onRestore(search: Search): void;
   /** The words Escape kept as plain words (w5): the core searches them whole. */
   dismissed: string | null;
@@ -107,6 +117,7 @@ const TYPED_TITLES: Record<Form, string | undefined> = {
   added: "Added",
   untagged: "Untagged",
 };
+const CHOOSE = "Choose dates…";
 const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
 function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactNode {
@@ -125,6 +136,8 @@ function Chip(props: {
   onRemove(): void;
   collapsed?: boolean;
   scope?: boolean;
+  /** Chosen dates: a click on the chip opens the picker again, filled. */
+  onOpen?(): void;
 }): ReactElement {
   return (
     <Tooltip content={props.tip}>
@@ -135,8 +148,23 @@ function Chip(props: {
         data-collapsible={props.scope ? undefined : ""}
         data-collapsed={props.collapsed ? "" : undefined}
       >
-        {props.icon}
-        <bdi className="sq-shell-tag-token-text">{props.name}</bdi>
+        {props.onOpen ? (
+          <button
+            type="button"
+            className="sq-unbutton sq-shell-search-chip-open"
+            tabIndex={props.collapsed ? -1 : undefined}
+            onClick={(e) => e.detail <= 1 && props.onOpen?.()}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {props.icon}
+            <bdi className="sq-shell-tag-token-text">{props.name}</bdi>
+          </button>
+        ) : (
+          <>
+            {props.icon}
+            <bdi className="sq-shell-tag-token-text">{props.name}</bdi>
+          </>
+        )}
         <button
           type="button"
           className="sq-unbutton sq-tag-remove"
@@ -166,6 +194,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const { dismissed, onDismissed: setDismissed } = p;
   const [fit, setFit] = useState({ shown: Number.POSITIVE_INFINITY, wide: false });
   const list = usePickList();
+  // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
+  // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
+  const [dates, setDates] = useState<{ span: DateSpan; words?: string } | null>(null);
 
   // The chips in the order shown: tags and collections, the kinds (lane VB's chip), the rest.
   const kindsCondition: Condition | null =
@@ -175,7 +206,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   for (const c of lead
     .concat(kindsCondition ? [kindsCondition] : [])
     .concat(p.chips.filter((c) => c.type === "added" || c.type === "untagged"))) {
-    const name = c.type === "kinds" ? kindsChip(p.kinds) : conditionName(c, p.catalog);
+    const name = c.type === "kinds" ? kindsChip(p.kinds) : conditionName(c, p.catalog, p.clock);
     if (name !== null) ordered.push({ condition: c, name });
   }
   const all = (): Search => ({
@@ -207,6 +238,20 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       add(c.condition);
     },
   }));
+  // Round 11 lists "Choose dates…" last among the dates.
+  const choosing =
+    typed?.form === "added" &&
+    dismissed !== p.search &&
+    CHOOSE.toLowerCase().includes(typed.value.trim().toLowerCase());
+  if (choosing && typed)
+    rows.push({
+      key: "dates",
+      choose: () => {
+        setDates({ span: {}, words: p.search });
+        const words = p.search.slice(0, typed.start).trimEnd();
+        p.onSearch(words ? `${words} ` : "");
+      },
+    });
   if (empty) {
     recent.forEach((s, i) => {
       rows.push({
@@ -229,8 +274,16 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       });
     }
   }
-  const open = rows.length > 0;
+  const open = rows.length > 0 && dates === null;
   const at = Math.min(list.active, rows.length - 1);
+  const onRecent = empty && at < recent.length;
+  // After a remove the highlight goes to the next one, else the one before (round 13, w4).
+  const forget = (j: number) => {
+    const s = recent[j];
+    if (!s) return;
+    p.onForget(s);
+    list.setActive(recent.length === 1 ? 0 : j < recent.length - 1 ? j : j - 1);
+  };
   // The field drives the list as a combobox while the list is open.
   useEffect(() => {
     const el = input.current;
@@ -251,7 +304,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     if (!cap || !input.current) return;
     const controls = [
       ...cap.querySelectorAll<HTMLElement>(
-        ".sq-tag:not([data-collapsed]):not(.sq-shell-search-chip-collapsed) .sq-tag-remove, .sq-shell-search-chip-more",
+        ".sq-tag:not([data-collapsed]):not(.sq-shell-search-chip-collapsed) :is(.sq-tag-remove, .sq-shell-search-chip-open), .sq-shell-search-chip-more",
       ),
     ];
     const take = () => {
@@ -264,6 +317,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         take();
         const step = e.key === "ArrowDown" ? 1 : -1;
         list.setActive((at + step + rows.length) % rows.length);
+      } else if (open && onRecent && e.key === "Backspace" && e.metaKey) {
+        take();
+        if (!e.repeat) forget(at);
       } else if (open && e.key === "Enter") {
         take();
         if (!e.repeat) rows[at]?.choose();
@@ -304,7 +360,12 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       !controls[i]?.classList.contains("sq-shell-search-chip-more")
     ) {
       take();
-      controls[i]?.click();
+      // The opener of a date chip removes it as its × does.
+      const el = controls[i];
+      (el?.classList.contains("sq-shell-search-chip-open")
+        ? el.parentElement?.querySelector<HTMLElement>(".sq-tag-remove")
+        : el
+      )?.click();
       // Focus stays in the capsule: the chip before, else the words.
       requestAnimationFrame(() => (controls[i - 1] ?? input.current)?.focus());
     }
@@ -326,7 +387,12 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     const onKey = (e: KeyboardEvent) => keys.current(e);
     const onDown = () => setEmptyOpen(true);
     const onFocus = () => setFocused(true);
-    const onBlur = () => setFocused(false);
+    // Moving into the picker of dates is not leaving the search.
+    const onBlur = (e: FocusEvent) => {
+      const to = e.relatedTarget as Node | null;
+      if (!cap.closest(".sq-shell-search")?.querySelector(".sq-shell-dates")?.contains(to))
+        setFocused(false);
+    };
     cap.addEventListener("keydown", onKey);
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("focus", onFocus);
@@ -410,14 +476,16 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         </Tag>
       );
     }
+    const span = spanOf(s.condition);
     return (
       <Chip
         key={JSON.stringify(s.condition)}
         icon={iconOf(s.condition, p, p.kindIcon)}
         name={s.name}
         label={removeLabel(s.condition, s.name)}
-        tip={s.name}
+        tip={span ? spanTip(span, p.clock) : s.name}
         collapsed={collapsed}
+        {...(span ? { onOpen: () => setDates({ span }) } : {})}
         onRemove={() => {
           remove(s.condition);
           requestAnimationFrame(() => input.current?.focus());
@@ -500,7 +568,27 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           </Menu>
         ) : null}
       </SearchField>
-      {open ? (
+      {dates ? (
+        <DatePicker
+          initial={dates.span}
+          clock={p.clock}
+          onBack={() => {
+            if (dates.words !== undefined) p.onSearch(dates.words);
+            setDates(null);
+            input.current?.focus();
+          }}
+          onLeave={(to) => {
+            setDates(null);
+            if (to !== input.current) setFocused(false);
+          }}
+          onAdd={(span) => {
+            const c: Condition = { type: "added", ...span };
+            p.onChips(addCondition(p.chips, c));
+            setDates(null);
+            input.current?.focus();
+          }}
+        />
+      ) : open ? (
         <div
           className="sq-glass sq-menu sq-shell-suggest"
           data-material="overlay"
@@ -512,7 +600,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             // The list's title names it; no board gives a name for the others.
             aria-label={typed ? TYPED_TITLES[typed.form] : undefined}
           >
-            {typed && offered.length > 0 && TYPED_TITLES[typed.form] ? (
+            {typed && (offered.length > 0 || choosing) && TYPED_TITLES[typed.form] ? (
               <div className="sq-menu-group-label" role="presentation">
                 {TYPED_TITLES[typed.form]}
               </div>
@@ -533,9 +621,36 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                 )}
               </Option>
             ))}
+            {choosing ? (
+              <Option
+                id={`${list.id}-${offered.length}`}
+                on={offered.length === at}
+                row={rows[offered.length]}
+                list={list}
+                i={offered.length}
+              >
+                <span className="sq-shell-suggest-icon">
+                  <Icon icon={CalendarDays} size={14} />
+                </span>
+                <span className="sq-menu-label">{CHOOSE}</span>
+              </Option>
+            ) : null}
             {recent.length > 0 ? (
-              <div className="sq-menu-group-label" role="presentation">
+              <div className="sq-menu-group-label sq-shell-suggest-recent" role="presentation">
                 Recent
+                <button
+                  type="button"
+                  className="sq-unbutton sq-shell-suggest-clear"
+                  aria-label="Clear recent searches"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    if (e.detail > 1) return;
+                    p.onForgetAll();
+                    list.setActive(0);
+                  }}
+                >
+                  Clear
+                </button>
               </div>
             ) : null}
             {recent.map((s, j) => {
@@ -552,7 +667,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                   <Icon icon={History} />
                   {s.conditions.map((c) => {
                     const name =
-                      c.type === "kinds" ? kindsChip(c.kinds) : conditionName(c, p.catalog);
+                      c.type === "kinds"
+                        ? kindsChip(c.kinds)
+                        : conditionName(c, p.catalog, p.clock);
                     return (
                       <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
                         {iconOf(c, p, p.kindIcon)}
@@ -561,6 +678,22 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                     );
                   })}
                   <bdi className="sq-menu-label">{s.words}</bdi>
+                  <Tooltip content="Remove from Recent">
+                    <button
+                      type="button"
+                      className="sq-unbutton sq-shell-suggest-forget"
+                      aria-label="Remove from Recent"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        // Never runs the search; the second click of a double click is not a
+                        // second remove.
+                        e.stopPropagation();
+                        if (e.detail <= 1) forget(j);
+                      }}
+                    >
+                      <Icon icon={X} size={12} />
+                    </button>
+                  </Tooltip>
                 </Option>
               );
             })}
@@ -595,7 +728,12 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
             ) : null}
           </div>
           <div className="sq-shell-suggest-foot" aria-hidden="true">
-            {empty ? (
+            {onRecent ? (
+              <>
+                <Kbd variant="key">↵</Kbd> Search <Kbd variant="key">⌘</Kbd>
+                <Kbd variant="key">⌫</Kbd> Remove from Recent <Kbd variant="key">esc</Kbd> Close
+              </>
+            ) : empty ? (
               <>
                 Or type
                 {FORMS.map((f) => (

@@ -146,6 +146,12 @@ As the window narrows, the search gives way first, down to 200 px; then the app'
 - Typed forms (`tag:`, `in:`, `kind:`, `added:`, `untagged`) are a shortcut, not a language: the core never sees them, and one that matches nothing stays words.
 - Recent searches are interface state kept on this Mac, like the card size; no Ember on a chip.
 
+## Choosing dates and forgetting searches, round 13 (2026-12-07)
+
+- "Choose dates…" turns the `added:` list into a picker in place: two typed fields beside one month; the ends are ink circles, the days between a neutral band, and Ember marks only keyboard focus.
+- Chosen dates are local calendar days, To included; only the two bounds sent to the core are instants, worked out again at every run.
+- A recent search is forgotten by its × or ⌘⌫, all of them by "Clear": no confirmation and no undo, because they are only shortcuts kept on this Mac.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.

@@ -41,6 +41,26 @@ describe("the table", () => {
     // A search of 5,000 characters is within the store's limit and reads back whole.
     const long = [{ words: "x".repeat(5000), conditions: [] }];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(long))).toEqual(long);
+    // Chosen dates (round 13) are kept as their local days, next to a preset.
+    const dates = [
+      { words: "", conditions: [{ type: "added", from: "2026-03-09", to: "2026-03-27" }] },
+      { words: "", conditions: [{ type: "added", to: "2026-04-17" }] },
+      { words: "", conditions: [{ type: "added", range: "today" }] },
+    ];
+    expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(dates))).toEqual(dates);
+    // A kept day that names no real date, or a date chip with neither end, is refused whole.
+    for (const bad of [
+      { type: "added", from: "2026-02-30" },
+      { type: "added", from: "0000-00-00" },
+      { type: "added", to: "9999-99-99" },
+      { type: "added", from: "2026-03-09\u202e" },
+      { type: "added", from: 20260309 },
+      { type: "added" },
+      { type: "added", range: "someday" },
+    ]) {
+      const kept = JSON.stringify([{ words: "", conditions: [bad] }]);
+      expect(readPreference(PREFERENCES.recentSearches, kept), JSON.stringify(bad)).toEqual([]);
+    }
     expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
     expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
     expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);

@@ -99,7 +99,7 @@ import {
 } from "./States.tsx";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
-import { useSearchConditions } from "./useSearchConditions.tsx";
+import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
 import {
   collectionOf,
   collectionView,
@@ -139,6 +139,8 @@ export interface AppProps {
   library?: LibraryStoreOptions;
   /** The toolbar's acorn: its clock (stories pin it). */
   agents?: AgentsAtWorkOptions;
+  /** The search's clock for its dates (stories pin it). */
+  search?: SearchClockOptions;
 }
 
 /** Test and probe hook: the grid, for scripted checks. Never read by the interface. */
@@ -227,6 +229,7 @@ export function Shell({
   initial,
   library,
   agents: agentOptions,
+  search: searchClock,
 }: AppProps): ReactElement {
   const { store, snap } = useLibrary(client, library);
   // One pairing store for the panel and for Settings, whose "Review request" brings the panel up.
@@ -257,6 +260,7 @@ export function Shell({
     setSearch,
     setKinds,
     focusSearch: focusField,
+    clock: searchClock,
   });
   const chipFilter = conditions.filter;
   // The core never sees a typed form still being written; Escape keeps it as words (round 11, board 3).
