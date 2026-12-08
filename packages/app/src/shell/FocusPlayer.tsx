@@ -466,6 +466,7 @@ function Track(p: TrackProps): ReactElement {
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
+      onLostPointerCapture={onUp}
       onPointerLeave={() => setHover(null)}
       onKeyDown={onKey}
     >
