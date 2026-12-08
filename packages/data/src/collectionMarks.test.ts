@@ -1,0 +1,156 @@
+import type { BatchID, CollectionID, ItemID } from "@squurl/api/types";
+import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
+import { describe, expect, it } from "vitest";
+import { AGENT_WORKING_MS, type AgentClock, AgentWatch, CollectionMarks } from "./index.ts";
+
+/** A clock that moves only when told to, firing what falls due. */
+function manualClock(): AgentClock & { advance(ms: number): void } {
+  let t = 1_000_000;
+  let n = 0;
+  const timers = new Map<number, { at: number; fn: () => void }>();
+  return {
+    now: () => t,
+    setTimeout: (fn, ms) => {
+      timers.set(++n, { at: t + ms, fn });
+      return n;
+    },
+    clearTimeout: (h) => void timers.delete(h as number),
+    advance(ms) {
+      t += ms;
+      for (const [id, x] of [...timers].sort((a, b) => a[1].at - b[1].at)) {
+        if (x.at > t) continue;
+        timers.delete(id);
+        x.fn();
+      }
+    },
+  };
+}
+
+async function setup() {
+  const lib = new MockLibrary({ items: 30, seed: 1, agentAccess: true });
+  const own = createCoreClient(inProcessTransport(lib.connect()));
+  const clock = manualClock();
+  const watch = new AgentWatch(own, { clock });
+  watch.start();
+  const marks = new CollectionMarks(own, watch);
+  marks.start();
+  const agent = (name: string): CoreClient =>
+    createCoreClient(
+      inProcessTransport(lib.connect({ kind: "agent", name, scopes: ["read", "add", "organize"] })),
+    );
+  const items = (await own.call("items.query", {})).rows.map((r) => r[0]) as ItemID[];
+  const made = await own.call("collections.create", { name: "Picks" });
+  const picks = made.collection.id as CollectionID;
+  const mark = () => marks.getSnapshot().marks.get(picks);
+  return { lib, own, clock, watch, marks, agent, items, picks, mark };
+}
+
+describe("CollectionMarks", () => {
+  it("is Ember while the app works, neutral after, and gone once opened", async () => {
+    const { clock, marks, agent, items, picks, mark } = await setup();
+    const claude = agent("Claude Desktop");
+    await claude.call("collections.addItems", { id: picks, itemIds: items.slice(0, 3) });
+    expect(mark()).toEqual({ working: true, clientName: "Claude Desktop" });
+    clock.advance(AGENT_WORKING_MS);
+    expect(mark()).toEqual({ working: false, clientName: "Claude Desktop" });
+    marks.open(picks);
+    expect(mark()).toBeUndefined();
+    // Opened, it tells what was added.
+    expect(marks.lineFor(picks)).toMatchObject({ clientName: "Claude Desktop", items: 3 });
+    // Left, the line goes and no dot comes back.
+    marks.open(null);
+    expect(marks.lineFor(picks)).toBeNull();
+    expect(mark()).toBeUndefined();
+  });
+
+  it("keeps nothing for a new window (after a restart)", async () => {
+    const { own, watch, agent, items, picks } = await setup();
+    await agent("Claude Desktop").call("collections.addItems", {
+      id: picks,
+      itemIds: items.slice(0, 2),
+    });
+    const fresh = new CollectionMarks(own, watch);
+    fresh.start();
+    expect(fresh.getSnapshot().marks.size).toBe(0);
+    expect(fresh.lineFor(picks)).toBeNull();
+  });
+
+  it("sums one session's additions and names the newest session only", async () => {
+    const { clock, marks, agent, items, picks } = await setup();
+    const claude = agent("Claude Desktop");
+    const first = await claude.call("collections.addItems", {
+      id: picks,
+      itemIds: items.slice(0, 4),
+    });
+    expect(first.activityId).toBeTruthy();
+    clock.advance(60_000);
+    // A new session: two calls in one batch.
+    const a = await claude.call("collections.addItems", { id: picks, itemIds: items.slice(4, 9) });
+    const batchId = (await claude.call("history.list", {})).activities.find(
+      (x) => x.id === a.activityId,
+    )?.batchId as BatchID;
+    const b = await claude.call(
+      "collections.addItems",
+      { id: picks, itemIds: items.slice(9, 16) },
+      { batchId },
+    );
+    // Items already there count for nothing.
+    await claude.call(
+      "collections.addItems",
+      { id: picks, itemIds: items.slice(0, 2) },
+      { batchId },
+    );
+    marks.open(picks);
+    const line = marks.lineFor(picks);
+    expect(line?.items).toBe(12);
+    expect(line?.activityIds).toEqual([a.activityId, b.activityId]);
+  });
+
+  it("names the app whose addition is newest when several changed it", async () => {
+    const { marks, agent, items, picks, mark } = await setup();
+    await agent("Claude Desktop").call("collections.addItems", {
+      id: picks,
+      itemIds: items.slice(0, 3),
+    });
+    await agent("Cursor").call("collections.addItems", { id: picks, itemIds: items.slice(3, 5) });
+    expect(mark()?.working).toBe(true);
+    marks.open(picks);
+    expect(marks.lineFor(picks)).toMatchObject({ clientName: "Cursor", items: 2 });
+  });
+
+  it("gives a dot and no line for a change that added nothing", async () => {
+    const { clock, marks, agent, picks, mark } = await setup();
+    await agent("Claude Desktop").call("collections.update", {
+      id: picks,
+      name: "Best picks",
+    });
+    clock.advance(AGENT_WORKING_MS);
+    expect(mark()).toEqual({ working: false, clientName: "Claude Desktop" });
+    marks.open(picks);
+    expect(marks.lineFor(picks)).toBeNull();
+  });
+
+  it("marks nothing for a read or for the window's own change", async () => {
+    const { own, marks, agent, items, picks } = await setup();
+    await agent("Claude Desktop").call("items.query", { filter: { collectionIds: [picks] } });
+    await own.call("collections.addItems", { id: picks, itemIds: items.slice(0, 3) });
+    expect(marks.getSnapshot().marks.size).toBe(0);
+  });
+
+  it("marks a collection the app created, and counts an items.add into it", async () => {
+    const { clock, marks, agent } = await setup();
+    const claude = agent("Claude Desktop");
+    const made = await claude.call("collections.create", { name: "Brutalist type" });
+    const id = made.collection.id as CollectionID;
+    expect(marks.getSnapshot().marks.get(id)?.working).toBe(true);
+    await claude.call("items.add", {
+      inputs: [{ kind: "note", text: "one" }],
+      collectionId: id,
+    });
+    clock.advance(AGENT_WORKING_MS);
+    expect(marks.getSnapshot().marks.get(id)?.working).toBe(false);
+    marks.open(id);
+    expect(marks.lineFor(id)?.items).toBe(1);
+  });
+});
