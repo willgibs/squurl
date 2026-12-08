@@ -19,7 +19,8 @@ LEFTOVERS=("Library/Preferences/$ID.plist" "Library/Caches/$ID" "Library/HTTPSto
 REAL_LIST="$(security list-keychains -d user)"
 
 say() { printf '%s\n' "$*"; }
-result() { say "RESULT ($1) $2: $3"; }
+FAILS=0
+result() { say "RESULT ($1) $2: $3"; [ "$2" = FAIL ] && FAILS=$((FAILS + 1)); return 0; }
 leftovers() { for p in "${LEFTOVERS[@]}"; do [ -e "$HOME/$p" ] && say "  ~/$p"; done; }
 
 cleanup() {
@@ -278,3 +279,5 @@ result f PASS "measured"
 result g "NEEDS HANDS" "a privacy grant cannot be given by a script; Will's steps are in the findings"
 say "app output (stderr of every run): $(wc -l <"$T/app.out" | tr -d ' ') lines"
 grep -i "error\|fail" "$T/app.out" | head -5 | cut -c1-200 | sed 's/^/  /'
+# A FAIL anywhere makes the run fail; NEEDS HANDS does not.
+[ "$FAILS" = 0 ] || exit 1
