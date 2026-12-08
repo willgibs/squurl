@@ -1,0 +1,5 @@
+- 2026-12-08 (shell window unseen): a web view's display link stops when its window is ordered out or the app hidden, but NOT at alphaValue 0 nor when the window is moved off every screen; minimized, another Space and covered were not tried (they reach the screen).
+- The page already reads everything again on the bridge event `core.reconnected` (core-client `bridgeTransport` -> `CoreClient.onReconnect`); the shell now sends it first when its queue gave way. Use it rather than inventing a "missed" event.
+- `ShellBridge.requestFrames` and `deliver` are a seam: a test sets them and calls `deliverNextBatch()` as its frames. `eventLimit` lowers the bound (the smoke run sets 20 to pass it with 12 real adds).
+- A cli client is rate limited (120 burst, 10/s): a check that needs many events through the socket cannot make thousands; lower the bound instead.
+- The shared scratchpad is shared by every agent: give your scripts a folder and a name of your own, and read a script before you run it (another lane overwrote `probe.sh`).
