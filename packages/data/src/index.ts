@@ -133,3 +133,4 @@ export function queryKey(command: string, input?: unknown): readonly unknown[] {
   return input === undefined ? [command] : [command, input];
 }
 export * from "./conditions.ts";
+export { MATCHES_MAX_IDS, PictureTextMatches, pictureTextOnly } from "./matches.ts";
