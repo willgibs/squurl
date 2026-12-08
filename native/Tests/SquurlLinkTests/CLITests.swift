@@ -360,7 +360,7 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
         let printed = Printed()
         let code = await CLI(link: cliLink(app.location), output: printed.output())
             .similar(
-                CLI.SimilarRequest(id: start, tag: "poster", kinds: ["image", "url"], limit: 3))
+                CLI.SimilarRequest(id: start, tags: ["poster"], kinds: ["image", "url"], limit: 3))
         #expect(code == 0)
         #expect(
             printed.out == [
