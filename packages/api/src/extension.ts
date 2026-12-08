@@ -7,7 +7,7 @@ export const BrowserId = named(
   z.enum(["chrome", "chrome-beta", "chrome-canary", "chromium", "edge", "brave", "arc"]),
   {
     description:
-      "A browser the extension runs in: Google Chrome, Chrome Beta, Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
+      "A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
   },
 );
 

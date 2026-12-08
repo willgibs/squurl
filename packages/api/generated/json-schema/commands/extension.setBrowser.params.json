@@ -1,7 +1,7 @@
 {
   "$defs": {
     "BrowserId": {
-      "description": "A browser the extension runs in: Google Chrome, Chrome Beta, Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
+      "description": "A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
       "enum": [
         "chrome",
         "chrome-beta",
