@@ -1,5 +1,3 @@
-# Third-party notices
-
 Squurl is built with these libraries and uses each under the license shown.
 
 This file is made by `just notices` from what the app, the extension and the site ship.

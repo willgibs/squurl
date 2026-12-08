@@ -38,10 +38,19 @@ describe("license classification", () => {
       expect(licenseAllowed(l)).toBe(false);
     }
   });
-  it("reads OR and AND expressions", () => {
-    expect(licenseAllowed("(MIT OR GPL-3.0)")).toBe(true);
-    expect(licenseAllowed("MIT AND GPL-3.0")).toBe(false);
-    expect(licenseAllowed("(MIT AND ISC)")).toBe(true);
+  it("passes only an exact id: expressions, spacing and control characters fail", () => {
+    for (const l of [
+      "MIT OR Apache-2.0",
+      "(MIT)",
+      "MIT AND ISC",
+      " MIT",
+      "MIT\n",
+      "mit",
+      "GPL-3.0 OR MIT",
+    ]) {
+      expect(licenseAllowed(l)).toBe(false);
+    }
+    expect(licenseAllowed({ type: "MIT" })).toBe(false);
   });
   it("names the package and its license when the gate fails", () => {
     expect(licenseProblems([pkg("copyleft", "GPL-3.0"), pkg("fine", "MIT")])).toEqual([
@@ -84,6 +93,27 @@ describe("the notices", () => {
     );
     expect(md).toContain("## react 1.0.0");
     expect(md).toContain("License: MIT. Used by: app.");
+    expect(
+      md.startsWith(
+        "Squurl is built with these libraries and uses each under the license shown.\n",
+      ),
+    ).toBe(true);
+  });
+  it("keeps hostile fields on one line and a license text inside its fence", () => {
+    const md = renderMarkdown([
+      {
+        ...pkg("evil\n## injected", "MIT\r\nX"),
+        version: "1\u0000",
+        text: "a\n~~~~\n# not a heading\n",
+      },
+    ]);
+    expect(md).toContain("## evil ## injected 1 \n");
+    expect(md).toContain("License: MIT  X. Used by: app.");
+    expect(md).not.toMatch(/^## injected/m);
+    expect(md).toContain("~~~~~text\na\n~~~~\n# not a heading\n~~~~~\n");
+    expect(licenseProblems([pkg("x\nlicense: y", "GPL\nok")])).toEqual([
+      "license: x license: y is under GPL ok, which is not on the allowed list",
+    ]);
   });
   it("reports each stale file and says what to run", () => {
     const report = staleReport([

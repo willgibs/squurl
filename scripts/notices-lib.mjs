@@ -14,14 +14,18 @@ export const ALLOWED = [
 export const NOTICES_SENTENCE =
   "Squurl is built with these libraries and uses each under the license shown.";
 
-/** Whether an SPDX expression is allowed: `A OR B` needs one allowed side, `A AND B` needs both. */
-export function licenseAllowed(expression) {
-  const expr = String(expression ?? "").trim();
-  if (!expr) return false;
-  const inner = expr.replace(/^\((.*)\)$/, "$1");
-  if (/\sOR\s/.test(inner)) return inner.split(/\sOR\s/).some(licenseAllowed);
-  if (/\sAND\s/.test(inner)) return inner.split(/\sAND\s/).every(licenseAllowed);
-  return ALLOWED.includes(inner.trim());
+/**
+ * Whether a declared license passes: exactly one of the allowed SPDX ids, nothing else. An
+ * expression ("MIT OR GPL-3.0"), "SEE LICENSE IN …", a missing field or any other spelling fails
+ * and goes to the reviewed list by hand.
+ */
+export function licenseAllowed(license) {
+  return typeof license === "string" && ALLOWED.includes(license);
+}
+
+/** One line of plain text: control characters become spaces, so a field cannot add lines. */
+export function oneLine(value) {
+  return String(value ?? "").replace(/[\p{Cc}\u2028\u2029]/gu, " ");
 }
 
 /** Problems with the gate: every package whose license fails and is not on the reviewed list. */
@@ -31,7 +35,7 @@ export function licenseProblems(packages, reviewed = []) {
     .filter((p) => !reviewed.some((r) => r.name === p.name && r.license === p.license))
     .map(
       (p) =>
-        `license: ${p.name} is under ${p.license || "no declared license"}, which is not on the allowed list`,
+        `license: ${oneLine(p.name)} is under ${p.license ? oneLine(p.license) : "no declared license"}, which is not on the allowed list`,
     );
 }
 
@@ -39,7 +43,10 @@ export function licenseProblems(packages, reviewed = []) {
 export function staleReviewed(packages, reviewed = []) {
   return reviewed
     .filter((r) => !packages.some((p) => p.name === r.name && p.license === r.license))
-    .map((r) => `reviewed: ${r.name} (${r.license}) no longer matches a shipped package`);
+    .map(
+      (r) =>
+        `reviewed: ${oneLine(r.name)} (${oneLine(r.license)}) no longer matches a shipped package`,
+    );
 }
 
 const byName = (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -84,18 +91,21 @@ export function renderJson(packages) {
 
 export function renderMarkdown(packages) {
   const parts = [
-    "# Third-party notices\n",
     `${NOTICES_SENTENCE}\n`,
     "This file is made by `just notices` from what the app, the extension and the site ship.",
     "Do not edit it by hand.\n",
   ];
   for (const p of packages) {
+    const text = p.text.trimEnd();
+    // A fence longer than any run of tildes in the text, so no license text can close it.
+    const longest = Math.max(3, ...(text.match(/~+/g) ?? []).map((run) => run.length));
+    const fence = "~".repeat(longest + 1);
     parts.push(
-      `## ${p.name} ${p.version}\n`,
-      `License: ${p.license}. Used by: ${p.usedBy.join(", ")}.\n`,
-      "~~~~text",
-      p.text.trimEnd(),
-      "~~~~\n",
+      `## ${oneLine(p.name)} ${oneLine(p.version)}\n`,
+      `License: ${oneLine(p.license)}. Used by: ${p.usedBy.join(", ")}.\n`,
+      `${fence}text`,
+      text,
+      `${fence}\n`,
     );
   }
   return `${parts.join("\n")}\n`;
