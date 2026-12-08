@@ -7,6 +7,7 @@ import type {
   ChangeEntity,
   ClientID,
   ClientKind,
+  ClientStamp,
   CollectionID,
   ItemID,
   ItemKind,
@@ -37,6 +38,8 @@ export interface ItemRow {
   viewCount: number;
   hiddenAt?: number;
   trashedAt?: number;
+  /** Who moved it to the trash; set and cleared with trashedAt. */
+  trashedBy?: ClientStamp;
   /** What duplicate detection compares: a hash of the bytes, the URL or the note text. */
   contentKey: string;
   rev: number;
@@ -135,6 +138,9 @@ export interface ActivityRow {
   at: number;
   ops: RowOp[];
   undoes?: ActivityID;
+  /** On an undo: the command and sentence of what it reversed, copied when it was recorded. */
+  undoesCommand?: string;
+  undoesSummary?: string;
   undoneBy?: ActivityID;
   /** How many items it deleted forever. */
   deleted?: number;

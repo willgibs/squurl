@@ -58,6 +58,7 @@ export function sealDeletion(lib: MockLibrary, activityId: ActivityID, deleted: 
       a.ops = [];
       a.cannotUndo = "needs_deleted_item";
       delete a.summary;
+      delete a.undoesSummary;
     }
   }
   const keep = t.feed.filter((c) => c.seq >= first || !gone.has(`${c.entity}/${c.key}`));

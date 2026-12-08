@@ -338,7 +338,16 @@ export class MockService {
       createdAt: this.lib.iso(createdAt),
       ...(lastSeenAt !== undefined ? { lastSeenAt: this.lib.iso(lastSeenAt) } : {}),
       sessions: this.sessionCount(row.id),
+      ...(this.nameShared(row) ? { nameShared: true } : {}),
     };
+  }
+
+  /** Another active client's name reads the same as this one's (the `nameInUse` rule). */
+  nameShared(row: RecordRow): boolean {
+    const name = comparableName(row.name);
+    for (const r of this.records.values())
+      if (r.id !== row.id && r.state === "active" && comparableName(r.name) === name) return true;
+    return false;
   }
 
   sessionCount(id: ClientID): number {

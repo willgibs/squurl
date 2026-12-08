@@ -69,7 +69,16 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   const collectionIds = lib.tables.collection_item.forItem(row.id).map((m) => m.collectionId);
-  const { contentKey: _k, capturedAt, addedAt, updatedAt, hiddenAt, trashedAt, ...rest } = row;
+  const {
+    contentKey: _k,
+    capturedAt,
+    addedAt,
+    updatedAt,
+    hiddenAt,
+    trashedAt,
+    trashedBy,
+    ...rest
+  } = row;
   return {
     ...rest,
     ...(capturedAt !== undefined ? { capturedAt: iso(capturedAt) } : {}),
@@ -77,6 +86,7 @@ function itemView(lib: MockLibrary, row: ItemRow): Item {
     updatedAt: iso(updatedAt),
     ...(hiddenAt !== undefined ? { hiddenAt: iso(hiddenAt) } : {}),
     ...(trashedAt !== undefined ? { trashedAt: iso(trashedAt) } : {}),
+    ...(trashedBy !== undefined ? { trashedBy: { ...trashedBy } } : {}),
     ...lib.analysis.fields(row),
     tags,
     collectionIds,
@@ -576,9 +586,17 @@ function itemState(
           continue;
         }
         const { [field]: _old, ...rest } = row;
+        // Who trashed it goes with trashedAt, named as the activity of this request names its client.
+        if (field === "trashedAt") delete rest.trashedBy;
+        const by = {
+          clientId: ctx.client.id,
+          clientName: ctx.client.name,
+          clientKind: ctx.client.kind,
+        };
         tx.put("item", id, {
           ...rest,
           ...(set ? { [field]: tx.now } : {}),
+          ...(set && field === "trashedAt" ? { trashedBy: by } : {}),
           updatedAt: tx.now,
         } as ItemRow);
         n++;
@@ -790,6 +808,8 @@ function historyUndo(ctx: Context, p: ParamsOf<"history.undo">): ResultOf<"histo
       at: tx.now,
       ops,
       undoes: target.id,
+      undoesCommand: target.command,
+      ...(target.summary === undefined ? {} : { undoesSummary: target.summary }),
     };
     lib.record(activity);
     target.undoneBy = activity.id;
@@ -1356,6 +1376,21 @@ export const handlers: Handlers = {
           !(p.changes && a.read),
       )
       .sort((a, b) => (a.id < b.id ? 1 : -1));
+    const byId = new Map(ctx.lib.tables.activities.map((a) => [a.id, a]));
+    // Who undid an activity and when is read from the undo's own row; nothing more is stored.
+    const undoneBy = (a: ActivityRow) => {
+      const undo = a.undoneBy === undefined ? undefined : byId.get(a.undoneBy);
+      if (!undo) return a.undoneBy ? { undoneBy: a.undoneBy } : {};
+      return {
+        undoneBy: undo.id,
+        undoneAt: iso(undo.at),
+        undoneByClient: {
+          clientId: undo.clientId,
+          clientName: undo.clientName,
+          clientKind: undo.clientKind,
+        },
+      };
+    };
     return {
       activities: rows.slice(0, limit).map((a) => ({
         id: a.id,
@@ -1369,7 +1404,9 @@ export const handlers: Handlers = {
         ...(a.read ? { read: { ...a.read } } : {}),
         at: iso(a.at),
         ...(a.undoes ? { undoes: a.undoes } : {}),
-        ...(a.undoneBy ? { undoneBy: a.undoneBy } : {}),
+        ...(a.undoesCommand ? { undoesCommand: a.undoesCommand } : {}),
+        ...(a.undoesSummary ? { undoesSummary: a.undoesSummary } : {}),
+        ...undoneBy(a),
         ...(a.deleted !== undefined ? { deleted: a.deleted } : {}),
         ...(a.cannotUndo ? { cannotUndo: a.cannotUndo } : {}),
       })),
