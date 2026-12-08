@@ -1,0 +1,4 @@
+- When the words change, the grid's old cards are still mounted until the new query's rows arrive; ask the core about cards only from the grid's own report (it reports none, then the new ones), never re-ask the old list.
+- `playwright test <file>` without `--project` runs the whole snapshot matrix too: pass `--project=interaction-webkit --project=interaction-chromium`.
+- A palette story opens with focus on the page body, so the palette gives focus back to the body; to test where focus returns, focus a control first and press Cmd+K.
+- The workbench mock's total for a search that every picture matches is 59 of 60 (one save is not listed): assert "more than", not an exact library size.
