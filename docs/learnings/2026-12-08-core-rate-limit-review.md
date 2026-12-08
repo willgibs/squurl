@@ -1,0 +1,3 @@
+- 2026-12-08 (rate limit review): the app and a phone cannot open the socket at all (`kind_not_allowed`), so "never limited" for them is proven on `RequestBudgets` directly; only the extension can be proven over `JoinRig`.
+- `squurl rpc` passes RATE_LIMITED through untouched (it never retries, like LIBRARY_LOCKED); only `CLI.call` waits `retryAfterMs`, and its 30 seconds are per call, counting waits only.
+- A quick mutation check of the limit: key every client to one bucket, or count every kind but `app`; `ServiceRateLimitTests` fails on both, and the Vitest file `core-mock/src/rate-limit.test.ts` on the second.
