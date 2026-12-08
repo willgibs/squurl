@@ -29,10 +29,7 @@ function Message({
 
 const EMPTY: Record<FixedView | "collection" | "tag", { title: string; text: string }> = {
   all: { title: "Your library is empty", text: "Drop images here, paste one, or choose Add." },
-  rediscover: { title: "Nothing to rediscover yet", text: "Saved items come back here over time." },
   inbox: { title: "Inbox is empty", text: "Items that are in no collection show here." },
-  // Board R11-2: in the built form, with no button.
-  unsorted: { title: "Everything is in a collection.", text: "" },
   hidden: {
     title: "Nothing is hidden",
     text: "Hidden items stay out of the library until you show them.",
@@ -199,17 +196,5 @@ export function LoadingState(): ReactElement {
     <div className="sq-shell-state sq-shell-loading" role="status">
       <p className="sq-shell-state-text">Loading</p>
     </div>
-  );
-}
-
-export function PlaceholderScreen({ mode }: { mode: "collections" | "boards" }): ReactElement {
-  return mode === "collections" ? (
-    <Message title="Collections" role="status">
-      The Collections screen is not built yet. Your collections are in the sidebar.
-    </Message>
-  ) : (
-    <Message title="Boards" role="status">
-      Boards are not built yet.
-    </Message>
   );
 }

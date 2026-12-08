@@ -1,4 +1,4 @@
-// The library's views (board R11-2, as chosen): Unsorted, and the bins pinned to the rail's foot.
+// The library's views (board R11-2, as chosen): the Inbox's line, and the bins pinned to the rail's foot.
 import type { CollectionID, ItemID, LayoutRow } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
@@ -108,7 +108,7 @@ export const RailScrolled: Story = {
     },
     drive: async () => {
       const list = await until(() =>
-        document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length >= 34
+        document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length >= 32
           ? document.querySelector<HTMLElement>(".sq-shell-rail-list")
           : null,
       );
@@ -117,11 +117,11 @@ export const RailScrolled: Story = {
   },
 };
 
-/** Unsorted open: the line under the toolbar and the items in no collection. */
-export const UnsortedOpen: Story = { args: { initial: { view: "unsorted" } } };
+/** Inbox open: the line under the toolbar and the items in no collection. */
+export const InboxOpen: Story = { args: { initial: { view: "inbox" } } };
 
-/** Unsorted when every save is in a collection. */
-export const UnsortedEmpty: Story = {
+/** Inbox when every save is in a collection. */
+export const InboxEmpty: Story = {
   args: {
     prepare: async (client) => {
       const { rows } = await client.call("items.query", {
@@ -133,7 +133,7 @@ export const UnsortedEmpty: Story = {
         id: await collectionNamed(client, "Posters"),
         itemIds,
       });
-      return { view: "unsorted" };
+      return { view: "inbox" };
     },
   },
 };

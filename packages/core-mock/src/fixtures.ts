@@ -32,7 +32,7 @@ const KINDS: [ItemKind, number][] = [
   ["post", 0.04],
   ["note", 0.03],
 ];
-const COLLECTIONS = ["Typography", "Interiors", "Posters", "Swiss", "Colour studies", "Motion"];
+const COLLECTIONS = ["Typography", "Interiors", "Posters", "Swiss", "Color studies", "Motion"];
 const TAGS = ["serif", "grain", "blue", "brutalist", "warm", "grid", "photo", "hand-drawn"];
 
 export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOptions): void {

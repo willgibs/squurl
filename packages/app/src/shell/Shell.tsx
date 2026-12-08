@@ -94,7 +94,6 @@ import {
   LoadingState,
   NoKindResults,
   NoResults,
-  PlaceholderScreen,
   ViewLine,
 } from "./States.tsx";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
@@ -981,8 +980,9 @@ export function Shell({
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {
         // While the focused view is open these keys are its own (zoom), never the modes behind.
-        if (!state.current.focusId)
-          setMode((["library", "collections", "boards"] as const)[Number(e.key) - 1] ?? "library");
+        // Cmd+3 chooses no mode: Boards is not in 1.0.
+        const next = (["library", "collections"] as const)[Number(e.key) - 1];
+        if (!state.current.focusId && next) setMode(next);
         e.preventDefault();
         return;
       }
@@ -1268,8 +1268,7 @@ export function Shell({
     (status.state !== "loading" && snap?.status === "ready" && !counting && place !== undefined);
 
   let overlay: ReactElement | null = null;
-  if (mode === "boards") overlay = <PlaceholderScreen mode={mode} />;
-  else if (mode === "collections") {
+  if (mode === "collections") {
     overlay = libraryError ? (
       <ErrorState message={message(libraryError)} onRetry={retry} />
     ) : (

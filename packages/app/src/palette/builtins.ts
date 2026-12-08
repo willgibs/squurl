@@ -2,14 +2,12 @@
 // keys. Other features register theirs with `usePaletteCommands` where they live.
 import {
   EyeOff,
-  History,
   Inbox,
   Layers,
   LayoutGrid,
   Library,
   type LucideIcon,
   Maximize2,
-  PanelsTopLeft,
   Plus,
   Search,
   SquareCheck,
@@ -38,14 +36,12 @@ export interface ShellCommandActions {
 const MODES: { mode: Mode; label: string; key: string; icon: LucideIcon }[] = [
   { mode: "library", label: "Go to Library", key: "1", icon: Library },
   { mode: "collections", label: "Go to Collections", key: "2", icon: Layers },
-  { mode: "boards", label: "Go to Boards", key: "3", icon: PanelsTopLeft },
 ];
 
 const VIEWS: { view: FixedView; label: string; icon: LucideIcon }[] = [
   // The rail's icons for the same rows.
   { view: "all", label: "Show All", icon: LayoutGrid },
   { view: "inbox", label: "Show Inbox", icon: Inbox },
-  { view: "rediscover", label: "Show Rediscover", icon: History },
   { view: "hidden", label: "Show Hidden", icon: EyeOff },
   { view: "trash", label: "Show Trash", icon: Trash2 },
 ];

@@ -2,10 +2,10 @@
 import type { CollectionID, ItemFilter, ItemKind, ItemSort, TagID } from "@squurl/api/types";
 import type { ViewQuery } from "@squurl/data";
 
-export type FixedView = "all" | "inbox" | "unsorted" | "rediscover" | "hidden" | "trash";
+export type FixedView = "all" | "inbox" | "hidden" | "trash";
 /** `tag:` is the library narrowed to one tag (opened from the command palette). */
 export type ViewId = FixedView | `collection:${CollectionID}` | `tag:${TagID}`;
-export type Mode = "library" | "collections" | "boards";
+export type Mode = "library" | "collections";
 /** The card sizes the View menu and the command palette offer. */
 export const CARD_SIZES = ["small", "medium", "large"] as const;
 export type CardSize = (typeof CARD_SIZES)[number];
@@ -14,8 +14,6 @@ export type CardSize = (typeof CARD_SIZES)[number];
 export const FIXED_VIEWS: { id: FixedView; label: string }[] = [
   { id: "all", label: "All" },
   { id: "inbox", label: "Inbox" },
-  { id: "unsorted", label: "Unsorted" },
-  { id: "rediscover", label: "Rediscover" },
 ];
 /** The two bins, pinned to the rail's foot however long the list above them grows. */
 export const FOOT_VIEWS: { id: FixedView; label: string }[] = [
@@ -57,9 +55,7 @@ export function tagOf(view: ViewId): TagID | null {
 
 /**
  * The query behind a view, with the window's order and kinds (one choice for every view of the
- * library). Inbox and Unsorted are both the library items in no collection (`unsorted`).
- * DERIVED: Rediscover is the library oldest first, until the core has a resurfacing query, so the
- * window's order does not apply there.
+ * library). The Inbox is the library items in no collection (`unsorted`).
  */
 export function queryFor(
   view: ViewId,
@@ -70,26 +66,24 @@ export function queryFor(
   conditions: ItemFilter = {},
 ): ViewQuery {
   const filter: ItemFilter = { ...conditions };
-  let sort: ItemSort = order;
   const collection = collectionOf(view);
   const tag = tagOf(view);
   // The view's collection or tag joins the chips' ids, once.
   const join = <T>(ids: readonly T[], id: T) => (ids.includes(id) ? [...ids] : [...ids, id]);
   if (collection) filter.collectionIds = join(filter.collectionIds ?? [], collection);
   else if (tag) filter.tagIds = join(filter.tagIds ?? [], tag);
-  else if (view === "inbox" || view === "unsorted") filter.scope = "unsorted";
+  else if (view === "inbox") filter.scope = "unsorted";
   else if (view === "hidden") filter.scope = "hidden";
   else if (view === "trash") filter.scope = "trash";
-  else if (view === "rediscover") sort = "oldest";
   if (kinds.length > 0) filter.kinds = [...kinds];
   const t = text.trim();
   if (t) filter.text = t.slice(0, 500);
-  return { filter, sort };
+  return { filter, sort: order };
 }
 
 /** The line under the toolbar that says what a view holds, or null. */
 export function viewLine(view: ViewId): string | null {
-  return view === "unsorted" ? "Saves that are in no collection yet." : null;
+  return view === "inbox" ? "Saves that are in no collection yet." : null;
 }
 
 /**

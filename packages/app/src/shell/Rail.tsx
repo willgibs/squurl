@@ -9,7 +9,7 @@ import {
   RailSection,
   SidebarRail,
 } from "@squurl/ui";
-import { Box, EyeOff, History, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
+import { EyeOff, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
 import { memo, type ReactElement } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
@@ -28,8 +28,6 @@ import {
 const ICONS: Record<FixedView, LucideIcon> = {
   all: LayoutGrid,
   inbox: Inbox,
-  unsorted: Box,
-  rediscover: History,
   hidden: EyeOff,
   trash: Trash2,
 };

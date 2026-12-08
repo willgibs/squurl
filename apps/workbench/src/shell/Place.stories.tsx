@@ -66,7 +66,7 @@ function PlaceStory({
       // Scrolls the list to its end once every row is drawn; the screenshot waits for it.
       for (;;) {
         const list = document.querySelector<HTMLElement>(".sq-shell-rail-list");
-        if (list && document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length >= 34) {
+        if (list && document.querySelectorAll(".sq-shell-rail-list .sq-rail-row").length >= 32) {
           list.scrollTop = list.scrollHeight;
           break;
         }

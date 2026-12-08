@@ -531,7 +531,7 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page, b
     "Interiors",
     "Posters",
     "Swiss",
-    "Colour studies",
+    "Color studies",
     "Hidden",
     "Trash",
   ]);

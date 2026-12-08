@@ -53,7 +53,6 @@ import { type CardSize, KINDS, type Mode, ORDER_LABELS, ORDERS } from "./views.t
 const MODES: { id: Mode; label: string; href: string }[] = [
   { id: "library", label: "Library", href: "#library" },
   { id: "collections", label: "Collections", href: "#collections" },
-  { id: "boards", label: "Boards", href: "#boards" },
 ];
 
 const SIZES: { id: CardSize; label: string }[] = [

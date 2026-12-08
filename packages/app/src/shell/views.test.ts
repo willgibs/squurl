@@ -28,8 +28,8 @@ describe("the View menu's choices", () => {
     expect(KINDS.map((k) => k.id)).toEqual(ItemKind.options);
   });
 
-  it("put Unsorted after Inbox and the two bins at the foot", () => {
-    expect(FIXED_VIEWS.map((v) => v.label)).toEqual(["All", "Inbox", "Unsorted", "Rediscover"]);
+  it("put All and Inbox at the top and the two bins at the foot", () => {
+    expect(FIXED_VIEWS.map((v) => v.label)).toEqual(["All", "Inbox"]);
     expect(FOOT_VIEWS.map((v) => v.label)).toEqual(["Hidden", "Trash"]);
   });
 });
@@ -38,7 +38,6 @@ describe("the query a view builds", () => {
   it.each<[ViewId, object]>([
     ["all", {}],
     ["inbox", { scope: "unsorted" }],
-    ["unsorted", { scope: "unsorted" }],
     ["hidden", { scope: "hidden" }],
     ["trash", { scope: "trash" }],
     [TYPOGRAPHY, { collectionIds: ["col_typography"] }],
@@ -68,13 +67,6 @@ describe("the query a view builds", () => {
     });
   });
 
-  it("keeps Rediscover's own order and applies the kinds there", () => {
-    expect(queryFor("rediscover", "", "most_viewed", ["note"])).toEqual({
-      filter: { kinds: ["note"] },
-      sort: "oldest",
-    });
-  });
-
   it("sends a copy of the kinds, and none when every kind shows", () => {
     const kinds: Kind[] = ["image"];
     const q = queryFor("all", "", "newest", kinds);
@@ -88,8 +80,6 @@ describe("the empty result's title", () => {
   it.each<[ViewId, string]>([
     ["all", "No videos in the library"],
     ["inbox", "No videos in the Inbox"],
-    ["unsorted", "No videos in Unsorted"],
-    ["rediscover", "No videos in Rediscover"],
     ["hidden", "No videos in Hidden"],
     ["trash", "No videos in the Trash"],
     [TYPOGRAPHY, "No videos in Typography"],
@@ -113,9 +103,9 @@ describe("what the window says", () => {
     expect(kindsChip(["url"])).toBe("Links");
   });
 
-  it("gives Unsorted, and only Unsorted, a line under the toolbar", () => {
-    expect(viewLine("unsorted")).toBe("Saves that are in no collection yet.");
-    for (const v of ["all", "inbox", "rediscover", "hidden", "trash", TYPOGRAPHY] as ViewId[]) {
+  it("gives the Inbox, and only the Inbox, a line under the toolbar", () => {
+    expect(viewLine("inbox")).toBe("Saves that are in no collection yet.");
+    for (const v of ["all", "hidden", "trash", TYPOGRAPHY, SERIF] as ViewId[]) {
       expect(viewLine(v)).toBeNull();
     }
   });
