@@ -232,3 +232,20 @@ test("look-alike and invisible-character twins are marked as name-pairs.json say
     expect(await shared(), `${a} vs ${b}`).toEqual({ first: same, second: same });
   }
 });
+
+test("a long client name is listed within the contract, never cut inside a character", async () => {
+  // Twenty-four family emoji: each is one character of five scalars and eight code units.
+  const family = "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+  const lib = new MockLibrary({ items: 0, agentAccess: true });
+  const agent = lib.connect({ kind: "agent", name: family.repeat(24) });
+  const app = lib.connect();
+  const run = async (as: typeof agent, command: string, params: unknown) => {
+    const r = await as.handle({ v: 1, id: `n${n++}`, command, params } as never);
+    if (r.status !== "ok") throw new Error(`${command}: ${JSON.stringify(r.error)}`);
+    return r.result as Record<string, unknown>;
+  };
+  await run(agent, "items.add", { inputs: [{ kind: "note", text: "a" }] });
+  const listed = await run(app, "history.list", { clientId: agent.client.id });
+  const first = (listed.activities as Record<string, unknown>[])[0];
+  expect(first?.clientName).toBe(family.repeat(15));
+});
