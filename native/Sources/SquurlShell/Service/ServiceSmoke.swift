@@ -214,6 +214,7 @@ import SquurlSpool
         let navigations = host.navigationCount
         bridge.eventLimit = unseenLimit
         defer { bridge.eventLimit = BridgeEventQueue.maxPending }
+        let place = StackPlace(of: window)
         window.orderOut(nil)
         var answered = 0
         for index in 0..<unseenAdds {
@@ -234,7 +235,7 @@ import SquurlSpool
         }
         let gaveWay = bridge.hasMissedEvents
         let shown = ContinuousClock.now
-        window.orderFrontRegardless()
+        let putBack = place.restore(window)
         let seen =
             (try? await page(awaitUnseen, ["inbox": inbox, "ceiling": unseenSeconds * 1000]))
             ?? [:]
@@ -255,10 +256,73 @@ import SquurlSpool
                     + " of \(inbox), navigations \(navigations) -> \(host.navigationCount)"
             ),
             (
+                "seen again: the window is back at its place among the other windows",
+                putBack.ok, putBack.detail
+            ),
+            (
                 "seen again: caught up in (info)", true,
                 "\(Int(took)) ms; the check took \((ContinuousClock.now - began).components.seconds) s"
             ),
         ]
+    }
+
+    /// Where the window sat among the windows on screen, front to back, so that it goes back
+    /// there rather than in front of windows the person put over it: what `just smoke` showed
+    /// before this check, and no more.
+    @MainActor struct StackPlace {
+        /// Numbers of the windows in front of it, nearest first, and of those behind it.
+        let above: [Int]
+        let below: [Int]
+
+        init(of window: NSWindow) {
+            let order = Self.order()
+            let index = order.firstIndex(of: window.windowNumber)
+            above = index.map { Array(order[..<$0].reversed()) } ?? []
+            below = index.map { Array(order[($0 + 1)...]) } ?? []
+        }
+
+        /// The numbers of every app's windows on screen, front to back; numbers only. (Asking
+        /// CoreGraphics' window list instead kept the page's frames coming with the window
+        /// ordered out: two smoke runs on 8 December.)
+        static func order() -> [Int] {
+            NSWindow.windowNumbers(options: .allApplications)?.map(\.intValue) ?? []
+        }
+
+        /// Orders `window` back in, without focus: under the nearest window that was in front of
+        /// it and is still on screen, else over the nearest that was behind it, else in front
+        /// (no other window was on screen). Says whether it landed there.
+        func restore(_ window: NSWindow) -> (ok: Bool, detail: String) {
+            let now = Set(Self.order())
+            let mode: String
+            let ok: () -> Bool
+            if let over = above.first(where: now.contains) {
+                window.order(.below, relativeTo: over)
+                mode = "under the window that was in front of it"
+                ok = { self.neighbor(of: window, offset: -1) == over }
+            } else if let under = below.first(where: now.contains) {
+                window.order(.above, relativeTo: under)
+                mode = "over the window that was behind it"
+                ok = { self.neighbor(of: window, offset: 1) == under }
+            } else {
+                window.orderFrontRegardless()
+                mode = "in front, as it was, with no other window on screen"
+                ok = { Self.order().first == window.windowNumber }
+            }
+            let landed = ok()
+            return (
+                landed,
+                "\(mode): \(landed ? "there" : "not there"),"
+                    + " \(above.count) in front and \(below.count) behind before"
+            )
+        }
+
+        private func neighbor(of window: NSWindow, offset: Int) -> Int? {
+            let order = Self.order()
+            guard let index = order.firstIndex(of: window.windowNumber),
+                order.indices.contains(index + offset)
+            else { return nil }
+            return order[index + offset]
+        }
     }
 
     static let armUnseen = #"""
