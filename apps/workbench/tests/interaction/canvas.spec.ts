@@ -142,6 +142,8 @@ test.describe("Canvas", () => {
     const before = await nodeOf(page, "facade");
     await node(page, "facade").click();
     const handle = page.locator('[data-handle="se"]');
+    // The handle is drawn once the click has selected the image; a slow machine is not "not visible".
+    await expect(handle).toBeVisible();
     const at = await centre(handle);
     await page.keyboard.down("ControlOrMeta");
     await drag(page, at, { x: at.x + 50, y: at.y + 5 });
