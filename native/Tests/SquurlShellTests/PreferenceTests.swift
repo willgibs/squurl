@@ -107,17 +107,20 @@ struct PreferenceRig {
         #expect(rig.store.load().count == 128)
     }
 
-    /// Nothing but decision 1's bounds is refused: in-bounds values that make the file pass
-    /// 1 MiB are kept, and the file then reads as any file over 1 MiB does (as empty, and the next
-    /// write replaces it).
-    @Test func onlyTheBoundsAreRefused() throws {
+    /// A change that would make the file pass 1 MiB is refused, and the file is unchanged byte
+    /// for byte; a removal is never refused for size.
+    @Test func aChangePastTheFileLimitIsRefused() throws {
         let rig = try PreferenceRig()
         let value = String(repeating: "\u{1}", count: 16_384)  // 98,304 bytes in the file
-        for i in 0..<11 { #expect(rig.refusal("k\(i)", value) == nil) }
-        #expect((rig.bytes?.count ?? 0) > PreferenceFile.maxFileBytes)
-        #expect(rig.store.load() == [:])
-        try rig.store.set("fresh", to: "1")
-        #expect(rig.store.load() == ["fresh": "1"])
+        for i in 0..<10 { #expect(rig.refusal("k\(i)", value) == nil) }
+        let before = try #require(rig.bytes)
+        #expect(before.count <= PreferenceFile.maxFileBytes)
+        #expect(rig.refusal("k10", value) != nil)
+        #expect(rig.bytes == before)
+        #expect(rig.store.load().count == 10)
+        #expect(rig.refusal("k0", nil) == nil)
+        #expect(rig.store.load().count == 9)
+        #expect(rig.refusal("k10", value) == nil)
     }
 
     static let damaged: [String] = [
