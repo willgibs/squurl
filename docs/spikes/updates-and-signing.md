@@ -11,7 +11,7 @@ Question (docs/adr/0003-free-route-signing.md line 17): signed with one self-sig
 
 ## How to run
 
-`scripts/slot spikes/update-cycle/run.sh` (README.md). Run twice on 8 December: from the worktree, and from `git archive HEAD | tar -x` in a scratch folder. The outputs are in the author's log folder (outside git), `run1.log` and `run2.log`, with listings `after1.log` and `after2.log` showing what was left. Both listings show the same: no `up0.*` temporary folder, no server listening, no app process, the defaults domain absent, none of the four `~/Library` paths, no UP0 volume mounted, and the keychain search list still only the login keychain. Both runs printed the same lines:
+`scripts/slot spikes/update-cycle/run.sh` (README.md). Run twice on 8 December at commit 6e1f4af (later commits change only one printed message and docs): from the worktree, and from `git archive HEAD | tar -x` in a scratch folder. The outputs are in the author's log folder (outside git), `run1.log` and `run2.log`, with listings `after1.log` and `after2.log` showing what was left. Both listings show the same: no `up0.*` temporary folder, no server listening, no app process, the defaults domain absent, none of the four `~/Library` paths, no UP0 volume mounted, and the keychain search list still only the login keychain. Both runs printed the same lines:
 
 | | Result | Line |
 |---|---|---|
