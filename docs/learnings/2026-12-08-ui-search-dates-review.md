@@ -1,0 +1,4 @@
+- A `sq-unbutton` that takes keyboard focus still draws the engine's own outline: give its `:focus-visible` rule `outline: none` beside `var(--sq-focus-ring)`, or a system blue ring shows in the pictures.
+- A dropdown rendered beside `.sq-search` (not inside it) takes the capsule's `:focus-within` ring away; `.sq-shell-search:has(... :focus-within) .sq-search` keeps it.
+- To re-record only one story file's pictures: `cd apps/workbench && pnpm exec playwright test --project=snap -g <story-id-prefix>-- --update-snapshots` after building the workbench.
+- JavaScript's `trim()` and `\s` count U+FEFF and line separators as spaces: parse typed text with `\p{Zs}` when invisible characters must not pass.
