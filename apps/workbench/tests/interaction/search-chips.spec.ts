@@ -95,7 +95,7 @@ test("Backspace and the arrow keys move through the chips", async ({ page }) => 
   await toStart(page);
   await input(page).press("ArrowLeft");
   // The last chip waits in "+1" (the words keep 96 px): the arrow reaches it there.
-  expect(await focused(page)).toBe("1 more: Last 30 days");
+  expect(await focused(page)).toBe("Also: Last 30 days");
   await page.keyboard.press("ArrowLeft");
   expect(await focused(page)).toBe("Remove Images");
   await page.keyboard.press("Backspace");
@@ -117,6 +117,16 @@ test('chips that do not fit go into "+N", whose menu removes them', async ({ pag
   await expect(more).toBeVisible();
   const n = Number((await more.textContent())?.replace("+", ""));
   expect(n).toBeGreaterThan(0);
+  // From the last chip backwards: the first chips stay, the last n wait behind "+N".
+  const waiting = await allChips(page).evaluateAll((els) =>
+    els.map(
+      (e) =>
+        e.hasAttribute("data-collapsed") || e.classList.contains("sq-shell-search-chip-collapsed"),
+    ),
+  );
+  expect(waiting).toEqual(waiting.map((_, i) => i >= waiting.length - n));
+  await more.hover();
+  await expect(page.locator(".sq-tooltip").filter({ hasText: /^Also: .+/ })).toBeVisible();
   await more.click();
   const items = page.getByRole("menuitem");
   await expect(items).toHaveCount(n);
@@ -133,4 +143,84 @@ test("a chip's remove control acts once", async ({ page }) => {
   await page.getByRole("button", { name: "Tag: poster. Remove" }).dblclick();
   await expect(allChips(page)).toHaveCount(3);
   await expect(input(page)).toBeFocused();
+});
+
+test("Escape keeps a typed form as words, and words are what the core searches", async ({
+  page,
+}) => {
+  await open(page, "empty-first-time");
+  const before = await total(page);
+  await input(page).fill("tag:ser");
+  await expect(option(page, /serif/)).toBeVisible();
+  // Being written, the form is not sent: the grid stays as it was.
+  await page.waitForTimeout(400);
+  expect(await total(page)).toBe(before);
+  await input(page).press("Escape");
+  await expect(input(page)).toHaveValue("tag:ser");
+  await expect.poll(() => total(page)).toBeLessThan(before);
+});
+
+test("a condition button acts once on a double click", async ({ page }) => {
+  await open(page, "empty-first-time");
+  await input(page).click();
+  await page
+    .locator(".sq-shell-suggest")
+    .getByRole("option", { name: "Tag", exact: true })
+    .dblclick();
+  await expect(input(page)).toHaveValue("tag:");
+  await expect(allChips(page)).toHaveCount(0);
+  await option(page, /serif/).first().dblclick();
+  await expect(allChips(page)).toHaveCount(1);
+});
+
+/** Where the toolbar's parts end, and how much the typed words keep, once a frame has passed. */
+const toolbar = (page: Page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+    const box = (sel: string) => {
+      const b = document.querySelector(sel)?.getBoundingClientRect();
+      return b ? { left: b.left, right: b.right, width: b.width } : null;
+    };
+    return {
+      start: box(".sq-toolbar > :first-child"),
+      search: box(".sq-toolbar .sq-search"),
+      words: box(".sq-toolbar .sq-search input"),
+      capsule: box(".sq-agent-capsule:not([data-folded])"),
+      actions: box(".sq-toolbar-actions"),
+    };
+  });
+
+test("with chips nothing in the toolbar ends further right, beside the agent capsule too", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  for (const story of ["live", "working"]) {
+    for (const w of [1024, 1095, 1280]) {
+      const where = `${story} at ${w}px`;
+      await page.setViewportSize({ width: w, height: 800 });
+      await openStory(page, `app-agents-at-work--${story}`);
+      const was = await toolbar(page);
+      for (const form of ["untagged", "added:", "kind:"]) {
+        await input(page).fill(form);
+        await expect(page.locator(".sq-shell-suggest")).toHaveCount(1);
+        await input(page).press("Enter");
+      }
+      await input(page).fill("grid");
+      await input(page).evaluate((el) => el.blur());
+      await expect(allChips(page)).toHaveCount(3);
+      const at = await toolbar(page);
+      if (!was.start || !was.actions || !at.start || !at.search || !at.words || !at.actions)
+        throw new Error(`No toolbar: ${where}`);
+      expect(at.start.right, where).toBeLessThanOrEqual(was.start.right + 0.01);
+      expect(at.actions.right, where).toBeLessThanOrEqual(was.actions.right + 0.01);
+      expect(at.search.left, where).toBeGreaterThanOrEqual(at.start.right);
+      expect(at.search.right, where).toBeLessThanOrEqual((at.capsule ?? at.actions).left + 0.01);
+      expect(at.search.width, where).toBeGreaterThanOrEqual(200 - 0.01);
+      // The words keep 96 px, except at the search's least width with every chip behind "+N":
+      // there the "+N" itself leaves them less (listed for Fable in the lane's pr.md).
+      const allWaiting = (await chips(page).count()) === 0;
+      if (!(allWaiting && at.search.width < 200 + 0.5))
+        expect(at.words.width, where).toBeGreaterThanOrEqual(96 - 0.5);
+    }
+  }
 });
