@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { lastUsed, timeOfDay } from "./AgentsPage.tsx";
+import { browserLine } from "./BrowserPage.tsx";
+
+const now = Date.parse("2026-11-30T15:00:00.000Z");
+const at = { now, timeZone: "UTC" };
+const chrome = { id: "chrome", name: "Google Chrome" };
+const seen = "2026-11-30T09:12:00.000Z";
+
+describe("browserLine", () => {
+  it("on and connected, with a save today: the time as the Agents page writes it", () => {
+    const save = "2026-11-30T14:02:00.000Z";
+    expect(
+      browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: save }, at),
+    ).toBe(`Extension connected · last save today at ${timeOfDay(Date.parse(save), "UTC")}`);
+  });
+
+  it("on and connected, with a save on another day: that day, as the Agents page writes it", () => {
+    const save = "2026-11-02T16:41:00.000Z";
+    const line = browserLine(
+      { ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: save },
+      at,
+    );
+    expect(line).toBe(`Extension connected · last save ${lastUsed(save, now, "UTC")}`);
+    expect(line).not.toContain("today");
+  });
+
+  it("on and connected, with a save time that cannot be read: no time", () => {
+    expect(
+      browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: "soon" }, at),
+    ).toBe("Extension connected");
+  });
+
+  it("on and connected, before any save", () => {
+    expect(browserLine({ ...chrome, enabled: true, extensionSeenAt: seen }, at)).toBe(
+      "Extension connected",
+    );
+  });
+
+  it("on and never connected, a save time or not", () => {
+    const line = "No extension found. Install it from the browser’s store, then come back.";
+    expect(browserLine({ ...chrome, enabled: true }, at)).toBe(line);
+    expect(browserLine({ ...chrome, enabled: true, lastSaveAt: seen }, at)).toBe(line);
+  });
+
+  it("off and connected before, a save time or not", () => {
+    const line = "Extension installed · turned off";
+    expect(browserLine({ ...chrome, enabled: false, extensionSeenAt: seen }, at)).toBe(line);
+    expect(
+      browserLine({ ...chrome, enabled: false, extensionSeenAt: seen, lastSaveAt: seen }, at),
+    ).toBe(line);
+  });
+
+  it("off and never seen says only that it is off", () => {
+    expect(browserLine({ ...chrome, enabled: false }, at)).toBe("Turned off");
+    expect(browserLine({ ...chrome, enabled: false, lastSaveAt: seen }, at)).toBe("Turned off");
+  });
+
+  it("from a temporary place, the browser that is on and connected says why it cannot connect", () => {
+    const blocked = { ...at, blocked: true };
+    expect(
+      browserLine({ ...chrome, enabled: true, extensionSeenAt: seen, lastSaveAt: seen }, blocked),
+    ).toBe("Can’t connect while Squurl runs from a temporary place");
+    // w6 draws the browser that never connected (Tern) with its own line, not the reason.
+    expect(browserLine({ ...chrome, enabled: true }, blocked)).toBe(
+      "No extension found. Install it from the browser’s store, then come back.",
+    );
+    expect(browserLine({ ...chrome, enabled: false, extensionSeenAt: seen }, blocked)).toBe(
+      "Extension installed · turned off",
+    );
+  });
+});

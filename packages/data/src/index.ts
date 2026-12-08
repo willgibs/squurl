@@ -37,6 +37,7 @@ export {
   type AgentWatchOptions,
   type AgentWatchSnapshot,
 } from "./agentWatch.ts";
+export { type BrowsersSnapshot, BrowsersStore } from "./browsers.ts";
 export {
   type ClientChange,
   type ClientsChanging,

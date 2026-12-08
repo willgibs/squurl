@@ -230,7 +230,7 @@ test("keyboard only: a sensible order, and every action from the keys", async ({
     await expect(cursorRead).toBeFocused();
     // Shift+Tab from the heading reaches the rail, and focus never leaves Settings.
     await heading.focus();
-    for (const name of ["About", "Activity", "Agents", "General"]) {
+    for (const name of ["About", "Activity", "Agents", "Browser", "General"]) {
       await page.keyboard.press("Shift+Tab");
       await expect(settings(page).getByRole("link", { name })).toBeFocused();
     }

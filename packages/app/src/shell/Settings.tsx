@@ -16,6 +16,8 @@ import type { CoreClient } from "@squurl/core-client";
 import {
   type ActivitySnapshot,
   ActivityStore,
+  type BrowsersSnapshot,
+  BrowsersStore,
   type ClientsSnapshot,
   ClientsStore,
   isAgentClient,
@@ -33,6 +35,7 @@ import {
   type AgentsNotice,
   AgentsPage,
   type AgentsPageProps,
+  BrowserPage,
   cleanUntrustedText,
   GeneralPage,
   modalOpen,
@@ -60,6 +63,8 @@ import {
   ACTIVITY_KEPT_FOR,
   aboutVersion,
   libraryContents,
+  PLACE_TEXT,
+  PLACE_TITLE,
   TRASH_KEPT_FOR,
 } from "./messages.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
@@ -104,6 +109,33 @@ export function useClients(
       document.removeEventListener("visibilitychange", again);
     };
   }, [store]);
+  const snap = useSyncExternalStore(
+    store ? store.subscribe : noop,
+    () => store?.getSnapshot() ?? null,
+    () => store?.getSnapshot() ?? null,
+  );
+  return { store, snap };
+}
+
+/**
+ * The browsers store while the Browser page is open: it reads the list when the page opens, after
+ * each change and when the extension connects or goes away (R11-4).
+ */
+function useBrowsers(
+  client: CoreClient,
+  active: boolean,
+): { store: BrowsersStore | null; snap: BrowsersSnapshot | null } {
+  const [store, setStore] = useState<BrowsersStore | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const s = new BrowsersStore(client);
+    setStore(s);
+    void s.start();
+    return () => {
+      s.dispose();
+      setStore(null);
+    };
+  }, [client, active]);
   const snap = useSyncExternalStore(
     store ? store.subscribe : noop,
     () => store?.getSnapshot() ?? null,
@@ -309,6 +341,7 @@ export function Settings({
   const { store, snap } = useClients(client, mounted, workingMs);
   const activity = useActivity(client, mounted);
   const facts = useSettingsFacts(client, mounted, page === "general");
+  const browsers = useBrowsers(client, mounted && page === "browser");
   // A page chosen in the rail: focus starts at its heading, as when Settings opens.
   const turned = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes.
@@ -383,6 +416,8 @@ export function Settings({
   };
   // A refused reveal says nothing: no board gives words for it.
   const revealLibrary = host.revealLibrary;
+  // The note's "Show in Finder", as the rail card's; a refused reveal says nothing there either.
+  const revealApp = host.revealApp;
   const turn = (next: SettingsPage) => {
     turned.current = true;
     setPage(next);
@@ -408,7 +443,8 @@ export function Settings({
         !activity.snap ||
         activity.snap.status === "loading" ||
         (page === "general" && facts.storage === undefined) ||
-        (page === "about" && facts.info === undefined)
+        (page === "about" && facts.info === undefined) ||
+        (page === "browser" && (!browsers.snap || browsers.snap.status === "loading"))
       }
       page={page}
       onPage={turn}
@@ -422,6 +458,26 @@ export function Settings({
           size={facts.storage?.bytes === undefined ? null : byteWords(facts.storage.bytes)}
           trashAfter={TRASH_KEPT_FOR}
           activityFor={ACTIVITY_KEPT_FOR}
+        />
+      ) : page === "browser" ? (
+        <BrowserPage
+          headingRef={heading}
+          status={browsers.snap?.status ?? "loading"}
+          browsers={browsers.snap?.browsers ?? []}
+          changing={browsers.snap?.changing}
+          blocked={browsers.snap?.blocked ? { title: PLACE_TITLE, text: PLACE_TEXT } : undefined}
+          onShowApp={revealApp ? () => void revealApp().catch(() => {}) : undefined}
+          onChange={(id, on) => {
+            const b = browsers.snap?.browsers.find((x) => x.id === id);
+            if (!b || !browsers.store) return;
+            browsers.store
+              .setBrowser(b.id, on)
+              .catch(fail(`${on ? "turn on" : "turn off"} ${cleanUntrustedText(b.name)}`));
+          }}
+          notices={notices}
+          onDismissNotice={dismiss}
+          {...(now === undefined ? {} : { now })}
+          timeZone={timeZone}
         />
       ) : page === "about" ? (
         <AboutPage

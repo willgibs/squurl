@@ -55,7 +55,7 @@ test("the rail by keyboard", async ({ page, browserName }) => {
   }
   // WebKit in Playwright does not Tab to links and buttons: the order is checked in Chromium.
   if (browserName !== "chromium") return;
-  for (const name of ["About", "Activity", "Agents", "General"]) {
+  for (const name of ["About", "Activity", "Agents", "Browser", "General"]) {
     await page.keyboard.press("Shift+Tab");
     await expect(link(name)).toBeFocused();
   }

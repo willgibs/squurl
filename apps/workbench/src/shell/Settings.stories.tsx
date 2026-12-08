@@ -1,14 +1,14 @@
 // Settings on the mock core: Agents, one story per state the boards draw (R4-AgentSettings), plus
-// long and hostile names; General and About (R11-4). The page is rendered on its own (it fills the window), with the clock
+// long and hostile names; General, Browser and About (R11-4). The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
 import type { ClientID, Event } from "@squurl/api/types";
 import { Settings } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
-import { MOCK_LONG_LIBRARY_PATH, MockLibrary } from "@squurl/core-mock";
+import { MOCK_BROWSERS_EACH_STATE, MOCK_LONG_LIBRARY_PATH, MockLibrary } from "@squurl/core-mock";
 import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -47,7 +47,19 @@ interface Setup {
   page?: SettingsPage;
   /** library.storage: the longest path, or no size measured yet. */
   storage?: "long-path" | "not-measured";
+  /** extension.browsers: one browser in each state (R11-4 w2), or none found. */
+  browsers?: "each" | "none";
+  /** The app runs from a temporary place: no browser can be turned on or off (w6). */
+  blocked?: boolean;
+  /** extension.setBrowser never answers, or is refused as the core refuses it. */
+  setBrowser?: "hold" | "fail";
+  /** The story turns this browser's switch once the page shows (a change on its way, a refusal). */
+  turn?: string;
 }
+
+/** What the core says when it cannot read its list of connected apps (CONFLICT registry_unavailable). */
+const REGISTRY_UNREADABLE =
+  "Squurl can't read its list of connected apps. Open Settings → Agents to fix it.";
 
 const noReveal = () => Promise.resolve();
 
@@ -63,6 +75,10 @@ function SettingsStory({
   helperPath,
   page = "agents",
   storage,
+  browsers,
+  blocked = false,
+  setBrowser,
+  turn,
 }: Setup) {
   const [client] = useState(() => {
     // Requests are made "a moment ago": the mock clock starts just before NOW.
@@ -91,10 +107,30 @@ function SettingsStory({
     lib.service.appInfo = { version: "1.0.0", build: "214" };
     lib.service.agentAccess = access;
     lib.service.agentsPaused = paused;
+    if (browsers === "none") lib.service.browsers = [];
+    if (browsers === "each") {
+      // The board's line for the browser that is on: a save today at 14:02.
+      lib.service.browsers = MOCK_BROWSERS_EACH_STATE.map((b) =>
+        b.id === "chrome"
+          ? {
+              ...b,
+              extensionSeenAt: new Date(NOW - 5 * MINUTE).toISOString(),
+              lastSaveAt: new Date(Date.UTC(2026, 10, 13, 14, 2)).toISOString(),
+            }
+          : { ...b },
+      );
+    }
+    if (blocked) lib.service.browsersBlocked = "transient_place";
     const real = createCoreClient(inProcessTransport(lib.connect()));
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
+        // Held or refused before the mock sees it: nothing changes in the core.
+        if (command === "extension.setBrowser" && setBrowser) {
+          return setBrowser === "hold"
+            ? new Promise(() => {})
+            : Promise.reject(new Error(REGISTRY_UNREADABLE));
+        }
         const result = (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
           command,
           ...args,
@@ -130,13 +166,32 @@ function SettingsStory({
     };
     return c;
   });
+  // Turns one switch once the page shows; the screenshot waits until its answer is drawn.
+  const [driving, setDriving] = useState(turn !== undefined);
+  useEffect(() => {
+    if (turn === undefined) return;
+    let live = true;
+    const find = () =>
+      document.querySelector<HTMLElement>(`[role="switch"][aria-label="${turn}, extension"]`);
+    void (async () => {
+      while (live && !find()) await new Promise((r) => requestAnimationFrame(r));
+      find()?.click();
+      while (live && !document.querySelector(`[role="alert"], [aria-busy="true"]`)) {
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      if (live) setDriving(false);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [turn]);
   return (
     <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
       {/* In the app Settings sits inside the shell's toasts ("Removed <app>"). */}
       <ToastProvider>
         <Settings
           client={client}
-          host={{ mediaUrl: () => undefined, revealLibrary: noReveal }}
+          host={{ mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal }}
           initialOpen
           initialPage={page}
           itemCount={1284}
@@ -148,6 +203,7 @@ function SettingsStory({
           {...(connect ? { initialPanel: { connect } } : {})}
         />
       </ToastProvider>
+      {driving ? <span data-settling="" hidden /> : null}
     </div>
   );
 }
@@ -285,3 +341,17 @@ export const GeneralNotMeasured: Story = { args: { page: "general", storage: "no
 export const GeneralLongPath: Story = { args: { page: "general", storage: "long-path" } };
 /** R11-4 w3: About, as far as it is built. */
 export const About: Story = { args: { page: "about" } };
+/** R11-4 w2: Browser, one browser in each state the page draws (the board's last save at 14:02). */
+export const Browser: Story = { args: { page: "browser", browsers: "each" } };
+/** Brave turned on, its change on its way: the switch stays off, still, and says so. */
+export const BrowserTurning: Story = {
+  args: { page: "browser", browsers: "each", setBrowser: "hold", turn: "Brave" },
+};
+/** Brave turned on and refused: the switch stays off and the notice says why. */
+export const BrowserRefused: Story = {
+  args: { page: "browser", browsers: "each", setBrowser: "fail", turn: "Brave" },
+};
+/** R11-4 w6: the app runs from a temporary place; every switch is still. */
+export const BrowserBlocked: Story = { args: { page: "browser", browsers: "each", blocked: true } };
+/** No browser found on this Mac (not drawn): the list is absent and the lede stays. */
+export const BrowserNone: Story = { args: { page: "browser", browsers: "none" } };

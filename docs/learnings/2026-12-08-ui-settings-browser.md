@@ -1,0 +1,4 @@
+- 2026-12-08 (ui settings browser): Settings → Browser reads `extension.browsers` through `BrowsersStore` (packages/data/src/browsers.ts) only while the page is open; it reads again on the extension's own `client.presence` (kind "extension"), never on focus.
+- A story that refuses or holds a command must do so BEFORE calling the mock: rejecting after the real call leaves the mock changed, and the store's read afterwards shows the change.
+- Base UI's Switch toggles through a hidden input, so `e.detail` is lost by `onCheckedChange`: record it in `onClickCapture` on the root to make a double click act once.
+- `just ui-snap update` may rewrite an unrelated picture (app-inspector--palette-six--dark once): `git checkout` it before committing baselines.
