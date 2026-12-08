@@ -1,0 +1,4 @@
+- `just notices` builds mac-ui, site and the extension (3 to 10 s) with SQUURL_NOTICES_OUT set; the Vite plugin in scripts/notices-modules-plugin.mjs lists node_modules modules per bundle. A new bundle config needs `noticesModules("<bundle>")` in its plugins (and worker plugins).
+- A Swift package needs its license text and an entry in scripts/notices/swift/packages.json; an npm package that ships no license file (the wxt ones) needs its upstream text in scripts/notices/npm/ and texts.json.
+- Provenance lines must carry full repo paths (or a `*` glob) in backticks; a bare file name does not match.
+- A new network call goes into docs/privacy-facts.md in the same change.
