@@ -153,7 +153,7 @@
     position: relative;
     width: 100%;
     overflow: hidden;
-    background: var(--sq-dominant-colour, var(--sq-fill-control));
+    background: var(--sq-dominant-color, var(--sq-fill-control));
   }
   .sq-card-media > img,
   .sq-card-media > svg {

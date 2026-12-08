@@ -74,7 +74,7 @@ export interface CardMediaProps {
    */
   aspect: number;
   /** The item's dominant colour: the first frame. */
-  colour?: string;
+  color?: string;
   /** A tiny (32 px) preview, blurred and scaled up until the full image arrives. */
   preview?: string;
   src?: string;
@@ -86,7 +86,7 @@ export interface CardMediaProps {
 /** The blur-up image load (recipes §12). PLACEHOLDER: 16 px blur and a 240 ms fade. */
 export function CardMedia({
   aspect,
-  colour,
+  color,
   preview,
   src,
   alt,
@@ -95,7 +95,7 @@ export function CardMedia({
   const [loaded, setLoaded] = useState(false);
   const style = {
     aspectRatio: String(aspect > 0 && Number.isFinite(aspect) ? aspect : PLACEHOLDER_ASPECT),
-    ...(colour ? { "--sq-dominant-colour": colour } : {}),
+    ...(color ? { "--sq-dominant-color": color } : {}),
   } as CSSProperties;
   return (
     <div className="sq-card-media" style={style}>

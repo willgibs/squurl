@@ -68,7 +68,7 @@ export const Read: Story = { args: {} };
 /** Add chosen. */
 export const Add: Story = { args: { level: "add" } };
 /** Organise chosen. */
-export const Organise: Story = { args: { level: "organize" } };
+export const Organize: Story = { args: { level: "organize" } };
 /** Not drawn: pointer over a row (the highlighted-row fill). */
 export const RowHover: Story = { args: { previewRow: { level: "add", state: "hover" } } };
 /** Not drawn: keyboard focus on a row (the focus ring). */

@@ -1,4 +1,4 @@
-import type { GridColour, LayoutRow } from "./layout.ts";
+import type { GridColor, LayoutRow } from "./layout.ts";
 
 /**
  * The rows of one query, in order, with an id to index map. A layout index is
@@ -33,13 +33,13 @@ export class RowStore<Id> {
     return (this.rows[idx] as LayoutRow<Id>)[0];
   }
 
-  colourAt(idx: number): GridColour {
+  colorAt(idx: number): GridColor {
     return (this.rows[idx] as LayoutRow<Id>)[3];
   }
 }
 
 /** CSS for a placeholder colour: 0xRRGGBB becomes `#rrggbb`, strings pass through. */
-export function cssColour(c: GridColour): string {
+export function cssColor(c: GridColor): string {
   if (c === null) return "";
   if (typeof c === "string") return c;
   return `#${(c & 0xffffff).toString(16).padStart(6, "0")}`;

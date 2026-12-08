@@ -46,7 +46,7 @@ export interface CollectionsController {
   /** Makes a collection and adds items to it, as one change to undo. */
   createWith(name: string, ids: readonly ItemID[]): Promise<void>;
   rename(c: Collection, name: string): Promise<void>;
-  setColour(c: Collection, hex: HexColor | null): Promise<void>;
+  setColor(c: Collection, hex: HexColor | null): Promise<void>;
   setCover(c: Collection, item: ItemID | null): Promise<void>;
   /** Moves `c` to `toIndex` in `shown` (the order on screen). */
   move(c: Collection, shown: readonly Collection[], toIndex: number): Promise<void>;
@@ -165,11 +165,11 @@ export function useCollections({
     [change, client],
   );
 
-  const setColour = useCallback(
+  const setColor = useCallback(
     (c: Collection, hex: HexColor | null) => {
       if ((c.color ?? null) === hex) return Promise.resolve();
       return change(
-        "Could not change the colour",
+        "Could not change the color",
         // Laid over whatever the list holds now (another pending change may have renamed it).
         (list) =>
           list.map((x) => {
@@ -179,7 +179,7 @@ export function useCollections({
             return rest;
           }),
         () => updateCollection(client, c.id, { color: hex }),
-        hex ? `Changed the colour of ${displayName(c)}` : `Removed the colour of ${displayName(c)}`,
+        hex ? `Changed the color of ${displayName(c)}` : `Removed the color of ${displayName(c)}`,
       );
     },
     [change, client],
@@ -256,7 +256,7 @@ export function useCollections({
       create,
       createWith,
       rename,
-      setColour,
+      setColor,
       setCover,
       move,
       remove,
@@ -270,7 +270,7 @@ export function useCollections({
       create,
       createWith,
       rename,
-      setColour,
+      setColor,
       setCover,
       move,
       remove,

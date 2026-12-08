@@ -81,9 +81,9 @@ test.describe("SearchField", () => {
     await expect(field).toBeFocused();
   });
 
-  test("a colour token in the field has its own remove button", async ({ page }) => {
+  test("a color token in the field has its own remove button", async ({ page }) => {
     await openStory(page, "ui-controls--search-over-pale");
-    await expect(page.getByRole("button", { name: "Remove colour Vermilion" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove color Vermilion" })).toBeVisible();
   });
 });
 
@@ -128,7 +128,7 @@ test.describe("Menu", () => {
 test.describe("Popover", () => {
   test("opens with Enter, swatches toggle, Escape closes and returns focus", async ({ page }) => {
     await openStory(page, "ui-overlays--popover-closed");
-    const trigger = page.getByRole("button", { name: "Search by colour" });
+    const trigger = page.getByRole("button", { name: "Search by color" });
     await trigger.focus();
     await page.keyboard.press("Enter");
     const dialog = page.getByRole("dialog");
@@ -180,11 +180,11 @@ test.describe("Dialog", () => {
 test.describe("Tooltip", () => {
   test("appears on keyboard focus and hides with Escape", async ({ page }) => {
     await openStory(page, "ui-overlays--tooltip-closed");
-    const button = page.getByRole("button", { name: "Search by colour" });
+    const button = page.getByRole("button", { name: "Search by color" });
     await button.focus();
     const tip = page.locator(".sq-tooltip");
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText("Search by colour");
+    await expect(tip).toContainText("Search by color");
     await page.keyboard.press("Escape");
     await expect(tip).toBeHidden();
   });
@@ -248,7 +248,7 @@ test.describe("Toolbar", () => {
     }
   });
 
-  test("the ink button hover and press are the designer's colours, not a filter", async ({
+  test("the ink button hover and press are the designer's colors, not a filter", async ({
     page,
   }) => {
     await openStory(page, "ui-compositions--toolbar-over-pale");
@@ -334,10 +334,10 @@ test.describe("Modal surfaces", () => {
 });
 
 test.describe("Tooltip group", () => {
-  test("once one tooltip has shown, its neighbour opens without the delay", async ({ page }) => {
-    await openStory(page, "ui-overlays--tooltip-neighbours");
-    await page.getByRole("button", { name: "Search by colour" }).hover();
-    await expect(page.locator(".sq-tooltip", { hasText: "Search by colour" })).toBeVisible();
+  test("once one tooltip has shown, its neighbor opens without the delay", async ({ page }) => {
+    await openStory(page, "ui-overlays--tooltip-neighbors");
+    await page.getByRole("button", { name: "Search by color" }).hover();
+    await expect(page.locator(".sq-tooltip", { hasText: "Search by color" })).toBeVisible();
     await page.getByRole("button", { name: "Duplicate" }).hover();
     // Well under the 600 ms delay: the group is warm.
     await expect(page.locator(".sq-tooltip", { hasText: "Duplicate" })).toBeVisible({

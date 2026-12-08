@@ -113,14 +113,10 @@ export function RailLink({
 }
 
 /** A collection's 2 x 2 colour mosaic. */
-export function RailMosaic({
-  colours,
-}: {
-  colours: [string, string, string, string];
-}): ReactElement {
+export function RailMosaic({ colors }: { colors: [string, string, string, string] }): ReactElement {
   return (
     <span className="sq-rail-mosaic" aria-hidden="true">
-      {colours.map((c, i) => (
+      {colors.map((c, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: four fixed cells.
         <span key={i} style={{ background: c }} />
       ))}

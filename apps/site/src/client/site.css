@@ -722,7 +722,7 @@ summary:focus-visible {
   stroke-width: 1.5;
 }
 
-.colour-token {
+.color-token {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -733,7 +733,7 @@ summary:focus-visible {
   font: 500 13px / 16px var(--sq-font-ui);
 }
 
-.colour-dot {
+.color-dot {
   width: 14px;
   height: 14px;
   border-radius: 7px;

@@ -84,7 +84,7 @@ test("Return and Space never allow from a radio", async ({ page }) => {
   await page.keyboard.press("ArrowDown"); // wraps to Read
   await expect(radio(page, "Read")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("ArrowUp"); // wraps to Organise
-  await expect(radio(page, "Organise")).toHaveAttribute("aria-checked", "true");
+  await expect(radio(page, "Organize")).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Enter");
   await expect(panel(page)).toBeVisible();
   expect(await pending(page)).toEqual(["Claude Desktop"]);
@@ -176,7 +176,7 @@ test("Don’t Allow declines", async ({ page }) => {
 for (const [level, scopes] of [
   ["Read", ["read"]],
   ["Add", ["read", "add"]],
-  ["Organise", ["read", "add", "organize"]],
+  ["Organize", ["read", "add", "organize"]],
 ] as const) {
   test(`Allow at ${level}`, async ({ page }) => {
     await open(page, "request");
@@ -411,7 +411,7 @@ test("a request that goes away while shown closes its panel and answers nothing"
 }) => {
   await open(page, "two-requests");
   await armed(page, "Claude Desktop");
-  await radio(page, "Organise").click();
+  await radio(page, "Organize").click();
   await page.evaluate(() => window.__pairingMock?.drop("Claude Desktop"));
   await page.clock.fastForward(2100); // the next read of the list
   await expect(panel(page).getByRole("heading")).toHaveText("Cursor wants to connect");
@@ -547,7 +547,7 @@ test("a level chosen across a re-read, then Allow at once, allows at that level"
   page,
 }) => {
   await shownArmed(page);
-  await radio(page, "Organise").click();
+  await radio(page, "Organize").click();
   await untilRead(page);
   await radio(page, "Add").click();
   await allow(page).click();

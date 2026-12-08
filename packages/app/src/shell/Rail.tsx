@@ -127,7 +127,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
               <RailSection title="Collections" />
               <RailNav label="Collections">
                 {ordered(props.collections).map((c) => {
-                  const colours = props.mosaics.get(c.id) ?? [];
+                  const colors = props.mosaics.get(c.id) ?? [];
                   const id = collectionView(c.id);
                   const mark = props.marks?.get(c.id);
                   return (
@@ -136,12 +136,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                       href={`#${id}`}
                       icon={
                         <RailMosaic
-                          colours={[
-                            hex(colours[0]),
-                            hex(colours[1]),
-                            hex(colours[2]),
-                            hex(colours[3]),
-                          ]}
+                          colors={[hex(colors[0]), hex(colors[1]), hex(colors[2]), hex(colors[3])]}
                         />
                       }
                       current={view === id}

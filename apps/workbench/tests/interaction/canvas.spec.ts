@@ -44,7 +44,7 @@ const viewport = (page: Page) =>
 const board = (page: Page) => page.getByRole("listbox", { name: "Spring identity" });
 const node = (page: Page, id: string) => page.locator(`[data-node-id="${id}"]`);
 
-async function centre(l: Locator): Promise<{ x: number; y: number }> {
+async function center(l: Locator): Promise<{ x: number; y: number }> {
   const b = await l.boundingBox();
   if (!b) throw new Error("not visible");
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
@@ -105,7 +105,7 @@ test.describe("Canvas", () => {
 
   test("drag moves one or many, lands as one undo step, and Escape cancels", async ({ page }) => {
     const before = await nodeOf(page, "sign");
-    const at = await centre(node(page, "sign"));
+    const at = await center(node(page, "sign"));
     await page.keyboard.down("ControlOrMeta"); // no snapping: exact deltas
     await drag(page, at, { x: at.x + 60, y: at.y + 30 });
     await page.keyboard.up("ControlOrMeta");
@@ -114,7 +114,7 @@ test.describe("Canvas", () => {
     // Two selected: dragging one moves both.
     const facade = await nodeOf(page, "facade");
     await node(page, "facade").click({ modifiers: ["Shift"] });
-    const at2 = await centre(node(page, "facade"));
+    const at2 = await center(node(page, "facade"));
     await page.keyboard.down("ControlOrMeta");
     await drag(page, at2, { x: at2.x - 20, y: at2.y + 20 });
     await page.keyboard.up("ControlOrMeta");
@@ -130,7 +130,7 @@ test.describe("Canvas", () => {
 
     // Escape mid-drag puts everything back and records nothing.
     const mid = await nodeOf(page, "tile");
-    const at3 = await centre(node(page, "tile"));
+    const at3 = await center(node(page, "tile"));
     await drag(page, at3, { x: at3.x - 200, y: at3.y + 100 }, { release: false });
     await page.keyboard.press("Escape");
     await page.mouse.up();
@@ -144,7 +144,7 @@ test.describe("Canvas", () => {
     const handle = page.locator('[data-handle="se"]');
     // The handle is drawn once the click has selected the image; a slow machine is not "not visible".
     await expect(handle).toBeVisible();
-    const at = await centre(handle);
+    const at = await center(handle);
     await page.keyboard.down("ControlOrMeta");
     await drag(page, at, { x: at.x + 50, y: at.y + 5 });
     await page.keyboard.up("ControlOrMeta");
@@ -160,7 +160,7 @@ test.describe("Canvas", () => {
   test("dragging near another node's edge snaps to it and shows a guide", async ({ page }) => {
     const facade = await nodeOf(page, "facade");
     const tile = await nodeOf(page, "tile");
-    const at = await centre(node(page, "tile"));
+    const at = await center(node(page, "tile"));
     // A couple of px off the facade's top edge: it lands on a stop (top, middle or bottom) of
     // some other node, within the 6 px snap distance, instead of where the pointer let go.
     const dy = facade.y - tile.y - 2;
@@ -192,10 +192,10 @@ test.describe("Canvas", () => {
     expect(await nodeOf(page, "poster")).toMatchObject({ x: poster.x + 10, y: poster.y + 20 });
 
     // The sign dropped into the frame joins it; the poster dragged out leaves it.
-    const sign = await centre(node(page, "sign"));
+    const sign = await center(node(page, "sign"));
     await drag(page, sign, { x: fb.x + 560, y: fb.y + 400 });
     expect((await nodeOf(page, "sign")).parent).toBe("frame");
-    const p = await centre(node(page, "poster"));
+    const p = await center(node(page, "poster"));
     await drag(page, p, { x: p.x, y: p.y + 560 });
     expect((await nodeOf(page, "poster")).parent).toBeNull();
     await page.keyboard.press("ControlOrMeta+z");
@@ -373,7 +373,7 @@ test.describe("Canvas", () => {
       const w = window as { __pointer?: number };
       document.addEventListener("pointerdown", (e) => (w.__pointer = e.pointerId), true);
     });
-    const at = await centre(node(page, "tile"));
+    const at = await center(node(page, "tile"));
     await drag(page, at, { x: at.x - 150, y: at.y + 80 }, { release: false });
     await expect(node(page, "tile")).toHaveAttribute("data-lifted", "");
     await board(page).evaluate((el) => {

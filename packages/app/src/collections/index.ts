@@ -9,7 +9,7 @@ export {
   NewCollectionDialog,
   useItemDrag,
 } from "./ItemMenu.tsx";
-export { COLLECTION_COLOURS, colourName } from "./palette.ts";
+export { COLLECTION_COLORS, colorName } from "./palette.ts";
 export {
   type CollectionsController,
   type Toast,

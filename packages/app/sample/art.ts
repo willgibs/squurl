@@ -45,7 +45,7 @@ function palette(k: number): { a: RGB; b: RGB; c: RGB } {
 }
 
 /** Placeholder colour: the mean of the gradient ends, as 0xRRGGBB. */
-export function artColour(k: number): number {
+export function artColor(k: number): number {
   const { a, b } = palette(k);
   const m = (i: 0 | 1 | 2) => Math.round((a[i] + b[i]) / 2);
   return (m(0) << 16) | (m(1) << 8) | m(2);

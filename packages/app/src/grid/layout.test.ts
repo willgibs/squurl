@@ -155,7 +155,7 @@ describe("layout", () => {
     expect(hitTest(l, r.x + r.w + 6, r.y + 1)).toBe(-1); // column gap
   });
 
-  it("neighbor walks columns and sideways picks the item level with the centre", () => {
+  it("neighbor walks columns and sideways picks the item level with the center", () => {
     const l = computeLayout<number>(
       [
         [0, 100, 100, 0], // col 0, y 0..100

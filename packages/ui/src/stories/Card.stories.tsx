@@ -98,11 +98,11 @@ const pixel =
 export const Loading: Story = {
   render: () => (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 150px)", gap: 16 }}>
-      <Card aria-label="Loading, colour only">
-        <CardMedia aspect={150 / 200} colour="#E4422B" alt="" />
+      <Card aria-label="Loading, color only">
+        <CardMedia aspect={150 / 200} color="#E4422B" alt="" />
       </Card>
       <Card aria-label="Loading, with preview">
-        <CardMedia aspect={150 / 200} colour="#F4EFE6" preview={pixel} alt="" />
+        <CardMedia aspect={150 / 200} color="#F4EFE6" preview={pixel} alt="" />
       </Card>
     </div>
   ),

@@ -7,7 +7,7 @@ import {
   ArtCard,
   CollectFragment,
   FindFragment,
-  OrganiseFragment,
+  OrganizeFragment,
   PHONE_ART,
   PrivacyFragment,
 } from "./fragments.tsx";
@@ -43,7 +43,7 @@ function Hero(): ReactElement {
           {HEADLINE}
         </h1>
         <p className="hero-lede">
-          Save images, links and posts. Find them again by word, colour or likeness.
+          Save images, links and posts. Find them again by word, color or likeness.
           <span className="not-phone"> Free, private, and all on your Mac.</span>
         </p>
         <div className="hero-actions">
@@ -171,18 +171,18 @@ export function Home(): ReactElement {
           <CollectFragment />
         </Chapter>
         <Chapter
-          id="organise"
-          eyebrow="Organise"
+          id="organize"
+          eyebrow="Organize"
           title="Order when you want it, room to think when you don’t"
           text="Collections keep things in order. Boards are an infinite canvas for moodboards. Tags cross the lines between them, and the Inbox holds what you haven’t sorted yet."
         >
-          <OrganiseFragment />
+          <OrganizeFragment />
         </Chapter>
         <Chapter
           id="find"
           eyebrow="Find"
           title="Find it by what it looks like"
-          text="Search by text, including the words inside images. Search by colour. Search by likeness, starting from any save. All of it is worked out on your Mac."
+          text="Search by text, including the words inside images. Search by color. Search by likeness, starting from any save. All of it is worked out on your Mac."
         >
           <FindFragment />
         </Chapter>
@@ -190,7 +190,7 @@ export function Home(): ReactElement {
           id="agents"
           eyebrow="Agents"
           title="Your AI agent can help, on your terms"
-          text="MCP is built in, so the agent you already use can search and organise your library. It only happens if you say so."
+          text="MCP is built in, so the agent you already use can search and organize your library. It only happens if you say so."
         >
           <AgentsFragment />
         </Chapter>
@@ -198,7 +198,7 @@ export function Home(): ReactElement {
           id="privacy"
           eyebrow="Privacy"
           title="Your library stays yours"
-          text="There is nothing to sign up for and nothing to pay. Your library, its search and its colour index live on your Mac, and nothing is sent anywhere."
+          text="There is nothing to sign up for and nothing to pay. Your library, its search and its color index live on your Mac, and nothing is sent anywhere."
         >
           <PrivacyFragment />
         </Chapter>

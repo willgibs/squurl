@@ -116,6 +116,6 @@ Collections editing, boards, sync, watch-folder and agent management. Settings s
 
 - **The CLI opening the library directly when the app is closed**: two writers, no visible activity, and a private path around pairing.
 - **Auto-pairing on first use**: an agent with a shell would raise prompts as a side effect; an explicit `squurl pair` is intentional.
-- **A token per terminal session**: the same-user boundary makes it theatre; one `cli` client with visible activity is honest.
+- **A token per terminal session**: the same-user boundary makes it theater; one `cli` client with visible activity is honest.
 - **sysexits codes throughout**: they do not map onto API errors; small codes per API error are easier to script, with 64 kept for usage as the parser already does.
 - **JSON Lines for `--json` output**: a single document per call is simpler to pipe into `jq`; `rpc --stdio` covers streaming.

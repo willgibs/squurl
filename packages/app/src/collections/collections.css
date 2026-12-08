@@ -220,7 +220,7 @@
 }
 
 /* DERIVED: the colour choice is the search-by-colour popover's swatch row (recipes §8). */
-.sq-collections-colours {
+.sq-collections-colors {
   width: auto;
   align-items: flex-start;
 }

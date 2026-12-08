@@ -184,7 +184,7 @@ async function byName(client: CoreClient, name: string): Promise<CollectionID> {
 }
 
 /** Two collections with a colour, as a person would set them. */
-const withColours: Prepare = async (client) => {
+const withColors: Prepare = async (client) => {
   await client.call("collections.update", {
     id: await byName(client, "Posters"),
     color: "#e4422b" as HexColor,
@@ -205,7 +205,7 @@ export default {
 type Story = StoryObj<typeof CollectionsStory>;
 
 /** The Collections mode: covers, names and counts, in the person's own order. */
-export const Board: Story = { args: { prepare: withColours } };
+export const Board: Story = { args: { prepare: withColors } };
 
 /** A library with no collections yet. */
 export const Empty: Story = {
@@ -248,7 +248,7 @@ export const Rename: Story = {
 /** A card's menu (its actions button on hover or focus, right-click, or Shift+F10). */
 export const CardMenu: Story = {
   args: {
-    prepare: withColours,
+    prepare: withColors,
     drive: async () => {
       const card = await until(firstCard);
       card.focus();
@@ -259,16 +259,16 @@ export const CardMenu: Story = {
 };
 
 /** Choosing a colour: the search-by-colour swatches. */
-export const Colour: Story = {
+export const Color: Story = {
   args: {
-    prepare: withColours,
+    prepare: withColors,
     drive: async () => {
       const card = await until(() =>
         document.querySelector<HTMLElement>(".sq-collection-link[aria-label^='Posters']"),
       );
       card.focus();
       key(card, { key: "F10", shiftKey: true });
-      (await until(() => menuItem("Colour…"))).click();
+      (await until(() => menuItem("Color…"))).click();
       await until(() => document.querySelector(".sq-collections-swatches"));
     },
   },

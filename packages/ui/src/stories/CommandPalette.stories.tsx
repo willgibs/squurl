@@ -64,15 +64,13 @@ const save = (id: string, title: string, subtitle: string, color: string): Palet
   hint: "Open",
 });
 
-const collection = (id: string, name: string, n: number, colours: string[]): PaletteOption => ({
+const collection = (id: string, name: string, n: number, colors: string[]): PaletteOption => ({
   id: `collection:${id}`,
   title: name,
   subtitle: `Collection · ${n} ${n === 1 ? "save" : "saves"}`,
   leading: (
     <PaletteTile>
-      <RailMosaic
-        colours={[colours[0] ?? "", colours[1] ?? "", colours[2] ?? "", colours[3] ?? ""]}
-      />
+      <RailMosaic colors={[colors[0] ?? "", colors[1] ?? "", colors[2] ?? "", colors[3] ?? ""]} />
     </PaletteTile>
   ),
   hint: "Open",

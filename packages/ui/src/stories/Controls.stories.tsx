@@ -84,12 +84,12 @@ function Searches({ tone }: { tone: Tone }) {
     <Stage tone={tone}>
       <SearchField
         label="Search the library"
-        placeholder="Search by text, colour or description"
+        placeholder="Search by text, color or description"
         shortcut="⌘K"
       />
       <SearchField label="Search the library" defaultValue="poster grid" data-preview="focus" />
       <SearchField label="Search the library" placeholder="Search">
-        <Tag swatch="#E4422B" onRemove={() => {}} removeLabel="Remove colour Vermilion">
+        <Tag swatch="#E4422B" onRemove={() => {}} removeLabel="Remove color Vermilion">
           Vermilion
         </Tag>
       </SearchField>

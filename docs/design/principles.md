@@ -11,6 +11,7 @@ The standing brief for every interface decision. Set by Will at Checkpoint 1 (20
 1. **Content takes the stage.** Saved items are the colour and the personality on screen. The interface never competes with them.
 2. **Feature-rich minimalism.** Everything is there, and little of it is visible at rest. Controls appear where and when they are needed.
 3. **Polished, not plain.** Sophistication comes from material, spacing, type and motion. It does not come from decoration or from branding inside the experience.
+4. **American English.** The product's words, in the interface, the site, the extension, the command line and what agents read, are American English: organize, color, canceled, center.
 
 ## How the orchestrator reads them (to be confirmed from round 2 mockups)
 
@@ -51,7 +52,7 @@ Will chose from the round 8 boards: "Yes, let's go with your recommended B direc
 
 - 1, pausing one app: **B**, "Pause <app>" in the row's menu; a paused row swaps its access control for Resume.
 - 2, a revoked app: **A**, a neutral Remove on each revoked row, which asks first.
-- 3, Copy setup: **B** (built by a later lane).
+- 3, Copy setup: **B** (built: the Copy button in the Connect an app panel, pull request 85).
 - 4, a name already in use, in the pairing panel: **A** (built by a later lane).
 - 5, the paired-apps list can't be read: **A**, one panel in place of the lists, with Try again and a Reset that asks first.
 - 6, the activity feed: **A**, with B behind "Show all" (built by a later lane).

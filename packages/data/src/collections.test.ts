@@ -50,7 +50,7 @@ async function itemIds(client: CoreClient, n: number): Promise<ItemID[]> {
 }
 
 describe("collection commands", () => {
-  it("create, rename, recolour and delete are each undoable", async () => {
+  it("create, rename, recolor and delete are each undoable", async () => {
     const lib = new MockLibrary({ items: 5 });
     const client = connect(lib);
     const before = (await client.call("collections.list")).collections.length;
@@ -61,10 +61,10 @@ describe("collection commands", () => {
 
     const renamed = await updateCollection(client, made.collection.id, { name: "Prints" });
     expect(renamed.collection.name).toBe("Prints");
-    const coloured = await updateCollection(client, made.collection.id, { color: "#e4422b" });
-    expect(coloured.collection.color).toBe("#e4422b");
+    const colored = await updateCollection(client, made.collection.id, { color: "#e4422b" });
+    expect(colored.collection.color).toBe("#e4422b");
 
-    await undo(client, coloured.activityIds);
+    await undo(client, colored.activityIds);
     await undo(client, renamed.activityIds);
     const list = (await client.call("collections.list")).collections;
     const back = list.find((c) => c.id === made.collection.id);

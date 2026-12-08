@@ -49,7 +49,7 @@ function LibraryToolbar({ style }: { style?: React.CSSProperties | undefined }) 
       center={
         <SearchField
           label="Search the library"
-          placeholder="Search by text, colour or description"
+          placeholder="Search by text, color or description"
           shortcut="⌘K"
           value={query}
           onValueChange={setQuery}
@@ -205,7 +205,7 @@ function Rail() {
           <RailLink
             key={name}
             href={`#${name.toLowerCase()}`}
-            icon={<RailMosaic colours={c} />}
+            icon={<RailMosaic colors={c} />}
             current={current === name}
             onNavigate={nav(name)}
             data-preview={name === "Type" ? "hover" : undefined}

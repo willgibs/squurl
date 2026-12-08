@@ -13,9 +13,10 @@ import { cx, Icon } from "./util.tsx";
 
 // Settings → Agents, as boards Agents and R4-AgentSettings draw it, with round 8's choices: one app
 // paused from its menu with Resume on its row (R8-1 B), Remove on a revoked row (R8-2 A) and the
-// panel for a list that cannot be read (R8-5 A). Left out for now: "Copy setup" for agent apps,
-// the MCP server status. Recent activity (R8-6 A) comes from the host (ActivityFeed.tsx). Every
-// name an agent app chose is untrusted: cleaned, capped and shown as text.
+// panel for a list that cannot be read (R8-5 A). "Copy setup" for agent apps is built
+// (ConnectAppPanel.tsx). Left out for now: the MCP server status. Recent activity (R8-6 A)
+// comes from the host (ActivityFeed.tsx). Every name an agent app chose is untrusted: cleaned,
+// capped and shown as text.
 //
 // This page never answers a pairing request: a waiting request offers one action, which brings
 // up the pairing panel (the asking file, Read preselected, the arming delay). And it never shows a
@@ -128,7 +129,7 @@ export interface AgentsPageProps {
 const LEVELS: readonly { value: PairingLevel; label: string }[] = [
   { value: "read", label: "Read" },
   { value: "add", label: "Add" },
-  { value: "organize", label: "Organise" },
+  { value: "organize", label: "Organize" },
 ];
 
 const levelName = (l: PairingLevel) => LEVELS.find((x) => x.value === l)?.label ?? "Read";
@@ -270,7 +271,7 @@ function AgentsOff({
         </li>
         <li>
           <span className="sq-agents-strong">You set its access</span>
-          <span className="sq-agents-sub">Read, Add or Organise</span>
+          <span className="sq-agents-sub">Read, Add or Organize</span>
         </li>
         <li>
           <span className="sq-agents-strong">Nothing is final</span>
@@ -553,7 +554,7 @@ function RegistryUnreadable({
             reset.current = false;
             return gone ? (home?.current ?? true) : (resetButton.current ?? true);
           }}
-          description="Every app is unpaired and any waiting request is cancelled. Agent access turns off; when you turn it back on, each app asks to connect again."
+          description="Every app is unpaired and any waiting request is canceled. Agent access turns off; when you turn it back on, each app asks to connect again."
           actions={
             <>
               <DialogClose render={<Button variant="neutral">Cancel</Button>} />
