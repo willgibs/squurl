@@ -100,6 +100,20 @@ describe("BrowsersStore", () => {
     expect(t.store.getSnapshot().changing.size).toBe(0);
   });
 
+  it("asks nothing more once the page has closed, even when a change answers after", async () => {
+    const t = setup();
+    await t.store.start();
+    t.hold("extension.setBrowser");
+    const change = t.store.setBrowser("brave", true);
+    await tick();
+    t.store.dispose();
+    const reads = t.calls("extension.browsers");
+    t.release();
+    await change;
+    await tick();
+    expect(t.calls("extension.browsers")).toBe(reads);
+  });
+
   it("a read that started before a change never overwrites its answer", async () => {
     const t = setup();
     await t.store.start();

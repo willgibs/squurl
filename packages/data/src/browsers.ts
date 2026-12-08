@@ -76,6 +76,8 @@ export class BrowsersStore {
 
   /** Reads the list again. Only the latest read started may write. */
   async refresh(): Promise<void> {
+    // The page has closed: a change that answers afterwards asks nothing more.
+    if (this.disposed) return;
     const n = ++this.loads;
     try {
       const res = await this.client.call("extension.browsers", {});
