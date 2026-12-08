@@ -14,11 +14,11 @@ extension LibraryStore {
     /// Records a read: it joins the client's newest read of the same command, whatever its batch
     /// and whatever reads of other commands came after it, when that read is less than 60 seconds
     /// old and the client has recorded no change since (`calls` and `items` grow, `at` becomes
-    /// now, the sentence is written again; the activity keeps its id and place); otherwise it is a new activity in the context's batch,
-    /// with empty journals, nothing in the change feed and `rev` at the feed's position. Counts
-    /// only. Answers the activity and its batch. Throws when it cannot be written
-    /// (`batchOfAnotherClient` for a batch another client wrote in first), so the read is refused
-    /// rather than answered unrecorded.
+    /// now, the sentence is written again; the activity keeps its id and place); otherwise it is
+    /// a new activity in the context's batch, with empty journals, nothing in the change feed and
+    /// `rev` at the feed's position. Counts only. Answers the activity and its batch. Throws when
+    /// it cannot be written (`batchOfAnotherClient` for a batch another client wrote in first), so
+    /// the read is refused rather than answered unrecorded.
     public func recordRead(_ command: String, items: Int, context: MutationContext) async throws
         -> (activity: ActivityID, batch: BatchID)
     {
