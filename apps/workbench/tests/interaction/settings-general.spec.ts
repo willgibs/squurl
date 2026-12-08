@@ -127,3 +127,155 @@ test("the card appears and goes with where the app runs from", async ({ page }) 
   await place(null);
   await expect(card(page)).toHaveCount(0);
 });
+
+test("a double click and a held Return show the library once each, and open the site once each", async ({
+  page,
+}) => {
+  await fakeHost(page);
+  await openStory(page, "app-settings-in-app--from-general");
+  await toggleKey(page);
+  const show = settings(page).getByRole("button", { name: "Show in Finder" });
+  await show.dblclick();
+  await expect.poll(() => hostCalls(page, "revealLibrary")).toHaveLength(1);
+  await show.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => hostCalls(page, "revealLibrary")).toHaveLength(2);
+  await settings(page).getByRole("link", { name: "About" }).click();
+  const site = settings(page).getByRole("link", { name: "squurl.com" });
+  await site.dblclick();
+  await expect.poll(() => hostCalls(page, "openExternal")).toHaveLength(1);
+  await site.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => hostCalls(page, "openExternal")).toHaveLength(2);
+  await page.waitForTimeout(300);
+  expect(await hostCalls(page, "revealLibrary")).toHaveLength(2);
+  expect(await hostCalls(page, "openExternal")).toHaveLength(2);
+});
+
+test("a control that asks for a page opens it, whatever page was open last", async ({ page }) => {
+  // An app is connected here, so the toolbar's acorn opens its popover.
+  await openStory(page, "app-agents-at-work--live");
+  await page.evaluate(() => {
+    window.__agentsMock?.app("Claude Desktop");
+  });
+  await expect(page.locator("#sq-agents-acorn")).toHaveAttribute("aria-haspopup");
+  await toggleKey(page);
+  await expect(heading(page, "General")).toBeFocused();
+  await settings(page).getByRole("link", { name: "About" }).click();
+  await expect(heading(page, "Squurl")).toBeFocused();
+  await toggleKey(page);
+  await expect(settings(page)).toHaveCount(0);
+  await page.locator("#sq-agents-acorn").click();
+  await page
+    .getByRole("dialog", { name: "Agents" })
+    .getByRole("button", { name: "Open Agents page" })
+    .click();
+  await expect(heading(page, "Agents")).toBeVisible();
+  await expect(settings(page).getByRole("link", { name: "Agents" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+test("the size is asked for every 10 s while unknown, and not once it is known or Settings is closed", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openStory(page, "app-settings-in-app--from-general");
+  const sent = () => page.evaluate(() => window.__settingsMock?.sent("library.storage") ?? -1);
+  const measured = (bytes?: number) =>
+    page.evaluate((b) => {
+      const lib = window.__settingsMock?.library;
+      if (!lib) return;
+      const { displayPath } = lib.service.storage;
+      lib.service.storage = b === undefined ? { displayPath } : { displayPath, bytes: b };
+    }, bytes);
+  await measured(undefined);
+  await toggleKey(page);
+  await expect(heading(page, "General")).toBeFocused();
+  await expect.poll(sent).toBe(1);
+  await page.clock.runFor(10_000);
+  await expect.poll(sent).toBe(2);
+  // Another page: General is not open, so nothing is asked.
+  await settings(page).getByRole("link", { name: "About" }).click();
+  await page.clock.runFor(30_000);
+  expect(await sent()).toBe(2);
+  // Back on General: asked again at once.
+  await settings(page).getByRole("link", { name: "General" }).click();
+  await expect.poll(sent).toBe(3);
+  // Closed: nothing is asked.
+  await toggleKey(page);
+  await expect(settings(page)).toBeHidden();
+  await page.clock.runFor(30_000);
+  expect(await sent()).toBe(3);
+  // Open again, then measured: the size shows and nothing more is asked.
+  await toggleKey(page);
+  await expect.poll(sent).toBe(4);
+  await measured(4_200_000_000);
+  await page.clock.runFor(10_000);
+  await expect(row(page, "Size").locator(".sq-settings-value")).toHaveText("4.2 GB");
+  expect(await sent()).toBe(5);
+  await page.clock.runFor(60_000);
+  expect(await sent()).toBe(5);
+});
+
+test("the Size line counts the library and the Inbox as the rail does", async ({ page }) => {
+  await openStory(page, "app-settings-in-app--from-general");
+  const badge = await page.getByRole("link", { name: /^Inbox/ }).textContent();
+  const n = Number((badge ?? "").replace(/\D/g, "") || "0");
+  await toggleKey(page);
+  await expect(row(page, "Size")).toContainText(
+    `, ${n.toLocaleString("en-US")} in the Inbox · originals and previews`,
+  );
+});
+
+for (const where of ["translocated", "temporary", "disk_image"] as const) {
+  test(`the card says the same for a ${where} place, and one focus asks once`, async ({ page }) => {
+    await openStory(page, "app-temporary-place--lasting");
+    await expect(page.getByRole("link", { name: "Trash" })).toBeVisible();
+    const asked = await page.evaluate(() => {
+      const lib = window.__placeMock?.library;
+      if (!lib) return;
+      let info = lib.service.appInfo;
+      let n = 0;
+      Object.defineProperty(lib.service, "appInfo", {
+        configurable: true,
+        get: () => {
+          n += 1;
+          return info;
+        },
+        set: (v) => {
+          info = v;
+        },
+      });
+      (window as unknown as { __asked: () => number }).__asked = () => n;
+    });
+    void asked;
+    await page.evaluate((v) => {
+      window.__placeMock?.setPlace(v);
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, where);
+    await expect(card(page)).toHaveText(
+      "Move Squurl to ApplicationsIt is running from a temporary place, so browsers can’t reach it.Show in Finder",
+    );
+    await page.waitForTimeout(200);
+    expect(
+      await page.evaluate(() => (window as unknown as { __asked: () => number }).__asked()),
+    ).toBe(1);
+    const show = card(page).getByRole("button", { name: "Show in Finder" });
+    await expect(show).toHaveAccessibleDescription(
+      "Move Squurl to Applications It is running from a temporary place, so browsers can’t reach it.",
+    );
+    await show.dblclick();
+    await expect.poll(() => hostCalls(page, "revealApp")).toHaveLength(1);
+    await page.waitForTimeout(300);
+    expect(await hostCalls(page, "revealApp")).toHaveLength(1);
+  });
+}

@@ -111,7 +111,17 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           detail={props.location ? <PathText path={props.location} /> : null}
           end={
             props.onShowLocation ? (
-              <Button size="sm" onClick={props.onShowLocation}>
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  // A double click shows the folder once: its second click is not another.
+                  if (e.detail <= 1) props.onShowLocation?.();
+                }}
+                onKeyDown={(e) => {
+                  // A held Return shows it once: the keys it repeats are not more clicks.
+                  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+                }}
+              >
                 Show in Finder
               </Button>
             ) : null

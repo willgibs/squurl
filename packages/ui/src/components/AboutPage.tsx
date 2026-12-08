@@ -46,7 +46,12 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           onClick={(e) => {
             if (!props.onOpenSite) return;
             e.preventDefault();
-            props.onOpenSite();
+            // A double click opens the site once: its second click is not another.
+            if (e.detail <= 1) props.onOpenSite();
+          }}
+          onKeyDown={(e) => {
+            // A held Return opens it once: the keys it repeats are not more clicks.
+            if (e.repeat && e.key === "Enter") e.preventDefault();
           }}
         >
           <span className="sq-settings-row-text">

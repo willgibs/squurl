@@ -20,7 +20,18 @@ export function PlaceNote({ onShow }: { onShow?: (() => void) | undefined }): Re
         {PLACE_TEXT}
       </p>
       {onShow ? (
-        <Button size="sm" onClick={onShow} aria-describedby={`${id}-title ${id}-text`}>
+        <Button
+          size="sm"
+          aria-describedby={`${id}-title ${id}-text`}
+          onClick={(e) => {
+            // A double click shows the app once: its second click is not another.
+            if (e.detail <= 1) onShow();
+          }}
+          onKeyDown={(e) => {
+            // A held Return shows it once: the keys it repeats are not more clicks.
+            if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+          }}
+        >
           Show in Finder
         </Button>
       ) : null}
@@ -36,14 +47,24 @@ export function useAppPlace(client: CoreClient): TransientPlace | null | undefin
   const [place, setPlace] = useState<TransientPlace | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    const read = () =>
-      client.call("app.info").then(
-        (info) => live && setPlace(info.transientPlace ?? null),
-        () => live && setPlace((p) => p ?? null),
-      );
-    void read();
+    // One question at a time: a window that comes back says so twice (focus, visibility).
+    let asking = false;
+    const read = () => {
+      if (asking) return;
+      asking = true;
+      client
+        .call("app.info")
+        .then(
+          (info) => live && setPlace(info.transientPlace ?? null),
+          () => live && setPlace((p) => p ?? null),
+        )
+        .finally(() => {
+          asking = false;
+        });
+    };
+    read();
     const again = () => {
-      if (document.visibilityState === "visible") void read();
+      if (document.visibilityState === "visible") read();
     };
     window.addEventListener("focus", again);
     document.addEventListener("visibilitychange", again);
