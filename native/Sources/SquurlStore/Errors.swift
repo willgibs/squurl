@@ -56,8 +56,9 @@ public enum StoreError: Error, Hashable, Sendable {
 }
 
 extension StoreError: CustomStringConvertible {
-    /// `unsafeFolder`, `folderIsAFile` and `folderNotUsable` read as a sentence, since the open failure reaches the window and the log;
-    /// every other case reads as Swift prints an enum case (its name and payload).
+    /// `unsafeFolder`, `folderIsAFile` and `folderNotUsable` read as a sentence, since the open
+    /// failure reaches the window and the log; every other case reads as Swift prints an enum
+    /// case (its name and payload).
     public var description: String {
         switch self {
         case .unsafeFolder(let name): return "the \(name) folder is a symbolic link"

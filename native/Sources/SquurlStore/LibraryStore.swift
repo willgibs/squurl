@@ -203,7 +203,6 @@ public final class LibraryStore: Sendable {
         return .integrityCheckFailed([error.message ?? "database is damaged"])
     }
 
-    /// Closes the database and releases the library. The store cannot be used afterwards.
     /// What the pass at open did, once: the host reads it to say what the store cannot.
     public func takeOpeningExpiry() -> ExpiryOutcome? {
         openingExpiry.withLock { outcome in
@@ -212,6 +211,7 @@ public final class LibraryStore: Sendable {
         }
     }
 
+    /// Closes the database and releases the library. The store cannot be used afterwards.
     public func close() throws {
         try pool.close()
         // Lets the next open skip `quick_check` if one ran in the last day.

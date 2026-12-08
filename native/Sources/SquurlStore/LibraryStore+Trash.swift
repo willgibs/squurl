@@ -328,8 +328,9 @@ extension LibraryStore {
     /// one that cannot be removed (in use, no permission) stays for the next try. A path that
     /// leads outside the library is never touched and is forgotten. So is a path that is not an
     /// item's own file, or whose item still exists: left on the disk, and counted. Returns how
-    /// many wait on (the count of refused ones goes up through `removalPass`, for the host to say). Errors are swallowed: a deletion has already committed, and the paths stay
-    /// for the next try; where the database cannot be read nothing is removed.
+    /// many wait on (the count of refused ones goes up through `removalPass`, for the host to
+    /// say). Errors are swallowed: a deletion has already committed, and the paths stay for the
+    /// next try; where the database cannot be read nothing is removed.
     @discardableResult
     public func retryPendingRemovals() -> Int {
         removalPass().pending
