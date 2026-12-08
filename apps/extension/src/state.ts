@@ -146,6 +146,8 @@ const BY_CODE: Record<
   CONFLICT: () => "unknown",
   CURSOR_EXPIRED: () => "unknown",
   LIBRARY_LOCKED: () => "unknown",
+  // Only agents and the command line are rate limited; the extension never meets it.
+  RATE_LIMITED: () => "unknown",
   INTERNAL: () => "unknown",
   // The image could not be downloaded. A refused address (blocked_address) and every other
   // reason that is not retryable will fail the same way again; the rest may work later. The
