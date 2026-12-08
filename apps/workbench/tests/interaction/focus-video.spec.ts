@@ -122,6 +122,40 @@ test("scrubbing by pointer and by keyboard; on the track ← and → still step 
     .toBe(true);
 });
 
+test("a Shift-arrow jump announces the time the video went to, not one step further", async ({
+  page,
+}) => {
+  await open(page);
+  await holdAt(page, 1);
+  // The clip is 4 s, so every 5 s jump would clamp. A stand-in length of 60 and a settable time
+  // let a jump land inside the video.
+  await video(page).evaluate((v: HTMLVideoElement) => {
+    let now = 10;
+    Object.defineProperty(v, "duration", { configurable: true, get: () => 60 });
+    Object.defineProperty(v, "currentTime", {
+      configurable: true,
+      get: () => now,
+      set: (t: number) => {
+        now = t;
+      },
+    });
+    v.dispatchEvent(new Event("durationchange"));
+  });
+  const from = (t: number) =>
+    video(page).evaluate((v: HTMLVideoElement, n) => (v.currentTime = n), t);
+  const cases: [number, string, string][] = [
+    [10, "Shift+ArrowRight", "0:15 of 1:00"],
+    [15, "Shift+ArrowLeft", "0:10 of 1:00"],
+    [58, "Shift+ArrowRight", "1:00 of 1:00"],
+    [2, "Shift+ArrowLeft", "0:00 of 1:00"],
+  ];
+  for (const [start, key, said] of cases) {
+    await from(start);
+    await page.keyboard.press(key);
+    await expect(announced(page)).toHaveText(said);
+  }
+});
+
 test("after a seek the slider says where the video is, without waiting for timeupdate", async ({
   page,
 }) => {
