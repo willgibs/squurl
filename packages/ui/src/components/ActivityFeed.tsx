@@ -81,13 +81,14 @@ const WORDS: Record<string, string> = {
   "sync.upsert": "Synced items",
 };
 
-/** A change in words: the core's summary, cleaned and capped, or the table's words. */
-export function changeWords(c: Pick<ActivityChangeView, "command" | "summary">): string {
-  return (
-    (c.summary ? cleanUntrustedText(c.summary, 120) : "") ||
-    WORDS[c.command] ||
-    "Changed your library"
-  );
+/**
+ * A change in words: the core's summary, cleaned and capped, or the table's words. A read the core
+ * gave no summary for has no words (none are drawn), never "Changed your library".
+ */
+export function changeWords(c: Pick<ActivityChangeView, "command" | "summary" | "read">): string {
+  const said = c.summary ? cleanUntrustedText(c.summary, 120) : "";
+  if (said || c.read) return said;
+  return WORDS[c.command] || "Changed your library";
 }
 
 const time = (iso: string, timeZone?: string, locale?: string) =>
@@ -359,7 +360,8 @@ export function ActivityPage(props: ActivityPageProps): ReactElement {
           </Button>
         </div>
       ))}
-      <List {...props} />
+      {/* The lede says how long activity is kept; the page's empty state is not drawn with it. */}
+      <List {...props} kept={undefined} />
       <div ref={end} aria-hidden="true" />
     </section>
   );

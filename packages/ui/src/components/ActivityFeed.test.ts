@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ActivitySessionView, sessionWhen } from "./ActivityFeed.tsx";
+import { type ActivitySessionView, changeWords, sessionWhen } from "./ActivityFeed.tsx";
 import { lastUsed } from "./AgentsPage.tsx";
 
 /** Friday 13 November 2026, 21:45 UTC. */
@@ -46,5 +46,18 @@ describe("times follow the person's locale and hour cycle", () => {
     expect(lastUsed(at(13, 9, 5), NOW, "UTC", "en-GB")).toBe("9:05");
     expect(lastUsed(at(2, 9, 5), NOW, "UTC", "en-US")).toBe("Nov 2");
     expect(lastUsed(at(2, 9, 5), NOW, "UTC", "en-GB")).toBe("2 Nov");
+  });
+});
+
+describe("a row's words", () => {
+  it("are the core's sentence; the table only for a change without one; a read without one has none", () => {
+    expect(
+      changeWords({ command: "items.get", summary: "Read 3 items", read: { calls: 1, items: 3 } }),
+    ).toBe("Read 3 items");
+    expect(changeWords({ command: "tags.add", summary: "Tagged 4 items with type" })).toBe(
+      "Tagged 4 items with type",
+    );
+    expect(changeWords({ command: "tags.add" })).toBe("Tagged items");
+    expect(changeWords({ command: "items.query", read: { calls: 1, items: 24 } })).toBe("");
   });
 });
