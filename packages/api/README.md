@@ -205,6 +205,17 @@ formatter uses the Julian calendar before 1582).
 `unicodeScalars.count`. Patterns never use `\d` or `\w` (JavaScript and ICU disagree on them);
 the generator rejects them.
 
+**Text nobody can see.** Clients that show library text to a person remove the characters nobody
+can see, by one rule: `conformance/invisible-pairs.json` holds its ranges and the pairs both
+languages' tests play. Removed always: the characters the file lists under `removed`. U+200C and
+U+200D stay only between two characters of the same script group (`joinerScripts`); U+200D also
+stays between two emoji (the Emoji property, without 0 to 9, `#` and `*`), with a skin tone or
+U+FE0F allowed before it. U+FE0F and U+FE0E stay after any character. A Mongolian variation
+selector stays directly after a Mongolian character and an ideographic one directly after a Han
+character, one each. Tag characters stay only in a run that follows U+1F3F4 and ends with U+E007F.
+What comes before and after is judged among the characters that are left. Nothing stored changes:
+the rule is applied where text is shown.
+
 **Validation.** Swift decoding checks shape, required keys, enum values, discriminators, id
 prefixes and timestamps. Lengths, ranges, counts, patterns and formats are checked by the
 generated `validate()`, which the core runs once, centrally, on every request (and can return its
