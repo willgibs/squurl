@@ -8,12 +8,11 @@
 //   drag-out <page.html> <tmp folder> --scripted 1 --card 2   drags the third card (600 saves)
 //   drag-out <page.html> <tmp folder> --hand              a window, for the hand check
 //
-// Scripted runs feed synthesized NSEvents to the window in process (no CGEvent posting, so no
-// Accessibility permission), and stand in for the held button with a flag: the real check
-// NEVER begins a session in scripted mode: a drag session belongs to the whole Mac and follows
-// the person's real pointer over every app (8 December). It logs the session it would begin and
-// answers `none`. Only `--hand`, run by a person, begins one.
-// (`NSEvent.pressedMouseButtons`) needs a real mouse and is part of the hand check.
+// Scripted runs feed synthesized NSEvents to the view in process (no CGEvent posting, so no
+// Accessibility permission) and stand in for the held button (`NSEvent.pressedMouseButtons`,
+// the real mouse) with a flag. Scripted mode NEVER begins a drag session: a session belongs to
+// the whole Mac and follows the person's real pointer over every app (8 December). It logs the
+// session it would begin and answers `none`. Only `--hand`, run by a person, begins one.
 import AppKit
 import WebKit
 
@@ -21,6 +20,11 @@ let args = CommandLine.arguments
 let page = URL(fileURLWithPath: args[1])
 let tmp = URL(fileURLWithPath: args[2])
 let scripted = args.contains("--scripted")
+// A window is shown only when `--hand` is asked for: any other call is scripted or refused.
+guard scripted != args.contains("--hand") else {
+  FileHandle.standardError.write("drag-out: give exactly one of --scripted <runs> or --hand\n".data(using: .utf8)!)
+  exit(2)
+}
 let runs = scripted ? Int(args[args.firstIndex(of: "--scripted")! + 1]) ?? 10 : 0
 let card = args.firstIndex(of: "--card").map { Int(args[$0 + 1]) ?? 0 } ?? 0
 let logURL = tmp.appending(path: "events.log")
@@ -73,6 +77,18 @@ final class ProbeWebView: WKWebView, NSDraggingSource {
   override func mouseUp(with event: NSEvent) {
     log("native", "mouseUp")
     super.mouseUp(with: event)
+  }
+
+  // Every session, ours or one WebKit starts itself, passes here: a scripted run never begins one.
+  override func beginDraggingSession(
+    with items: [NSDraggingItem], event: NSEvent, source: any NSDraggingSource
+  ) -> NSDraggingSession {
+    if scripted {
+      log("native", "REFUSED a drag session in scripted mode")
+      try? logFile.synchronize()
+      exit(3)
+    }
+    return super.beginDraggingSession(with: items, event: event, source: source)
   }
 
   // The shell's beginFileDrag, its guards in the same order.
