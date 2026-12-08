@@ -47,6 +47,7 @@ function SettingsInAppStory({
   apps = [],
   activity = false,
   reads = false,
+  general = false,
 }: {
   access?: boolean;
   apps?: string[];
@@ -57,6 +58,8 @@ function SettingsInAppStory({
    * its session; after them, Cursor read items in a session of its own.
    */
   reads?: boolean;
+  /** Settings opens on General the first time, as in the app; otherwise these stories start on Agents. */
+  general?: boolean;
 }): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items: 24, seed: 5, agentAccess: true });
@@ -180,7 +183,9 @@ function SettingsInAppStory({
     };
     return { client, host: storyHost(host) };
   });
-  return <App client={env.client} host={env.host} />;
+  return (
+    <App client={env.client} host={env.host} initial={general ? {} : { settings: "agents" }} />
+  );
 }
 
 export default {
@@ -199,3 +204,5 @@ export const Paired: Story = { args: { access: true, apps: ["Claude Desktop", "C
 export const Worked: Story = { args: { access: true, activity: true } };
 /** Worked, with reads and with the history of an app the person removed. */
 export const ReadsAndRemoved: Story = { args: { access: true, activity: true, reads: true } };
+/** As the app starts: Settings opens on General the first time, then on the page open last. */
+export const FromGeneral: Story = { args: { access: true, general: true } };
