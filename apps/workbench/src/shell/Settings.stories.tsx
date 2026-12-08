@@ -125,16 +125,16 @@ function SettingsStory({
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
       call: ((command: string, ...args: unknown[]) => {
-        const result = (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
-          command,
-          ...args,
-        );
+        // Held or refused before the mock sees it: nothing changes in the core.
         if (command === "extension.setBrowser" && setBrowser) {
-          void result.catch(() => {});
           return setBrowser === "hold"
             ? new Promise(() => {})
             : Promise.reject(new Error(REGISTRY_UNREADABLE));
         }
+        const result = (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+          command,
+          ...args,
+        );
         if (command !== "clients.setupText") return result;
         if (setupText === "hold") return new Promise(() => {});
         if (setupText === "fail") {
