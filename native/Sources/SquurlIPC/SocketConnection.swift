@@ -4,6 +4,12 @@ import Foundation
 import SquurlModels
 import Synchronization
 
+/// A session whose client can be paused. While `eventsHeld` is true its connection writes no
+/// event line; `control` lines still go out, so the client learns it is paused and resumed.
+protocol SocketEventHold: AnyObject, Sendable {
+    var eventsHeld: Bool { get }
+}
+
 /// One accepted connection. The host uses it to send `control` lines (`state`, `scopes`,
 /// `batch`) and to end it with `bye`.
 public final class SocketConnection: Sendable {
@@ -30,6 +36,8 @@ public final class SocketConnection: Sendable {
         var answering = 0
         var nextToken = 0
         var eventPump: Task<Void, Never>?
+        /// Event lines dropped because the client was paused when each was due.
+        var heldEvents = 0
         /// Host code the handshake is waiting on (authenticator, session provider); cancelled
         /// when the connection ends so a pairing prompt can be withdrawn.
         var hostTask: Task<Void, Never>?
@@ -62,6 +70,8 @@ public final class SocketConnection: Sendable {
     var session: (any SocketSession)? { state.withLock { $0.session } }
     /// What the client said in `hello`.
     public var hello: SocketHello? { state.withLock { $0.hello } }
+    /// Event lines dropped so far because the client was paused (tests wait on it).
+    var heldEvents: Int { state.withLock { $0.heldEvents } }
 
     /// Sends one host-made `control` line (a JSON object) to a client that has had `welcome`.
     /// False before `welcome` (the authenticator talks through `SocketHandshake` instead) and
@@ -337,10 +347,23 @@ public final class SocketConnection: Sendable {
     private func startEvents(_ session: any SocketSession, wanted: Set<String>) {
         guard !wanted.isEmpty else { return }
         let channel = self.channel
+        let hold = session as? any SocketEventHold
+        // True while the client is paused: the line is counted as dropped, never kept for later.
+        let held: @Sendable () -> Bool = { [weak self] in
+            guard hold?.eventsHeld == true else { return false }
+            self?.state.withLock { $0.heldEvents += 1 }
+            return true
+        }
         let pump = Task {
             for await event in session.events {
                 guard let name = Self.eventName(event), wanted.contains(name) else { continue }
-                guard await channel.waitForCapacity(), channel.send(event) else { break }
+                // Asked before waiting for room, so a paused client's events are dropped as they
+                // come and never back up behind a full channel, and again as the line is
+                // written, so nothing reaches a client paused while the pump waited.
+                if held() { continue }
+                guard await channel.waitForCapacity() else { break }
+                if held() { continue }
+                guard channel.send(event) else { break }
             }
         }
         let stopped = state.withLock { state -> Bool in

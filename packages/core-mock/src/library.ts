@@ -350,7 +350,11 @@ export class MockLibrary {
       handle: (request) => this.handle(client, request),
       subscribe: (handler) => {
         const listener = (event: Event) => {
-          if (kind === "app" || !APP_ONLY_EVENTS.has(event.event)) handler(event);
+          // A paused agent or command line hears nothing; what it missed it reads with
+          // sync.changes. The app, the extension and a phone are not pausable and hear on.
+          const held = (kind === "agent" || kind === "cli") && this.service.paused(client);
+          const heard = kind === "app" || (!APP_ONLY_EVENTS.has(event.event) && !held);
+          if (heard) handler(event);
         };
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);

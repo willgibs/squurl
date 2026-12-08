@@ -10,6 +10,7 @@ final class FakeOpener: CoreSessionOpener {
     let hold: Gate?
     let entered = Probe()
     let opened = Mutex<[ClientIdentity]>([])
+    let sessions = Mutex<[FakeSession]>([])
 
     init(hold: Gate? = nil) { self.hold = hold }
 
@@ -21,7 +22,9 @@ final class FakeOpener: CoreSessionOpener {
         opened.withLock { $0.append(client) }
         entered.hit()
         await hold?.wait()
-        return FakeSession(label: client.label, gate: Gate())
+        let session = FakeSession(label: client.label, gate: Gate())
+        sessions.withLock { $0.append(session) }
+        return session
     }
 }
 
@@ -55,21 +58,23 @@ struct JoinRig {
 
     /// A raw connection that has sent `hello` and read the first answer.
     func connect(
-        _ label: String, kind: API.ClientKind = .agent, token: String? = nil, origin: String? = nil
+        _ label: String, kind: API.ClientKind = .agent, token: String? = nil, origin: String? = nil,
+        events: Set<String> = []
     ) async throws -> (RawSocket, [String: Any]) {
         let socket = try RawSocket(path: server.path)
         let hello = SocketHello(
-            kind: kind, label: label, name: label, token: token, origin: origin)
+            kind: kind, label: label, name: label, token: token, origin: origin, events: events)
         return (socket, try await socket.handshake(hello))
     }
 
-    func paired(_ label: String, kind: API.ClientKind = .agent, origin: String? = nil)
-        async throws -> RawSocket
-    {
+    func paired(
+        _ label: String, kind: API.ClientKind = .agent, origin: String? = nil,
+        events: Set<String> = []
+    ) async throws -> RawSocket {
         try await f.create(
             label, kind: kind.rawValue, setup: kind == .extension ? "extension" : "manual")
         let (socket, welcome) = try await connect(
-            label, kind: kind, token: f.token(label), origin: origin)
+            label, kind: kind, token: f.token(label), origin: origin, events: events)
         #expect(welcome["control"] as? String == "welcome", "\(welcome)")
         return socket
     }
@@ -162,6 +167,77 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         #expect((try await line(other))["status"] as? String == "ok")
         #expect((await f.call("clients.setPaused", ["id": id, "paused": false])).ok)
         #expect((try await line(cursor))["state"] as? String == "active")
+    }
+
+    /// Pushes one `changes` event marked `n` into the core session of `label`.
+    func change(_ rig: JoinRig, _ label: String, _ n: Int) throws {
+        let session = try #require(rig.opener.sessions.withLock { $0.first { $0.label == label } })
+        session.eventSink?.yield(Control.serialize(["event": "changes", "data": ["n": n]]))
+    }
+
+    func held(_ rig: JoinRig, _ label: String) -> Int {
+        rig.server.connections.first { $0.client?.label == label }?.heldEvents ?? -1
+    }
+
+    func heard(_ socket: RawSocket) async throws -> Int? {
+        let event = try await line(socket)
+        #expect(event["event"] as? String == "changes", "\(event)")
+        return (event["data"] as? [String: Any])?["n"] as? Int
+    }
+
+    @Test func aPausedConnectionIsSentNoEventAndNothingIsReplayed() async throws {
+        let f = Fixture()
+        await f.setAccess(["agentAccess": true])
+        let rig = try JoinRig(f)
+        defer { rig.finish() }
+        let cursor = try await rig.paired("cursor", events: ["changes"])
+        let other = try await rig.paired("other", events: ["changes"])
+        // The extension is not pausable: it hears every change, even paused alone.
+        let browser = try await rig.paired(
+            "extension", kind: .extension, origin: try #require(f.origins.first),
+            events: ["changes"])
+        let clients = (await f.call("clients.list")).result?["clients"] as? [[String: Any]]
+        let ids = Dictionary(
+            uniqueKeysWithValues: (clients ?? []).compactMap { c in
+                (c["label"] as? String).flatMap { l in (c["id"] as? String).map { (l, $0) } }
+            })
+        // Paused alone while connected: the other agent still hears every change.
+        let id = try #require(ids["cursor"])
+        let extensionId = try #require(ids["extension"])
+        #expect((await f.call("clients.setPaused", ["id": id, "paused": true])).ok)
+        #expect((await f.call("clients.setPaused", ["id": extensionId, "paused": true])).ok)
+        #expect((try await line(cursor))["state"] as? String == "paused")
+        try change(rig, "cursor", 1)
+        try change(rig, "other", 1)
+        try change(rig, "extension", 1)
+        #expect(try await heard(other) == 1)
+        #expect(try await heard(browser) == 1)
+        try await until { held(rig, "cursor") == 1 }
+        #expect((await f.call("clients.setPaused", ["id": extensionId, "paused": false])).ok)
+        #expect((await f.call("clients.setPaused", ["id": id, "paused": false])).ok)
+        #expect((try await line(cursor))["state"] as? String == "active")
+        try change(rig, "cursor", 2)
+        #expect(try await heard(cursor) == 2)
+        // Every agent paused while connected.
+        await f.setAccess(["agentsPaused": true])
+        #expect((try await line(cursor))["state"] as? String == "paused")
+        #expect((try await line(other))["state"] as? String == "paused")
+        try change(rig, "cursor", 3)
+        try change(rig, "other", 3)
+        try change(rig, "extension", 3)
+        #expect(try await heard(browser) == 3)
+        try await until { held(rig, "cursor") == 2 && held(rig, "other") == 1 }
+        #expect(held(rig, "extension") == 0)
+        // Paused at `hello`.
+        let late = try await rig.paired("late", events: ["changes"])
+        try change(rig, "late", 4)
+        try await until { held(rig, "late") == 1 }
+        await f.setAccess(["agentsPaused": false])
+        for socket in [cursor, other, late] {
+            #expect((try await line(socket))["state"] as? String == "active")
+        }
+        for label in ["cursor", "other", "late"] { try change(rig, label, 5) }
+        for socket in [cursor, other, late] { #expect(try await heard(socket) == 5) }
     }
 
     @Test func revokeAndAgentAccessOffCloseLiveConnections() async throws {
