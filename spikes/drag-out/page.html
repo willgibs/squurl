@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- Spike DO0: the page side of candidate B. A pointer drag (capture, 4 px slop, a stack that
+     follows) over a rail of drop rows; past the window's edge it hides the stack and calls
+     beginFileDrag. Every event it sees goes to the native log. -->
+<meta charset="utf-8">
+<style>
+  body { margin: 0; font: 13px system-ui; display: flex; height: 100vh; user-select: none; }
+  nav { width: 160px; background: #eee; padding: 8px; }
+  nav div { height: 30px; line-height: 30px; padding: 0 8px; margin-bottom: 2px; }
+  nav div[data-drop-target] { outline: 1.5px solid #000; background: #ddd; }
+  main { flex: 1; display: grid; grid-template-columns: repeat(3, 150px); gap: 12px; padding: 12px; }
+  .card { height: 110px; border-radius: 6px; background: #9ab; display: grid; place-items: center; }
+  #stack { position: fixed; width: 90px; height: 66px; background: #9ab; opacity: .8;
+           pointer-events: none; display: none; border-radius: 6px; }
+</style>
+<nav><div data-drop="a">Interiors</div><div data-drop="b">Trash</div></nav>
+<main>
+  <div class="card" data-count="1">1 save</div>
+  <div class="card" data-count="3">3 saves</div>
+  <div class="card" data-count="600">600 saves</div>
+</main>
+<div id="stack"></div>
+<script>
+const log = (type, info = "") => window.webkit.messageHandlers.log.postMessage({ type, info });
+const shell = (body) => window.webkit.messageHandlers.shell.postMessage(body);
+const stack = document.getElementById("stack");
+let down = null, outward = false, target = null;
+const setTarget = (el) => {
+  if (el === target) return;
+  target?.removeAttribute("data-drop-target");
+  target = el;
+  target?.setAttribute("data-drop-target", "");
+};
+const at = (x, y) => document.elementFromPoint(x, y)?.closest("[data-drop]") ?? null;
+const outside = (e) => e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight;
+window.cardCenter = (i = 0) => {
+  const r = document.querySelectorAll(".card")[i].getBoundingClientRect();
+  return [r.x + r.width / 2, r.y + r.height / 2];
+};
+const reset = () => { down = null; stack.style.display = "none"; setTarget(null); };
+
+document.querySelector("main").addEventListener("pointerdown", (e) => {
+  const card = e.target.closest(".card");
+  if (!card || e.button !== 0) return;
+  down = { x: e.clientX, y: e.clientY, id: e.pointerId, card, dragging: false };
+  log("pointerdown", `${e.clientX},${e.clientY}`);
+});
+window.addEventListener("pointermove", async (e) => {
+  if (!down || outward) return;
+  if (!down.dragging && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
+    down.dragging = true;
+    down.card.setPointerCapture(e.pointerId);
+    stack.style.display = "block";
+    log("page-drag-start");
+  }
+  if (!down.dragging) return;
+  stack.style.left = `${e.clientX + 8}px`;
+  stack.style.top = `${e.clientY + 8}px`;
+  setTarget(at(e.clientX, e.clientY));
+  if (!outside(e)) return;
+  // Candidate B: the pointer left the window with the button held.
+  outward = true;
+  const count = Number(down.card.dataset.count);
+  reset();
+  log("cross", `${e.clientX},${e.clientY} buttons=${e.buttons} count=${count}`);
+  const answer = await shell({ cmd: "beginFileDrag", count });
+  log("answer", answer);
+  outward = false;
+});
+window.addEventListener("pointerup", (e) => {
+  if (down?.dragging) log("page-drop", target ? target.dataset.drop : "nothing");
+  log("pointerup", `${e.clientX},${e.clientY}`);
+  reset();
+});
+for (const type of ["pointercancel", "lostpointercapture", "gotpointercapture", "mouseleave"])
+  document.addEventListener(type, (e) => log(type, `${e.clientX},${e.clientY}`), true);
+window.addEventListener("keydown", (e) => log("keydown", e.key), true);
+
+// The native drag coming back over the window: HTML5 drag events. While our own drag-out is
+// running (`outward`), the rail rows take it and nothing else does; nothing is added again.
+let overs = 0;
+window.addEventListener("dragenter", (e) => {
+  overs = 0;
+  log("dragenter", `own=${outward} types=${[...e.dataTransfer.types]}`);
+});
+window.addEventListener("dragover", (e) => {
+  if (overs++ === 0) log("dragover", `${e.clientX},${e.clientY} own=${outward}`);
+  const row = outward ? at(e.clientX, e.clientY) : null;
+  setTarget(row);
+  if (row || !outward) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }
+});
+window.addEventListener("dragleave", () => log("dragleave"));
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const row = at(e.clientX, e.clientY);
+  if (outward) log("own-drop", row ? `on rail row ${row.dataset.drop}` : "ignored");
+  else log("foreign-drop", `files=${e.dataTransfer.files.length} (the app would ingest these)`);
+  setTarget(null);
+});
+</script>
