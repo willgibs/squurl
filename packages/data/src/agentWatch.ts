@@ -53,12 +53,15 @@ export interface AgentWatchSnapshot {
 
 export interface AgentWatchOptions {
   clock?: AgentClock;
+  /** How long an app counts as working after its last command (tests and stories pass their own). */
+  workingMs?: number;
 }
 
 type ActivityEvent = Extract<Event, { event: "agent.activity" }>;
 
 export class AgentWatch {
   private readonly clock: AgentClock;
+  private readonly workingMs: number;
   private readonly timers = new Map<ClientID, unknown>();
   private working: AgentAtWork[] = [];
   private rows: AgentRow[] = [];
@@ -72,6 +75,7 @@ export class AgentWatch {
     options: AgentWatchOptions = {},
   ) {
     this.clock = options.clock ?? systemClock;
+    this.workingMs = options.workingMs ?? WORKING_MS;
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -96,7 +100,7 @@ export class AgentWatch {
 
   private saw(e: ActivityEvent): void {
     const at = this.clock.now();
-    markWorking(this.timers, this.clock, e.clientId, WORKING_MS, () => this.stop(e.clientId));
+    markWorking(this.timers, this.clock, e.clientId, this.workingMs, () => this.stop(e.clientId));
     const was = this.working.findIndex((w) => w.clientId === e.clientId);
     const now: AgentAtWork = { clientId: e.clientId, name: e.clientName, command: e.command };
     this.working =
