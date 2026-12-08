@@ -96,6 +96,26 @@ test("the dot is Ember while the app works, neutral after, and goes when the col
   await expect(dot).toHaveCount(0);
 });
 
+test("a collection opened from the command palette loses its dot and shows the line", async ({
+  page,
+}) => {
+  await addsAndStops(page, [2]);
+  await page.keyboard.press("ControlOrMeta+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await expect(palette).toBeVisible();
+  await page.keyboard.type("Interiors");
+  const option = palette
+    .getByRole("listbox", { name: "Results" })
+    .getByRole("group", { name: "Collections" })
+    .getByRole("option", { name: /Interiors/ });
+  await option.click();
+  await expect(row(page, "Interiors")).toHaveAttribute("aria-current", "page");
+  await expect(row(page, "Interiors").locator(".sq-shell-rail-dot")).toHaveCount(0);
+  await expect(line(page)).toHaveText(
+    `${named("Claude Desktop")} added 2 items here just now.Undo`,
+  );
+});
+
 test("Undo on the line undoes each addition it counts once, also on a double click; Cmd+Z brings the items back", async ({
   page,
 }) => {
