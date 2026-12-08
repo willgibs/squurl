@@ -107,6 +107,11 @@ sign_one() {
   wait "$pid"
 }
 cp /usr/bin/true "$T/probe"
+# UP0_IDENTITY must be a SHA-1: "-" would sign ad hoc and "file" the throwaway, under a false label.
+if [ -n "${UP0_IDENTITY:-}" ] && ! [[ "$UP0_IDENTITY" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+  result identity FAIL "UP0_IDENTITY is set but is not the 40-hex SHA-1 of an identity"
+  exit 2
+fi
 if [ -n "${UP0_IDENTITY:-}" ]; then SIGNER="$UP0_IDENTITY" LABEL="signed with UP0_IDENTITY"
 elif sign_one file "$T/probe"; then SIGNER=file LABEL="signed with the throwaway identity"
 else
