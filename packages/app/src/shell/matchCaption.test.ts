@@ -16,6 +16,18 @@ describe("the picture-text caption", () => {
     expect(out.endsWith("…")).toBe(true);
     expect(Array.from(out).length).toBeLessThanOrEqual(121);
   });
+  it("cuts a 5,000-character snippet to one short line", () => {
+    const out = snippetText(`harbor ${"x".repeat(4993)}`);
+    expect(out.startsWith("harbor x")).toBe(true);
+    expect(out.endsWith("…")).toBe(true);
+    expect(Array.from(out).length).toBeLessThanOrEqual(121);
+  });
+  it("keeps look-alike letters as they are (isolated where shown, never mistaken for markup)", () => {
+    expect(snippetText("НАRBOR <b>26</b>")).toBe("НАRBOR <b>26</b>");
+  });
+  it("draws nothing for an empty snippet", () => {
+    expect(pictureCaption("")).toBeNull();
+  });
   it("draws nothing for a snippet with nothing to show", () => {
     expect(pictureCaption("​‮ ")).toBeNull();
   });

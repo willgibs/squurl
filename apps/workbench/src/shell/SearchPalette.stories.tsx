@@ -28,9 +28,12 @@ declare global {
   }
 }
 
-/** Text read from a picture, from outside: direction controls, invisible marks, a line break. */
+/**
+ * Text read from a picture, from outside: direction controls, invisible marks, a bell, a
+ * look-alike letter (the Cyrillic "о" of "nоtice"), a line break.
+ */
 const HOSTILE_READING =
-  "‮HARBOR​ ⁦evil⁩ notice\nkeep out of the harbor wall and the lock gates between midnight and dawn, by order of the port authority, under penalty";
+  "‮HARBOR​ ⁦evil⁩\u0007 n\u043etice\nkeep out of the harbor wall and the lock gates between midnight and dawn, by order of the port authority, under penalty";
 
 interface Setup {
   /** Titles set on the first images, and the texts the next ones read. */
