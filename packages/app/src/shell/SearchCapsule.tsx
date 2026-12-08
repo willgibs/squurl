@@ -140,6 +140,8 @@ function Chip(props: {
           tabIndex={props.collapsed ? -1 : undefined}
           // The second click of a double click lands on the chip that took this one's place.
           onClick={(e) => e.detail <= 1 && props.onRemove()}
+          // A pointer leaves focus where it was, in the words.
+          onMouseDown={(e) => e.preventDefault()}
         >
           <Icon icon={X} size={10} />
         </button>

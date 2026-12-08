@@ -1202,7 +1202,11 @@ export function Shell({
   else if (status.state === "loading") overlay = <LoadingState />;
   else if (status.total === 0) {
     const showAll = kinds.length > 0 ? () => thenGrid(() => setKinds([])) : undefined;
-    const clearAll = conditions.props.onClearAll;
+    // Words and chips; the kinds keep their own way out, as lane VB built it.
+    const clearAll = () => {
+      setSearch("");
+      clearChips([]);
+    };
     if (text || conditions.chips.length > 0) {
       overlay = <NoResults text={text} onClear={clearAll} onShowAllKinds={showAll} />;
     } else if (showAll) {
