@@ -1155,9 +1155,7 @@
   overflow: hidden;
   border-radius: var(--sq-radius-row);
   background-color: var(--sq-card-placeholder-fallback);
-  box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.2),
-    0 12px 28px -6px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--sq-drag-shadow);
   animation: sq-drag-fan var(--sq-dur-bar-in) var(--sq-ease-travel);
 }
 .sq-drag-image {
