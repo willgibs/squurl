@@ -279,3 +279,15 @@ for (const where of ["translocated", "temporary", "disk_image"] as const) {
     expect(await hostCalls(page, "revealApp")).toHaveLength(1);
   });
 }
+
+test("when the card goes while its button has focus, focus moves to Hidden", async ({ page }) => {
+  await openStory(page, "app-temporary-place--card");
+  const show = card(page).getByRole("button", { name: "Show in Finder" });
+  await show.focus();
+  await page.evaluate(() => {
+    window.__placeMock?.setPlace(null);
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Hidden" })).toBeFocused();
+});

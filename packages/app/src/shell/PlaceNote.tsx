@@ -1,7 +1,7 @@
 import type { TransientPlace } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import { Button } from "@squurl/ui";
-import { type ReactElement, useEffect, useId, useState } from "react";
+import { type ReactElement, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
 
 /**
@@ -11,8 +11,25 @@ import { PLACE_TEXT, PLACE_TITLE } from "./messages.ts";
  */
 export function PlaceNote({ onShow }: { onShow?: (() => void) | undefined }): ReactElement {
   const id = useId();
+  const card = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  // When the card goes while its button has focus, focus moves to the next control of the rail's
+  // foot (Hidden), never to the page body.
+  useLayoutEffect(() => {
+    const el = card.current;
+    const foot = el?.parentElement;
+    return () => {
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (!el || !foot || !(el.contains(document.activeElement) || (focused.current && lost)))
+        return;
+      const next = Array.from(foot.querySelectorAll<HTMLElement>("a, button")).find(
+        (c) => !el.contains(c),
+      );
+      queueMicrotask(() => next?.focus());
+    };
+  }, []);
   return (
-    <div className="sq-shell-place">
+    <div ref={card} className="sq-shell-place">
       <p id={`${id}-title`} className="sq-shell-place-title">
         {PLACE_TITLE}
       </p>
@@ -23,6 +40,12 @@ export function PlaceNote({ onShow }: { onShow?: (() => void) | undefined }): Re
         <Button
           size="sm"
           aria-describedby={`${id}-title ${id}-text`}
+          onFocus={() => {
+            focused.current = true;
+          }}
+          onBlur={(e) => {
+            if (e.relatedTarget) focused.current = false;
+          }}
           onClick={(e) => {
             // A double click shows the app once: its second click is not another.
             if (e.detail <= 1) onShow();
