@@ -539,7 +539,7 @@ test("a paused connection hears no event, and none is replayed after a resume", 
   const lib = new MockLibrary({ items: 0, agentAccess: true });
   const app = createApi(createCoreClient(inProcessTransport(lib.connect())));
   const heard = new Map<string, string[]>();
-  const listen = (name: string, kind: "agent" | "cli") => {
+  const listen = (name: string, kind: "agent" | "cli" | "extension" | "phone") => {
     const seen: string[] = [];
     heard.set(name, seen);
     lib.connect({ kind, name }).subscribe((e) => {
@@ -555,26 +555,35 @@ test("a paused connection hears no event, and none is replayed after a resume", 
   };
   listen("One", "agent");
   listen("Two", "cli");
+  // The extension and a phone are not pausable: they hear every change.
+  listen("Chrome", "extension");
+  listen("iPhone", "phone");
   await note();
-  expect(counts()).toEqual({ One: 1, Two: 1 });
+  expect(counts()).toEqual({ One: 1, Two: 1, Chrome: 1, iPhone: 1 });
   // Paused alone while connected.
-  const one = (await app.clients.list()).clients.find((c) => c.name === "One");
-  const id = one?.id as NonNullable<typeof one>["id"];
+  const idOf = async (name: string) => {
+    const row = (await app.clients.list()).clients.find((c) => c.name === name);
+    return row?.id as NonNullable<typeof row>["id"];
+  };
+  const id = await idOf("One");
+  const chrome = await idOf("Chrome");
   await app.clients.setPaused({ id, paused: true });
+  await app.clients.setPaused({ id: chrome, paused: true });
   await note();
-  expect(counts()).toEqual({ One: 1, Two: 2 });
+  expect(counts()).toEqual({ One: 1, Two: 2, Chrome: 2, iPhone: 2 });
   await app.clients.setPaused({ id, paused: false });
-  expect(counts()).toEqual({ One: 1, Two: 2 });
+  await app.clients.setPaused({ id: chrome, paused: false });
+  expect(counts()).toEqual({ One: 1, Two: 2, Chrome: 2, iPhone: 2 });
   await note();
-  expect(counts()).toEqual({ One: 2, Two: 3 });
+  expect(counts()).toEqual({ One: 2, Two: 3, Chrome: 3, iPhone: 3 });
   // Every agent paused while connected, and a client paused at `hello`.
   await app.clients.setAccess({ agentsPaused: true });
   listen("Three", "agent");
   await note();
-  expect(counts()).toEqual({ One: 2, Two: 3, Three: 0 });
+  expect(counts()).toEqual({ One: 2, Two: 3, Chrome: 4, iPhone: 4, Three: 0 });
   await app.clients.setAccess({ agentsPaused: false });
-  expect(counts()).toEqual({ One: 2, Two: 3, Three: 0 });
+  expect(counts()).toEqual({ One: 2, Two: 3, Chrome: 4, iPhone: 4, Three: 0 });
   await note();
-  expect(counts()).toEqual({ One: 3, Two: 4, Three: 1 });
+  expect(counts()).toEqual({ One: 3, Two: 4, Chrome: 5, iPhone: 5, Three: 1 });
   expect(heard.get("Three")).toEqual(heard.get("One")?.slice(-1));
 });

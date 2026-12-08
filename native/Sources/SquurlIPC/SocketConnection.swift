@@ -348,16 +348,21 @@ public final class SocketConnection: Sendable {
         guard !wanted.isEmpty else { return }
         let channel = self.channel
         let hold = session as? any SocketEventHold
-        let pump = Task { [weak self] in
+        // True while the client is paused: the line is counted as dropped, never kept for later.
+        let held: @Sendable () -> Bool = { [weak self] in
+            guard hold?.eventsHeld == true else { return false }
+            self?.state.withLock { $0.heldEvents += 1 }
+            return true
+        }
+        let pump = Task {
             for await event in session.events {
                 guard let name = Self.eventName(event), wanted.contains(name) else { continue }
+                // Asked before waiting for room, so a paused client's events are dropped as they
+                // come and never back up behind a full channel, and again as the line is
+                // written, so nothing reaches a client paused while the pump waited.
+                if held() { continue }
                 guard await channel.waitForCapacity() else { break }
-                // Asked as the line is written, so nothing reaches a client paused meanwhile;
-                // the line is dropped, never kept for later.
-                if hold?.eventsHeld == true {
-                    self?.state.withLock { $0.heldEvents += 1 }
-                    continue
-                }
+                if held() { continue }
                 guard channel.send(event) else { break }
             }
         }

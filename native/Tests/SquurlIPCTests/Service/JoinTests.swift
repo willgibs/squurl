@@ -192,16 +192,28 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         defer { rig.finish() }
         let cursor = try await rig.paired("cursor", events: ["changes"])
         let other = try await rig.paired("other", events: ["changes"])
+        // The extension is not pausable: it hears every change, even paused alone.
+        let browser = try await rig.paired(
+            "extension", kind: .extension, origin: try #require(f.origins.first),
+            events: ["changes"])
+        let clients = (await f.call("clients.list")).result?["clients"] as? [[String: Any]]
+        let ids = Dictionary(
+            uniqueKeysWithValues: (clients ?? []).compactMap { c in
+                (c["label"] as? String).flatMap { l in (c["id"] as? String).map { (l, $0) } }
+            })
         // Paused alone while connected: the other agent still hears every change.
-        let id = try #require(
-            ((await f.call("clients.list")).result?["clients"] as? [[String: Any]])?
-                .first { $0["label"] as? String == "cursor" }?["id"] as? String)
+        let id = try #require(ids["cursor"])
+        let extensionId = try #require(ids["extension"])
         #expect((await f.call("clients.setPaused", ["id": id, "paused": true])).ok)
+        #expect((await f.call("clients.setPaused", ["id": extensionId, "paused": true])).ok)
         #expect((try await line(cursor))["state"] as? String == "paused")
         try change(rig, "cursor", 1)
         try change(rig, "other", 1)
+        try change(rig, "extension", 1)
         #expect(try await heard(other) == 1)
+        #expect(try await heard(browser) == 1)
         try await until { held(rig, "cursor") == 1 }
+        #expect((await f.call("clients.setPaused", ["id": extensionId, "paused": false])).ok)
         #expect((await f.call("clients.setPaused", ["id": id, "paused": false])).ok)
         #expect((try await line(cursor))["state"] as? String == "active")
         try change(rig, "cursor", 2)
@@ -212,7 +224,10 @@ func line(_ socket: RawSocket) async throws -> [String: Any] {
         #expect((try await line(other))["state"] as? String == "paused")
         try change(rig, "cursor", 3)
         try change(rig, "other", 3)
+        try change(rig, "extension", 3)
+        #expect(try await heard(browser) == 3)
         try await until { held(rig, "cursor") == 2 && held(rig, "other") == 1 }
+        #expect(held(rig, "extension") == 0)
         // Paused at `hello`.
         let late = try await rig.paired("late", events: ["changes"])
         try change(rig, "late", 4)
