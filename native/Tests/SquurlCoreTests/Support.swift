@@ -30,7 +30,8 @@ struct Harness {
     init(
         fetcher: MediaFetcher = MediaFetcher(transport: FakeFetchTransport()),
         analysis: AnalysisConfiguration = AnalysisConfiguration(
-            analyzer: StubAnalyzer(), idlePoll: .milliseconds(50), pauseReason: { nil })
+            analyzer: StubAnalyzer(), idlePoll: .milliseconds(50), pauseReason: { nil }),
+        log: @escaping @Sendable (String) -> Void = { _ in }
     ) throws {
         dir = try TempDir()
         let store = try LibraryStore.create(
@@ -45,7 +46,7 @@ struct Harness {
                 concurrency: 2, retryDelays: [0.05], idlePoll: .milliseconds(50),
                 reconcileInterval: .milliseconds(200), headerProbeLimit: .seconds(300),
                 pauseReason: { nil }),
-            analysis: analysis, fetcher: fetcher)
+            analysis: analysis, fetcher: fetcher, log: log)
     }
 
     static let allScopes: [API.Scope] = [.read, .add, .organize, .canvas, .settings, .destroy]

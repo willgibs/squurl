@@ -61,14 +61,10 @@ import Testing
         return result
     }
 
-    private func retry(_ store: LibraryStore) -> (Int, [String]) {
-        let lines = Mutex<[String]>([])
-        let left = store.retryPendingRemovals { line in lines.withLock { $0.append(line) } }
-        return (left, lines.withLock { $0 })
-    }
-
-    private func line(_ refused: Int) -> String {
-        "Left \(refused) queued paths in place: not an item's own files."
+    /// A pass: how many wait on and how many paths it refused (the host writes the line).
+    private func retry(_ store: LibraryStore) -> (Int, Int) {
+        let pass = store.removalPass()
+        return (pass.pending, pass.refused)
     }
 
     @Test func pathsThatAreNotAnItemsOwnFilesAreLeftAndForgotten() async throws {
@@ -90,12 +86,12 @@ import Testing
         try put(root, "originals/2026/01/notes.txt")
         let before = try everything(root)
         for path in named { try await queue(store, path) }
-        let (left, lines) = retry(store)
+        let (left, refused) = retry(store)
         #expect(left == 0)
         #expect(try await waiting(store) == 0)
         #expect(try everything(root) == before)
         #expect(files.fileExists(atPath: root.appending(path: "squurl.db").path))
-        #expect(lines == [line(named.count)])
+        #expect(refused == named.count)
         #expect(try await store.originalFileURL(for: living) != nil)
     }
 
@@ -109,10 +105,10 @@ import Testing
         try Data("x".utf8).write(to: folder.appending(path: "inside.txt"))
         let before = try everything(store.package.root)
         try await queue(store, relative)
-        let (left, lines) = retry(store)
+        let (left, refused) = retry(store)
         #expect(left == 0)
         #expect(try everything(store.package.root) == before)
-        #expect(lines == [line(1)])
+        #expect(refused == 1)
     }
 
     @Test func aLivingItemKeepsItsFilesWhateverIsQueued() async throws {
@@ -129,9 +125,9 @@ import Testing
             try await queue(store, LibraryStore.derivedFolder(of: id.rawValue))
         }
         let before = try everything(store.package.root)
-        let (left, lines) = retry(store)
+        let (left, refused) = retry(store)
         #expect(left == 0)
-        #expect(lines == [line(4)])
+        #expect(refused == 4)
         #expect(try everything(store.package.root) == before)
     }
 
@@ -149,7 +145,7 @@ import Testing
         }
         let before = try everything(store.package.root)
         try await queue(store, odd)
-        #expect(retry(store) == (0, [line(1)]))
+        #expect(retry(store) == (0, 1))
         #expect(try everything(store.package.root) == before)
     }
 
@@ -177,7 +173,7 @@ import Testing
         // The same files as APFS finds them by default: letter case and composition ignored.
         try await queue(store, "originals/2026/05/ODD--\(one).png")
         try await queue(store, "originals/2026/05/CAFE\u{301}--\(two).png")
-        #expect(retry(store) == (0, [line(2)]))
+        #expect(retry(store) == (0, 2))
         #expect(try everything(root) == before)
     }
 
@@ -236,9 +232,9 @@ import Testing
         try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
         defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
         #expect(try await store.deleteForever([id]).deleted == 1)
-        let (left, lines) = retry(store)
+        let (left, refused) = retry(store)
         #expect(left == 1)
-        #expect(lines.isEmpty)
+        #expect(refused == 0)
         #expect(files.fileExists(atPath: original.path))
         // The daily rules report what still waits; a refused path is forgotten, not counted.
         try await queue(store, "squurl.db")
@@ -257,11 +253,11 @@ import Testing
         for path in paths + ["squurl.db"] { try await queue(store, path) }
         let before = try everything(root)
         try await store.pool.write { db in try db.execute(sql: "ALTER TABLE items RENAME TO away") }
-        #expect(retry(store) == (-1, []))
+        #expect(retry(store) == (-1, 0))
         #expect(try everything(root) == before)
         #expect(try await waiting(store) == 3)
         try await store.pool.write { db in try db.execute(sql: "ALTER TABLE away RENAME TO items") }
-        #expect(retry(store) == (0, [line(1)]))
+        #expect(retry(store) == (0, 1))
         #expect(!files.fileExists(atPath: root.appending(path: paths[0]).path))
         #expect(!files.fileExists(atPath: root.appending(path: paths[1]).path))
     }
@@ -322,9 +318,9 @@ import Testing
                     "INSERT INTO pending_removals (path, since) VALUES (CAST(? AS TEXT), 0), (?, 0)",
                 arguments: [bad, bad])
         }
-        let (left, lines) = retry(store)
+        let (left, refusedCount) = retry(store)
         #expect(left == 1)
-        #expect(lines == [line(refused.count + 2)])
+        #expect(refusedCount == refused.count + 2)
         #expect(try everything(root) == before.filter { !$0.key.contains(own) })
         #expect(try await store.originalFileURL(for: living) != nil)
     }

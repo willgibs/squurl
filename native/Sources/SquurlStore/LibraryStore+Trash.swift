@@ -10,6 +10,8 @@ public struct DeletionOutcome: Hashable, Sendable {
     public var missing: [ItemID]
     /// The activity recording it (it cannot be undone); nil when nothing was deleted.
     public var activity: ActivityID?
+    /// Queued paths the pass after the deletion left in place: not an item's own files.
+    public var refusedRemovals = 0
 }
 
 /// What one pass of the thirty-day rules removed.
@@ -20,6 +22,8 @@ public struct ExpiryOutcome: Hashable, Sendable {
     public var activitiesRemoved: Int
     /// Files still waiting to be removed after this pass.
     public var pendingRemovals: Int
+    /// Queued paths this pass left in place: not an item's own files.
+    public var refusedRemovals = 0
 }
 
 extension LibraryStore {
@@ -58,8 +62,8 @@ extension LibraryStore {
             }
             return (trashed, notInTrash, missing)
         }
-        let outcome = try await pool.write(body)
-        if outcome.activity != nil { retryPendingRemovals() }
+        var outcome = try await pool.write(body)
+        if outcome.activity != nil { outcome.refusedRemovals = removalPass().refused }
         return outcome
     }
 
@@ -70,8 +74,8 @@ extension LibraryStore {
                 db, sql: "SELECT id FROM items WHERE trashed_at IS NOT NULL ORDER BY id")
             return (ids, [], [])
         }
-        let outcome = try await pool.write(body)
-        if outcome.activity != nil { retryPendingRemovals() }
+        var outcome = try await pool.write(body)
+        if outcome.activity != nil { outcome.refusedRemovals = removalPass().refused }
         return outcome
     }
 
@@ -93,9 +97,10 @@ extension LibraryStore {
         let deleted = try pool.write(body).deleted
         let activityCutoff = now - Int64(Self.activityKeepDays) * Self.dayMillis
         let removed = try pool.write { db in try Self.pruneActivity(db, before: activityCutoff) }
-        let pending = retryPendingRemovals()
+        let pass = removalPass()
         return ExpiryOutcome(
-            deleted: deleted, activitiesRemoved: removed, pendingRemovals: pending)
+            deleted: deleted, activitiesRemoved: removed, pendingRemovals: pass.pending,
+            refusedRemovals: pass.refused)
     }
 
     /// Removes activity older than `cutoff` (and nothing younger) and the feed's
@@ -323,17 +328,18 @@ extension LibraryStore {
     /// one that cannot be removed (in use, no permission) stays for the next try. A path that
     /// leads outside the library is never touched and is forgotten. So is a path that is not an
     /// item's own file, or whose item still exists: left on the disk, and counted. Returns how
-    /// many wait on. Errors are swallowed: a deletion has already committed, and the paths stay
+    /// many wait on (the count of refused ones goes up through `removalPass`, for the host to say). Errors are swallowed: a deletion has already committed, and the paths stay
     /// for the next try; where the database cannot be read nothing is removed.
     @discardableResult
     public func retryPendingRemovals() -> Int {
-        // The store has no logger yet: the line about refused paths goes nowhere for now.
-        retryPendingRemovals(log: { _ in })
+        removalPass().pending
     }
 
-    /// The pass, giving `log` its one line about refused paths.
-    @discardableResult
-    func retryPendingRemovals(log: (String) -> Void) -> Int {
+    /// The pass: how many files wait on (-1 where the pass could not be made) and how many
+    /// queued paths it left in place as not an item's own files. The store has no logger: the
+    /// count goes up in the outcome and the host writes the line.
+    func removalPass() -> (pending: Int, refused: Int) {
+        var refused = 0
         do {
             // One read for the whole pass, so a check that cannot be made removes nothing. Each
             // value is taken as its stored bytes: one that is not text is refused, and leaves.
@@ -357,9 +363,8 @@ extension LibraryStore {
                     return (bytes, path, row == false ? own : nil)
                 }
             }
-            guard !queued.isEmpty else { return 0 }
+            guard !queued.isEmpty else { return (0, 0) }
             var done: [Data] = []
-            var refused = 0
             for entry in queued {
                 let result = entry.own.map {
                     Self.removeInsideLibrary(entry.path, package, accepts: $0)
@@ -372,10 +377,7 @@ extension LibraryStore {
                 case .waits: break
                 }
             }
-            if refused > 0 {
-                log("Left \(refused) queued paths in place: not an item's own files.")
-            }
-            return try pool.write { db in
+            let pending = try pool.write { db in
                 for bytes in done {
                     // The value as it is stored, text or not.
                     try db.execute(
@@ -385,8 +387,9 @@ extension LibraryStore {
                 }
                 return try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM pending_removals") ?? 0
             }
+            return (pending, refused)
         } catch {
-            return -1
+            return (-1, refused)
         }
     }
 

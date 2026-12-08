@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import SquurlModels
+import Synchronization
 
 /// One open library: its package on disk and its database. This facade is the only writer, and
 /// every mutation goes through `write(_:_:_:)`, which records change-feed rows, stamps `rev` and
@@ -33,6 +34,8 @@ public final class LibraryStore: Sendable {
     public let appClientID: ClientID
 
     let pool: DatabasePool
+    /// What the pass at open did, kept until the host reads it once.
+    let openingExpiry = Mutex<ExpiryOutcome?>(nil)
     let clock: @Sendable () -> Date
     let lock: LibraryLock
     /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
@@ -182,7 +185,8 @@ public final class LibraryStore: Sendable {
                 clock: options.clock, lock: lock, ranIntegrityCheck: checkDue)
             if options.dailySnapshot { _ = try store.snapshotIfDue() }
             // The thirty-day rules, and files a deletion could not remove last time.
-            _ = try? store.expire()
+            let opening = try? store.expire()
+            store.openingExpiry.withLock { $0 = opening }
             return store
         } catch {
             try? pool.close()
@@ -200,6 +204,14 @@ public final class LibraryStore: Sendable {
     }
 
     /// Closes the database and releases the library. The store cannot be used afterwards.
+    /// What the pass at open did, once: the host reads it to say what the store cannot.
+    public func takeOpeningExpiry() -> ExpiryOutcome? {
+        openingExpiry.withLock { outcome in
+            defer { outcome = nil }
+            return outcome
+        }
+    }
+
     public func close() throws {
         try pool.close()
         // Lets the next open skip `quick_check` if one ran in the last day.
