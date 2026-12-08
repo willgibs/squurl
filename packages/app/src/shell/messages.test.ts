@@ -8,6 +8,7 @@ import {
   ACTIVITY_KEPT_FOR,
   AGENTS_PAUSED,
   aboutVersion,
+  addedAgo,
   agentAgo,
   agentIsVerb,
   agentName,
@@ -15,6 +16,8 @@ import {
   agentsConnected,
   agentsWorking,
   agentVerb,
+  collectionAdded,
+  collectionDot,
   daysLeft,
   deletedForever,
   deleteForeverTitle,
@@ -294,5 +297,27 @@ describe("Settings' General and About words", () => {
       "Version \u20681.0.0\u2069 · free, and stays on this Mac",
     );
     expect(aboutVersion("9".repeat(1024))?.length).toBeLessThan(80);
+  });
+});
+
+describe("a collection an agent app changed (round 12, board 1, w7 to w9)", () => {
+  const iso = (s: string) => `${String.fromCodePoint(0x2068)}${s}${String.fromCodePoint(0x2069)}`;
+  it("says how long ago inside a sentence, moving by whole minutes", () => {
+    expect(addedAgo(59_999)).toBe("just now");
+    expect(addedAgo(60_000)).toBe("a minute ago");
+    expect(addedAgo(119_999)).toBe("a minute ago");
+    expect(addedAgo(2 * 60_000)).toBe("2 minutes ago");
+    expect(addedAgo(60 * 60_000)).toBe("an hour ago");
+    expect(addedAgo(3 * 60 * 60_000)).toBe("3 hours ago");
+  });
+  it("words the line and the dot with the app's name isolated", () => {
+    expect(collectionAdded("Claude Desktop", 12, "a minute ago")).toBe(
+      `${iso("Claude Desktop")} added 12 items here a minute ago.`,
+    );
+    expect(collectionAdded("Cursor", 1, "just now")).toBe(
+      `${iso("Cursor")} added 1 item here just now.`,
+    );
+    expect(collectionDot("Cursor", true)).toBe(`${iso("Cursor")} is working here`);
+    expect(collectionDot("Cursor", false)).toBe(`Changed by ${iso("Cursor")}`);
   });
 });

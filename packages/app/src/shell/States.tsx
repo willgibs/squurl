@@ -140,7 +140,7 @@ export function ViewLine({
   area,
   action,
 }: {
-  text: string;
+  text: ReactNode;
   area: RefObject<HTMLElement | null>;
   action?: ReactNode;
 }): ReactElement {

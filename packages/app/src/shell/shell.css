@@ -429,6 +429,46 @@
   pointer-events: auto;
 }
 
+/* Round 12, board 1, w9: inside a collection an agent app added to, the app's line in ink. */
+.sq-shell-collection-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  min-width: 0;
+  color: var(--sq-text-primary);
+}
+.sq-shell-collection-line > svg {
+  flex-shrink: 0;
+}
+.sq-shell-collection-line > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Round 12, board 1, w7 and w8: a collection an agent app changed. The name gives way, the dot
+   stays: Ember while the app works (§11), neutral until the collection is opened. */
+.sq-shell-rail .sq-rail-label:has(> .sq-shell-rail-dot) {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+}
+.sq-shell-rail-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-shell-rail-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sq-text-secondary);
+}
+.sq-shell-rail-dot[data-working] {
+  background: var(--sq-accent);
+}
+
 /* Board R11-1 w4, w5: the Trash's questions end in an ink line, as the built confirmations do. */
 .sq-shell-confirm .sq-dialog-title {
   overflow-wrap: anywhere;

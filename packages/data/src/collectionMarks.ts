@@ -163,7 +163,8 @@ export class CollectionMarks {
         const o = was.get(id);
         return o?.working === m.working && o.clientName === m.clientName;
       });
-    if (!same) this.snap = { marks };
+    // A new snapshot each time (a line's count may have moved); the same marks while they hold.
+    this.snap = { marks: same ? was : marks };
     for (const l of this.listeners) l();
   }
 

@@ -74,6 +74,7 @@ import { ShellPalette } from "../palette/index.tsx";
 import { PREFERENCES, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
+import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
 import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
@@ -157,6 +158,7 @@ const PAD = 16;
 // DERIVED: the grid's top inset clears the floating toolbar (12 + 40 + 12).
 const PAD_TOP = 64;
 const INSPECTOR = 368 + 24; // --sq-inspector-width plus its 12 px insets
+const NO_COLLECTIONS: readonly Collection[] = [];
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
@@ -445,6 +447,14 @@ export function Shell({
   const notice = useCallback((title: string) => void toasts.add({ title }), [toasts]);
   const agents = useAgentsAtWork(client, {
     clock: agentOptions?.clock,
+    announce,
+    onUndone: recordUndo,
+    notice,
+  });
+  // A collection an agent app changed (round 12, board 1, w7 to w9): its dot and its line.
+  const changed = useCollectionMarks(client, agents.watch, {
+    current: mode === "library" ? collectionOf(view) : null,
+    collections: snap?.collections ?? NO_COLLECTIONS,
     announce,
     onUndone: recordUndo,
     notice,
@@ -1268,7 +1278,14 @@ export function Shell({
     } else overlay = <EmptyState view={emptyKind} />;
   }
   const inTrash = mode === "library" && view === "trash";
-  const line = mode === "library" ? (inTrash ? TRASH_LINE : viewLine(view)) : null;
+  const line =
+    mode === "library"
+      ? inTrash
+        ? TRASH_LINE
+        : collection && changed.line
+          ? "agent"
+          : viewLine(view)
+      : null;
   // Board R11-1: the Trash's line shows once its items have loaded, never in the empty Trash
   // (w7); its Empty Trash… is there whenever the Trash holds anything (also while searching or
   // showing some kinds, when the grid's total is not the Trash's).
@@ -1290,7 +1307,13 @@ export function Shell({
           {line && lineShown ? (
             <ViewLine
               key={view}
-              text={line}
+              text={
+                line === "agent" && changed.line ? (
+                  <CollectionLineContent line={changed.line} />
+                ) : (
+                  line
+                )
+              }
               area={area}
               action={
                 inTrash && trashCount > 0 ? (
@@ -1349,6 +1372,7 @@ export function Shell({
           reading={snap?.reading ?? null}
           temporaryPlace={!!place}
           onShowApp={onShowApp}
+          marks={changed.marks}
         />
         <div className="sq-shell-toolbar-wrap">
           <ShellToolbar

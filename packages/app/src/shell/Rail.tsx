@@ -1,5 +1,5 @@
 import type { Collection, CollectionID, RGB24 } from "@squurl/api/types";
-import type { ReadingProgress } from "@squurl/data";
+import type { CollectionMark, ReadingProgress } from "@squurl/data";
 import {
   Icon,
   RailHeader,
@@ -12,7 +12,7 @@ import {
 import { Box, EyeOff, History, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
 import { memo, type ReactElement } from "react";
 import { displayName, fullName } from "../collections/names.ts";
-import { plural } from "./messages.ts";
+import { collectionDot, plural } from "./messages.ts";
 import { PlaceNote } from "./PlaceNote.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
@@ -51,6 +51,8 @@ export interface RailProps {
   temporaryPlace?: boolean;
   /** The card's "Show in Finder"; absent where the host cannot show the app. */
   onShowApp?: (() => void) | undefined;
+  /** Collections an agent app changed (round 12, board 1, w7 and w8): a dot on their rows. */
+  marks?: ReadonlyMap<CollectionID, CollectionMark>;
 }
 
 /** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
@@ -129,6 +131,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                 {ordered(props.collections).map((c) => {
                   const colours = props.mosaics.get(c.id) ?? [];
                   const id = collectionView(c.id);
+                  const mark = props.marks?.get(c.id);
                   return (
                     <RailLink
                       key={c.id}
@@ -147,7 +150,19 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
                       onNavigate={() => onView(id)}
                       data-drop={id}
                     >
-                      {fullName(c)}
+                      {mark ? (
+                        <>
+                          <span className="sq-shell-rail-name">{fullName(c)}</span>
+                          <span
+                            className="sq-shell-rail-dot"
+                            role="img"
+                            aria-label={collectionDot(mark.clientName, mark.working)}
+                            data-working={mark.working ? "" : undefined}
+                          />
+                        </>
+                      ) : (
+                        fullName(c)
+                      )}
                     </RailLink>
                   );
                 })}
