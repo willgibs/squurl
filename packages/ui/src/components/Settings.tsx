@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Clock, X } from "lucide-react";
+import { Clock, Info, Sun, X } from "lucide-react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { RailLink, RailNav, SidebarRail } from "../compositions/SidebarRail.tsx";
 import { modalOpen, PopupLayer } from "../modal.ts";
@@ -8,7 +8,7 @@ import { IconButton } from "./Button.tsx";
 import { holdTabInside } from "./Dialog.tsx";
 import { Icon } from "./util.tsx";
 
-export type SettingsPage = "agents" | "activity";
+export type SettingsPage = "general" | "agents" | "activity" | "about";
 
 export interface SettingsSurfaceProps {
   open: boolean;
@@ -22,19 +22,27 @@ export interface SettingsSurfaceProps {
   finalFocus?: () => HTMLElement | null;
   /** The page is still loading: tests and screenshots wait while this is set. */
   settling?: boolean;
-  /** The page shown. With `onPage`, the rail also lists Activity (R8-6 B). */
+  /** The page shown; the rail marks it. */
   page?: SettingsPage;
   onPage?: (page: SettingsPage) => void;
   children: ReactNode;
 }
+
+/** The rail's pages in order (board R11-4): the board's icons, Agents with the app's acorn. */
+const PAGES: readonly [SettingsPage, string, ReactNode][] = [
+  ["general", "General", <Icon key="general" icon={Sun} />],
+  ["agents", "Agents", <AgentMark key="agents" />],
+  ["activity", "Activity", <Icon key="activity" icon={Clock} />],
+  ["about", "About", <Icon key="about" icon={Info} />],
+];
 
 /**
  * Settings (boards Agents and R4-AgentSettings): a modal dialog that fills the window, the ground
  * with a glass section rail at the left and the page beside it. Not an alert dialog: a consent
  * prompt (the pairing panel) still appears above it. Escape and the close button close it.
  *
- * The boards draw the rail with General, Library, Capture, Agents, Shortcuts and About. Only
- * Agents exists, so only Agents is listed, with Activity below it when the host shows it (R8-6 B).
+ * The rail lists General, Agents, Activity and About (R11-4, with Activity from R8-6 B); the
+ * board's Browser page, between General and Agents, is not built yet.
  * UNDRAWN: the close button (the boards draw a separate window, closed by its own controls) and
  * the crossfade in and out.
  */
@@ -85,24 +93,17 @@ export function SettingsSurface({
                 />
               </div>
               <RailNav label="Sections">
-                <RailLink
-                  href="#agents"
-                  icon={<AgentMark />}
-                  current={page === "agents"}
-                  onNavigate={() => onPage?.("agents")}
-                >
-                  Agents
-                </RailLink>
-                {onPage ? (
+                {PAGES.map(([id, name, icon]) => (
                   <RailLink
-                    href="#activity"
-                    icon={<Icon icon={Clock} />}
-                    current={page === "activity"}
-                    onNavigate={() => onPage("activity")}
+                    key={id}
+                    href={`#${id}`}
+                    icon={icon}
+                    current={page === id}
+                    onNavigate={() => onPage?.(id)}
                   >
-                    Activity
+                    {name}
                   </RailLink>
-                ) : null}
+                ))}
               </RailNav>
             </SidebarRail>
             <main className="sq-settings-main">{children}</main>

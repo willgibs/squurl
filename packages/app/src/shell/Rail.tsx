@@ -13,6 +13,7 @@ import { Box, EyeOff, History, Inbox, LayoutGrid, type LucideIcon, Trash2 } from
 import { memo, type ReactElement } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { plural } from "./messages.ts";
+import { PlaceNote } from "./PlaceNote.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
 import {
@@ -46,6 +47,10 @@ export interface RailProps {
   sample: boolean;
   /** The note while many pictures wait to be read; none when null or absent. */
   reading?: ReadingProgress | null;
+  /** The app runs from a temporary place: the card that asks to move it (R11-4, w4). */
+  temporaryPlace?: boolean;
+  /** The card's "Show in Finder"; absent where the host cannot show the app. */
+  onShowApp?: (() => void) | undefined;
 }
 
 /** What a drop on a rail row does (board R11-5): add to a collection, hide, or move to Trash. */
@@ -151,6 +156,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
           ) : null}
         </div>
         <div className="sq-shell-rail-foot">
+          {props.temporaryPlace ? <PlaceNote onShow={props.onShowApp} /> : null}
           {props.reading ? <ReadingNote reading={props.reading} /> : null}
           {FOOT_VIEWS.map(row)}
         </div>

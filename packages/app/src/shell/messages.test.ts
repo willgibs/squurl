@@ -1,10 +1,13 @@
 import { commandTable } from "@squurl/api/commands";
-import { TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limits";
+import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limits";
 import { changeWords } from "@squurl/ui";
 import { describe, expect, it, vi } from "vitest";
+import { byteWords } from "./details.ts";
 import {
   ACTIVITY_KEPT,
+  ACTIVITY_KEPT_FOR,
   AGENTS_PAUSED,
+  aboutVersion,
   agentAgo,
   agentIsVerb,
   agentName,
@@ -17,10 +20,12 @@ import {
   deleteForeverTitle,
   emptyTrashText,
   failureMessage,
+  libraryContents,
   READ_ALL,
   readingDone,
   readingTitle,
   TRASH_EMPTY_TEXT,
+  TRASH_KEPT_FOR,
   TRASH_LINE,
 } from "./messages.ts";
 
@@ -250,5 +255,29 @@ describe("the reading note's words", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("Settings' General and About words", () => {
+  it("says what the library holds, the Inbox's count when it is known", () => {
+    expect(libraryContents(1284, 38)).toBe("1,284 items, 38 in the Inbox · originals and previews");
+    expect(libraryContents(1, 0)).toBe("1 item, 0 in the Inbox · originals and previews");
+    expect(libraryContents(0, null)).toBe("0 items · originals and previews");
+  });
+
+  it("writes the size as the Inspector writes a file's", () => {
+    expect(byteWords(4_200_000_000)).toBe("4.2 GB");
+    expect(byteWords(1_843_200_000)).toBe("1.8 GB");
+    expect(byteWords(999)).toBe("999 bytes");
+  });
+
+  it("keeps the contract's days, typed nowhere else", () => {
+    expect(TRASH_KEPT_FOR).toBe(`${TRASH_DAYS_BEFORE_DELETION} days`);
+    expect(ACTIVITY_KEPT_FOR).toBe(`${ACTIVITY_KEEP_DAYS} days`);
+  });
+
+  it("gives the version with its build, and without one when the app has none", () => {
+    expect(aboutVersion("1.0.0", "214")).toBe("Version 1.0.0 (214) · free, and stays on this Mac");
+    expect(aboutVersion("1.0.0")).toBe("Version 1.0.0 · free, and stays on this Mac");
   });
 });

@@ -180,3 +180,28 @@ export const readingDone = (done: number): string =>
   `${done.toLocaleString()} done. On this Mac only; nothing is sent anywhere to do it.`;
 /** Heard once when the reading note goes. */
 export const READ_ALL = "Squurl has read your pictures";
+
+/** Settings → General, "Keeping" (board R11-4, w1): fixed by the contract, so plain values. */
+export const TRASH_KEPT_FOR = `${TRASH_DAYS} days`;
+export const ACTIVITY_KEPT_FOR = `${ACTIVITY_KEEP_DAYS} days`;
+
+/**
+ * Settings → General, the line under "Size": what the library holds, then where the bytes are.
+ * The Inbox's count is left out while it is not known (the rail shows none then either).
+ */
+export function libraryContents(items: number, inbox: number | null): string {
+  const held =
+    inbox === null
+      ? plural(items, "item")
+      : `${plural(items, "item")}, ${inbox.toLocaleString()} in the Inbox`;
+  return `${held} · originals and previews`;
+}
+
+/** Settings → About: "Version 1.0.0 (214) · free, and stays on this Mac", the build when known. */
+export function aboutVersion(version: string, build?: string): string {
+  return `Version ${version}${build ? ` (${build})` : ""} · free, and stays on this Mac`;
+}
+
+/** The card at the foot of the rail while the app runs from a temporary place (R11-4, w4). */
+export const PLACE_TITLE = "Move Squurl to Applications";
+export const PLACE_TEXT = "It is running from a temporary place, so browsers can’t reach it.";

@@ -20,6 +20,18 @@ export function displayPath(raw: string | null | undefined): string {
   return bundle > 0 ? parts.slice(0, bundle + 1).join("/") : clean;
 }
 
+/** The library folder's path as `library.storage` gives it, at most this long. */
+const LIBRARY_PATH_MAX = 1024;
+
+/**
+ * The library folder's path to show (Settings → General): text from outside, so cleaned like any
+ * untrusted text (a newline, a direction override or an invisible character never reaches the
+ * page) and kept whole otherwise. Empty when nothing usable is left.
+ */
+export function libraryPath(raw: string | null | undefined): string {
+  return raw ? cleanUntrustedText(raw, LIBRARY_PATH_MAX) : "";
+}
+
 /**
  * The longest form of `path` that `fits`, shortened in the middle: as many leading folders as
  * fit, an ellipsis, then the last two parts (or the last one) whole. When even the last part

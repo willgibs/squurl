@@ -23,7 +23,14 @@ import {
   updateCollection,
   withOptimisticRemoval,
 } from "@squurl/data";
-import { Button, createToastManager, Icon, modalOpen, ToastProvider } from "@squurl/ui";
+import {
+  Button,
+  createToastManager,
+  Icon,
+  modalOpen,
+  type SettingsPage,
+  ToastProvider,
+} from "@squurl/ui";
 import { History } from "lucide-react";
 import {
   type ReactElement,
@@ -74,6 +81,7 @@ import { Inspector } from "./Inspector.tsx";
 import { tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { daysLeft, deletedForever, failureMessage, plural, TRASH_LINE } from "./messages.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
+import { useAppPlace } from "./PlaceNote.tsx";
 import { dropLabel, Rail, railDrop } from "./Rail.tsx";
 import { useReadingNote } from "./ReadingNote.tsx";
 import { type BarAction, SelectionBar } from "./SelectionBar.tsx";
@@ -118,6 +126,8 @@ export interface InitialState {
   kinds?: ItemKind[];
   /** The search's conditions beside the words (round 11, board 3), kinds apart. */
   conditions?: Condition[];
+  /** The page Settings opens on the first time (default General). */
+  settings?: SettingsPage;
 }
 
 export interface AppProps {
@@ -281,6 +291,12 @@ export function Shell({
   );
   const [announcer, announce] = useAnnouncer();
   useReadingNote(store, snap?.reading ?? null, announce);
+  const place = useAppPlace(client);
+  const revealApp = host.revealApp;
+  const onShowApp = useMemo(
+    () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),
+    [revealApp],
+  );
 
   const [status, setStatus] = useState<{ state: "loading" | "ready" | "error"; total: number }>({
     state: "loading",
@@ -451,7 +467,7 @@ export function Shell({
   const openAgentsPage = useCallback(() => {
     setAgentsOpen(false);
     // After the popover hands focus back to the acorn, so Settings returns it there.
-    requestAnimationFrame(() => settings.current?.open());
+    requestAnimationFrame(() => settings.current?.open("agents"));
   }, [setAgentsOpen]);
 
   // ----------------------------------------------------------------- actions
@@ -1184,7 +1200,7 @@ export function Shell({
   const settled =
     !!error ||
     mode !== "library" ||
-    (status.state !== "loading" && snap?.status === "ready" && !counting);
+    (status.state !== "loading" && snap?.status === "ready" && !counting && place !== undefined);
 
   let overlay: ReactElement | null = null;
   if (mode === "boards") overlay = <PlaceholderScreen mode={mode} />;
@@ -1303,6 +1319,8 @@ export function Shell({
           inboxCount={snap?.inboxCount ?? null}
           sample={host.sample === true}
           reading={snap?.reading ?? null}
+          temporaryPlace={!!place}
+          onShowApp={onShowApp}
         />
         <div className="sq-shell-toolbar-wrap">
           <ShellToolbar
@@ -1467,7 +1485,15 @@ export function Shell({
           }}
         />
         <PairingPrompt client={client} store={pairing} onError={toast} />
-        <Settings client={client} host={settingsHost} pairing={pairing} onUndone={recordUndo} />
+        <Settings
+          client={client}
+          host={settingsHost}
+          pairing={pairing}
+          onUndone={recordUndo}
+          itemCount={snap?.info?.itemCount ?? null}
+          inboxCount={snap?.inboxCount ?? null}
+          {...(initial?.settings ? { initialPage: initial.settings } : {})}
+        />
         {announcer}
       </div>
     </ToastProvider>

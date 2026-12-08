@@ -45,6 +45,30 @@
   flex-direction: column;
   gap: 2px;
 }
+/* Board R11-4 (w4): the card while the app runs from a temporary place, above the reading note,
+   Hidden and Trash. Neutral, as the reading note; its button sits on the raised surface. */
+.sq-shell-place {
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: var(--sq-radius-card);
+  background: var(--sq-fill-control);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-primary);
+}
+.sq-shell-place-title {
+  margin: 0 0 2px;
+  font-weight: var(--sq-weight-semibold);
+}
+.sq-shell-place-text {
+  margin: 0 0 8px;
+  color: var(--sq-text-on-glass-muted);
+}
+.sq-shell-place .sq-button[data-variant="neutral"] {
+  background: var(--sq-surface-raised);
+}
+.sq-shell-place .sq-button[data-variant="neutral"]:hover {
+  background: var(--sq-button-neutral-hover);
+}
 /* Board R12-2 (w9): the note while many pictures wait to be read, above Hidden and Trash. The
    bar's track is the built video track (the board's own track has no token). The bar changes
    without animation. */

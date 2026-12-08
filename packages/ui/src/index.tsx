@@ -4,6 +4,7 @@
  */
 import type { ReactElement } from "react";
 
+export { AboutPage, type AboutPageProps, SITE_URL } from "./components/AboutPage.tsx";
 export {
   type ActivityChangeView,
   type ActivityFeedProps,
@@ -60,6 +61,7 @@ export {
   SheetContent,
   SheetSection,
 } from "./components/Dialog.tsx";
+export { GeneralPage, type GeneralPageProps } from "./components/GeneralPage.tsx";
 export {
   Glass,
   type GlassMaterial,
@@ -85,7 +87,7 @@ export {
   type PairingPanelProps,
 } from "./components/PairingPanel.tsx";
 export { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "./components/Popover.tsx";
-export { displayPath, middleTruncatePath } from "./components/path.ts";
+export { displayPath, libraryPath, middleTruncatePath } from "./components/path.ts";
 export { SearchField, type SearchFieldProps } from "./components/SearchField.tsx";
 export { SegmentedControl, type SegmentOption } from "./components/SegmentedControl.tsx";
 export {
