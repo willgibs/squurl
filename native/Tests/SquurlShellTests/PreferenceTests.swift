@@ -115,12 +115,33 @@ struct PreferenceRig {
         for i in 0..<10 { #expect(rig.refusal("k\(i)", value) == nil) }
         let before = try #require(rig.bytes)
         #expect(before.count <= PreferenceFile.maxFileBytes)
-        #expect(rig.refusal("k10", value) != nil)
+        #expect(rig.refusal("k10", value) == "bad_request")
         #expect(rig.bytes == before)
         #expect(rig.store.load().count == 10)
         #expect(rig.refusal("k0", nil) == nil)
         #expect(rig.store.load().count == 9)
         #expect(rig.refusal("k10", value) == nil)
+    }
+
+    /// A file of exactly 1 MiB is written; one byte more is refused.
+    @Test func aFileOfExactlyTheLimitIsKept() throws {
+        let rig = try PreferenceRig()
+        let limit = PreferenceFile.maxFileBytes
+        var size: Int { rig.bytes?.count ?? 0 }
+        var i = 0
+        try rig.store.set("a", to: "")
+        // Adding `"z":"…"` before the closing brace adds seven bytes and the value.
+        while limit - size - 7 >= PreferenceFile.maxValueBytes {
+            try rig.store.set("m\(i)", to: String(repeating: "\u{1}", count: 2_000))
+            i += 1
+        }
+        let fits = limit - size - 7
+        let before = try #require(rig.bytes)
+        #expect(rig.refusal("z", String(repeating: "a", count: fits + 1)) == "bad_request")
+        #expect(rig.bytes == before)
+        #expect(rig.refusal("z", String(repeating: "a", count: fits)) == nil)
+        #expect(size == limit)
+        #expect(rig.store.load()["z"]?.utf8.count == fits)
     }
 
     static let damaged: [String] = [
