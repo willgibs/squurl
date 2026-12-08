@@ -9,7 +9,8 @@ to 0.0.2 with Sparkle 2 from an EdDSA-signed feed served on 127.0.0.1. Findings:
     scripts/slot spikes/update-cycle/run.sh            # from the repo root; a heavy command
 
 It prints `RESULT (x) PASS|FAIL|NEEDS HANDS` for each measurement (a) to (g), then what was left
-behind (nothing, when it works). The first build downloads Sparkle once through SwiftPM (the one
+behind (nothing, when it works). It exits 1 if any measurement FAILs, 2 if it stops early
+(the search list does not follow `HOME`, or `UP0_IDENTITY` is not a 40-hex SHA-1), else 0. The first build downloads Sparkle once through SwiftPM (the one
 network access outside 127.0.0.1); later builds take it from SwiftPM's cache. `--disable-keychain`
 is passed because SwiftPM otherwise stops, silently, on a keychain lookup before the download.
 
@@ -32,7 +33,7 @@ unproven), so on its own the script signs ad hoc and says so. To measure the sel
 make one identity in the login keychain by hand (`add-trusted-cert` is expected to ask for the
 login password) and pass its SHA-1:
 
-    security import id.p12 -k ~/Library/Keychains/login.keychain-db -T /usr/bin/codesign
+    security import id.p12 -k ~/Library/Keychains/login.keychain-db -P <the .p12 password> -T /usr/bin/codesign
     security add-trusted-cert -r trustRoot -p codeSign -k ~/Library/Keychains/login.keychain-db id.crt
     UP0_IDENTITY=<SHA-1 of id.crt> scripts/slot spikes/update-cycle/run.sh
 
