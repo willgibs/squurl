@@ -75,7 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A drop on the Dock icon, Open With in Finder, `open -a`: the same path as a drop on the
     /// window, once the library is open.
     func application(_ application: NSApplication, open urls: [URL]) {
-        opened.receive(urls)
+        let held = opened.receive(urls)
+        // The check sees the event arrive, on the app's own output.
+        if offScreen {
+            FileHandle.standardError.write(Data("given \(urls.count) files, held: \(held)\n".utf8))
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

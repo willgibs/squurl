@@ -1,0 +1,5 @@
+- An open-documents event (`aevt`/`odoc`) can be sent to a copy by process id from `osascript -l JavaScript` (`NSAppleEventDescriptor descriptorWithProcessIdentifier:`), no Automation prompt; but a shell event (`bridge.emit`) never reaches the page of an `--off-screen` copy (the web view's display link never fires), so smoke-debug.sh sends the file as the copy launches and the page takes it when it starts.
+- `application(_:open:)` can run before `applicationDidFinishLaunching` when an open launches the app: `OpenedFiles` is made in the delegate's `init` and holds paths until the library opens and the page asks (`shell.takeOpened`).
+- A copy that hands over exits in main.swift before `NSApplication.run`, so it never reads an open event given to it: those files are dropped by construction (logged in `SingleInstance.handOver`).
+- Pasted and Services picture data share one `PastedFiles` store per folder (`PastedFiles.at(root)`), so `shell.releasePasted` releases either.
+- `NSTreatUnknownArgumentsAsOpen` is registered false in the app delegate: otherwise AppKit may treat a bare command-line argument as a file to open, which now means "add it to the library".

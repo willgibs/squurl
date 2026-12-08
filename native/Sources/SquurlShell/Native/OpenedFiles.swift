@@ -67,6 +67,7 @@ public final class OpenedFiles {
         } else {
             batches.append(Batch(paths: kept))
         }
+        log.notice("\(kept.count, privacy: .public) opened files held")
         arrived()
         return true
     }
@@ -119,6 +120,7 @@ public final class OpenedFiles {
     func take() -> String {
         guard state == .open, !batches.isEmpty else { return FileIntake.paths([]) }
         let batch = batches.removeFirst()
+        log.notice("\(batch.paths.count, privacy: .public) opened files given to the page")
         if !batches.isEmpty { onAvailable?() }
         return FileIntake.paths(batch.paths, release: batch.release)
     }
