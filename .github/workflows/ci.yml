@@ -38,6 +38,8 @@ jobs:
         run: node scripts/notices.mjs --check
       - name: Every tracked picture, video and font has a provenance line
         run: node scripts/provenance-check.mjs
+      - name: Every icon file is made from brand/icon/ (`just icons`)
+        run: node scripts/icons.ts --check
       - run: pnpm exec biome check .
       - run: pnpm run typecheck
       - run: pnpm test

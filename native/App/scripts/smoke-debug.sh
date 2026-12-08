@@ -18,6 +18,14 @@ debug_checks() {
   got="$(plutil -extract CFBundleName raw "$release/Contents/Info.plist")"
   [ "$got" = "Squurl" ] && pass "the release app is named Squurl" || fail "the release app is named $got"
 
+  # The icon (native/App/AppIcon.icon, compiled by actool): named in Info.plist and in the bundle.
+  for b in "$release" "$app"; do
+    got="$(plutil -extract CFBundleIconName raw "$b/Contents/Info.plist" 2>/dev/null)/$(plutil -extract CFBundleIconFile raw "$b/Contents/Info.plist" 2>/dev/null)"
+    if [ "$got" = "AppIcon/AppIcon" ] && [ -s "$b/Contents/Resources/Assets.car" ] && [ -s "$b/Contents/Resources/AppIcon.icns" ]; then
+      pass "$(basename "$b") carries its icon"
+    else fail "$(basename "$b")'s icon: Info.plist names $got"; fi
+  done
+
   # Short, so the socket path fits sun_path.
   sandbox="$(mktemp -d "${TMPDIR:-/tmp}/sqd.XXXXXX")"
   # Starts the app on the sandbox; sets `pid`.

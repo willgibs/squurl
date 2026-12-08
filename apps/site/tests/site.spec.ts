@@ -112,6 +112,27 @@ test("every page sends the security headers; only this origin may frame the demo
   expect((await request.get("/_headers")).status()).toBe(404);
 });
 
+test("every page links the favicons and the touch icon, each served as a PNG", async ({
+  request,
+}) => {
+  const icons = ["/favicon-16.png", "/favicon-32.png", "/apple-touch-icon.png"];
+  for (const route of [...ROUTES, "/demo", "/no-such-page"]) {
+    const html = await (await request.get(route)).text();
+    expect(html, route).toContain(
+      '<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />',
+    );
+    expect(html, route).toContain(
+      '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />',
+    );
+    expect(html, route).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
+  }
+  for (const icon of icons) {
+    const res = await request.get(icon);
+    expect(res.status(), icon).toBe(200);
+    expect(res.headers()["content-type"], icon).toBe("image/png");
+  }
+});
+
 test("the demo loads after the page, replaces the still in place and is interactive", async ({
   page,
   context,

@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { ItemsAddParams, RequestEnvelope } from "@squurl/api";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { checkProductionBuild, extensionIdFromKey, PERMISSIONS, pemBody } from "./build-check.ts";
+import {
+  checkProductionBuild,
+  extensionIdFromKey,
+  ICON_SIZES,
+  PERMISSIONS,
+  pemBody,
+} from "./build-check.ts";
 import { CHECK_MS, Indicator } from "./indicator.ts";
 import {
   buildSave,
@@ -521,24 +527,44 @@ describe("the indicator", () => {
 });
 
 describe("the build", () => {
+  const icons = Object.fromEntries(ICON_SIZES.map((s) => [s, `icon/${s}.png`]));
+  const iconFiles = Object.fromEntries(ICON_SIZES.map((s) => [`icon/${s}.png`, "PNG"]));
   const prod = {
     manifest_version: 3,
     name: "Squurl",
     permissions: [...PERMISSIONS],
-    action: { default_popup: "popup.html" },
+    icons,
+    action: { default_popup: "popup.html", default_icon: icons },
   };
 
   test("a clean production build passes", () => {
-    expect(checkProductionBuild(prod, { "background.js": "var background=1" })).toEqual([]);
+    expect(
+      checkProductionBuild(prod, { "background.js": "var background=1", ...iconFiles }),
+    ).toEqual([]);
+  });
+
+  test("a missing icon size, or a listed icon not in the build, fails it", () => {
+    const { "48": _gone, ...three } = icons;
+    expect(checkProductionBuild({ ...prod, icons: three }, iconFiles)).toEqual([
+      "icons has no 48 px icon",
+    ]);
+    const { "icon/128.png": _missing, ...fewer } = iconFiles;
+    expect(checkProductionBuild(prod, fewer)).toEqual([
+      "icons lists icon/128.png, which is not in the build",
+      "action.default_icon lists icon/128.png, which is not in the build",
+    ]);
+    expect(
+      checkProductionBuild({ ...prod, action: { default_popup: "popup.html" } }, iconFiles),
+    ).toHaveLength(4);
   });
 
   test("the e2e test hook, a key or extra permissions fail it", () => {
-    expect(checkProductionBuild(prod, { "background.js": 'x["__squurlTestSave"]=1' })).toHaveLength(
-      1,
-    );
-    expect(checkProductionBuild({ ...prod, key: "MIIB" }, {})).toHaveLength(1);
     expect(
-      checkProductionBuild({ ...prod, permissions: [...PERMISSIONS, "tabs"] }, {}),
+      checkProductionBuild(prod, { "background.js": 'x["__squurlTestSave"]=1', ...iconFiles }),
+    ).toHaveLength(1);
+    expect(checkProductionBuild({ ...prod, key: "MIIB" }, iconFiles)).toHaveLength(1);
+    expect(
+      checkProductionBuild({ ...prod, permissions: [...PERMISSIONS, "tabs"] }, iconFiles),
     ).toHaveLength(1);
     for (const key of [
       "host_permissions",
@@ -547,7 +573,7 @@ describe("the build", () => {
       "web_accessible_resources",
       "optional_host_permissions",
     ]) {
-      expect(checkProductionBuild({ ...prod, [key]: [] }, {})).toHaveLength(1);
+      expect(checkProductionBuild({ ...prod, [key]: [] }, iconFiles)).toHaveLength(1);
     }
   });
 
