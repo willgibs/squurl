@@ -47,8 +47,10 @@ trap 'exit 130' INT TERM
 await() { for _ in $(seq 1 "$2"); do grep -q "$1" "$T/report.log" 2>/dev/null && return 0; sleep 1; done; return 1; }
 
 say "== build (swift build -c release; Sparkle comes from SwiftPM's cache after the first run)"
-swift build -c release --package-path "$HERE" --disable-keychain >"$T/build.log" 2>&1 || {
+swift build -c release --package-path "$HERE" --disable-keychain --only-use-versions-from-resolved-file >"$T/build.log" 2>&1 || {
   tail -20 "$T/build.log"; result build FAIL "swift build"; exit 1; }
+grep -E "Fetch|Download|Clon|Computing|Working copy" "$T/build.log" | cut -c1-160 | sed 's/^/  swiftpm: /'
+say "  swiftpm: $(grep -cE "Fetch|Download|Clon" "$T/build.log") fetch or download lines"
 BIN="$(swift build -c release --package-path "$HERE" --show-bin-path)"
 FW="$(find "$HERE/.build/artifacts" -path '*macos-arm64_x86_64/Sparkle.framework' -maxdepth 5 | head -1)"
 TOOLS="$(dirname "$(dirname "$(dirname "$FW")")")/bin"
@@ -88,19 +90,32 @@ HOME="$H" security set-key-partition-list -S apple-tool:,apple: -s -k "$PW" "$KC
 HOME="$H" security find-identity -p codesigning "$KC" | sed 's/^/  /'
 [ "$(security list-keychains -d user)" = "$REAL_LIST" ] && say "  the real search list is unchanged"
 
-# Signs inside out with the spike identity, or ad hoc when $1 is "-"; gives up after 30 s,
+# Signs with $1: "-" ad hoc; "file" the throwaway identity in the keychain file; anything else
+# an identity in the person's own keychain (UP0_IDENTITY, made by hand). Gives up after 30 s,
 # which is what a keychain question nobody answers looks like.
 sign_one() {
   local who="$1" path="$2"
-  if [ "$who" = "-" ]; then codesign --force --sign - "$path" 2>>"$T/sign.log"; return; fi
-  HOME="$H" codesign --force --sign "$SHA1" --keychain "$KC" --timestamp=none "$path" \
-    2>>"$T/sign.log" &
+  case "$who" in
+    -) codesign --force --sign - "$path" 2>>"$T/sign.log"; return ;;
+    file) HOME="$H" codesign --force --sign "$SHA1" --keychain "$KC" --timestamp=none "$path" 2>>"$T/sign.log" & ;;
+    *) codesign --force --sign "$who" --timestamp=none "$path" 2>>"$T/sign.log" & ;;
+  esac
   local pid=$! n=0
   while kill -0 "$pid" 2>/dev/null; do
     n=$((n + 1)); [ "$n" -gt 30 ] && { kill "$pid"; return 124; }; sleep 1
   done
   wait "$pid"
 }
+cp /usr/bin/true "$T/probe"
+if [ -n "${UP0_IDENTITY:-}" ]; then SIGNER="$UP0_IDENTITY" LABEL="signed with UP0_IDENTITY"
+elif sign_one file "$T/probe"; then SIGNER=file LABEL="signed with the throwaway identity"
+else
+  say "  codesign --keychain <file> --sign <SHA-1>: $(tail -1 "$T/sign.log")"
+  result identity "NEEDS HANDS" "codesign finds no identity in a keychain file it is not trusted in; the rest runs ad hoc"
+  SIGNER=- LABEL="signed ad hoc (fallback)"
+fi
+say "  signer: $LABEL"
+
 sign_app() {
   local who="$1" app="$2" f="$2/Contents/Frameworks/Sparkle.framework/Versions/B"
   for p in "$f/XPCServices/Installer.xpc" "$f/XPCServices/Downloader.xpc" "$f/Autoupdate" \
@@ -129,6 +144,7 @@ make_app() {
 <key>SUFeedURL</key><string>http://127.0.0.1:$PORT/$4/appcast.xml</string>
 <key>SUPublicEDKey</key><string>$PUBKEY</string>
 <key>SURequireSignedFeed</key><true/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
 <key>SUEnableAutomaticChecks</key><true/>
 <key>SUScheduledCheckInterval</key><integer>86400</integer>
 <key>SUAutomaticallyUpdate</key><true/>
@@ -136,7 +152,7 @@ make_app() {
 </dict></plist>
 EOF
 }
-dr() { codesign -d -r- "$1" 2>&1 | grep '^designated'; }
+dr() { codesign -d -r- "$1" 2>&1 | grep 'designated =>' | sed 's/^# //'; }
 
 say "== feed key (Ed25519 in a file; no keychain) and server on 127.0.0.1"
 PUBKEY="$("$BIN/SpikeKeygen" "$T/ed25519.key")"
@@ -145,9 +161,9 @@ mkdir -p "$T/feed/main"
 python3 -I -m http.server "$PORT" --bind 127.0.0.1 --directory "$T/feed" >"$T/server.log" 2>&1 &
 SERVER_PID=$!
 
-say "== build A (0.0.1) and B (0.0.2), signed with the spike identity"
+say "== build A (0.0.1) and B (0.0.2) and sign them"
 make_app "$T/A" 0.0.1 1 main && make_app "$T/B" 0.0.2 2 main
-if ! sign_app id "$T/A/$NAME.app" || ! sign_app id "$T/B/$NAME.app"; then
+if ! sign_app "$SIGNER" "$T/A/$NAME.app" || ! sign_app "$SIGNER" "$T/B/$NAME.app"; then
   tail -5 "$T/sign.log"
   result a "NEEDS HANDS" "codesign could not use the identity unattended (see the sign log above)"
   exit 2
@@ -161,7 +177,8 @@ mkdir -p "$T/adhocA" "$T/adhocB"
 ditto "$T/A/$NAME.app" "$T/adhocA/$NAME.app"; ditto "$T/B/$NAME.app" "$T/adhocB/$NAME.app"
 sign_app - "$T/adhocA/$NAME.app"; sign_app - "$T/adhocB/$NAME.app"
 say "  ad hoc A: $(dr "$T/adhocA/$NAME.app")"; say "  ad hoc B: $(dr "$T/adhocB/$NAME.app")"
-if [ "$DRA" = "$DRB" ] && [ -n "$DRA" ]; then result a PASS "A and B share one designated requirement"
+if [ "$SIGNER" = - ]; then result a "NEEDS HANDS" "ad hoc A and B differ by cdhash; a stable identity needs UP0_IDENTITY"
+elif [ "$DRA" = "$DRB" ] && [ -n "$DRA" ]; then result a PASS "A and B share one designated requirement"
 else result a FAIL "A and B differ"; fi
 
 say "== feed: B zipped, the archive and the appcast signed with the file key"
@@ -191,7 +208,7 @@ cycle() {
   "$app/Contents/MacOS/$NAME" >>"$T/app.out" 2>&1 &
   APP_PID=$!
 }
-show_report() { sed -n "/=== cycle $1/,\$p" "$T/report.log" | cut -d' ' -f2- | sed 's/^/  /'; }
+show_report() { sed -n "/=== cycle $1/,\$p" "$T/report.log" | cut -d' ' -f2- | sed "s|$T|<tmp>|g; s/^/  /"; }
 plist_version() { /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$1/Contents/Info.plist"; }
 
 say "== (b) A checks, installs and relaunches, unattended"
@@ -199,8 +216,8 @@ cycle now now
 await "^[0-9.]* 0.0.2 launched $T/now/" 90; show_report now
 APP="$T/now/$NAME.app"
 if grep -q "0.0.2 launched $T/now/" "$T/report.log" && [ "$(plist_version "$APP")" = 0.0.2 ] &&
-  codesign --verify --strict --deep "$APP" && [ "$(dr "$APP")" = "$DRA" ]; then
-  result b PASS "B relaunched and reported 0.0.2; the bundle in place is valid with the same requirement"
+  codesign --verify --strict --deep "$APP" && [ "$(dr "$APP")" = "$DRB" ]; then
+  result b PASS "[$LABEL] B relaunched and reported 0.0.2; the bundle in place is B, valid"
 else result b FAIL "see the report above"; fi
 
 say "== (d) fetched quietly, installed when the app quits, not relaunched"
@@ -214,7 +231,7 @@ RELAUNCHED="$(grep -c "0.0.2 launched $T/onquit/" "$T/report.log")"
 show_report onquit
 if grep -q "delegate install-on-quit" "$T/report.log" && [ "$RELAUNCHED" = 0 ] &&
   grep -q "0.0.2 launched $T/onquit/" "$T/report.log"; then
-  result d PASS "no window, installed after quit, not relaunched; started by hand it reports 0.0.2"
+  result d PASS "[$LABEL] no window, installed after quit, not relaunched; started by hand it reports 0.0.2"
 else result d FAIL "relaunched=$RELAUNCHED; see the report above"; fi
 
 say "== (c) Gatekeeper's assessment, a read-only disk image, translocation"
@@ -222,13 +239,13 @@ QA="$T/quarantined"; mkdir -p "$QA"; ditto "$T/A/$NAME.app" "$QA/$NAME.app"
 QV="0083;$(printf %x "$(date +%s)");UP0;"
 xattr -w com.apple.quarantine "$QV" "$QA/$NAME.app"
 hdiutil create -quiet -fs APFS -volname UP0 -srcfolder "$T/A" "$T/A.dmg"
-sign_one id "$T/A.dmg"
+sign_one "$SIGNER" "$T/A.dmg"
 cp "$T/A.dmg" "$T/Aq.dmg"; xattr -w com.apple.quarantine "$QV" "$T/Aq.dmg"
 for target in "$T/A/$NAME.app" "$QA/$NAME.app"; do
-  say "  spctl --assess --type execute ${target#"$T/"}: $(spctl --assess --type execute -vv "$target" 2>&1 | tr '\n' ' ')"
+  say "  spctl --assess --type execute ${target#"$T/"}: $(spctl --assess --type execute -vv "$target" 2>&1 | sed "s|$T/||" | tr '\n' ' ')"
 done
 for target in "$T/A.dmg" "$T/Aq.dmg"; do
-  say "  spctl --assess --type open --context context:primary-signature ${target#"$T/"}: $(spctl --assess --type open --context context:primary-signature -vv "$target" 2>&1 | tr '\n' ' ')"
+  say "  spctl --assess --type open --context context:primary-signature ${target#"$T/"}: $(spctl --assess --type open --context context:primary-signature -vv "$target" 2>&1 | sed "s|$T/||" | tr '\n' ' ')"
 done
 MNT="$T/mnt"; mkdir -p "$MNT"
 hdiutil attach -quiet -readonly -nobrowse -mountpoint "$MNT" "$T/A.dmg"
