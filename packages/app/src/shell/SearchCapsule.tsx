@@ -138,7 +138,8 @@ function Chip(props: {
           className="sq-unbutton sq-tag-remove"
           aria-label={props.label}
           tabIndex={props.collapsed ? -1 : undefined}
-          onClick={props.onRemove}
+          // The second click of a double click lands on the chip that took this one's place.
+          onClick={(e) => e.detail <= 1 && props.onRemove()}
         >
           <Icon icon={X} size={10} />
         </button>

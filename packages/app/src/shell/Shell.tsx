@@ -18,6 +18,7 @@ import {
   PartialChangeError,
   removeFromCollection,
   removeTag,
+  searchWords,
   undo,
   updateCollection,
   withOptimisticRemoval,
@@ -225,7 +226,7 @@ export function Shell({
   const [order, setOrder] = usePreference(PREFERENCES.order);
   const [kinds, setKinds] = useState<readonly ItemKind[]>(initial?.kinds ?? []);
   const debounced = useDebounced(search, 150);
-  const text = search.trim() === "" ? "" : debounced;
+  const raw = search.trim() === "" ? "" : debounced;
   const searchRef = useRef<HTMLInputElement>(null);
   const focusField = useCallback(() => {
     requestAnimationFrame(() => searchRef.current?.focus());
@@ -245,6 +246,9 @@ export function Shell({
     focusSearch: focusField,
   });
   const chipFilter = conditions.filter;
+  // The core never sees a typed form still being written (round 11, board 3).
+  const words = searchWords(raw, conditions.props.catalog);
+  const text = words.trim() === "" ? "" : words;
   const clearChips = conditions.setChips;
   const viewQuery = useMemo(
     () => (mode === "library" ? queryFor(view, text, order, kinds, chipFilter) : null),

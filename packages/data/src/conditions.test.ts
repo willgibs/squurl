@@ -15,6 +15,7 @@ import {
   remember,
   removeLabel,
   type Search,
+  searchWords,
   typedForm,
 } from "./conditions.ts";
 
@@ -80,6 +81,14 @@ describe("choices", () => {
   it("offers nothing for an unknown value, so the form stays words", () => {
     expect(choices({ form: "tag", value: "zzz", start: 0 }, catalog)).toEqual([]);
     expect(choices({ form: "added", value: "tomorrow", start: 0 }, catalog)).toEqual([]);
+  });
+});
+
+describe("searchWords", () => {
+  it("leaves out a typed form being written, but searches one that matches nothing", () => {
+    expect(searchWords("grid tag:po", catalog)).toBe("grid ");
+    expect(searchWords("grid tag:zzz", catalog)).toBe("grid tag:zzz");
+    expect(searchWords("grid", catalog)).toBe("grid");
   });
 });
 

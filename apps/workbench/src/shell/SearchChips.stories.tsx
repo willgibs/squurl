@@ -41,10 +41,10 @@ const settled = () =>
   !document.querySelector(".sq-shell[data-settling]");
 
 /** A tag name from outside: direction marks, a line break and far too long. */
-export const HOSTILE = "‮an-unusually-long-tag-name​ that goes on\nand on past any chip, ⁦right⁩";
+const HOSTILE = "‮an-unusually-long-tag-name​ that goes on\nand on past any chip, ⁦right⁩";
 
 /** Ids for names, making the tag on the first items when it is missing. */
-export async function ids(client: CoreClient) {
+async function ids(client: CoreClient) {
   const items = (await client.call("items.query", { limit: 12 })).rows.map((r) => r[0]);
   const tag = async (name: string, on: ItemID[] = items.slice(0, 6)): Promise<Condition> => {
     const { tag } = await client.call("tags.add", { itemIds: on, name });
@@ -180,7 +180,10 @@ export const TypingTag: Story = {
     prepare: async (client) => {
       const { tag } = await ids(client);
       await tag("poster");
-      await tag("post-war", []);
+      await tag(
+        "post-war",
+        (await client.call("items.query", { limit: 9 })).rows.slice(7).map((r) => r[0]),
+      );
       await tag("portrait");
       return { initial: { kinds: ["image"], search: "tag:po" } };
     },

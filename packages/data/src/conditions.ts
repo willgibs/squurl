@@ -132,6 +132,15 @@ export function choices(typed: Typed, catalog: Catalog): Choice[] {
   }
 }
 
+/**
+ * The words the core searches for: without a typed form still being written, so the grid stays
+ * as it was while a value is chosen. A form that matches nothing is words and is searched.
+ */
+export function searchWords(words: string, catalog: Catalog): string {
+  const typed = typedForm(words);
+  return typed && choices(typed, catalog).length > 0 ? words.slice(0, typed.start) : words;
+}
+
 /** The words with the typed form's value completed to a name (Tab). */
 export function complete(words: string, typed: Typed, name: string): string {
   return typed.form === "untagged"
