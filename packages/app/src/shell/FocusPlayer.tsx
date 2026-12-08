@@ -271,7 +271,10 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   const seek = (to: number) => {
     const v = video.current;
     if (!v) return;
-    v.currentTime = seekTo(to, 0, v.duration);
+    const at = seekTo(to, 0, v.duration);
+    v.currentTime = at;
+    // The slider says the new time at once; an engine under load may be slow to send seeked.
+    setS((was) => ({ ...was, second: Math.floor(at) }));
     if (v.ended || v.paused) paint(v);
   };
 
