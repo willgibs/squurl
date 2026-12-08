@@ -1,0 +1,3 @@
+- The mock's palette (and so its `items.similar` distance) used to come from the file's hash: two files with the same pixels were far apart there. It now comes from a PNG's IHDR and IDAT chunks (`pngPixels`), so a conformance tie between such twins is a tie on both cores.
+- A scenario can prove two numbers equal only across two steps: a `save` is read after the step's own `expect`, so save in one call and compare in the next.
+- A test that takes a folder's read bit away must read the tree before, and give the bit back before reading it again.
