@@ -41,6 +41,13 @@ describe("the table", () => {
     // A search of 5,000 characters is within the store's limit and reads back whole.
     const long = [{ words: "x".repeat(5000), conditions: [] }];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(long))).toEqual(long);
+    // Chosen dates (round 13) are kept as their local days, next to a preset.
+    const dates = [
+      { words: "", conditions: [{ type: "added", from: "2026-03-09", to: "2026-03-27" }] },
+      { words: "", conditions: [{ type: "added", to: "2026-04-17" }] },
+      { words: "", conditions: [{ type: "added", range: "today" }] },
+    ];
+    expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(dates))).toEqual(dates);
     expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
     expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
     expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);

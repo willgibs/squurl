@@ -1,7 +1,6 @@
 // Chosen dates (round 13, board 1, A): the chip's words, the core's two bounds and typed days.
 import { describe, expect, it } from "vitest";
 import {
-  type Clock,
   conditionName,
   conditionsFilter,
   type DateSpan,
@@ -11,6 +10,7 @@ import {
   monthTitle,
   parseDay,
   rangeBounds,
+  type SearchClock,
   sameCondition,
   spanBounds,
   spanTip,
@@ -19,7 +19,7 @@ import {
 } from "./conditions.ts";
 
 /** 9 March 2026, noon in New York, en-US: the board's own day. */
-const clock: Clock = {
+const clock: SearchClock = {
   now: new Date("2026-03-09T16:00:00.000Z"),
   timeZone: "America/New_York",
   locale: "en-US",
@@ -31,7 +31,10 @@ const span = (from?: string, to?: string): DateSpan => ({
   ...(to ? { to } : {}),
 });
 /** The contract's two strict bounds, as the core applies them. */
-const holds = (b: { addedAfter?: string; addedBefore?: string }, at: string) =>
+const holds = (
+  b: { addedAfter?: string | undefined; addedBefore?: string | undefined },
+  at: string,
+) =>
   (b.addedAfter === undefined || Date.parse(at) > Date.parse(b.addedAfter)) &&
   (b.addedBefore === undefined || Date.parse(at) < Date.parse(b.addedBefore));
 

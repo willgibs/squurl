@@ -32,6 +32,7 @@ function entry<T>(key: string, schema: z.ZodMiniType<T>, fallback: NoInfer<T>): 
 }
 
 const ID = z.string().check(z.maxLength(64));
+const DAY = z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/));
 const RECENT_SCHEMA = z
   .array(
     z.object({
@@ -42,6 +43,8 @@ const RECENT_SCHEMA = z
           z.object({ type: z.literal("collection"), id: ID }),
           z.object({ type: z.literal("kinds"), kinds: z.array(z.enum(ItemKindValues)) }),
           z.object({ type: z.literal("added"), range: z.enum(DATE_RANGES) }),
+          // Chosen dates (round 13): local days, either end open.
+          z.object({ type: z.literal("added"), from: z.optional(DAY), to: z.optional(DAY) }),
           z.object({ type: z.literal("untagged") }),
         ]),
       ),

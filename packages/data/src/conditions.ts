@@ -230,7 +230,7 @@ export function sameSearch(a: Search, b: Search): boolean {
 export function conditionName(
   c: Condition,
   catalog: Catalog,
-  clock: Clock = { now: new Date() },
+  clock: SearchClock = { now: new Date() },
 ): string | null {
   switch (c.type) {
     case "tag":
@@ -254,7 +254,7 @@ export function removeLabel(c: Condition, name: string): string {
 }
 
 /** The clock a query is worked out by: now, the person's time zone and locale (the system's). */
-export interface Clock {
+export interface SearchClock {
   now: Date;
   timeZone?: string;
   locale?: string;
@@ -300,7 +300,7 @@ export function addDays(day: Day, n: number): Day {
   return dayOf(y, m, d + n);
 }
 /** Today in the clock's time zone. */
-export function today(clock: Clock): Day {
+export function today(clock: SearchClock): Day {
   return dayOfDate(new Date(wallClock(clock.now.getTime(), clock.timeZone)));
 }
 
@@ -334,7 +334,7 @@ export function ordered(span: DateSpan): DateSpan {
  */
 export function spanBounds(
   span: DateSpan,
-  clock: Pick<Clock, "timeZone">,
+  clock: Pick<SearchClock, "timeZone">,
 ): Pick<ItemFilter, "addedAfter" | "addedBefore"> {
   const { from, to } = ordered(span);
   const iso = (t: number) => new Date(t).toISOString();
@@ -345,7 +345,7 @@ export function spanBounds(
 }
 
 /** A preset's days, worked out from today. */
-export function rangeSpan(range: DateRange, clock: Clock): DateSpan {
+export function rangeSpan(range: DateRange, clock: SearchClock): DateSpan {
   const day = today(clock);
   const [y] = dayParts(day);
   switch (range) {
@@ -365,12 +365,12 @@ export function rangeSpan(range: DateRange, clock: Clock): DateSpan {
 /** A date range as the core's bounds, by whole days in the time zone. */
 export function rangeBounds(
   range: DateRange,
-  clock: Clock,
+  clock: SearchClock,
 ): Pick<ItemFilter, "addedAfter" | "addedBefore"> {
   return spanBounds(rangeSpan(range, clock), clock);
 }
 
-const format = (clock: Clock, o: Intl.DateTimeFormatOptions) =>
+const format = (clock: SearchClock, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(clock.locale, { ...o, timeZone: "UTC" });
 const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
 const NUMERIC: Intl.DateTimeFormatOptions = { month: "numeric", day: "numeric", year: "numeric" };
@@ -380,7 +380,7 @@ const dateOf = (day: Day) => utcDay(...dayParts(day));
  * A day as a field shows it ("Mar 9, 2026"); without the year ("Mar 9"); or, with `dayOnly`,
  * without the month ("27", "27, 2025") for the second end of a range within one month.
  */
-export function dayText(day: Day, clock: Clock, year = true, dayOnly = false): string {
+export function dayText(day: Day, clock: SearchClock, year = true, dayOnly = false): string {
   const parts = format(clock, year ? SHORT : { month: "short", day: "numeric" }).formatToParts(
     dateOf(day),
   );
@@ -397,7 +397,13 @@ export function dayText(day: Day, clock: Clock, year = true, dayOnly = false): s
 }
 
 /** The words of chosen dates (round 13): the chip's, or with `every` year the tooltip's. */
-function rangeText(span: DateSpan, clock: Clock, every: boolean, since: string, until: string) {
+function rangeText(
+  span: DateSpan,
+  clock: SearchClock,
+  every: boolean,
+  since: string,
+  until: string,
+) {
   const { from, to } = ordered(span);
   const current = every ? Number.NaN : dayParts(today(clock))[0];
   const shown = (day: Day) => dayParts(day)[0] !== current;
@@ -414,22 +420,22 @@ function rangeText(span: DateSpan, clock: Clock, every: boolean, since: string, 
 }
 
 /** The chip's words: "Mar 9 – 27", "Since Mar 9", "Nov 3, 2025 – Feb 2". */
-export function spanWords(span: DateSpan, clock: Clock): string {
+export function spanWords(span: DateSpan, clock: SearchClock): string {
   return rangeText(span, clock, false, "Since ", "Until ");
 }
 
 /** The chip's tooltip: "Added Mar 9 – 27, 2026. Click to change the dates." */
-export function spanTip(span: DateSpan, clock: Clock): string {
+export function spanTip(span: DateSpan, clock: SearchClock): string {
   return `Added ${rangeText(span, clock, true, "since ", "until ")}. Click to change the dates.`;
 }
 
 /** The sentence that replaces the picker's hint after a date that cannot be read. */
-export function dateMistake(clock: Clock): string {
+export function dateMistake(clock: SearchClock): string {
   return `Type a date like ${dayText(today(clock), clock)}.`;
 }
 
 /** The order of the month, day and year in one of the locale's forms. */
-function orderOf(clock: Clock, o: Intl.DateTimeFormatOptions) {
+function orderOf(clock: SearchClock, o: Intl.DateTimeFormatOptions) {
   const parts = format(clock, o).formatToParts(utcDay(2026, 10, 23));
   return {
     order: parts.map((p) => p.type).filter((t) => t === "month" || t === "day" || t === "year"),
@@ -448,7 +454,7 @@ function validDay(y: number, m: number, d: number): Day | null {
  * the locale's numeric form with or without the year ("3/9/2026", "3/9"; a two-digit year is
  * 20YY) and ISO "2026-03-09"; spaces at either end are ignored. Anything else is null.
  */
-export function parseDay(text: string, clock: Clock): Day | null {
+export function parseDay(text: string, clock: SearchClock): Day | null {
   const t = text.trim();
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
   if (iso) return validDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
@@ -493,12 +499,12 @@ export function parseDay(text: string, clock: Clock): Day | null {
 }
 
 /** "March 2026": the month's title. */
-export function monthTitle(y: number, m: number, clock: Clock): string {
+export function monthTitle(y: number, m: number, clock: SearchClock): string {
   return format(clock, { month: "long", year: "numeric" }).format(utcDay(y, m, 1));
 }
 
 /** A day's full name for a screen reader: "Monday, March 9, 2026". */
-export function dayName(day: Day, clock: Clock): string {
+export function dayName(day: Day, clock: SearchClock): string {
   return format(clock, {
     weekday: "long",
     month: "long",
@@ -508,7 +514,7 @@ export function dayName(day: Day, clock: Clock): string {
 }
 
 /** The locale's first day of the week, 0 for Sunday (Sunday when the engine cannot say). */
-export function firstWeekday(clock: Clock): number {
+export function firstWeekday(clock: SearchClock): number {
   try {
     const locale = new Intl.Locale(
       clock.locale ?? new Intl.DateTimeFormat().resolvedOptions().locale,
@@ -524,7 +530,7 @@ export function firstWeekday(clock: Clock): number {
 }
 
 /** The weekday letters in the month's order: S M T W T F S in en-US. */
-export function weekdayLetters(clock: Clock): string[] {
+export function weekdayLetters(clock: SearchClock): string[] {
   const first = firstWeekday(clock);
   // 2026-03-01 is a Sunday.
   return Array.from({ length: 7 }, (_, i) =>
@@ -533,7 +539,7 @@ export function weekdayLetters(clock: Clock): string[] {
 }
 
 /** The month's days in weeks, null before the first day. */
-export function monthDays(y: number, m: number, clock: Clock): (Day | null)[] {
+export function monthDays(y: number, m: number, clock: SearchClock): (Day | null)[] {
   const start = (utcDay(y, m, 1).getUTCDay() - firstWeekday(clock) + 7) % 7;
   const count = dayParts(dayOf(y, m + 1, 0))[2];
   return [
@@ -546,7 +552,7 @@ export function monthDays(y: number, m: number, clock: Clock): (Day | null)[] {
 export const MAX_IDS = 20;
 
 /** The core's filter for the conditions: every one must hold. */
-export function conditionsFilter(list: readonly Condition[], clock: Clock): ItemFilter {
+export function conditionsFilter(list: readonly Condition[], clock: SearchClock): ItemFilter {
   const filter: ItemFilter = {};
   const tagIds: TagID[] = [];
   const collectionIds: CollectionID[] = [];
