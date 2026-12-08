@@ -7,7 +7,7 @@
 debug_checks() {
   local app="$1" release="$2" ok=0
   local bin="$app/Contents/MacOS/Squurl" cli="$app/Contents/Helpers/squurl"
-  local plist="$app/Contents/Info.plist" sandbox first second t frame want got
+  local plist="$app/Contents/Info.plist" sandbox first second t frame want got b name
   pass() { echo "smoke: ok   $1"; }
   fail() { echo "smoke: FAIL $1"; ok=1; }
 
@@ -17,6 +17,15 @@ debug_checks() {
     fail "the Debug app's names are $got"
   got="$(plutil -extract CFBundleName raw "$release/Contents/Info.plist")"
   [ "$got" = "Squurl" ] && pass "the release app is named Squurl" || fail "the release app is named $got"
+
+  # The icon (native/App/AppIcon.icon, compiled by actool): named in Info.plist and in the bundle.
+  for b in "$release" "$app"; do
+    [ "$b" = "$app" ] && name="the Debug app" || name="the release app"
+    got="$(plutil -extract CFBundleIconName raw "$b/Contents/Info.plist" 2>/dev/null)/$(plutil -extract CFBundleIconFile raw "$b/Contents/Info.plist" 2>/dev/null)"
+    if [ "$got" = "AppIcon/AppIcon" ] && [ -s "$b/Contents/Resources/Assets.car" ] && [ -s "$b/Contents/Resources/AppIcon.icns" ]; then
+      pass "$name carries its icon"
+    else fail "$name's icon: Info.plist names $got"; fi
+  done
 
   # Short, so the socket path fits sun_path.
   sandbox="$(mktemp -d "${TMPDIR:-/tmp}/sqd.XXXXXX")"

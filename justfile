@@ -25,6 +25,10 @@ dev:
 gen:
     node packages/api/codegen/main.ts
 
+# Make every icon file (the app's AppIcon.icon, the extension's and the site's PNGs) from brand/icon/.
+icons:
+    node scripts/icons.ts
+
 # Build the interface bundle, the Swift package and Squurl.app.
 build: build-ui build-native
 
@@ -81,6 +85,7 @@ lint:
     node packages/api/codegen/main.ts --check
     node scripts/notices.mjs --check
     node scripts/provenance-check.mjs
+    node scripts/icons.ts --check
     pnpm exec biome check .
     pnpm run typecheck
     swift format lint --strict --recursive native/Package.swift native/Sources native/Tests native/App/Sources

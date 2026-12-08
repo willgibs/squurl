@@ -5,6 +5,9 @@ import { createHash } from "node:crypto";
 /** Exactly the permissions right-click save needs, sorted. */
 export const PERMISSIONS = ["activeTab", "contextMenus", "nativeMessaging", "storage"];
 
+/** The icon sizes the manifest lists, for the store and the toolbar button (made by `just icons`). */
+export const ICON_SIZES = ["16", "32", "48", "128"];
+
 /** Names that exist only in the end-to-end build. */
 export const TEST_ONLY_NAMES = ["__squurlTest"];
 
@@ -34,6 +37,17 @@ export function checkProductionBuild(
   }
   const action = manifest["action"] as Record<string, unknown> | undefined;
   if (action?.["default_popup"] !== "popup.html") problems.push("the action must open popup.html");
+  for (const [where, icons] of [
+    ["icons", manifest["icons"]],
+    ["action.default_icon", action?.["default_icon"]],
+  ] as const) {
+    const listed = (icons ?? {}) as Record<string, string>;
+    for (const size of ICON_SIZES) {
+      const file = listed[size];
+      if (file === undefined) problems.push(`${where} has no ${size} px icon`);
+      else if (!(file in files)) problems.push(`${where} lists ${file}, which is not in the build`);
+    }
+  }
   for (const [path, text] of Object.entries(files)) {
     // The last save is kept in session storage only, which the browser empties when it closes.
     for (const area of ["storage.local", "storage.sync", "storage.managed"]) {

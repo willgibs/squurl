@@ -20,6 +20,9 @@ targets:
     platform: macOS
     sources:
       - Sources
+      - path: AppIcon.icon
+        type: file
+        buildPhase: resources
     dependencies:
       - package: SquurlKit
         product: SquurlShell
@@ -35,6 +38,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Info.plist
         SQUURL_APP_NAME: Squurl
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         # A debug build keeps its preferences, window state, web data and caches apart from
         # the installed app's (docs/dev/debug-session.md). Its name, wherever a person sees one,

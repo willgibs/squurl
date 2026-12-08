@@ -1,7 +1,7 @@
 // The glyphs the page draws, from the round 7 boards (our own brand art). Colour and size come from
 // attributes and site.css only: the pages' CSP forbids style attributes.
 import type { ReactElement } from "react";
-import appIcon from "./art/app-icon.svg?raw";
+import appIcon from "../../../../brand/icon/app-icon.svg?raw";
 
 const ACORN_CAP = "M4 2h8v1h-8zM2 3h12v1h-12zM1 4h14v1h-14zM1 5h14v1h-14z";
 const ACORN_BODY =

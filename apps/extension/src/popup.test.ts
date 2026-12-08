@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { checkProductionBuild, PERMISSIONS } from "./build-check.ts";
+import { checkProductionBuild, ICON_SIZES, PERMISSIONS } from "./build-check.ts";
 import { CHECK_MS, Indicator, SAVING_AFTER_MS } from "./indicator.ts";
 import {
   describeTarget,
@@ -314,13 +314,20 @@ describe("the badge over time", () => {
 });
 
 describe("the build", () => {
-  const prod = { permissions: [...PERMISSIONS], action: { default_popup: "popup.html" } };
+  const icons = Object.fromEntries(ICON_SIZES.map((s) => [s, `icon/${s}.png`]));
+  const png = Object.fromEntries(ICON_SIZES.map((s) => [`icon/${s}.png`, "PNG"]));
+  const action = { default_popup: "popup.html", default_icon: icons };
+  const prod = { permissions: [...PERMISSIONS], icons, action };
   test("no popup, or local or sync storage, fails it", () => {
-    expect(checkProductionBuild({ ...prod, action: {} }, {})).toHaveLength(1);
-    expect(checkProductionBuild(prod, { "popup.js": "chrome.storage.local.set()" })).toHaveLength(
-      1,
-    );
-    expect(checkProductionBuild(prod, { "a.js": "chrome.storage.sync.get()" })).toHaveLength(1);
-    expect(checkProductionBuild(prod, { "a.js": "chrome.storage.managed.get()" })).toHaveLength(1);
+    expect(checkProductionBuild({ ...prod, action: { default_icon: icons } }, png)).toHaveLength(1);
+    expect(
+      checkProductionBuild(prod, { "popup.js": "chrome.storage.local.set()", ...png }),
+    ).toHaveLength(1);
+    expect(
+      checkProductionBuild(prod, { "a.js": "chrome.storage.sync.get()", ...png }),
+    ).toHaveLength(1);
+    expect(
+      checkProductionBuild(prod, { "a.js": "chrome.storage.managed.get()", ...png }),
+    ).toHaveLength(1);
   });
 });

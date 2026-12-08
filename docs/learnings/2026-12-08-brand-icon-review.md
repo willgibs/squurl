@@ -1,0 +1,3 @@
+- To compare a made icon with a board's `mark(...)`, draw the board's SVG into a canvas in headless Chromium (Playwright, `drawImage` then `getImageData`): cells match exactly; Chromium's corner antialiasing differs from exact area coverage by up to about 90 of 255 in alpha.
+- An x86_64 Node can be run on this Mac under Rosetta (`arch -x86_64` on a universal binary) to check that a script's output does not depend on the CPU.
+- A master read by regex must refuse what it does not match: a regex that skips an odd rect draws a wrong picture without a word.
