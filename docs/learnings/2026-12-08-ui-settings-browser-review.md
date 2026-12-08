@@ -1,0 +1,4 @@
+- A focused button that becomes `disabled` drops focus to the body only after the render's effects have run, so the Settings host's "back to the heading" effect misses it: the page moves focus itself in a layout effect.
+- Biome's `--write` turns a `‮` escape in a string into the raw character: build direction overrides with `String.fromCharCode(0x202e)` in tests.
+- Playwright's `keyboard.down` on a key already down sends `repeat: true`: three downs and one up is a held Return.
+- A store's `refresh()` started from a change's `finally` must check `disposed` first, or a closed page asks the core once more.
