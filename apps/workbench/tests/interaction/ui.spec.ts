@@ -335,7 +335,7 @@ test.describe("Modal surfaces", () => {
 
 test.describe("Tooltip group", () => {
   test("once one tooltip has shown, its neighbor opens without the delay", async ({ page }) => {
-    await openStory(page, "ui-overlays--tooltip-neighbours");
+    await openStory(page, "ui-overlays--tooltip-neighbors");
     await page.getByRole("button", { name: "Search by color" }).hover();
     await expect(page.locator(".sq-tooltip", { hasText: "Search by color" })).toBeVisible();
     await page.getByRole("button", { name: "Duplicate" }).hover();

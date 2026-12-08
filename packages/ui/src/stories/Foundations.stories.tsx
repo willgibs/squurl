@@ -23,7 +23,7 @@ const roles = [
 ];
 
 /** The semantic colour roles of the current scheme. */
-export const ColourRoles: Story = {
+export const ColorRoles: Story = {
   render: () => (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 170px)", gap: "6px 16px" }}>
       {roles.map((r) => (

@@ -122,7 +122,7 @@ export function useSearchConditions(o: {
   const markOf = useCallback(
     (id: CollectionID): ReactNode => {
       const m = mosaics.get(id) ?? [];
-      return <RailMosaic colours={[hex(m[0]), hex(m[1]), hex(m[2]), hex(m[3])]} />;
+      return <RailMosaic colors={[hex(m[0]), hex(m[1]), hex(m[2]), hex(m[3])]} />;
     },
     [mosaics],
   );

@@ -7,7 +7,7 @@ import {
   ArtCard,
   CollectFragment,
   FindFragment,
-  OrganiseFragment,
+  OrganizeFragment,
   PHONE_ART,
   PrivacyFragment,
 } from "./fragments.tsx";
@@ -171,12 +171,12 @@ export function Home(): ReactElement {
           <CollectFragment />
         </Chapter>
         <Chapter
-          id="organise"
+          id="organize"
           eyebrow="Organize"
           title="Order when you want it, room to think when you don’t"
           text="Collections keep things in order. Boards are an infinite canvas for moodboards. Tags cross the lines between them, and the Inbox holds what you haven’t sorted yet."
         >
-          <OrganiseFragment />
+          <OrganizeFragment />
         </Chapter>
         <Chapter
           id="find"

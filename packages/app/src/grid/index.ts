@@ -30,7 +30,7 @@ export {
   contentHeight,
   createLayout,
   type Direction,
-  type GridColour,
+  type GridColor,
   hitTest,
   type Layout,
   type LayoutRow,
@@ -57,7 +57,7 @@ export {
   type MorphHost,
   type MorphOptions,
 } from "./morph.ts";
-export { cssColour, RowStore } from "./rows.ts";
+export { cssColor, RowStore } from "./rows.ts";
 export {
   clickSelect,
   dragSelection,

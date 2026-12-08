@@ -149,7 +149,7 @@ function Cover({ fills }: { fills: readonly [string, string, string] }) {
 
 const TAGS = ["poster", "grid", "wayfinding", "serif", "packaging", "green"];
 
-export function OrganiseFragment(): ReactElement {
+export function OrganizeFragment(): ReactElement {
   return (
     <div className="fragment-grid">
       <Panel title="Collections">
@@ -208,8 +208,8 @@ export function FindFragment(): ReactElement {
     <div className="find">
       <div className="search-field" aria-label="A search for Vermilion posters" role="img">
         <SearchGlyph />
-        <span className="colour-token">
-          <span className="colour-dot" />
+        <span className="color-token">
+          <span className="color-dot" />
           Vermilion
         </span>
         <span className="search-text">poster</span>

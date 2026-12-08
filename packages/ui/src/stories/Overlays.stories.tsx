@@ -31,7 +31,7 @@ import { Stage, type Tone } from "./art.tsx";
 export default { title: "UI/Overlays", parameters: { layout: "fullscreen" } } satisfies Meta;
 type Story = StoryObj;
 
-const colours = [
+const colors = [
   ["Vermilion", "#E4422B"],
   ["Saffron", "#F2C230"],
   ["Moss", "#2F6F6A"],
@@ -41,7 +41,7 @@ const colours = [
   ["Paper", "#FFFFFF"],
 ] as const;
 
-function ColourPopover({ tone, open }: { tone: Tone; open?: boolean }) {
+function ColorPopover({ tone, open }: { tone: Tone; open?: boolean }) {
   const [chosen, setChosen] = useState("Saffron");
   return (
     <Stage tone={tone} align="start">
@@ -57,7 +57,7 @@ function ColourPopover({ tone, open }: { tone: Tone; open?: boolean }) {
         </Glass>
         <PopoverContent title="Color" align="center">
           <div className="sq-swatch-row">
-            {colours.map(([name, c]) => (
+            {colors.map(([name, c]) => (
               <SwatchButton
                 key={name}
                 name={name}
@@ -83,10 +83,10 @@ function ColourPopover({ tone, open }: { tone: Tone; open?: boolean }) {
 }
 
 /** Search by colour (§8): the 94% overlay holding text, over pale artwork. */
-export const PopoverOverPale: Story = { render: () => <ColourPopover tone="pale" open /> };
-export const PopoverOverDark: Story = { render: () => <ColourPopover tone="dark" open /> };
+export const PopoverOverPale: Story = { render: () => <ColorPopover tone="pale" open /> };
+export const PopoverOverDark: Story = { render: () => <ColorPopover tone="dark" open /> };
 /** Closed, for the keyboard tests. */
-export const PopoverClosed: Story = { render: () => <ColourPopover tone="pale" /> };
+export const PopoverClosed: Story = { render: () => <ColorPopover tone="pale" /> };
 
 function ItemMenu({ tone, open }: { tone: Tone; open?: boolean }) {
   return (
@@ -148,7 +148,7 @@ export const TooltipOverDark: Story = { render: () => <Tip tone="dark" open /> }
 export const TooltipClosed: Story = { render: () => <Tip tone="pale" /> };
 
 /** Two neighbours: once one tooltip has shown, the next opens without the delay. */
-export const TooltipNeighbours: Story = {
+export const TooltipNeighbors: Story = {
   tags: ["no-snap"],
   render: () => (
     <Stage tone="pale">

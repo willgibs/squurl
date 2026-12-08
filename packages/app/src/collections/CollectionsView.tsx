@@ -35,7 +35,7 @@ import {
 import { plural } from "../shell/messages.ts";
 import { LoadingState } from "../shell/States.tsx";
 import { displayName, fullName, NAME_MAX } from "./names.ts";
-import { COLLECTION_COLOURS, colourName } from "./palette.ts";
+import { COLLECTION_COLORS, colorName } from "./palette.ts";
 import { type CollectionsController, useCovers } from "./useCollections.ts";
 
 export type CollectionSort = "custom" | "updated" | "name";
@@ -102,7 +102,7 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
   const focusWanted = useRef(false);
   const [renaming, setRenaming] = useState<CollectionID | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
-  const [colourFor, setColourFor] = useState<Collection | null>(null);
+  const [colorFor, setColorFor] = useState<Collection | null>(null);
   const [sortOpen, setSortOpen] = useState(false);
   const suppressClick = useRef(false);
 
@@ -338,7 +338,7 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
             finalFocus={() => linkOf(menu.collection.id)}
             onOpen={() => onOpen(menu.collection.id)}
             onRename={() => setRenaming(menu.collection.id)}
-            onColour={() => setColourFor(menu.collection)}
+            onColor={() => setColorFor(menu.collection)}
             onResetCover={() => void ctl.setCover(menu.collection, null)}
             onMove={(d) => moveBy(menu.collection, d)}
             onDelete={() => remove(menu.collection)}
@@ -347,20 +347,20 @@ export function CollectionsView(p: CollectionsViewProps): ReactElement {
       </Menu>
 
       <Popover
-        open={colourFor !== null}
+        open={colorFor !== null}
         onOpenChange={(open) => {
-          if (!open) setColourFor(null);
+          if (!open) setColorFor(null);
         }}
       >
-        {colourFor ? (
-          <ColourPicker
-            c={colourFor}
-            anchor={linkOf(colourFor.id)}
+        {colorFor ? (
+          <ColorPicker
+            c={colorFor}
+            anchor={linkOf(colorFor.id)}
             onPick={(h) => {
-              const c = colourFor;
-              setColourFor(null);
+              const c = colorFor;
+              setColorFor(null);
               focusCard(c.id);
-              void ctl.setColour(c, h);
+              void ctl.setColor(c, h);
             }}
           />
         ) : null}
@@ -420,9 +420,9 @@ function Cover({
 
 function CollectionCard(p: CardProps): ReactElement {
   const { c } = p;
-  const colour = colourName(c.color);
+  const color = colorName(c.color);
   const name = fullName(c);
-  const label = `${name}, ${plural(c.itemCount, "item")}${colour ? `, ${colour}` : ""}`;
+  const label = `${name}, ${plural(c.itemCount, "item")}${color ? `, ${color}` : ""}`;
   return (
     <li
       ref={p.observe}
@@ -647,7 +647,7 @@ function CollectionMenu({
   finalFocus,
   onOpen,
   onRename,
-  onColour,
+  onColor,
   onResetCover,
   onMove,
   onDelete,
@@ -659,7 +659,7 @@ function CollectionMenu({
   finalFocus(): HTMLElement | null;
   onOpen(): void;
   onRename(): void;
-  onColour(): void;
+  onColor(): void;
   onResetCover(): void;
   onMove(delta: number): void;
   onDelete(): void;
@@ -687,7 +687,7 @@ function CollectionMenu({
       <MenuItem
         onClick={() => {
           keep.current = true;
-          onColour();
+          onColor();
         }}
       >
         Color…
@@ -714,7 +714,7 @@ function CollectionMenu({
   );
 }
 
-function ColourPicker({
+function ColorPicker({
   c,
   anchor,
   onPick,
@@ -728,11 +728,11 @@ function ColourPicker({
       title={`Color of ${displayName(c)}`}
       anchor={anchor}
       align="start"
-      className="sq-collections-colours"
+      className="sq-collections-colors"
       finalFocus={false}
     >
       <div className="sq-collections-swatches">
-        {COLLECTION_COLOURS.map((k) => (
+        {COLLECTION_COLORS.map((k) => (
           <SwatchButton
             key={k.hex}
             color={k.hex}

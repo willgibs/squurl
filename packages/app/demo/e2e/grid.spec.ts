@@ -29,7 +29,7 @@ async function onScreen(page: Page) {
   });
 }
 
-const centre = (r: { x: number; y: number; w: number; h: number }) => ({
+const center = (r: { x: number; y: number; w: number; h: number }) => ({
   x: r.x + r.w / 2,
   y: r.y + r.h / 2,
 });
@@ -74,17 +74,17 @@ test("click, Cmd-click, Shift-click, select all and Escape", async ({ page }) =>
   const cards = await onScreen(page);
   const [a, b, c] = [cards[0], cards[3], cards[7]];
   if (!a || !b || !c) throw new Error("not enough cards on screen");
-  await page.mouse.click(centre(a).x, centre(a).y);
+  await page.mouse.click(center(a).x, center(a).y);
   expect(await selected(page)).toBe(1);
   await expect(page.locator(`[data-idx="${a.idx}"]`)).toHaveAttribute("aria-selected", "true");
 
   await page.keyboard.down("Meta");
-  await page.mouse.click(centre(b).x, centre(b).y);
+  await page.mouse.click(center(b).x, center(b).y);
   await page.keyboard.up("Meta");
   expect(await selected(page)).toBe(2);
 
   await page.keyboard.down("Shift");
-  await page.mouse.click(centre(c).x, centre(c).y);
+  await page.mouse.click(center(c).x, center(c).y);
   await page.keyboard.up("Shift");
   expect(await selected(page)).toBe(Math.abs(c.idx - b.idx) + 1);
 
@@ -128,9 +128,9 @@ test("a drag from empty space lassos and autoscrolls; a drag from a card drags t
   });
   const inSel = (await onScreen(page)).find((c) => selIdx.includes(c.idx));
   if (!inSel) throw new Error("no card");
-  await page.mouse.move(centre(inSel).x, centre(inSel).y);
+  await page.mouse.move(center(inSel).x, center(inSel).y);
   await page.mouse.down();
-  await page.mouse.move(centre(inSel).x + 60, centre(inSel).y + 40, { steps: 4 });
+  await page.mouse.move(center(inSel).x + 60, center(inSel).y + 40, { steps: 4 });
   await page.mouse.up();
   expect(await page.evaluate(() => window.__grid.drags())).toBe(1);
   expect(await selected(page)).toBe(lassoSelection);
@@ -139,7 +139,7 @@ test("a drag from empty space lassos and autoscrolls; a drag from a card drags t
   await page.keyboard.press("Escape");
   const card = (await onScreen(page))[1];
   if (!card) throw new Error("no card");
-  const p = centre(card);
+  const p = center(card);
   await page.mouse.move(p.x, p.y);
   await page.mouse.down();
   await page.mouse.move(p.x + 60, p.y + 40, { steps: 4 });
@@ -153,7 +153,7 @@ test("arrow keys move a roving focus spatially and keep it mounted", async ({ pa
   await load(page);
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
 
   for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"] as const) {
     await page.keyboard.press(key);
@@ -201,7 +201,7 @@ test("arrow keys follow the layout's spatial neighbors", async ({ page }) => {
   await load(page, "?cols=4");
   const card = (await onScreen(page))[2];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
   for (const [key, dir] of [
     ["ArrowRight", "right"],
     ["ArrowDown", "down"],
@@ -229,7 +229,7 @@ test("column changes keep the anchor in place and the focus ring rides the card"
   await page.waitForTimeout(200);
   const card = (await onScreen(page))[4];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
   await page.keyboard.press("ArrowDown"); // keyboard focus, so :focus-visible draws the ring
   const anchor = await page.evaluate(() => {
     const c = window.__grid.ctl;
@@ -337,7 +337,7 @@ test("the morph pins its source, survives scrolling, reverses and settles", asyn
   await load(page);
   const card = (await onScreen(page))[1];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
   await page.keyboard.press("Enter");
   await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
   const during = await page.evaluate(() => {
@@ -400,7 +400,7 @@ test("reduced motion: instant relayout and a crossfade morph", async ({ page }) 
 
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
   await page.keyboard.press("Enter");
   const morph = await page.evaluate(() => {
     const img = document.querySelector<HTMLElement>(".sq-morph-image");
@@ -449,7 +449,7 @@ test("double-click opens the card", async ({ page }) => {
   await load(page);
   const card = (await onScreen(page))[2];
   if (!card) throw new Error("no card");
-  await page.mouse.dblclick(centre(card).x, centre(card).y);
+  await page.mouse.dblclick(center(card).x, center(card).y);
   await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
 });
 
@@ -457,7 +457,7 @@ test("a pinned card far from the window never stretches a capped scroller", asyn
   await load(page, "?cols=2&maxh=2000000");
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
   await page.keyboard.press("End"); // focus (and pin) the last card, at the bottom
   await page.evaluate(() => {
     const el = document.querySelector<HTMLElement>(".sq-grid");
@@ -500,7 +500,7 @@ test("re-querying returns keyboard focus to the same item", async ({ page }) => 
   await load(page);
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
   await page.evaluate(() => window.__grid.reload());
   await page.evaluate(() => window.__grid.ready());
   // The same items come back, so focus returns to the same card.
@@ -515,7 +515,7 @@ test("moving to another item mid-flight still settles the morph", async ({ page 
   await load(page);
   const card = (await onScreen(page))[1];
   if (!card) throw new Error("no card");
-  await page.mouse.click(centre(card).x, centre(card).y);
+  await page.mouse.click(center(card).x, center(card).y);
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowDown"); // the opening flight is still running
   await expect.poll(() => page.evaluate(() => window.__grid.morph?.busy)).toBe(false);
@@ -565,9 +565,9 @@ test("selection changes are announced politely, once they settle", async ({ page
   const cards = await onScreen(page);
   const [a, b] = [cards[0], cards[2]];
   if (!a || !b) throw new Error("not enough cards on screen");
-  await page.mouse.click(centre(a).x, centre(a).y);
+  await page.mouse.click(center(a).x, center(a).y);
   await page.keyboard.down("Meta");
-  await page.mouse.click(centre(b).x, centre(b).y);
+  await page.mouse.click(center(b).x, center(b).y);
   await page.keyboard.up("Meta");
   // Debounced: the burst of changes is announced once, with the final count.
   await expect(live).toHaveText("2 selected");
@@ -604,38 +604,38 @@ test("an assistive press toggles a card; mouse clicks are never handled twice", 
   expect(await isSel(page, a.idx)).toBe(true);
 
   // Plain click, twice on the same card: it stays the one selected card.
-  await page.mouse.click(centre(b).x, centre(b).y);
-  await page.mouse.click(centre(b).x, centre(b).y);
+  await page.mouse.click(center(b).x, center(b).y);
+  await page.mouse.click(center(b).x, center(b).y);
   expect(await selected(page)).toBe(1);
   expect(await isSel(page, b.idx)).toBe(true);
 
   // Cmd-click toggles exactly once each time.
   await page.keyboard.down("Meta");
-  await page.mouse.click(centre(c).x, centre(c).y);
+  await page.mouse.click(center(c).x, center(c).y);
   expect(await selected(page)).toBe(2);
-  await page.mouse.click(centre(c).x, centre(c).y);
+  await page.mouse.click(center(c).x, center(c).y);
   expect(await selected(page)).toBe(1);
   await page.keyboard.up("Meta");
 
   // Shift-click selects the range from the last card pressed (c), once.
   await page.keyboard.down("Shift");
-  await page.mouse.click(centre(d).x, centre(d).y);
+  await page.mouse.click(center(d).x, center(d).y);
   await page.keyboard.up("Shift");
   expect(await selected(page)).toBe(Math.abs(d.idx - c.idx) + 1);
 
   // Right and middle clicks leave the selection alone.
   const before = await selected(page);
-  await page.mouse.click(centre(a).x, centre(a).y, { button: "right" });
-  await page.mouse.click(centre(a).x, centre(a).y, { button: "middle" });
+  await page.mouse.click(center(a).x, center(a).y, { button: "right" });
+  await page.mouse.click(center(a).x, center(a).y, { button: "middle" });
   expect(await selected(page)).toBe(before);
 
   // Pressed on one card, released on another: a drag of the first, no press on either, and the
   // selection stays as it was.
   await page.keyboard.press("Escape");
   const drags = await page.evaluate(() => window.__grid.drags());
-  await page.mouse.move(centre(a).x, centre(a).y);
+  await page.mouse.move(center(a).x, center(a).y);
   await page.mouse.down();
-  await page.mouse.move(centre(c).x, centre(c).y, { steps: 4 });
+  await page.mouse.move(center(c).x, center(c).y, { steps: 4 });
   await page.mouse.up();
   expect(await page.evaluate(() => window.__grid.drags())).toBe(drags + 1);
   expect(await selected(page)).toBe(0);
@@ -643,7 +643,7 @@ test("an assistive press toggles a card; mouse clicks are never handled twice", 
   expect(await isSel(page, c.idx)).toBe(false);
 
   // Double-click opens the card and leaves it the one selected card.
-  await page.mouse.dblclick(centre(b).x, centre(b).y);
+  await page.mouse.dblclick(center(b).x, center(b).y);
   await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
   expect(await selected(page)).toBe(1);
   expect(await isSel(page, b.idx)).toBe(true);
@@ -670,7 +670,7 @@ test("a lasso that ends over a card, or a release outside the grid, leaves nothi
   if (!end) throw new Error("no card");
   await page.mouse.move(box.left + 40, box.top + 6);
   await page.mouse.down();
-  await page.mouse.move(centre(end).x, centre(end).y, { steps: 5 });
+  await page.mouse.move(center(end).x, center(end).y, { steps: 5 });
   const lassoed = await selected(page);
   expect(lassoed).toBeGreaterThan(1);
   await page.mouse.up();
@@ -703,16 +703,16 @@ test.describe("touch", () => {
     const cards = await onScreen(page);
     const [a, b] = [cards[1], cards[4]];
     if (!a || !b) throw new Error("not enough cards on screen");
-    await page.touchscreen.tap(centre(a).x, centre(a).y);
+    await page.touchscreen.tap(center(a).x, center(a).y);
     await expect.poll(() => selected(page)).toBe(1);
     // A tap's click can arrive in a later task than its pointerup; give it time to land.
     await page.waitForTimeout(300);
     expect(await isSel(page, a.idx)).toBe(true);
-    await page.touchscreen.tap(centre(a).x, centre(a).y);
+    await page.touchscreen.tap(center(a).x, center(a).y);
     await page.waitForTimeout(300);
     expect(await selected(page)).toBe(1);
     expect(await isSel(page, a.idx)).toBe(true);
-    await page.touchscreen.tap(centre(b).x, centre(b).y);
+    await page.touchscreen.tap(center(b).x, center(b).y);
     await page.waitForTimeout(300);
     expect(await selected(page)).toBe(1);
     expect(await isSel(page, b.idx)).toBe(true);

@@ -205,7 +205,7 @@ function Rail() {
           <RailLink
             key={name}
             href={`#${name.toLowerCase()}`}
-            icon={<RailMosaic colours={c} />}
+            icon={<RailMosaic colors={c} />}
             current={current === name}
             onNavigate={nav(name)}
             data-preview={name === "Type" ? "hover" : undefined}

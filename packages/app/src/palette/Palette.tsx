@@ -190,7 +190,7 @@ export function Palette({
               subtitle: `Collection · ${plural(c.itemCount, "save")}`,
               leading: (
                 <PaletteTile>
-                  <RailMosaic colours={[cell(0), cell(1), cell(2), cell(3)]} />
+                  <RailMosaic colors={[cell(0), cell(1), cell(2), cell(3)]} />
                 </PaletteTile>
               ),
               hint: "Open",

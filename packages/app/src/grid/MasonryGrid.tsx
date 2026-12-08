@@ -20,7 +20,7 @@ import { flushSync } from "react-dom";
 import { GridController, type GridOptions } from "./controller.ts";
 import { type LayoutRow, naturalSize } from "./layout.ts";
 import type { MorphHost } from "./morph.ts";
-import { cssColour } from "./rows.ts";
+import { cssColor } from "./rows.ts";
 import { dragSelection, type Selection } from "./selection.ts";
 import type { GridSource } from "./source.ts";
 import { autoscrollVelocity } from "./window.ts";
@@ -29,7 +29,7 @@ import { autoscrollVelocity } from "./window.ts";
 export interface DragPicture {
   /** Undefined shows the placeholder colour only. */
   src: string | undefined;
-  colour: string;
+  color: string;
   /** The natural size, for the ratio. */
   w: number;
   h: number;
@@ -51,7 +51,7 @@ export interface ItemDragStart<Id> {
 /** Returned from `onItemDragStart` to follow the rest of the gesture. */
 export interface ItemDragSession {
   move?(e: PointerEvent): void;
-  end?(e: PointerEvent, cancelled: boolean): void;
+  end?(e: PointerEvent, canceled: boolean): void;
 }
 
 export interface MasonryGridProps<Id, R> {
@@ -138,7 +138,7 @@ interface CardProps<Id, R> {
   y: number;
   w: number;
   h: number;
-  colour: string;
+  color: string;
   src: string | undefined;
   loaded: boolean;
   selected: boolean;
@@ -182,7 +182,7 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
         transform: `translate(${p.x}px, ${p.y}px)`,
         width: p.w,
         height: p.h,
-        backgroundColor: p.colour || undefined,
+        backgroundColor: p.color || undefined,
         visibility: p.hidden ? "hidden" : undefined,
       }}
     >
@@ -386,12 +386,12 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
     };
 
     const pictureAt = (idx: number): DragPicture => {
-      const [id, w, h, colour] = ctl.rows.rows[idx] as LayoutRow<Id>;
+      const [id, w, h, color] = ctl.rows.rows[idx] as LayoutRow<Id>;
       const rec = ctl.records?.get(id);
       const shown = rec !== undefined && (ctl.imagesAllowed || ctl.imageLoaded.has(id));
       return {
         src: shown ? propsRef.current.imageOf(rec) : undefined,
-        colour: cssColour(colour),
+        color: cssColor(color),
         ...naturalSize(w, h),
       };
     };
@@ -465,7 +465,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       if (down.lasso) ctl.setLasso(lassoRect(down), lassoBase, down.additive);
     };
 
-    const finish = (e: PointerEvent, cancelled: boolean) => {
+    const finish = (e: PointerEvent, canceled: boolean) => {
       const d = down;
       if (!d) return;
       down = null;
@@ -474,17 +474,17 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
       raf = 0;
       if (d.kind === "card") {
         if (d.dragging) {
-          drag?.end?.(e, cancelled);
+          drag?.end?.(e, canceled);
           drag = undefined;
           setHeld(null);
           return;
         }
-        if (cancelled) return;
+        if (canceled) return;
         if (d.deferredSelect) ctl.click(d.idx, { toggle: false, shift: false });
         return;
       }
       if (d.lasso) ctl.setLasso(null, ctl.selection, true);
-      else if (!cancelled && !d.additive) ctl.clearSelection();
+      else if (!canceled && !d.additive) ctl.clearSelection();
     };
     const onUp = (e: PointerEvent) => finish(e, false);
     // Pointer events carry no click count in Chromium (detail is 0), so open on dblclick.
@@ -639,7 +639,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 y={ctl.cardY(idx)}
                 w={rects[r + 2] as number}
                 h={rects[r + 3] as number}
-                colour={cssColour(ctl.rows.colourAt(idx))}
+                color={cssColor(ctl.rows.colorAt(idx))}
                 src={src}
                 loaded={loaded}
                 selected={sel.has(id)}

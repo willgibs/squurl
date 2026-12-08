@@ -3,13 +3,13 @@
 // relayout anchor and the morph's source rectangle all read this model.
 
 /** Placeholder colour shown before the image loads: 0xRRGGBB, any CSS colour string, or null (not known yet: the grid's fallback colour). */
-export type GridColour = number | string | null;
+export type GridColor = number | string | null;
 
 /**
  * A compact layout row as the core sends it: `[id, width, height, colour]`.
  * Width and height are the item's natural size; only their ratio matters here.
  */
-export type LayoutRow<Id> = readonly [id: Id, width: number, height: number, colour: GridColour];
+export type LayoutRow<Id> = readonly [id: Id, width: number, height: number, color: GridColor];
 
 export interface Rect {
   x: number;
@@ -270,8 +270,8 @@ export function neighbor(l: Layout, idx: number, dir: Direction): number {
     let best = at(col, p2);
     if (p2 > 0) {
       const prev = at(col, p2 - 1);
-      const centre = (i: number) => at(l.rects, i * 4 + 1) + at(l.rects, i * 4 + 3) / 2;
-      if (Math.abs(centre(prev) - cy) < Math.abs(centre(best) - cy)) best = prev;
+      const center = (i: number) => at(l.rects, i * 4 + 1) + at(l.rects, i * 4 + 3) / 2;
+      if (Math.abs(center(prev) - cy) < Math.abs(center(best) - cy)) best = prev;
     }
     return best;
   }

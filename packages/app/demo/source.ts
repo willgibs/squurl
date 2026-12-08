@@ -2,7 +2,7 @@
 // rows with a cursor, and `items.get` for full records. Every response crosses
 // a JSON string boundary, like the WKWebView bridge, after an adjustable delay.
 
-import { artColour, artSize, poolOf } from "../sample/art.ts";
+import { artColor, artSize, poolOf } from "../sample/art.ts";
 import type { GridSource, LayoutPage, LayoutRow } from "../src/grid/index.ts";
 
 export interface DemoRecord {
@@ -56,7 +56,7 @@ export class DemoSource implements GridSource<string, DemoRecord> {
     for (let i = start; i < end; i++) {
       const k = poolOf(i);
       const [w, h] = artSize(k);
-      rows.push([idOf(i), w, h, artColour(k)]);
+      rows.push([idOf(i), w, h, artColor(k)]);
     }
     const wire = JSON.stringify({
       total: this.total,

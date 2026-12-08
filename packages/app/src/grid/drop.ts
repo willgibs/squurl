@@ -81,9 +81,9 @@ export function followDrop(doc: Document, on: DropHandlers): ItemDragSession {
       update();
       if (!raf) raf = win.requestAnimationFrame(tick);
     },
-    end(e, cancelled) {
+    end(e, canceled) {
       if (done) return;
-      const target = cancelled ? null : dropTargetAt(doc, e.clientX, e.clientY);
+      const target = canceled ? null : dropTargetAt(doc, e.clientX, e.clientY);
       stop();
       if (target) on.drop(target);
       else on.cancel();

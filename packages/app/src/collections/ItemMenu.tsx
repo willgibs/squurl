@@ -281,8 +281,8 @@ export function useItemDrag(
           setAt({ x: ev.clientX, y: ev.clientY, count });
           mark(find(ev.clientX, ev.clientY));
         },
-        end(ev, cancelled) {
-          const el = cancelled ? null : find(ev.clientX, ev.clientY);
+        end(ev, canceled) {
+          const el = canceled ? null : find(ev.clientX, ev.clientY);
           mark(null);
           setAt(null);
           const id = el?.getAttribute("href")?.slice("#collection:".length) as

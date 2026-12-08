@@ -119,7 +119,7 @@ export function DragStack(props: { ref?: Ref<DragStackHandle> }): ReactElement |
               top: up - 2 * k,
               width: size.w,
               height: size.h,
-              backgroundColor: p.colour || undefined,
+              backgroundColor: p.color || undefined,
               rotate: `${TURN[k] ?? 0}deg`,
             }}
           >
