@@ -447,9 +447,10 @@
 }
 
 /* Round 12, board 1, w7 and w8: a collection an agent app changed. The name gives way, the dot
-   stays: Ember while the app works (§11), neutral until the collection is opened. */
+   stays at the row's end: Ember while the app works (§11), neutral until the collection is opened. */
 .sq-shell-rail .sq-rail-label:has(> .sq-shell-rail-dot) {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: var(--sq-space-2);
 }
@@ -460,6 +461,7 @@
 }
 .sq-shell-rail-dot {
   flex-shrink: 0;
+  margin-left: auto;
   width: 6px;
   height: 6px;
   border-radius: 3px;
