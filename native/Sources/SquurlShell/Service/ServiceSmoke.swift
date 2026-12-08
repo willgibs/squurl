@@ -195,8 +195,8 @@ import SquurlSpool
 
     /// The bridge's bound while the window is out, low enough that a few real changes pass it.
     static let unseenLimit = 20
-    /// Adds made while the window is out: each sends at least a `changes` and an
-    /// `agent.activity` event, so together they pass `unseenLimit`.
+    /// Adds made at once while the window is out: each sends at least a `changes` and an
+    /// `agent.activity` event, so together they pass `unseenLimit` when no frame comes.
     static let unseenAdds = 12
 
     /// Nothing is lost while the window cannot be seen: with the window ordered out (no frame
@@ -216,23 +216,30 @@ import SquurlSpool
         defer { bridge.eventLimit = BridgeEventQueue.maxPending }
         let place = StackPlace(of: window)
         window.orderOut(nil)
+        var made = 0
         var answered = 0
-        for index in 0..<unseenAdds {
+        func add() async {
             let input: [String: Any] = [
                 "kind": "data", "mime": "image/svg+xml",
-                "base64": drawingData("unseen \(index)").base64EncodedString(),
+                "base64": drawingData("unseen \(made)").base64EncodedString(),
             ]
+            made += 1
             let added = await call(client, "items.add", ["inputs": [input]])
             let status = (added?["outcomes"] as? [[String: Any]])?.first?["status"] as? String
             if status == "added" { answered += 1 }
         }
+        for _ in 0..<unseenAdds { await add() }
+        // Frames can still come for a moment after the window is ordered out (on a loaded Mac
+        // the bridge sometimes had not given way after the 12 adds, 8 December), so one more add
+        // every 100 ms, within the cli client's rate, until it gives way or the wait ends.
+        let deadline = ContinuousClock.now + .seconds(unseenSeconds)
+        while !bridge.hasMissedEvents, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(100))
+            if !bridge.hasMissedEvents { await add() }
+        }
         let inbox =
             await call(client, "items.query", ["filter": ["scope": "unsorted"], "limit": 1])?[
                 "total"] as? Int ?? -1
-        let deadline = ContinuousClock.now + .seconds(unseenSeconds)
-        while !bridge.hasMissedEvents, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
-        }
         let gaveWay = bridge.hasMissedEvents
         let shown = ContinuousClock.now
         let putBack = place.restore(window)
@@ -243,8 +250,8 @@ import SquurlSpool
         return [
             (
                 "changes while the window cannot be seen are each answered",
-                answered == unseenAdds && inbox >= unseenAdds,
-                "\(answered) of \(unseenAdds) adds answered, core Inbox \(inbox)"
+                answered == made && inbox >= made,
+                "\(answered) of \(made) adds answered, core Inbox \(inbox)"
             ),
             (
                 name,
@@ -281,9 +288,7 @@ import SquurlSpool
             below = index.map { Array(order[($0 + 1)...]) } ?? []
         }
 
-        /// The numbers of every app's windows on screen, front to back; numbers only. (Asking
-        /// CoreGraphics' window list instead kept the page's frames coming with the window
-        /// ordered out: two smoke runs on 8 December.)
+        /// The numbers of every app's windows on screen, front to back; numbers only.
         static func order() -> [Int] {
             NSWindow.windowNumbers(options: .allApplications)?.map(\.intValue) ?? []
         }
