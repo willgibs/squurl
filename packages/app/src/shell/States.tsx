@@ -73,7 +73,8 @@ export function NoResults({
   );
   return (
     <Message
-      title={`No results for “${text}”`}
+      // Chips and no words: the built title without its quoted words (round 11, board 3).
+      title={text ? `No results for “${text}”` : "No results"}
       role="status"
       action={
         onShowAllKinds ? (

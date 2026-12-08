@@ -139,6 +139,13 @@ While an app works, and for two seconds after its last command, the acorn steps 
 A click on the acorn (also while paused) or on the capsule's words opens the popover: Pause all or Resume all, the connected apps, and under "Just now" the last five things agent apps did since the window opened, in the Agents page feed's words, with Undo for a change on hover and keyboard focus (the person's own change, so Cmd+Z takes it back); a search or a read has no Undo. The foot says how long activity is kept and opens the Agents page.
 As the window narrows, the search gives way first, down to 200 px; then the app's name is cut with an ellipsis, never " is <verb>" or Pause (the capsule is never wider than 280 px); when the name would keep less than 48 px the capsule folds into the acorn with its dot, whose tooltip then says the capsule's sentence. The toolbar's own width decides, never the window's or an overflow, so the answer is the same both ways.
 
+## Search with conditions, round 11 (2026-11-30)
+
+- A search is words plus conditions; each condition is a chip inside the one search capsule, never a second row of glass. Every chip narrows (all must hold); the one kinds chip lists any of its kinds.
+- The capsule widens into the free toolbar space only when its chips need it or its list is open; at rest it is unchanged. Chips stop at 170 px and collapse into "+N" from the last; the words keep 96 px.
+- Typed forms (`tag:`, `in:`, `kind:`, `added:`, `untagged`) are a shortcut, not a language: the core never sees them, and one that matches nothing stays words.
+- Recent searches are interface state kept on this Mac, like the card size; no Ember on a chip.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.

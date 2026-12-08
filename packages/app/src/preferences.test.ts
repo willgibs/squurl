@@ -8,6 +8,7 @@ import {
   createPreferenceStore,
   PREFERENCES,
   PreferencesProvider,
+  perLibrary,
   readPreference,
   usePreference,
 } from "./preferences.ts";
@@ -30,7 +31,16 @@ describe("the table", () => {
       "grid.cardSize",
       "library.order",
       "notes.imageTextSeen",
+      "search.recent",
     ]);
+    // Decision 5: the key is `search.recent:` and the library's id from library.info, unchanged.
+    const key = perLibrary(PREFERENCES.recentSearches, "lib_01JD7Z0000000000000000000A").key;
+    expect(key).toBe("search.recent:lib_01JD7Z0000000000000000000A");
+    expect(key).toMatch(/^[a-z][A-Za-z0-9._:-]*$/);
+    expect(key.length).toBeLessThanOrEqual(80);
+    // A search of 5,000 characters is within the store's limit and reads back whole.
+    const long = [{ words: "x".repeat(5000), conditions: [] }];
+    expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(long))).toEqual(long);
     expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
     expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
     expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);

@@ -1501,3 +1501,91 @@
     transition: none;
   }
 }
+/* Round 11, board 3 (A): a search is words plus conditions, each a chip inside the capsule. */
+.sq-shell-search {
+  position: relative;
+  width: 100%;
+}
+.sq-shell-search > .sq-search {
+  width: 100%;
+}
+/* Decision 1: the capsule widens into the free space between the mode and actions capsules when
+   its chips need it or its list is open; while the agent capsule shows, lane AE1's rule holds. */
+.sq-shell-toolbar-wrap
+  .sq-toolbar:has(.sq-shell-search-wide):not(:has(.sq-agent-capsule:not([data-folded]))) {
+  grid-template-columns: max-content minmax(200px, 1fr) max-content;
+}
+.sq-shell-search-chip {
+  flex: none;
+  min-width: 0;
+  max-width: 170px;
+}
+.sq-shell-search-chip > .sq-icon,
+.sq-shell-search-chip > .sq-rail-mosaic {
+  flex: none;
+}
+.sq-search > .sq-shell-kind-chip {
+  flex: none;
+}
+/* Chips that do not fit wait out of sight, still measured, behind "+N" (decision 7). */
+.sq-shell-search-chip[data-collapsed],
+.sq-shell-search-chip-collapsed {
+  position: absolute;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.sq-shell-search-chip-more {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.sq-shell-search-chip-more:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-search-chip-more-name {
+  flex: 1;
+  min-width: 0;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The list under the capsule (w4 to w6): as wide as the capsule. */
+.sq-shell-suggest {
+  position: absolute;
+  top: calc(100% + var(--sq-space-2));
+  left: 0;
+  right: 0;
+  z-index: 1;
+  pointer-events: auto;
+}
+.sq-shell-suggest .sq-menu-item > .sq-shell-search-chip,
+.sq-shell-suggest .sq-menu-item > .sq-icon,
+.sq-shell-suggest-icon {
+  flex: none;
+}
+.sq-shell-suggest .sq-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-shell-suggest-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px 8px;
+}
+.sq-shell-suggest-form[data-highlighted] {
+  box-shadow: var(--sq-focus-ring);
+}
+.sq-shell-suggest-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sq-space-2);
+  height: 32px;
+  margin: 4px -6px -6px;
+  padding: 0 12px;
+  border-top: 0.5px solid var(--sq-line-divider);
+  font: var(--sq-type-caption);
+  color: var(--sq-text-secondary);
+}

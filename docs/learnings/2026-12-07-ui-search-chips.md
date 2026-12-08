@@ -1,0 +1,4 @@
+- `.sq-shell-chip` is the Inspector's chip class; the search capsule's chips are `.sq-shell-search-chip` (biome flags the clash only as descending specificity).
+- `@squurl/ui`'s SearchField takes no key handler: the capsule's keys go through a native keydown listener on `.sq-search`, which runs before React's root listener and can stop its Escape-clears-words.
+- A per-library preference key is `<key>:<library id>` with the id unchanged: the store's key rule (`isKey`, PreferenceCommands.swift) allows "_" (`perLibrary` in preferences.ts).
+- The search conditions module (packages/data/src/conditions.ts) works dates out with an injected clock and time zone; its tests run in any machine zone.

@@ -66,12 +66,19 @@ export function queryFor(
   text: string,
   order: ItemSort = "newest",
   kinds: readonly ItemKind[] = [],
+  /** The search's conditions (round 11, board 3): every one must hold. */
+  conditions: ItemFilter = {},
 ): ViewQuery {
-  const filter: ItemFilter = {};
+  const filter: ItemFilter = { ...conditions };
   let sort: ItemSort = order;
   const collection = collectionOf(view);
   const tag = tagOf(view);
-  if (collection) filter.collectionId = collection;
+  // With chips the view's collection or tag joins their ids, never the single form beside them.
+  const join = <T>(ids: readonly T[], id: T) => (ids.includes(id) ? [...ids] : [...ids, id]);
+  if (collection && filter.collectionIds) {
+    filter.collectionIds = join(filter.collectionIds, collection);
+  } else if (collection) filter.collectionId = collection;
+  else if (tag && filter.tagIds) filter.tagIds = join(filter.tagIds, tag);
   else if (tag) filter.tagId = tag;
   else if (view === "inbox" || view === "unsorted") filter.scope = "unsorted";
   else if (view === "hidden") filter.scope = "hidden";

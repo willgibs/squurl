@@ -9,6 +9,7 @@ import {
   addTag,
   addToCollection,
   affectsQuery,
+  type Condition,
   changeState,
   deleteForever,
   emptyTrash,
@@ -17,6 +18,7 @@ import {
   PartialChangeError,
   removeFromCollection,
   removeTag,
+  searchWords,
   undo,
   updateCollection,
   withOptimisticRemoval,
@@ -87,6 +89,7 @@ import {
   ViewLine,
 } from "./States.tsx";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
+import { useSearchConditions } from "./useSearchConditions.tsx";
 import {
   collectionOf,
   collectionView,
@@ -113,6 +116,8 @@ export interface InitialState {
   select?: number;
   /** The kinds the library shows (not remembered between launches); none is every kind. */
   kinds?: ItemKind[];
+  /** The search's conditions beside the words (round 11, board 3), kinds apart. */
+  conditions?: Condition[];
 }
 
 export interface AppProps {
@@ -134,6 +139,8 @@ declare global {
   }
 }
 
+const NONE: never[] = [];
+const NO_MOSAICS = new Map();
 const GAP = 16; // --sq-grid-gutter
 const PAD = 16;
 // DERIVED: the grid's top inset clears the floating toolbar (12 + 40 + 12).
@@ -219,10 +226,36 @@ export function Shell({
   const [order, setOrder] = usePreference(PREFERENCES.order);
   const [kinds, setKinds] = useState<readonly ItemKind[]>(initial?.kinds ?? []);
   const debounced = useDebounced(search, 150);
-  const text = search.trim() === "" ? "" : debounced;
+  const raw = search.trim() === "" ? "" : debounced;
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusField = useCallback(() => {
+    requestAnimationFrame(() => searchRef.current?.focus());
+  }, []);
+  const onViewRef = useRef<(v: ViewId) => void>(() => {});
+  const conditions = useSearchConditions({
+    initial: initial?.conditions,
+    libraryId: snap?.info?.id,
+    tags: snap?.tags ?? NONE,
+    collections: snap?.collections ?? NONE,
+    mosaics: snap?.mosaics ?? NO_MOSAICS,
+    view,
+    onView: useCallback((v: ViewId) => onViewRef.current(v), []),
+    search,
+    setSearch,
+    setKinds,
+    focusSearch: focusField,
+  });
+  const chipFilter = conditions.filter;
+  // The core never sees a typed form still being written; Escape keeps it as words (round 11, board 3).
+  const words =
+    raw !== "" && raw === conditions.props.dismissed
+      ? raw
+      : searchWords(raw, conditions.props.catalog);
+  const text = words.trim() === "" ? "" : words;
+  const clearChips = conditions.setChips;
   const viewQuery = useMemo(
-    () => (mode === "library" ? queryFor(view, text, order, kinds) : null),
-    [mode, view, text, order, kinds],
+    () => (mode === "library" ? queryFor(view, text, order, kinds, chipFilter) : null),
+    [mode, view, text, order, kinds, chipFilter],
   );
   const query = useItemQuery(client, viewQuery);
 
@@ -232,7 +265,6 @@ export function Shell({
   const shellRoot = useRef<HTMLDivElement>(null);
   // Set when the focused view opens; focus moves into it once it has rendered.
   const focusDialog = useRef(false);
-  const searchRef = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLElement>(null);
   const toasts = useMemo(() => createToastManager(), []);
@@ -784,14 +816,18 @@ export function Shell({
     requestAnimationFrame(() => showFocus(id, focusShown.current ? "go" : "open"));
     return true;
   };
-  const openItem = useCallback((id: ItemID) => {
-    if (state.current.mode === "library" && openFromGrid.current(id)) return;
-    pendingOpen.current = id;
-    setMode("library");
-    setView("all");
-    setSearch("");
-    setKinds([]);
-  }, []);
+  const openItem = useCallback(
+    (id: ItemID) => {
+      if (state.current.mode === "library" && openFromGrid.current(id)) return;
+      pendingOpen.current = id;
+      setMode("library");
+      setView("all");
+      setSearch("");
+      setKinds([]);
+      clearChips([]);
+    },
+    [clearChips],
+  );
 
   // ----------------------------------------------------------------- keyboard
 
@@ -1000,6 +1036,7 @@ export function Shell({
     setView(v);
     setMode("library");
   }, []);
+  onViewRef.current = onView;
   const openCollection = useCallback((c: Collection) => onView(collectionView(c.id)), [onView]);
   const openTag = useCallback((t: Tag) => onView(tagView(t.id)), [onView]);
   // The palette closed and what had focus before it is gone (a menu item, a removed card).
@@ -1168,8 +1205,13 @@ export function Shell({
   else if (status.state === "loading") overlay = <LoadingState />;
   else if (status.total === 0) {
     const showAll = kinds.length > 0 ? () => thenGrid(() => setKinds([])) : undefined;
-    if (text) {
-      overlay = <NoResults text={text} onClear={() => setSearch("")} onShowAllKinds={showAll} />;
+    // Words and chips; the kinds keep their own way out, as lane VB built it.
+    const clearAll = () => {
+      setSearch("");
+      clearChips([]);
+    };
+    if (text || conditions.chips.length > 0) {
+      overlay = <NoResults text={text} onClear={clearAll} onShowAllKinds={showAll} />;
     } else if (showAll) {
       const place = placeName(view, fullName(inCollection ?? { name: "" }));
       overlay = (
@@ -1188,7 +1230,7 @@ export function Shell({
   // Board R11-1: the Trash's line shows once its items have loaded, never in the empty Trash
   // (w7); its Empty Trash… is there whenever the Trash holds anything (also while searching or
   // showing some kinds, when the grid's total is not the Trash's).
-  const narrowed = !!text || kinds.length > 0;
+  const narrowed = !!text || kinds.length > 0 || conditions.chips.length > 0;
   const trashCount = narrowed ? (snap?.info?.trashCount ?? 0) : status.total;
   const lineShown =
     !inTrash || (status.state === "ready" && !error && (status.total > 0 || narrowed));
@@ -1283,6 +1325,7 @@ export function Shell({
             onClearTag={clearTag}
             agents={agents}
             onOpenAgentsPage={openAgentsPage}
+            conditions={conditions.props}
           />
         </div>
         {mode === "library" ? (

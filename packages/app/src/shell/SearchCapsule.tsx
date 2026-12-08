@@ -1,0 +1,652 @@
+// Round 11, board 3 (A): a search is words plus conditions, each condition a chip inside the search
+// capsule. The typed forms, the list under the capsule and the recent searches come from
+// `@squurl/data` (conditions.ts); this file only shows them and takes the keys.
+import type { CollectionID, ItemKind } from "@squurl/api/types";
+import {
+  addCondition,
+  type Catalog,
+  type Choice,
+  type Condition,
+  choices,
+  choose,
+  complete,
+  conditionName,
+  FORM_LABELS,
+  FORM_TEXT,
+  FORMS,
+  type Form,
+  removeCondition,
+  removeLabel,
+  type Search,
+  typedForm,
+} from "@squurl/data";
+import {
+  Icon,
+  Kbd,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  SearchField,
+  Tag,
+  Tooltip,
+} from "@squurl/ui";
+import {
+  CalendarDays,
+  Folder,
+  FolderOpen,
+  History,
+  LayoutGrid,
+  type LucideIcon,
+  TagIcon,
+  TagX,
+  X,
+} from "lucide-react";
+import {
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { marked, usePickList } from "./PickList.tsx";
+import { kindsChip } from "./views.ts";
+
+/** What the capsule needs beyond the words and the kinds (lane VB's chip). */
+export interface SearchConditions {
+  /** Every condition but the kinds, which live beside the View menu. */
+  chips: readonly Condition[];
+  onChips(list: Condition[]): void;
+  catalog: Catalog;
+  /** A collection's mark (its four colors), as the rail shows it. */
+  markOf(id: CollectionID): ReactNode;
+  /** The collection the search starts in, or null (w7). */
+  scope: string | null;
+  /** Removing the scope widens the same words and chips to the whole library. */
+  onClearScope(): void;
+  recent: readonly Search[];
+  onRemember(search: Search): void;
+  onRestore(search: Search): void;
+  /** The words Escape kept as plain words (w5): the core searches them whole. */
+  dismissed: string | null;
+  onDismissed(words: string | null): void;
+  /** Words, chips and kinds: the capsule's clear button and the no-results button. */
+  onClearAll(): void;
+}
+
+export interface SearchCapsuleProps extends SearchConditions {
+  search: string;
+  onSearch(text: string): void;
+  searchRef: Ref<HTMLInputElement>;
+  kinds: readonly ItemKind[];
+  onKinds(kinds: readonly ItemKind[]): void;
+  onClearKinds(): void;
+  kindIcon: LucideIcon;
+  tag: string | null;
+  onClearTag(): void;
+}
+
+/** The typed words keep at least this much of the capsule (decision 1, c). */
+const WORDS_LEAST = 96;
+const PLUS_GUESS = 44;
+const FORM_ICONS: Record<Form, LucideIcon> = {
+  tag: TagIcon,
+  in: Folder,
+  kind: LayoutGrid,
+  added: CalendarDays,
+  untagged: TagX,
+};
+// "Tags" and "Added" are the board's; "Collections" is the rail's; the kinds' list has no title.
+const TYPED_TITLES: Record<Form, string | undefined> = {
+  tag: "Tags",
+  in: "Collections",
+  kind: undefined,
+  added: "Added",
+  untagged: "Untagged",
+};
+const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
+
+function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactNode {
+  if (c.type === "collection") return p.markOf(c.id);
+  if (c.type === "kinds") return <Icon icon={kindIcon} size={14} />;
+  const form: Form = c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged";
+  return <Icon icon={FORM_ICONS[form]} size={14} />;
+}
+
+/** One chip: its name isolated from the line's direction, stopping at 170 px, with its ×. */
+function Chip(props: {
+  icon: ReactNode;
+  name: string;
+  label: string;
+  tip: string;
+  onRemove(): void;
+  collapsed?: boolean;
+  scope?: boolean;
+}): ReactElement {
+  return (
+    <Tooltip content={props.tip}>
+      <span
+        className="sq-tag sq-shell-search-chip"
+        data-removable=""
+        data-scope={props.scope ? "" : undefined}
+        data-collapsible={props.scope ? undefined : ""}
+        data-collapsed={props.collapsed ? "" : undefined}
+      >
+        {props.icon}
+        <bdi className="sq-shell-tag-token-text">{props.name}</bdi>
+        <button
+          type="button"
+          className="sq-unbutton sq-tag-remove"
+          aria-label={props.label}
+          tabIndex={props.collapsed ? -1 : undefined}
+          // The second click of a double click lands on the chip that took this one's place.
+          onClick={(e) => e.detail <= 1 && props.onRemove()}
+          // A pointer leaves focus where it was, in the words.
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <Icon icon={X} size={10} />
+        </button>
+      </span>
+    </Tooltip>
+  );
+}
+
+interface Shown {
+  condition: Condition;
+  name: string;
+}
+
+export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
+  const input = useRef<HTMLInputElement | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [emptyOpen, setEmptyOpen] = useState(false);
+  const { dismissed, onDismissed: setDismissed } = p;
+  const [fit, setFit] = useState({ shown: Number.POSITIVE_INFINITY, wide: false });
+  const list = usePickList();
+
+  // The chips in the order shown: tags and collections, the kinds (lane VB's chip), the rest.
+  const kindsCondition: Condition | null =
+    p.kinds.length > 0 ? { type: "kinds", kinds: [...p.kinds] } : null;
+  const ordered: Shown[] = [];
+  const lead: Condition[] = p.chips.filter((c) => c.type === "tag" || c.type === "collection");
+  for (const c of lead
+    .concat(kindsCondition ? [kindsCondition] : [])
+    .concat(p.chips.filter((c) => c.type === "added" || c.type === "untagged"))) {
+    const name = c.type === "kinds" ? kindsChip(p.kinds) : conditionName(c, p.catalog);
+    if (name !== null) ordered.push({ condition: c, name });
+  }
+  const all = (): Search => ({
+    words: p.search,
+    conditions: [...p.chips, ...(kindsCondition ? [kindsCondition] : [])],
+  });
+  const remove = (c: Condition) => {
+    if (c.type === "kinds") p.onClearKinds();
+    else p.onChips(removeCondition(p.chips, c));
+  };
+  const add = (c: Condition) => {
+    if (c.type === "kinds") {
+      p.onKinds([...p.kinds, ...c.kinds.filter((k) => !p.kinds.includes(k))]);
+    } else p.onChips(addCondition(p.chips, c));
+  };
+
+  // The list under the capsule: a typed form's values (w5, w6), or an empty search's (w4).
+  const typed = focused ? typedForm(p.search) : null;
+  const offered: Choice[] = typed && dismissed !== p.search ? choices(typed, p.catalog) : [];
+  const empty = focused && emptyOpen && p.search.trim() === "" && offered.length === 0;
+  const recent = empty ? p.recent : [];
+  type Row = { key: string; choose(): void };
+  const rows: Row[] = offered.map((c, i) => ({
+    key: `c${i}`,
+    choose: () => {
+      if (!typed) return;
+      const next = choose({ words: p.search, conditions: [] }, typed, c.condition);
+      p.onSearch(next.words ? `${next.words} ` : "");
+      add(c.condition);
+    },
+  }));
+  if (empty) {
+    recent.forEach((s, i) => {
+      rows.push({
+        key: `r${i}`,
+        choose: () => {
+          setEmptyOpen(false);
+          p.onRestore(s);
+        },
+      });
+    });
+    for (const form of FORMS) {
+      rows.push({
+        key: `f${form}`,
+        choose: () => {
+          if (form === "untagged") add({ type: "untagged" });
+          else p.onSearch(FORM_TEXT[form]);
+          setEmptyOpen(false);
+          setDismissed(null);
+        },
+      });
+    }
+  }
+  const open = rows.length > 0;
+  const at = Math.min(list.active, rows.length - 1);
+  // The field drives the list as a combobox while the list is open.
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    const set = (name: string, value: string | null) =>
+      value === null ? el.removeAttribute(name) : el.setAttribute(name, value);
+    set("role", open ? "combobox" : null);
+    set("aria-expanded", open ? "true" : null);
+    set("aria-controls", open ? `${list.id}-list` : null);
+    set("aria-activedescendant", open ? `${list.id}-${at}` : null);
+  }, [open, at, list.id]);
+
+  // The keys of the field and of the chips (a listener on the capsule runs before the field's own,
+  // so Escape with the list open keeps the words).
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    const cap = input.current?.closest<HTMLElement>(".sq-search");
+    if (!cap || !input.current) return;
+    const controls = [
+      ...cap.querySelectorAll<HTMLElement>(
+        ".sq-tag:not([data-collapsed]):not(.sq-shell-search-chip-collapsed) .sq-tag-remove, .sq-shell-search-chip-more",
+      ),
+    ];
+    const take = () => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    if (e.target === input.current) {
+      const atStart = input.current.selectionStart === 0 && input.current.selectionEnd === 0;
+      if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        take();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        list.setActive((at + step + rows.length) % rows.length);
+      } else if (open && e.key === "Enter") {
+        take();
+        if (!e.repeat) rows[at]?.choose();
+      } else if (open && e.key === "Tab" && typed && offered[at]) {
+        take();
+        p.onSearch(complete(p.search, typed, offered[at].name));
+      } else if (open && e.key === "Escape") {
+        take();
+        setEmptyOpen(false);
+        setDismissed(p.search);
+      } else if (e.key === "Enter") {
+        p.onRemember(all());
+      } else if (e.key === "ArrowDown" && p.search.trim() === "") {
+        take();
+        setEmptyOpen(true);
+      } else if (e.key === "Backspace" && atStart && controls.length > 0) {
+        take();
+        const last = ordered.at(-1);
+        if (last) remove(last.condition);
+        else if (p.tag !== null) p.onClearTag();
+        else if (p.scope !== null) p.onClearScope();
+      } else if (e.key === "ArrowLeft" && atStart && controls.length > 0) {
+        take();
+        controls.at(-1)?.focus();
+      }
+      return;
+    }
+    const i = controls.indexOf(e.target as HTMLElement);
+    if (i < 0) return;
+    if (e.key === "ArrowLeft") {
+      take();
+      controls[Math.max(0, i - 1)]?.focus();
+    } else if (e.key === "ArrowRight") {
+      take();
+      (controls[i + 1] ?? input.current).focus();
+    } else if (
+      (e.key === "Backspace" || e.key === "Delete") &&
+      !controls[i]?.classList.contains("sq-shell-search-chip-more")
+    ) {
+      take();
+      controls[i]?.click();
+      // Focus stays in the capsule: the chip before, else the words.
+      requestAnimationFrame(() => (controls[i - 1] ?? input.current)?.focus());
+    }
+  };
+  // The field gives way to the list's own keys before the capsule's clear-on-Escape runs.
+  const setInput = useCallback(
+    (el: HTMLInputElement | null) => {
+      input.current = el;
+      const ref = p.searchRef;
+      if (typeof ref === "function") ref(el);
+      else if (ref) (ref as { current: HTMLInputElement | null }).current = el;
+    },
+    [p.searchRef],
+  );
+  useEffect(() => {
+    const cap = input.current?.closest<HTMLElement>(".sq-search");
+    const el = input.current;
+    if (!cap || !el) return;
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    const onDown = () => setEmptyOpen(true);
+    const onFocus = () => setFocused(true);
+    const onBlur = () => setFocused(false);
+    cap.addEventListener("keydown", onKey);
+    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("focus", onFocus);
+    el.addEventListener("blur", onBlur);
+    if (document.activeElement === el) setFocused(true);
+    return () => {
+      cap.removeEventListener("keydown", onKey);
+      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("focus", onFocus);
+      el.removeEventListener("blur", onBlur);
+    };
+  }, []);
+  // Leaving the field keeps a search with words or chips as a recent one, and closes the list.
+  const remembered = useRef({ search: all(), remember: p.onRemember });
+  remembered.current = { search: all(), remember: p.onRemember };
+  useEffect(() => {
+    if (focused) return;
+    setEmptyOpen(false);
+    remembered.current.remember(remembered.current.search);
+  }, [focused]);
+  useEffect(() => {
+    if (dismissed !== null && dismissed !== p.search) setDismissed(null);
+  }, [dismissed, p.search, setDismissed]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new list starts at its first row.
+  useEffect(() => list.setActive(0), [typed?.form, typed?.value, empty]);
+
+  // Decision 1 and 7: the capsule widens when its chips need it (or its list is open); chips that
+  // do not fit collapse into "+N" from the last backwards, and the words keep 96 px.
+  const [, setSize] = useState(0);
+  useEffect(() => {
+    const cap = input.current?.closest<HTMLElement>(".sq-search");
+    if (!cap) return;
+    const ro = new ResizeObserver(() => setSize(cap.clientWidth));
+    ro.observe(cap);
+    return () => ro.disconnect();
+  }, []);
+  // Measured after every render.
+  useLayoutEffect(() => {
+    const cap = input.current?.closest<HTMLElement>(".sq-search");
+    if (!cap || !input.current) return;
+    const style = getComputedStyle(cap);
+    const gap = Number.parseFloat(style.columnGap) || 0;
+    const pad = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+    let fixed = pad;
+    const chips: number[] = [];
+    let plus = PLUS_GUESS;
+    for (const el of cap.children) {
+      const w = (el as HTMLElement).offsetWidth;
+      if (el === input.current) continue;
+      if (el.matches("[data-collapsible], .sq-shell-kind-chip")) chips.push(w);
+      else if (el.matches(".sq-shell-search-chip-more")) plus = w;
+      else fixed += w + gap;
+    }
+    const rest = Number.parseFloat(style.getPropertyValue("--sq-search-width")) || 420;
+    const need = fixed + chips.reduce((s, w) => s + w + gap, 0) + WORDS_LEAST;
+    const wide = chips.length > 0 ? need > rest || open : open;
+    const room = cap.clientWidth - fixed - WORDS_LEAST;
+    let shown = chips.length;
+    const used = (k: number) =>
+      chips.slice(0, k).reduce((s, w) => s + w + gap, 0) + (k < chips.length ? plus + gap : 0);
+    while (shown > 0 && used(shown) > room) shown--;
+    if (shown !== fit.shown || wide !== fit.wide) setFit({ shown, wide });
+  });
+
+  const hidden = ordered.slice(Math.min(fit.shown, ordered.length));
+  // The board's words for what waits behind "+N" (w3).
+  const also = `Also: ${hidden.map((s) => s.name).join(" · ")}`;
+  const chipFor = (s: Shown, i: number): ReactElement => {
+    const collapsed = i >= fit.shown;
+    if (s.condition.type === "kinds") {
+      // Lane VB's chip, unchanged; it only learns to collapse with the others.
+      return (
+        <Tag
+          key="kinds"
+          className={`sq-shell-tag-token sq-shell-kind-chip${collapsed ? " sq-shell-search-chip-collapsed" : ""}`}
+          onRemove={p.onClearKinds}
+          removeLabel={`Remove ${s.name}`}
+        >
+          <Icon icon={p.kindIcon} size={14} />
+          <span className="sq-shell-tag-token-text">{s.name}</span>
+        </Tag>
+      );
+    }
+    return (
+      <Chip
+        key={JSON.stringify(s.condition)}
+        icon={iconOf(s.condition, p, p.kindIcon)}
+        name={s.name}
+        label={removeLabel(s.condition, s.name)}
+        tip={s.name}
+        collapsed={collapsed}
+        onRemove={() => {
+          remove(s.condition);
+          requestAnimationFrame(() => input.current?.focus());
+        }}
+      />
+    );
+  };
+  // The scope chip shows once a search starts: focus, words or a chip of this lane (lane VB's
+  // kinds alone keep the capsule as it was built).
+  const chipsShown = p.scope !== null && (focused || p.search !== "" || p.chips.length > 0);
+
+  return (
+    <div className="sq-shell-search">
+      <SearchField
+        label="Search this view"
+        // DERIVED: only text search exists in the core today, so the placeholder says so.
+        placeholder="Search by text"
+        shortcut="⌘F"
+        value={p.search}
+        onValueChange={p.onSearch}
+        // With a chip the capsule's clear button shows and clears words and chips (decision 8).
+        onClear={ordered.length > 0 || chipsShown ? p.onClearAll : undefined}
+        inputRef={setInput}
+        {...(fit.wide ? { className: "sq-shell-search-wide" } : {})}
+      >
+        {chipsShown && p.scope !== null ? (
+          <Chip
+            scope
+            icon={<Icon icon={FolderOpen} size={14} />}
+            name={`In ${p.scope}`}
+            label={`In ${p.scope}. Remove`}
+            tip="Remove to search the whole library"
+            onRemove={() => {
+              p.onClearScope();
+              requestAnimationFrame(() => input.current?.focus());
+            }}
+          />
+        ) : null}
+        {p.tag !== null ? (
+          <Tag
+            className="sq-shell-tag-token"
+            onRemove={p.onClearTag}
+            removeLabel={`Remove tag ${p.tag}`}
+          >
+            <span className="sq-shell-tag-token-text">{p.tag}</span>
+          </Tag>
+        ) : null}
+        {ordered.map(chipFor)}
+        {hidden.length > 0 ? (
+          <Menu>
+            <Tooltip content={also}>
+              <MenuTrigger
+                render={
+                  <button
+                    type="button"
+                    className="sq-unbutton sq-tag sq-shell-search-chip-more"
+                    aria-label={also}
+                  />
+                }
+              >
+                +{hidden.length}
+              </MenuTrigger>
+            </Tooltip>
+            <MenuContent align="start">
+              {hidden.map((s) => (
+                <MenuItem
+                  key={JSON.stringify(s.condition)}
+                  icon={iconOf(s.condition, p, p.kindIcon)}
+                  label={removeLabel(s.condition, s.name)}
+                  onClick={() => {
+                    remove(s.condition);
+                    requestAnimationFrame(() => input.current?.focus());
+                  }}
+                >
+                  <bdi className="sq-shell-search-chip-more-name">{s.name}</bdi>
+                  <Icon icon={X} size={12} />
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        ) : null}
+      </SearchField>
+      {open ? (
+        <div
+          className="sq-glass sq-menu sq-shell-suggest"
+          data-material="overlay"
+          onPointerDown={(e) => e.preventDefault()}
+        >
+          <div
+            role="listbox"
+            id={`${list.id}-list`}
+            // The list's title names it; no board gives a name for the others.
+            aria-label={typed ? TYPED_TITLES[typed.form] : undefined}
+          >
+            {typed && offered.length > 0 && TYPED_TITLES[typed.form] ? (
+              <div className="sq-menu-group-label" role="presentation">
+                {TYPED_TITLES[typed.form]}
+              </div>
+            ) : null}
+            {offered.map((c, i) => (
+              <Option
+                key={rows[i]?.key}
+                id={`${list.id}-${i}`}
+                on={i === at}
+                row={rows[i]}
+                list={list}
+                i={i}
+              >
+                <span className="sq-shell-suggest-icon">{iconOf(c.condition, p, p.kindIcon)}</span>
+                <bdi className="sq-menu-label">{marked(c.name, typed?.value ?? "")}</bdi>
+                {c.count === undefined ? null : (
+                  <span className="sq-menu-shortcut">{items(c.count)}</span>
+                )}
+              </Option>
+            ))}
+            {recent.length > 0 ? (
+              <div className="sq-menu-group-label" role="presentation">
+                Recent
+              </div>
+            ) : null}
+            {recent.map((s, j) => {
+              const i = offered.length + j;
+              return (
+                <Option
+                  key={rows[i]?.key}
+                  id={`${list.id}-${i}`}
+                  on={i === at}
+                  row={rows[i]}
+                  list={list}
+                  i={i}
+                >
+                  <Icon icon={History} />
+                  {s.conditions.map((c) => {
+                    const name =
+                      c.type === "kinds" ? kindsChip(c.kinds) : conditionName(c, p.catalog);
+                    return (
+                      <span key={JSON.stringify(c)} className="sq-tag sq-shell-search-chip">
+                        {iconOf(c, p, p.kindIcon)}
+                        <bdi className="sq-shell-tag-token-text">{name}</bdi>
+                      </span>
+                    );
+                  })}
+                  <bdi className="sq-menu-label">{s.words}</bdi>
+                </Option>
+              );
+            })}
+            {empty ? (
+              <>
+                {recent.length > 0 ? (
+                  <div className="sq-menu-separator" role="presentation" />
+                ) : null}
+                <div className="sq-menu-group-label" role="presentation">
+                  Add a condition
+                </div>
+                <div className="sq-shell-suggest-forms" role="presentation">
+                  {FORMS.map((form, j) => {
+                    const i = recent.length + j;
+                    return (
+                      <Option
+                        key={form}
+                        id={`${list.id}-${i}`}
+                        on={i === at}
+                        row={rows[i]}
+                        list={list}
+                        i={i}
+                        button
+                      >
+                        <Icon icon={FORM_ICONS[form]} size={14} />
+                        {FORM_LABELS[form]}
+                      </Option>
+                    );
+                  })}
+                </div>
+              </>
+            ) : null}
+          </div>
+          <div className="sq-shell-suggest-foot" aria-hidden="true">
+            {empty ? (
+              <>
+                Or type
+                {FORMS.map((f) => (
+                  <Kbd key={f} variant="key">
+                    {FORM_TEXT[f]}
+                  </Kbd>
+                ))}
+              </>
+            ) : typed?.form === "added" ? (
+              <>
+                <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">↑</Kbd>
+                <Kbd variant="key">↓</Kbd> Move
+              </>
+            ) : (
+              <>
+                <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">⇥</Kbd> Complete{" "}
+                <Kbd variant="key">esc</Kbd> Keep as words
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Option(props: {
+  id: string;
+  on: boolean;
+  row: { choose(): void } | undefined;
+  list: ReturnType<typeof usePickList>;
+  i: number;
+  button?: boolean;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: keys are handled by the field.
+    // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the field.
+    <div
+      id={props.id}
+      role="option"
+      aria-selected={props.on}
+      className={props.button ? "sq-unbutton sq-button sq-shell-suggest-form" : "sq-menu-item"}
+      data-variant={props.button ? "neutral" : undefined}
+      data-size={props.button ? "sm" : undefined}
+      data-highlighted={props.on ? "" : undefined}
+      onPointerMove={() => !props.on && props.list.setActive(props.i)}
+      // The second click of a double click lands on the row that took this one's place.
+      onClick={(e) => e.detail <= 1 && props.row?.choose()}
+    >
+      {props.children}
+    </div>
+  );
+}

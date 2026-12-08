@@ -2,7 +2,8 @@
 // (HostServices.preferences): one table of every preference the interface knows, and one hook.
 // Nothing in the interface reads or writes a preference any other way.
 
-import type { ItemSort } from "@squurl/api/types";
+import { ItemKindValues, type ItemSort } from "@squurl/api/types";
+import { DATE_RANGES, RECENT_MAX, type Search } from "@squurl/data";
 import {
   createContext,
   createElement,
@@ -30,6 +31,24 @@ function entry<T>(key: string, schema: z.ZodMiniType<T>, fallback: NoInfer<T>): 
   return { key, schema, fallback };
 }
 
+const ID = z.string().check(z.maxLength(64));
+const RECENT_SCHEMA = z
+  .array(
+    z.object({
+      words: z.string(),
+      conditions: z.array(
+        z.union([
+          z.object({ type: z.literal("tag"), id: ID }),
+          z.object({ type: z.literal("collection"), id: ID }),
+          z.object({ type: z.literal("kinds"), kinds: z.array(z.enum(ItemKindValues)) }),
+          z.object({ type: z.literal("added"), range: z.enum(DATE_RANGES) }),
+          z.object({ type: z.literal("untagged") }),
+        ]),
+      ),
+    }),
+  )
+  .check(z.maxLength(RECENT_MAX)) as unknown as z.ZodMiniType<Search[]>;
+
 /** Every preference the interface keeps. A lane that needs another adds its entry here. */
 export const PREFERENCES = {
   /** The card size, as the View menu and the command palette offer it. */
@@ -38,7 +57,17 @@ export const PREFERENCES = {
   order: entry<ItemSort>("library.order", z.enum(ORDERS), "newest"),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */
   imageTextSeen: entry<boolean>("notes.imageTextSeen", z.boolean(), false),
+  /**
+   * A library's recent searches (round 11, board 3): words and chips by id, newest first. Kept
+   * under one key per library: read and write it through `perLibrary`.
+   */
+  recentSearches: entry<Search[]>("search.recent", RECENT_SCHEMA, []),
 } as const;
+
+/** An entry kept once for each library: its key, a colon and the library's id, unchanged. */
+export function perLibrary<T>(preference: Preference<T>, libraryId: string): Preference<T> {
+  return { ...preference, key: `${preference.key}:${libraryId}` };
+}
 
 /** Stored text as the entry's value: the fallback when absent, not JSON, or refused. */
 export function readPreference<T>(preference: Preference<T>, stored: string | undefined): T {

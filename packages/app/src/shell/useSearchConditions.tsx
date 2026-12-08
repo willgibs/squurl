@@ -1,0 +1,145 @@
+// The search's conditions as the shell holds them (round 11, board 3): the chips beside the
+// words, the filter they make, and the recent searches kept on this Mac for each library.
+import type { CollectionID, ItemFilter, ItemKind, RGB24 } from "@squurl/api/types";
+import {
+  type Catalog,
+  type Condition,
+  conditionsFilter,
+  fitSearches,
+  liveSearches,
+  remember,
+  type Search,
+} from "@squurl/data";
+import { RailMosaic } from "@squurl/ui";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { fullName } from "../collections/names.ts";
+import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
+import { tagName } from "./labels.ts";
+import type { SearchConditions } from "./SearchCapsule.tsx";
+import { collectionOf, KINDS, type ViewId } from "./views.ts";
+
+/** The preference store's limit for one value, in bytes of UTF-8 (lane PF1). */
+const VALUE_MAX = 16_384;
+const EMPTY = "var(--sq-fill-control)";
+const hex = (c: RGB24 | null | undefined) =>
+  c === null || c === undefined ? EMPTY : `#${c.toString(16).padStart(6, "0")}`;
+
+/** A number that changes at each midnight while `on`: a date range is worked out again. */
+function useDay(on: boolean): number {
+  const [day, setDay] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new day waits for the next.
+  useEffect(() => {
+    if (!on) return;
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+    const t = setTimeout(() => setDay((d) => d + 1), next - now.getTime() + 1000);
+    return () => clearTimeout(t);
+  }, [on, day]);
+  return day;
+}
+
+export interface SearchConditionsState {
+  chips: readonly Condition[];
+  setChips(list: Condition[]): void;
+  /** The conditions' part of the filter (kinds go their own way, as lane VB built). */
+  filter: ItemFilter;
+  props: SearchConditions;
+}
+
+export function useSearchConditions(o: {
+  initial: readonly Condition[] | undefined;
+  libraryId: string | undefined;
+  tags: readonly { id: string; name: string; itemCount: number }[];
+  collections: readonly { id: string; name: string; itemCount: number }[];
+  mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
+  view: ViewId;
+  onView(view: ViewId): void;
+  search: string;
+  setSearch(text: string): void;
+  setKinds(kinds: readonly ItemKind[]): void;
+  focusSearch(): void;
+}): SearchConditionsState {
+  const [chips, setChips] = useState<readonly Condition[]>(o.initial ?? []);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const day = useDay(chips.some((c) => c.type === "added"));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `day` works the ranges out again.
+  const filter = useMemo(() => conditionsFilter(chips, { now: new Date() }), [chips, day]);
+  const catalog = useMemo<Catalog>(
+    () => ({
+      tags: o.tags.map((t) => ({ id: t.id as never, name: tagName(t), count: t.itemCount })),
+      collections: o.collections.map((c) => ({
+        id: c.id as never,
+        name: fullName(c),
+        count: c.itemCount,
+      })),
+      kinds: KINDS.map((k) => ({ id: k.id, name: k.label })),
+    }),
+    [o.tags, o.collections],
+  );
+  const pref = useMemo(
+    () => perLibrary(PREFERENCES.recentSearches, o.libraryId ?? "none"),
+    [o.libraryId],
+  );
+  const [stored, store] = usePreference(pref);
+  const recent = useMemo(() => liveSearches(stored, catalog), [stored, catalog]);
+  const { mosaics, onView, setSearch, setKinds, focusSearch, view, libraryId } = o;
+  const scopeId = collectionOf(view);
+  const scope = scopeId ? (catalog.collections.find((c) => c.id === scopeId)?.name ?? null) : null;
+
+  const onRemember = useCallback(
+    (s: Search) => {
+      if (!libraryId) return;
+      const next = fitSearches(remember(recent, s), VALUE_MAX);
+      if (JSON.stringify(next) !== JSON.stringify(stored)) store(next);
+    },
+    [libraryId, recent, stored, store],
+  );
+  const markOf = useCallback(
+    (id: CollectionID): ReactNode => {
+      const m = mosaics.get(id) ?? [];
+      return <RailMosaic colours={[hex(m[0]), hex(m[1]), hex(m[2]), hex(m[3])]} />;
+    },
+    [mosaics],
+  );
+  const props = useMemo<SearchConditions>(
+    () => ({
+      chips,
+      onChips: setChips,
+      catalog,
+      markOf,
+      scope,
+      onClearScope: () => onView("all"),
+      recent,
+      dismissed,
+      onDismissed: setDismissed,
+      onRemember,
+      onRestore: (s) => {
+        setSearch(s.words);
+        setChips(s.conditions.filter((c) => c.type !== "kinds"));
+        const k = s.conditions.find((c) => c.type === "kinds");
+        setKinds(k?.type === "kinds" ? k.kinds : []);
+        focusSearch();
+      },
+      onClearAll: () => {
+        setSearch("");
+        setChips([]);
+        setKinds([]);
+        focusSearch();
+      },
+    }),
+    [
+      chips,
+      catalog,
+      markOf,
+      scope,
+      onView,
+      recent,
+      dismissed,
+      onRemember,
+      setSearch,
+      setKinds,
+      focusSearch,
+    ],
+  );
+  return { chips, setChips, filter, props };
+}

@@ -1,0 +1,4 @@
+- Preference keys allow "_" (`isKey` in PreferenceCommands.swift: `._:-`); check the Swift rule before working around it. A zod limit inside a stored list's schema throws the WHOLE list away on read: never cap a field tighter than what is written.
+- `queryFor` must not send `collectionId`/`tagId` beside `collectionIds`/`tagIds`: the view's own id joins the list when chips are there.
+- A list row or a button that changes what is under the pointer needs `e.detail <= 1` on its click, or the second click of a double click chooses the row that took its place.
+- At the search's least width (200 px, agent capsule showing) "+N" itself leaves the words about 85 px, under the 96 px rule; the width test in search-chips.spec.ts allows exactly that case.
