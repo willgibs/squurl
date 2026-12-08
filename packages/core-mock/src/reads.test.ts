@@ -103,7 +103,7 @@ test("a change by the client between two reads of one command keeps them apart",
   await call(agent, "items.get", { ids: [id] }, "");
   await call(agent, "items.query", { limit: 1 }, "");
   const rows = await history();
-  expect(rows.map((a) => [a.command, a.read?.calls])).toEqual([
+  expect(rows.map((a) => [a.command, (a.read as { calls: number } | undefined)?.calls])).toEqual([
     ["items.query", 1],
     ["items.get", 1],
     ["items.add", undefined],
