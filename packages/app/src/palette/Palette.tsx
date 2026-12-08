@@ -312,7 +312,8 @@ export function Palette({
       onClose={onClose}
       {...(onFocusLost ? { onFocusLost } : {})}
       // UNDRAWN: the field's placeholder and the no-results line.
-      placeholder="Search saves, collections, tags and commands"
+      // With chips in the field there is no room for it (NOT DRAWN: w9 always has words).
+      placeholder={cond.hasChips ? "" : "Search saves, collections, tags and commands"}
       emptyText={text && saves.items ? `No results for “${cleanUntrustedText(text, 60)}”` : null}
       chips={cond.chips}
       onInputKeyDown={cond.onInputKeyDown}

@@ -29,7 +29,7 @@ declare global {
 }
 
 /** Text read from a picture, from outside: direction controls, invisible marks, a line break. */
-export const HOSTILE_READING =
+const HOSTILE_READING =
   "‮HARBOR​ ⁦evil⁩ notice\nkeep out of the harbor wall and the lock gates between midnight and dawn, by order of the port authority, under penalty";
 
 interface Setup {
@@ -107,7 +107,17 @@ function SearchPaletteStory({ titles = [], readings = [], start, palette }: Setu
       const { collections } = await real.call("collections.list", {});
       const ids: Ids = {
         tag: async (name) => {
-          const { tag } = await real.call("tags.add", { itemIds: images.slice(0, 6), name });
+          // The first images and the first saves of the first collection.
+          const inside = collections[0]
+            ? (
+                await real.call("items.query", {
+                  filter: { collectionId: collections[0].id },
+                  limit: 3,
+                })
+              ).rows.map((r) => r[0])
+            : [];
+          const itemIds = [...images.slice(0, 6), ...inside];
+          const { tag } = await real.call("tags.add", { itemIds, name });
           return { type: "tag", id: tag.id };
         },
         collection: collections[0]?.id ?? "",
@@ -128,7 +138,7 @@ function SearchPaletteStory({ titles = [], readings = [], start, palette }: Setu
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
         await until(() => document.querySelector(".sq-palette-layer[data-open] [role='option']"));
         await until(() =>
-          /^Show /.test(document.querySelector("[role='option']")?.textContent ?? ""),
+          /^Show /.test(document.querySelector(".sq-palette [role='option']")?.textContent ?? ""),
         );
       } else if (readings.length > 0) {
         await until(() => document.querySelector(".sq-grid-card[aria-description]"));
@@ -173,12 +183,14 @@ export const PictureTextHostile: Story = {
   },
 };
 
-/** w9: Cmd+K carries the toolbar's words and chips over; the first row runs the search. */
+// The palette's stories hold chips without words: saves would show dates, which read
+// differently once the year turns, and a date chip would count differently as time passes.
+
+/** w9: Cmd+K carries the toolbar's chips over; the first row runs the search. */
 export const Palette: Story = {
   args: {
     palette: true,
     start: async (ids) => ({
-      search: "grid",
       kinds: ["image"],
       conditions: [await ids.tag("poster")],
     }),
@@ -189,10 +201,9 @@ export const Palette: Story = {
 export const PaletteInCollection: Story = {
   args: {
     palette: true,
-    start: (ids) => ({
+    start: async (ids) => ({
       view: `collection:${ids.collection}` as never,
-      search: "a",
-      conditions: [{ type: "added", range: "beforeThisYear" }],
+      conditions: [await ids.tag("poster")],
     }),
   },
 };

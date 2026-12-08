@@ -28,6 +28,8 @@ export interface PaletteOption {
   hint?: string;
   /** A 40 px row (commands) instead of 48 px. */
   compact?: boolean;
+  /** Its title is not an answer to the typed text: no part of it is drawn bold. */
+  plain?: boolean;
 }
 
 export interface PaletteGroup {
@@ -69,8 +71,11 @@ export interface CommandPaletteProps {
   defaultActive?: string;
   /** Drawn in the field before the text: a search's chips. */
   chips?: ReactNode;
-  /** A key in the field, before the palette's own: preventing its default keeps it from them. */
-  onInputKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+  /**
+   * A key in the field (its `target`), before the palette's own: preventing its default keeps it
+   * from them.
+   */
+  onInputKeyDown?: (e: KeyboardEvent<HTMLElement>) => void;
 }
 
 /** The first case-insensitive match of `needle` in `text`, as [before, match, after]. */
@@ -209,7 +214,7 @@ export function CommandPalette({
     e.stopPropagation();
     if (composing(e)) return;
     if (onInputKeyDown && e.target === input.current) {
-      onInputKeyDown(e as KeyboardEvent<HTMLInputElement>);
+      onInputKeyDown(e);
       if (e.defaultPrevented) return;
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -330,11 +335,11 @@ export function CommandPalette({
                       {o.leading}
                       {o.subtitle ? (
                         <span className="sq-palette-text">
-                          <Title text={o.title} match={match} />
+                          <Title text={o.title} match={o.plain ? undefined : match} />
                           <span className="sq-palette-subtitle">{o.subtitle}</span>
                         </span>
                       ) : (
-                        <Title text={o.title} match={match} />
+                        <Title text={o.title} match={o.plain ? undefined : match} />
                       )}
                       {o.shortcut ? (
                         <span className="sq-palette-end">

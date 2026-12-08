@@ -197,8 +197,8 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
     else if (tag || scope) setView("all");
   }, [shown, conds, tag, scope]);
 
-  const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const el = e.currentTarget;
+  const onInputKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const el = e.target as HTMLInputElement;
     const atStart = el.selectionStart === 0 && el.selectionEnd === 0;
     if (e.key === "Backspace" && atStart && (shown.length > 0 || tag || scope)) {
       e.preventDefault();
@@ -275,6 +275,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
             id: "search:run",
             title: `Show ${total.toLocaleString()} ${total === 1 ? "item" : "items"} in ${place}`,
             compact: true,
+            plain: true,
             shortcut: ["↵"],
             leading: (
               <PaletteTile compact>
@@ -296,6 +297,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
       id: "search:clear",
       title: "Clear conditions",
       compact: true,
+      plain: true,
       leading: (
         <PaletteTile compact>
           <Icon icon={X} size={14} />
