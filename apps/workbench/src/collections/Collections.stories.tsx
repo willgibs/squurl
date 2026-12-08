@@ -268,7 +268,7 @@ export const Colour: Story = {
       );
       card.focus();
       key(card, { key: "F10", shiftKey: true });
-      (await until(() => menuItem("Colour…"))).click();
+      (await until(() => menuItem("Color…"))).click();
       await until(() => document.querySelector(".sq-collections-swatches"));
     },
   },

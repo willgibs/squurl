@@ -130,7 +130,7 @@ test("reorder by dragging and by keyboard, each undoable", async ({ page }) => {
   await expect.poll(() => names(page)).toEqual(order);
 });
 
-test("the card menu sets a colour and is reachable from the keyboard", async ({ page }) => {
+test("the card menu sets a color and is reachable from the keyboard", async ({ page }) => {
   await toCollections(page);
   const swiss = card(page, "Swiss");
   await focusCard(page, swiss);
@@ -141,9 +141,9 @@ test("the card menu sets a colour and is reachable from the keyboard", async ({ 
   await expect(menu).toBeHidden();
   await expect(swiss).toBeFocused();
   await page.keyboard.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Colour…" }).click();
+  await page.getByRole("menuitem", { name: "Color…" }).click();
   await page.getByRole("button", { name: "Cobalt" }).click();
-  await expect(page.getByText("Changed the colour of Swiss")).toBeVisible();
+  await expect(page.getByText("Changed the color of Swiss")).toBeVisible();
   await expect(card(page, "Swiss")).toHaveAccessibleName(/, Cobalt$/);
   await expect(card(page, "Swiss")).toBeFocused();
 });

@@ -309,7 +309,7 @@ describe("replaceRows", () => {
     expect(ctl.rows.count).toBe(50);
   });
 
-  it("honours a larger top inset for the floating toolbar", async () => {
+  it("honors a larger top inset for the floating toolbar", async () => {
     const ctl = new GridController<number, { id: number }>({
       columns: 2,
       padding: 16,

@@ -42,7 +42,7 @@ const preview: Preview = {
   decorators: [withRoot],
   globalTypes: {
     scheme: {
-      description: "Colour scheme",
+      description: "Color scheme",
       toolbar: {
         title: "Scheme",
         icon: "circlehollow",

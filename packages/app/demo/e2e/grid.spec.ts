@@ -197,7 +197,7 @@ test("arrow keys move a roving focus spatially and keep it mounted", async ({ pa
   expect(end.idx).toBe(end.last);
 });
 
-test("arrow keys follow the layout's spatial neighbours", async ({ page }) => {
+test("arrow keys follow the layout's spatial neighbors", async ({ page }) => {
   await load(page, "?cols=4");
   const card = (await onScreen(page))[2];
   if (!card) throw new Error("no card");

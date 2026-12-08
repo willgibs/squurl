@@ -690,7 +690,7 @@ function CollectionMenu({
           onColour();
         }}
       >
-        Colour…
+        Color…
       </MenuItem>
       {c.coverItemId ? (
         <MenuItem onClick={onResetCover}>Show newest items as cover</MenuItem>
@@ -725,7 +725,7 @@ function ColourPicker({
 }): ReactElement {
   return (
     <PopoverContent
-      title={`Colour of ${displayName(c)}`}
+      title={`Color of ${displayName(c)}`}
       anchor={anchor}
       align="start"
       className="sq-collections-colours"
@@ -743,7 +743,7 @@ function ColourPicker({
         ))}
       </div>
       <Button variant="neutral" size="sm" disabled={!c.color} onClick={() => onPick(null)}>
-        No colour
+        No color
       </Button>
     </PopoverContent>
   );

@@ -22,7 +22,7 @@ export type PairingLevel = "read" | "add" | "organize";
 const LEVELS: readonly { level: PairingLevel; name: string; desc: string }[] = [
   { level: "read", name: "Read", desc: "See saves, collections and tags" },
   { level: "add", name: "Add", desc: "Also save new items to your Inbox" },
-  { level: "organize", name: "Organise", desc: "Also tag, file, arrange and move to Trash" },
+  { level: "organize", name: "Organize", desc: "Also tag, file, arrange and move to Trash" },
 ];
 
 /** Neither button takes input for this long after the panel appears. */

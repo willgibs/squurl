@@ -169,7 +169,7 @@ export function useCollections({
     (c: Collection, hex: HexColor | null) => {
       if ((c.color ?? null) === hex) return Promise.resolve();
       return change(
-        "Could not change the colour",
+        "Could not change the color",
         // Laid over whatever the list holds now (another pending change may have renamed it).
         (list) =>
           list.map((x) => {
@@ -179,7 +179,7 @@ export function useCollections({
             return rest;
           }),
         () => updateCollection(client, c.id, { color: hex }),
-        hex ? `Changed the colour of ${displayName(c)}` : `Removed the colour of ${displayName(c)}`,
+        hex ? `Changed the color of ${displayName(c)}` : `Removed the color of ${displayName(c)}`,
       );
     },
     [change, client],

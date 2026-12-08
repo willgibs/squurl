@@ -7,7 +7,7 @@ const markup = (props: Partial<FocusMorphLayerProps<string>>) =>
   renderToStaticMarkup(createElement(FocusMorphLayer<string>, { host: () => null, ...props }));
 
 describe("FocusMorphLayer", () => {
-  it("is not a modal dialog while closed, even when labelled", () => {
+  it("is not a modal dialog while closed, even when labeled", () => {
     const closed = markup({ label: "Dune" });
     expect(closed).not.toContain("aria-modal");
     expect(closed).not.toContain('role="dialog"');

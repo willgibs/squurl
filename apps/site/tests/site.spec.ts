@@ -208,7 +208,7 @@ test("the page's keys, scrolling and text selection are never taken by the demo"
   for (const key of ["ControlOrMeta+k", "ControlOrMeta+f", "ControlOrMeta+z", "ControlOrMeta+a"]) {
     await page.keyboard.press(key);
   }
-  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("Organise");
+  expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toContain("Organize");
   await page.keyboard.type("poster");
   for (const key of ["ArrowRight", "Enter", "Delete", "ArrowDown", "PageDown"]) {
     await page.keyboard.press(key);

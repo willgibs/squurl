@@ -49,13 +49,13 @@ function ColourPopover({ tone, open }: { tone: Tone; open?: boolean }) {
         <Glass style={{ padding: 4 }}>
           <PopoverTrigger
             render={
-              <IconButton label="Search by colour">
+              <IconButton label="Search by color">
                 <Icon icon={Palette} />
               </IconButton>
             }
           />
         </Glass>
-        <PopoverContent title="Colour" align="center">
+        <PopoverContent title="Color" align="center">
           <div className="sq-swatch-row">
             {colours.map(([name, c]) => (
               <SwatchButton
@@ -133,8 +133,8 @@ function Tip({ tone, open }: { tone: Tone; open?: boolean }) {
   return (
     <Stage tone={tone}>
       <Glass style={{ padding: 4 }}>
-        <Tooltip content="Search by colour" keys={["⌘", "⇧", "C"]} {...(open ? { open } : {})}>
-          <IconButton label="Search by colour">
+        <Tooltip content="Search by color" keys={["⌘", "⇧", "C"]} {...(open ? { open } : {})}>
+          <IconButton label="Search by color">
             <Icon icon={Palette} />
           </IconButton>
         </Tooltip>
@@ -153,8 +153,8 @@ export const TooltipNeighbours: Story = {
   render: () => (
     <Stage tone="pale">
       <Glass style={{ padding: 4, display: "flex", gap: 2 }}>
-        <Tooltip content="Search by colour">
-          <IconButton label="Search by colour">
+        <Tooltip content="Search by color">
+          <IconButton label="Search by color">
             <Icon icon={Palette} />
           </IconButton>
         </Tooltip>

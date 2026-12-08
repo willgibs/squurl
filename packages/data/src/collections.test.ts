@@ -50,7 +50,7 @@ async function itemIds(client: CoreClient, n: number): Promise<ItemID[]> {
 }
 
 describe("collection commands", () => {
-  it("create, rename, recolour and delete are each undoable", async () => {
+  it("create, rename, recolor and delete are each undoable", async () => {
     const lib = new MockLibrary({ items: 5 });
     const client = connect(lib);
     const before = (await client.call("collections.list")).collections.length;

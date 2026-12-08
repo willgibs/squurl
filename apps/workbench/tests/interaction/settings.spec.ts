@@ -120,18 +120,18 @@ test("a level change and a revoke show as pending, then as confirmed or refused"
   await toggleKey(page);
   const access = group(page, "Claude Desktop’s access");
   await mock(page, "hold", "clients.update");
-  await access.getByRole("button", { name: "Organise" }).click();
-  await expect(settings(page).getByText("Changing to Organise…")).toBeVisible();
+  await access.getByRole("button", { name: "Organize" }).click();
+  await expect(settings(page).getByText("Changing to Organize…")).toBeVisible();
   await expect(access.getByRole("button", { name: "Read" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await mock(page, "release", "clients.update");
-  await expect(access.getByRole("button", { name: "Organise" })).toHaveAttribute(
+  await expect(access.getByRole("button", { name: "Organize" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(settings(page).getByText("Changing to Organise…")).toHaveCount(0);
+  await expect(settings(page).getByText("Changing to Organize…")).toHaveCount(0);
   // A refused revoke: Cursor stays paired, and the error says so until dismissed.
   await page.evaluate(() => window.__settingsMock?.fail("clients.revoke", true));
   await settings(page).getByRole("button", { name: "More for Cursor" }).click();
@@ -175,8 +175,8 @@ test("changing a permission goes through clients.update", async ({ page }) => {
     "aria-pressed",
     "true",
   );
-  await access.getByRole("button", { name: "Organise" }).click();
-  await expect(access.getByRole("button", { name: "Organise" })).toHaveAttribute(
+  await access.getByRole("button", { name: "Organize" }).click();
+  await expect(access.getByRole("button", { name: "Organize" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

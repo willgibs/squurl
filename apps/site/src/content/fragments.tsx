@@ -199,7 +199,7 @@ export function OrganiseFragment(): ReactElement {
 
 const WAYS = [
   ["By text", "Including words inside images"],
-  ["By colour", "Pick one, or pick from screen"],
+  ["By color", "Pick one, or pick from screen"],
   ["By likeness", "More like the one you’re looking at"],
 ] as const;
 
@@ -236,14 +236,14 @@ export function FindFragment(): ReactElement {
 const POINTS = [
   ["Off until you turn it on", "Agents can’t reach your library until you allow it in Settings."],
   ["Each app asks once", "You see which app is asking, and where it lives on your Mac."],
-  ["You choose how far it goes", "Read, Add or Organise. Nothing can delete for good."],
+  ["You choose how far it goes", "Read, Add or Organize. Nothing can delete for good."],
   ["Every action is logged", "See what happened, and undo any of it."],
 ] as const;
 
 const LEVELS = [
   ["Read", "See saves, collections and boards"],
   ["Add", "Also save new items to your Inbox"],
-  ["Organise", "Also tag, file, arrange and move to Trash"],
+  ["Organize", "Also tag, file, arrange and move to Trash"],
 ] as const;
 
 /** The consent points beside the pairing panel (recipes 15 and 15a), on its plate. */
@@ -312,10 +312,7 @@ export function AgentsFragment(): ReactElement {
 const PRIVACY = [
   ["No account", "Open it and start. There is nothing to sign up for."],
   ["No subscription", "Squurl is free."],
-  [
-    "Nothing leaves your Mac",
-    "Your library, its search and its colour index all live on your Mac.",
-  ],
+  ["Nothing leaves your Mac", "Your library, its search and its color index all live on your Mac."],
 ] as const;
 
 export function PrivacyFragment(): ReactElement {
