@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deflateSync, inflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
 
 export type Cell = { x: number; y: number; kind: "cap" | "nut" };
 export type Mark = {
@@ -18,16 +18,43 @@ const CAP = [0x8e, 0x8e, 0x93];
 const NUT = [0x16, 0x16, 0x16];
 const SS = 16; // samples per pixel side for the tile's corner and rim
 
-/** The acorn's cells from a master: rects in the crispEdges group, `unit` drawing units per cell. */
-export function readCells(svg: string, unit: number, ox: number, oy: number): Cell[] {
-  const body = svg.split("crispEdges")[1] ?? "";
-  const re = /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#[0-9A-F]{6})"\/>/g;
+/** The acorn's cells from a master: rects in the crispEdges group, `unit` drawing units per cell, on a
+ * `cols` by `rows` grid. Anything else in the group (another color, a cell off the grid or outside
+ * it, a cell drawn twice) is an error, so a damaged master never makes a wrong picture. */
+export function readCells(
+  svg: string,
+  unit: number,
+  ox: number,
+  oy: number,
+  cols: number,
+  rows: number,
+): Cell[] {
+  const parts = svg.split('<g shape-rendering="crispEdges">');
+  const body = parts[1]?.split("</g>")[0] ?? "";
+  if (parts.length !== 2 || !svg.trimEnd().endsWith("</g></svg>") || body === "")
+    throw new Error("a master needs one crispEdges group of rects, closed by </g></svg>");
+  const rects = body.match(/<[^<]*/g) ?? [];
+  const seen = new Set<string>();
   const cells: Cell[] = [];
-  for (const m of body.matchAll(re)) {
-    const [x, y, w] = [Number(m[1]), Number(m[2]), Number(m[3])];
-    const kind = m[5] === "#8E8E93" ? "cap" : "nut";
-    for (let k = 0; k < w / unit; k++)
-      cells.push({ x: (x - ox) / unit + k, y: (y - oy) / unit, kind });
+  for (const r of rects) {
+    const m =
+      /^<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" fill="(#8E8E93|#161616)"\/>$/.exec(
+        r,
+      );
+    const [x, y, w, h] = [1, 2, 3, 4].map((i) => Number(m?.[i]));
+    if (!m || (x - ox) % unit || (y - oy) % unit || w % unit || !w || h !== unit)
+      throw new Error(`not a whole cell of the acorn in one of its two colors: ${r}`);
+    for (let k = 0; k < w / unit; k++) {
+      const c: Cell = {
+        x: (x - ox) / unit + k,
+        y: (y - oy) / unit,
+        kind: m[5] === "#8E8E93" ? "cap" : "nut",
+      };
+      if (c.x < 0 || c.y < 0 || c.x >= cols || c.y >= rows || seen.has(`${c.x},${c.y}`))
+        throw new Error(`a cell outside the ${cols} by ${rows} grid or drawn twice: ${r}`);
+      seen.add(`${c.x},${c.y}`);
+      cells.push(c);
+    }
   }
   return cells;
 }
@@ -126,31 +153,6 @@ export function encodePng(n: number, rgba: Uint8Array): Buffer {
   ]);
 }
 
-/** What a PNG of ours holds (header and inflated rows), or null if any chunk is damaged. zlib's
- * output may differ between builds of zlib, so the check compares this rather than the bytes. */
-export function pngContent(png: Buffer): string | null {
-  if (!png.subarray(0, 8).equals(SIG)) return null;
-  const parts: Buffer[] = [];
-  for (let p = 8; p < png.length; ) {
-    const len = png.readUInt32BE(p);
-    const td = png.subarray(p + 4, p + 8 + len);
-    if (td.length !== len + 4 || crc32(td) !== png.readUInt32BE(p + 8 + len)) return null;
-    parts.push(td);
-    p += 12 + len;
-  }
-  try {
-    return parts
-      .map((td) =>
-        (td.subarray(0, 4).toString() === "IDAT" ? inflateSync(td.subarray(4)) : td).toString(
-          "base64",
-        ),
-      )
-      .join(".");
-  } catch {
-    return null;
-  }
-}
-
 const WHITE = "srgb:1.00000,1.00000,1.00000,1.00000";
 const DARK_NUT = "srgb:0.89804,0.89804,0.90588,1.00000"; // #E5E5E7
 
@@ -183,8 +185,15 @@ const ICON_JSON = {
 /** Every made file, by its path from the repository's root. */
 export function render(root: string): Map<string, Buffer> {
   const app = readFileSync(join(root, "brand/icon/app-icon.svg"), "utf8");
-  const big = readCells(app, 4, 36, 32);
-  const micro = readCells(readFileSync(join(root, "brand/icon/acorn-16.svg"), "utf8"), 1, 0, 0);
+  const big = readCells(app, 4, 36, 32, 14, 16);
+  const micro = readCells(
+    readFileSync(join(root, "brand/icon/acorn-16.svg"), "utf8"),
+    1,
+    0,
+    0,
+    8,
+    8,
+  );
   const png = (n: number, o: Mark) => encodePng(n, drawMark(n, big, micro, o));
   return new Map<string, Buffer>([
     ["native/App/AppIcon.icon/icon.json", Buffer.from(`${JSON.stringify(ICON_JSON, null, 2)}\n`)],
@@ -206,11 +215,8 @@ export function stale(root: string, files: Map<string, Buffer>): string[] {
     .filter(([f, want]) => {
       const p = join(root, f);
       if (!existsSync(p)) return true;
-      const have = readFileSync(p);
-      if (have.equals(want)) return false;
-      return (
-        !f.endsWith(".png") || pngContent(have) === null || pngContent(have) !== pngContent(want)
-      );
+      // Exact: Node's zlib (level 9) writes the same bytes on Linux CI and on a Mac, arm64 or x86_64.
+      return !readFileSync(p).equals(want);
     })
     .map(([f]) => f);
 }
