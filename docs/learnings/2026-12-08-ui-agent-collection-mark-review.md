@@ -1,0 +1,4 @@
+- Two stores fed by the same `client.subscribe` hear an event in subscription order: never let one prune its state on the other's snapshot inside the same event (CollectionMarks emits on an event and prunes only on AgentWatch's own update).
+- Moving focus to the grid after an Undo whose items leave the grid: the first focused card may unmount; re-check for a body focus for a moment, and swallow Return repeats so a held Return does not open the card.
+- `apps/workbench` tests run against `storybook-static`: a source edit needs `pnpm --filter @squurl/workbench build` before the spec sees it; do not edit source while a build runs.
+- A rail row's trailing mark goes at the row's end (`margin-left: auto` on a label that fills), as the boards draw counts and dots.
