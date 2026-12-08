@@ -142,13 +142,10 @@ export function Palette({
   const tags = snap?.tags;
   const mosaics = snap?.mosaics;
   const actions = useRef(new Map<string, () => void>());
-  /** Rows that act inside the palette (a typed form's values): choosing one keeps it open. */
-  const staying = useRef(new Set<string>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: commandsVersion re-reads the registry; open re-reads `available`.
   const groups = useMemo((): PaletteGroup[] => {
     const run = new Map<string, () => void>();
-    const stay = new Set<string>();
-    const out: PaletteGroup[] = cond.rows(run, stay);
+    const out: PaletteGroup[] = cond.rows(run);
     const names = new Map((collections ?? []).map((c) => [c.id, clean(c.name)]));
     if (text && saves.items && saves.items.length > 0) {
       out.push({
@@ -263,7 +260,6 @@ export function Palette({
       });
     }
     actions.current = run;
-    staying.current = stay;
     return out;
   }, [
     cond,
@@ -283,10 +279,6 @@ export function Palette({
   const onChoose = useCallback(
     (option: PaletteOption) => {
       const act = actions.current.get(option.id);
-      if (staying.current.has(option.id)) {
-        act?.();
-        return;
-      }
       // Close first, so focus is back where it was before the choice moves it anywhere. The
       // choice's own updates are committed at once too: a choice made once a late answer arrives
       // runs outside any event, and a command that focuses something on the next frame (Search

@@ -11,7 +11,6 @@ import {
   complete,
   conditionName,
   conditionsFilter,
-  type Form,
   removeCondition,
   removeLabel,
   searchWords,
@@ -20,9 +19,7 @@ import {
 import { Icon, type PaletteGroup, type PaletteOption, PaletteTile } from "@squurl/ui";
 import {
   CalendarDays,
-  Folder,
   FolderOpen,
-  LayoutGrid,
   type LucideIcon,
   Search as SearchIcon,
   TagIcon,
@@ -65,20 +62,10 @@ export interface PaletteConditionsProps {
   onRunSearch(search: PaletteSearchState): void;
 }
 
-const FORM_ICONS: Record<Form, LucideIcon> = {
+const ICONS: Record<"tag" | "added" | "untagged", LucideIcon> = {
   tag: TagIcon,
-  in: Folder,
-  kind: LayoutGrid,
   added: CalendarDays,
   untagged: TagX,
-};
-// The search capsule's list titles; the kinds' list, untitled there, takes its button's word.
-const TYPED_TITLES: Record<Form, string> = {
-  tag: "Tags",
-  in: "Collections",
-  kind: "Kind",
-  added: "Added",
-  untagged: "Untagged",
 };
 const ORDER: Condition["type"][] = ["tag", "collection", "kinds", "added", "untagged"];
 const DEBOUNCE_MS = 120;
@@ -93,7 +80,7 @@ function iconOf(c: Condition, markOf: (id: CollectionID) => ReactNode): ReactNod
   if (c.type === "kinds") return <Icon icon={KIND_ICONS[c.kinds[0] ?? "image"]} size={14} />;
   return (
     <Icon
-      icon={FORM_ICONS[c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged"]}
+      icon={ICONS[c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged"]}
       size={14}
     />
   );
@@ -208,6 +195,13 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
     } else if (e.key === "Tab" && typed && offered[0]) {
       e.preventDefault();
       setWords(complete(words, typed, offered[0].name));
+    } else if (e.key === "Enter" && !e.repeat && typed && offered[0]) {
+      // Return makes a chip of the first value, as in the search capsule. NOT DRAWN: the list of
+      // values in the palette, so none is shown.
+      e.preventDefault();
+      const next = choose({ words, conditions: [...conds] }, typed, offered[0].condition);
+      setWords(next.words);
+      setConds(next.conditions);
     }
   };
 
@@ -226,7 +220,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
           <Chip
             icon={<Icon icon={TagIcon} size={14} />}
             name={tagLabel}
-            label={removeLabel({ type: "tag", id: tag as never }, tagLabel)}
+            label={`Remove tag ${tagLabel}`}
             onRemove={() => setView("all")}
           />
         ) : null}
@@ -235,37 +229,16 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
             key={JSON.stringify(s.c)}
             icon={iconOf(s.c, markOf)}
             name={s.name}
-            label={removeLabel(s.c, s.name)}
+            label={s.c.type === "kinds" ? `Remove ${s.name}` : removeLabel(s.c, s.name)}
             onRemove={() => setConds(removeCondition(conds, s.c))}
           />
         ))}
       </span>
     ) : null;
 
-  /** Rows before the palette's own groups, and what each does; a choice keeps the palette open. */
-  const rows = (run: Map<string, () => void>, stay: Set<string>): PaletteGroup[] => {
+  /** Rows before the palette's own groups, and what each does. */
+  const rows = (run: Map<string, () => void>): PaletteGroup[] => {
     const out: PaletteGroup[] = [];
-    if (typed && offered.length > 0) {
-      out.push({
-        id: "typed",
-        label: TYPED_TITLES[typed.form],
-        options: offered.map((o, i): PaletteOption => {
-          const id = `typed:${i}`;
-          stay.add(id);
-          run.set(id, () => {
-            const next = choose({ words, conditions: [...conds] }, typed, o.condition);
-            setWords(next.words);
-            setConds(next.conditions);
-          });
-          return {
-            id,
-            title: o.name,
-            compact: true,
-            leading: <PaletteTile compact>{iconOf(o.condition, markOf)}</PaletteTile>,
-          };
-        }),
-      });
-    }
     if (total !== null) {
       const place = placeName(placeView, placeLabel ?? "");
       run.set("search:run", () => onRunSearch({ view: placeView, words, conditions: conds }));
