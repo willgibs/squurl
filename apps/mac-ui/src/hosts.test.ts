@@ -66,6 +66,27 @@ test("intake asks the shell for paths and releases a pasted temporary file", asy
   expect(seen.filter(([c]) => c === "shell.releasePasted")).toHaveLength(1);
 });
 
+test("opened files are taken with shell.takeOpened when shell.filesOpened is heard", async () => {
+  const { bridge, emit, listeners, seen } = fakeBridge(async (command) =>
+    JSON.stringify(
+      command === "shell.takeOpened"
+        ? { paths: ["/tmp/opened.png"], release: null }
+        : { paths: [], release: null },
+    ),
+  );
+  const intake = macIntake(bridge);
+  const heard = vi.fn();
+  const off = intake.onOpened?.(heard);
+  emit("shell.filesOpened", "null");
+  expect(heard).toHaveBeenCalledTimes(1);
+  const opened = await intake.opened?.();
+  expect(opened?.paths).toEqual(["/tmp/opened.png"]);
+  opened?.done?.();
+  expect(seen.map(([c]) => c)).toEqual(["shell.takeOpened"]);
+  off?.();
+  expect(listeners.get("shell.filesOpened")?.size ?? 0).toBe(0);
+});
+
 test("the app menu's Settings… opens Settings through the controls the interface hands over", () => {
   const { bridge, emit, listeners } = fakeBridge(async () => "{}");
   const controls = { open: vi.fn(), close: vi.fn(), toggle: vi.fn(), isOpen: () => true };

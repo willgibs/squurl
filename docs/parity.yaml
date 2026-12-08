@@ -52,8 +52,12 @@ rows:
     title: "Drop files on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
     reference: "Dock-icon drops, file associations, a macOS Services item"
     lane: shell
-    status: planned
-    tests: []
+    status: in-progress
+    tests:
+      - native/Tests/SquurlShellTests/OpenedFilesTests.swift
+      - packages/app/src/shell/opened.test.ts
+      - apps/mac-ui/src/hosts.test.ts
+      - native/App/scripts/smoke-debug.sh
   - id: capture.duplicates
     area: capture
     title: "The same file is never added twice: the window says it is already in your library, in the Trash or hidden."

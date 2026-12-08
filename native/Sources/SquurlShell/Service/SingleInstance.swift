@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import SquurlIPC
 import Synchronization
 
@@ -7,8 +8,11 @@ import Synchronization
 /// window or opens anything. A debug session on its own support folder has its own lock, so it
 /// runs beside the installed app.
 ///
-/// The app declares no document types and no address scheme and has no open handler, so the
-/// system hands a copy no file or address that it could pass on.
+/// The app declares document types and a Services item and has an open handler, so the system
+/// can give a copy files. A copy that hands over quits before it reads them (it never runs the
+/// app's event loop), so files given to it are dropped, and `handOver` logs that: the hand-over
+/// carries the folder and nothing else, on purpose. Files reach the library only through the
+/// copy that serves (`OpenedFiles`). The app declares no address scheme.
 public enum SingleInstance {
     public enum Claim {
         /// This copy holds the lock: it serves, and keeps the lock for its life.
@@ -68,6 +72,8 @@ public enum SingleInstance {
                 NSApplication.shared.yieldActivation(to: app)
             }
         }
+        Logger(subsystem: "com.squurl.app", category: "intake").notice(
+            "handing over to the running copy; any files given to this copy are not taken")
         DistributedNotificationCenter.default().postNotificationName(
             showWindowName(bundleID: bundleID), object: canonical(location.supportFolder),
             userInfo: nil, deliverImmediately: true)

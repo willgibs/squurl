@@ -81,6 +81,7 @@ import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { daysLeft, deletedForever, failureMessage, plural, TRASH_LINE } from "./messages.ts";
+import { takeOpenedFiles } from "./opened.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { useAppPlace } from "./PlaceNote.tsx";
 import { dropLabel, Rail, railDrop } from "./Rail.tsx";
@@ -788,6 +789,12 @@ export function Shell({
       window.removeEventListener("paste", onPaste);
     };
   }, [ingest, host.intake]);
+
+  // Files opened with the app take the drop's path (opened.ts).
+  useEffect(
+    () => takeOpenedFiles(host.intake, (native) => void ingest([], native)),
+    [ingest, host.intake],
+  );
 
   const onAdd = useCallback(() => {
     if (host.intake) void ingest([], host.intake.choose);

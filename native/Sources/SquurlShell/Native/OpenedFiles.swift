@@ -1,0 +1,147 @@
+import AppKit
+import OSLog
+
+/// Files given to the app by the system: a drop on the Dock icon, Open With in Finder, `open -a`,
+/// and the Services item "Add to Squurl". They reach the library as a drop on the window does:
+/// the shell holds their paths and the page takes them with `shell.takeOpened` and adds them with
+/// `items.add` file inputs. Nothing is added here.
+///
+/// Events are not replayed, so the paths are held until the page asks. `shell.filesOpened`
+/// (payload `null`) says there is something to take; it never carries a path, since any page
+/// script can hear it. The page also asks once when it starts.
+///
+/// The hold waits while the library opens and ends when the page takes the files or the library
+/// cannot be opened (or no library is open: the sample library). At most `FileIntake.maxFiles`
+/// paths are held; paths only, never contents. Picture data from the Services item is written
+/// through the paste path's temporary folder and released by `shell.releasePasted`.
+@MainActor
+public final class OpenedFiles {
+    enum State { case waiting, open, closed }
+
+    /// One answer to `shell.takeOpened`: files, or one picture-data file with its release token.
+    struct Batch {
+        var paths: [URL]
+        var release: String?
+    }
+
+    private(set) var state = State.waiting
+    private var batches: [Batch] = []
+    private let pasted: PastedFiles
+    private let log = Logger(subsystem: "com.squurl.app", category: "intake")
+
+    /// Runs when the system gives files that are held (the app brings its window forward).
+    public var onArrival: (() -> Void)?
+    /// Runs when there is something for the page to take (the app emits `shell.filesOpened`).
+    public var onAvailable: (() -> Void)?
+
+    public convenience init() { self.init(temporaryRoot: FileIntake.defaultTemporaryRoot()) }
+
+    init(temporaryRoot: URL) { pasted = PastedFiles.at(temporaryRoot) }
+
+    var heldCount: Int { batches.reduce(0) { $0 + $1.paths.count } }
+
+    public func register(on bridge: ShellBridge) {
+        bridge.register("shell.takeOpened") { [weak self] _ in
+            self?.take() ?? FileIntake.paths([])
+        }
+    }
+
+    /// Files opened with the app. Returns whether any was held.
+    @discardableResult public func receive(_ urls: [URL]) -> Bool {
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return false }
+        guard state != .closed else {
+            log.notice("\(files.count, privacy: .public) opened files dropped: no library is open")
+            return false
+        }
+        let room = FileIntake.maxFiles - heldCount
+        if files.count > room {
+            log.notice(
+                "\(files.count - max(room, 0), privacy: .public) opened files over the limit dropped"
+            )
+        }
+        let kept = Array(files.prefix(max(room, 0)))
+        guard !kept.isEmpty else { return false }
+        if let last = batches.indices.last, batches[last].release == nil {
+            batches[last].paths += kept
+        } else {
+            batches.append(Batch(paths: kept))
+        }
+        log.notice("\(kept.count, privacy: .public) opened files held")
+        arrived()
+        return true
+    }
+
+    /// Picture data sent by the Services item, kept as a paste keeps it.
+    @discardableResult func receive(picture data: Data, ext: String) -> Bool {
+        guard state != .closed else {
+            log.notice("a picture sent to the app dropped: no library is open")
+            return false
+        }
+        guard heldCount < FileIntake.maxFiles else {
+            log.notice("a picture sent to the app dropped: over the limit")
+            return false
+        }
+        do {
+            let (file, token) = try pasted.keep(data, ext: ext)
+            batches.append(Batch(paths: [file], release: token))
+        } catch {
+            log.error("a picture sent to the app was not kept: \(error, privacy: .public)")
+            return false
+        }
+        arrived()
+        return true
+    }
+
+    private func arrived() {
+        onArrival?()
+        if state == .open { onAvailable?() }
+    }
+
+    /// The library is open: anything held can be taken.
+    public func libraryOpened() {
+        guard state == .waiting else { return }
+        state = .open
+        if !batches.isEmpty { onAvailable?() }
+    }
+
+    /// The library could not be opened, or none is open: nothing held is taken, nothing more is.
+    public func libraryUnavailable() {
+        state = .closed
+        if heldCount > 0 {
+            log.notice(
+                "\(self.heldCount, privacy: .public) opened files dropped: no library is open")
+        }
+        for batch in batches { if let token = batch.release { pasted.release(token) } }
+        batches.removeAll()
+    }
+
+    /// `shell.takeOpened`: the next batch, once; nothing until the library is open.
+    func take() -> String {
+        guard state == .open, !batches.isEmpty else { return FileIntake.paths([]) }
+        let batch = batches.removeFirst()
+        log.notice("\(batch.paths.count, privacy: .public) opened files given to the page")
+        if !batches.isEmpty { onAvailable?() }
+        return FileIntake.paths(batch.paths, release: batch.release)
+    }
+}
+
+/// The Services item "Add to Squurl" (Info.plist `NSServices`, message `addToSquurl`): files or
+/// picture data, from the pasteboard the system hands over, never the general one. No text.
+@MainActor
+public final class SquurlServices: NSObject {
+    private let opened: OpenedFiles
+
+    public init(opened: OpenedFiles) { self.opened = opened }
+
+    @objc public func addToSquurl(
+        _ pboard: NSPasteboard, userData: String?,
+        error: AutoreleasingUnsafeMutablePointer<NSString?>
+    ) {
+        switch PasteboardContent.read(pboard) {
+        case .files(let files): opened.receive(files)
+        case .picture(let data, let ext): opened.receive(picture: data, ext: ext)
+        case .nothing: break
+        }
+    }
+}

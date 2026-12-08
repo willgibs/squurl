@@ -67,6 +67,7 @@ The core may throw its own codes; they arrive the same way. On the wire, native 
 - A listener that throws does not stop the others; the error is rethrown asynchronously.
 - If the page stalls, at most 10,000 events wait; older ones are dropped beyond that. Pending events are dropped when the page navigates.
 - `shell.settings` (payload `null`): the app menu's Settings… was chosen. The shell first brings the window back if it was closed. The Mac host (`apps/mac-ui`, `connectSettings`) opens Settings through the controls the interface hands it, the same ones the page's own Cmd+, uses, so nothing opens over a consent prompt. The page takes Cmd+, itself, so the menu item runs only when chosen with the mouse or when the page did not have the key; the item is disabled while a sheet is up.
+- `shell.filesOpened` (payload `null`, never a path): the system gave the app files (a drop on the Dock icon, Open With in Finder, `open -a`, the Services item "Add to Squurl") and the library is open. The page answers with `shell.takeOpened`. It is not replayed, so the page also asks once when it starts; the shell holds the paths until then.
 
 ## Shell commands
 
@@ -77,6 +78,7 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.ping` | any JSON | the same JSON |
 | `shell.info` | `{}` | `{frameRateOverride: "applied" \| "featureNotFound" \| "apiMissing" \| "didNotStick", screenMaxFPS, titlebarHeight, trafficLights: [[x,y,w,h]×3], vibrancy, devServer, sampleLibrary}` |
 | `shell.takeDrop` | `{}` | `{paths: string[], release: null}`: the files of the drop that just reached the page (once, within 10 s) |
+| `shell.takeOpened` | `{}` | `{paths: string[], release: string \| null}`: the files opened with the app, once (at most 10,000 paths; nothing while the library opens, nothing when none is open). Picture data from the Services item comes one file at a time with a `release` token, as a paste does; more to take is said by `shell.filesOpened` again |
 | `shell.chooseFiles` | `{}` | `{paths: string[], release: null}`: the open panel as a sheet (images and movies); empty when cancelled |
 | `shell.pasteFiles` | `{}` | `{paths: string[], release: string \| null}`: files on the clipboard, or pasted image data written to a temporary file |
 | `shell.releasePasted` | `{release: string}` | `null`: removes that temporary file (by token; never a path) |
