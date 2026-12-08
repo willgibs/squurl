@@ -277,7 +277,22 @@ describe("Settings' General and About words", () => {
   });
 
   it("gives the version with its build, and without one when the app has none", () => {
-    expect(aboutVersion("1.0.0", "214")).toBe("Version 1.0.0 (214) · free, and stays on this Mac");
-    expect(aboutVersion("1.0.0")).toBe("Version 1.0.0 · free, and stays on this Mac");
+    expect(aboutVersion("1.0.0", "214")).toBe(
+      "Version \u20681.0.0\u2069 (\u2068214\u2069) · free, and stays on this Mac",
+    );
+    expect(aboutVersion("1.0.0")).toBe("Version \u20681.0.0\u2069 · free, and stays on this Mac");
+  });
+
+  it("never lets a version or a build break or reorder the line", () => {
+    const line = aboutVersion("1.0\n.0\u202E\u200B\u0007", "2\r\n14\u202Dx");
+    for (const c of ["\n", "\r", "\u0007", "\u200B", "\u202D", "\u202E"]) {
+      expect(line).not.toContain(c);
+    }
+    expect(line?.startsWith("Version \u2068")).toBe(true);
+    expect(aboutVersion("\u200B\n ")).toBeNull();
+    expect(aboutVersion("1.0.0", "\u202E")).toBe(
+      "Version \u20681.0.0\u2069 · free, and stays on this Mac",
+    );
+    expect(aboutVersion("9".repeat(1024))?.length).toBeLessThan(80);
   });
 });

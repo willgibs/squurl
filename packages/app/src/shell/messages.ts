@@ -197,9 +197,19 @@ export function libraryContents(items: number, inbox: number | null): string {
   return `${held} · originals and previews`;
 }
 
-/** Settings → About: "Version 1.0.0 (214) · free, and stays on this Mac", the build when known. */
-export function aboutVersion(version: string, build?: string): string {
-  return `Version ${version}${build ? ` (${build})` : ""} · free, and stays on this Mac`;
+/** What `app.info` allows for a version or a build. */
+const VERSION_MAX = 32;
+
+/**
+ * Settings → About: "Version 1.0.0 (214) · free, and stays on this Mac", the build when known.
+ * Both are text from outside: cleaned and isolated (FSI ... PDI) so they cannot break or reorder
+ * the line. Null when no version is left to show.
+ */
+export function aboutVersion(version: string, build?: string): string | null {
+  const v = cleanUntrustedText(version, VERSION_MAX);
+  if (!v) return null;
+  const b = build ? cleanUntrustedText(build, VERSION_MAX) : "";
+  return `Version ${FSI}${v}${PDI}${b ? ` (${FSI}${b}${PDI})` : ""} · free, and stays on this Mac`;
 }
 
 /** The card at the foot of the rail while the app runs from a temporary place (R11-4, w4). */
