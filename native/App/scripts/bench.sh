@@ -122,6 +122,7 @@ status=0
 echo "written: bench/latest.json"
 if [ "$(snapshot)" != "$before" ]; then
   echo "bench: FAIL a real Squurl, library or browser folder changed during the run" >&2
+  diff <(echo "$before") <(snapshot) | grep '^[<>]' | cut -c1-200 | head -n 10 >&2 || true
   exit 3
 fi
 exit "$status"
