@@ -121,6 +121,28 @@ import Testing
         #expect(browsers.map { $0["enabled"] as? Bool } == [false, false])
     }
 
+    @Test func revokingAnotherClientLeavesTheBrowsersAsTheyAre() async throws {
+        let f = try Self.fixture()
+        let inbox = OrderedInbox(service: f.service, app: f.app)
+        f.service.setInbox(inbox)
+        #expect(await Self.set(f, "chrome", true).ok)
+        let agent = try await f.create("helper")
+        let revoked = await f.call("clients.revoke", ["id": agent["id"] as Any])
+        #expect((revoked.result?["client"] as? [String: Any])?["state"] as? String == "revoked")
+        #expect(FileManager.default.fileExists(atPath: Self.manifest(f, "Google/Chrome").path))
+        #expect(inbox.calls.isEmpty)
+        let states = await Self.extensionClients(f).compactMap { $0["state"] as? String }
+        #expect(states == ["active"])
+        let listed = await f.call("extension.browsers")
+        let browsers = try #require(listed.result?["browsers"] as? [[String: Any]])
+        #expect(browsers.map { $0["enabled"] as? Bool } == [true, false])
+        let clients = await f.call("clients.list")
+        let helper = (clients.result?["clients"] as? [[String: Any]])?.first {
+            $0["label"] as? String == "helper"
+        }
+        #expect(helper?["state"] as? String == "revoked")
+    }
+
     @Test func aRevokeFromAPlaceThatWillVanishHoldsAndLeavesTheSwitches() async throws {
         let f = try Self.fixture()
         #expect(await Self.set(f, "chrome", true).ok)
