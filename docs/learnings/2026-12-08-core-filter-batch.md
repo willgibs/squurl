@@ -1,0 +1,4 @@
+- 2026-12-08 (core filter batch, contract 0.17.0): Swift's `activity.forward` is synthesized Codable of `RowOp`, so each op is `{"insert":{"table":…,"row":{…}}}` (update and delete carry `key`); `LibraryStore.batchItemIDs` reads it with `json_each(forward)` then `json_each(op)`, so renaming a `RowOp` case or label breaks the batch filter (FilterBatchCoreTests catches it).
+- The mock's `touchedItemIds` (sentences.ts) is the one rule for "the items an activity touched"; `touchedBy` counts through it.
+- In a Swift Testing suite, a `Harness` dropped as `let (_, app) = …` deletes its library at once and `items.add` answers INTERNAL; keep it as a stored property (`init() throws`).
+- The MCP tools keep their `tag` and `collectionId` arguments; ReadTools.filter joins them into `tagIds` and `collectionIds`, each id once.

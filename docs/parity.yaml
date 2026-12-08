@@ -257,6 +257,9 @@ rows:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
       - packages/api/conformance/scenarios/57-filter-conditions.yaml
+      - packages/api/conformance/scenarios/70-filter-batch.yaml
+      - packages/core-mock/src/filter-batch.test.ts
+      - native/Tests/SquurlCoreTests/FilterBatchCoreTests.swift
       - native/Tests/SquurlMCPTests/SearchConditionsTests.swift
       - native/Tests/SquurlLinkTests/CLISearchConditionsTests.swift
   - id: search.syntax
