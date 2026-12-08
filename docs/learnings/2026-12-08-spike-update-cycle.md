@@ -1,0 +1,5 @@
+- 2026-12-08 (spike update-cycle): `swift package resolve` hung silently at "Downloading binary artifact" (no CPU, no socket) until `--disable-keychain`; then 1.5 s. Pass it in scripts.
+- `codesign --keychain <file> --sign <SHA-1>` says `no identity found` for a self-signed identity that is untrusted and in a file off the search list; `HOME=<tmp> security …` keeps `create-keychain` away from the real search list, but cannot make codesign use it.
+- Sparkle 2 accepts an update when EITHER the EdDSA signature OR the code signature matches (`Sparkle/SUUpdateValidator.m`): an ad hoc update installs fine; the stable identity is for macOS's grants, not for Sparkle.
+- `SURequireSignedFeed` needs `SUVerifyUpdateBeforeExtraction` too, or `SPUUpdater.start()` throws. `sign_update --ed-key-file` signs both the zip and the appcast (in place); a CryptoKit `Curve25519.Signing.PrivateKey().rawRepresentation`, base64, is a valid key file.
+- A windowless test app can drive a whole Sparkle cycle: a `SPUUserDriver` that replies `.install`, report lines to a file named in Info.plist, and a mode file consumed at launch so the relaunched build only reports.

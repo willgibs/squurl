@@ -254,7 +254,7 @@ say "=== cycle readonly" >>"$T/report.log"; printf now >"$T/report.log.mode"
 show_report readonly
 hdiutil detach -quiet -force "$MNT" && MNT=""
 if grep -A20 "=== cycle readonly" "$T/report.log" | grep -q "driver error"; then
-  result c "NEEDS HANDS" "assessments above; read-only: Sparkle refuses with the error above; translocation needs a person (README)"
+  result c "NEEDS HANDS" "assessments above; read-only: Sparkle refuses with the error above; translocation needs a person (findings)"
 else result c FAIL "the read-only run did not end in an error"; fi
 
 say "== (e) the framework's windows replaced"
