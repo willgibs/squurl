@@ -4,6 +4,7 @@ import SquurlCore
 import SquurlIPC
 import SquurlModels
 import SquurlSpool
+import SquurlStore
 
 /// Every place the app serves from. `standard` is the real one; the smoke check and tests build
 /// their own over temporary folders, so they never touch the person's socket, credentials, Inbox
@@ -103,11 +104,16 @@ public final class AppService: Sendable {
     public let paths: ServicePaths
     public let service: ClientService
     public let join: ServiceJoin
-    public let importer: InboxImporter
+    /// Nil when no library opened: nothing is imported until one does (the next launch).
+    public let importer: InboxImporter?
     public let browser: BrowserExtension
     let server: SocketServer
     let lock: InstanceLock
-    let appIdentity: ClientIdentity
+    /// The library's app client; nil when no library opened.
+    let appIdentity: ClientIdentity?
+    /// The open library, or why none is open (the page's service commands are then answered
+    /// with that failure, as the session answers its own).
+    let library: Result<LibraryHost, any Error>
     /// The interface-only events (`client.presence`, and the pairing events) for the page, in
     /// the order the service raised them. One consumer: the bridge's app session.
     public let events: AsyncStream<Data>
@@ -118,11 +124,25 @@ public final class AppService: Sendable {
     /// Starts serving `library`. Throws when another copy of the app holds the socket
     /// (`SocketSetupError`), so a second copy never takes it. Interface-only events go to `events`.
     /// `lock` is the instance lock the app took at launch (`SingleInstance`); nil takes it here.
-    public init(
+    public convenience init(
         library: LibraryHost, paths: ServicePaths, developmentExtension: Bool,
         lock held: InstanceLock? = nil
     ) async throws {
+        try await self.init(
+            opened: .success(library), paths: paths, developmentExtension: developmentExtension,
+            lock: held)
+    }
+
+    /// Starts serving `opened`. When no library opened, the socket is still served: `hello` is
+    /// refused `library_closed` (docs/protocols/socket.md), and neither the Inbox importer nor the
+    /// browser extension starts.
+    public init(
+        opened: Result<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
+        lock held: InstanceLock? = nil
+    ) async throws {
         self.paths = paths
+        self.library = opened
+        let library = try? opened.get()
         // Bounded like the bridge's own queue: the page re-reads `clients.list` (with the pending
         // requests) when it loads, so an event dropped while nothing drains is not lost state.
         let (events, sink) = AsyncStream<Data>.makeStream(
@@ -134,7 +154,7 @@ public final class AppService: Sendable {
         let browser = BrowserExtension(paths: paths)
         self.browser = browser
         var configuration = ClientService.Configuration(
-            folder: paths.supportFolder, library: library.store.package.root,
+            folder: paths.supportFolder, library: library?.store.package.root,
             extensionOrigins: { browser.origins() },
             log: { Self.log.error("\($0, privacy: .public)") },
             helperPath: paths.helper.path(percentEncoded: false))
@@ -143,20 +163,26 @@ public final class AppService: Sendable {
             place: { paths.judgesAppPlace ? AppPlace.transient(paths.helpers) : nil })
         let service = ClientService(configuration)
         self.service = service
-        let app = ClientIdentity.app(id: library.store.appClientID)
+        let app = library.map { ClientIdentity.app(id: $0.store.appClientID) }
         appIdentity = app
-        importer = InboxImporter(
-            core: library.core,
-            spool: Spool(
-                root: paths.inbox,
-                imported: { entry in
-                    // The browser's last save moves to when the extension queued it.
-                    if let browser = entry.browser {
-                        service.extensionSaveImported(from: browser, queuedAt: entry.createdAt)
-                    }
-                }),
-            clients: { source in await Self.inboxClient(source, service: service, app: app) },
-            log: { Self.log.error("inbox: \($0, privacy: .public)") })
+        let importer = library.map { library in
+            InboxImporter(
+                core: library.core,
+                spool: Spool(
+                    root: paths.inbox,
+                    imported: { entry in
+                        // The browser's last save moves to when the extension queued it.
+                        if let browser = entry.browser {
+                            service.extensionSaveImported(from: browser, queuedAt: entry.createdAt)
+                        }
+                    }),
+                clients: { source in
+                    guard let app else { return nil }
+                    return await Self.inboxClient(source, service: service, app: app)
+                },
+                log: { Self.log.error("inbox: \($0, privacy: .public)") })
+        }
+        self.importer = importer
         let join = ServiceJoin(service: service, opener: LibraryOpener(library: library))
         self.join = join
         // Hooks and the Inbox before the first connection is accepted, so a pairing request
@@ -167,11 +193,15 @@ public final class AppService: Sendable {
                 presence: { Self.post(.clientPresence($0), to: sink) },
                 // To the page (the bridge's app session) only, never to a socket client.
                 pairing: { Self.post($0, to: sink) }))
-        service.setInbox(ImporterInbox(importer: importer))
+        if let importer { service.setInbox(ImporterInbox(importer: importer)) }
         server = try SocketServer.start(
             location: paths.socket, lock: lock, authenticator: join, sessions: join,
             onChange: { join.connectionChanged($0) })
         join.attach(server)
+        guard let importer else {
+            Self.log.notice("serving the socket with no library open")
+            return
+        }
         do { try await importer.start() } catch {
             Self.log.error("the Inbox importer did not start: \(error, privacy: .public)")
         }
@@ -186,18 +216,20 @@ public final class AppService: Sendable {
         sink.yield(data)
     }
 
-    /// Starts serving once `library` has opened. Ends in nil when it did not open, or when the
-    /// service cannot start (another copy of the app holds the socket): the app then runs without
-    /// serving, and the page's `layer: service` commands go to its session, which refuses them.
+    /// Starts serving once `library` has opened or failed to open (`LibraryHost.open` logs why).
+    /// Ends in nil only when the service cannot start (another copy of the app holds the socket):
+    /// the app then runs without serving, and the page's `layer: service` commands go to its
+    /// session, which refuses them.
     public static func start(
         library: Task<LibraryHost, any Error>, paths: ServicePaths, developmentExtension: Bool,
         lock: InstanceLock? = nil
     ) -> Task<AppService?, Never> {
         Task {
-            guard let open = try? await library.value else { return nil }
+            let opened: Result<LibraryHost, any Error>
+            do { opened = .success(try await library.value) } catch { opened = .failure(error) }
             do {
                 return try await AppService(
-                    library: open, paths: paths, developmentExtension: developmentExtension,
+                    opened: opened, paths: paths, developmentExtension: developmentExtension,
                     lock: lock)
             } catch {
                 log.error("not serving the socket: \(error, privacy: .public)")
@@ -218,7 +250,17 @@ public final class AppService: Sendable {
 
     /// Runs one of the app's own service requests, as the page does through the bridge.
     public func handleAppRequest(_ envelope: Data) async -> Data {
-        await service.handle(envelope, caller: appIdentity)
+        guard let appIdentity else {
+            // No library opened: answered with why, as the page's own session answers it.
+            let failure: any Error =
+                switch library {
+                case .failure(let error): error
+                case .success: StoreError.closed
+                }
+            return CoreConnection.openFailure(
+                failure, request: String(decoding: envelope, as: UTF8.self))
+        }
+        return await service.handle(envelope, caller: appIdentity)
     }
 
     /// Runs `command` as the app and returns the result object, or nil on an error response.
@@ -236,7 +278,7 @@ public final class AppService: Sendable {
     /// the importer; this does it first so nothing new is claimed while the library closes.
     public func stop() async {
         stopServing()
-        await importer.stop()
+        await importer?.stop()
         eventSink.finish()
     }
 
@@ -280,17 +322,19 @@ final class CoreSocketSession: SocketSession {
 
 /// Opens core sessions for the join, on the app's one `Core`.
 struct LibraryOpener: CoreSessionOpener {
-    let library: LibraryHost
+    /// Nil when no library opened: the join then refuses `hello` with `library_closed`.
+    let library: LibraryHost?
 
     func library() async -> SocketLibrary? {
-        let store = library.store
+        guard let store = library?.store else { return nil }
         return SocketLibrary(
             id: store.manifest.id.rawValue, name: store.manifest.name,
             root: store.package.root.resolvingSymlinksInPath().path)
     }
 
     func openSession(for client: ClientIdentity) async throws -> any SocketSession {
-        CoreSocketSession(
+        guard let library else { throw StoreError.closed }
+        return CoreSocketSession(
             try await library.core.openSession(
                 id: client.id, name: client.name, kind: client.kind, scopes: client.scopes,
                 options: SessionOptions(allowedCommands: client.allowedCommands)))

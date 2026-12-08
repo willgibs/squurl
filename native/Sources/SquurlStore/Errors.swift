@@ -42,8 +42,31 @@ public enum StoreError: Error, Hashable, Sendable {
     /// A change-feed cursor from another epoch (the library was restored since). Discard local
     /// state and read the feed again from the start.
     case cursorExpired
+    /// The library's `snapshots`, `originals` or `derived` entry (its name is attached) is a
+    /// symbolic link, so the library is not opened; nothing in it was changed.
+    case unsafeFolder(String)
     /// The store is closed.
     case closed
     /// Internal: a table missing from the schema key map.
     case unknownTable(String)
+}
+
+extension StoreError: CustomStringConvertible {
+    /// `unsafeFolder` reads as a sentence, since the open failure reaches the window and the log;
+    /// every other case reads as Swift prints an enum case (its name and payload).
+    public var description: String {
+        switch self {
+        case .unsafeFolder(let name): return "the \(name) folder is a symbolic link"
+        case .nestingTooDeep: return "nestingTooDeep"
+        case .siblingsChanged: return "siblingsChanged"
+        case .libraryLocked: return "libraryLocked"
+        case .cursorExpired: return "cursorExpired"
+        case .closed: return "closed"
+        default:
+            guard let child = Mirror(reflecting: self).children.first, let label = child.label
+            else { return "StoreError" }
+            let payload = String(reflecting: child.value)
+            return payload.hasPrefix("(") ? label + payload : "\(label)(\(payload))"
+        }
+    }
 }

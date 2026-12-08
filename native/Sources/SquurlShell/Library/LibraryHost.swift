@@ -25,10 +25,22 @@ public final class LibraryHost: Sendable {
 
     /// Opens the library at `url`, creating it (and its parent folders) when nothing is there,
     /// and starts the core's background work. Runs the blocking store open off the caller.
+    /// A failed open is written to the log with its step and reason (public) and the library's
+    /// path and the error's own description (private: either can hold the path).
     public static func open(at url: URL) async throws -> LibraryHost {
-        let store = try await Task.detached(priority: .userInitiated) {
-            try openStore(at: url)
-        }.value
+        let creating = !FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        let store: LibraryStore
+        do {
+            store = try await Task.detached(priority: .userInitiated) {
+                try openStore(at: url)
+            }.value
+        } catch {
+            let failure = openFailure(error, creating: creating)
+            log.error(
+                "the library did not open while \(failure.step, privacy: .public): \(failure.reason, privacy: .public) (\(url.path(percentEncoded: false), privacy: .private): \(String(describing: error), privacy: .private))"
+            )
+            throw error
+        }
         let core = Core(store: store) { message in
             Self.log.error("core: \(message, privacy: .public)")
         }
@@ -38,6 +50,19 @@ public final class LibraryHost: Sendable {
         }
         log.notice("opened the library")
         return LibraryHost(url: url, store: store, core: core)
+    }
+
+    /// The public half of the log line for a failed open: which step, and a reason that holds
+    /// no path (a store error's case, the sentence of `unsafeFolder`, or an error's domain and
+    /// code).
+    static func openFailure(_ error: any Error, creating: Bool) -> (step: String, reason: String) {
+        let step = creating ? "creating it" : "opening it"
+        guard let storeError = error as? StoreError else {
+            let error = error as NSError
+            return (step, "\(error.domain) \(error.code)")
+        }
+        if case .unsafeFolder = storeError { return (step, storeError.description) }
+        return (step, Mirror(reflecting: storeError).children.first?.label ?? "\(storeError)")
     }
 
     static func openStore(at url: URL) throws -> LibraryStore {

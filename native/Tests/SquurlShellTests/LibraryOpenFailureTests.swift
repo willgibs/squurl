@@ -1,0 +1,95 @@
+import Foundation
+import SquurlIPC
+import SquurlModels
+import SquurlStore
+import Testing
+
+@testable import SquurlShell
+
+/// A library that cannot be opened: the open is logged with its reason, and the socket is still
+/// served, with `hello` refused `library_closed` (docs/protocols/socket.md). Temporary folders only.
+@Suite(.serialized) struct LibraryOpenFailureTests {
+    /// A library whose `snapshots` folder is a link to a folder beside it.
+    static func linkedLibrary(in root: URL) async throws -> URL {
+        let url = root.appending(path: "T.squurllibrary", directoryHint: .isDirectory)
+        await (try LibraryHost.open(at: url)).close()
+        let outside = root.appending(path: "outside", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        let snapshots = url.appending(path: "snapshots", directoryHint: .notDirectory)
+        try FileManager.default.removeItem(at: snapshots)
+        try FileManager.default.createSymbolicLink(at: snapshots, withDestinationURL: outside)
+        return url
+    }
+
+    @Test func aFailedOpenIsServedAndHelloIsRefusedLibraryClosed() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try await Self.linkedLibrary(in: root)
+        let library = Task { try await LibraryHost.open(at: url) }
+        var paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
+        paths.judgesAppPlace = false
+        let service = try #require(
+            await AppService.start(library: library, paths: paths, developmentExtension: true)
+                .value)
+        guard case .failure(let error) = service.library else {
+            Issue.record("the library opened")
+            return
+        }
+        #expect(error as? StoreError == .unsafeFolder("snapshots"))
+        #expect(service.importer == nil)
+        #expect(FileManager.default.fileExists(atPath: paths.socket.primarySocket))
+
+        // A paired client gets as far as `hello`, which is refused `library_closed`.
+        let create =
+            #"{"v":1,"id":"c-1","command":"clients.create","params":{"kind":"cli","label":"t-cli","name":"T","scopes":["read"],"setup":"manual"}}"#
+        let made = try AppServiceTests.object(
+            await service.service.handle(Data(create.utf8), caller: .app(id: ClientID.generate())))
+        #expect(made["status"] as? String == "ok")
+        let token = try String(
+            contentsOf: paths.supportFolder.appending(path: "credentials/t-cli.token"),
+            encoding: .utf8
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            _ = try await SocketClient.connect(
+                location: paths.socket,
+                hello: SocketHello(kind: .cli, label: "t-cli", name: "T", token: token),
+                timeout: .seconds(10))
+            Issue.record("hello was accepted with no library open")
+        } catch {
+            #expect(error.reason == "library_closed")
+        }
+
+        // The page's own service commands are answered with the open failure, as before.
+        let connection = CoreConnection(
+            session: Task { try await library.value.openAppSession() }, service: Task { service })
+        let reply = try AppServiceTests.object(
+            Data(
+                await connection.handle(#"{"v":1,"id":"t-1","command":"clients.list","params":{}}"#)
+                    .utf8))
+        let answer = reply["error"] as? [String: Any]
+        #expect(answer?["code"] as? String == "INTERNAL")
+        #expect(
+            answer?["message"] as? String
+                == "The library could not be opened: the snapshots folder is a symbolic link")
+        #expect(reply["id"] as? String == "t-1")
+
+        // The browser extension did not start: not even the development origin was written.
+        #expect(!FileManager.default.fileExists(atPath: paths.originsFile.path))
+        await service.stop()
+        #expect(!FileManager.default.fileExists(atPath: paths.socket.primarySocket))
+        for await _ in service.events {}  // ends: nothing is left serving the page
+    }
+
+    /// The log line's public half: the step, and a reason that holds no path.
+    @Test func theFailedOpenIsLoggedWithItsStepAndReason() {
+        let linked = LibraryHost.openFailure(StoreError.unsafeFolder("derived"), creating: false)
+        #expect(linked.step == "opening it")
+        #expect(linked.reason == "the derived folder is a symbolic link")
+        let other = LibraryHost.openFailure(
+            StoreError.notALibrary("/private/secret"), creating: false)
+        #expect(other.reason == "notALibrary")
+        let cocoa = LibraryHost.openFailure(CocoaError(.fileWriteNoPermission), creating: true)
+        #expect(cocoa.step == "creating it")
+        #expect(cocoa.reason == "NSCocoaErrorDomain 513")
+    }
+}

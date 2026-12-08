@@ -1,0 +1,5 @@
+- `FileManager.contentsOfDirectory` refuses a symbolic link to a folder (ENOTDIR, Cocoa 256), while `createDirectory(withIntermediateDirectories:)` follows it silently: a linked `snapshots` used to fail only at `snapshotIfDue`, after the open had written into the library.
+- `lstat` on a path with a trailing slash follows the link: `LibraryPackage`'s folder URLs carry `directoryHint: .isDirectory`, so judge the entry through `root.appending(path:directoryHint: .notDirectory)`.
+- `AppService(opened: .failure(error), …)` serves the socket with no library (`hello` refused `library_closed`), no importer and no browser launch; `handleAppRequest` answers with `CoreConnection.openFailure`.
+- A test gets a paired client without the page by calling `service.service.handle(clients.create, caller: .app(id: ClientID.generate()))` (`setup` is required) and reading `credentials/<label>.token`.
+- `StoreError` is `CustomStringConvertible` now: only `unsafeFolder` reads as a sentence; every other case still prints as Swift prints an enum case (tested).
