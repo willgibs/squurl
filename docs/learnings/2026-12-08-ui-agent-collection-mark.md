@@ -1,0 +1,4 @@
+- 2026-12-08 (ui agent collection mark): the rail's dots and the collection line come from `CollectionMarks` (packages/data), fed by `agent.activity` and the toolbar's `AgentWatch`, which `useAgentsAtWork` now hands out as `agents.watch`.
+- A view line that appears while the view is shown re-keys the grid (`lined`/`plain`) and moves every card; the agent line is decided as the collection opens, so it never appears mid-view.
+- `RailLink` wraps its children in `.sq-rail-label` (ellipsis, overflow hidden): a dot after the name must be a sibling inside it with the label turned flex, or a long name cuts the dot off.
+- In the mock an agent passes a batch as the call's third argument (`{ batchId }`); a test that wants one session of several calls reads the first call's batch from `history.list`.
