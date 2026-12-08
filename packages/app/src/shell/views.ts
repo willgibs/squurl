@@ -66,8 +66,10 @@ export function queryFor(
   text: string,
   order: ItemSort = "newest",
   kinds: readonly ItemKind[] = [],
+  /** The search's conditions (round 11, board 3): every one must hold. */
+  conditions: ItemFilter = {},
 ): ViewQuery {
-  const filter: ItemFilter = {};
+  const filter: ItemFilter = { ...conditions };
   let sort: ItemSort = order;
   const collection = collectionOf(view);
   const tag = tagOf(view);

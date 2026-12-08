@@ -8,6 +8,7 @@ import {
   createPreferenceStore,
   PREFERENCES,
   PreferencesProvider,
+  perLibrary,
   readPreference,
   usePreference,
 } from "./preferences.ts";
@@ -30,7 +31,11 @@ describe("the table", () => {
       "grid.cardSize",
       "library.order",
       "notes.imageTextSeen",
+      "search.recent",
     ]);
+    expect(perLibrary(PREFERENCES.recentSearches, "lib_01JD7Z0000000000000000000A").key).toMatch(
+      /^search\.recent:01JD7Z0000000000000000000A$/,
+    );
     expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
     expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
     expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);

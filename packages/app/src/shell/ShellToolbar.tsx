@@ -16,8 +16,6 @@ import {
   ModeSwitcher,
   Popover,
   PopoverTrigger,
-  SearchField,
-  Tag,
   Toolbar,
   ToolbarActions,
   Tooltip,
@@ -49,7 +47,8 @@ import {
 } from "react";
 import { type AgentsAtWork, AgentsPopoverContent } from "./AgentsPopover.tsx";
 import { AGENTS_PAUSED, agentIsVerb, agentsConnected, agentsWorking } from "./messages.ts";
-import { type CardSize, KINDS, kindsChip, type Mode, ORDER_LABELS, ORDERS } from "./views.ts";
+import { SearchCapsule, type SearchConditions } from "./SearchCapsule.tsx";
+import { type CardSize, KINDS, type Mode, ORDER_LABELS, ORDERS } from "./views.ts";
 
 const MODES: { id: Mode; label: string; href: string }[] = [
   { id: "library", label: "Library", href: "#library" },
@@ -110,6 +109,8 @@ export interface ShellToolbarProps {
   agents: AgentsAtWork;
   /** "Open Agents page": Settings, on Agents. */
   onOpenAgentsPage(): void;
+  /** The search's conditions as chips, its list and its recent searches (round 11, board 3). */
+  conditions: SearchConditions;
 }
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
@@ -122,38 +123,18 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
       }
       center={
         p.libraryControls ? (
-          <SearchField
-            label="Search this view"
-            // DERIVED: only text search exists in the core today, so the placeholder says so.
-            placeholder="Search by text"
-            shortcut="⌘F"
-            value={p.search}
-            onValueChange={p.onSearch}
-            // With a kind chip the capsule's clear button shows and clears it too (board R11-2, w6).
-            onClear={p.kinds.length > 0 ? p.onClearKinds : undefined}
-            inputRef={p.searchRef}
-          >
-            {p.tag !== null ? (
-              <Tag
-                className="sq-shell-tag-token"
-                onRemove={p.onClearTag}
-                removeLabel={`Remove tag ${p.tag}`}
-              >
-                <span className="sq-shell-tag-token-text">{p.tag}</span>
-              </Tag>
-            ) : null}
-            {p.kinds.length > 0 ? (
-              // The chosen kinds are the one sign of the filter (board R11-2, w6); order has none.
-              <Tag
-                className="sq-shell-tag-token sq-shell-kind-chip"
-                onRemove={p.onClearKinds}
-                removeLabel={`Remove ${kindsChip(p.kinds)}`}
-              >
-                <Icon icon={KIND_ICONS[p.kinds[0] as ItemKind]} size={14} />
-                <span className="sq-shell-tag-token-text">{kindsChip(p.kinds)}</span>
-              </Tag>
-            ) : null}
-          </SearchField>
+          <SearchCapsule
+            {...p.conditions}
+            search={p.search}
+            onSearch={p.onSearch}
+            searchRef={p.searchRef}
+            kinds={p.kinds}
+            onKinds={p.onKinds}
+            onClearKinds={p.onClearKinds}
+            kindIcon={KIND_ICONS[p.kinds[0] ?? "image"]}
+            tag={p.tag}
+            onClearTag={p.onClearTag}
+          />
         ) : null
       }
       end={
