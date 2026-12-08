@@ -1,10 +1,15 @@
 # Parity checklist, derived from Appendix A of docs/plan.md.
 # A row is only "done" when it lists tests. scripts/parity.mjs enforces that.
-# status: planned | in-progress | done
+# status: planned | in-progress | done | later (later: not in 1.0, outside the count)
 rows:
   - id: capture.drag-drop
     area: capture
-    title: "Drag-drop of files, zips, browser images and URLs onto the window, collection cards, a drop dock and canvases"
+    title: "Drop picture and video files, a link, or a picture dragged out of a browser onto the window to add them; drop files onto a collection to add and file them."
+    reference: "Drag-drop of files, zips, browser images and URLs onto the window, collection cards, a drop dock and canvases"
+    after_1_0:
+      - "zip archives"
+      - "a drop dock"
+      - "canvases"
     lane: ui
     status: in-progress
     tests:
@@ -13,7 +18,11 @@ rows:
       - apps/workbench/tests/interaction/shell.spec.ts
   - id: capture.paste
     area: capture
-    title: "Paste image; clipboard-link prompt on window focus with an Open Graph preview"
+    title: "Paste a picture, a picture file or a web address anywhere outside a text field to add it."
+    reference: "Paste image; clipboard-link prompt on window focus with an Open Graph preview"
+    after_1_0:
+      - "a prompt for a link found on the clipboard when the window comes forward"
+      - "a preview of the page behind a link"
     lane: ui
     status: in-progress
     tests:
@@ -22,7 +31,11 @@ rows:
       - apps/workbench/tests/interaction/shell.spec.ts
   - id: capture.save-url
     area: capture
-    title: "Save URL: load the page hidden, screenshot it, store kind=url; opening later shows a live web view"
+    title: "Save a web address from the window, the browser extension, an agent or the command line: it is kept as a link with its address and the page it was found on, and opens in the browser. The extension can also keep a picture of the visible page."
+    reference: "Save URL: load the page hidden, screenshot it, store kind=url; opening later shows a live web view"
+    after_1_0:
+      - "loading a page out of sight and keeping its picture"
+      - "a live page inside the app"
     lane: core
     status: in-progress
     tests:
@@ -32,17 +45,19 @@ rows:
     area: capture
     title: "Screen capture of an area, window or full screen via a global hotkey and menu-bar item; optional drop folder"
     lane: shell
-    status: planned
+    status: later
     tests: []
   - id: capture.system-entry
     area: capture
-    title: "Dock-icon drops, file associations, a macOS Services item"
+    title: "Drop files on the Dock icon, open them with Squurl from Finder, or send them from another app's Services menu."
+    reference: "Dock-icon drops, file associations, a macOS Services item"
     lane: shell
     status: planned
     tests: []
   - id: capture.duplicates
     area: capture
-    title: "SHA-256 duplicate detection with an 'already in your library' toast"
+    title: "The same file is never added twice: the window says it is already in your library, in the Trash or hidden."
+    reference: "SHA-256 duplicate detection with an 'already in your library' toast"
     lane: core
     status: done
     tests:
@@ -51,7 +66,11 @@ rows:
       - apps/workbench/tests/interaction/shell.spec.ts
   - id: capture.media
     area: capture
-    title: "Optional image optimization; thumbnails; videos with posters and hover-play"
+    title: "Every picture gets thumbnails and every video a poster; videos play in the focused view, and a video that cannot be played says so."
+    reference: "Optional image optimization; thumbnails; videos with posters and hover-play"
+    after_1_0:
+      - "optional image optimization"
+      - "videos that play in the grid under the pointer"
     lane: core
     status: in-progress
     tests:
@@ -65,17 +84,21 @@ rows:
     area: capture
     title: "Text-only tweets stored with metadata and rendered as live cards"
     lane: core
-    status: planned
+    status: later
     tests: []
   - id: capture.starter-pack
     area: capture
-    title: "Starter pack on first run, with keep or start fresh"
+    title: 'An empty library offers "Try the sample library": the samples open in the window, nothing done there is kept, and Leave returns to the person''s own library.'
+    reference: "Starter pack on first run, with keep or start fresh"
+    after_1_0:
+      - "keeping the samples as the start of a library"
     lane: ui
     status: planned
     tests: []
   - id: organize.collections
     area: organize
-    title: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
+    title: "Collections: create, rename, delete, reorder, color, cover, and one level of nesting made by hand or by an agent; a save can be in many."
+    reference: "Collections: create, rename, delete, reorder, color, cover image, one level of nesting; a save can be in many"
     lane: core
     status: in-progress
     tests:
@@ -90,11 +113,15 @@ rows:
     area: organize
     title: "Featured collection cards with fanned stacks; crate browse mode; drop dock while dragging; fly-to-collection animation"
     lane: ui
-    status: planned
+    status: later
     tests: []
   - id: organize.tags
     area: organize
-    title: "Tags: fuzzy autocomplete, merge suggestions for near-duplicates, bulk tagging, a manager"
+    title: "Tags: suggestions as you type, tagging a whole selection at once, and a Tags page in Settings to rename and delete them."
+    reference: "Tags: fuzzy autocomplete, merge suggestions for near-duplicates, bulk tagging, a manager"
+    after_1_0:
+      - "matching that forgives typing mistakes"
+      - "suggestions to merge tags that look alike"
     lane: core
     status: in-progress
     tests:
@@ -103,7 +130,13 @@ rows:
       - packages/api/conformance/scenarios/20-tags-update.yaml
   - id: organize.smart-views
     area: organize
-    title: "Smart views (All, Saved, Unsorted, Hidden, Trash, On this day), filters by type and source, sort, card-size slider"
+    title: "Views: All, Inbox (what is in no collection), Hidden and Trash; filter by kind; order by newest, oldest or most viewed; three card sizes."
+    reference: "Smart views (All, Saved, Unsorted, Hidden, Trash, On this day), filters by type and source, sort, card-size slider"
+    after_1_0:
+      - "Saved (from the Sources extension)"
+      - "On this day"
+      - "a filter by source"
+      - "a slider for the card size"
     lane: ui
     status: in-progress
     tests:
@@ -112,7 +145,10 @@ rows:
       - apps/workbench/tests/interaction/shell.spec.ts
   - id: organize.hide-trash
     area: organize
-    title: "Hide from library; trash with restore, delete forever, empty, and auto-empty after N days"
+    title: "Hide from the library; the Trash with Restore, Delete Forever and Empty Trash, and deletion after thirty days."
+    reference: "Hide from library; trash with restore, delete forever, empty, and auto-empty after N days"
+    after_1_0:
+      - "a setting for the number of days"
     lane: core
     status: done
     tests:
@@ -134,7 +170,8 @@ rows:
       - packages/data/src/index.test.ts
   - id: organize.multi-select
     area: organize
-    title: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"
+    title: "Select many (Cmd-click, Shift-click, a lasso, Select All) and act on them at once; every change can be undone, newest first."
+    reference: "Multi-select (Cmd-click, lasso, select all) with bulk actions; an undo stack"
     lane: ui
     status: done
     tests:
@@ -167,23 +204,29 @@ rows:
     area: organize
     title: "Keyboard triage mode for unsorted items (press 1, 2, 3 to file)"
     lane: ui
-    status: planned
+    status: later
     tests: []
   - id: organize.rediscover
     area: organize
     title: "Rediscover (Forage): shuffled swipe deck (trash, keep, file) with a recap"
     lane: ui
-    status: planned
+    status: later
     tests: []
   - id: organize.libraries
     area: organize
     title: "Multiple libraries with a switcher"
     lane: core
-    status: planned
+    status: later
     tests: []
   - id: view.grid
     area: view
-    title: "Masonry grid: skeletons after a grace period, hover video, source badges, carousel peek, toolbar that rolls away on scroll"
+    title: "A masonry grid that stays smooth at 50,000 saves, with each card in its own color until its picture loads, keyboard focus, selection and a lasso."
+    reference: "Masonry grid: skeletons after a grace period, hover video, source badges, carousel peek, toolbar that rolls away on scroll"
+    after_1_0:
+      - "videos that play under the pointer"
+      - "badges for where a save came from"
+      - "a peek at a save that holds several pictures"
+      - "a toolbar that rolls away on scroll"
     lane: ui
     status: in-progress
     tests:
@@ -194,7 +237,11 @@ rows:
       - packages/app/src/grid/source.test.ts
   - id: view.focused
     area: view
-    title: "Focused view: card-to-fullscreen morph, zoom, J/K navigation, video seek, eyedropper with a loupe, image strip"
+    title: "The focused view: a card opens into the whole window; zoom and pan; J and K or the arrows to step; play, seek and mute for video; in a narrow window the Inspector steps aside."
+    reference: "Focused view: card-to-fullscreen morph, zoom, J/K navigation, video seek, eyedropper with a loupe, image strip"
+    after_1_0:
+      - "a color picker with a loupe"
+      - "a strip of neighboring pictures"
     lane: ui
     status: in-progress
     tests:
@@ -203,7 +250,8 @@ rows:
       - apps/mac-ui/src/media.test.ts
   - id: view.quick-look
     area: view
-    title: "Quick Look on spacebar"
+    title: "Space on a selection opens the Mac's Quick Look, and Space again closes it."
+    reference: "Quick Look on spacebar"
     lane: shell
     status: in-progress
     note: "The only test is that a reload clears the Quick Look items. Missing: a test that Space on a selected save reaches shell.quickLook."
@@ -211,14 +259,21 @@ rows:
       - native/Tests/SquurlShellTests/NativeCommandTests.swift
   - id: view.detail-panel
     area: view
-    title: "Detail panel: title, dates, source link, palette swatches, tags, collections, boards, notes, file info, similar saves, 3D-tilt thumbnail"
+    title: "The Inspector: title, date added, source, palette, tags, collections, a note, the text in the picture, the file's facts and similar saves."
+    reference: "Detail panel: title, dates, source link, palette swatches, tags, collections, boards, notes, file info, similar saves, 3D-tilt thumbnail"
+    after_1_0:
+      - "the boards a save is on"
+      - "a thumbnail that tilts"
     lane: ui
     status: in-progress
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
   - id: view.find-similar
     area: view
-    title: "Find similar by embedding, falling back to palette distance"
+    title: "More like this: the saves whose pictures look most like one, found on this Mac, for a person in the window and for agents and the command line; it says so while pictures are still being read."
+    reference: "Find similar by embedding, falling back to palette distance"
+    after_1_0:
+      - "falling back to the palette when a picture has not been read"
     lane: intelligence
     status: in-progress
     note: "items.similar answers on both cores, for agents as find_similar and on the command line as squurl similar; the app has no way to ask for it yet (nothing drawn)."
@@ -233,7 +288,10 @@ rows:
       - native/Tests/SquurlLinkTests/CLITests.swift
   - id: view.context-menu
     area: view
-    title: "Context menu: copy, download, rename, collections, cover, hide, delete, restore, share sheet, open in Preview, reveal in Finder"
+    title: "A card's menu: open, Quick Look, copy the picture, copy its link, share, show in Finder, open in the Mac's default app, more like this, collections, cover, rename, hide, move to the Trash; in the Trash, restore and delete forever."
+    reference: "Context menu: copy, download, rename, collections, cover, hide, delete, restore, share sheet, open in Preview, reveal in Finder"
+    after_1_0:
+      - "save a copy elsewhere"
     lane: shell
     status: in-progress
     note: "Open link, Copy link address and Show in Finder (the Inspector) go through shell.openExternal, shell.copyText and shell.reveal in the Mac app; the menu has no reveal item yet."
@@ -243,14 +301,18 @@ rows:
       - native/Tests/SquurlShellTests/HostCommandTests.swift
   - id: view.drag-out
     area: view
-    title: "Drag out of the app as a native file"
+    title: "Drag saves out of the window into Finder or another app as their original files."
+    reference: "Drag out of the app as a native file"
     lane: shell
     status: in-progress
     note: "shell.beginFileDrag exists but the page never calls it, and no test covers it."
     tests: []
   - id: search.view-chips
     area: search
-    title: "Search with filter chips (tag, collection, color, author, date presets, untagged only) and recent searches, filtering in place"
+    title: "Search with conditions as chips: tags, a collection, kinds, when a save was added (a preset or chosen dates), untagged, a color; recent searches; the view filters in place."
+    reference: "Search with filter chips (tag, collection, color, author, date presets, untagged only) and recent searches, filtering in place"
+    after_1_0:
+      - "a condition for an author"
     lane: ui
     status: in-progress
     tests:
@@ -264,13 +326,21 @@ rows:
       - native/Tests/SquurlLinkTests/CLISearchConditionsTests.swift
   - id: search.syntax
     area: search
-    title: "Query syntax: tag:, from:@handle, collection:, color:, is:untagged, is:hidden, before:, after:"
+    title: "Typed forms become the same chips: tag:, in:, kind:, added:, untagged and color:."
+    reference: "Query syntax: tag:, from:@handle, collection:, color:, is:untagged, is:hidden, before:, after:"
+    after_1_0:
+      - "from:@handle"
+      - "is:hidden"
+      - "before: and after:"
     lane: core
     status: planned
     tests: []
   - id: search.full-text
     area: search
-    title: "Full-text search over title, on-image text and tweet text"
+    title: "Words find saves by title, note, source, file name, tags, the text in the picture and what the picture shows, in every script, and each result says why it matched."
+    reference: "Full-text search over title, on-image text and tweet text"
+    after_1_0:
+      - "the text of tweets"
     lane: core
     status: in-progress
     tests:
@@ -290,7 +360,8 @@ rows:
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
   - id: search.color
     area: search
-    title: "Color search by Delta-E in LAB against stored palettes"
+    title: "Pick a color and find the saves that hold it, those with most of it first."
+    reference: "Color search by Delta-E in LAB against stored palettes"
     lane: core
     status: in-progress
     tests:
@@ -299,11 +370,14 @@ rows:
     area: search
     title: "Semantic search by embeddings"
     lane: intelligence
-    status: planned
+    status: later
     tests: []
   - id: search.command-palette
     area: search
-    title: "Command palette (Cmd+K) over saves, collections, tags, boards and commands"
+    title: "The command palette (Cmd+K) finds saves, collections, tags and commands, and takes the same conditions as the search."
+    reference: "Command palette (Cmd+K) over saves, collections, tags, boards and commands"
+    after_1_0:
+      - "boards"
     lane: ui
     status: in-progress
     tests:
@@ -314,13 +388,13 @@ rows:
     area: boards
     title: "Boards list with canvas previews and sorting"
     lane: canvas
-    status: planned
+    status: later
     tests: []
   - id: boards.tools
     area: boards
     title: "Tools: select, text (sans, serif, mono), sticky notes, frames, shapes, lines, arrows, elbow arrows, image library drawer"
     lane: canvas
-    status: in-progress
+    status: later
     tests:
       - apps/workbench/tests/interaction/canvas.spec.ts
       - packages/canvas/src/edit.test.ts
@@ -330,18 +404,24 @@ rows:
     area: boards
     title: "Align, distribute, group, z-order, lock, snap lines"
     lane: canvas
-    status: in-progress
+    status: later
     tests:
       - packages/canvas/src/edit.test.ts
   - id: boards.export
     area: boards
     title: "PNG export; animated GIF moodboard export"
     lane: canvas
-    status: planned
+    status: later
     tests: []
   - id: ai.per-save
     area: ai
-    title: "Per-save title, description and on-image text; embeddings; auto-tag; image prompt; reindex with progress (on-device)"
+    title: "Each save is read on this Mac, with nothing sent anywhere: its text, its colors, what it shows and what it looks like; a note at the rail's foot while the library is being read."
+    reference: "Per-save title, description and on-image text; embeddings; auto-tag; image prompt; reindex with progress (on-device)"
+    after_1_0:
+      - "titles and descriptions written by a model"
+      - "tags the app adds by itself"
+      - "image prompts"
+      - "reading a library again on demand"
     lane: intelligence
     status: in-progress
     tests:
@@ -361,11 +441,17 @@ rows:
     area: ai
     title: "Generate variations (advertised but not shipped by the reference; agents supply it through MCP)"
     lane: intelligence
-    status: planned
+    status: later
     tests: []
   - id: system.settings
     area: system
-    title: "Settings: appearance, libraries, tags, capture shortcut and drop folder, sync toggles, update channel, storage, data, about"
+    title: "Settings: General (appearance, the library's place and size, what is kept for how long, updates), Capture (folders Squurl watches, the iPhone), Browser, Tags, Agents, Activity and About."
+    reference: "Settings: appearance, libraries, tags, capture shortcut and drop folder, sync toggles, update channel, storage, data, about"
+    after_1_0:
+      - "several libraries"
+      - "a capture shortcut"
+      - "switches for the Sources extension"
+      - "export and wipe"
     lane: ui
     status: in-progress
     tests:
@@ -379,7 +465,10 @@ rows:
     note: "app.info, library.storage (API 0.12.0), shell.revealLibrary and shell.revealApp answer what the General and About pages need (version, build, an app that runs from a temporary place, where the library is and its size); the pages themselves are not built yet."
   - id: system.snapshots
     area: system
-    title: "Daily snapshots; zip export; integrity check on launch"
+    title: "Squurl copies the library's index every day (seven daily and four weekly copies are kept), checks the library for damage, and offers the newest copy when the library cannot be opened."
+    reference: "Daily snapshots; zip export; integrity check on launch"
+    after_1_0:
+      - "exporting the library as a zip"
     lane: core
     status: in-progress
     tests:
@@ -387,7 +476,11 @@ rows:
       - native/Tests/SquurlStoreTests/HardeningTests.swift
   - id: system.chrome
     area: system
-    title: "Native toast window with undo; sounds; What's New; onboarding; window-state restore; logs; single instance; auto-update"
+    title: "One running copy that remembers its window; a first launch that offers the sample library; a toast with Undo; What's new; updates checked once a day; an app icon and a complete menu bar."
+    reference: "Native toast window with undo; sounds; What's New; onboarding; window-state restore; logs; single instance; auto-update"
+    after_1_0:
+      - "sounds"
+      - "a toast in a window of its own"
     lane: shell
     status: in-progress
     tests:
@@ -397,7 +490,14 @@ rows:
       - native/App/scripts/smoke-debug.sh
   - id: keyboard.shortcuts
     area: keyboard
-    title: "Keyboard map: Cmd+K, Cmd+F, Cmd+1/2/3, Cmd+N, Cmd+Shift+N, Cmd+Shift+S, Cmd+Shift+R, Cmd+, Cmd+V, Cmd+A, Delete, J/K, Esc, Space, canvas tool keys"
+    title: "The keyboard: Cmd+K, Cmd+F, Cmd+1 and Cmd+2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K, Escape and Space."
+    reference: "Keyboard map: Cmd+K, Cmd+F, Cmd+1/2/3, Cmd+N, Cmd+Shift+N, Cmd+Shift+S, Cmd+Shift+R, Cmd+, Cmd+V, Cmd+A, Delete, J/K, Esc, Space, canvas tool keys"
+    after_1_0:
+      - "Cmd+3 (Boards)"
+      - "Cmd+Shift+N (a new library)"
+      - "Cmd+Shift+S (capture)"
+      - "Cmd+Shift+R (Rediscover)"
+      - "the canvas tool keys"
     lane: ui
     status: in-progress
     tests:
@@ -408,7 +508,8 @@ rows:
       - native/Tests/SquurlShellTests/MainMenuTests.swift
   - id: extension.save
     area: extension
-    title: "Right-click Save on any image, keeping the source URL and page title"
+    title: "Right-click to save any image, link or page, keeping where it came from and the page's title."
+    reference: "Right-click Save on any image, keeping the source URL and page title"
     lane: extension
     status: done
     tests:
@@ -424,7 +525,11 @@ rows:
       - native/Tests/SquurlIPCTests/Service/BrowserSwitchTests.swift
   - id: extension.panel
     area: extension
-    title: "Injected shadow-DOM panel: capture visible page, capture area, save URL, open the app, connection status"
+    title: "The toolbar button's panel: save this page, keep a picture of the visible page, show the last save in Squurl, open Squurl, the connection's state and how many saves wait."
+    reference: "Injected shadow-DOM panel: capture visible page, capture area, save URL, open the app, connection status"
+    after_1_0:
+      - "a panel inside the page"
+      - "capturing an area"
     lane: extension
     status: planned
     tests: []
@@ -432,17 +537,18 @@ rows:
     area: extension
     title: "X bookmark sync (optional sources extension, opt-in and visible)"
     lane: extension
-    status: planned
+    status: later
     tests: []
   - id: extension.instagram-cosmos
     area: extension
     title: "Instagram saved-post and Cosmos sync (optional sources extension)"
     lane: extension
-    status: planned
+    status: later
     tests: []
   - id: extension.bridge
     area: extension
-    title: "Bridge: Chrome native messaging to the native host, spooling to the Inbox when the app is closed"
+    title: "The browser talks to Squurl through a native host on this Mac, and a save made while the app is closed waits in the Inbox until it opens."
+    reference: "Bridge: Chrome native messaging to the native host, spooling to the Inbox when the app is closed"
     lane: core
     status: done
     tests:
