@@ -32,6 +32,30 @@ import Testing
         return result
     }
 
+    /// Everything under `folder`, not following links: a file's bytes, a link's destination, a
+    /// folder's own entries (relative path to a description).
+    static func tree(_ folder: URL, _ prefix: String = "") throws -> [String: String] {
+        var result: [String: String] = [:]
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+            let url = folder.appending(path: name, directoryHint: .notDirectory)
+            let key = prefix + name
+            var info = stat()
+            guard lstat(url.path(percentEncoded: false), &info) == 0 else { continue }
+            switch info.st_mode & S_IFMT {
+            case S_IFLNK:
+                result[key] =
+                    "link "
+                    + (try FileManager.default.destinationOfSymbolicLink(atPath: url.path))
+            case S_IFDIR:
+                result[key] = "folder"
+                result.merge(try tree(url, key + "/")) { a, _ in a }
+            default:
+                result[key] = "file " + (try Data(contentsOf: url)).base64EncodedString()
+            }
+        }
+        return result
+    }
+
     /// The step that failed before the refusal: listing the snapshots through the link (reached
     /// from `snapshotIfDue` at open) is refused by the file system with ENOTDIR.
     @Test func listingSnapshotsThroughALinkFailsWithNotADirectory() throws {
@@ -68,6 +92,7 @@ import Testing
         let snapshots = name == "snapshots" ? nil : try Self.files(package.snapshotsURL)
         let outsideBefore = try Self.files(outside)
         let database = try Data(contentsOf: package.databaseURL)
+        let everything = try Self.tree(dir.url)
         #expect(FileManager.default.fileExists(atPath: package.cleanCloseURL.path))
 
         #expect(throws: StoreError.unsafeFolder(name)) {
@@ -79,6 +104,67 @@ import Testing
         #expect(try Data(contentsOf: package.databaseURL) == database)
         #expect(FileManager.default.fileExists(atPath: package.cleanCloseURL.path))
         if let snapshots { #expect(try Self.files(package.snapshotsURL) == snapshots) }
+        #expect(try Self.tree(dir.url) == everything)
+    }
+
+    /// A link to the library itself, to its parent, to a folder inside it, or to nothing is
+    /// refused too, and nothing anywhere in the temporary folder changes (a dangling link's
+    /// target is not created).
+    @Test(arguments: ["itself", "parent", "inside", "dangling"])
+    func anyLinkIsRefusedWhereverItPoints(_ target: String) throws {
+        let dir = try TempDir()
+        try makeStore(dir, clock: TestClock(Date())).close()
+        let destination =
+            switch target {
+            case "itself": dir.libraryURL
+            case "parent": dir.url
+            case "inside": LibraryPackage(root: dir.libraryURL).originalsURL
+            default: dir.url.appending(path: "nowhere", directoryHint: .isDirectory)
+            }
+        let entry = dir.libraryURL.appending(path: "snapshots", directoryHint: .notDirectory)
+        try FileManager.default.removeItem(at: entry)
+        try FileManager.default.createSymbolicLink(at: entry, withDestinationURL: destination)
+        let before = try Self.tree(dir.url)
+        #expect(throws: StoreError.unsafeFolder("snapshots")) {
+            try LibraryStore.open(
+                at: dir.libraryURL, options: LibraryStore.OpenOptions(dailySnapshot: true))
+        }
+        #expect(try Self.tree(dir.url) == before)
+    }
+
+    /// A library path with spaces, non-ASCII letters and a long name: a linked folder is refused
+    /// and a real one opens.
+    @Test func anUnusualLibraryPathIsJudgedTheSame() throws {
+        let dir = try TempDir()
+        let name = "A library \u{E9}t\u{E9} \u{540D}\u{524D} " + String(repeating: "x", count: 180)
+        let url = dir.url.appending(path: name + ".squurllibrary", directoryHint: .isDirectory)
+        try LibraryStore.create(at: url, name: "Test", options: TestClock(Date()).options).close()
+        let entry = url.appending(path: "derived", directoryHint: .notDirectory)
+        try FileManager.default.removeItem(at: entry)
+        try FileManager.default.createSymbolicLink(at: entry, withDestinationURL: dir.url)
+        let before = try Self.tree(dir.url)
+        #expect(throws: StoreError.unsafeFolder("derived")) {
+            try LibraryStore.open(at: url, options: TestClock().options)
+        }
+        #expect(try Self.tree(dir.url) == before)
+        try FileManager.default.removeItem(at: entry)
+        try LibraryStore.open(at: url, options: TestClock().options).close()
+    }
+
+    /// A `snapshots` that is a plain file is not refused with a reason of its own (none is
+    /// decided), but the open still fails before anything is written.
+    @Test func aSnapshotsFileFailsTheOpenWithoutWriting() throws {
+        let dir = try TempDir()
+        try makeStore(dir, clock: TestClock(Date())).close()
+        let entry = dir.libraryURL.appending(path: "snapshots", directoryHint: .notDirectory)
+        try FileManager.default.removeItem(at: entry)
+        try Data("file".utf8).write(to: entry)
+        let before = try Self.tree(dir.url)
+        #expect(throws: (any Error).self) {
+            try LibraryStore.open(
+                at: dir.libraryURL, options: LibraryStore.OpenOptions(dailySnapshot: true))
+        }
+        #expect(try Self.tree(dir.url) == before)
     }
 
     /// A real folder opens as before; a missing one is made; a refused open leaves no lock.

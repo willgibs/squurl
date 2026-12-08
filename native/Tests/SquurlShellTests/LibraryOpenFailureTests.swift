@@ -29,7 +29,7 @@ import Testing
         var paths = ServicePaths.temporary(in: root, bundle: root.appending(path: "Squurl.app"))
         paths.judgesAppPlace = false
         let service = try #require(
-            await AppService.start(library: library, paths: paths, developmentExtension: false)
+            await AppService.start(library: library, paths: paths, developmentExtension: true)
                 .value)
         guard case .failure(let error) = service.library else {
             Issue.record("the library opened")
@@ -72,7 +72,12 @@ import Testing
             answer?["message"] as? String
                 == "The library could not be opened: the snapshots folder is a symbolic link")
         #expect(reply["id"] as? String == "t-1")
+
+        // The browser extension did not start: not even the development origin was written.
+        #expect(!FileManager.default.fileExists(atPath: paths.originsFile.path))
         await service.stop()
+        #expect(!FileManager.default.fileExists(atPath: paths.socket.primarySocket))
+        for await _ in service.events {}  // ends: nothing is left serving the page
     }
 
     /// The log line's public half: the step, and a reason that holds no path.
