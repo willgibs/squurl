@@ -22,7 +22,6 @@ import {
   type SearchClock,
   spanOf,
   spanTip,
-  type Typed,
   typedForm,
 } from "@squurl/data";
 import {
@@ -195,9 +194,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const { dismissed, onDismissed: setDismissed } = p;
   const [fit, setFit] = useState({ shown: Number.POSITIVE_INFINITY, wide: false });
   const list = usePickList();
-  // The picker of chosen dates (round 13, w1), open in place of the list; `typed` is the
-  // `added:` form it replaces in the words, absent when a chip opened it.
-  const [dates, setDates] = useState<{ span: DateSpan; typed?: Typed } | null>(null);
+  // The picker of chosen dates (round 13, w1), open in place of the list; `words` are the words
+  // with the `added:` form it took out of them (Back puts them back), absent when a chip opened it.
+  const [dates, setDates] = useState<{ span: DateSpan; words?: string } | null>(null);
 
   // The chips in the order shown: tags and collections, the kinds (lane VB's chip), the rest.
   const kindsCondition: Condition | null =
@@ -244,7 +243,15 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     typed?.form === "added" &&
     offered.length > 0 &&
     CHOOSE.toLowerCase().includes(typed.value.trim().toLowerCase());
-  if (choosing && typed) rows.push({ key: "dates", choose: () => setDates({ span: {}, typed }) });
+  if (choosing && typed)
+    rows.push({
+      key: "dates",
+      choose: () => {
+        setDates({ span: {}, words: p.search });
+        const words = p.search.slice(0, typed.start).trimEnd();
+        p.onSearch(words ? `${words} ` : "");
+      },
+    });
   if (empty) {
     recent.forEach((s, i) => {
       rows.push({
@@ -566,6 +573,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           initial={dates.span}
           clock={p.clock}
           onBack={() => {
+            if (dates.words !== undefined) p.onSearch(dates.words);
             setDates(null);
             input.current?.focus();
           }}
@@ -575,11 +583,6 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
           }}
           onAdd={(span) => {
             const c: Condition = { type: "added", ...span };
-            const t = dates.typed;
-            if (t) {
-              const words = p.search.slice(0, t.start).trimEnd();
-              p.onSearch(words ? `${words} ` : "");
-            }
             p.onChips(addCondition(p.chips, c));
             setDates(null);
             input.current?.focus();

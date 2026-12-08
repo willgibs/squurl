@@ -207,15 +207,6 @@ export function DatePicker(p: {
           <p id={`${id}-hint`} className="sq-shell-dates-hint" aria-live="polite">
             {mistake ? dateMistake(clock) : HINT}
           </p>
-          <Button
-            variant="ink"
-            size="sm"
-            className="sq-shell-dates-add"
-            disabled={!text.from.trim() && !text.to.trim()}
-            onClick={(e) => e.detail <= 1 && add()}
-          >
-            Add
-          </Button>
         </div>
         <div className="sq-shell-dates-month">
           <div className="sq-shell-dates-title">
@@ -279,6 +270,16 @@ export function DatePicker(p: {
             )}
           </div>
         </div>
+        {/* After the month, so Tab goes From, To, the month, Add. */}
+        <Button
+          variant="ink"
+          size="sm"
+          className="sq-shell-dates-add"
+          disabled={!text.from.trim() && !text.to.trim()}
+          onClick={(e) => e.detail <= 1 && add()}
+        >
+          Add
+        </Button>
       </div>
       <div className="sq-shell-suggest-foot" aria-hidden="true">
         <Kbd variant="key">↵</Kbd> Add <Kbd variant="key">⇥</Kbd> Next <Kbd variant="key">←</Kbd>

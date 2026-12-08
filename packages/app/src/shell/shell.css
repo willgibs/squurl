@@ -1722,15 +1722,19 @@
   height: auto;
   margin-left: -4px;
 }
+/* A grid, so the Add under the fields comes after the month in the Tab order. */
 .sq-shell-dates-body {
-  display: flex;
-  gap: 28px;
+  display: grid;
+  grid-template-columns: 208px 252px;
+  grid-template-rows: auto 1fr;
+  column-gap: 28px;
+  align-items: start;
   padding: 4px 10px 10px;
 }
 .sq-shell-dates-fields {
   display: flex;
   flex-direction: column;
-  width: 208px;
+  grid-area: 1 / 1;
 }
 .sq-shell-dates-label {
   margin: 8px 0 4px;
@@ -1747,11 +1751,12 @@
   color: var(--sq-text-secondary);
 }
 .sq-shell-dates-add {
-  align-self: flex-start;
+  grid-area: 2 / 1;
+  justify-self: start;
   margin-top: 14px;
 }
 .sq-shell-dates-month {
-  width: 252px;
+  grid-area: 1 / 2 / 3 / 3;
 }
 .sq-shell-dates-title {
   display: flex;
