@@ -116,3 +116,23 @@ test("Undo on the line undoes each addition it counts once, also on a double cli
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await added()).map((a) => a.undone)).toEqual([false, false]);
 });
+
+test("a held Return on the line's Undo sends it once and opens nothing; focus goes to the grid as the line goes", async ({
+  page,
+}) => {
+  await addsAndStops(page, [2, 3]);
+  await row(page, "Interiors").click();
+  const undo = line(page).getByRole("button", { name: "Undo" });
+  await undo.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(line(page)).toHaveCount(0);
+  expect(await calls(page, "history.undo")).toHaveLength(2);
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-shell-grid")))
+    .toBe(true);
+  // The held Return opened nothing on the way.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

@@ -451,13 +451,38 @@ export function Shell({
     onUndone: recordUndo,
     notice,
   });
-  // A collection an agent app changed (round 12, board 1, w7 to w9): its dot and its line.
+  // A collection an agent app changed (round 12, board 1, w7 to w9): its dot and its line. The
+  // line gone with focus on its Undo, focus goes to the grid, as when the selection bar closes.
+  const focusGrid = useCallback(() => {
+    // A Return still held from the Undo must not open the card that focus lands on.
+    const held = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || !e.repeat) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const released = (e: KeyboardEvent) => {
+      if (e.key !== "Enter") return;
+      window.removeEventListener("keydown", held, true);
+      window.removeEventListener("keyup", released, true);
+    };
+    window.addEventListener("keydown", held, true);
+    window.addEventListener("keyup", released, true);
+    // For a second, as the undone items leave the grid (focus may land on one of them first).
+    const until = performance.now() + 1000;
+    const keep = () => {
+      const a = document.activeElement;
+      if (!a || a === document.body) grid.current?.focus();
+      if (performance.now() < until) requestAnimationFrame(keep);
+    };
+    requestAnimationFrame(keep);
+  }, []);
   const changed = useCollectionMarks(client, agents.watch, {
     current: mode === "library" ? collectionOf(view) : null,
     collections: snap?.collections ?? NO_COLLECTIONS,
     announce,
     onUndone: recordUndo,
     notice,
+    onFocusLeaving: focusGrid,
   });
   // "Open Agents page": Settings' own controls, as its menu item and Cmd+, use them.
   const settings = useRef<SettingsControls | null>(null);
