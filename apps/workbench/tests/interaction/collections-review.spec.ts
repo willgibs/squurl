@@ -153,7 +153,12 @@ test("a hostile name from an agent shows as plain, cleaned text", async ({ page 
   await agentRename(page, "Swiss", "Sw‮iss​\n<img src=x onerror=alert(1)>");
   const shown = "Swiss <img src=x onerror=alert(1)>";
   await expect(board(page).locator(".sq-collection-title", { hasText: "Swiss" })).toHaveText(shown);
-  await expect(rail(page, shown)).toBeVisible();
+  // The agent changed it, so its row also carries the collection mark, named after the app.
+  const row = page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("link")
+    .filter({ has: page.locator(".sq-shell-rail-dot") });
+  await expect(row.locator(".sq-shell-rail-name")).toHaveText(shown);
   expect(await page.locator(".sq-collection-title img, nav img").count()).toBe(0);
 });
 

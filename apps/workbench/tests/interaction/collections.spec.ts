@@ -233,7 +233,11 @@ test("remove saves from an open collection; undo puts them back", async ({ page 
     .click();
   await expect(page.getByText("Removed 1 item from Swiss")).toBeVisible();
   await expect.poll(() => total(page)).toBe(before - 1);
-  await page.getByRole("button", { name: "Undo" }).click();
+  // The toast's Undo (the agent's additions give the collection a line with an Undo of its own).
+  await page
+    .getByRole("region", { name: "Notifications" })
+    .getByRole("button", { name: "Undo" })
+    .click();
   await expect.poll(() => total(page)).toBe(before);
   // The context menu offers removal and a cover too.
   await page.getByRole("option").first().click({ button: "right" });
