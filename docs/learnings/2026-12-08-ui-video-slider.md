@@ -2,3 +2,4 @@
 - `video.currentTime` reads the new target as soon as it is set, so a test that polls it can pass before any media event has fired.
 - A ref read at render (`data-x={ref.current ? "" : undefined}`) is stale until something else renders; make an attribute a person sees state.
 - To probe a missing media event, a capturing `window` listener added with `page.addInitScript` that calls `stopImmediatePropagation()` swallows it before the element's own listeners.
+- `releasePointerCapture` before the first move after `setPointerCapture` fires no `lostpointercapture` (the capture is only pending); to probe a lost capture, move once first; a track that keeps a mark during a drag clears it on `lostpointercapture` too.
