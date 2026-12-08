@@ -1,0 +1,2 @@
+- `EXPLAIN QUERY PLAN` can be checked with the system `sqlite3` on a copy of the table and index from Schema.swift: no app build needed.
+- An MCP tool that joins a single argument into a list can exceed the core's 20-id limit; the agent then sees the core's INVALID issue at `$.params.filter.…`, not at its own argument.
