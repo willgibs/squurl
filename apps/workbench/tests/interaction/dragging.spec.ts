@@ -290,6 +290,17 @@ test("the rail's list scrolls while the pointer rests at its edge; the foot stay
   });
   expect(still).toBe(0);
   expect(await row(page, "Trash").boundingBox()).toEqual(foot);
+  // The rows stand 2 px apart, so the pointer goes to the center of the row nearest the middle.
+  const center = await list.evaluate((el) => {
+    const mid = el.getBoundingClientRect().top + el.clientHeight / 2;
+    const rows = [...el.querySelectorAll("[data-drop]")].map((r) => r.getBoundingClientRect());
+    const near = rows.sort(
+      (a, b) => Math.abs(a.y + a.height / 2 - mid) - Math.abs(b.y + b.height / 2 - mid),
+    )[0];
+    return near ? { x: near.x + near.width / 2, y: near.y + near.height / 2 } : null;
+  });
+  if (!center) throw new Error("no row");
+  await page.mouse.move(center.x, center.y, { steps: 2 });
   // The row now under the pointer is the target.
   await expect(rail(page).locator("[data-drop-target]")).toHaveCount(1);
   await page.keyboard.press("Escape");
