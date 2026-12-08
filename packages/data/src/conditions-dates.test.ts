@@ -112,20 +112,33 @@ describe("the core's bounds for chosen days", () => {
   });
   it("counts whole days across the start and the end of summer time in New York", () => {
     // Summer time starts on 8 March 2026 and ends on 1 November 2026.
-    expect(spanBounds(span("2026-03-08", "2026-03-08"), clock)).toEqual({
+    const spring = spanBounds(span("2026-03-08", "2026-03-08"), clock);
+    expect(spring).toEqual({
       addedAfter: "2026-03-08T04:59:59.999Z",
       addedBefore: "2026-03-09T04:00:00.000Z",
     });
-    expect(spanBounds(span("2026-11-01", "2026-11-01"), clock)).toEqual({
+    expect(holds(spring, "2026-03-08T00:00:00.000-05:00")).toBe(true);
+    expect(holds(spring, "2026-03-07T23:59:59.999-05:00")).toBe(false);
+    expect(holds(spring, "2026-03-08T23:59:59.999-04:00")).toBe(true);
+    expect(holds(spring, "2026-03-09T00:00:00.000-04:00")).toBe(false);
+    const autumn = spanBounds(span("2026-11-01", "2026-11-01"), clock);
+    expect(autumn).toEqual({
       addedAfter: "2026-11-01T03:59:59.999Z",
       addedBefore: "2026-11-02T05:00:00.000Z",
     });
+    expect(holds(autumn, "2026-11-01T00:00:00.000-04:00")).toBe(true);
+    expect(holds(autumn, "2026-10-31T23:59:59.999-04:00")).toBe(false);
+    expect(holds(autumn, "2026-11-01T23:59:59.999-05:00")).toBe(true);
+    expect(holds(autumn, "2026-11-02T00:00:00.000-05:00")).toBe(false);
   });
   it("runs across a year's end", () => {
-    expect(spanBounds(span("2025-12-31", "2026-01-01"), clock)).toEqual({
+    const b = spanBounds(span("2025-12-31", "2026-01-01"), clock);
+    expect(b).toEqual({
       addedAfter: "2025-12-31T04:59:59.999Z",
       addedBefore: "2026-01-02T05:00:00.000Z",
     });
+    expect(holds(b, "2025-12-31T00:00:00.000-05:00")).toBe(true);
+    expect(holds(b, "2026-01-02T00:00:00.000-05:00")).toBe(false);
   });
   it("starts a day whose midnight does not exist at its first moment", () => {
     // Santiago's clocks went from 00:00 to 01:00 on 7 September 2025.
@@ -152,6 +165,8 @@ describe("typed days", () => {
       "Mar 9, 2026",
       "mar 9, 2026",
       "  Mar 9, 2026 ",
+      "\tMar  9 ,  2026\u00a0",
+      " 3 / 9 ",
       "Mar 9",
       "3/9/2026",
       "3/9/26",
@@ -178,6 +193,24 @@ describe("typed days", () => {
       "Mar 9, 2026 noon",
       "3/9/2026/1",
       "‮Mar 9",
+      "Mar-9-2026",
+      "Mar/9/2026",
+      "Mar 9 2026",
+      "Mar9, 2026",
+      "Mar 9,, 2026",
+      "3 / 9 /",
+      "\u0000Mar 9",
+      "Mar\u00009, 2026",
+      "\ufeffMar 9, 2026",
+      "Mar\u200b 9, 2026",
+      "Mar 9\u2066, 2026",
+      "３/９/２０２６",
+      "٣/٩/٢٠٢٦",
+      "Mar 𝟗, 2026",
+      "Маr 9, 2026",
+      "3/9".repeat(1667),
+      "Mar 9, ".padEnd(5000, "2"),
+      "   ",
     ])
       expect(parseDay(text, clock), text).toBeNull();
   });

@@ -48,6 +48,19 @@ describe("the table", () => {
       { words: "", conditions: [{ type: "added", range: "today" }] },
     ];
     expect(readPreference(PREFERENCES.recentSearches, JSON.stringify(dates))).toEqual(dates);
+    // A kept day that names no real date, or a date chip with neither end, is refused whole.
+    for (const bad of [
+      { type: "added", from: "2026-02-30" },
+      { type: "added", from: "0000-00-00" },
+      { type: "added", to: "9999-99-99" },
+      { type: "added", from: "2026-03-09\u202e" },
+      { type: "added", from: 20260309 },
+      { type: "added" },
+      { type: "added", range: "someday" },
+    ]) {
+      const kept = JSON.stringify([{ words: "", conditions: [bad] }]);
+      expect(readPreference(PREFERENCES.recentSearches, kept), JSON.stringify(bad)).toEqual([]);
+    }
     expect(PREFERENCES.imageTextSeen.fallback).toBe(false);
     expect(readPreference(PREFERENCES.imageTextSeen, "true")).toBe(true);
     expect(readPreference(PREFERENCES.imageTextSeen, '"yes"')).toBe(false);

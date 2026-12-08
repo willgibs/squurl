@@ -443,6 +443,15 @@ function orderOf(clock: SearchClock, o: Intl.DateTimeFormatOptions) {
   };
 }
 
+/** Spaces as a person types them; an invisible or control character is not one. */
+const spaces = (s: string) => s.replace(/^[\p{Zs}\t]+|[\p{Zs}\t]+$/gu, "");
+
+/** A kept day that names a real date ("2026-03-09"); a stored one is checked by it. */
+export function isDay(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m !== null && validDay(Number(m[1]), Number(m[2]), Number(m[3])) === s;
+}
+
 function validDay(y: number, m: number, d: number): Day | null {
   if (!(y >= 1 && y <= 9999 && m >= 1 && m <= 12 && d >= 1)) return null;
   const day = dayOf(y, m - 1, d);
@@ -455,20 +464,29 @@ function validDay(y: number, m: number, d: number): Day | null {
  * 20YY) and ISO "2026-03-09"; spaces at either end are ignored. Anything else is null.
  */
 export function parseDay(text: string, clock: SearchClock): Day | null {
-  const t = text.trim();
+  const t = spaces(text);
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
   if (iso) return validDay(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   const year = (s: string | undefined) =>
     s === undefined ? dayParts(today(clock))[0] : s.length === 2 ? 2000 + Number(s) : Number(s);
   const tokens = t.match(/\p{L}+\.?|\d+/gu) ?? [];
   // Between the tokens only spaces, commas, dots, slashes and dashes.
-  if (t.replace(/\p{L}+\.?|\d+/gu, "").replace(/[\s,./-]/g, "") !== "") return null;
+  if (t.replace(/\p{L}+\.?|\d+/gu, "").replace(/[\p{Zs}\t,./-]/gu, "") !== "") return null;
   if (tokens.some((x) => /^\d+$/.test(x) && x.length > 4)) return null;
   const words = tokens.filter((x) => !/^\d/.test(x));
   if (words.length === 1) {
     const { order } = orderOf(clock, SHORT);
     const have = tokens.length === 3 ? order : order.filter((x) => x !== "year");
     if (tokens.length !== have.length) return null;
+    // Between the parts, the form's own marks ("Mar 9, 2026": a space, then a comma).
+    const shown = format(clock, tokens.length === 3 ? SHORT : { month: "short", day: "numeric" })
+      .formatToParts(utcDay(2026, 10, 23))
+      .filter((x, i, all) => x.type === "literal" && i > 0 && i < all.length - 1)
+      .map((x) => x.value);
+    const pieces = t.split(/\p{L}+\.?|\d+/u);
+    if (pieces[0] !== "" || pieces.at(-1) !== "") return null;
+    const gaps = pieces.slice(1, -1);
+    if (gaps.some((g, i) => spaces(g) !== spaces(shown[i] ?? "") || (shown[i] && !g))) return null;
     const at = (type: string) => tokens[have.indexOf(type as never)];
     const name = (at("month") ?? "").replace(/\.$/, "").toLowerCase();
     const month = Array.from({ length: 12 }, (_, m) =>
@@ -487,9 +505,11 @@ export function parseDay(text: string, clock: SearchClock): Day | null {
   }
   if (words.length > 0 || tokens.length < 2 || tokens.length > 3) return null;
   const { order, separators } = orderOf(clock, NUMERIC);
-  const between = t.split(/\d+/).slice(1, -1);
+  const pieces = t.split(/\d+/);
+  if (pieces[0] !== "" || pieces.at(-1) !== "") return null;
+  const between = pieces.slice(1, -1);
   const sep = separators.find((s) => s !== "") ?? "/";
-  if (between.some((s) => s.trim() !== sep)) return null;
+  if (between.some((s) => spaces(s) !== sep)) return null;
   const have = tokens.length === 3 ? order : order.filter((x) => x !== "year");
   const at = (type: string) => tokens[have.indexOf(type as never)];
   const y = at("year");
