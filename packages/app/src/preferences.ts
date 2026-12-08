@@ -35,7 +35,7 @@ const ID = z.string().check(z.maxLength(64));
 const RECENT_SCHEMA = z
   .array(
     z.object({
-      words: z.string().check(z.maxLength(500)),
+      words: z.string(),
       conditions: z.array(
         z.union([
           z.object({ type: z.literal("tag"), id: ID }),
@@ -64,12 +64,9 @@ export const PREFERENCES = {
   recentSearches: entry<Search[]>("search.recent", RECENT_SCHEMA, []),
 } as const;
 
-/**
- * An entry kept once for each library: its key and the library's id (a key holds no "_", so the
- * id goes in without its "lib_").
- */
+/** An entry kept once for each library: its key, a colon and the library's id, unchanged. */
 export function perLibrary<T>(preference: Preference<T>, libraryId: string): Preference<T> {
-  return { ...preference, key: `${preference.key}:${libraryId.replace(/^lib_/, "")}` };
+  return { ...preference, key: `${preference.key}:${libraryId}` };
 }
 
 /** Stored text as the entry's value: the fallback when absent, not JSON, or refused. */

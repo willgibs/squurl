@@ -70,7 +70,7 @@ function ChipsStory({ prepare, drive }: Setup): ReactElement {
     void (async () => {
       const start = await prepare(client);
       const { libraryId } = await ids(client);
-      const key = `search.recent:${libraryId.replace(/^lib_/, "")}`;
+      const key = `search.recent:${libraryId}`;
       const preferences = start.recent ? { [key]: JSON.stringify(start.recent) } : {};
       setEnv({
         client,
