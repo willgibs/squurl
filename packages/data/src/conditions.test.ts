@@ -1,4 +1,6 @@
-import type { CollectionID, TagID } from "@squurl/api/types";
+import type { CollectionID, ItemID, TagID } from "@squurl/api/types";
+import { createCoreClient, inProcessTransport } from "@squurl/core-client";
+import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
 import {
   addCondition,
@@ -183,6 +185,30 @@ describe("conditionsFilter", () => {
       untagged: true,
     });
     expect(conditionsFilter([], clock)).toEqual({});
+  });
+});
+
+describe("the filter on the mock core", () => {
+  it("narrows by two tags and a collection: every one must hold", async () => {
+    const client = createCoreClient(
+      inProcessTransport(new MockLibrary({ items: 12, seed: 5 }).connect()),
+    );
+    const ids = (await client.call("items.query", { limit: 12 })).rows.map((r) => r[0] as ItemID);
+    const a = (await client.call("tags.add", { itemIds: ids.slice(0, 8), name: "ta" })).tag;
+    const b = (await client.call("tags.add", { itemIds: ids.slice(4, 12), name: "tb" })).tag;
+    const { collection } = await client.call("collections.create", { name: "C" });
+    await client.call("collections.addItems", {
+      id: collection.id,
+      itemIds: ids.slice(5, 7),
+    });
+    const clock = { now: new Date() };
+    const run = async (list: Condition[]) =>
+      (await client.call("items.query", { filter: conditionsFilter(list, clock), limit: 50 })).rows
+        .map((r) => r[0])
+        .sort();
+    const both = await run([tag(a.id), tag(b.id)]);
+    expect(both).toEqual(ids.slice(4, 8).sort());
+    expect(await run([tag(a.id), tag(b.id), col(collection.id)])).toEqual(ids.slice(5, 7).sort());
   });
 });
 
