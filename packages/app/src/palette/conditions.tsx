@@ -161,9 +161,11 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
     [conds, catalog],
   );
 
-  // The total of the search as it stands in the palette, asked once typing pauses.
+  const chipped = shown.length > 0 || tagLabel !== null || placeLabel !== null;
+  // The total of the search as it stands in the palette, asked once typing pauses. Only with
+  // chips: with words alone the palette is as it was, its first row the first save.
   const query = useMemo(() => {
-    if (!started) return null;
+    if (!started || !chipped) return null;
     const chips = conds.filter((c) => c.type !== "kinds");
     return queryFor(
       view,
@@ -172,7 +174,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
       kindsOf(conds),
       conditionsFilter(chips, { now: new Date() }),
     );
-  }, [started, view, coreWords, conds]);
+  }, [started, chipped, view, coreWords, conds]);
   const key = query ? JSON.stringify(query) : "";
   const [count, setCount] = useState<{ key: string; total: number } | null>(null);
   useEffect(() => {
@@ -312,7 +314,7 @@ export function usePaletteConditions(client: CoreClient, open: boolean, p: Palet
     /** The text the palette's own groups answer. */
     coreWords,
     chips,
-    hasChips: shown.length > 0 || tagLabel !== null || placeLabel !== null,
+    hasChips: chipped,
     /** The first row's total is still being asked for. */
     pending: query !== null && total === null,
     onInputKeyDown,
