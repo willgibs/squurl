@@ -420,7 +420,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
       />
     );
   };
-  const chipsShown = p.scope !== null && (focused || p.search !== "" || ordered.length > 0);
+  // The scope chip shows once a search starts: focus, words or a chip of this lane (lane VB's
+  // kinds alone keep the capsule as it was built).
+  const chipsShown = p.scope !== null && (focused || p.search !== "" || p.chips.length > 0);
 
   return (
     <div className="sq-shell-search">
