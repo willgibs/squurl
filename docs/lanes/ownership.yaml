@@ -67,9 +67,10 @@ lanes:
       - apps/extension/
       - apps/extension-sources/
   site:
-    summary: squurl.com static site and live demo
+    summary: squurl.com static site and live demo; release/ (the release facts and What's new, which lane RE1 also writes)
     paths:
       - apps/site/
+      - release/
   brand:
     summary: Identity, design tokens, dither kit, provenance
     paths:
