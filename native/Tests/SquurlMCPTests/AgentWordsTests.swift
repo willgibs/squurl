@@ -30,7 +30,7 @@ import Testing
 
     @Test func nameOnlyListedTools() throws {
         let listed = Set(Catalog.tools.map(\.name))
-        let values: Set = ["last_batch"]
+        let values: Set = ["last_batch", "nearest_color"]
         let pattern = try Regex(#"\b[a-z]+(?:_[a-z]+)+\b"#)
         for text in Self.everything {
             for match in text.matches(of: pattern) {
