@@ -1,0 +1,5 @@
+- 2026-12-08 (labels, Swift core): what a picture shows is the `item_text` row with source `'ai'` (labels joined by line feeds, empty when none passed, so the background pass never reads it again); `item_search.body` picks it up through the existing triggers, no migration.
+- `textMatches` now has 9 columns (`label` last): `ItemMatchTableTests` plants rowid 12 (1 * 9 + 3) for the second item's file name.
+- `AnalysisWorker.stop()` does not wait for the reading in hand (`Bounded.run` gives up on cancel); a test that counts readings across two cores must wait for the old one to end. `RecordingAnalyzer(linger:)` makes that race deterministic.
+- Two `swift test` copies side by side on one `.build`: `--skip-build --ignore-lock`, or SwiftPM waits on its lock.
+- The December fixture library has no `item_analysis` rows; a test of "read by an earlier build" writes them itself (state `done`, no `'ai'` row).

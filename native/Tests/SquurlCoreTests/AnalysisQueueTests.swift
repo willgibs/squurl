@@ -1,11 +1,23 @@
 import Foundation
+import GRDB
 import SquurlIngest
 import SquurlModels
-import SquurlStore
 import Synchronization
 import Testing
 
 @testable import SquurlCore
+@testable import SquurlStore
+
+/// A stand-in whose labels reading hangs and ignores cancellation, as a stalled Vision request may.
+final class HungLabels: PictureAnalyzing {
+    let waiting = Mutex<CheckedContinuation<Void, Never>?>(nil)
+    var method: String { "fake/v1" }
+    func analyze(_ pictures: [URL]) async throws -> PictureOutcome { .failed("not asked") }
+    func labels(_ pictures: [URL]) async throws -> [String] {
+        await withCheckedContinuation { c in waiting.withLock { $0 = c } }
+        return ["late"]
+    }
+}
 
 /// A stand-in analyser that records what it was asked, how many ran at once, and answers by
 /// the item id in the picture's file name.
@@ -14,20 +26,36 @@ final class RecordingAnalyzer: PictureAnalyzing {
         var order: [String] = []
         var running = 0
         var peak = 0
+        /// Items whose labels alone were read (pictures read before labels were kept).
+        var labelled: [String] = []
     }
 
     let state = Mutex(State())
     let delay: Duration
     let answer: @Sendable (String) async throws -> PictureOutcome
+    let labelWords: [String]
+    /// How long a reading goes on after it is cancelled, as Vision's own cancel may take.
+    let linger: Duration
 
     init(
-        delay: Duration = .milliseconds(20),
+        delay: Duration = .milliseconds(20), labels: [String] = [], linger: Duration = .zero,
         answer: @escaping @Sendable (String) async throws -> PictureOutcome = { _ in
             .done(AnalysisResult(text: "QUOKKA\nlantern", textMethod: "fake/v1", languages: ["en"]))
         }
     ) {
         self.delay = delay
+        self.labelWords = labels
+        self.linger = linger
         self.answer = answer
+    }
+
+    func labels(_ pictures: [URL]) async throws -> [String] {
+        let name = pictures.first?.lastPathComponent ?? ""
+        state.withLock {
+            $0.labelled.append(
+                String(name.split(separator: "--").last?.split(separator: ".").first ?? ""))
+        }
+        return labelWords
     }
 
     var method: String { "fake/v1" }
@@ -41,11 +69,19 @@ final class RecordingAnalyzer: PictureAnalyzing {
             $0.peak = max($0.peak, $0.running)
         }
         defer { state.withLock { $0.running -= 1 } }
-        try await Task.sleep(for: delay)
+        do {
+            try await Task.sleep(for: delay)
+        } catch {
+            let linger = self.linger
+            try? await Task.detached { try await Task.sleep(for: linger) }.value
+            throw error
+        }
         return try await answer(id)
     }
 
     var order: [String] { state.withLock { $0.order } }
+    var labelled: [String] { state.withLock { $0.labelled } }
+    var running: Int { state.withLock { $0.running } }
     var peak: Int { state.withLock { $0.peak } }
 }
 
@@ -152,7 +188,7 @@ extension Harness {
     }
 
     @Test func quittingMidQueueResumesWhenTheLibraryOpensAgain() async throws {
-        let analyzer = RecordingAnalyzer(delay: .milliseconds(150))
+        let analyzer = RecordingAnalyzer(delay: .milliseconds(150), linger: .milliseconds(300))
         let pause = PauseSwitch()
         pause.on.withLock { $0 = true }
         let h = try Harness(analysis: analysisConfiguration(analyzer, pause: pause))
@@ -165,6 +201,12 @@ extension Harness {
         await h.core.stop()
         let left = try await h.core.store.analysisPendingCount()
         #expect(left > 0 && left < 8)
+        // `stop()` returns once the queue's loop has, without waiting for the reading in hand:
+        // `Bounded.run` gives up on cancel and leaves it to end by itself, as a stalled Vision
+        // request must not hold up a quit (aHungReadingNeitherBlocksStopNorWritesAfterIt), and
+        // it stores nothing once cancelled. So the test waits for that reading to end before the
+        // next core starts reading; `peak` counts readings of one queue at a time.
+        while analyzer.running > 0 { try await Task.sleep(for: .milliseconds(10)) }
 
         let again = Core(store: h.core.store, analysis: analysisConfiguration(analyzer))
         try await again.start()
@@ -195,6 +237,30 @@ extension Harness {
         hung.withLock { $0 }?.resume()
         try await Task.sleep(for: .milliseconds(200))
         #expect(try await h.core.store.analysisPendingCount() == 1)
+    }
+
+    /// The same for the labels of a picture read before labels were kept: a hung reading does
+    /// not hold up the stop, and when it returns at last it stores nothing.
+    @Test func aHungLabelsReadingNeitherBlocksStopNorWritesAfterIt() async throws {
+        let h = try Harness(analysis: analysisConfiguration(RecordingAnalyzer()))
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(1, app)
+        #expect(try await h.waitUntilAnalysed())
+        await h.core.stop()
+        try await h.core.store.pool.write { db in
+            try db.execute(sql: "DELETE FROM item_text WHERE source = 'ai'")
+        }
+        let hung = HungLabels()
+        let again = Core(store: h.core.store, analysis: analysisConfiguration(hung))
+        try await again.start()
+        while hung.waiting.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let start = ContinuousClock.now
+        await again.stop()
+        #expect(ContinuousClock.now - start < .seconds(5))
+        hung.waiting.withLock { $0 }?.resume()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await h.core.store.labelCandidates().map(\.id.rawValue) == ids)
     }
 
     /// `analysis.ready` gathers as `media.ready` does: at most 1000 ids an event, each id once,
@@ -289,6 +355,91 @@ extension Harness {
         let info = try await agent.send("library.info")
         #expect(info.result["analysisPendingCount"] as? Int == 0)
         await h.core.stop()
+    }
+
+    /// An added picture ends with what it shows: on the record, found by search, named `label`
+    /// by "why it matched", and never a tag.
+    @Test func anAddedPictureEndsWithLabels() async throws {
+        let analyzer = RecordingAnalyzer { _ in
+            .done(AnalysisResult(text: "", textMethod: "fake/v1", labels: ["polka dots"]))
+        }
+        let h = try Harness(analysis: analysisConfiguration(analyzer))
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(1, app)
+        #expect(try await h.waitUntilAnalysed())
+        let got = try await app.send("items.get", ["ids": ids])
+        let item = try #require((got.result["items"] as? [[String: Any]])?.first)
+        #expect(item["labels"] as? [String] == ["polka dots"])
+        #expect((item["tags"] as? [Any])?.isEmpty == true)
+        let search = try await app.send("items.query", ["filter": ["text": "dots"]])
+        #expect((search.result["rows"] as? [[Any]])?.compactMap { $0.first as? String } == ids)
+        let matches = try await app.send("items.matches", ["text": "polka", "ids": ids])
+        let match = try #require((matches.result["matches"] as? [[String: Any]])?.first)
+        #expect(match["fields"] as? [String] == ["label"])
+        #expect(match["imageTextSnippet"] == nil)
+        let tags = try await app.send("tags.list")
+        #expect((tags.result["tags"] as? [Any])?.isEmpty == true)
+        #expect(analyzer.labelled.isEmpty)
+        await h.core.stop()
+    }
+
+    /// A library an earlier build wrote and read (the December fixture, its pictures read with
+    /// no labels kept) gets the labels of each picture once, in the background, named in
+    /// `analysis.ready`, with neither `analysis` nor `rev` changing and nothing read again.
+    @Test func picturesReadBeforeGetTheirLabelsOnce() async throws {
+        let fixture = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../Fixtures/libraries/main-2026-12/Fixture.squurllibrary")
+            .standardized
+        let dir = try TempDir()
+        let url = dir.url.appending(path: "Fixture.squurllibrary", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: fixture, to: url)
+        let store = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
+        // What the earlier build wrote for a picture it read: its reading, no labels row.
+        let read = try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO item_analysis (item_id, state, text_method, text_length, analyzed_at, rev)
+                    SELECT id, 'done', 'earlier/v1', 0, 0, 0 FROM items
+                    WHERE \(LibraryStore.analysable)
+                    """)
+            return try String.fetchAll(
+                db, sql: "SELECT item_id FROM item_analysis ORDER BY item_id")
+        }
+        #expect(read.count >= 2)
+        let before = try await store.items(read.map { ItemID(unchecked: $0) })
+        #expect(before.allSatisfy { $0.analysis?.labels == nil })
+
+        let analyzer = RecordingAnalyzer(labels: ["polka dots"])
+        let core = Core(store: store, analysis: analysisConfiguration(analyzer))
+        let app = try await core.openSession(
+            id: store.appClientID, name: "app", kind: .app, scopes: Harness.allScopes,
+            options: SessionOptions())
+        var events = app.events.makeAsyncIterator()
+        try await core.start()
+        var announced = Set<String>()
+        while announced.count < read.count, let data = await events.next() {
+            let event = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+            if event["event"] as? String == "analysis.ready" {
+                announced.formUnion(event["itemIds"] as? [String] ?? [])
+            }
+        }
+        #expect(announced == Set(read))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(analyzer.order.isEmpty)
+        // Each picture once (the video's is its poster, named otherwise).
+        #expect(analyzer.labelled.count == read.count)
+        let after = try await store.items(read.map { ItemID(unchecked: $0) })
+        #expect(after.map(\.rev) == before.map(\.rev))
+        #expect(after.map(\.updatedAt) == before.map(\.updatedAt))
+        #expect(
+            after.allSatisfy {
+                $0.analysis?.state == .done && $0.analysis?.labels == ["polka dots"]
+            })
+        let search = try await app.send("items.query", ["filter": ["text": "polka"]])
+        #expect((search.result["rows"] as? [[Any]])?.count == read.count)
+        await core.stop()
+        try store.close()
     }
 
     @Test func paletteMergesEqualColorsAndSharesAddUpTo1000() {

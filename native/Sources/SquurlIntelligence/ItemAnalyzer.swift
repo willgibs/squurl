@@ -15,6 +15,14 @@ public enum PartOutcome<Value: Sendable & Equatable>: Sendable, Equatable {
     public var failure: AnalysisFailure? {
         if case .failed(let failure) = self { failure } else { nil }
     }
+
+    func map<Other: Sendable & Equatable>(_ transform: (Value) -> Other) -> PartOutcome<Other> {
+        switch self {
+        case .done(let value): .done(transform(value))
+        case .failed(let failure): .failed(failure)
+        case .skipped: .skipped
+        }
+    }
 }
 
 /// Everything tier 0 works out about one image. Each part carries its own method tag and fails on
@@ -23,6 +31,8 @@ public struct ItemAnalysis: Sendable, Equatable {
     public var text: PartOutcome<ImageText>
     public var vector: PartOutcome<ImageVector>
     public var tags: PartOutcome<SuggestedTags>
+    /// What the picture shows (`PictureLabels`), from the same classification as `tags`.
+    public var labels: PartOutcome<[String]>
 }
 
 /// Which parts to run.
@@ -113,12 +123,18 @@ public struct ItemAnalyzer: Sendable {
         ) {
             try await vectorizer.vector(for: image)
         }
-        let tags: PartOutcome<SuggestedTags> = await Self.part(
+        // One classification gives both the suggested tags and the labels.
+        let classified: PartOutcome<Classified> = await Self.part(
             parts.contains(.tags), limits.tags
         ) {
-            tagger.tags(from: try await classifier.classify(image), classifier: classifier.method)
+            let found = try await classifier.classify(image)
+            return Classified(
+                tags: tagger.tags(from: found, classifier: classifier.method),
+                labels: PictureLabels.words(from: found))
         }
-        let result = ItemAnalysis(text: text, vector: vector, tags: tags)
+        let result = ItemAnalysis(
+            text: text, vector: vector, tags: classified.map(\.tags),
+            labels: classified.map(\.labels))
         try Task.checkCancellation()
         return result
     }
@@ -142,6 +158,12 @@ public struct ItemAnalyzer: Sendable {
         ItemAnalysis(
             text: parts.contains(.text) ? .failed(error) : .skipped,
             vector: parts.contains(.vector) ? .failed(error) : .skipped,
-            tags: parts.contains(.tags) ? .failed(error) : .skipped)
+            tags: parts.contains(.tags) ? .failed(error) : .skipped,
+            labels: parts.contains(.tags) ? .failed(error) : .skipped)
+    }
+
+    private struct Classified: Sendable, Equatable {
+        var tags: SuggestedTags
+        var labels: [String]
     }
 }

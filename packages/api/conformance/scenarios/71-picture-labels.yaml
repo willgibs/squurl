@@ -1,7 +1,6 @@
 name: picture-labels
 description: An added picture's labels (what it shows, read on this Mac) arrive with analysis.ready; a search finds the picture by its first label, items.matches names label, and the labels are never tags. The picture is white dots on red, which the Mac's classifier reads as polka dots (for a core that reads pixels); it holds "polka dots" in a "Squurl labels" tEXt chunk (for the mock).
 layer: core
-mockOnly: true
 covers: [items.add, items.get, items.query, items.matches, tags.list]
 steps:
   - call: items.add

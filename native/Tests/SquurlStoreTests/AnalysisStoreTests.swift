@@ -125,7 +125,8 @@ import Testing
         _ = try await store.undo(undo)
         #expect(try await store.items([id]).first?.analysis?.state == .done)
         #expect(try await found(store, "kiln") == [id])
-        #expect(try await leftovers(store) == [1, 1, 0, 1])
+        // The text read in it and its (empty) labels, the reading, no vector, the index.
+        #expect(try await leftovers(store) == [2, 1, 0, 1])
 
         // A trash and its undo keep the text indexed and found where the item is.
         try await store.trash([id])
@@ -133,6 +134,75 @@ import Testing
         let trash = try #require(try await store.activity().first)
         _ = try await store.undo(trash.id)
         #expect(try await found(store, "kiln") == [id])
+    }
+
+    /// What the picture shows is stored with its reading, read on the record with `done`,
+    /// found by search and named `label` by "why it matched", and never becomes a tag; a
+    /// picture read before labels were kept gets them later without its `rev` moving.
+    @Test func labelsAreStoredSearchedAndMatchedButNeverTags() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let id = try await addPicture(store, dir, seed: 4)
+        let earlier = try await addPicture(store, dir, seed: 5)
+        try await store.setIngestState(id, .ready)
+        try await store.setIngestState(earlier, .ready)
+        let rev = try #require(try await store.items([id]).first?.rev)
+        try await store.recordAnalysis(
+            id,
+            AnalysisResult(
+                text: "QUOKKA lantern", textMethod: "m", labels: ["polka dots", "textile"]))
+        let record = try #require(try await store.items([id]).first)
+        #expect(record.analysis?.labels == ["polka dots", "textile"])
+        #expect(record.rev == rev)
+        #expect(try await found(store, "polka") == [id])
+        #expect(try await found(store, "TEXTILE dots") == [id])
+        let dots = try await store.textMatches("dots", ids: [id])[id]
+        #expect(dots == TextMatch(fields: [.label], imageTextSnippet: nil))
+        let both = try await store.textMatches("lantern dots", ids: [id])[id]
+        #expect(
+            both == TextMatch(fields: [.imageText, .label], imageTextSnippet: "QUOKKA lantern"))
+        let tagRows = try await store.pool.read { db in
+            try Int.fetchOne(
+                db, sql: "SELECT (SELECT count(*) FROM tags) + (SELECT count(*) FROM item_tags)")
+        }
+        #expect(tagRows == 0)
+
+        // Read by an earlier build: a done reading and no labels row, so no labels yet.
+        try await store.pool.write { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO item_analysis (item_id, state, text_method, text_length, analyzed_at, rev)
+                    VALUES (?, 'done', 'm', 0, 0, 0)
+                    """, arguments: [earlier.rawValue])
+        }
+        let earlierRev = try #require(try await store.items([earlier]).first?.rev)
+        #expect(try await store.items([earlier]).first?.analysis?.labels == nil)
+        #expect(try await store.labelCandidates().map(\.id) == [earlier])
+        #expect(try await store.recordLabels(earlier, []))
+        #expect(try await store.recordLabels(earlier, ["vase"]) == false)
+        #expect(try await store.labelCandidates().isEmpty)
+        let read = try #require(try await store.items([earlier]).first)
+        #expect(read.analysis?.labels == [])
+        #expect(read.analysis?.state == .done && read.rev == earlierRev)
+
+        // Deleted forever, the labels go with the item.
+        try await store.trash([id])
+        _ = try await store.deleteForever([id])
+        #expect(try await found(store, "polka", scope: .trash).isEmpty)
+        let left = try await store.pool.read { db in
+            try Int.fetchOne(
+                db, sql: "SELECT count(*) FROM item_text WHERE item_id = ?",
+                arguments: [id.rawValue])
+        }
+        #expect(left == 0)
+
+        // Emptying the Trash takes them too.
+        try await store.trash([earlier])
+        _ = try await store.emptyTrash()
+        let rows = try await store.pool.read { db in
+            try Int.fetchOne(db, sql: "SELECT count(*) FROM item_text WHERE source = 'ai'")
+        }
+        #expect(rows == 0)
     }
 
     /// Rows of item_text, item_analysis and embeddings, and search rows whose body holds "kiln".

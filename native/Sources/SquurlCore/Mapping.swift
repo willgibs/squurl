@@ -33,7 +33,9 @@ extension API.Item {
                 $0.state == .done ? Palette.entries($0.palette) : nil
             },
             analysis: record.analysis.flatMap { API.AnalysisState(rawValue: $0.state.rawValue) },
-            imageTextLength: record.analysis?.textLength, capturedAt: record.capturedAt,
+            imageTextLength: record.analysis?.textLength,
+            labels: record.analysis.flatMap { $0.state == .done ? $0.labels : nil },
+            capturedAt: record.capturedAt,
             addedAt: record.addedAt,
             updatedAt: record.updatedAt, viewCount: record.viewCount, hiddenAt: record.hiddenAt,
             trashedAt: record.trashedAt, trashedBy: record.trashedBy, rev: Int(record.rev),

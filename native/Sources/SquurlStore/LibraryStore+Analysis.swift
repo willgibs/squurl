@@ -14,11 +14,17 @@ public struct AnalysisSummary: Sendable, Hashable {
     public var textLength: Int?
     /// Ingest's palette, strongest first, with `done`.
     public var palette: [PaletteColor]
+    /// What the picture shows, with `done`; nil until the labels were read.
+    public var labels: [String]?
 
-    public init(state: AnalysisStatus, textLength: Int? = nil, palette: [PaletteColor] = []) {
+    public init(
+        state: AnalysisStatus, textLength: Int? = nil, palette: [PaletteColor] = [],
+        labels: [String]? = nil
+    ) {
         self.state = state
         self.textLength = textLength
         self.palette = palette
+        self.labels = labels
     }
 }
 
@@ -35,11 +41,13 @@ public struct AnalysisResult: Sendable, Hashable {
     public var vector: Data?
     public var vectorMethod: String?
     public var vectorDimensions: Int
+    /// What the picture shows (stored even when empty, so the picture is not read for it again).
+    public var labels: [String]
 
     public init(
         text: String, textMethod: String, textTruncated: Bool = false, languages: [String] = [],
         tags: String? = nil, tagsMethod: String? = nil, vector: Data? = nil,
-        vectorMethod: String? = nil, vectorDimensions: Int = 0
+        vectorMethod: String? = nil, vectorDimensions: Int = 0, labels: [String] = []
     ) {
         self.text = text
         self.textMethod = textMethod
@@ -50,6 +58,7 @@ public struct AnalysisResult: Sendable, Hashable {
         self.vector = vector
         self.vectorMethod = vectorMethod
         self.vectorDimensions = vectorDimensions
+        self.labels = labels
     }
 }
 
@@ -108,6 +117,64 @@ extension LibraryStore {
         }
     }
 
+    /// The `item_text` source that holds what a picture shows: its labels joined by line feeds,
+    /// an empty text when none passed. (`ocr` holds the text read in it; every `item_text` row
+    /// of an item is in `item_search.body`.)
+    static let labelsSource = "ai"
+
+    /// Pictures read before labels were kept (a `done` reading and no labels row), newest first.
+    public func labelCandidates(limit: Int = 20) async throws -> [AnalysisCandidate] {
+        try await pool.read { db in
+            try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT id, kind FROM items
+                    WHERE \(Self.analysable)
+                      AND EXISTS (SELECT 1 FROM item_analysis a
+                                  WHERE a.item_id = items.id AND a.state = 'done')
+                      AND NOT EXISTS (SELECT 1 FROM item_text t
+                                      WHERE t.item_id = items.id AND t.source = ?)
+                    ORDER BY rid DESC LIMIT ?
+                    """, arguments: [Self.labelsSource, limit]
+            ).map {
+                AnalysisCandidate(
+                    id: ItemID(unchecked: $0["id"]), kind: ItemKind(rawValue: $0["kind"]) ?? .image)
+            }
+        }
+    }
+
+    /// Stores the labels of a picture read before labels were kept, leaving its reading and its
+    /// `rev` as they are. A system write. False when the item has gone, its reading is not
+    /// `done`, or it has labels already.
+    @discardableResult
+    public func recordLabels(_ id: ItemID, _ labels: [String]) async throws -> Bool {
+        try await systemWrite { db -> Bool in
+            guard
+                try Bool.fetchOne(
+                    db,
+                    sql: """
+                        SELECT EXISTS (SELECT 1 FROM item_analysis WHERE item_id = ? AND state = 'done')
+                          AND NOT EXISTS (SELECT 1 FROM item_text WHERE item_id = ? AND source = ?)
+                        """, arguments: [id.rawValue, id.rawValue, Self.labelsSource]) ?? false
+            else { return false }
+            try Self.insertLabels(db, id, labels, at: Date().millis)
+            return true
+        }
+    }
+
+    private static func insertLabels(
+        _ db: Database, _ id: ItemID, _ labels: [String], at now: Int64
+    )
+        throws
+    {
+        try db.execute(
+            sql: """
+                INSERT OR REPLACE INTO item_text (item_id, source, text, lang, updated_at, rev)
+                VALUES (?, ?, ?, 'en', ?, 0)
+                """,
+            arguments: [id.rawValue, labelsSource, labels.joined(separator: "\n"), now])
+    }
+
     /// Items with a picture and no stored result, wherever they are (Trash included).
     public func analysisPendingCount() async throws -> Int {
         try await pool.read { db in
@@ -120,8 +187,8 @@ extension LibraryStore {
         }
     }
 
-    /// Stores what one pass found: its text (indexed for search through `item_text`), its
-    /// vector and its suggested tags, each with its method. A system write (see `systemWrite`).
+    /// Stores what one pass found: its text and its labels (indexed for search through
+    /// `item_text`), its vector and its suggested tags, each with its method. A system write (see `systemWrite`).
     /// False when the item has gone meanwhile.
     @discardableResult
     public func recordAnalysis(_ id: ItemID, _ result: AnalysisResult) async throws -> Bool {
@@ -152,6 +219,7 @@ extension LibraryStore {
                         """,
                     arguments: [id.rawValue, result.text, result.languages.first, now])
             }
+            try Self.insertLabels(db, id, result.labels, at: now)
             if let vector = result.vector, let method = result.vectorMethod {
                 try db.execute(
                     sql: """
@@ -294,6 +362,17 @@ extension LibraryStore {
             byID[row["item_id"]]?.analysis?.palette.append(
                 PaletteColor(
                     hex: row["hex"], l: row["l"], a: row["a"], b: row["b"], weight: row["weight"]))
+        }
+        for row in try Row.fetchAll(
+            db,
+            sql: """
+                SELECT t.item_id, t.text FROM item_text t
+                JOIN item_analysis a ON a.item_id = t.item_id AND a.state = 'done'
+                WHERE t.source = '\(labelsSource)' AND t.item_id IN (\(marks))
+                """, arguments: arguments)
+        {
+            let text: String = row["text"]
+            byID[row["item_id"]]?.analysis?.labels = text.split(separator: "\n").map(String.init)
         }
     }
 }
