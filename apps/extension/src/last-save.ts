@@ -1,8 +1,10 @@
 // The last save, as the popup explains it. Kept in `chrome.storage.session`, which the browser
 // empties when it closes: what was saved (its name, site and kind), how it went, when, and what
 // Try again needs. Never the page's content, never a credential, never in local or sync storage.
+
+import { validThumb } from "./capture.ts";
 import { type ClickInfo, cleanTitle, cleanUrl, type SaveKind } from "./request.ts";
-import type { Connection, FailReason, State } from "./state.ts";
+import { type Connection, type FailReason, ITEM_ID_PATTERN, type State } from "./state.ts";
 
 export type Phase = "saving" | "saved" | "queued" | "failed";
 
@@ -21,17 +23,23 @@ export interface LastSave {
   at: number;
   /** What Try again sends again: the click's addresses and the tab's title. */
   retry: { info: ClickInfo; title?: string };
+  /** The item the app saved it as (an `added` or `duplicate` outcome): what Show in Squurl shows. */
+  item?: string;
+  /** A capture's own small picture, a JPEG `data:` URL made from the bytes it sent. */
+  thumb?: string;
 }
 
 /**
  * The keys in `chrome.storage.session`. Its access level stays at the browser's default, trusted
  * contexts only (this extension's worker and popup), so no page or content script could read it.
  */
-export const SESSION = { last: "lastSave", connection: "connection" } as const;
+export const SESSION = { last: "lastSave", connection: "connection", waiting: "waiting" } as const;
 
 export interface Session {
   last: LastSave | undefined;
   connection: Connection | undefined;
+  /** Saves waiting in the Inbox spool for the app, as the last status counted them. */
+  waiting?: number | undefined;
 }
 
 /** Longest name or address kept, in code units; the popup shortens further for display. */
@@ -88,16 +96,17 @@ export function describeTarget(
     else if (kind === "link") name = readable(url);
     else name = cleanTitle(tabTitle) ?? readable(url);
   } else {
-    name = kind === "page" ? (cleanTitle(tabTitle) ?? address) : address;
+    name = kind === "page" || kind === "capture" ? (cleanTitle(tabTitle) ?? address) : address;
   }
   return { name: plain(name), site, address };
 }
 
 /** How a finished save is remembered. */
-export function outcome(state: State): { phase: Phase; reason?: FailReason } {
+export function outcome(state: State): { phase: Phase; reason?: FailReason; item?: string } {
   switch (state.kind) {
     case "saved":
-      return { phase: state.queued ? "queued" : "saved" };
+      if (state.queued) return { phase: "queued" };
+      return state.item === undefined ? { phase: "saved" } : { phase: "saved", item: state.item };
     case "problem":
       return { phase: "failed", reason: state.reason };
     case "idle":
@@ -106,7 +115,7 @@ export function outcome(state: State): { phase: Phase; reason?: FailReason } {
 }
 
 const PHASES = new Set<string>(["saving", "saved", "queued", "failed"]);
-const KINDS = new Set<string>(["image", "link", "page"]);
+const KINDS = new Set<string>(["image", "link", "page", "capture"]);
 const CONNECTIONS = new Set<string>(["connected", "closed", "not_connected", "unknown"]);
 
 /** Reads what storage gave back; anything malformed counts as nothing. */
@@ -120,8 +129,22 @@ export function readSession(items: Record<string, unknown>): Session {
     PHASES.has(String(last.phase)) &&
     KINDS.has(String(last.kind)) &&
     typeof last.at === "number";
+  const waiting = items[SESSION.waiting];
+  let kept: LastSave | undefined;
+  if (ok) {
+    // What Show in Squurl and the small picture use is checked again; anything else is dropped.
+    const { item, thumb, ...rest } = last as LastSave;
+    kept = rest;
+    if (typeof item === "string" && ITEM_ID_PATTERN.test(item)) kept.item = item;
+    const picture = validThumb(thumb);
+    if (picture !== undefined) kept.thumb = picture;
+  }
   return {
-    last: ok ? (last as LastSave) : undefined,
+    last: kept,
     connection: CONNECTIONS.has(String(connection)) ? (connection as Connection) : undefined,
+    waiting:
+      typeof waiting === "number" && Number.isSafeInteger(waiting) && waiting >= 0
+        ? waiting
+        : undefined,
   };
 }

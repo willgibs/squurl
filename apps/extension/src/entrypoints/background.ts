@@ -1,13 +1,23 @@
-// Service worker: three context-menu items, the action's badge and the last save the popup
-// explains. There are no content scripts and no `externally_connectable`; the one message
-// listener takes only this extension's own popup page. So nothing a page does reaches this code;
-// requests are built only here, from the browser's own context-menu event (or the popup's Try
-// again, which repeats one).
+// Service worker: three context-menu items, the popup's two rows, the action's badge and the last
+// save the popup explains. There are no content scripts and no `externally_connectable`; the one
+// message listener takes only this extension's own popup page. So nothing a page does reaches this
+// code; requests are built only here, from the browser's own context-menu event or a click in the
+// popup (Save this page, Capture visible page, Try again, Show in Squurl, Open Squurl).
 
+import { type CaptureFn, makeThumb } from "../capture.ts";
 import { Indicator } from "../indicator.ts";
 import { describeTarget, type LastSave, outcome, readSession, SESSION } from "../last-save.ts";
 import type { ClickInfo, SaveKind } from "../request.ts";
-import { askStatus, HOST_NAME, type Send, save, withExtensionVersion } from "../save.ts";
+import {
+  askHost,
+  askStatus,
+  HOST_NAME,
+  oneAtATime,
+  type Send,
+  save,
+  saveCapture,
+  withExtensionVersion,
+} from "../save.ts";
 import { BADGE_COLOR, BADGE_TEXT_COLOR, type State } from "../state.ts";
 
 /** Only web addresses are offered: no menu item for data:, blob:, file: or chrome: targets. */
@@ -55,10 +65,26 @@ async function readLast(): Promise<LastSave | undefined> {
 /** Asks the host for its status; `badge` false (the popup) only updates the header. */
 async function refreshStatus(badge = true): Promise<void> {
   const ask = askStatus(send);
-  ask.then(({ connection }) => session.set({ [SESSION.connection]: connection })).catch(() => {});
+  ask
+    .then(({ connection, waiting }) =>
+      session.set({ [SESSION.connection]: connection, [SESSION.waiting]: waiting ?? 0 }),
+    )
+    .catch(() => {});
   if (badge) await run(async () => (await ask).state);
   else await ask.catch(() => undefined);
 }
+
+/** The tab the popup was opened over: the active tab of the window last in front. */
+async function activeTab(): Promise<chrome.tabs.Tab | undefined> {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return tab;
+}
+
+/** The browser's picture of what a window's active tab shows (the popup's `activeTab` grant). */
+const captureOf =
+  (windowId: number): CaptureFn =>
+  (options) =>
+    chrome.tabs.captureVisibleTab(windowId, options);
 
 /** One save: remembered as saving, then as its result if no later save replaced it. */
 async function saveAndRemember(
@@ -66,6 +92,7 @@ async function saveAndRemember(
   info: ClickInfo,
   title: string | undefined,
   timeoutMs?: number,
+  windowId?: number,
 ): Promise<void> {
   const clicked: ClickInfo = { srcUrl: info.srcUrl, linkUrl: info.linkUrl, pageUrl: info.pageUrl };
   const record: LastSave = {
@@ -77,9 +104,25 @@ async function saveAndRemember(
     retry: title === undefined ? { info: clicked } : { info: clicked, title },
   };
   await session.set({ [SESSION.last]: record }).catch(() => undefined);
+  const current = async () => (await readLast().catch(() => undefined))?.id === record.id;
   await run(async () => {
-    const state = await save(send, kind, clicked, title, timeoutMs);
-    if ((await readLast().catch(() => undefined))?.id === record.id) {
+    const state =
+      kind === "capture"
+        ? await saveCapture(
+            send,
+            captureOf(windowId ?? chrome.windows.WINDOW_ID_CURRENT),
+            clicked,
+            title,
+            async (picture) => {
+              const thumb = await makeThumb(picture);
+              if (thumb === undefined) return;
+              record.thumb = thumb;
+              if (await current()) await session.set({ [SESSION.last]: record });
+            },
+            timeoutMs,
+          )
+        : await save(send, kind, clicked, title, timeoutMs);
+    if (await current()) {
       await session.set({ [SESSION.last]: { ...record, ...outcome(state) } }).catch(() => {});
     }
     return state;
@@ -88,6 +131,26 @@ async function saveAndRemember(
 
 /** Saves already repeated by Try again, so a double click sends one. */
 const retried = new Set<string>();
+/** A show or an open on its way to the host: a second click meanwhile sends nothing. */
+const once = oneAtATime();
+
+/** The popup's rows: the page the popup was opened over, saved or captured. */
+async function fromPanel(kind: "page" | "capture", timeoutMs?: number): Promise<void> {
+  const tab = await activeTab();
+  if (tab === undefined) return;
+  const title = typeof tab.title === "string" ? tab.title : undefined;
+  await saveAndRemember(kind, { pageUrl: tab.url }, title, timeoutMs, tab.windowId);
+}
+
+/**
+ * Show in Squurl (the last save's item) or Open Squurl. When the host says no (Squurl closed
+ * meanwhile, or no app to open), the status is asked again, so the popup redraws.
+ */
+function toApp(key: string, message: { host: "show"; item: string } | { host: "open" }) {
+  return once(key, async () => {
+    if (!(await askHost(send, message))) await refreshStatus(false);
+  });
+}
 
 async function onPopupMessage(message: unknown): Promise<void> {
   if (typeof message !== "object" || message === null) return;
@@ -100,7 +163,18 @@ async function onPopupMessage(message: unknown): Promise<void> {
     retried.add(id);
     const last = await readLast();
     if (last?.id !== id || last.phase !== "failed") return;
-    await saveAndRemember(last.kind, last.retry.info, last.retry.title);
+    if (last.kind === "capture") await fromPanel("capture");
+    else await saveAndRemember(last.kind, last.retry.info, last.retry.title);
+  } else if (type === "savePage" || type === "capture") {
+    await fromPanel(type === "savePage" ? "page" : "capture");
+  } else if (type === "show" && typeof id === "string") {
+    const last = await readLast();
+    if (last?.id === id && last.item !== undefined) {
+      await toApp(`show:${id}`, { host: "show", item: last.item });
+    }
+  } else if (type === "open") {
+    // The only way the app is ever started from the browser: the person's click on Open Squurl.
+    await toApp("open", { host: "open" });
   }
 }
 
@@ -179,5 +253,7 @@ export default defineBackground(() => {
       };
     };
     hooks["__squurlTestStatus"] = () => refreshStatus();
+    // The popup's messages, as its page sends them (the rows, Show and Open).
+    hooks["__squurlTestPopup"] = (message: unknown) => onPopupMessage(message);
   }
 });

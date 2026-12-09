@@ -1,8 +1,9 @@
 // The popup: explains the badge from the last save and the connection kept in
 // `chrome.storage.session`. It builds its page with text nodes only (names and sites are text from
-// outside), makes no network request and fetches no picture.
+// outside), makes no network request and fetches no picture: a capture's small picture is a
+// `data:` URL the worker made from the bytes it sent.
 import { type LastSave, readSession, SESSION, type Session } from "../../last-save.ts";
-import { type View, viewFor } from "../../popup-view.ts";
+import { type Action, type TabKind, type View, viewFor } from "../../popup-view.ts";
 
 const byId = (id: string) => document.getElementById(id) as HTMLElement;
 
@@ -14,6 +15,15 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = "") 
 }
 
 let last: LastSave | undefined;
+/** Whether the tab the popup opened over can be saved; a web page until the browser says. */
+let tab: TabKind = "web";
+
+const LABELS: Record<Action, [string, string]> = {
+  retry: ["Try again", ""],
+  copy: ["Copy address", "ol"],
+  show: ["Show in Squurl", ""],
+  open: ["Open Squurl", ""],
+};
 
 function render(view: View, kind: string | undefined): void {
   const status = byId("status");
@@ -21,16 +31,29 @@ function render(view: View, kind: string | undefined): void {
   if (view.status !== undefined) {
     status.append(el("span", "", view.status.on ? "dot on" : "dot"), view.status.text);
   }
+  const rows = byId("rows");
+  rows.hidden = view.rows === undefined;
+  rows.classList.toggle("off", view.rows === "off");
+  for (const button of rows.querySelectorAll("button")) button.disabled = view.rows !== "on";
   const body = byId("body");
-  body.replaceChildren(el("h1", view.title), ...view.lines.map((line) => el("p", line)));
+  body.replaceChildren(...view.lines.map((line) => el("p", line)));
+  if (view.title !== "") body.prepend(el("h1", view.title));
   if (view.steps.length > 0) body.append(el("ol"));
   for (const step of view.steps) body.lastElementChild?.append(el("li", step));
   if (view.row !== undefined) {
     const item = el("div", "", "it");
-    // Never the saved picture itself (the browser must not fetch it again): a glyph for its kind.
-    const glyph = byId(kind === "image" ? "image-glyph" : "link-glyph") as HTMLTemplateElement;
+    // Never a saved picture's address (the browser must not fetch it again): a glyph for its
+    // kind, or a capture's own small picture, which is already here as a `data:` URL.
     const th = el("span", "", "th");
-    th.append(glyph.content.cloneNode(true));
+    if (view.row.thumb !== undefined) {
+      const img = el("img");
+      img.src = view.row.thumb;
+      img.alt = "";
+      th.append(img);
+    } else {
+      const glyph = byId(kind === "image" ? "image-glyph" : "link-glyph") as HTMLTemplateElement;
+      th.append(glyph.content.cloneNode(true));
+    }
     item.append(th);
     const tx = el("div", "", "tx");
     const name = el("div", view.row.name, "a");
@@ -44,8 +67,7 @@ function render(view: View, kind: string | undefined): void {
   if (view.actions.length > 0) {
     const bar = el("div", "", "bt");
     for (const action of view.actions) {
-      const button =
-        action === "retry" ? el("button", "Try again") : el("button", "Copy address", "ol");
+      const button = el("button", ...LABELS[action]);
       button.type = "button";
       // The second click of a double click (detail 2) may land on the button that replaced this
       // one when the repeated save failed fast: only a first click acts.
@@ -61,24 +83,46 @@ function render(view: View, kind: string | undefined): void {
   if (first !== null && !body.contains(document.activeElement)) first.focus();
 }
 
-function act(action: "retry" | "copy", button: HTMLButtonElement): void {
+const tell = (message: object) => void chrome.runtime.sendMessage(message).catch(() => undefined);
+
+function act(action: Action, button: HTMLButtonElement): void {
+  if (action === "open") {
+    // Disabled before anything is sent, so a second click sends nothing.
+    button.disabled = true;
+    tell({ type: "open" });
+    return;
+  }
   const target = last;
   if (target === undefined) return;
-  if (action === "retry") {
-    button.disabled = true;
-    void chrome.runtime.sendMessage({ type: "retry", id: target.id }).catch(() => undefined);
-  } else {
+  if (action === "copy") {
     void navigator.clipboard.writeText(target.address).catch(() => undefined);
+    return;
   }
+  button.disabled = true;
+  tell({ type: action, id: target.id });
 }
 
 function show(session: Session): void {
   last = session.last;
-  render(viewFor(session), session.last?.kind);
+  render(viewFor({ ...session, tab }), session.last?.kind);
 }
 
 async function load(): Promise<void> {
-  show(readSession(await chrome.storage.session.get([SESSION.last, SESSION.connection])));
+  show(readSession(await chrome.storage.session.get(Object.values(SESSION))));
+}
+
+/** A page the rows can save: http or https (the browser's own pages and other extensions' not). */
+function kindOf(url: string | undefined): TabKind {
+  return url !== undefined && /^https?:\/\//i.test(url) ? "web" : "other";
+}
+
+for (const [id, type] of [
+  ["save-page", "savePage"],
+  ["capture", "capture"],
+] as const) {
+  byId(id).addEventListener("click", (event) => {
+    if (event.detail <= 1) tell({ type });
+  });
 }
 
 // A held Return or Space repeats its key: only the first press may press a button.
@@ -91,7 +135,20 @@ document.addEventListener(
 );
 
 chrome.storage.session.onChanged.addListener(() => void load());
-void load();
-// Pictures of each state are taken with storage filled by the test and nothing asked of the host.
+// Pictures of each state are taken with storage filled by the test and nothing asked of the host;
+// `__squurlTestTab=other` stands for a browser's own page.
 const still = import.meta.env.MODE === "e2e" && location.search.includes("__squurlTestStill");
-if (!still) void chrome.runtime.sendMessage({ type: "opened" }).catch(() => undefined);
+if (still) {
+  if (location.search.includes("__squurlTestTab=other")) tab = "other";
+  void load();
+} else {
+  // The popup's opening grants `activeTab`, so the tab's address can be read.
+  chrome.tabs
+    .query({ active: true, currentWindow: true })
+    .then(([active]) => {
+      tab = kindOf(active?.url);
+    })
+    .catch(() => undefined)
+    .finally(() => void load());
+  tell({ type: "opened" });
+}

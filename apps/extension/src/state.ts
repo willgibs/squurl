@@ -19,6 +19,8 @@ export type FailReason =
   | "bad_reply"
   | "app_too_old"
   | "extension_too_old"
+  | "capture_refused" // the browser gave no picture of the tab
+  | "capture_too_large" // the picture is over the contract's limit, even as JPEG
   | "unknown";
 
 /**
@@ -27,7 +29,7 @@ export type FailReason =
  */
 export type State =
   | { kind: "idle" }
-  | { kind: "saved"; queued: boolean }
+  | { kind: "saved"; queued: boolean; item?: string | undefined }
   | { kind: "problem"; reason: FailReason };
 
 export interface Badge {
@@ -72,6 +74,8 @@ const PROBLEM_TITLES: Record<FailReason, string> = {
   bad_reply: TITLES.failed,
   app_too_old: TITLES.failed,
   extension_too_old: TITLES.failed,
+  capture_refused: TITLES.failed,
+  capture_too_large: TITLES.failed,
   unknown: TITLES.failed,
 };
 
@@ -115,6 +119,19 @@ export function connectionFromStatus(reply: unknown): Connection {
   if (state.kind === "problem") return state.reason === "not_paired" ? "not_connected" : "unknown";
   return isObj(reply) && reply["app"] === "running" ? "connected" : "closed";
 }
+
+/**
+ * How many saves wait in the Inbox spool for the app (`spooled`), or undefined when the reply has
+ * no such count. The host counts every waiting entry, from any browser (native-host.md).
+ */
+export function waitingFromStatus(reply: unknown): number | undefined {
+  if (!isObj(reply)) return undefined;
+  const n = reply["spooled"];
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
+/** An item id as the contract writes it (`ItemID`): "itm_" and a ULID. */
+export const ITEM_ID_PATTERN = /^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 
 /** The connection when the status question failed (`fromError` in save.ts gives the state). */
 export function connectionFromFailure(state: State): Connection {
@@ -210,7 +227,10 @@ export function stateFromSave(reply: unknown, id: string): State {
     if (outcomes.length !== 1 || !isObj(outcome)) return problem("bad_reply");
     // A duplicate is already in the library: from the user's side, it is saved.
     if (outcome["status"] === "added" || outcome["status"] === "duplicate") {
-      return { kind: "saved", queued: false };
+      const item = outcome["id"];
+      return typeof item === "string" && ITEM_ID_PATTERN.test(item)
+        ? { kind: "saved", queued: false, item }
+        : { kind: "saved", queued: false };
     }
     if (outcome["status"] === "failed") {
       const error = outcome["error"];

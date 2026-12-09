@@ -1,5 +1,14 @@
 // The save flow, independent of Chrome: a `send` function stands in for the native port.
-import { buildSave, type ClickInfo, type SaveKind, STATUS_REQUEST } from "./request.ts";
+import { type CaptureFn, takePicture } from "./capture.ts";
+import {
+  type BuildResult,
+  buildCapture,
+  buildSave,
+  type ClickInfo,
+  type Picture,
+  type SaveKind,
+  STATUS_REQUEST,
+} from "./request.ts";
 import {
   appVersionFromStatus,
   type Connection,
@@ -9,12 +18,52 @@ import {
   stateFromSave,
   stateFromStatus,
   stateFromTransportError,
+  waitingFromStatus,
 } from "./state.ts";
 
 /** Sends one message to the native host and resolves with its first reply (unvalidated). */
 export type Send = (message: unknown) => Promise<unknown>;
 
 export const HOST_NAME = "com.squurl.host";
+
+/**
+ * Runs a task for a key unless one for that key is still running, reserved before the first
+ * await, so a double click on Show in Squurl or Open Squurl sends one message.
+ */
+export function oneAtATime(): (key: string, task: () => Promise<void>) => Promise<void> {
+  const busy = new Set<string>();
+  return async (key, task) => {
+    if (busy.has(key)) return;
+    busy.add(key);
+    try {
+      await task();
+    } finally {
+      busy.delete(key);
+    }
+  };
+}
+
+/**
+ * Asks the host to bring Squurl forward with an item shown (`show`) or to start it (`open`, only
+ * on the person's click on Open Squurl). True only for the host's `ok: true`; never rejects.
+ */
+export async function askHost(
+  send: Send,
+  message: { host: "show"; item: string } | { host: "open" },
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+): Promise<boolean> {
+  try {
+    const reply = await withTimeout(send, message, timeoutMs);
+    return (
+      typeof reply === "object" &&
+      reply !== null &&
+      (reply as Record<string, unknown>)["host"] === message.host &&
+      (reply as Record<string, unknown>)["ok"] === true
+    );
+  } catch {
+    return false;
+  }
+}
 
 /**
  * How long to wait for the host. Chrome's `sendNativeMessage` has no timeout of its own, so a host
@@ -55,14 +104,43 @@ function fromError(error: unknown): State {
 }
 
 /** Never rejects: every outcome, including a missing, crashed or silent host, is a State. */
-export async function save(
+export function save(
   send: Send,
-  kind: SaveKind,
+  kind: Exclude<SaveKind, "capture">,
   info: ClickInfo,
   tabTitle: unknown,
   timeoutMs: number = REPLY_TIMEOUT_MS,
 ): Promise<State> {
-  const built = buildSave(kind, info, tabTitle);
+  return sendBuilt(send, buildSave(kind, info, tabTitle), timeoutMs);
+}
+
+/**
+ * "Capture visible page": takes the picture, then sends it as any save is sent (the same
+ * timeout, spool and reasons). `picture` is told the bytes once they are taken (the popup's small
+ * picture is made from them). Never rejects.
+ */
+export async function saveCapture(
+  send: Send,
+  capture: CaptureFn,
+  info: ClickInfo,
+  tabTitle: unknown,
+  picture: (taken: Picture) => Promise<void> = async () => {},
+  timeoutMs: number = REPLY_TIMEOUT_MS,
+  now: () => Date = () => new Date(),
+): Promise<State> {
+  const taken = await takePicture(capture);
+  if (!taken.ok) {
+    return {
+      kind: "problem",
+      reason: taken.reason === "refused" ? "capture_refused" : "capture_too_large",
+    };
+  }
+  const built = buildCapture(taken.picture, info, tabTitle, now());
+  await picture(taken.picture).catch(() => undefined);
+  return sendBuilt(send, built, timeoutMs);
+}
+
+async function sendBuilt(send: Send, built: BuildResult, timeoutMs: number): Promise<State> {
   if (!built.ok) return { kind: "problem", reason: built.reason };
   try {
     return stateFromSave(await withTimeout(send, built.request, timeoutMs), built.request.id);
@@ -75,13 +153,19 @@ export async function save(
 export async function askStatus(
   send: Send,
   timeoutMs: number = REPLY_TIMEOUT_MS,
-): Promise<{ state: State; connection: Connection; appVersion?: string | undefined }> {
+): Promise<{
+  state: State;
+  connection: Connection;
+  appVersion?: string | undefined;
+  waiting?: number | undefined;
+}> {
   try {
     const reply = await withTimeout(send, STATUS_REQUEST, timeoutMs);
     return {
       state: stateFromStatus(reply),
       connection: connectionFromStatus(reply),
       appVersion: appVersionFromStatus(reply),
+      waiting: waitingFromStatus(reply),
     };
   } catch (error) {
     const state = fromError(error);

@@ -43,7 +43,7 @@ describe("what the popup shows for each result of a save", () => {
     expect(view.lines).toEqual(["It is in your Inbox in Squurl."]);
     expect(view.row).toEqual({ name: "harbor-poster.png", detail: "journal.example.org · image" });
     expect(view.actions).toEqual([]);
-    expect(view.foot).toBe("Right-click an image, a link or a page, then choose Save to Squurl.");
+    expect(view.foot).toBe("To save one image or link, right-click it.");
   });
 
   test("no answer yet (the badge says so after three seconds)", () => {
@@ -101,7 +101,8 @@ describe("what the popup shows for each result of a save", () => {
   test("nothing saved yet, and a header with no answer says nothing", () => {
     const view = viewFor({ last: undefined, connection: undefined });
     expect(view.status).toBeUndefined();
-    expect(view.title).toBe("Nothing saved yet");
+    expect(view.title).toBe("");
+    expect(view.rows).toBe("on");
     expect(view.lines).toEqual(["Saves go to your Inbox in Squurl, on this Mac."]);
   });
 
@@ -121,6 +122,8 @@ describe("the reason table", () => {
         "app_not_running",
         "app_too_old",
         "bad_reply",
+        "capture_refused",
+        "capture_too_large",
         "extension_too_old",
         "fetch_failed",
         "not_fetchable",
