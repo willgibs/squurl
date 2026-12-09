@@ -27,7 +27,7 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
 - `just bench window`: also the two figures that need drawn frames, the cold launch to the
   grid's first frame (10,000 items) and the longest frame of a 5 s scripted scroll (50,000
   items). It shows a 1280 by 800 Squurl window, in front without taking the focus, for about
-  two minutes, after you press Return; the whole run (build, library, 60 idle seconds twice) is
+  two minutes, after you press Return; the whole run (the build, the library, 60 idle seconds) is
   longer, and the prompt says how long. It never waits and never measures on a busy Mac: before
   its prompt it refuses, with exit 75 and a sentence, when the one-minute load is above the
   number of cores or when no slot is free (it takes its slot with `scripts/slot --try`), and
