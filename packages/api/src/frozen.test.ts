@@ -412,12 +412,15 @@ describe("the Core API of 1.0.0 is frozen and only grows within 1.x", () => {
     [
       "an enum value removed",
       (s: Surface) => file(s, "clients.list.result").$defs.Scope.enum.pop(),
-      "clients.list result: clients[].scopes[]: enum value destroy is gone",
+      [
+        "clients.list result: clients[].scopes[]: enum value destroy is gone",
+        "clients.list result: pending[].scopes[]: enum value destroy is gone",
+      ],
     ],
     [
       "a union alternative removed",
       (s: Surface) => file(s, "items.add.params").$defs.AddInput.oneOf.pop(),
-      "items.add params: inputs[]: kind",
+      "items.add params: inputs[]: kind note is gone",
     ],
     [
       "a command's file removed",
@@ -461,7 +464,7 @@ describe("the Core API of 1.0.0 is frozen and only grows within 1.x", () => {
       (s: Surface) => {
         file(s, "items.query.params").properties.limit.maximum = 10;
       },
-      "items.query params: limit: maximum",
+      "items.query params: limit: maximum 5000 -> 10",
     ],
     [
       "a result field that may now be null",
@@ -479,20 +482,48 @@ describe("the Core API of 1.0.0 is frozen and only grows within 1.x", () => {
       },
       "items.query result: total: is no longer always present",
     ],
-  ])("%s is one line naming the command and the property", (_, change, line) => {
-    const lines = broken(change);
-    expect(lines.length, lines.join("\n")).toBeGreaterThan(0);
-    expect(
-      lines.every((each) => each.startsWith(line.split(":")[0] ?? line)),
-      lines.join("\n"),
-    ).toBe(true);
-    expect(
-      lines.some((each) => each.startsWith(line)),
-      lines.join("\n"),
-    ).toBe(true);
+    [
+      "a parameter that no longer accepts null",
+      (s: Surface) => {
+        const params = file(s, "collections.update.params");
+        params.properties.color = params.properties.color.anyOf[0];
+      },
+      "collections.update params: color: no longer accepts null",
+    ],
+    [
+      "a parameter's minimum length raised",
+      (s: Surface) => {
+        file(s, "tags.add.params").properties.name.minLength = 2;
+      },
+      "tags.add params: name: minLength 1 -> 2",
+    ],
+    [
+      "a parameter's pattern changed",
+      (s: Surface) => {
+        file(s, "items.get.params").$defs.ItemID.pattern = "^itm_.+$";
+      },
+      "items.get params: ids[]: pattern changed",
+    ],
+    [
+      "a field of an event's payload removed",
+      (s: Surface) => delete s.schema.$defs.MediaReadyEvent.properties.variants,
+      "Event: <event=media.ready>.variants: is gone",
+    ],
+    [
+      "a position of a tuple removed",
+      (s: Surface) => file(s, "items.similar.result").$defs.LayoutRow.prefixItems.pop(),
+      "items.similar result: rows[][3]: position is gone",
+    ],
+    [
+      "an outcome removed",
+      (s: Surface) => file(s, "items.add.result").$defs.AddOutcome.oneOf.pop(),
+      "items.add result: outcomes[]: status failed is gone",
+    ],
+  ])("%s is one line naming the command and the property", (_, change, lines) => {
+    expect(broken(change)).toEqual([lines].flat());
   });
 
-  test("growth is allowed: a new command, an optional parameter, a result field, an enum value", () => {
+  test("growth is allowed: a command, an optional parameter, a result field, an enum value, an outcome, an event, a wider parameter", () => {
     const lines = broken((s) => {
       s.commands.push({
         name: "items.newThing",
@@ -506,6 +537,12 @@ describe("the Core API of 1.0.0 is frozen and only grows within 1.x", () => {
       file(s, "items.query.result").required.push("extra");
       file(s, "clients.list.result").$defs.Scope.enum.push("newScope");
       s.schema.$defs.ErrorCode.enum.push("NEW_CODE");
+      const outcomes = file(s, "items.add.result").$defs.AddOutcome.oneOf;
+      outcomes.push({ type: "object", properties: { status: { const: "postponed" } } });
+      s.schema.$defs.Event.oneOf.push({ type: "object", properties: { event: { const: "new" } } });
+      file(s, "items.query.params").properties.limit.maximum = 10000;
+      const params = file(s, "tags.add.params");
+      params.properties.name = { anyOf: [params.properties.name, { type: "null" }] };
     });
     expect(lines).toEqual([]);
   });

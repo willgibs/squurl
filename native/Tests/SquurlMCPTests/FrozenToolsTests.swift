@@ -68,10 +68,14 @@ import Testing
         ("an input property removed", "search_items input: limit: is gone"),
         ("an input made required", "search_items input: limit: is now required"),
         ("an input type changed", "search_items input: limit: type integer -> string"),
-        ("an input maximum lowered", "search_items input: limit: maximum"),
+        ("an input maximum lowered", "search_items input: limit: maximum 100 -> 1"),
+        ("an input minimum raised", "search_items input: limit: minimum 1 -> 5"),
         ("an output field removed", "search_items output: total: is gone"),
         ("an output field that may now be null", "search_items output: total: may now be null"),
-        ("an output field no longer always present", "search_items output: total: is no longer"),
+        (
+            "an output field no longer always present",
+            "search_items output: total: is no longer always present"
+        ),
     ])
     func eachBreakIsOneLineNamingTheToolAndTheProperty(_ change: String, _ line: String) throws {
         let lines: [String]
@@ -104,6 +108,12 @@ import Testing
                     $0 = $0.setting("maximum", 1)
                 }
             }
+        case "an input minimum raised":
+            lines = try broken { tool in
+                tool["inputSchema"] = edit(tool["inputSchema"], ["properties", "limit"]) {
+                    $0 = $0.setting("minimum", 5)
+                }
+            }
         case "an output field removed":
             lines = try broken { tool in
                 tool["outputSchema"] = edit(tool["outputSchema"], ["properties"]) {
@@ -124,8 +134,7 @@ import Testing
                 }
             }
         }
-        #expect(lines.contains { $0.hasPrefix(line) }, "\(lines.joined(separator: "\n"))")
-        #expect(lines.allSatisfy { $0.hasPrefix("search_items") }, "\(lines)")
+        #expect(lines == [line], "\(lines.joined(separator: "\n"))")
     }
 
     @Test func growthIsAllowed() throws {
