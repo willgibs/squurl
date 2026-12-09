@@ -37,7 +37,9 @@ function sizes() {
       if (shell) out.shellJs += gz;
       else out.demoJs += gz;
     } else if (name.endsWith(".css")) {
-      if (shell) out.shellCss += gz;
+      // The content pages' stylesheet is named after the script that loads it, or after
+      // site.css itself once a page without script (/changes) shares it.
+      if (!name.startsWith("demo-")) out.shellCss += gz;
       else out.demoCss += gz;
     }
     out.files.push(`${name} ${kb(gz)}`);

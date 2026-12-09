@@ -10,7 +10,15 @@ import react from "@vitejs/plugin-react";
 import { type Plugin, runnerImport } from "vite";
 
 /** Content pages, by file name in src/ (and in dist/). `/privacy` serves `privacy.html`. */
-export const PAGES = ["index", "privacy", "agents", "iphone", "download", "404"] as const;
+export const PAGES = [
+  "index",
+  "privacy",
+  "agents",
+  "iphone",
+  "download",
+  "changes",
+  "404",
+] as const;
 export type PageKey = (typeof PAGES)[number];
 
 export const HEAD_MARK = "<!--page:head-->";

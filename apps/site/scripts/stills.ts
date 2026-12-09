@@ -4,6 +4,10 @@
 //
 //   pnpm --filter @squurl/site build && node apps/site/scripts/stills.ts
 //
+// It also writes the picture behind "Save these steps as a picture" on /download: the three
+// first-open steps as the page draws them, light, at 2x, as PNG in src/static/first-open/. Run it
+// again whenever the steps change (`node apps/site/scripts/stills.ts steps` makes only that one).
+//
 // Playwright's Chromium takes the picture and encodes the WebP (canvas, quality 0.78): no other
 // tool is needed. The pictures are our own app drawing our own generated sample art;
 // brand/PROVENANCE.md has a line for each.
@@ -18,6 +22,8 @@ const out = join(site, "src/static/still");
 const PORT = 4399;
 const WIDTH = 1232;
 const HEIGHT = 760;
+/** Under apps/site; the page links it as STEPS_PICTURE (src/content/download.tsx). */
+export const STEPS_PICTURE_FILE = "src/static/first-open/opening-squurl-the-first-time.png";
 
 const server = spawn(process.execPath, ["scripts/serve.ts", "dist", "--port", String(PORT)], {
   cwd: site,
@@ -40,11 +46,28 @@ async function webp(page: Page, png: Buffer): Promise<Buffer> {
   return Buffer.from(encoded, "base64");
 }
 
+/** The steps strip of the built /download at 1440 wide, light, 2x. */
+async function steps(page: Page): Promise<void> {
+  await page.goto(`http://127.0.0.1:${PORT}/download`);
+  await page.locator(".fo-steps").screenshot({ path: join(site, STEPS_PICTURE_FILE) });
+  console.log(`wrote ${STEPS_PICTURE_FILE}`);
+}
+
+const only = process.argv[2];
 try {
   await new Promise((r) => setTimeout(r, 800));
   const browser = await chromium.launch();
+  if (only !== "hero") {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "light",
+    });
+    await steps(await context.newPage());
+    await context.close();
+  }
   const encoder = await browser.newPage();
-  for (const scheme of ["light", "dark"] as const) {
+  for (const scheme of only === "steps" ? [] : (["light", "dark"] as const)) {
     for (const scale of [1, 2]) {
       const context = await browser.newContext({
         viewport: { width: WIDTH, height: HEIGHT },

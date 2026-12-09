@@ -113,6 +113,25 @@ function setupShare(button: HTMLButtonElement): void {
   });
 }
 
+/** As long as the app's Connect panel reads "Copied" (COPIED_MS in @squurl/ui's ConnectAppPanel). */
+const COPIED_MS = 2000;
+
+/** "Copy" beside the install line on /download. */
+function setupCopy(button: HTMLButtonElement): void {
+  const label = button.textContent;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy ?? "");
+      button.textContent = "Copied";
+      setTimeout(() => {
+        button.textContent = label;
+      }, COPIED_MS);
+    } catch {
+      // No clipboard access: the line stays on the page to select.
+    }
+  });
+}
+
 /** A heading pins only where its chapter's content is taller than it plus the pin offset. */
 function markPins(): void {
   for (const chapter of document.querySelectorAll<HTMLElement>(".chapter")) {
@@ -127,5 +146,6 @@ const stage = document.querySelector<HTMLElement>("[data-stage]");
 const win = stage?.querySelector<HTMLElement>("[data-demo]");
 if (stage && win) scheduleDemo(stage, win);
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-share]")) setupShare(b);
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) setupCopy(b);
 markPins();
 addEventListener("resize", markPins, { passive: true });

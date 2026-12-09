@@ -3,8 +3,11 @@
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PageKey } from "../build/prerender.ts";
+import { readChanges, readRelease } from "../build/release.ts";
 import { APPEARANCE, appearanceAttrs } from "../site.config.ts";
+import { Changes } from "./changes.tsx";
 import { Layout } from "./chrome.tsx";
+import { Download } from "./download.tsx";
 import { HEADLINE, Home } from "./home.tsx";
 
 const ORIGIN = "https://squurl.com";
@@ -81,14 +84,15 @@ const PAGES: Record<PageKey, Page> = {
   },
   download: {
     title: "Download · Squurl",
-    description: "Squurl is not available to download yet.",
+    description: "Free, for macOS 26 or later. Your library stays on your Mac.",
     path: "/download",
-    body: (
-      <Stub title="Download">
-        <p>Squurl is not out yet, so there is nothing to download.</p>
-        <p>When it is ready, this page will have the download for macOS.</p>
-      </Stub>
-    ),
+    body: <Download release={readRelease()} />,
+  },
+  changes: {
+    title: "What’s new · Squurl",
+    description: "What changed in each version of Squurl, newest first.",
+    path: "/changes",
+    body: <Changes changes={readChanges()} />,
   },
   "404": {
     title: "Not found · Squurl",

@@ -4,6 +4,7 @@ One line for every sample image, still or picture committed to this repository: 
 
 - `apps/site/src/static/still/hero-light.webp`, `apps/site/src/static/still/hero-light@2x.webp`: the squurl.com hero still, light. A screenshot of our own app (the `/demo` page) drawing our own generated sample art, made by `apps/site/scripts/stills.ts`. Original work, no third-party content.
 - `apps/site/src/static/still/hero-dark.webp`, `apps/site/src/static/still/hero-dark@2x.webp`: the same still in the dark scheme, made the same way. Original work, no third-party content.
+- `apps/site/src/static/first-open/opening-squurl-the-first-time.png`, and the baselines `apps/site/tests/download.spec.ts-snapshots/*.png`: our own drawing of the three first-open steps (schematic windows in the page's own markup, no Apple artwork) and screenshots of our own /download and /changes pages; the first made by `apps/site/scripts/stills.ts`. Original work, no third-party content.
 - `brand/icon/app-icon.svg`: the Squurl app icon from the round 7 brand boards. Original work by the project.
 - `brand/icon/acorn-16.svg`: the Squurl acorn redrawn on an 8 by 8 grid for 16 px, from the round 18 boards. Original work by the project.
 - `native/App/AppIcon.icon/Assets/*.svg`, `apps/extension/public/icon/*.png`, `apps/site/src/static/favicon-*.png`, `apps/site/src/static/apple-touch-icon.png`: the app's, the extension's and the site's icons, made from the two masters above by `scripts/icons.ts` (`just icons`). Original work by the project.

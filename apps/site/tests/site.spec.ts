@@ -14,7 +14,7 @@ import {
 import { COLLECTION_COVERS, FIND_RESULTS, PHONE_CARDS } from "../src/content/samples.ts";
 import { APPEARANCE, CHROME_STORE_URL } from "../src/site.config.ts";
 
-const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/download"] as const;
+const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/download", "/changes"] as const;
 const SECTIONS = [
   "Save it the moment you see it",
   "Sort it when you’re ready",
@@ -86,7 +86,13 @@ test("content is real HTML and reads with JavaScript off", async ({ browser, bas
   }
   await page.goto("/download");
   await expect(page.locator("main")).toContainText("not out yet");
-  await expect(page.locator("main a[href$='.dmg'], main a[download]")).toHaveCount(0);
+  // Not out yet: nothing to download but the picture of the steps.
+  await expect(page.locator("main a[href$='.dmg']")).toHaveCount(0);
+  expect(
+    await page
+      .locator("main a[download]")
+      .evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
+  ).toEqual(["/first-open/opening-squurl-the-first-time.png"]);
   const missing = await page.goto("/no-such-page");
   expect(missing?.status()).toBe(404);
   await expect(page.locator("h1")).toHaveText("Not found");
@@ -486,6 +492,11 @@ test("the header and footer links lead where round 19 says, on every page", asyn
     await expect(a).toHaveAttribute("href", "/download#chrome");
 });
 
+test("the home's two Chrome panels each have a name", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("list", { name: "Squurl’s panel in Chrome" })).toHaveCount(1);
+});
+
 test("the built home names nothing 1.0 leaves out", () => {
   const html = readFileSync(fileURLToPath(new URL("../dist/index.html", import.meta.url)), "utf8");
   for (const word of [/\bboards?\b/i, /\brediscover/i, /\bposts?\b/i, /screen[- ]?capture/i]) {
@@ -767,7 +778,12 @@ test("budgets: own script and first-paint CSS, no inline script or style", async
       .filter((n) => n.startsWith(prefix) && n.endsWith(ext))
       .reduce((sum, n) => sum + gzipSync(readFileSync(`${dist}${n}`), { level: 9 }).length, 0);
   expect(gz("shell-", ".js"), "shell script, gzipped").toBeLessThan(5 * 1024);
-  expect(gz("shell-", ".css"), "first-paint CSS, gzipped").toBeLessThan(20 * 1024);
+  // The content pages' one stylesheet (named after site.css since /changes, a page without
+  // script, shares it).
+  const css = await (await request.get("/download")).text();
+  const sheet = css.match(/href="\/assets\/([a-z]+-)[\w-]+\.css"/)?.[1] ?? "none";
+  expect(gz(sheet, ".css"), "first-paint CSS, gzipped").toBeGreaterThan(1024);
+  expect(gz(sheet, ".css"), "first-paint CSS, gzipped").toBeLessThan(20 * 1024);
   for (const route of ROUTES) {
     const html = await (await request.get(route)).text();
     expect(html, route).not.toMatch(/\sstyle=|<style/);
