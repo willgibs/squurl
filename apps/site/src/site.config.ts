@@ -3,15 +3,25 @@
 /**
  * Whether the pages follow the system appearance ("system") or are always light ("light").
  * The owner approved the light page; the dark one is an option (docs/design/handoff/site.md).
- * Switching is this one line: the build then omits `data-scheme`, declares both colour schemes and
+ * Switching is this one line: the build then omits `data-scheme`, declares both color schemes and
  * offers the dark still. The tests cover both values.
  */
 export const APPEARANCE: Appearance = "light";
 
 export type Appearance = "light" | "system";
 
-/** STAND-IN: the footer credit, the repository owner's name as in the git history, to confirm. */
+/**
+ * STAND-IN: the footer credit, the repository owner's name as in the git history, to confirm.
+ * It stays for the owner's launch checklist (LC1): a person's name on a public page is his to
+ * confirm.
+ */
 export const MAKER = "Will Gibson";
+
+/**
+ * The Chrome Web Store's page for the extension, once it is listed. Until then (null) "Add to
+ * Chrome" and every "Chrome extension" link lead to the download page's "Save from Chrome" section.
+ */
+export const CHROME_STORE_URL: string | null = null;
 
 /** The attributes the root element and the color-scheme meta get for an appearance. */
 export function appearanceAttrs(appearance: Appearance): { html: string; colorScheme: string } {
