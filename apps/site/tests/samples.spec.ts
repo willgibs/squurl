@@ -38,13 +38,13 @@ test("every sample picture is a small WebP of the decided size, and only those",
   for (const file of all) {
     const bytes = readFileSync(join(STATIC, file));
     total += bytes.length;
-    expect(bytes.length, file).toBeLessThanOrEqual(350 * 1024);
+    expect(bytes.length, file).toBeLessThanOrEqual(350_000);
     expect(bytes.toString("latin1", 0, 4) + bytes.toString("latin1", 8, 12), file).toBe("RIFFWEBP");
     const [w, h] = webpSize(bytes);
     if (file.includes("/grid/")) expect(w, file).toBe(480);
     else expect(Math.max(w, h), file).toBe(1400);
   }
-  expect(total).toBeLessThan(28 * 1024 * 1024);
+  expect(total).toBeLessThan(28_000_000);
 });
 
 test("PROVENANCE.md has one line for each sample picture and none for a picture not there", () => {
