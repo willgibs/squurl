@@ -30,6 +30,12 @@ final class SparkleEngine: NSObject, UpdateEngine {
     func start() throws { try updater.start() }
 
     func checkForUpdatesInBackground() { updater.checkForUpdatesInBackground() }
+
+    /// The version the page reads: the feed's words, else its number, each as `shownVersion` keeps it.
+    static func version(of item: SUAppcastItem) -> String {
+        let words = AppUpdates.shownVersion(item.displayVersionString)
+        return words.isEmpty ? AppUpdates.shownVersion(item.versionString) : words
+    }
 }
 
 extension SparkleEngine: SPUUpdaterDelegate {
@@ -45,7 +51,7 @@ extension SparkleEngine: SPUUpdaterDelegate {
     }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        updates?.found(item.displayVersionString)
+        updates?.found(Self.version(of: item))
     }
 
     func updaterDidNotFindUpdate(_ updater: SPUUpdater, error: any Error) {
@@ -68,7 +74,7 @@ extension SparkleEngine: SPUUpdaterDelegate {
         _ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
         immediateInstallationBlock: @escaping () -> Void
     ) -> Bool {
-        updates?.ready(item.displayVersionString, install: immediateInstallationBlock)
+        updates?.ready(Self.version(of: item), install: immediateInstallationBlock)
         return true
     }
 
@@ -108,7 +114,7 @@ final class QuietDriver: NSObject, SPUUserDriver {
         with appcastItem: SUAppcastItem, state: SPUUserUpdateState,
         reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
-        updates?.found(appcastItem.displayVersionString)
+        updates?.found(SparkleEngine.version(of: appcastItem))
         reply(.install)
     }
 

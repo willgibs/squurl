@@ -14,7 +14,7 @@ public enum MainMenu {
     /// sheet, so its own Cmd+, does nothing there either). "Check for Updates…" is disabled while
     /// updates are off; "Restart to Update" is shown only while an update is ready.
     @MainActor
-    final class Actions: NSObject, NSMenuItemValidation {
+    final class Actions: NSObject, NSMenuItemValidation, NSMenuDelegate {
         static let shared = Actions()
         var openSettings: (@MainActor () -> Void)?
         var checkForUpdates: (@MainActor () -> Void)?
@@ -49,6 +49,14 @@ public enum MainMenu {
             restartToUpdate?()
         }
 
+        /// The app menu, before it opens: "Restart to Update" is there only while one is ready
+        /// (set here because a hidden item is not reliably validated).
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            for item in menu.items where item.action == #selector(restartToUpdate(_:)) {
+                item.isHidden = updatePhase() != .ready
+            }
+        }
+
         func validateMenuItem(_ item: NSMenuItem) -> Bool {
             switch item.action {
             case #selector(checkForUpdates(_:)):
@@ -72,6 +80,7 @@ public enum MainMenu {
         let main = NSMenu()
 
         let app = NSMenu(title: appName)
+        app.delegate = Actions.shared
         app.addItem(
             item("About \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         let check = item("Check for Updates…", #selector(Actions.checkForUpdates(_:)))

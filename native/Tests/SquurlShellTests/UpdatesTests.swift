@@ -126,12 +126,22 @@ func sparkleError(_ code: Int, underlying: NSError? = nil) -> NSError {
         #expect(updates.state.available == nil, "the check itself failed")
         #expect(updates.state.lastChecked != nil)
 
-        // An archive signed with another key: Sparkle's 4005 over a validation error.
+        // An archive signed with another key, as measured: Sparkle's 4005 with its sentence for
+        // it, over the installer's 4005, and no validation error left in the chain.
         updates.checkBegan()
         updates.found("1.0")
-        updates.failed(
-            sparkleError(4005, underlying: sparkleError(4000, underlying: sparkleError(3002))))
+        let improperlySigned = NSError(
+            domain: "SUSparkleErrorDomain", code: 4005,
+            userInfo: [
+                NSLocalizedDescriptionKey: AppUpdates.improperlySigned,
+                NSUnderlyingErrorKey: sparkleError(4005),
+            ])
+        updates.failed(improperlySigned)
         #expect(updates.state.error == .badSignature && updates.state.available == "1.0")
+        updates.checkBegan()
+        updates.found("1.0")
+        updates.failed(sparkleError(4005, underlying: sparkleError(4005)))
+        #expect(updates.state.error == .other, "another failed install")
         // A feed signed with another key.
         updates.checkBegan()
         updates.failed(sparkleError(1000, underlying: sparkleError(3001)))
@@ -224,6 +234,24 @@ func sparkleError(_ code: Int, underlying: NSError? = nil) -> NSError {
             #expect(
                 !UpdateState.isOlder(odd, than: "9.9") && !UpdateState.isOlder("0.1", than: odd))
         }
+    }
+
+    @Test func aVersionFromTheFeedIsShownClean() {
+        #expect(AppUpdates.shownVersion("1.0.1") == "1.0.1")
+        #expect(AppUpdates.shownVersion(" 1.1\n") == "1.1")
+        #expect(AppUpdates.shownVersion("1.\u{202E}1\u{200B}\u{0007}\u{2028}") == "1.1")
+        #expect(AppUpdates.shownVersion("\u{FEFF}\u{E000}") == "")
+        let long = AppUpdates.shownVersion(String(repeating: "9", count: 500))
+        #expect(long.unicodeScalars.count == UpdatesFile.maxVersion)
+        // At that length the page can dismiss its note, and the dismissal outlasts a restart.
+        let rig = UpdatesRig()
+        let updates = rig.make()
+        updates.found(long)
+        updates.dismissNote(long)
+        #expect(updates.state.noteDismissed)
+        let again = rig.make()
+        again.found(long)
+        #expect(again.state.noteDismissed)
     }
 
     @Test func theFileIsPrivateAndForgivesDamage() throws {
@@ -344,6 +372,27 @@ func sparkleError(_ code: Int, underlying: NSError? = nil) -> NSError {
         #expect(restarts == 1)
         phase = .installing
         #expect(!target.validateMenuItem(restart) && restart.isHidden)
+    }
+
+    @Test func theMenusOwnUpdateShowsRestartOnlyWhenReady() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        var phase = UpdateState.Phase.idle
+        MainMenu.onUpdates(check: {}, restart: {}, phase: { phase })
+        let menu = try appMenu()
+        let restart = try #require(menu.items.first { $0.title == "Restart to Update" })
+        // What AppKit does before the menu opens: the delegate's update, then validation.
+        func open() {
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.update()
+        }
+        open()
+        #expect(restart.isHidden)
+        phase = .ready
+        open()
+        #expect(!restart.isHidden && restart.isEnabled)
+        phase = .idle
+        open()
+        #expect(restart.isHidden)
     }
 
     @Test func withoutHandlersBothAreDisabled() throws {

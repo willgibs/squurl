@@ -1,4 +1,5 @@
 import Foundation
+import Sparkle
 
 /// What `AppUpdates` drives: Sparkle's `SPUUpdater` in the app, a stand-in in tests.
 @MainActor
@@ -176,15 +177,47 @@ public final class AppUpdates {
         }
     }
 
+    // MARK: Reading the feed
+
+    /// A version from the feed as it is shown, kept and printed: control, format (direction
+    /// overrides, invisible characters), separator, private-use and unassigned characters
+    /// removed, spaces at the ends trimmed, and at most `UpdatesFile.maxVersion` characters, what
+    /// `updates.json` keeps and `shell.dismissUpdateNote` accepts back.
+    static func shownVersion(_ raw: String) -> String {
+        let kept = raw.unicodeScalars.filter { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate,
+                .unassigned:
+                return false
+            default: return true
+            }
+        }
+        let text = String(String.UnicodeScalarView(kept)).trimmingCharacters(in: .whitespaces)
+        return String(String.UnicodeScalarView(text.unicodeScalars.prefix(UpdatesFile.maxVersion)))
+    }
+
     // MARK: Reading Sparkle's errors
 
     static let sparkleDomain = "SUSparkleErrorDomain"
+    /// Sparkle's sentence for an update whose signature did not validate, looked up as the
+    /// framework itself looks it up (`SPUInstallerDriver`: its own bundle, table "Sparkle").
+    static let improperlySigned = Bundle(for: SPUUpdater.self).localizedString(
+        forKey: "The update is improperly signed and could not be validated. Please try again "
+            + "later or contact the app developer.", value: nil, table: "Sparkle")
 
     /// `offline` when the network could not be reached, `bad-signature` when the feed or the
     /// update failed its signature check, else `other`; the whole chain of underlying errors counts.
     static func failure(_ error: any Error) -> UpdateState.Failure {
         let chain = errorChain(error as NSError)
         if chain.contains(where: { $0.domain == sparkleDomain && [3001, 3002].contains($0.code) }) {
+            return .badSignature
+        }
+        // An archive signed with another key, measured (`just update-test`'s probe): 4005 over
+        // 4005, with no validation error left in the chain; only Sparkle's own sentence for it
+        // (in the app's language) tells it from another failed install.
+        if let first = chain.first, first.domain == sparkleDomain, first.code == 4005,
+            first.localizedDescription == improperlySigned
+        {
             return .badSignature
         }
         let offline: Set<Int> = [
