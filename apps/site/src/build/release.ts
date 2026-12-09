@@ -15,7 +15,15 @@ const SITE = fileURLToPath(new URL("../../", import.meta.url));
 const ROOT = resolve(SITE, "../..");
 
 /** A version as people say it ("1.0", "1.0.1", "1.1"): shown and used in ids exactly as written. */
-const Version = z.string().regex(/^\d+(\.\d+){1,2}$/);
+const Version = z.string().regex(/^\d{1,4}(\.\d{1,4}){1,2}$/);
+
+/** A sentence a person reads: no control, format (direction, invisible) or private-use
+ *  characters, no space at either end, and short enough to stay a sentence. */
+const Sentence = z
+  .string()
+  .min(1)
+  .max(300)
+  .regex(/^[^\p{C}\s](?:[^\p{C}]*[^\p{C}\s])?$/u);
 
 /** A calendar day, "YYYY-MM-DD". */
 const Day = z.iso.date();
@@ -26,7 +34,12 @@ export const ReleaseSchema = z.strictObject({
   /** The disk image's size in bytes. */
   size: z.number().int().positive(),
   /** The disk image's address; the download button links straight to it. */
-  url: z.url({ protocol: /^https$/ }),
+  url: z
+    .url({ protocol: /^https$/ })
+    .max(2048)
+    .refine((url) => new URL(url).href === url, {
+      message: "write the address as a browser would",
+    }),
   /** Whether `/install.sh` exists ("Prefer Terminal?" appears only then). */
   installScript: z.boolean(),
 });
@@ -37,7 +50,7 @@ export const ReleaseFileSchema = ReleaseSchema.nullable();
 export const ChangeSchema = z.strictObject({
   version: Version,
   date: Day.nullable(),
-  changes: z.array(z.string().min(1)).min(1),
+  changes: z.array(Sentence).min(1),
 });
 export type Change = z.infer<typeof ChangeSchema>;
 

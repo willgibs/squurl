@@ -47,6 +47,56 @@ describe("the release files", () => {
     expect(ChangesFileSchema.safeParse([{ ...entry, changes: [] }]).success).toBe(false);
   });
 
+  it("rejects hostile values rather than showing them", () => {
+    const release = {
+      version: "1.0",
+      date: "2026-12-15",
+      size: 24_117_248,
+      url: "https://squurl.com/Squurl-1.0.dmg",
+      installScript: false,
+    };
+    const ok = (o: object) => ReleaseFileSchema.safeParse({ ...release, ...o }).success;
+    expect(ok({})).toBe(true);
+    for (const version of [
+      "1.0\u0007",
+      "1.0\u202e",
+      "1.\u200b0",
+      `1.${"9".repeat(500)}`,
+      "1.0.0.0",
+    ])
+      expect(ok({ version }), JSON.stringify(version)).toBe(false);
+    for (const url of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "https://squurl.com/\u202ea.dmg",
+      "https://squurl.com/a b.dmg",
+      'https://squurl.com/"a.dmg',
+      "https:squurl.com/a.dmg",
+      `https://squurl.com/${"a".repeat(3000)}`,
+    ])
+      expect(ok({ url }), JSON.stringify(url)).toBe(false);
+    for (const date of ["2026-02-30", "2026-13-01", "2026-12-15\n"])
+      expect(ok({ date })).toBe(false);
+    for (const size of [-1, 0, 1.5, 1e300, "24"]) expect(ok({ size })).toBe(false);
+    const said = (line: string) =>
+      ChangesFileSchema.safeParse([{ version: "1.0", date: null, changes: [line] }]).success;
+    expect(said("Find by color, and by More like this.")).toBe(true);
+    for (const line of [
+      "a\u0000b",
+      "a\nb",
+      "a\u202eb",
+      "a\u2066b",
+      "a\u200bb",
+      "\ufeffa",
+      "a\u00adb",
+      " a",
+      "a ",
+      "   ",
+      "x".repeat(301),
+    ])
+      expect(said(line), JSON.stringify(line)).toBe(false);
+  });
+
   it("writes sizes in whole decimal megabytes and days as people read them", () => {
     expect(formatSize(24_117_248)).toBe("24 MB");
     expect(formatSize(23_600_000)).toBe("24 MB");
