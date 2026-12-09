@@ -23,8 +23,10 @@ const SERIF = tagView("tag_serif" as TagID);
 
 describe("the View menu's choices", () => {
   it("are the contract's orders and kinds, each once", () => {
-    expect([...ORDERS]).toEqual(ItemSort.options);
-    expect(Object.keys(ORDER_LABELS).sort()).toEqual([...ItemSort.options].sort());
+    // nearest_color orders only a search by color (the color chip), never the whole window.
+    const window = ItemSort.options.filter((o) => o !== "nearest_color");
+    expect([...ORDERS]).toEqual(window);
+    expect(Object.keys(ORDER_LABELS).sort()).toEqual([...window].sort());
     expect(KINDS.map((k) => k.id)).toEqual(ItemKind.options);
   });
 

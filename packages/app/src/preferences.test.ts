@@ -69,7 +69,9 @@ describe("the table", () => {
     const ORDER = PREFERENCES.order;
     expect(ORDER.fallback).toBe("newest");
     for (const order of ItemSort.options) {
-      expect(readPreference(ORDER, JSON.stringify(order))).toBe(order);
+      // nearest_color is never the library's order: it needs a color to be near.
+      const kept = order === "nearest_color" ? "newest" : order;
+      expect(readPreference(ORDER, JSON.stringify(order))).toBe(kept);
     }
     expect(readPreference(ORDER, '"popular"')).toBe("newest");
   });
