@@ -1,0 +1,4 @@
+- 2026-12-08 (labels, contract 0.19.0): Vision's `ClassifyImageRequest(.revision2)` gives scenario 41's QUOKKA/LANTERN picture only `document` at 0.35, so no label; a 256 px PNG of white dots on red gives `art`, `decoration` and `polka_dots` at 0.955, which is why scenario 71 uses it. A 15-line `swift classify.swift pic.png` script answers this in seconds.
+- The Swift `textMatches` keys its temporary FTS rows by `position * MatchField.allCases.count + field`; a new `MatchField` value needs a column (or none) there, and the snippet's field is found by name (`firstIndex(of: .imageText)`), not as the last case.
+- The mock's PNG chunk reader is `pngChunk(bytes, keyword)` in core-mock/src/analysis.ts; `pngText` and `pngLabels` are thin readers over it.
+- SC3's `matchCaption` (packages/data/src/matches.ts) already treats any field other than `imageText` as stopping the caption, so a new `MatchField` value needs no interface change.
