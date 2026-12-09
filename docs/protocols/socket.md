@@ -52,7 +52,7 @@ Newline-delimited JSON, UTF-8: the framing of `squurl rpc --stdio` (`packages/ap
 The client's first line must be `hello`; anything else gets `bye` reason `hello_expected`. The app waits 10 seconds for it.
 
 ```json
-{"control":"hello","protocol":1,"apiVersion":"0.14.0",
+{"control":"hello","protocol":1,"apiVersion":"1.0.0",
  "client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_3q2-...43 chars"},
  "events":[],"library":"lib_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"}
 ```
@@ -75,7 +75,7 @@ Unknown keys are ignored. Nothing in `hello`, `pair` or any envelope can set the
 A known token whose record has a different `label` or `kind` than `hello` claims is refused with `client_mismatch`. A paired, active client gets `welcome`:
 
 ```json
-{"control":"welcome","protocol":1,"apiVersion":"0.14.0","session":"s-7f3a",
+{"control":"welcome","protocol":1,"apiVersion":"1.0.0","session":"s-7f3a",
  "client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},
  "state":"active","batchId":null,
  "library":{"id":"lib_01JD3R...","name":"Main","root":"~/Pictures/Squurl/Main.squurllibrary"},
@@ -201,8 +201,8 @@ A connection that closes without `bye` fails every unanswered request with APP_N
 A paired agent, then a refused command:
 
 ```
-→ {"control":"hello","protocol":1,"apiVersion":"0.14.0","client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_..."}}
-← {"control":"welcome","protocol":1,"apiVersion":"0.14.0","session":"s-7f3a","client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},"state":"active","batchId":null,"library":{"id":"lib_01JD3R...","name":"Main","root":"..."},"limits":{"maxFrameBytes":33554432,"maxInFlight":64}}
+→ {"control":"hello","protocol":1,"apiVersion":"1.0.0","client":{"kind":"agent","label":"claude-code","name":"Claude Code","token":"sqt_..."}}
+← {"control":"welcome","protocol":1,"apiVersion":"1.0.0","session":"s-7f3a","client":{"id":"cli_01JD3S...","label":"claude-code","name":"Claude Code","kind":"agent","scopes":["read","add","organize"]},"state":"active","batchId":null,"library":{"id":"lib_01JD3R...","name":"Main","root":"..."},"limits":{"maxFrameBytes":33554432,"maxInFlight":64}}
 → {"v":1,"id":"r-1","command":"tags.add","params":{"name":"poster","itemIds":["itm_01JD..."]}}
 ← {"control":"batch","batchId":"bat_01JD3T..."}
 ← {"status":"ok","id":"r-1","result":{"tag":{"...":"..."},"created":true,"added":1,"alreadyTagged":0,"missing":[],"activityId":"act_01JD..."}}
@@ -213,7 +213,7 @@ A paired agent, then a refused command:
 Flow B, declined:
 
 ```
-→ {"control":"hello","protocol":1,"apiVersion":"0.4.0","client":{"kind":"agent","label":"cursor","name":"Cursor"}}
+→ {"control":"hello","protocol":1,"apiVersion":"1.0.0","client":{"kind":"agent","label":"cursor","name":"Cursor"}}
 ← {"control":"unpaired","canRequest":true}
 → {"control":"pair","kind":"agent","label":"cursor","name":"Cursor","scopes":["read","add","organize"]}
 ← {"control":"pairing","state":"pending"}

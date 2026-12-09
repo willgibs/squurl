@@ -1,0 +1,76 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Rename, move, recolor or reorder a collection. A patch: a missing key keeps the value, null clears it, a value sets it.",
+  "properties": {
+    "color": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HexColor"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "coverItemId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ItemID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expectedRev": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "id": {
+      "$ref": "#/$defs/CollectionID"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "parentId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CollectionID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "position": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "collections.update",
+  "type": "object"
+}

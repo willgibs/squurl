@@ -1,0 +1,30 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Put one level of collections in a new order, as one undo. Renumbers one level's positions 1, 2, 3... in the given order, as one activity (one undo). Fails with NOT_FOUND for an unknown parentId, and with CONFLICT (details.reason siblings_changed) when ids is not exactly that level's collections, such as after another client added or moved one; nothing changes then.",
+  "properties": {
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/CollectionID"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "type": "array"
+    },
+    "parentId": {
+      "$ref": "#/$defs/CollectionID"
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "title": "collections.reorder",
+  "type": "object"
+}

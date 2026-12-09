@@ -1,0 +1,27 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Move items to the trash. Undoable. Items left in the trash for 30 days are deleted forever by Squurl.",
+  "properties": {
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "ids"
+  ],
+  "title": "items.trash",
+  "type": "object"
+}

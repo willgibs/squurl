@@ -1,0 +1,127 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "Change": {
+      "description": "One changed record. Fetch the record itself (items.get and so on) to see it.",
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "entity": {
+          "$ref": "#/$defs/ChangeEntity"
+        },
+        "key": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "op": {
+          "$ref": "#/$defs/ChangeOp"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "entity",
+        "key",
+        "op",
+        "clientId",
+        "activityId",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ChangeEntity": {
+      "enum": [
+        "item",
+        "item_media",
+        "item_tag",
+        "item_color",
+        "item_text",
+        "collection",
+        "collection_item",
+        "tag",
+        "board",
+        "board_node",
+        "external_ref",
+        "client"
+      ],
+      "type": "string"
+    },
+    "ChangeOp": {
+      "enum": [
+        "upsert",
+        "delete"
+      ],
+      "type": "string"
+    },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "SyncCursor": {
+      "description": "A change-feed position. A cursor from another epoch fails with CURSOR_EXPIRED; resync from scratch.",
+      "properties": {
+        "epoch": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "epoch",
+        "seq"
+      ],
+      "type": "object"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/Change"
+      },
+      "type": "array"
+    },
+    "cursor": {
+      "$ref": "#/$defs/SyncCursor"
+    },
+    "hasMore": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "changes",
+    "cursor",
+    "hasMore"
+  ],
+  "type": "object"
+}

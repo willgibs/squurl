@@ -1,0 +1,32 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
+  "properties": {
+    "ids": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+    },
+    "text": {
+      "maxLength": 500,
+      "type": "string"
+    }
+  },
+  "required": [
+    "text",
+    "ids"
+  ],
+  "title": "items.matches",
+  "type": "object"
+}

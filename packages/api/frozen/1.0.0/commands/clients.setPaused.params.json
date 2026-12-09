@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Pause or resume one client. Pauses or resumes one client without closing its sessions; a paused client gets ACCESS_DENIED (details.reason paused, retryable), as under agentsPaused. Fails with CONFLICT (details.reason revoked) for a revoked client.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/ClientID"
+    },
+    "paused": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "paused"
+  ],
+  "title": "clients.setPaused",
+  "type": "object"
+}

@@ -1,0 +1,2130 @@
+[
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "type" : "object"
+    },
+    "name" : "library_info",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "library",
+            "you",
+            "latestCursor"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "latestCursor" : {
+          "type" : "object"
+        },
+        "library" : {
+          "type" : "object"
+        },
+        "you" : {
+          "type" : "object"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "addedAfter" : {
+          "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+          "format" : "date-time",
+          "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+          "type" : "string"
+        },
+        "addedBefore" : {
+          "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+          "format" : "date-time",
+          "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+          "type" : "string"
+        },
+        "collectionId" : {
+          "description" : "Only items in this collection; collection ids come from list_collections.",
+          "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "col"
+        },
+        "collectionIds" : {
+          "description" : "Only items in every one of these collections; a collection given in collectionId must hold too.",
+          "items" : {
+            "description" : "A collection: \"col_\" and a 26-character ULID.",
+            "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type" : "string",
+            "x-id-prefix" : "col"
+          },
+          "maxItems" : 20,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "cursor" : {
+          "description" : "The cursor from the previous page; the other filters are then ignored.",
+          "maxLength" : 1024,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "kinds" : {
+          "items" : {
+            "enum" : [
+              "image",
+              "gif",
+              "video",
+              "url",
+              "post",
+              "note",
+              "file"
+            ],
+            "type" : "string"
+          },
+          "maxItems" : 7,
+          "type" : "array"
+        },
+        "limit" : {
+          "default" : 30,
+          "maximum" : 100,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "scope" : {
+          "description" : "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
+          "enum" : [
+            "library",
+            "unsorted",
+            "hidden",
+            "trash",
+            "all"
+          ],
+          "type" : "string"
+        },
+        "sort" : {
+          "description" : "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.",
+          "enum" : [
+            "newest",
+            "oldest",
+            "most_viewed",
+            "nearest_color"
+          ],
+          "type" : "string"
+        },
+        "tag" : {
+          "description" : "Only items with the tag of this name.",
+          "maxLength" : 100,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "tags" : {
+          "description" : "Only items with every one of these tags, each by name as tag takes it; a tag given in tag must be there too.",
+          "items" : {
+            "maxLength" : 100,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 20,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "text" : {
+          "description" : "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax.",
+          "maxLength" : 500,
+          "type" : "string"
+        },
+        "untagged" : {
+          "description" : "Only items with no tags.",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "search_items",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "total",
+            "items",
+            "cursor"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "cursor" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "items" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "total" : {
+          "minimum" : 0,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "ids" : {
+          "items" : {
+            "description" : "A saved item: \"itm_\" and a 26-character ULID.",
+            "pattern" : "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type" : "string",
+            "x-id-prefix" : "itm"
+          },
+          "maxItems" : 100,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "withImageText" : {
+          "description" : "Also return the text read in each item's picture as imageText (at most 20,000 characters, cut at a line end; imageTextTruncated says when it was cut). Default false.",
+          "type" : "boolean"
+        }
+      },
+      "required" : [
+        "ids"
+      ],
+      "type" : "object"
+    },
+    "name" : "get_items",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "items",
+            "missing"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "items" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "missing" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "ids" : {
+          "items" : {
+            "description" : "A saved item: \"itm_\" and a 26-character ULID.",
+            "pattern" : "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type" : "string",
+            "x-id-prefix" : "itm"
+          },
+          "maxItems" : 8,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "size" : {
+          "default" : "large",
+          "enum" : [
+            "thumbnail",
+            "large",
+            "original"
+          ],
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "ids"
+      ],
+      "type" : "object"
+    },
+    "name" : "view_image",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "images",
+            "missing",
+            "pending",
+            "unavailable"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "images" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "missing" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "pending" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "unavailable" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "addedAfter" : {
+          "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+          "format" : "date-time",
+          "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+          "type" : "string"
+        },
+        "addedBefore" : {
+          "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+          "format" : "date-time",
+          "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+          "type" : "string"
+        },
+        "collectionId" : {
+          "description" : "Only items in this collection; collection ids come from list_collections.",
+          "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "col"
+        },
+        "collectionIds" : {
+          "description" : "Only items in every one of these collections; a collection given in collectionId must hold too.",
+          "items" : {
+            "description" : "A collection: \"col_\" and a 26-character ULID.",
+            "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type" : "string",
+            "x-id-prefix" : "col"
+          },
+          "maxItems" : 20,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "id" : {
+          "description" : "The item whose picture to start from.",
+          "pattern" : "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "itm"
+        },
+        "kinds" : {
+          "items" : {
+            "enum" : [
+              "image",
+              "gif",
+              "video",
+              "url",
+              "post",
+              "note",
+              "file"
+            ],
+            "type" : "string"
+          },
+          "maxItems" : 7,
+          "type" : "array"
+        },
+        "limit" : {
+          "default" : 24,
+          "maximum" : 100,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "scope" : {
+          "description" : "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
+          "enum" : [
+            "library",
+            "unsorted",
+            "hidden",
+            "trash",
+            "all"
+          ],
+          "type" : "string"
+        },
+        "tag" : {
+          "description" : "Only items with the tag of this name.",
+          "maxLength" : 100,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "tags" : {
+          "description" : "Only items with every one of these tags, each by name as tag takes it; a tag given in tag must be there too.",
+          "items" : {
+            "maxLength" : 100,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 20,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "text" : {
+          "description" : "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents in Latin, Greek, Cyrillic, Arabic and Hebrew. In Chinese, Japanese, Thai, Lao, Khmer and Myanmar, characters typed together must stand together in the item. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax.",
+          "maxLength" : 500,
+          "type" : "string"
+        },
+        "untagged" : {
+          "description" : "Only items with no tags.",
+          "type" : "boolean"
+        }
+      },
+      "required" : [
+        "id"
+      ],
+      "type" : "object"
+    },
+    "name" : "find_similar",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "items"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "items" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "state" : {
+          "description" : "ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.",
+          "enum" : [
+            "ready",
+            "pending",
+            "none"
+          ],
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "type" : "object"
+    },
+    "name" : "list_collections",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "collections"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "collections" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "type" : "object"
+    },
+    "name" : "list_tags",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "tags"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "tags" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "collectionId" : {
+          "description" : "Also put every new item in this collection.",
+          "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "col"
+        },
+        "inputs" : {
+          "items" : {
+            "oneOf" : [
+              {
+                "properties" : {
+                  "author" : {
+                    "maxLength" : 200,
+                    "type" : "string"
+                  },
+                  "capturedAt" : {
+                    "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+                    "format" : "date-time",
+                    "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                    "type" : "string"
+                  },
+                  "expect" : {
+                    "description" : "What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.",
+                    "enum" : [
+                      "link",
+                      "media"
+                    ],
+                    "type" : "string"
+                  },
+                  "kind" : {
+                    "const" : "url",
+                    "type" : "string"
+                  },
+                  "note" : {
+                    "maxLength" : 20000,
+                    "type" : "string"
+                  },
+                  "sourceTitle" : {
+                    "maxLength" : 500,
+                    "type" : "string"
+                  },
+                  "sourceUrl" : {
+                    "description" : "An http or https URL with a host.",
+                    "maxLength" : 4096,
+                    "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                    "type" : "string"
+                  },
+                  "title" : {
+                    "maxLength" : 500,
+                    "type" : "string"
+                  },
+                  "url" : {
+                    "description" : "An http or https URL with a host.",
+                    "maxLength" : 4096,
+                    "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                    "type" : "string"
+                  }
+                },
+                "required" : [
+                  "kind",
+                  "url"
+                ],
+                "type" : "object"
+              },
+              {
+                "properties" : {
+                  "author" : {
+                    "maxLength" : 200,
+                    "type" : "string"
+                  },
+                  "capturedAt" : {
+                    "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+                    "format" : "date-time",
+                    "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                    "type" : "string"
+                  },
+                  "kind" : {
+                    "const" : "note",
+                    "type" : "string"
+                  },
+                  "note" : {
+                    "maxLength" : 20000,
+                    "type" : "string"
+                  },
+                  "sourceTitle" : {
+                    "maxLength" : 500,
+                    "type" : "string"
+                  },
+                  "sourceUrl" : {
+                    "description" : "An http or https URL with a host.",
+                    "maxLength" : 4096,
+                    "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                    "type" : "string"
+                  },
+                  "text" : {
+                    "maxLength" : 100000,
+                    "minLength" : 1,
+                    "type" : "string"
+                  },
+                  "title" : {
+                    "maxLength" : 500,
+                    "type" : "string"
+                  }
+                },
+                "required" : [
+                  "kind",
+                  "text"
+                ],
+                "type" : "object"
+              },
+              {
+                "properties" : {
+                  "author" : {
+                    "maxLength" : 200,
+                    "type" : "string"
+                  },
+                  "base64" : {
+                    "contentEncoding" : "base64",
+                    "format" : "base64",
+                    "maxLength" : 28000000,
+                    "pattern" : "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+                    "type" : "string"
+                  },
+                  "capturedAt" : {
+                    "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+                    "format" : "date-time",
+                    "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                    "type" : "string"
+                  },
+                  "fileName" : {
+                    "maxLength" : 255,
+                    "type" : "string"
+                  },
+                  "kind" : {
+                    "const" : "image",
+                    "type" : "string"
+                  },
+                  "mime" : {
+                    "maxLength" : 127,
+                    "minLength" : 3,
+                    "type" : "string"
+                  },
+                  "note" : {
+                    "maxLength" : 20000,
+                    "type" : "string"
+                  },
+                  "sourceTitle" : {
+                    "maxLength" : 500,
+                    "type" : "string"
+                  },
+                  "sourceUrl" : {
+                    "description" : "An http or https URL with a host.",
+                    "maxLength" : 4096,
+                    "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                    "type" : "string"
+                  },
+                  "title" : {
+                    "maxLength" : 500,
+                    "type" : "string"
+                  }
+                },
+                "required" : [
+                  "kind",
+                  "mime",
+                  "base64"
+                ],
+                "type" : "object"
+              }
+            ]
+          },
+          "maxItems" : 50,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "tags" : {
+          "description" : "Tag names to give every new item.",
+          "items" : {
+            "maxLength" : 100,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 50,
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "inputs"
+      ],
+      "type" : "object"
+    },
+    "name" : "add_items",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "outcomes",
+            "activityId",
+            "batchId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "batchId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "outcomes" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "author" : {
+          "anyOf" : [
+            {
+              "maxLength" : 200,
+              "type" : "string"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        },
+        "capturedAt" : {
+          "anyOf" : [
+            {
+              "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+              "format" : "date-time",
+              "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+              "type" : "string"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        },
+        "expectedRev" : {
+          "description" : "Fail instead of overwriting if the item changed since this revision.",
+          "maximum" : 9007199254740991,
+          "minimum" : 0,
+          "type" : "integer"
+        },
+        "id" : {
+          "description" : "A saved item: \"itm_\" and a 26-character ULID.",
+          "pattern" : "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "itm"
+        },
+        "note" : {
+          "anyOf" : [
+            {
+              "maxLength" : 20000,
+              "type" : "string"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        },
+        "sourceTitle" : {
+          "anyOf" : [
+            {
+              "maxLength" : 500,
+              "type" : "string"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        },
+        "sourceUrl" : {
+          "anyOf" : [
+            {
+              "description" : "An http or https URL with a host.",
+              "maxLength" : 4096,
+              "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+              "type" : "string"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        },
+        "title" : {
+          "anyOf" : [
+            {
+              "maxLength" : 500,
+              "type" : "string"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        }
+      },
+      "required" : [
+        "id"
+      ],
+      "type" : "object"
+    },
+    "name" : "update_item",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "item",
+            "activityId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "item" : {
+          "type" : "object"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "addTags" : {
+          "items" : {
+            "maxLength" : 100,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 20,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "addToCollection" : {
+          "description" : "A collection: \"col_\" and a 26-character ULID.",
+          "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "col"
+        },
+        "itemIds" : {
+          "items" : {
+            "description" : "A saved item: \"itm_\" and a 26-character ULID.",
+            "pattern" : "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type" : "string",
+            "x-id-prefix" : "itm"
+          },
+          "maxItems" : 500,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "removeFromCollection" : {
+          "description" : "A collection: \"col_\" and a 26-character ULID.",
+          "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "col"
+        },
+        "removeTags" : {
+          "items" : {
+            "maxLength" : 100,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "maxItems" : 20,
+          "minItems" : 1,
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "itemIds"
+      ],
+      "type" : "object"
+    },
+    "name" : "organize_items",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "results",
+            "batchId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "batchId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "results" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "action" : {
+          "enum" : [
+            "create",
+            "update",
+            "delete"
+          ],
+          "type" : "string"
+        },
+        "color" : {
+          "anyOf" : [
+            {
+              "description" : "Lowercase #rrggbb.",
+              "pattern" : "^#[0-9a-f]{6}$",
+              "type" : "string"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        },
+        "id" : {
+          "description" : "A collection: \"col_\" and a 26-character ULID.",
+          "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "col"
+        },
+        "name" : {
+          "maxLength" : 200,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "parentId" : {
+          "anyOf" : [
+            {
+              "description" : "A collection: \"col_\" and a 26-character ULID.",
+              "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+              "type" : "string",
+              "x-id-prefix" : "col"
+            },
+            {
+              "type" : "null"
+            }
+          ]
+        }
+      },
+      "required" : [
+        "action"
+      ],
+      "type" : "object"
+    },
+    "name" : "edit_collection",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "activityId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "collection" : {
+          "type" : "object"
+        },
+        "deleted" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "action" : {
+          "enum" : [
+            "rename",
+            "delete"
+          ],
+          "type" : "string"
+        },
+        "id" : {
+          "description" : "A tag: \"tag_\" and a 26-character ULID.",
+          "pattern" : "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "tag"
+        },
+        "name" : {
+          "description" : "The new name.",
+          "maxLength" : 100,
+          "minLength" : 1,
+          "type" : "string"
+        },
+        "tag" : {
+          "description" : "The tag's current name, instead of id.",
+          "maxLength" : 100,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "action"
+      ],
+      "type" : "object"
+    },
+    "name" : "edit_tag",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "activityId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "deleted" : {
+          "type" : "string"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "tag" : {
+          "type" : "object"
+        },
+        "untagged" : {
+          "minimum" : 0,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "ids" : {
+          "items" : {
+            "description" : "A saved item: \"itm_\" and a 26-character ULID.",
+            "pattern" : "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type" : "string",
+            "x-id-prefix" : "itm"
+          },
+          "maxItems" : 500,
+          "minItems" : 1,
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "ids"
+      ],
+      "type" : "object"
+    },
+    "name" : "trash_items",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "changed",
+            "unchanged",
+            "missing",
+            "activityId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "changed" : {
+          "minimum" : 0,
+          "type" : "integer"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "missing" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "unchanged" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "ids" : {
+          "items" : {
+            "description" : "A saved item: \"itm_\" and a 26-character ULID.",
+            "pattern" : "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+            "type" : "string",
+            "x-id-prefix" : "itm"
+          },
+          "maxItems" : 500,
+          "minItems" : 1,
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "ids"
+      ],
+      "type" : "object"
+    },
+    "name" : "restore_items",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "changed",
+            "unchanged",
+            "missing",
+            "activityId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "changed" : {
+          "minimum" : 0,
+          "type" : "integer"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "missing" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "unchanged" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "collectionId" : {
+          "description" : "A collection: \"col_\" and a 26-character ULID.",
+          "pattern" : "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "col"
+        },
+        "records" : {
+          "items" : {
+            "properties" : {
+              "externalId" : {
+                "maxLength" : 256,
+                "minLength" : 1,
+                "type" : "string"
+              },
+              "externalUrl" : {
+                "description" : "An http or https URL with a host.",
+                "maxLength" : 4096,
+                "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                "type" : "string"
+              },
+              "input" : {
+                "oneOf" : [
+                  {
+                    "properties" : {
+                      "author" : {
+                        "maxLength" : 200,
+                        "type" : "string"
+                      },
+                      "capturedAt" : {
+                        "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+                        "format" : "date-time",
+                        "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "type" : "string"
+                      },
+                      "expect" : {
+                        "description" : "What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.",
+                        "enum" : [
+                          "link",
+                          "media"
+                        ],
+                        "type" : "string"
+                      },
+                      "kind" : {
+                        "const" : "url",
+                        "type" : "string"
+                      },
+                      "note" : {
+                        "maxLength" : 20000,
+                        "type" : "string"
+                      },
+                      "sourceTitle" : {
+                        "maxLength" : 500,
+                        "type" : "string"
+                      },
+                      "sourceUrl" : {
+                        "description" : "An http or https URL with a host.",
+                        "maxLength" : 4096,
+                        "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                        "type" : "string"
+                      },
+                      "title" : {
+                        "maxLength" : 500,
+                        "type" : "string"
+                      },
+                      "url" : {
+                        "description" : "An http or https URL with a host.",
+                        "maxLength" : 4096,
+                        "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [
+                      "kind",
+                      "url"
+                    ],
+                    "type" : "object"
+                  },
+                  {
+                    "properties" : {
+                      "author" : {
+                        "maxLength" : 200,
+                        "type" : "string"
+                      },
+                      "capturedAt" : {
+                        "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+                        "format" : "date-time",
+                        "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "type" : "string"
+                      },
+                      "kind" : {
+                        "const" : "note",
+                        "type" : "string"
+                      },
+                      "note" : {
+                        "maxLength" : 20000,
+                        "type" : "string"
+                      },
+                      "sourceTitle" : {
+                        "maxLength" : 500,
+                        "type" : "string"
+                      },
+                      "sourceUrl" : {
+                        "description" : "An http or https URL with a host.",
+                        "maxLength" : 4096,
+                        "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                        "type" : "string"
+                      },
+                      "text" : {
+                        "maxLength" : 100000,
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "title" : {
+                        "maxLength" : 500,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [
+                      "kind",
+                      "text"
+                    ],
+                    "type" : "object"
+                  },
+                  {
+                    "properties" : {
+                      "author" : {
+                        "maxLength" : 200,
+                        "type" : "string"
+                      },
+                      "base64" : {
+                        "contentEncoding" : "base64",
+                        "format" : "base64",
+                        "maxLength" : 28000000,
+                        "pattern" : "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+                        "type" : "string"
+                      },
+                      "capturedAt" : {
+                        "description" : "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+                        "format" : "date-time",
+                        "pattern" : "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+                        "type" : "string"
+                      },
+                      "fileName" : {
+                        "maxLength" : 255,
+                        "type" : "string"
+                      },
+                      "kind" : {
+                        "const" : "image",
+                        "type" : "string"
+                      },
+                      "mime" : {
+                        "maxLength" : 127,
+                        "minLength" : 3,
+                        "type" : "string"
+                      },
+                      "note" : {
+                        "maxLength" : 20000,
+                        "type" : "string"
+                      },
+                      "sourceTitle" : {
+                        "maxLength" : 500,
+                        "type" : "string"
+                      },
+                      "sourceUrl" : {
+                        "description" : "An http or https URL with a host.",
+                        "maxLength" : 4096,
+                        "pattern" : "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+                        "type" : "string"
+                      },
+                      "title" : {
+                        "maxLength" : 500,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [
+                      "kind",
+                      "mime",
+                      "base64"
+                    ],
+                    "type" : "object"
+                  }
+                ]
+              },
+              "tags" : {
+                "items" : {
+                  "maxLength" : 100,
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 50,
+                "type" : "array"
+              }
+            },
+            "required" : [
+              "externalId",
+              "input"
+            ],
+            "type" : "object"
+          },
+          "maxItems" : 200,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "system" : {
+          "description" : "Lowercase name of an external system, such as raindrop or chrome-bookmarks.",
+          "pattern" : "^[a-z][a-z0-9-]{0,31}$",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "system",
+        "records"
+      ],
+      "type" : "object"
+    },
+    "name" : "sync_upsert",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "outcomes",
+            "activityId",
+            "batchId"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "batchId" : {
+          "type" : [
+            "string",
+            "null"
+          ]
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "outcomes" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "cursor" : {
+          "description" : "A change-feed position. A cursor from another epoch fails with CURSOR_EXPIRED; resync from scratch.",
+          "properties" : {
+            "epoch" : {
+              "maxLength" : 64,
+              "minLength" : 1,
+              "type" : "string"
+            },
+            "seq" : {
+              "maximum" : 9007199254740991,
+              "minimum" : 0,
+              "type" : "integer"
+            }
+          },
+          "required" : [
+            "epoch",
+            "seq"
+          ],
+          "type" : "object"
+        },
+        "entities" : {
+          "items" : {
+            "enum" : [
+              "item",
+              "item_media",
+              "item_tag",
+              "item_color",
+              "item_text",
+              "collection",
+              "collection_item",
+              "tag",
+              "board",
+              "board_node",
+              "external_ref",
+              "client"
+            ],
+            "type" : "string"
+          },
+          "maxItems" : 12,
+          "type" : "array"
+        },
+        "excludeOwn" : {
+          "description" : "Hide this agent's own changes (default true).",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "maximum" : 10000,
+          "minimum" : 1,
+          "type" : "integer"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "sync_changes",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "changes",
+            "cursor",
+            "hasMore"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "changes" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "cursor" : {
+          "type" : "object"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "hasMore" : {
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "batchId" : {
+          "description" : "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+          "pattern" : "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "bat"
+        },
+        "before" : {
+          "description" : "One entry in the activity log: \"act_\" and a 26-character ULID.",
+          "pattern" : "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+          "type" : "string",
+          "x-id-prefix" : "act"
+        },
+        "limit" : {
+          "maximum" : 500,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "mine" : {
+          "description" : "Only this agent's own activities.",
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "list_activity",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "activities",
+            "hasMore"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activities" : {
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "hasMore" : {
+          "type" : "boolean"
+        }
+      },
+      "type" : "object"
+    }
+  },
+  {
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "target" : {
+          "description" : "An activity id, a batch id, or last_batch.",
+          "maxLength" : 64,
+          "minLength" : 1,
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "target"
+      ],
+      "type" : "object"
+    },
+    "name" : "undo",
+    "outputSchema" : {
+      "anyOf" : [
+        {
+          "required" : [
+            "undone",
+            "activityIds"
+          ]
+        },
+        {
+          "required" : [
+            "error"
+          ]
+        }
+      ],
+      "properties" : {
+        "activityIds" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "error" : {
+          "properties" : {
+            "code" : {
+              "type" : "string"
+            },
+            "details" : {
+              "type" : "object"
+            },
+            "issues" : {
+              "type" : "array"
+            },
+            "message" : {
+              "type" : "string"
+            },
+            "retryable" : {
+              "type" : "boolean"
+            }
+          },
+          "required" : [
+            "code",
+            "message"
+          ],
+          "type" : "object"
+        },
+        "undone" : {
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "type" : "object"
+    }
+  }
+]

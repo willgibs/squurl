@@ -1,0 +1,69 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "ItemMatch": {
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/MatchField"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "imageTextSnippet": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "MatchField": {
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
+      "enum": [
+        "title",
+        "note",
+        "author",
+        "fileName",
+        "source",
+        "url",
+        "tag",
+        "imageText",
+        "label"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "matches": {
+      "items": {
+        "$ref": "#/$defs/ItemMatch"
+      },
+      "type": "array"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "matches",
+    "missing"
+  ],
+  "type": "object"
+}

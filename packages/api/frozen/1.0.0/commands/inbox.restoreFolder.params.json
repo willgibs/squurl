@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "WatchedFolderID": {
+      "description": "A folder Squurl watches: \"wf_\" and a 26-character ULID.",
+      "pattern": "^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "wf"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Brings back a folder removed since the app started, as it was: its id, count, client and what it had seen. Refused NOT_FOUND, CONFLICT already_watched or INVALID too_many_folders.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/WatchedFolderID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "inbox.restoreFolder",
+  "type": "object"
+}

@@ -1,0 +1,4 @@
+- From 1.0.0 `packages/api/src/frozen.test.ts` compares `generated/json-schema/` with `frozen/1.0.0/`: add only optional parameters, new result fields, new enum values, commands, events and union alternatives, and raise the minor; anything else fails `just test` with one line naming the command and property.
+- `frozen/1.0.0/` is guarded by one SHA-256 constant in that test (path, zero byte, bytes, by sorted relative path); never edit the folder to make a test pass.
+- `mcp-tools.json` and `cli.json` there were written by `FrozenToolsTests` and `FrozenCommandLineTests` with `SQUURL_WRITE_FROZEN=1` (only when the file is absent); the command-line list comes from the built `squurl --experimental-dump-help`.
+- An MCP tool's `outputSchema` writes nullable fields as `"type": [x, "null"]` and the success or `{ error }` choice as a top-level `anyOf` of `required` lists; the contract writes nullable as `anyOf` with `{type: "null"}`.

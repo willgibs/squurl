@@ -1,0 +1,387 @@
+[
+  {
+    "name": "library.info",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "library.colors",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.query",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.get",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.media",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.imageText",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.matches",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": false
+  },
+  {
+    "name": "items.similar",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.add",
+    "scope": "add",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.update",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.trash",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.restore",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "items.deleteForever",
+    "scope": "destroy",
+    "mutates": true,
+    "layer": "core",
+    "mcp": false
+  },
+  {
+    "name": "items.emptyTrash",
+    "scope": "destroy",
+    "mutates": true,
+    "layer": "core",
+    "mcp": false
+  },
+  {
+    "name": "items.hide",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": false
+  },
+  {
+    "name": "items.unhide",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": false
+  },
+  {
+    "name": "collections.list",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "collections.create",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "collections.update",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "collections.delete",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "collections.addItems",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "collections.reorder",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": false
+  },
+  {
+    "name": "collections.removeItems",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "tags.list",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "tags.add",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "tags.remove",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "tags.rename",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "tags.update",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": false
+  },
+  {
+    "name": "tags.delete",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "history.list",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "history.undo",
+    "scope": "organize",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "sync.changes",
+    "scope": "read",
+    "mutates": false,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "sync.upsert",
+    "scope": "add",
+    "mutates": true,
+    "layer": "core",
+    "mcp": true
+  },
+  {
+    "name": "clients.list",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.create",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.update",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.revoke",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.answerPairing",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.setAccess",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.setPaused",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.remove",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.resetRegistry",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "clients.setupText",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.failed",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.retry",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.discard",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.folders",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.addFolder",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.updateFolder",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.removeFolder",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "inbox.restoreFolder",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "app.info",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "library.storage",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "extension.browsers",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  },
+  {
+    "name": "extension.setBrowser",
+    "scope": "settings",
+    "mutates": false,
+    "layer": "service",
+    "mcp": false
+  }
+]

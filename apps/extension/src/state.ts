@@ -236,7 +236,11 @@ export function stateFromSave(reply: unknown, id: string): State {
       const error = outcome["error"];
       return isObj(error) ? fromError(error) : problem("unknown");
     }
-    return problem("bad_reply");
+    // A status this extension does not know can only come from a newer app (within 1.x the
+    // contract only grows), so it is the too-old case.
+    return typeof outcome["status"] === "string"
+      ? problem("extension_too_old")
+      : problem("bad_reply");
   }
 
   if (reply["status"] === "error") {

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The library's most common colors, at most 12, the most common first.",
+  "properties": {},
+  "title": "library.colors",
+  "type": "object"
+}

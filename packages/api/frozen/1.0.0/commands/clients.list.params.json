@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "List paired and revoked clients, pending pairing requests, declined labels and the agent access switches.",
+  "properties": {},
+  "title": "clients.list",
+  "type": "object"
+}

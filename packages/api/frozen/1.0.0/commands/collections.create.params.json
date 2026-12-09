@@ -1,0 +1,35 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Create a collection, optionally inside another (one level of nesting).",
+  "properties": {
+    "color": {
+      "$ref": "#/$defs/HexColor"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+    },
+    "parentId": {
+      "$ref": "#/$defs/CollectionID"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "collections.create",
+  "type": "object"
+}

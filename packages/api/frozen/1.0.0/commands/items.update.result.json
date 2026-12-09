@@ -1,0 +1,316 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "AnalysisState": {
+      "description": "Where reading an item's picture on this Mac stands: pending (not read yet), done (palette and text read), failed (the picture could not be read).",
+      "enum": [
+        "pending",
+        "done",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "ClientKind": {
+      "description": "app: the Squurl window. agent: an agent app over MCP. extension: the browser extension. cli: the command line. phone: a capture source that only adds, the iPhone or a folder Squurl watches; its record's setup (iphone or watch_folder) says which.",
+      "enum": [
+        "app",
+        "agent",
+        "extension",
+        "cli",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "ClientStamp": {
+      "description": "Who did it: the client's id and the name it had when the act was written.",
+      "properties": {
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "type": "object"
+    },
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "HttpUrl": {
+      "description": "An http or https URL with a host.",
+      "maxLength": 4096,
+      "pattern": "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+      "type": "string"
+    },
+    "Item": {
+      "properties": {
+        "addedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "analysis": {
+          "$ref": "#/$defs/AnalysisState"
+        },
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "type": "array"
+        },
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "duration": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "fileName": {
+          "maxLength": 255,
+          "type": "string"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hiddenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "imageTextLength": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "labels": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "mime": {
+          "maxLength": 127,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "palette": {
+          "items": {
+            "$ref": "#/$defs/PaletteEntry"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "tags": {
+          "items": {
+            "$ref": "#/$defs/ItemTag"
+          },
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "trashedBy": {
+          "$ref": "#/$defs/ClientStamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "url": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "viewCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "width",
+        "height",
+        "addedAt",
+        "updatedAt",
+        "viewCount",
+        "rev",
+        "tags",
+        "collectionIds"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "gif",
+        "video",
+        "url",
+        "post",
+        "note",
+        "file"
+      ],
+      "type": "string"
+    },
+    "ItemTag": {
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/TagID"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/TagOrigin"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "PaletteEntry": {
+      "description": "One color of an item's palette and the share of the picture it covers.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "share": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "share"
+      ],
+      "type": "object"
+    },
+    "RGB24": {
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "TagID": {
+      "description": "A tag: \"tag_\" and a 26-character ULID.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    },
+    "TagOrigin": {
+      "description": "Who attached a tag: the person, on-device intelligence, or an agent.",
+      "enum": [
+        "user",
+        "auto",
+        "agent"
+      ],
+      "type": "string"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activityId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActivityID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "item": {
+      "$ref": "#/$defs/Item"
+    }
+  },
+  "required": [
+    "item",
+    "activityId"
+  ],
+  "type": "object"
+}

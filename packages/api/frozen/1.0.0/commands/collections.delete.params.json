@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Delete a collection and the collections inside it. Items stay; undoable.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/CollectionID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "collections.delete",
+  "type": "object"
+}

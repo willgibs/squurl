@@ -3,6 +3,6 @@
   "root": false,
   "extends": "//",
   "files": {
-    "includes": ["**", "!generated", "!**/*.md"]
+    "includes": ["**", "!generated", "!frozen", "!**/*.md"]
   }
 }

@@ -39,7 +39,32 @@ rules; see "Folders Squurl watches"; in 0.21.0 the text search's words in every 
 ignored in Greek, Cyrillic, Arabic and Hebrew as in Latin, each character a word in Chinese,
 Japanese, Thai, Lao, Khmer and Myanmar, Korean found while it is typed, full-width forms read as
 ordinary ones; see "Text search"; in 0.22.0 `color` in `ItemFilter`, the order `nearest_color` and
-`library.colors`, the library's most common colors; see "Pictures of a color").
+`library.colors`, the library's most common colors; see "Pictures of a color"; in 0.23.0 the text
+search composes text before it reads its words (Unicode NFC), so a letter typed apart from its mark
+is found as the one letter; see "Text search"; in 1.0.0 nothing new: from here the contract only
+grows (see "Versions")).
+
+## Versions
+
+Within 1.x the contract only grows. Nothing is removed or renamed: no command, event, parameter,
+result field, enum value, error code or error reason (`details.reason`). No command changes the
+scope it needs. No parameter becomes required and no new parameter is required. What a parameter
+accepts never narrows. A result field that was always present stays always present. A change that
+adds raises the minor; a change of words only raises the patch. A client ignores a result field it
+does not know, and treats an enum value or an error code it does not know as it treats an unknown
+one today.
+
+The same holds for what a paired client holds on to outside the contract: no MCP tool is removed,
+its input follows the rule for parameters and its output the rule for results; no command or flag
+of the command line is removed or changes meaning, and each error code keeps its exit code.
+
+`frozen/1.0.0/` holds the 1.0.0 surfaces: a copy of `generated/json-schema/`, `commands.json` (each
+command's scope, `mutates`, `layer` and `mcp`), `mcp-tools.json` and `cli.json`. `src/frozen.test.ts`
+compares what `just gen` writes with it by the rule above (a command keeps its scope and its `mcp`
+never turns off), `FrozenToolsTests` and `FrozenCommandLineTests` in `native/Tests`
+compare the MCP tools and the command line, and each prints one line per break. Error reasons are
+held by review, not by a test. From the first release on the frozen copy is never edited, and a
+change that the test refuses waits for a 2.0 that Will decides.
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -71,7 +96,7 @@ schemas from `@squurl/api`.
    `NAMESPACES`), `summary` (agents read it), `params`, `result`, `scope`, `mutates`, `mcp`,
    `layer` (below).
 3. Run `just gen`. Commit the schema and the generated files together, as their own change, and
-   bump `API_VERSION`.
+   raise the minor of `API_VERSION` (see "Versions").
 4. Implement it in `packages/core-mock/src/handlers.ts` (the handler table is typed, so a missing
    command does not compile) and add a scenario in `conformance/scenarios/` that calls it and lists
    it in `covers`. A command without a scenario is not done; a test enforces it.

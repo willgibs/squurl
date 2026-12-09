@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Revoke a client: delete its credential file and close its sessions. Revokes a client: deletes its credential file and closes its sessions. It replaces an older revoked record with the same label, so a label has at most one. Revoking a revoked client changes nothing.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/ClientID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "clients.revoke",
+  "type": "object"
+}

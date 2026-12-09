@@ -349,7 +349,7 @@ describe("state mapping", () => {
         id,
         result: { outcomes: [{ status: "added" }, { status: "added" }] },
       },
-      ok({ status: "weird" }),
+      ok({ status: 42 }),
       ok(null),
       { status: "error", id, error: "x" },
       err("INVALID", undefined, "other"),
@@ -665,6 +665,16 @@ describe("versions between the extension and the app", () => {
     expect(REASON_LINES[REASONS.extension_too_old as keyof typeof REASON_LINES]).toBe(
       "Update the Squurl extension to keep saving.",
     );
+    // An outcome status 1.0 did not have comes from a newer app.
+    expect(
+      stateFromSave(
+        { status: "ok", id, result: { outcomes: [{ status: "postponed", index: 0 }] } },
+        id,
+      ),
+    ).toEqual({
+      kind: "problem",
+      reason: "extension_too_old",
+    });
     expect(stateFromSave(err("INVALID", "too_large"), id)).toEqual({
       kind: "problem",
       reason: "unknown",

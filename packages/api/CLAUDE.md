@@ -19,4 +19,4 @@ The Core API contract. Zod schemas here are the single source of truth for every
 
 ## Version
 
-`API_VERSION` in `src/index.ts` is bumped on every contract change; lane briefs name the version they build against.
+`API_VERSION` in `src/index.ts` is a semantic version, 1.0.0 since the contract was frozen. Within 1.x the contract only grows. Nothing is removed or renamed: no command, event, parameter, result field, enum value, error code or error reason (`details.reason`). No command changes the scope it needs. No parameter becomes required and no new parameter is required. What a parameter accepts never narrows. A result field that was always present stays always present. A change that adds raises the minor; a change of words only raises the patch. A client ignores a result field it does not know, and treats an enum value or an error code it does not know as it treats an unknown one today. `src/frozen.test.ts` holds it against `frozen/1.0.0/`, which is never edited (README, "Versions"). Lane briefs name the version they build against.

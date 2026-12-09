@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "List Inbox entries that could not be imported.",
+  "properties": {},
+  "title": "inbox.failed",
+  "type": "object"
+}

@@ -1,0 +1,375 @@
+{
+  "commands" : {
+    "squurl" : {
+      "--help" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl add" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--collection" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--tag" : {
+        "takesValue" : true
+      },
+      "--text" : {
+        "takesValue" : true
+      },
+      "--title" : {
+        "takesValue" : true
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl help" : {
+      "--help" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      },
+      "-help" : {
+        "takesValue" : false
+      }
+    },
+    "squurl history" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--limit" : {
+        "takesValue" : true
+      },
+      "--mine" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl mcp" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl pair" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl restore" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl rpc" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--extension-origin" : {
+        "takesValue" : true
+      },
+      "--fake-clock" : {
+        "takesValue" : true
+      },
+      "--fake-fetch" : {
+        "takesValue" : false
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--library" : {
+        "takesValue" : true
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--service" : {
+        "takesValue" : true
+      },
+      "--stdio" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl search" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--collection" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--in" : {
+        "takesValue" : true
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--kind" : {
+        "takesValue" : true
+      },
+      "--limit" : {
+        "takesValue" : true
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--tag" : {
+        "takesValue" : true
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl show" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl similar" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--collection" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--in" : {
+        "takesValue" : true
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--kind" : {
+        "takesValue" : true
+      },
+      "--limit" : {
+        "takesValue" : true
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--tag" : {
+        "takesValue" : true
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl status" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl tag" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--remove" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl trash" : {
+      "--client" : {
+        "takesValue" : true
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    },
+    "squurl undo" : {
+      "--batch" : {
+        "takesValue" : true
+      },
+      "--client" : {
+        "takesValue" : true
+      },
+      "--force" : {
+        "takesValue" : false
+      },
+      "--help" : {
+        "takesValue" : false
+      },
+      "--json" : {
+        "takesValue" : false
+      },
+      "--last" : {
+        "takesValue" : false
+      },
+      "--quiet" : {
+        "takesValue" : false
+      },
+      "--version" : {
+        "takesValue" : false
+      },
+      "-h" : {
+        "takesValue" : false
+      }
+    }
+  },
+  "exitCodes" : {
+    "ACCESS_DENIED" : 4,
+    "APP_NOT_RUNNING" : 3,
+    "CONFLICT" : 7,
+    "CURSOR_EXPIRED" : 10,
+    "FETCH_FAILED" : 1,
+    "INTERNAL" : 1,
+    "INVALID" : 8,
+    "LIBRARY_LOCKED" : 9,
+    "NOT_FOUND" : 6,
+    "RATE_LIMITED" : 9,
+    "SCOPE_DENIED" : 5,
+    "UNKNOWN_COMMAND" : 10
+  }
+}

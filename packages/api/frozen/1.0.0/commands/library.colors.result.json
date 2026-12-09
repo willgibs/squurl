@@ -1,0 +1,41 @@
+{
+  "$defs": {
+    "LibraryColor": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "items"
+      ],
+      "type": "object"
+    },
+    "RGB24": {
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "colors": {
+      "items": {
+        "$ref": "#/$defs/LibraryColor"
+      },
+      "maxItems": 12,
+      "type": "array"
+    }
+  },
+  "required": [
+    "colors"
+  ],
+  "type": "object"
+}

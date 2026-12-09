@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "TagID": {
+      "description": "A tag: \"tag_\" and a 26-character ULID.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Delete a tag and remove it from every item. Undoable.",
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/TagID"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "tags.delete",
+  "type": "object"
+}
