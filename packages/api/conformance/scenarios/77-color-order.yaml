@@ -1,6 +1,5 @@
 name: color order
 description: With filter.color and no sort the order is nearest_color, the closest first; equal distances and shares follow newest's order, and paging through them is exact. Any other sort keeps its own order and the color only filters. nearest_color without filter.color is an invalid parameter.
-mockOnly: true
 covers: [items.query]
 steps:
   - call: items.query
