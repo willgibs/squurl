@@ -43,3 +43,27 @@ test("a library that is only locked offers no copy", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Open the Copy/ })).toHaveCount(0);
 });
+
+test("by keyboard: Escape returns focus to the action, and a held Return asks once", async ({
+  page,
+}) => {
+  await openStory(page, "app-shell--damaged-with-copy");
+  const action = page.getByRole("button", { name: /^Open the Copy from / });
+  await action.focus();
+  await page.keyboard.press("Enter");
+  const question = page.getByRole("dialog", { name: /^Open the copy from .*\?$/ });
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toBeHidden();
+  await expect(action).toBeFocused();
+  expect(await opened(page)).toEqual([]);
+
+  await page.keyboard.press("Enter");
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "Open Copy" }).focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => opened(page)).toEqual(["2026-12-07T14:30:00Z"]);
+  await page.waitForTimeout(300);
+  expect(await opened(page)).toEqual(["2026-12-07T14:30:00Z"]);
+});
