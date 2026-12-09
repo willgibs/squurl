@@ -1,0 +1,3 @@
+- In Playwright's WebKit on macOS, Tab skips buttons and links; press `Alt+Tab` there (as views.spec.ts does) or a focus walk reaches only text fields.
+- A story's string arg can be set from the URL for one test (`&args=failure:not-created`), so a state that needs no picture gets an interaction test without a new story or baseline.
+- A real SQLite error for a test: a GRDB `DatabaseQueue` opened with `Configuration.readonly` throws `SQLITE_READONLY` on a write; a path in a missing folder throws `SQLITE_CANTOPEN`.
