@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import {
   buildLibrary,
+  checkWords,
+  cutTitle,
   LIBRARY_FILE,
   PROVENANCE_FILE,
   readManifest,
@@ -68,6 +70,22 @@ test("the demo's data file is the one scripts/samples.ts writes from the manifes
     JSON.parse(readFileSync(LIBRARY_FILE, "utf8")),
     "run `pnpm --filter @squurl/site samples`",
   ).toEqual(buildLibrary(pictures));
+});
+
+test("words from outside that could hide something are refused, and a long title is cut", () => {
+  const [first] = pictures;
+  if (!first) throw new Error("no pictures");
+  for (const title of [
+    "one\ntwo",
+    "a\u0007b",
+    "abc\u202Etxt",
+    "in\u200Bvisible",
+    "x <!-- samples:end -->",
+  ])
+    expect(() => checkWords([{ ...first, title }]), JSON.stringify(title)).toThrow();
+  expect(() => checkWords([{ ...first, text: "TWO\nLINES" }])).not.toThrow();
+  expect(cutTitle(`${"word ".repeat(30)}`)).toBe(`${"word ".repeat(16).trimEnd()}…`);
+  expect(cutTitle(`${"a".repeat(79)}\u{1F600}b`)).toBe(`${"a".repeat(79)}…`);
 });
 
 test("the home's fragments name only pictures in the manifest", () => {

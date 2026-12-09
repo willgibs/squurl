@@ -104,7 +104,9 @@ function random(seed: number): () => number {
 export function cutTitle(title: string): string {
   if (title.length <= 80) return title;
   const at = title.lastIndexOf(" ", 80);
-  return `${title.slice(0, at > 0 ? at : 80).trimEnd()}…`;
+  // With no space to cut at, never between the two halves of one character.
+  const end = at > 0 ? at : /[\uD800-\uDBFF]/.test(title.charAt(79)) ? 79 : 80;
+  return `${title.slice(0, end).trimEnd()}…`;
 }
 
 function tagsOf(p: SamplePicture): string[] {
@@ -174,9 +176,25 @@ export function withSamplesBlock(markdown: string, pictures: SamplePicture[]): s
   return markdown.slice(0, start) + block + markdown.slice(end + END.length);
 }
 
+/** Control and invisible characters (direction overrides, zero widths); `text` may break lines. */
+const HIDDEN = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+
+/** Throws when a museum's words could hide something or break PROVENANCE's one line per picture. */
+export function checkWords(pictures: SamplePicture[]): SamplePicture[] {
+  for (const p of pictures) {
+    const words = [p.title, p.maker, p.date, p.credit, p.medium, p.classification, p.page];
+    for (const value of [...words, p.text?.replaceAll("\n", " ")]) {
+      if (value && (HIDDEN.test(value) || value.includes("<!--")))
+        throw new Error(`${p.id}: a hidden character or a comment in ${JSON.stringify(value)}`);
+    }
+  }
+  return pictures;
+}
+
 export function readManifest(): SamplePicture[] {
-  return (JSON.parse(readFileSync(MANIFEST_FILE, "utf8")) as { pictures: SamplePicture[] })
-    .pictures;
+  return checkWords(
+    (JSON.parse(readFileSync(MANIFEST_FILE, "utf8")) as { pictures: SamplePicture[] }).pictures,
+  );
 }
 
 export function libraryJson(pictures: SamplePicture[]): string {
