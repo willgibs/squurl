@@ -1,0 +1,5 @@
+- SL1's sample encoder reproduces the committed files at grid `-q 75` and full `-q 72`; `sips --cropOffset <y> <x> -c <h> <w>` crops exactly (offset y first), so a trim is sips crop to PNG, then the set's two resamples.
+- Object edges against a museum's grey ground: a colour-distance threshold counts shadows and pale glaze as object or ground at random; draw the box and look at its four corners at 1:1 before encoding.
+- `KEPT_BACK` can chain: the picture that comes next onto a cover may show ground or a cut title too; check each newcomer in the Collections place before stopping.
+- `vite build` empties `apps/site/dist` (`emptyOutDir`): a `just verify` (its `build` step) in the same worktree as a running `just site-test` makes /download a 404 mid-test, and a locator then waits out the 120 s timeout.
+- Biome reformats manifest.json and the library on `pnpm --filter @squurl/site samples`; an encoder that `json.dump`s the manifest needs that run before tests compare it.
