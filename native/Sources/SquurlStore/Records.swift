@@ -191,11 +191,15 @@ public struct ItemFilter: Hashable, Sendable {
     public var untagged: Bool
     public var addedAfter: Date?
     public var addedBefore: Date?
+    /// Only items whose palette matches this color (`ColorCondition`). SQL cannot measure it:
+    /// the other conditions pick the candidates and their palettes are measured in memory.
+    public var color: ColorCondition?
 
     public init(
         scope: Scope = .library, collections: Set<CollectionID> = [], tags: Set<TagID> = [],
         batch: BatchID? = nil, kinds: Set<ItemKind>? = nil, text: String? = nil,
-        untagged: Bool = false, addedAfter: Date? = nil, addedBefore: Date? = nil
+        untagged: Bool = false, addedAfter: Date? = nil, addedBefore: Date? = nil,
+        color: ColorCondition? = nil
     ) {
         self.scope = scope
         self.collections = collections
@@ -206,6 +210,7 @@ public struct ItemFilter: Hashable, Sendable {
         self.untagged = untagged
         self.addedAfter = addedAfter
         self.addedBefore = addedBefore
+        self.color = color
     }
 }
 
@@ -214,13 +219,18 @@ public struct ItemFilter: Hashable, Sendable {
 /// `mostViewed` keys on a count that changes as items are viewed: an item whose count changes
 /// between two page reads can move across the cursor and be skipped or shown twice. Refresh
 /// the query after views rather than relying on it across pages.
+///
+/// `nearestColor` orders by the filter's color match: the smallest rounded distance first, then
+/// the larger share, then as `newest`. Without a color in the filter it orders as `newest`.
 public enum ItemSort: String, Hashable, Sendable, Codable {
-    case newest, oldest, mostViewed
+    case newest, oldest, mostViewed, nearestColor
 }
 
 /// Where the next page starts. Opaque to clients; `token` is safe to send over the wire.
 public struct PageCursor: Hashable, Sendable, Codable {
     var key: Int64
+    /// The keys after the first, for an order with more than one (`nearestColor`).
+    var rest: [Int64] = []
     var id: String
 
     public var token: String {
@@ -234,8 +244,9 @@ public struct PageCursor: Hashable, Sendable, Codable {
         self = cursor
     }
 
-    init(key: Int64, id: String) {
+    init(key: Int64, rest: [Int64] = [], id: String) {
         self.key = key
+        self.rest = rest
         self.id = id
     }
 }

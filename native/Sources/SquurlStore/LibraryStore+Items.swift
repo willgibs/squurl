@@ -315,17 +315,25 @@ extension LibraryStore {
     /// One page of compact layout rows for a filter and sort, with the total match count.
     /// Pages are keyset-paginated: pass the returned `next` to continue. Each page and its
     /// total are read in one snapshot, but pages are separate reads; under `mostViewed` a
-    /// changing count can shift an item between pages (see `ItemSort`).
+    /// changing count can shift an item between pages (see `ItemSort`). A filter with a color
+    /// is measured in memory (`colorPage`).
     public func queryLayout(
         _ filter: ItemFilter = ItemFilter(), sort: ItemSort = .newest,
         after cursor: PageCursor? = nil,
         limit: Int = 200
     ) async throws -> ItemPage {
         let limit = max(1, min(limit, 5000))
+        if let color = filter.color {
+            return try await pool.read { db in
+                try Self.colorPage(
+                    db, filter, color: color, sort: sort, after: cursor, limit: limit)
+            }
+        }
         let (clause, arguments) = Self.whereClause(for: filter)
         let (keyColumn, descending) =
             switch sort {
-            case .newest: ("added_at", true)
+            // Without a color nothing is near: as newest (`ItemSort`).
+            case .newest, .nearestColor: ("added_at", true)
             case .oldest: ("added_at", false)
             case .mostViewed: ("view_count", true)
             }

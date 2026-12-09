@@ -11,6 +11,7 @@ enum Routes {
     static let table: [String: Route] = Dictionary(
         uniqueKeysWithValues: [
             Route.make(C.LibraryInfo.self, Handlers.libraryInfo),
+            Route.make(C.LibraryColors.self, Handlers.libraryColors),
             Route.make(C.ItemsQuery.self, Handlers.itemsQuery),
             Route.make(C.ItemsGet.self, Handlers.itemsGet),
             Route.make(C.ItemsAdd.self, Handlers.itemsAdd),
@@ -46,8 +47,8 @@ enum Routes {
 
     /// Core commands in the contract that this core does not answer yet. They get UNKNOWN_COMMAND
     /// "unknown command <name>", as the service answers a service command it does not route yet
-    /// (contract 0.4.0). library.colors waits for lane CN2.
-    static let notYet: Set<String> = ["library.colors"]
+    /// (contract 0.4.0).
+    static let notYet: Set<String> = []
 }
 
 enum Handlers {
@@ -70,12 +71,20 @@ enum Handlers {
             caller: call.caller)
     }
 
+    /// The library's most common colors (`Colors.libraryColors`), from the palettes of every
+    /// item in the library (not hidden, not trashed) whose analysis is done, read on every call.
+    static func libraryColors(_ call: Call, _: API.LibraryColorsParams) async throws
+        -> API.LibraryColorsResult
+    {
+        let palettes = try await call.store.palettes(ItemFilter(scope: .library))
+        return API.LibraryColorsResult(colors: Colors.libraryColors(palettes.map(Palette.entries)))
+    }
+
     // MARK: Items
 
     static func itemsQuery(_ call: Call, _ params: API.ItemsQueryParams) async throws
         -> API.ItemsQueryResult
     {
-        try refuseColor("items.query", filter: params.filter, sort: params.sort)
         let cursors = call.core.queries
         let epoch = try await call.store.feedCursor().epoch
         let queryID: Int
@@ -87,8 +96,19 @@ enum Handlers {
             }
             (queryID, query, after) = (id, known, position)
         } else {
+            let filter = params.filter ?? API.ItemFilter()
+            if params.sort == .nearestColor, filter.color == nil {
+                throw CoreError.invalid(
+                    "items.query: invalid request",
+                    issues: [
+                        API.ValidationIssue(
+                            path: "$.params.sort", message: "nearest_color needs filter.color")
+                    ])
+            }
+            // A color without a sort is ordered nearest first.
             query = QueryCursors.Query(
-                filter: params.filter ?? API.ItemFilter(), sort: params.sort ?? .newest)
+                filter: filter, sort: params.sort ?? (filter.color == nil ? .newest : .nearestColor)
+            )
             queryID = cursors.remember(query)
         }
         let page = try await call.store.queryLayout(
@@ -150,27 +170,9 @@ enum Handlers {
     /// The items whose pictures look most like the item's, nearest first. The item's own vector
     /// is read first; then one statement walks the stored vectors of the same method among the
     /// items the filter admits (`LibraryStore.nearest`), measuring each where SQLite holds it.
-    /// Pictures of a color (contract 0.22.0) are not built in this core yet: a color or the order
-    /// nearest_color is refused, never answered with a list that ignores it. Lane CN2 removes this.
-    static func refuseColor(_ command: String, filter: API.ItemFilter?, sort: API.ItemSort?) throws
-    {
-        let notYet = "this core cannot match colors yet"
-        var issues: [API.ValidationIssue] = []
-        if filter?.color != nil {
-            issues.append(API.ValidationIssue(path: "$.params.filter.color", message: notYet))
-        }
-        if sort == .nearestColor {
-            issues.append(API.ValidationIssue(path: "$.params.sort", message: notYet))
-        }
-        if !issues.isEmpty {
-            throw CoreError.invalid("\(command): invalid request", issues: issues)
-        }
-    }
-
     static func itemsSimilar(_ call: Call, _ params: API.ItemsSimilarParams) async throws
         -> API.ItemsSimilarResult
     {
-        try refuseColor("items.similar", filter: params.filter, sort: nil)
         let nothing = API.ItemsSimilarResult(rows: [], distances: [], state: .none)
         switch try await call.store.similarStart(params.id) {
         case nil: throw CoreError.notFound("item", params.id.rawValue)
