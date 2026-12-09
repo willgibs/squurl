@@ -1,0 +1,33 @@
+{
+  "$defs": {
+    "BrowserId": {
+      "description": "A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
+      "enum": [
+        "chrome",
+        "chrome-beta",
+        "chrome-canary",
+        "chromium",
+        "edge",
+        "brave",
+        "arc"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Turns the extension on or off in one browser.",
+  "properties": {
+    "enabled": {
+      "type": "boolean"
+    },
+    "id": {
+      "$ref": "#/$defs/BrowserId"
+    }
+  },
+  "required": [
+    "id",
+    "enabled"
+  ],
+  "title": "extension.setBrowser",
+  "type": "object"
+}

@@ -1,0 +1,282 @@
+{
+  "$defs": {
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "ApiError": {
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "details": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/ValidationIssue"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "message": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "ErrorCode": {
+      "description": "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client); retry after details.retryAfterMs. INTERNAL: a bug.",
+      "enum": [
+        "INVALID",
+        "UNKNOWN_COMMAND",
+        "NOT_FOUND",
+        "CONFLICT",
+        "SCOPE_DENIED",
+        "CURSOR_EXPIRED",
+        "LIBRARY_LOCKED",
+        "APP_NOT_RUNNING",
+        "INTERNAL",
+        "ACCESS_DENIED",
+        "FETCH_FAILED",
+        "RATE_LIMITED"
+      ],
+      "type": "string"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "UpsertConflict": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/UpsertConflictReason"
+        },
+        "status": {
+          "const": "conflict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "UpsertConflictReason": {
+      "enum": [
+        "edited_locally",
+        "linked_elsewhere"
+      ],
+      "type": "string"
+    },
+    "UpsertCreated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "created",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UpsertFailed": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "failed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "error"
+      ],
+      "type": "object"
+    },
+    "UpsertOutcome": {
+      "description": "One per record, in record order.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/UpsertCreated"
+        },
+        {
+          "$ref": "#/$defs/UpsertUpdated"
+        },
+        {
+          "$ref": "#/$defs/UpsertUnchanged"
+        },
+        {
+          "$ref": "#/$defs/UpsertConflict"
+        },
+        {
+          "$ref": "#/$defs/UpsertFailed"
+        }
+      ]
+    },
+    "UpsertUnchanged": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "unchanged",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UpsertUpdated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "updated",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "ValidationIssue": {
+      "properties": {
+        "message": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "message"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "activityId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ActivityID"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "outcomes": {
+      "items": {
+        "$ref": "#/$defs/UpsertOutcome"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "outcomes",
+    "activityId"
+  ],
+  "type": "object"
+}

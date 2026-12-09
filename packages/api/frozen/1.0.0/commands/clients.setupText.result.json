@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "AgentAppSetup": {
+      "description": "The agent apps Settings can set up (docs/protocols/mcp.md).",
+      "enum": [
+        "claude_desktop",
+        "claude_code",
+        "cursor",
+        "vscode"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "helperPath": {
+      "maxLength": 4096,
+      "minLength": 2,
+      "pattern": "^\\/",
+      "type": "string"
+    },
+    "setup": {
+      "$ref": "#/$defs/AgentAppSetup"
+    },
+    "text": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "setup",
+    "text",
+    "helperPath"
+  ],
+  "type": "object"
+}

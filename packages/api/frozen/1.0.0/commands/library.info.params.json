@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Describe the open library, its counts, the change-feed position and the caller.",
+  "properties": {},
+  "title": "library.info",
+  "type": "object"
+}

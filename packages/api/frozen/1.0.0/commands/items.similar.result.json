@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "LayoutRow": {
+      "description": "[id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.",
+      "items": false,
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/ItemID"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RGB24"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      ],
+      "type": "array",
+      "x-fields": [
+        "id",
+        "width",
+        "height",
+        "color"
+      ]
+    },
+    "RGB24": {
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SimilarState": {
+      "description": "ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.",
+      "enum": [
+        "ready",
+        "pending",
+        "none"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "distances": {
+      "items": {
+        "maximum": 2,
+        "minimum": 0,
+        "type": "number"
+      },
+      "maxItems": 200,
+      "type": "array"
+    },
+    "rows": {
+      "items": {
+        "$ref": "#/$defs/LayoutRow"
+      },
+      "maxItems": 200,
+      "type": "array"
+    },
+    "state": {
+      "$ref": "#/$defs/SimilarState"
+    }
+  },
+  "required": [
+    "rows",
+    "distances",
+    "state"
+  ],
+  "type": "object"
+}

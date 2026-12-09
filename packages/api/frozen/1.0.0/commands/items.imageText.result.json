@@ -1,0 +1,75 @@
+{
+  "$defs": {
+    "ImageText": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "languages": {
+          "items": {
+            "maxLength": 35,
+            "minLength": 2,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "truncated",
+        "languages"
+      ],
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    },
+    "none": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    },
+    "pending": {
+      "items": {
+        "$ref": "#/$defs/ItemID"
+      },
+      "type": "array"
+    },
+    "texts": {
+      "items": {
+        "$ref": "#/$defs/ImageText"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "texts",
+    "pending",
+    "none",
+    "missing"
+  ],
+  "type": "object"
+}

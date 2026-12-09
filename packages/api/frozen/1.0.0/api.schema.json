@@ -1,0 +1,4255 @@
+{
+  "$defs": {
+    "Activity": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "cannotUndo": {
+          "$ref": "#/$defs/ActivityCannotUndo"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        },
+        "command": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "deleted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "read": {
+          "$ref": "#/$defs/ActivityRead"
+        },
+        "summary": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "touched": {
+          "$ref": "#/$defs/ActivityTouched"
+        },
+        "undoes": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "undoesCommand": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "undoesSummary": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "undoneAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "undoneBy": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "undoneByClient": {
+          "$ref": "#/$defs/ClientStamp"
+        }
+      },
+      "required": [
+        "id",
+        "batchId",
+        "clientId",
+        "command",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ActivityCannotUndo": {
+      "enum": [
+        "deleted_forever",
+        "needs_deleted_item"
+      ],
+      "type": "string"
+    },
+    "ActivityID": {
+      "description": "One entry in the activity log: \"act_\" and a 26-character ULID.",
+      "pattern": "^act_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "act"
+    },
+    "ActivityRead": {
+      "description": "A read by an agent or the command line, counts only: nothing says which items were read, and the words of a search are not kept. A read joins the client's newest read of the same command when that read is less than 60 seconds old and the client has changed nothing since; it cannot be undone.",
+      "properties": {
+        "calls": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "calls",
+        "items"
+      ],
+      "type": "object"
+    },
+    "ActivityTouched": {
+      "description": "What a change touched, as ids: a client resolves the names it shows. Trashing or hiding an item does not touch the collections it is in.",
+      "properties": {
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items",
+        "collectionIds",
+        "tagIds",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "AddAdded": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "added",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "AddDataInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "base64": {
+          "contentEncoding": "base64",
+          "format": "base64",
+          "maxLength": 28000000,
+          "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "fileName": {
+          "maxLength": 255,
+          "type": "string"
+        },
+        "kind": {
+          "const": "data",
+          "type": "string"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "mime",
+        "base64"
+      ],
+      "type": "object"
+    },
+    "AddDuplicate": {
+      "properties": {
+        "hidden": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "duplicate",
+          "type": "string"
+        },
+        "trashed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id",
+        "trashed",
+        "hidden"
+      ],
+      "type": "object"
+    },
+    "AddFailed": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "failed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "error"
+      ],
+      "type": "object"
+    },
+    "AddFileInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "kind": {
+          "const": "file",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ],
+      "type": "object"
+    },
+    "AddInput": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddFileInput"
+        },
+        {
+          "$ref": "#/$defs/AddUrlInput"
+        },
+        {
+          "$ref": "#/$defs/AddDataInput"
+        },
+        {
+          "$ref": "#/$defs/AddNoteInput"
+        }
+      ]
+    },
+    "AddNoteInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "kind": {
+          "const": "note",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "text": {
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "AddOutcome": {
+      "description": "One per input, in input order (index is the input's position).",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AddAdded"
+        },
+        {
+          "$ref": "#/$defs/AddDuplicate"
+        },
+        {
+          "$ref": "#/$defs/AddFailed"
+        }
+      ]
+    },
+    "AddUrlInput": {
+      "properties": {
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "expect": {
+          "$ref": "#/$defs/UrlExpect"
+        },
+        "kind": {
+          "const": "url",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/HttpUrl"
+        }
+      },
+      "required": [
+        "kind",
+        "url"
+      ],
+      "type": "object"
+    },
+    "AgentActivityEvent": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        },
+        "command": {
+          "maxLength": 64,
+          "type": "string"
+        },
+        "event": {
+          "const": "agent.activity",
+          "type": "string"
+        },
+        "summary": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "touched": {
+          "$ref": "#/$defs/ActivityTouched"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "clientId",
+        "clientName",
+        "clientKind",
+        "command"
+      ],
+      "type": "object"
+    },
+    "AgentAppSetup": {
+      "description": "The agent apps Settings can set up (docs/protocols/mcp.md).",
+      "enum": [
+        "claude_desktop",
+        "claude_code",
+        "cursor",
+        "vscode"
+      ],
+      "type": "string"
+    },
+    "AnalysisReadyEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "const": "analysis.ready",
+          "type": "string"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "itemIds",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "AnalysisState": {
+      "description": "Where reading an item's picture on this Mac stands: pending (not read yet), done (palette and text read), failed (the picture could not be read).",
+      "enum": [
+        "pending",
+        "done",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "ApiError": {
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ErrorCode"
+        },
+        "details": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/ValidationIssue"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "message": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "AppInfoParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "AppInfoResult": {
+      "properties": {
+        "build": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+        },
+        "transientPlace": {
+          "$ref": "#/$defs/TransientPlace"
+        },
+        "version": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "type": "object"
+    },
+    "BatchID": {
+      "description": "A group of activities that undo together: \"bat_\" and a 26-character ULID.",
+      "pattern": "^bat_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "bat"
+    },
+    "BrowserId": {
+      "description": "A browser the extension runs in: Google Chrome, Google Chrome Beta, Google Chrome Canary, Chromium, Microsoft Edge, Brave or Arc, in that order.",
+      "enum": [
+        "chrome",
+        "chrome-beta",
+        "chrome-canary",
+        "chromium",
+        "edge",
+        "brave",
+        "arc"
+      ],
+      "type": "string"
+    },
+    "CallerInfo": {
+      "description": "The client making the request, as the core sees it.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "scopes"
+      ],
+      "type": "object"
+    },
+    "Change": {
+      "description": "One changed record. Fetch the record itself (items.get and so on) to see it.",
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "entity": {
+          "$ref": "#/$defs/ChangeEntity"
+        },
+        "key": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "op": {
+          "$ref": "#/$defs/ChangeOp"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seq",
+        "entity",
+        "key",
+        "op",
+        "clientId",
+        "activityId",
+        "at"
+      ],
+      "type": "object"
+    },
+    "ChangeEntity": {
+      "enum": [
+        "item",
+        "item_media",
+        "item_tag",
+        "item_color",
+        "item_text",
+        "collection",
+        "collection_item",
+        "tag",
+        "board",
+        "board_node",
+        "external_ref",
+        "client"
+      ],
+      "type": "string"
+    },
+    "ChangeOp": {
+      "enum": [
+        "upsert",
+        "delete"
+      ],
+      "type": "string"
+    },
+    "ChangesEvent": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "cursor": {
+          "$ref": "#/$defs/SyncCursor"
+        },
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/ChangeEntity"
+          },
+          "type": "array"
+        },
+        "event": {
+          "const": "changes",
+          "type": "string"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "cursor",
+        "entities",
+        "itemIds",
+        "truncated",
+        "clientId",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "ClientID": {
+      "description": "A client of the core: \"cli_\" and a 26-character ULID.",
+      "pattern": "^cli_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "cli"
+    },
+    "ClientKind": {
+      "description": "app: the Squurl window. agent: an agent app over MCP. extension: the browser extension. cli: the command line. phone: a capture source that only adds, the iPhone or a folder Squurl watches; its record's setup (iphone or watch_folder) says which.",
+      "enum": [
+        "app",
+        "agent",
+        "extension",
+        "cli",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "ClientLabel": {
+      "description": "Lowercase label naming a client and its credential file, such as claude-code.",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "ClientPairingRequestedEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "const": "client.pairingRequested",
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/PairingRequest"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "request"
+      ],
+      "type": "object"
+    },
+    "ClientPairingResolvedEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "event": {
+          "const": "client.pairingResolved",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/PairingOutcome"
+        },
+        "requestId": {
+          "$ref": "#/$defs/PairingRequestID"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "requestId",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "ClientPresenceEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "event": {
+          "const": "client.presence",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "sessions": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "clientId",
+        "name",
+        "kind",
+        "connected",
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "ClientRecord": {
+      "description": "A client in the app's registry. Never carries a token or its hash.",
+      "properties": {
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "label": {
+          "$ref": "#/$defs/ClientLabel"
+        },
+        "lastSeenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "nameShared": {
+          "type": "boolean"
+        },
+        "paused": {
+          "type": "boolean"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "sessions": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "setup": {
+          "$ref": "#/$defs/ClientSetup"
+        },
+        "state": {
+          "$ref": "#/$defs/ClientRecordState"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "name",
+        "kind",
+        "scopes",
+        "state",
+        "setup",
+        "createdAt",
+        "sessions"
+      ],
+      "type": "object"
+    },
+    "ClientRecordState": {
+      "description": "active: paired and usable (unless agents are paused). revoked: kept so old activity keeps its name.",
+      "enum": [
+        "active",
+        "revoked"
+      ],
+      "type": "string"
+    },
+    "ClientResult": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/ClientRecord"
+        }
+      },
+      "required": [
+        "client"
+      ],
+      "type": "object"
+    },
+    "ClientSetup": {
+      "description": "How the client was set up: an agent app's config written from Settings, by hand, by an allowed prompt, or a capture source.",
+      "enum": [
+        "claude_desktop",
+        "claude_code",
+        "cursor",
+        "vscode",
+        "manual",
+        "prompt",
+        "extension",
+        "iphone",
+        "watch_folder"
+      ],
+      "type": "string"
+    },
+    "ClientStamp": {
+      "description": "Who did it: the client's id and the name it had when the act was written.",
+      "properties": {
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "clientKind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "clientName": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "type": "object"
+    },
+    "ClientsAnswerPairingParams": {
+      "description": "Allow creates the client and writes its credential file; decline adds the label to declined. Fails with NOT_FOUND for an unknown or answered request.",
+      "properties": {
+        "allow": {
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "requestId": {
+          "$ref": "#/$defs/PairingRequestID"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        }
+      },
+      "required": [
+        "requestId",
+        "allow"
+      ],
+      "type": "object"
+    },
+    "ClientsAnswerPairingResult": {
+      "properties": {
+        "client": {
+          "$ref": "#/$defs/ClientRecord"
+        }
+      },
+      "type": "object"
+    },
+    "ClientsCreateParams": {
+      "description": "Creates an active client and writes its credential file. Fails with CONFLICT (details.reason label_taken) when an active client has the label, and with INVALID (details.reason kind_not_allowed, an issue at $.params.kind) for kind app: the app is never a registered client. It never changes agent access.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "label": {
+          "$ref": "#/$defs/ClientLabel"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "setup": {
+          "$ref": "#/$defs/ClientSetup"
+        }
+      },
+      "required": [
+        "kind",
+        "label",
+        "name",
+        "scopes",
+        "setup"
+      ],
+      "type": "object"
+    },
+    "ClientsListParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "ClientsListResult": {
+      "properties": {
+        "agentAccess": {
+          "type": "boolean"
+        },
+        "agentsPaused": {
+          "type": "boolean"
+        },
+        "clients": {
+          "items": {
+            "$ref": "#/$defs/ClientRecord"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "declined": {
+          "items": {
+            "$ref": "#/$defs/ClientLabel"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/PairingRequest"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "registryUnavailable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "clients",
+        "pending",
+        "declined",
+        "agentAccess",
+        "agentsPaused"
+      ],
+      "type": "object"
+    },
+    "ClientsRemoveParams": {
+      "description": "Deletes a revoked client's record from the registry; its label may then be used again. Activity keeps naming it, since each library keeps its own copy of the names of clients that acted in it. Fails with CONFLICT (details.reason not_revoked) for an active client: revoke it first.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ClientsRemoveResult": {
+      "properties": {},
+      "type": "object"
+    },
+    "ClientsResetRegistryParams": {
+      "description": "Starts a new, empty registry, for when it cannot be read (or the person wants every client gone): every client and pending request is dropped and must pair again, declined labels are cleared, and agent access turns off and unpaused. The unreadable file is kept aside, not deleted.",
+      "properties": {},
+      "type": "object"
+    },
+    "ClientsResetRegistryResult": {
+      "properties": {},
+      "type": "object"
+    },
+    "ClientsRevokeParams": {
+      "description": "Revokes a client: deletes its credential file and closes its sessions. It replaces an older revoked record with the same label, so a label has at most one. Revoking a revoked client changes nothing.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ClientsSetAccessParams": {
+      "description": "The only way agent access turns on: connecting, pairing and setting up clients never change it.",
+      "properties": {
+        "agentAccess": {
+          "type": "boolean"
+        },
+        "agentsPaused": {
+          "type": "boolean"
+        },
+        "clearDeclined": {
+          "items": {
+            "$ref": "#/$defs/ClientLabel"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ClientsSetAccessResult": {
+      "properties": {
+        "agentAccess": {
+          "type": "boolean"
+        },
+        "agentsPaused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agentAccess",
+        "agentsPaused"
+      ],
+      "type": "object"
+    },
+    "ClientsSetPausedParams": {
+      "description": "Pauses or resumes one client without closing its sessions; a paused client gets ACCESS_DENIED (details.reason paused, retryable), as under agentsPaused. Fails with CONFLICT (details.reason revoked) for a revoked client.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "paused"
+      ],
+      "type": "object"
+    },
+    "ClientsSetupTextParams": {
+      "properties": {
+        "setup": {
+          "$ref": "#/$defs/AgentAppSetup"
+        }
+      },
+      "required": [
+        "setup"
+      ],
+      "type": "object"
+    },
+    "ClientsSetupTextResult": {
+      "properties": {
+        "helperPath": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "setup": {
+          "$ref": "#/$defs/AgentAppSetup"
+        },
+        "text": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "setup",
+        "text",
+        "helperPath"
+      ],
+      "type": "object"
+    },
+    "ClientsUpdateParams": {
+      "description": "Renames a client or changes its scopes; new scopes apply to its next request. Fails with CONFLICT (details.reason revoked) for a revoked client.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Collection": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "coverItemId": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "itemCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentId": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "position": {
+          "type": "number"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "position",
+        "itemCount",
+        "createdAt",
+        "updatedAt",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "CollectionID": {
+      "description": "A collection: \"col_\" and a 26-character ULID.",
+      "pattern": "^col_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "col"
+    },
+    "CollectionResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collection": {
+          "$ref": "#/$defs/Collection"
+        }
+      },
+      "required": [
+        "collection",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "CollectionsAddItemsParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "itemIds"
+      ],
+      "type": "object"
+    },
+    "CollectionsAddItemsResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "alreadyPresent": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "added",
+        "alreadyPresent",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "CollectionsCreateParams": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentId": {
+          "$ref": "#/$defs/CollectionID"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "CollectionsDeleteParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "CollectionsDeleteResult": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "deletedIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "deletedIds",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "CollectionsListParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "CollectionsListResult": {
+      "properties": {
+        "collections": {
+          "items": {
+            "$ref": "#/$defs/Collection"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "collections"
+      ],
+      "type": "object"
+    },
+    "CollectionsRemoveItemsParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "itemIds"
+      ],
+      "type": "object"
+    },
+    "CollectionsRemoveItemsResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notPresent": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "removed",
+        "notPresent",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "CollectionsReorderParams": {
+      "description": "Renumbers one level's positions 1, 2, 3... in the given order, as one activity (one undo). Fails with NOT_FOUND for an unknown parentId, and with CONFLICT (details.reason siblings_changed) when ids is not exactly that level's collections, such as after another client added or moved one; nothing changes then.",
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "type": "array"
+        },
+        "parentId": {
+          "$ref": "#/$defs/CollectionID"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "CollectionsReorderResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "CollectionsUpdateParams": {
+      "description": "A patch: a missing key keeps the value, null clears it, a value sets it.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coverItemId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expectedRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CollectionID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "CommandLayer": {
+      "description": "core: the per-library core. service: the app-level service (clients, Inbox), app only.",
+      "enum": [
+        "core",
+        "service"
+      ],
+      "type": "string"
+    },
+    "Cursor": {
+      "description": "Opaque page cursor. Pass it back unchanged; never parse it.",
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ErrorCode": {
+      "description": "INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client); retry after details.retryAfterMs. INTERNAL: a bug.",
+      "enum": [
+        "INVALID",
+        "UNKNOWN_COMMAND",
+        "NOT_FOUND",
+        "CONFLICT",
+        "SCOPE_DENIED",
+        "CURSOR_EXPIRED",
+        "LIBRARY_LOCKED",
+        "APP_NOT_RUNNING",
+        "INTERNAL",
+        "ACCESS_DENIED",
+        "FETCH_FAILED",
+        "RATE_LIMITED"
+      ],
+      "type": "string"
+    },
+    "Event": {
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ChangesEvent"
+        },
+        {
+          "$ref": "#/$defs/JobProgressEvent"
+        },
+        {
+          "$ref": "#/$defs/AgentActivityEvent"
+        },
+        {
+          "$ref": "#/$defs/MediaReadyEvent"
+        },
+        {
+          "$ref": "#/$defs/AnalysisReadyEvent"
+        },
+        {
+          "$ref": "#/$defs/ClientPresenceEvent"
+        },
+        {
+          "$ref": "#/$defs/ClientPairingRequestedEvent"
+        },
+        {
+          "$ref": "#/$defs/ClientPairingResolvedEvent"
+        },
+        {
+          "$ref": "#/$defs/InboxArrivedEvent"
+        }
+      ]
+    },
+    "ExtensionBlocked": {
+      "description": "Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish.",
+      "enum": [
+        "transient_place"
+      ],
+      "type": "string"
+    },
+    "ExtensionBrowser": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "extensionSeenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/BrowserId"
+        },
+        "lastSaveAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "name": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "ExtensionBrowsersParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "ExtensionBrowsersResult": {
+      "properties": {
+        "blocked": {
+          "$ref": "#/$defs/ExtensionBlocked"
+        },
+        "browsers": {
+          "items": {
+            "$ref": "#/$defs/ExtensionBrowser"
+          },
+          "maxItems": 7,
+          "type": "array"
+        }
+      },
+      "required": [
+        "browsers"
+      ],
+      "type": "object"
+    },
+    "ExtensionSetBrowserParams": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/BrowserId"
+        }
+      },
+      "required": [
+        "id",
+        "enabled"
+      ],
+      "type": "object"
+    },
+    "ExtensionSetBrowserResult": {
+      "properties": {
+        "browser": {
+          "$ref": "#/$defs/ExtensionBrowser"
+        }
+      },
+      "required": [
+        "browser"
+      ],
+      "type": "object"
+    },
+    "HexColor": {
+      "description": "Lowercase #rrggbb.",
+      "pattern": "^#[0-9a-f]{6}$",
+      "type": "string"
+    },
+    "HistoryListParams": {
+      "properties": {
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "before": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "changes": {
+          "type": "boolean"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "limit": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "HistoryListResult": {
+      "properties": {
+        "activities": {
+          "items": {
+            "$ref": "#/$defs/Activity"
+          },
+          "type": "array"
+        },
+        "hasMore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "activities",
+        "hasMore"
+      ],
+      "type": "object"
+    },
+    "HistoryUndoParams": {
+      "properties": {
+        "force": {
+          "type": "boolean"
+        },
+        "target": {
+          "$ref": "#/$defs/UndoTarget"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "type": "object"
+    },
+    "HistoryUndoResult": {
+      "properties": {
+        "activityIds": {
+          "items": {
+            "$ref": "#/$defs/ActivityID"
+          },
+          "type": "array"
+        },
+        "undone": {
+          "items": {
+            "$ref": "#/$defs/ActivityID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "undone",
+        "activityIds"
+      ],
+      "type": "object"
+    },
+    "HttpUrl": {
+      "description": "An http or https URL with a host.",
+      "maxLength": 4096,
+      "pattern": "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
+      "type": "string"
+    },
+    "ICloudDrive": {
+      "description": "Whether iCloud Drive's Shortcuts folder is on this Mac, which the iPhone's saves need.",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "type": "string"
+    },
+    "ImageText": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "languages": {
+          "items": {
+            "maxLength": 35,
+            "minLength": 2,
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "truncated",
+        "languages"
+      ],
+      "type": "object"
+    },
+    "InboxAddFolderParams": {
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/WatchedFolderAfter"
+        },
+        "kind": {
+          "$ref": "#/$defs/WatchedFolderKind"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "InboxArrivedEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "count": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "event": {
+          "const": "inbox.arrived",
+          "type": "string"
+        },
+        "folderId": {
+          "$ref": "#/$defs/WatchedFolderID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/WatchedFolderKind"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "folderId",
+        "name",
+        "kind",
+        "count",
+        "itemIds"
+      ],
+      "type": "object"
+    },
+    "InboxDiscardResult": {
+      "properties": {},
+      "type": "object"
+    },
+    "InboxEntryID": {
+      "description": "A spool entry's id and folder name.",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$",
+      "type": "string"
+    },
+    "InboxEntryParams": {
+      "description": "One failed entry. Fails with NOT_FOUND when failed/ has no entry with this id.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/InboxEntryID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "InboxFailedEntry": {
+      "properties": {
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "failedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/InboxEntryID"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/InboxFailedInput"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "message": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "^[A-Za-z][A-Za-z_]{0,63}$",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/InboxSource"
+        },
+        "sourceApp": {
+          "maxLength": 120,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "createdAt",
+        "failedAt",
+        "reason",
+        "message",
+        "inputs"
+      ],
+      "type": "object"
+    },
+    "InboxFailedInput": {
+      "description": "One input of the entry's command that failed, by its position.",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "index",
+        "error"
+      ],
+      "type": "object"
+    },
+    "InboxFailedParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "InboxFailedResult": {
+      "properties": {
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/InboxFailedEntry"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "type": "object"
+    },
+    "InboxFolderParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/WatchedFolderID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "InboxFolderResult": {
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/WatchedFolder"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
+    "InboxFoldersParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "InboxFoldersResult": {
+      "properties": {
+        "folders": {
+          "items": {
+            "$ref": "#/$defs/WatchedFolder"
+          },
+          "maxItems": 17,
+          "type": "array"
+        },
+        "iCloudDrive": {
+          "$ref": "#/$defs/ICloudDrive"
+        }
+      },
+      "required": [
+        "folders",
+        "iCloudDrive"
+      ],
+      "type": "object"
+    },
+    "InboxRetryResult": {
+      "properties": {
+        "status": {
+          "const": "queued",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "InboxSource": {
+      "description": "Who wrote the entry: the browser extension (local root) or the phone (iCloud root).",
+      "enum": [
+        "extension",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "InboxUpdateFolderParams": {
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/WatchedFolderAfter"
+        },
+        "id": {
+          "$ref": "#/$defs/WatchedFolderID"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Item": {
+      "properties": {
+        "addedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "analysis": {
+          "$ref": "#/$defs/AnalysisState"
+        },
+        "author": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capturedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "type": "array"
+        },
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "duration": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "fileName": {
+          "maxLength": 255,
+          "type": "string"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hiddenAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "imageTextLength": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "labels": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "mime": {
+          "maxLength": 127,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 20000,
+          "type": "string"
+        },
+        "palette": {
+          "items": {
+            "$ref": "#/$defs/PaletteEntry"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sourceTitle": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "sourceUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "tags": {
+          "items": {
+            "$ref": "#/$defs/ItemTag"
+          },
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "trashedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "trashedBy": {
+          "$ref": "#/$defs/ClientStamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "url": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "viewCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "width",
+        "height",
+        "addedAt",
+        "updatedAt",
+        "viewCount",
+        "rev",
+        "tags",
+        "collectionIds"
+      ],
+      "type": "object"
+    },
+    "ItemFilter": {
+      "properties": {
+        "addedAfter": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "addedBefore": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "collectionIds": {
+          "items": {
+            "$ref": "#/$defs/CollectionID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "kinds": {
+          "items": {
+            "$ref": "#/$defs/ItemKind"
+          },
+          "maxItems": 7,
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/ItemScope"
+        },
+        "tagIds": {
+          "items": {
+            "$ref": "#/$defs/TagID"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "untagged": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ItemID": {
+      "description": "A saved item: \"itm_\" and a 26-character ULID.",
+      "pattern": "^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "itm"
+    },
+    "ItemIDsParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "image",
+        "gif",
+        "video",
+        "url",
+        "post",
+        "note",
+        "file"
+      ],
+      "type": "string"
+    },
+    "ItemMatch": {
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/MatchField"
+          },
+          "maxItems": 9,
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "imageTextSnippet": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "ItemScope": {
+      "description": "library: not hidden and not trashed. unsorted: library items in no collection. hidden, trash: only those. all: everything not trashed.",
+      "enum": [
+        "library",
+        "unsorted",
+        "hidden",
+        "trash",
+        "all"
+      ],
+      "type": "string"
+    },
+    "ItemSort": {
+      "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.",
+      "enum": [
+        "newest",
+        "oldest",
+        "most_viewed",
+        "nearest_color"
+      ],
+      "type": "string"
+    },
+    "ItemTag": {
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/TagID"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/TagOrigin"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "origin"
+      ],
+      "type": "object"
+    },
+    "ItemsAddParams": {
+      "properties": {
+        "collectionId": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/AddInput"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+        },
+        "tags": {
+          "items": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": [
+        "inputs"
+      ],
+      "type": "object"
+    },
+    "ItemsAddResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/AddOutcome"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "outcomes",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "ItemsDeleteForeverResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "notInTrash": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "deleted",
+        "notInTrash",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "ItemsEmptyTrashParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "ItemsEmptyTrashResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleted": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "deleted",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "ItemsGetParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsGetResult": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsImageTextParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsImageTextResult": {
+      "properties": {
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "none": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "texts": {
+          "items": {
+            "$ref": "#/$defs/ImageText"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "texts",
+        "pending",
+        "none",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsMatchesParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+        },
+        "text": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "ids"
+      ],
+      "type": "object"
+    },
+    "ItemsMatchesResult": {
+      "properties": {
+        "matches": {
+          "items": {
+            "$ref": "#/$defs/ItemMatch"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "matches",
+        "missing"
+      ],
+      "type": "object"
+    },
+    "ItemsMediaParams": {
+      "properties": {
+        "ids": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "type": "array"
+        },
+        "variant": {
+          "$ref": "#/$defs/MediaVariant"
+        }
+      },
+      "required": [
+        "ids",
+        "variant"
+      ],
+      "type": "object"
+    },
+    "ItemsMediaResult": {
+      "properties": {
+        "media": {
+          "items": {
+            "$ref": "#/$defs/MediaFile"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "pending": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "media",
+        "missing",
+        "pending"
+      ],
+      "type": "object"
+    },
+    "ItemsQueryParams": {
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/Cursor"
+        },
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        },
+        "limit": {
+          "maximum": 5000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sort": {
+          "$ref": "#/$defs/ItemSort"
+        }
+      },
+      "type": "object"
+    },
+    "ItemsQueryResult": {
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cursor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/LayoutRow"
+          },
+          "type": "array"
+        },
+        "total": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "rows",
+        "cursor"
+      ],
+      "type": "object"
+    },
+    "ItemsSimilarParams": {
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/ItemFilter"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "limit": {
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ItemsSimilarResult": {
+      "properties": {
+        "distances": {
+          "items": {
+            "maximum": 2,
+            "minimum": 0,
+            "type": "number"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/LayoutRow"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "state": {
+          "$ref": "#/$defs/SimilarState"
+        }
+      },
+      "required": [
+        "rows",
+        "distances",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ItemsStateResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "unchanged": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "changed",
+        "unchanged",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "ItemsUpdateParams": {
+      "description": "A patch: a missing key keeps the value, null clears it, a value sets it. Empty strings are stored as cleared.",
+      "properties": {
+        "author": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "capturedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expectedRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 20000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceTitle": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourceUrl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HttpUrl"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "ItemsUpdateResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "item": {
+          "$ref": "#/$defs/Item"
+        }
+      },
+      "required": [
+        "item",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "JobProgressEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "done": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "event": {
+          "const": "job.progress",
+          "type": "string"
+        },
+        "jobId": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "message": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/JobState"
+        },
+        "total": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "jobId",
+        "kind",
+        "state",
+        "done",
+        "total"
+      ],
+      "type": "object"
+    },
+    "JobState": {
+      "enum": [
+        "queued",
+        "running",
+        "done",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "LayoutRow": {
+      "description": "[id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.",
+      "items": false,
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/ItemID"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RGB24"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      ],
+      "type": "array",
+      "x-fields": [
+        "id",
+        "width",
+        "height",
+        "color"
+      ]
+    },
+    "LibraryColor": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "items"
+      ],
+      "type": "object"
+    },
+    "LibraryColorsParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "LibraryColorsResult": {
+      "properties": {
+        "colors": {
+          "items": {
+            "$ref": "#/$defs/LibraryColor"
+          },
+          "maxItems": 12,
+          "type": "array"
+        }
+      },
+      "required": [
+        "colors"
+      ],
+      "type": "object"
+    },
+    "LibraryID": {
+      "description": "A library: \"lib_\" and a 26-character ULID.",
+      "pattern": "^lib_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "lib"
+    },
+    "LibraryInfoParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "LibraryInfoResult": {
+      "properties": {
+        "analysisPendingCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "apiVersion": {
+          "maxLength": 32,
+          "type": "string"
+        },
+        "caller": {
+          "$ref": "#/$defs/CallerInfo"
+        },
+        "collectionCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "hiddenCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/LibraryID"
+        },
+        "itemCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "latestCursor": {
+          "$ref": "#/$defs/SyncCursor"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "tagCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "trashCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "createdAt",
+        "apiVersion",
+        "itemCount",
+        "hiddenCount",
+        "trashCount",
+        "collectionCount",
+        "tagCount",
+        "analysisPendingCount",
+        "latestCursor",
+        "caller"
+      ],
+      "type": "object"
+    },
+    "LibraryStorageParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "LibraryStorageResult": {
+      "properties": {
+        "bytes": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "displayPath": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "displayPath"
+      ],
+      "type": "object"
+    },
+    "MatchField": {
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
+      "enum": [
+        "title",
+        "note",
+        "author",
+        "fileName",
+        "source",
+        "url",
+        "tag",
+        "imageText",
+        "label"
+      ],
+      "type": "string"
+    },
+    "MediaFile": {
+      "properties": {
+        "byteSize": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "mime": {
+          "maxLength": 127,
+          "minLength": 3,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "variant": {
+          "$ref": "#/$defs/MediaVariant"
+        },
+        "width": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "variant",
+        "mime",
+        "width",
+        "height",
+        "byteSize"
+      ],
+      "type": "object"
+    },
+    "MediaReadyEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "event": {
+          "const": "media.ready",
+          "type": "string"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/MediaVariant"
+          },
+          "maxItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "itemIds",
+        "truncated",
+        "variants"
+      ],
+      "type": "object"
+    },
+    "MediaVariant": {
+      "description": "thumbnail: long edge at most 256 px. large: long edge at most 1536 px. Neither is made larger than the picture. original: the stored file. Video and documents get a still image for thumbnail and large. The Mac core stores thumbnail and large as HEIC (PNG or JPEG where it cannot write HEIC), so read mime. An agent's view_image is sent thumbnail and large as JPEG at those sizes.",
+      "enum": [
+        "thumbnail",
+        "large",
+        "original"
+      ],
+      "type": "string"
+    },
+    "PairingOutcome": {
+      "description": "How a pairing request left pending. approved and denied: the app answered it. expired: nobody answered in time. cancelled: the asking program disconnected first.",
+      "enum": [
+        "approved",
+        "denied",
+        "expired",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "PairingRequest": {
+      "properties": {
+        "executablePath": {
+          "maxLength": 4096,
+          "minLength": 2,
+          "pattern": "^\\/",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClientKind"
+        },
+        "label": {
+          "$ref": "#/$defs/ClientLabel"
+        },
+        "name": {
+          "maxLength": 120,
+          "minLength": 1,
+          "type": "string"
+        },
+        "nameInUse": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "$ref": "#/$defs/PairingRequestID"
+        },
+        "requestedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "scopes": {
+          "items": {
+            "$ref": "#/$defs/Scope"
+          },
+          "maxItems": 6,
+          "type": "array"
+        }
+      },
+      "required": [
+        "requestId",
+        "kind",
+        "label",
+        "name",
+        "scopes",
+        "requestedAt"
+      ],
+      "type": "object"
+    },
+    "PairingRequestID": {
+      "description": "Opaque id of a pending pairing request.",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "type": "string"
+    },
+    "PaletteEntry": {
+      "description": "One color of an item's palette and the share of the picture it covers.",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "share": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "share"
+      ],
+      "type": "object"
+    },
+    "Params": {
+      "x-generic": "Params"
+    },
+    "RGB24": {
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "RequestEnvelope": {
+      "properties": {
+        "batchId": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "command": {
+          "pattern": "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$",
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/RequestID"
+        },
+        "params": {
+          "$ref": "#/$defs/Params"
+        },
+        "v": {
+          "const": 1,
+          "type": "number"
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "command",
+        "params"
+      ],
+      "type": "object"
+    },
+    "RequestID": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "ResponseEnvelope": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ResponseOk"
+        },
+        {
+          "$ref": "#/$defs/ResponseError"
+        }
+      ]
+    },
+    "ResponseError": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "const": "error",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "id",
+        "error"
+      ],
+      "type": "object"
+    },
+    "ResponseOk": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RequestID"
+        },
+        "result": {
+          "$ref": "#/$defs/Result"
+        },
+        "status": {
+          "const": "ok",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "id",
+        "result"
+      ],
+      "type": "object"
+    },
+    "Result": {
+      "x-generic": "Result"
+    },
+    "Scope": {
+      "description": "What a client may do. Agents never get settings or destroy (docs/adr/0005-agent-consent-model.md).",
+      "enum": [
+        "read",
+        "add",
+        "organize",
+        "canvas",
+        "settings",
+        "destroy"
+      ],
+      "type": "string"
+    },
+    "SimilarState": {
+      "description": "ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.",
+      "enum": [
+        "ready",
+        "pending",
+        "none"
+      ],
+      "type": "string"
+    },
+    "SyncChangesParams": {
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/SyncCursor"
+        },
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/ChangeEntity"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
+        "excludeOwn": {
+          "type": "boolean"
+        },
+        "limit": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "SyncChangesResult": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/Change"
+          },
+          "type": "array"
+        },
+        "cursor": {
+          "$ref": "#/$defs/SyncCursor"
+        },
+        "hasMore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "changes",
+        "cursor",
+        "hasMore"
+      ],
+      "type": "object"
+    },
+    "SyncCursor": {
+      "description": "A change-feed position. A cursor from another epoch fails with CURSOR_EXPIRED; resync from scratch.",
+      "properties": {
+        "epoch": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "seq": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "epoch",
+        "seq"
+      ],
+      "type": "object"
+    },
+    "SyncUpsertParams": {
+      "description": "Idempotent by (system, externalId): sending the same record twice is unchanged.",
+      "properties": {
+        "collectionId": {
+          "$ref": "#/$defs/CollectionID"
+        },
+        "force": {
+          "type": "boolean"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/UpsertRecord"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "type": "array"
+        },
+        "system": {
+          "$ref": "#/$defs/SystemSlug"
+        }
+      },
+      "required": [
+        "system",
+        "records"
+      ],
+      "type": "object"
+    },
+    "SyncUpsertResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "outcomes": {
+          "items": {
+            "$ref": "#/$defs/UpsertOutcome"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "outcomes",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "SystemSlug": {
+      "description": "Lowercase name of an external system, such as raindrop or chrome-bookmarks.",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
+      "type": "string"
+    },
+    "Tag": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "id": {
+          "$ref": "#/$defs/TagID"
+        },
+        "itemCount": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        "rev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "itemCount",
+        "createdAt",
+        "rev"
+      ],
+      "type": "object"
+    },
+    "TagID": {
+      "description": "A tag: \"tag_\" and a 26-character ULID.",
+      "pattern": "^tag_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "tag"
+    },
+    "TagOrigin": {
+      "description": "Who attached a tag: the person, on-device intelligence, or an agent.",
+      "enum": [
+        "user",
+        "auto",
+        "agent"
+      ],
+      "type": "string"
+    },
+    "TagsAddParams": {
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "itemIds"
+      ],
+      "type": "object"
+    },
+    "TagsAddResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "alreadyTagged": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created": {
+          "type": "boolean"
+        },
+        "missing": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "type": "array"
+        },
+        "tag": {
+          "$ref": "#/$defs/Tag"
+        }
+      },
+      "required": [
+        "tag",
+        "created",
+        "added",
+        "alreadyTagged",
+        "missing",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "TagsDeleteParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/TagID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "TagsDeleteResult": {
+      "properties": {
+        "activityId": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "untagged": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "untagged",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "TagsListParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "TagsListResult": {
+      "properties": {
+        "tags": {
+          "items": {
+            "$ref": "#/$defs/Tag"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tags"
+      ],
+      "type": "object"
+    },
+    "TagsRemoveParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/TagID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "itemIds"
+      ],
+      "type": "object"
+    },
+    "TagsRemoveResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notTagged": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "removed",
+        "notTagged",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "TagsRenameParams": {
+      "description": "Fails with CONFLICT (details.existingId) when another tag already has the name, ignoring case.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/TagID"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "TagsRenameResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tag": {
+          "$ref": "#/$defs/Tag"
+        }
+      },
+      "required": [
+        "tag",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "TagsUpdateParams": {
+      "description": "A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename.",
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expectedRev": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/TagID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "TagsUpdateResult": {
+      "properties": {
+        "activityId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActivityID"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tag": {
+          "$ref": "#/$defs/Tag"
+        }
+      },
+      "required": [
+        "tag",
+        "activityId"
+      ],
+      "type": "object"
+    },
+    "Timestamp": {
+      "description": "UTC timestamp, exactly yyyy-MM-ddTHH:mm:ss.SSSZ.",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$",
+      "type": "string"
+    },
+    "TransientPlace": {
+      "description": "Why the app runs from a place that will vanish: translocated by Gatekeeper, inside a temporary folder, or on a read-only disk image.",
+      "enum": [
+        "translocated",
+        "temporary",
+        "disk_image"
+      ],
+      "type": "string"
+    },
+    "UndoActivity": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ActivityID"
+        },
+        "kind": {
+          "const": "activity",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UndoBatch": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BatchID"
+        },
+        "kind": {
+          "const": "batch",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UndoTarget": {
+      "description": "One activity, or every not-yet-undone activity in a batch (newest first); an undo in the batch of another activity in it is skipped too, since the two cancel out. A client other than the app or the CLI may name only its own activity, or a batch whose every activity is its own; otherwise SCOPE_DENIED (details.reason \"not_own_activity\") and nothing changes.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/UndoActivity"
+        },
+        {
+          "$ref": "#/$defs/UndoBatch"
+        }
+      ]
+    },
+    "UpsertConflict": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "$ref": "#/$defs/UpsertConflictReason"
+        },
+        "status": {
+          "const": "conflict",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "UpsertConflictReason": {
+      "enum": [
+        "edited_locally",
+        "linked_elsewhere"
+      ],
+      "type": "string"
+    },
+    "UpsertCreated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "created",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UpsertFailed": {
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ApiError"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "failed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "error"
+      ],
+      "type": "object"
+    },
+    "UpsertOutcome": {
+      "description": "One per record, in record order.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/UpsertCreated"
+        },
+        {
+          "$ref": "#/$defs/UpsertUpdated"
+        },
+        {
+          "$ref": "#/$defs/UpsertUnchanged"
+        },
+        {
+          "$ref": "#/$defs/UpsertConflict"
+        },
+        {
+          "$ref": "#/$defs/UpsertFailed"
+        }
+      ]
+    },
+    "UpsertRecord": {
+      "properties": {
+        "externalId": {
+          "maxLength": 256,
+          "minLength": 1,
+          "type": "string"
+        },
+        "externalUrl": {
+          "$ref": "#/$defs/HttpUrl"
+        },
+        "input": {
+          "$ref": "#/$defs/AddInput"
+        },
+        "tags": {
+          "items": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "type": "array"
+        }
+      },
+      "required": [
+        "externalId",
+        "input"
+      ],
+      "type": "object"
+    },
+    "UpsertUnchanged": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "unchanged",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UpsertUpdated": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/ItemID"
+        },
+        "index": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "const": "updated",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "index",
+        "id"
+      ],
+      "type": "object"
+    },
+    "UrlExpect": {
+      "description": "What a url input is. link: store a link, fetch nothing. media: download it during items.add and store the bytes as a data input would be stored.",
+      "enum": [
+        "link",
+        "media"
+      ],
+      "type": "string"
+    },
+    "ValidationIssue": {
+      "properties": {
+        "message": {
+          "maxLength": 500,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "message"
+      ],
+      "type": "object"
+    },
+    "WatchedFolder": {
+      "description": "A folder Squurl watches: only its top level, and only what appears after it was added (including what appeared while Squurl was closed).",
+      "properties": {
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "after": {
+          "$ref": "#/$defs/WatchedFolderAfter"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "displayPath": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/WatchedFolderID"
+        },
+        "kind": {
+          "$ref": "#/$defs/WatchedFolderKind"
+        },
+        "lastArrivedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "screenshots": {
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/$defs/WatchedFolderState"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "displayPath",
+        "name",
+        "after",
+        "kind",
+        "state",
+        "added",
+        "screenshots",
+        "clientId"
+      ],
+      "type": "object"
+    },
+    "WatchedFolderAfter": {
+      "description": "What happens to a file once the library holds its copy: leave keeps it where it is; trash moves it to the Mac's Trash, never when adding it failed. The iPhone's folder is always trash.",
+      "enum": [
+        "leave",
+        "trash"
+      ],
+      "type": "string"
+    },
+    "WatchedFolderID": {
+      "description": "A folder Squurl watches: \"wf_\" and a 26-character ULID.",
+      "pattern": "^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "wf"
+    },
+    "WatchedFolderKind": {
+      "description": "folder: a folder the person chose. phone: the iPhone's folder in iCloud Drive.",
+      "enum": [
+        "folder",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "WatchedFolderState": {
+      "description": "watching: Squurl adds what appears in it. missing: the folder is not there (moved, deleted, its disk or iCloud Drive gone). denied: macOS does not let Squurl read it.",
+      "enum": [
+        "watching",
+        "missing",
+        "denied"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

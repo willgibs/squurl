@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The folders Squurl watches and the iPhone's folder, in the order they were added (the iPhone last), and whether iCloud Drive is on.",
+  "properties": {},
+  "title": "inbox.folders",
+  "type": "object"
+}
