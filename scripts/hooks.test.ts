@@ -14,7 +14,11 @@ afterAll(() => {
 it("the pre-push hook runs just from the top folder without git's repository variables", () => {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), "squurl-hook-")));
   dirs.push(repo);
-  const git = (...a: string[]) => spawnSync("git", a, { cwd: repo, encoding: "utf8" });
+  // Run from inside a hook, this process may carry git's variables for the real repository.
+  const clean = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
+  );
+  const git = (...a: string[]) => spawnSync("git", a, { cwd: repo, env: clean, encoding: "utf8" });
   git("init", "-q");
   mkdirSync(join(repo, "sub"));
   const bin = join(repo, "bin");
@@ -26,7 +30,7 @@ it("the pre-push hook runs just from the top folder without git's repository var
   const r = spawnSync(join(ROOT, ".githooks/pre-push"), [], {
     cwd: join(repo, "sub"),
     env: {
-      ...process.env,
+      ...clean,
       GIT_DIR: join(repo, ".git"),
       GIT_WORK_TREE: repo,
       GIT_INDEX_FILE: join(repo, ".git", "index"),
