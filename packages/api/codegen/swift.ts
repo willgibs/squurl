@@ -509,6 +509,8 @@ export class SwiftEmitter {
       urlFetchMaxRedirects: number;
       trashDaysBeforeDeletion: number;
       activityKeepDays: number;
+      maxWatchedFolders: number;
+      watchedExtensions: readonly string[];
     },
     apiVersion: string,
   ): string {
@@ -543,6 +545,10 @@ export class SwiftEmitter {
       `    public static let trashDaysBeforeDeletion = ${limits.trashDaysBeforeDeletion}`,
       "    /// Days the activity log keeps an activity and the feed a deletion marker (ACTIVITY_KEEP_DAYS).",
       `    public static let activityKeepDays = ${limits.activityKeepDays}`,
+      "    /// The most folders of kind folder Squurl watches; the iPhone's entry is beside them.",
+      `    public static let maxWatchedFolders = ${limits.maxWatchedFolders}`,
+      "    /// The names a watched folder takes, lower case without the dot (WATCHED_EXTENSIONS).",
+      `    public static let watchedExtensions: [String] = [${limits.watchedExtensions.map(str).join(", ")}]`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

@@ -376,6 +376,46 @@ export const commandTable = {
     mcp: false,
     layer: "service",
   },
+  "inbox.folders": {
+    name: "inbox.folders",
+    summary: "The folders Squurl watches and the iPhone's folder, in the order they were added (the iPhone last), and whether iCloud Drive is on.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "inbox.addFolder": {
+    name: "inbox.addFolder",
+    summary: "Watches a folder (its top level, only what appears from now on), or with kind phone sets up the iPhone's folder in iCloud Drive. Refused INVALID not_a_folder, disk_root, home_folder, inside_library, phone_folder, too_many_folders or icloud_drive_off, CONFLICT already_watched or newer_settings.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "inbox.updateFolder": {
+    name: "inbox.updateFolder",
+    summary: "Changes a watched folder's after or its path (checked as inbox.addFolder checks one; what is already at the new place is not added). The iPhone's folder is refused INVALID phone_fixed.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "inbox.removeFolder": {
+    name: "inbox.removeFolder",
+    summary: "Stops watching a folder and answers its record; what it added stays in the library, and its files are left alone.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
+  "inbox.restoreFolder": {
+    name: "inbox.restoreFolder",
+    summary: "Brings back a folder removed since the app started, as it was: its id, count, client and what it had seen. Refused NOT_FOUND, CONFLICT already_watched or INVALID too_many_folders.",
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  },
   "app.info": {
     name: "app.info",
     summary: "The app's version, build and whether it runs from a temporary place.",
@@ -459,6 +499,11 @@ export interface CommandMap {
   "inbox.failed": { params: T.InboxFailedParams; result: T.InboxFailedResult };
   "inbox.retry": { params: T.InboxEntryParams; result: T.InboxRetryResult };
   "inbox.discard": { params: T.InboxEntryParams; result: T.InboxDiscardResult };
+  "inbox.folders": { params: T.InboxFoldersParams; result: T.InboxFoldersResult };
+  "inbox.addFolder": { params: T.InboxAddFolderParams; result: T.InboxFolderResult };
+  "inbox.updateFolder": { params: T.InboxUpdateFolderParams; result: T.InboxFolderResult };
+  "inbox.removeFolder": { params: T.InboxFolderParams; result: T.InboxFolderResult };
+  "inbox.restoreFolder": { params: T.InboxFolderParams; result: T.InboxFolderResult };
   "app.info": { params: T.AppInfoParams; result: T.AppInfoResult };
   "library.storage": { params: T.LibraryStorageParams; result: T.LibraryStorageResult };
   "extension.browsers": { params: T.ExtensionBrowsersParams; result: T.ExtensionBrowsersResult };

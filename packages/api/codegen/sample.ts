@@ -148,6 +148,10 @@ export class Sampler {
       return this.pick(["01JD3T6W2K8M4N6P8Q0R2S4T6V", "20261113-093000-123456"]);
     }
     if (t.pattern === "^[A-Za-z][A-Za-z_]{0,63}$") return this.pick(["bad_entry", "INVALID"]);
+    // Watched folder ids: "wf_" and a ULID, kept by the service (no hand-written Swift id type).
+    if (t.pattern === "^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$") {
+      return this.pick(["wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "wf_7ZZZZZZZZZZZZZZZZZZZZZZZZZ"]);
+    }
     if (t.pattern) throw new Error(`sample.ts: add a generator for pattern ${t.pattern}`);
     const lo = t.minLength ?? 0;
     // Mostly short; sometimes exactly at the limit, in code points, emoji included.

@@ -97,6 +97,10 @@ export const Scope = named(
 export const ClientKind = named(
   "ClientKind",
   z.enum(["app", "agent", "extension", "cli", "phone"]),
+  {
+    description:
+      "app: the Squurl window. agent: an agent app over MCP. extension: the browser extension. cli: the command line. phone: a capture source that only adds, the iPhone or a folder Squurl watches; its record's setup (iphone or watch_folder) says which.",
+  },
 );
 
 /**

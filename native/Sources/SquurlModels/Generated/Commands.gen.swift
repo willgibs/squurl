@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.19.0"
+    public static let version = "0.20.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -22,6 +22,10 @@ extension API {
         public static let trashDaysBeforeDeletion = 30
         /// Days the activity log keeps an activity and the feed a deletion marker (ACTIVITY_KEEP_DAYS).
         public static let activityKeepDays = 30
+        /// The most folders of kind folder Squurl watches; the iPhone's entry is beside them.
+        public static let maxWatchedFolders = 16
+        /// The names a watched folder takes, lower case without the dot (WATCHED_EXTENSIONS).
+        public static let watchedExtensions: [String] = ["png", "jpg", "jpeg", "gif", "webp", "heic", "avif", "svg", "mp4", "mov", "webm", "webloc", "url", "txt"]
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -341,6 +345,41 @@ extension API {
             public static let info = CommandInfo(name: "inbox.discard", scope: .settings, mutates: false, mcp: false, layer: .service)
         }
 
+        /// The folders Squurl watches and the iPhone's folder, in the order they were added (the iPhone last), and whether iCloud Drive is on.
+        public enum InboxFolders: APICommand {
+            public typealias Params = API.InboxFoldersParams
+            public typealias Result = API.InboxFoldersResult
+            public static let info = CommandInfo(name: "inbox.folders", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Watches a folder (its top level, only what appears from now on), or with kind phone sets up the iPhone's folder in iCloud Drive. Refused INVALID not_a_folder, disk_root, home_folder, inside_library, phone_folder, too_many_folders or icloud_drive_off, CONFLICT already_watched or newer_settings.
+        public enum InboxAddFolder: APICommand {
+            public typealias Params = API.InboxAddFolderParams
+            public typealias Result = API.InboxFolderResult
+            public static let info = CommandInfo(name: "inbox.addFolder", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Changes a watched folder's after or its path (checked as inbox.addFolder checks one; what is already at the new place is not added). The iPhone's folder is refused INVALID phone_fixed.
+        public enum InboxUpdateFolder: APICommand {
+            public typealias Params = API.InboxUpdateFolderParams
+            public typealias Result = API.InboxFolderResult
+            public static let info = CommandInfo(name: "inbox.updateFolder", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Stops watching a folder and answers its record; what it added stays in the library, and its files are left alone.
+        public enum InboxRemoveFolder: APICommand {
+            public typealias Params = API.InboxFolderParams
+            public typealias Result = API.InboxFolderResult
+            public static let info = CommandInfo(name: "inbox.removeFolder", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
+        /// Brings back a folder removed since the app started, as it was: its id, count, client and what it had seen. Refused NOT_FOUND, CONFLICT already_watched or INVALID too_many_folders.
+        public enum InboxRestoreFolder: APICommand {
+            public typealias Params = API.InboxFolderParams
+            public typealias Result = API.InboxFolderResult
+            public static let info = CommandInfo(name: "inbox.restoreFolder", scope: .settings, mutates: false, mcp: false, layer: .service)
+        }
+
         /// The app's version, build and whether it runs from a temporary place.
         public enum AppInfo: APICommand {
             public typealias Params = API.AppInfoParams
@@ -416,6 +455,11 @@ extension API {
             InboxFailed.info,
             InboxRetry.info,
             InboxDiscard.info,
+            InboxFolders.info,
+            InboxAddFolder.info,
+            InboxUpdateFolder.info,
+            InboxRemoveFolder.info,
+            InboxRestoreFolder.info,
             AppInfo.info,
             LibraryStorage.info,
             ExtensionBrowsers.info,

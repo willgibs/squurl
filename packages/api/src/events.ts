@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { PairingOutcome, PairingRequest, PairingRequestID } from "./clients.ts";
 import { ActivityTouched } from "./history.ts";
+import { WatchedFolderID, WatchedFolderKind } from "./inbox.ts";
 import { MediaVariant } from "./items.ts";
 import { ActivityID, BatchID, ClientID, ClientKind, ItemID, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
@@ -126,9 +127,26 @@ export const Event = named(
         clientId: ClientID.optional(),
       }),
     ),
+    named(
+      "InboxArrivedEvent",
+      z.object({
+        event: z.literal("inbox.arrived"),
+        at: Timestamp,
+        /** The watched folder the batch came from (inbox.folders). */
+        folderId: WatchedFolderID,
+        /** The folder's name, as inbox.folders answers it. */
+        name: z.string().min(1).max(255),
+        /** phone: the batch came from the iPhone's folder. */
+        kind: WatchedFolderKind,
+        /** This batch's count: files added or found already in the library; refused files are not counted. */
+        count: z.int().positive(),
+        /** The items, up to 1000. */
+        itemIds: z.array(ItemID).max(1000),
+      }),
+    ),
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
   },
 );

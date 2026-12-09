@@ -33,7 +33,9 @@ and `ItemFilter` loses the single forms `collectionId` and `tagId` (use `collect
 `tagIds`; an old field is now ignored like any unknown key); see "Windowed queries"; in 0.18.0 the
 code RATE_LIMITED, the app-level service's limit on how fast an agent or the command line may
 call; see "Conventions"; in 0.19.0 `labels` on `Item`, what a picture shows, searched like its
-text, and the `MatchField` `label`; see "Picture analysis" and "Why an item matched").
+text, and the `MatchField` `label`; see "Picture analysis" and "Why an item matched"; in 0.20.0
+folders Squurl watches: `inbox.folders` and the four commands that change the list, and their
+rules; see "Folders Squurl watches").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -119,11 +121,12 @@ is the only user of roots (`docs/protocols/inbox-spool.md`). Without roots the k
 characters) and comes back on the response; `batchId` groups calls so they undo together.
 Response `{ status: "ok", id, result }` or `{ status: "error", id, error }`, where `error` is
 `{ code, message, retryable?, issues?, details? }`. Codes: INVALID (with `issues`; `details.reason:
-"too_large"` for a request over the size limit on the socket), UNKNOWN_COMMAND, NOT_FOUND,
+"too_large"` for a request over the size limit on the socket, and the watched folders' reasons
+under "Folders Squurl watches"), UNKNOWN_COMMAND, NOT_FOUND,
 CONFLICT (`details.reason`: `stale_rev`, `nesting`, `name_taken`, `already_undone`,
 `changed_since`, `depends_on_later`, `siblings_changed` (a `collections.reorder` whose `ids` are
-not exactly that level's collections), and from the service `label_taken`, `revoked`, `not_revoked`
-and `registry_unavailable`),
+not exactly that level's collections), and from the service `label_taken`, `revoked`, `not_revoked`,
+`registry_unavailable`, `already_watched` and `newer_settings`),
 SCOPE_DENIED (`details.reason`: `not_own_activity`, `not_own_batch` (a `batchId` another client
 already wrote in; a batch belongs to the client that first wrote in it), `force_not_allowed`,
 `command_not_allowed`, or none for a missing scope), CURSOR_EXPIRED, LIBRARY_LOCKED (retryable; `details.reason: "busy"`
@@ -665,6 +668,74 @@ changes nothing. It fails with NOT_FOUND for a browser not on this Mac, CONFLICT
 while blocked, and CONFLICT `registry_unavailable` as the `clients.*` commands do. Every browser
 is off until the person turns it on; `clients.resetRegistry` keeps on what was on and makes the
 `extension` client again at once.
+
+## Folders Squurl watches
+
+Five more service commands, for the app alone, keep the folders Squurl watches and the iPhone's
+folder: a setting of this Mac, kept by the app-level service (never in the library, never in the
+activity, not undoable; an agent, the command line or the extension gets SCOPE_DENIED as for any
+settings command). `inbox.folders` answers `{ folders, iCloudDrive }`: the folders in the order
+they were added, the iPhone's entry last, and `iCloudDrive` `on` or `off` (whether iCloud Drive's
+Shortcuts folder is on this Mac). A `WatchedFolder` has `id` (`wf_` and a ULID), `path`
+(absolute), `displayPath` (the path with the home folder written as `~`; for the iPhone's entry
+the words `iCloud Drive/Shortcuts/Squurl`), `name` (the last part of the path), `after` (`leave`
+or `trash`), `kind` (`folder` or `phone`), `state` (`watching`, `missing` or `denied`),
+`lastArrivedAt` (absent until the first arrival), `added`, `screenshots` (the folder the Mac saves
+screenshots in) and `clientId`.
+
+What is watched: the top level of the folder only, never a folder inside it, and only what appears
+after the folder was added, including what appeared while Squurl was closed (added at the next
+launch). A file is taken by its name, from `WATCHED_EXTENSIONS`: the eleven kinds a drop on the
+window takes (`png`, `jpg`, `jpeg`, `gif`, `webp`, `heic`, `avif`, `svg`, `mp4`, `mov`, `webm`),
+and a file that holds exactly one web address, which becomes a link (`items.add` `url`, nothing
+fetched): `.webloc`, `.url`, and a `.txt` of at most 4,096 bytes of UTF-8 whose whole content,
+trimmed of white space, is one http or https address. Any other file is skipped without a word.
+A file already in the library counts as added. With `after: trash` the file moves to the Mac's
+Trash only once the library holds its copy, never when adding it failed; the iPhone's folder
+always behaves as `trash`. Each folder adds as its own client of kind `phone` (setup
+`watch_folder`, named with the folder's `name`), and the iPhone as one (setup `iphone`, named
+"iPhone"), so the activity and the `changes` event's `clientId` say where an item came from; a
+reader tells a folder from the iPhone by `kind` or the client's `setup`, never by the client's
+kind.
+
+`inbox.addFolder { path, after? }` (`after` defaults to `leave`) answers `{ folder }`. Paths are
+compared after symbolic links are resolved, and the checks run in this order, each refused with
+its `details.reason`: INVALID `not_a_folder` ("This isn't a folder."), `disk_root` ("Choose a
+folder, not a whole disk."), `home_folder` ("Choose a folder inside your home folder, not the home
+folder itself."), `inside_library` (the library's package or anything inside it: "Squurl can't
+watch a folder inside its library."), `phone_folder` ("This folder is for saves from your
+iPhone."), CONFLICT `already_watched` ("Squurl already watches this folder."), INVALID
+`too_many_folders` (16 of kind `folder`; the iPhone's entry is beside them: "Squurl can watch at
+most 16 folders."), and CONFLICT `newer_settings` ("These settings were written by a newer
+version of Squurl. Update Squurl to change them.") from every command that changes the list while
+the stored list was written by a newer Squurl, which is left untouched. `inbox.addFolder { kind:
+"phone" }` sets up the iPhone's folder: the service finds iCloud Drive and makes the folder there
+if it is absent; INVALID `icloud_drive_off` ("Squurl can't find iCloud Drive's Shortcuts folder on
+this Mac.") when iCloud Drive or its Shortcuts folder is not there, CONFLICT `already_watched` when
+the iPhone is set up, and INVALID (with `issues`) for a `path`, or an `after` other than `trash`.
+When iCloud Drive is turned off later, the iPhone's entry reads `missing`.
+
+`inbox.updateFolder { id, after?, path? }` answers `{ folder }`. A new `path` passes the checks of
+`inbox.addFolder` (not `too_many_folders`); the id, `after`, `added`, `lastArrivedAt` and the client
+are kept, `name`, `displayPath` and the client's name follow the new path, and what is already at
+the new place is not added. The iPhone's entry is refused INVALID `phone_fixed` ("The iPhone's
+folder can't be changed."). `inbox.removeFolder { id }` answers the removed `{ folder }`: what it
+added stays in the library, its files are left alone, and its client record stays (with no token,
+it cannot connect), so the activity still names it. `inbox.restoreFolder { id }` brings back a
+folder removed since the app started, exactly as it was, including what it had seen, so a file that
+appeared in between is added; removed records are kept in memory only, until the app quits. It is
+refused NOT_FOUND for an id not removed in this run, CONFLICT `already_watched` when its path is
+watched again and INVALID `too_many_folders` when the list is full; the place is not checked again
+(a folder that has gone comes back `missing`). An `inbox.updateFolder` or `inbox.removeFolder` of
+an id not on the list is NOT_FOUND.
+
+The event `inbox.arrived { folderId, name, kind, count, itemIds }` (the interface only, never
+agents) is sent when a folder finishes a batch: `count` is that batch's, files added or found
+already in the library (a refused file does not count), and `itemIds` holds up to 1000 of them.
+There is no replay and no list of past arrivals: for what arrived while the window was closed or
+Squurl was not running, the window compares each folder's `added` with the number it last saw.
+The mock core starts with no folders and the iPhone not set up; its folders are a fixed table under
+its home (`MOCK_WATCH_PLACES`), which the socket adapter also makes under its temporary home.
 
 ## The Mac bridge
 

@@ -1,0 +1,37 @@
+{
+  "$defs": {
+    "WatchedFolderAfter": {
+      "description": "What happens to a file once the library holds its copy: leave keeps it where it is; trash moves it to the Mac's Trash, never when adding it failed. The iPhone's folder is always trash.",
+      "enum": [
+        "leave",
+        "trash"
+      ],
+      "type": "string"
+    },
+    "WatchedFolderID": {
+      "description": "A folder Squurl watches: \"wf_\" and a 26-character ULID.",
+      "pattern": "^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Changes a watched folder's after or its path (checked as inbox.addFolder checks one; what is already at the new place is not added). The iPhone's folder is refused INVALID phone_fixed.",
+  "properties": {
+    "after": {
+      "$ref": "#/$defs/WatchedFolderAfter"
+    },
+    "id": {
+      "$ref": "#/$defs/WatchedFolderID"
+    },
+    "path": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "title": "inbox.updateFolder",
+  "type": "object"
+}
