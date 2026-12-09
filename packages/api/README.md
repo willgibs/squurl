@@ -292,7 +292,8 @@ cores' unit tests) is the reference; what a word is:
   syllables are read as their jamo.)
 - The Swift core gets this rule from its own tokenizer, built on the system's ICU; the mock
   writes it out (`packages/core-mock/src/text-search.ts`). Checked over every code point
-  assigned in Unicode 16.0, alone and between two letters, the two cores agree on all of them.
+  assigned in Unicode 16.0, between two Latin letters, between two Han characters and before a
+  mark, the two cores agree on all of them.
 
 Known limits: the Swift core's index follows the Unicode version of the macOS that wrote it, so
 a character added to Unicode later (Unicode 17.0 on macOS 26) can be read differently by the two
