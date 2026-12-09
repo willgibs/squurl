@@ -16,21 +16,36 @@ import Testing
         #expect(MCP.configuration(label: nil, log: { _ in }).serverVersion == AppVersion.current)
     }
 
-    @Test func theAppVersionMatchesTheXcodeProject() throws {
+    /// Every value of one build setting in project.yml (a configuration could override the base).
+    private func projectSettings(_ name: String) throws -> [String] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let project = try String(
             contentsOf: root.appendingPathComponent("App/project.yml"), encoding: .utf8)
-        // Every MARKETING_VERSION line (a configuration could override the base one).
-        let versions = project.split(separator: "\n").compactMap { line -> String? in
+        return project.split(separator: "\n").compactMap { line -> String? in
             let parts = line.split(separator: ":", maxSplits: 1)
-            guard parts.count == 2,
-                parts[0].trimmingCharacters(in: .whitespaces) == "MARKETING_VERSION"
+            guard parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == name
             else { return nil }
             return parts[1].trimmingCharacters(in: .whitespaces.union(["\""]))
         }
+    }
+
+    @Test func theAppVersionMatchesTheXcodeProject() throws {
+        let versions = try projectSettings("MARKETING_VERSION")
         #expect(!versions.isEmpty)
         #expect(versions.allSatisfy { $0 == AppVersion.current }, "\(versions)")
+    }
+
+    /// The build number is the version worked out as major * 10000 + minor * 100 + patch
+    /// ("1.0" is 10000, "1.0.1" 10001, "1.1" 10100), the number the update feed compares.
+    @Test func theBuildNumberIsWorkedOutFromTheVersion() throws {
+        let parts = AppVersion.current.split(separator: ".").map { Int($0) }
+        #expect((2...3).contains(parts.count) && parts.allSatisfy { $0 != nil && $0! < 100 })
+        let numbers = parts.compactMap { $0 } + [0]
+        let expected = numbers[0] * 10000 + numbers[1] * 100 + numbers[2]
+        let builds = try projectSettings("CURRENT_PROJECT_VERSION")
+        #expect(!builds.isEmpty)
+        #expect(builds.allSatisfy { $0 == String(expected) }, "\(builds) for \(AppVersion.current)")
     }
 
     @Test(arguments: API.ItemScope.allCases.map(\.rawValue))

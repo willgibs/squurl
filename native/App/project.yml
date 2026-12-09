@@ -30,8 +30,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.squurl.app
         PRODUCT_NAME: Squurl
-        MARKETING_VERSION: "0.0.0"
-        CURRENT_PROJECT_VERSION: "1"
+        # The version as people say it ("1.0", "1.0.1"), and the build number worked out from it:
+        # major * 10000 + minor * 100 + patch, which the update feed's sparkle:version carries
+        # (a test in SquurlLinkTests holds the rule and AppVersion.current to them).
+        MARKETING_VERSION: "0.9"
+        CURRENT_PROJECT_VERSION: "900"
+        # The update key's public half (Info.plist SUPublicEDKey). Empty until the key is made:
+        # while it is empty the updater never starts and the app makes no update request.
+        SQUURL_UPDATE_PUBLIC_KEY: ""
         # Info.plist, written out rather than generated: Xcode would derive CFBundleName from
         # PRODUCT_NAME. The name a person sees (menu bar, Dock, app switcher, About) is
         # SQUURL_APP_NAME, set per configuration, and nothing else follows it.
