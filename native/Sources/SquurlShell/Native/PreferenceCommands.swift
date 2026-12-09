@@ -27,20 +27,47 @@ public struct PreferenceFile: Sendable {
     }
 
     /// Every stored value. A file that is missing, unreadable, larger than 1 MiB or not a table
-    /// within the bounds reads as empty, and the next write replaces it: damage costs the
-    /// choices, never a launch, and nothing is said.
+    /// within the bounds reads as empty: damage costs the choices, never a launch, and nothing is
+    /// said. The next write moves such a file aside first (`set`).
     public func load() -> [String: String] {
+        if case .values(let values) = stored() { return values }
+        return [:]
+    }
+
+    /// What `preferences.json` holds, as `load` and `set` judge it.
+    enum Stored: Equatable {
+        case values([String: String])
+        case missing
+        /// A regular file of this user's that cannot be read as preferences: kept aside.
+        case unusable
+        /// A link, a FIFO or another's file: not the person's choices, replaced as before.
+        case foreign
+    }
+
+    func stored() -> Stored {
         // As `window.json`: a regular file of this user's, opened without following a link or
         // blocking (a FIFO), and read no further than the cap.
         let folder = url.deletingLastPathComponent().path(percentEncoded: false)
-        guard
-            case .data(let data) = PrivateFile.read(
-                supportFolder: folder, [url.lastPathComponent], maxBytes: Self.maxFileBytes),
+        let outcome = PrivateFile.read(
+            supportFolder: folder, [url.lastPathComponent], maxBytes: Self.maxFileBytes)
+        if outcome == .missing { return .missing }
+        guard case .data(let data) = outcome,
             let values = try? JSONDecoder().decode([String: String].self, from: data),
             values.count <= Self.maxKeys,
             values.allSatisfy({ Self.isKey($0.key) && $0.value.utf8.count <= Self.maxValueBytes })
-        else { return [:] }
-        return values
+        else {
+            var info = stat()
+            let own =
+                lstat(url.path(percentEncoded: false), &info) == 0
+                && info.st_mode & S_IFMT == S_IFREG && info.st_uid == geteuid()
+            return own ? .unusable : .foreign
+        }
+        return .values(values)
+    }
+
+    /// Where an unusable `preferences.json` is kept before a new one is written; one is kept.
+    public var asideURL: URL {
+        url.deletingLastPathComponent().appending(path: url.lastPathComponent + ".unreadable")
     }
 
     /// Stores `value` under `key`, or removes the key when `value` is nil, and writes the file
@@ -53,7 +80,9 @@ public struct PreferenceFile: Sendable {
                 "a preference key is 1 to \(Self.maxKey) characters: a lowercase letter, then"
                     + " letters, digits, '.', '_', ':' or '-'")
         }
-        var values = load()
+        let stored = stored()
+        var values: [String: String] = [:]
+        if case .values(let kept) = stored { values = kept }
         if let value {
             guard value.utf8.count <= Self.maxValueBytes else {
                 throw BridgeError.badRequest(
@@ -71,6 +100,13 @@ public struct PreferenceFile: Sendable {
         }
         guard value == nil || data.count <= Self.maxFileBytes else {
             throw BridgeError.badRequest("the preferences would pass \(Self.maxFileBytes) bytes")
+        }
+        // A file that could not be read is the person's, perhaps written by a newer Squurl:
+        // it is moved aside (over an older one) before anything replaces it, never destroyed.
+        if stored == .unusable {
+            guard
+                rename(url.path(percentEncoded: false), asideURL.path(percentEncoded: false)) == 0
+            else { throw BridgeError.failed("the preferences were not saved") }
         }
         // Atomic, as `window.json`: a new file renamed over the old one (or over a link in its
         // place, never through it). Only this user may write it, as `load` asks.

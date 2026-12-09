@@ -107,6 +107,8 @@ public final class LibraryStore: Sendable {
         guard creating || FileManager.default.fileExists(atPath: package.databaseURL.path) else {
             throw StoreError.integrityCheckFailed(["squurl.db is missing"])
         }
+        // Before anything is written: a database a newer Squurl migrated is left as it is.
+        if !creating { try refuseNewerDatabase(package, options: options) }
         // Before anything is written: a linked folder would take the writes (and the pruning).
         try package.checkFolders()
         try package.ensureFolders()
@@ -145,15 +147,8 @@ public final class LibraryStore: Sendable {
             }
 
             let migrator = Schema.migrator(extra: options.extraMigrations)
-            let (superseded, applied, complete) = try pool.read { db in
-                (
-                    try migrator.hasBeenSuperseded(db), try migrator.appliedIdentifiers(db),
-                    try migrator.hasCompletedMigrations(db)
-                )
-            }
-            guard !superseded else {
-                throw StoreError.newerFormat(
-                    found: Schema.formatVersion + 1, supported: Schema.formatVersion)
+            let (applied, complete) = try pool.read { db in
+                (try migrator.appliedIdentifiers(db), try migrator.hasCompletedMigrations(db))
             }
             if !complete {
                 if !applied.isEmpty {
@@ -192,6 +187,31 @@ public final class LibraryStore: Sendable {
             try? pool.close()
             if let error = error as? DatabaseError, let damaged = damaged(error) { throw damaged }
             throw error
+        }
+    }
+
+    /// Refuses a database that holds a migration this build does not know (a newer Squurl wrote
+    /// it), looking through a read-only connection, so nothing in the package changes.
+    private static func refuseNewerDatabase(_ package: LibraryPackage, options: OpenOptions)
+        throws
+    {
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.busyMode = .timeout(5)
+        configuration.label = "squurl.ledger"
+        let superseded: Bool
+        do {
+            let queue = try DatabaseQueue(
+                path: package.databaseURL.path, configuration: configuration)
+            defer { try? queue.close() }
+            let migrator = Schema.migrator(extra: options.extraMigrations)
+            superseded = try queue.read { db in try migrator.hasBeenSuperseded(db) }
+        } catch let error as DatabaseError {
+            throw damaged(error) ?? error
+        }
+        guard !superseded else {
+            throw StoreError.newerFormat(
+                found: Schema.formatVersion + 1, supported: Schema.formatVersion)
         }
     }
 
