@@ -164,6 +164,14 @@ struct PreferenceRig {
         #expect(try Data(contentsOf: rig.store.asideURL) == bytes)
     }
 
+    /// A key a newer page wrote, which this build's page does not know, is kept by every write.
+    @Test func aKeyThisBuildDoesNotKnowIsKept() throws {
+        let rig = try PreferenceRig()
+        try Data(#"{"later.feature":"{\"on\":true}"}"#.utf8).write(to: rig.store.url)
+        try rig.store.set("grid.size", to: "3")
+        #expect(rig.store.load() == ["later.feature": #"{"on":true}"#, "grid.size": "3"])
+    }
+
     /// One file is kept aside: a later unusable file replaces an older one.
     @Test func anOlderFileAsideIsReplaced() throws {
         let rig = try PreferenceRig()
