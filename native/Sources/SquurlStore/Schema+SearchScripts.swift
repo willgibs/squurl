@@ -4,8 +4,10 @@ import SquurlICU
 
 extension Schema {
     /// How `item_search` splits and folds words: the one definition it and `items.matches`'s
-    /// scratch table are built from, the FTS5 tokenizer `SearchWords` registers. Changing the
-    /// rule takes a new name and a migration that rebuilds `item_search`.
+    /// scratch table are built from, the FTS5 tokenizer `SearchWords` registers. From the first
+    /// release on, changing the rule takes a new name and a migration that rebuilds
+    /// `item_search`; before it, v15 rebuilt the index under the same name (no library outside
+    /// this build held an index made by the older rule).
     static let searchTokenizer = "squurl"
 
     /// Words are found in every script (API 0.21.0): `item_search` is built again with the
@@ -22,6 +24,12 @@ extension Schema {
                 DROP TRIGGER tags_rename_search;
                 """)
         try buildItemSearch(db, tokenizer: searchTokenizer)
+    }
+
+    /// Text is composed before its words are read (API 0.23.0): the `squurl` rule changed, so
+    /// `item_search` is built again as v14 built it, in this migration's transaction.
+    static func v15SearchComposed(_ db: Database) throws {
+        try v14SearchScripts(db)
     }
 }
 

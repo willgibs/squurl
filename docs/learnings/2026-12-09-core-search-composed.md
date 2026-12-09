@@ -1,0 +1,4 @@
+- 2026-12-09 (search composed, contract 0.23.0): CoreFoundation's `CFStringNormalize` form C is wrong for supplementary code points (U+10041 U+0301 gives U+00C1; U+13046 U+3099 gives U+3094): it composes with the low 16 bits. SquurlWords.c composes through ICU's `unorm2_getNFCInstance`/`unorm2_normalize`, which libicucore exports (see the SDK's libicucore.tbd) but no SDK header declares; the declarations are written in the file.
+- Swift's `String ==` is canonical equivalence (`"か\u{3099}" == "が"` is true): a test of composition compares `unicodeScalars`, never strings.
+- The every-code-point comparison of the cores can compare places too: print the C tokenizer's byte offsets, turn them into code points against the input line, and diff with the mock's `wordSpans` (lane log core-search-composed: probe.c, allcp.mjs, diff.py).
+- `just bench report` takes about 25 minutes on a busy Mac (adding 50,000 items is most of it); plan the before and after runs around it.

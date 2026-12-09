@@ -406,6 +406,42 @@
     {
       "item": { "note": "서울 디자인" },
       "queries": [["서우", true], ["디자", true], ["울서", false]]
+    },
+    {
+      "item": { "note": "がいど" },
+      "queries": [["がいど", true], ["が", true], ["か", false], ["が", true]]
+    },
+    {
+      "item": { "note": "がいど" },
+      "queries": [["がい", true], ["がいど", true]]
+    },
+    {
+      "item": { "note": "ぱん" },
+      "queries": [["ぱん", true], ["は", false]]
+    },
+    {
+      "item": { "note": "ぱん" },
+      "queries": [["ぱん", true]]
+    },
+    {
+      "item": { "fileName": "ガイド.png" },
+      "queries": [["ガイド", true], ["ｶﾞｲﾄﾞ", true], ["カ", false]]
+    },
+    {
+      "item": { "note": "ガイド" },
+      "queries": [["ガイド", true]]
+    },
+    {
+      "item": { "note": "한글" },
+      "queries": [["한글", true], ["한", true], ["글", false]]
+    },
+    {
+      "item": { "note": "한글" },
+      "queries": [["한", true], ["한글", true]]
+    },
+    {
+      "item": { "note": "ｶ゙ｲﾄﾞ" },
+      "queries": [["ガイド", true]]
     }
   ]
 }

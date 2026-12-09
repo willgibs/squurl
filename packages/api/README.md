@@ -39,7 +39,8 @@ rules; see "Folders Squurl watches"; in 0.21.0 the text search's words in every 
 ignored in Greek, Cyrillic, Arabic and Hebrew as in Latin, each character a word in Chinese,
 Japanese, Thai, Lao, Khmer and Myanmar, Korean found while it is typed, full-width forms read as
 ordinary ones; see "Text search"; in 0.22.0 `color` in `ItemFilter`, the order `nearest_color` and
-`library.colors`, the library's most common colors; see "Pictures of a color").
+`library.colors`, the library's most common colors; see "Pictures of a color"; in 0.23.0 text
+is composed before its words are read, so a word typed in parts is found; see "Text search").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -267,6 +268,8 @@ with no words, such as `?!.`, matches nothing. The filter takes at most 500 char
 every word counts. The table `conformance/text-pairs.json` (scenario 39, and both
 cores' unit tests) is the reference; what a word is:
 
+- Text is composed before its words are read, so a word typed in parts is found (`か` followed
+  by U+3099 reads `が`; Unicode NFC).
 - A word is a longest run of letters (Unicode categories L*), numbers (N*) and private-use
   characters (Co), with the marks (M*) written after them. Every other character separates
   words: spaces, punctuation (an apostrophe, a hyphen, an underscore, a dot, `/`, `:`), symbols

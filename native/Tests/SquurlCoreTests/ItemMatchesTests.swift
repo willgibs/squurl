@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import SquurlModels
 import Testing
 
@@ -136,6 +137,32 @@ import Testing
             #expect(
                 got.map { Array($0.unicodeScalars) } == Array(snippet.unicodeScalars),
                 "\(text.debugDescription)")
+        }
+    }
+
+    /// A word written in parts is highlighted whole: the marks FTS5 places through the `squurl`
+    /// tokenizer, asked as `textMatches` asks it, cover every code point of the word in the
+    /// stored text (the mock's `text-search.test.ts`, same table).
+    @Test func partsAreHighlightedWhole() throws {
+        let queue = try DatabaseQueue(configuration: .searchWords)
+        try queue.write { db in
+            try db.execute(sql: "CREATE VIRTUAL TABLE m USING fts5(text, tokenize = 'squurl')")
+            for (text, query, marked) in [
+                ("x \u{304B}\u{3099} y", "が", "x \u{1}\u{304B}\u{3099}\u{2} y"),
+                ("\u{30AB}\u{3099}\u{30A4}", "ガ", "\u{1}\u{30AB}\u{3099}\u{2}\u{30A4}"),
+                ("\u{1112}\u{1161}\u{11AB} z", "한", "\u{1}\u{1112}\u{1161}\u{11AB}\u{2} z"),
+                ("e\u{301}t\u{E9}", "ete", "\u{1}e\u{301}t\u{E9}\u{2}"),
+            ] {
+                try db.execute(sql: "DELETE FROM m")
+                try db.execute(sql: "INSERT INTO m (text) VALUES (?)", arguments: [text])
+                let match = try #require(LibraryStore.ftsPhrases(query)?.joined(separator: " OR "))
+                let got = try String.fetchOne(
+                    db, sql: "SELECT highlight(m, 0, char(1), char(2)) FROM m WHERE m MATCH ?",
+                    arguments: [match])
+                #expect(
+                    got.map { Array($0.unicodeScalars) } == Array(marked.unicodeScalars),
+                    "\(text.debugDescription)")
+            }
         }
     }
 
