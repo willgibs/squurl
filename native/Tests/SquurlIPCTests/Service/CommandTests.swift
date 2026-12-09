@@ -50,24 +50,13 @@ import Testing
             ("library.storage", [:]),
             ("extension.browsers", [:]),
             ("extension.setBrowser", ["id": "chrome", "enabled": true]),
-        ]
-        // In the contract, not answered by the service yet (lane WF2 routes them and moves them
-        // into `calls`): every caller but the app is still refused.
-        let unrouted: [(String, [String: Any])] = [
             ("inbox.folders", [:]),
             ("inbox.addFolder", ["path": "/tmp"]),
             ("inbox.updateFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E", "after": "trash"]),
             ("inbox.removeFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
             ("inbox.restoreFolder", ["id": "wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]),
         ]
-        #expect(Set((calls + unrouted).map(\.0)) == ClientService.commands)
-        for (command, params) in unrouted {
-            for caller in [agent, cli, ext] {
-                let r = await f.call(command, params, as: caller)
-                let refused = r.code == "UNKNOWN_COMMAND" || r.code == "SCOPE_DENIED"
-                #expect(refused, "\(command) as \(caller.kind): \(r.json)")
-            }
-        }
+        #expect(Set(calls.map(\.0)) == ClientService.commands)
         for (command, params) in calls {
             for caller in [agent, cli] {
                 let r = await f.call(command, params, as: caller)

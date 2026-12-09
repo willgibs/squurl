@@ -1,0 +1,5 @@
+- 2026-12-09 (watched folders, Swift): the list lives in `SquurlIPC/Service/WatchedFolders.swift` (`watched-folders.json`), the watcher in `SquurlCore/Inbox/FolderWatcher.swift` (`Inbox/watch-state.json`); SquurlIPC cannot import SquurlCore, so the Shell and `squurl` each hold a small `WatcherLink` that turns `WatchedPlace` into `FolderWatcher.Folder`.
+- A temporary folder is reached through /var -> /private/var: every place is compared after `realpath`, and a test hands the watcher `resolvingSymlinksInPath()` paths.
+- `NSString.expandingTildeInPath` expands to the process's real home, never an injected one: replace `~` by hand with the service's home.
+- An empty or truncated `.png` is still `added` by the core; a file with mode 000 is how a test makes an add fail.
+- The socket conformance adapter must make `com~apple~CloudDocs` as well as the Shortcuts folder, or `iCloudDrive` reads `off`.

@@ -1,7 +1,6 @@
 name: watched folders restore
 description: A folder removed since the app started comes back as it was, with its id, after, count and client; restoring twice, or an id never removed, is NOT_FOUND, and a folder whose place was added again cannot be restored.
 layer: service
-mockOnly: true
 covers: [inbox.removeFolder, inbox.restoreFolder, inbox.folders]
 steps:
   - call: inbox.addFolder

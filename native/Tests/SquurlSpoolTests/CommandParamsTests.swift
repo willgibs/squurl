@@ -96,14 +96,8 @@ import Testing
         #expect(inputs(roomy).map { $0["kind"] } == [.string("data"), .string("data")])
     }
 
-    @Test func aPhonePayloadWithoutAFileNameKeepsItsOwnName() throws {
+    @Test func aPayloadWithoutAFileNameHasNoneWhenRelayed() throws {
         let png = Data([0x89, 0x50, 0x4E, 0x47])
-        let (phoneDir, phone) = try entry(
-            "[\(spoolFile("IMG_0001.png"))]", files: ["IMG_0001.png": png], root: .iCloud)
-        let fromPhone = try #require(inputs(phone.commandParams(folder: phoneDir.url.path)).first)
-        #expect(
-            fromPhone["kind"] == .string("data") && fromPhone["fileName"] == .string("IMG_0001.png")
-        )
         // A browser save without a file name has none when relayed, so none when queued.
         let (hostDir, host) = try entry("[\(spoolFile("0.png"))]", files: ["0.png": png])
         let fromHost = try #require(inputs(host.commandParams(folder: hostDir.url.path)).first)

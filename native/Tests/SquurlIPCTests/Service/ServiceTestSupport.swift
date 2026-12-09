@@ -49,6 +49,8 @@ final class Fixture {
     var library: URL?
     var home: URL?
     var walk: (@Sendable (URL) -> Int?)?
+    /// Where screenshots are saved; nil is the Desktop. Never the Mac's own setting.
+    var screenshots: String?
     private(set) var service: ClientService!
     let app = ClientIdentity.app(id: ClientID.generate())
 
@@ -81,6 +83,8 @@ final class Fixture {
         config.library = library
         if let home { config.home = home }
         if let walk { config.walk = walk }
+        let screenshots = self.screenshots
+        config.screenshots = { screenshots }
         let service = ClientService(config)
         service.setHooks(recorder.hooks)
         return service

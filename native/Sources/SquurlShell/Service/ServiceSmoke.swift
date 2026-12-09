@@ -171,6 +171,30 @@ import SquurlSpool
             "Inbox entry imported", after == before + 1 && failed?.isEmpty == true,
             "items \(before) -> \(after), failed \(failed.map { "\($0.count)" } ?? "?")")
 
+        // A file put into a watched folder of this temporary support folder is added.
+        setStep("waiting for the watched folder")
+        let watched = app.paths.supportFolder.appending(
+            path: "watched", directoryHint: .isDirectory)
+        let unwatched = await call(client, "items.query", [:])?["total"] as? Int ?? -1
+        var grown = unwatched
+        do {
+            try FileManager.default.createDirectory(at: watched, withIntermediateDirectories: true)
+            let folder = await app.appCall(
+                "inbox.addFolder", ["path": watched.path(percentEncoded: false)])
+            guard folder != nil else { throw CocoaError(.fileWriteUnknown) }
+            try drawingData("watched").write(to: watched.appending(path: "drawing.svg"))
+            let deadline = ContinuousClock.now + .seconds(importSeconds)
+            while grown <= unwatched, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(250))
+                grown = await call(client, "items.query", [:])?["total"] as? Int ?? grown
+            }
+        } catch {
+            grown = unwatched
+        }
+        check(
+            "watched folder adds a file", grown == unwatched + 1,
+            "items \(unwatched) -> \(grown)")
+
         setStep("changing while the window cannot be seen")
         checks += await whileUnseen(client, page: page)
 

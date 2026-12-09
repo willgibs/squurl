@@ -1,7 +1,6 @@
 name: watched folders
 description: The app adds, changes and removes the folders Squurl watches. A new list is empty with iCloud Drive on; an added folder answers its record (its name, its path written with ~, leave by default, watching, nothing added yet, its own client of kind phone named after it). Each bad place is refused with its reason, in the contract's order; an agent, the command-line tool that asked for settings and the extension are refused as for any settings command. The places are the fixed table both cores share under the home.
 layer: service
-mockOnly: true
 covers: [inbox.folders, inbox.addFolder, inbox.updateFolder, inbox.removeFolder]
 clients:
   agent: { kind: agent }
