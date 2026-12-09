@@ -55,6 +55,7 @@ build-native: resolve-native
         -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}" -quiet build
     @echo "built {{ xcode_derived }}/Build/Products/Release/Squurl.app"
     @s=0; grep -rqa -e SQUURL_SUPPORT -e SQUURL_SOCKET -e SQUURL_UPDATE_FEED "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents/MacOS/Squurl" "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents" || s=$?; [ "$s" -eq 1 ] || { echo "error: the release app contains a debug-only override, or is missing (grep status $s)"; exit 1; }
+    @python3 -I -c 'import pathlib, sys; sys.exit(1 if any(b"\0update: \0" in p.read_bytes() for p in pathlib.Path(sys.argv[1]).iterdir() if p.is_file()) else 0)' "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents/MacOS" || { echo "error: the release app prints the debug build's update lines"; exit 1; }
 
 # A Debug app and debug helpers for a whole session on a temporary folder (docs/dev/debug-session.md).
 build-debug: build-ui resolve-native
@@ -145,6 +146,10 @@ extension-real: resolve-native
 # Not part of verify. `report` never fails; `window` shows a window and is run by hand only.
 bench mode="judge":
     @native/App/scripts/bench.sh {{ mode }}
+
+# One whole update of the Debug app on 127.0.0.1, unseen (native/App/scripts/update-test.sh). Not part of verify.
+update-test: build-debug
+    native/App/scripts/update-test.sh
 
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override; then the
 # Debug app on a temporary folder: its name, one copy per folder, a signal during launch, the window.
