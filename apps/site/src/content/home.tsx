@@ -79,15 +79,15 @@ function Hero(): ReactElement {
           <span className="live-dot" aria-hidden="true" />
           <span>
             <strong>This is the app itself.</strong> Click into it, then scroll, click a card, open
-            one.
+            one. The pictures are public-domain works from three museums.
           </span>
         </p>
       </div>
       <div className="phone-still" role="img" aria-label="Saved images in a Squurl library">
         {PHONE_CARDS.map((column, i) => (
-          <div key={column[0]?.bg} className={i === 0 ? "phone-col" : "phone-col raised"}>
+          <div key={column[0]?.id} className={i === 0 ? "phone-col" : "phone-col raised"}>
             {column.map((art) => (
-              <div key={art.bg} className="card">
+              <div key={art.id} className="card">
                 <ArtCard art={art} />
               </div>
             ))}

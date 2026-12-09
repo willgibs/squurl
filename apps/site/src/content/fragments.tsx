@@ -16,35 +16,24 @@ import {
   PageGlyph,
   SearchGlyph,
 } from "./icons.tsx";
-import { type Art, COLLECTION_COVERS, type Cover as CoverFills, FIND_RESULTS } from "./samples.ts";
+import {
+  type Art,
+  COLLECTION_COVERS,
+  type Cover as CoverIds,
+  FIND_RESULTS,
+  gridPicture,
+} from "./samples.ts";
 
-/** A card at any width: the disc and bar are placed in fractions of the card, as drawn, and the
- * disc stays round (a nested square viewport sized by the card's width). */
+/** A card at any width: its sample picture cropped to fill, centered (an SVG image slices
+ * without a style attribute). */
 export function ArtCard({ art }: { art: Art }): ReactElement {
-  const [l, t, s, discFill] = art.disc;
-  const [barH, barFill] = art.bar;
-  const pct = (n: number) => `${Math.round(n * 1000) / 10}%`;
   return (
     <svg className="art-card" width="100%" height={art.h} aria-hidden="true">
-      <rect width="100%" height="100%" fill={art.bg} />
-      <svg
-        x={pct(l)}
-        y={pct(t)}
-        width={pct(s)}
-        viewBox="0 0 2 2"
-        preserveAspectRatio="xMinYMin meet"
-        overflow="visible"
-        aria-hidden="true"
-      >
-        <circle cx="1" cy="1" r="1" fill={discFill} />
-      </svg>
-      <rect
-        x="8%"
-        y="92%"
-        width="84%"
-        height={barH}
-        transform={`translate(0 ${-barH})`}
-        fill={barFill}
+      <image
+        href={gridPicture(art.id)}
+        width="100%"
+        height="100%"
+        preserveAspectRatio="xMidYMid slice"
       />
     </svg>
   );
@@ -134,20 +123,33 @@ export function CollectFragment(): ReactElement {
   );
 }
 
-/** A collection's cover: one tall image and two small ones (grid 2fr 1fr, gap 2). */
-function Cover({ fills }: { fills: CoverFills }) {
+/** A collection's cover: one tall image and two small ones (grid 2fr 1fr, gap 2), each cropped
+ * to fill. */
+function Cover({ ids }: { ids: CoverIds }) {
+  const [tall, top, bottom] = ids;
   return (
-    <svg
-      className="cover"
-      width="100%"
-      height="110"
-      viewBox="0 0 90 110"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <rect width="59.3" height="110" fill={fills[0]} />
-      <rect x="61.3" width="28.7" height="54" fill={fills[1]} />
-      <rect x="61.3" y="56" width="28.7" height="54" fill={fills[2]} />
+    <svg className="cover" width="100%" height="110" aria-hidden="true">
+      <image
+        href={gridPicture(tall)}
+        width="65.9%"
+        height="110"
+        preserveAspectRatio="xMidYMid slice"
+      />
+      <image
+        href={gridPicture(top)}
+        x="68.1%"
+        width="31.9%"
+        height="54"
+        preserveAspectRatio="xMidYMid slice"
+      />
+      <image
+        href={gridPicture(bottom)}
+        x="68.1%"
+        y="56"
+        width="31.9%"
+        height="54"
+        preserveAspectRatio="xMidYMid slice"
+      />
     </svg>
   );
 }
@@ -159,8 +161,8 @@ export function OrganizeFragment(): ReactElement {
     <div className="fragment-grid">
       <Panel title="Collections">
         <div className="covers">
-          {COLLECTION_COVERS.map((fills) => (
-            <Cover key={fills[0]} fills={fills} />
+          {COLLECTION_COVERS.map((ids) => (
+            <Cover key={ids[0]} ids={ids} />
           ))}
         </div>
       </Panel>
@@ -225,7 +227,7 @@ export function FindFragment(): ReactElement {
       </div>
       <div className="results">
         {FIND_RESULTS.map((art) => (
-          <div key={art.bg} className="card">
+          <div key={art.id} className="card">
             <ArtCard art={art} />
           </div>
         ))}

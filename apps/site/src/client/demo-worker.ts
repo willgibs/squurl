@@ -1,10 +1,12 @@
-// The demo's mock core, off the main thread, holding the sample library in memory only. Nothing
-// is written to storage: a reload or a new visit starts from the same seeded library.
+// The demo's mock core, off the main thread, holding the sample library in memory only: the
+// public-domain museum works of sample-library.json (written by scripts/samples.ts). Nothing is
+// written to storage: a reload or a new visit starts from the same library.
 import "./zod-jitless.ts";
 import type { RequestEnvelope } from "@squurl/api/types";
 import { type MockConnection, MockLibrary } from "@squurl/core-mock";
+import library from "./sample-library.json";
 
-export type ToWorker = { type: "init"; items: number } | { type: "req"; json: string };
+export type ToWorker = { type: "init" } | { type: "req"; json: string };
 export type FromWorker = { type: "res"; json: string } | { type: "event"; json: string };
 
 let app: MockConnection | null = null;
@@ -13,7 +15,7 @@ const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
 self.onmessage = (e: MessageEvent<ToWorker>) => {
   const m = e.data;
   if (m.type === "init") {
-    const lib = new MockLibrary({ items: m.items, name: "Sample library" });
+    const lib = new MockLibrary({ library, name: "Sample library" });
     app = lib.connect();
     app.subscribe((event) => post({ type: "event", json: JSON.stringify(event) }));
   } else if (m.type === "req" && app) {

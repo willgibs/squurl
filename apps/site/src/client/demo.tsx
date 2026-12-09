@@ -5,12 +5,13 @@ import "./zod-jitless.ts";
 import "@squurl/app/styles.css";
 import "./demo.css";
 import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
-import { App } from "@squurl/app";
+import { App, type HostServices } from "@squurl/app";
 import { sampleHost } from "@squurl/app/sample";
 import { createCoreClient, type Transport } from "@squurl/core-client";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { FromWorker, ToWorker } from "./demo-worker.ts";
+import sampleLibrary from "./sample-library.json";
 
 /** protocol.ts READY, written out: importing it would split it into a chunk the shell then has
  * to fetch as a second script. The tests fail if the two drift apart (the demo never goes live). */
@@ -18,8 +19,8 @@ const READY = "squurl-demo-ready";
 /** protocol.ts RELEASE, written out for the same reason. */
 const RELEASE = "squurl-demo-release";
 
-/** The sample library's size: enough to scroll, small enough to seed at once. */
-const ITEMS = 200;
+/** Each sample's picture by its source address (the object's page at its museum). */
+const PICTURES = new Map(sampleLibrary.items.map((item) => [item.sourceUrl, item.file]));
 
 function workerTransport(worker: Worker): Transport {
   const pending = new Map<string, (res: ResponseEnvelope) => void>();
@@ -108,8 +109,19 @@ const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 
 const worker = new Worker(new URL("./demo-worker.ts", import.meta.url), { type: "module" });
-worker.postMessage({ type: "init", items: ITEMS } satisfies ToWorker);
-const { client, host } = sampleHost(createCoreClient(workerTransport(worker)));
+worker.postMessage({ type: "init" } satisfies ToWorker);
+const sample = sampleHost(createCoreClient(workerTransport(worker)));
+const client = sample.client;
+/** A sample's card shows its grid picture, the focused view its full one; anything added in this
+ * visit keeps what the sample host gives it. */
+const host: HostServices = {
+  ...sample.host,
+  mediaUrl(item, use) {
+    const file = item.sourceUrl === undefined ? undefined : PICTURES.get(item.sourceUrl);
+    if (file === undefined) return sample.host.mediaUrl(item, use);
+    return `/samples/${use === "focus" ? "full" : "grid"}/${file}.webp`;
+  },
+};
 
 createRoot(root).render(
   <StrictMode>

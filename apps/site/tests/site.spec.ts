@@ -11,7 +11,12 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { COLLECTION_COVERS, FIND_RESULTS, PHONE_CARDS } from "../src/content/samples.ts";
+import {
+  COLLECTION_COVERS,
+  FIND_RESULTS,
+  gridPicture,
+  PHONE_CARDS,
+} from "../src/content/samples.ts";
 import { APPEARANCE, CHROME_STORE_URL } from "../src/site.config.ts";
 
 const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/download", "/changes"] as const;
@@ -39,7 +44,8 @@ function track(context: BrowserContext, page?: Page) {
   return { urls, beforeLoad };
 }
 
-const isDemo = (url: string) => /\/demo(?:$|\?)|\/assets\/demo-|demo-worker|sample-art/.test(url);
+const isDemo = (url: string) =>
+  /\/demo(?:$|\?)|\/assets\/demo-|demo-worker|sample-art|sample-library/.test(url);
 
 function expectSameOrigin(urls: readonly string[], base: string) {
   const origin = new URL(base).origin;
@@ -515,17 +521,24 @@ test("the picture fragments and the phone still read the one list in samples.ts"
     expect(src(name), `${name} draws no picture of its own`).not.toMatch(/#[0-9a-f]{6}\b/i);
   }
   await page.goto("/");
-  const fills = (selector: string) =>
-    page
-      .locator(selector)
-      .evaluateAll((els) => els.map((e) => e.getAttribute("fill")?.toUpperCase()));
-  expect(await fills(".covers .cover rect")).toEqual(COLLECTION_COVERS.flat());
-  expect(await fills(".results .art-card > rect:first-child")).toEqual(
-    FIND_RESULTS.map((a) => a.bg),
+  const pictures = (selector: string) =>
+    page.locator(selector).evaluateAll((els) => els.map((e) => e.getAttribute("href")));
+  expect(await pictures(".covers .cover image")).toEqual(COLLECTION_COVERS.flat().map(gridPicture));
+  expect(await pictures(".results .art-card image")).toEqual(
+    FIND_RESULTS.map((a) => gridPicture(a.id)),
   );
-  expect(await fills(".phone-still .art-card > rect:first-child")).toEqual(
-    PHONE_CARDS.flat().map((a) => a.bg),
+  expect(await pictures(".phone-still .art-card image")).toEqual(
+    PHONE_CARDS.flat().map((a) => gridPicture(a.id)),
   );
+  // Each picture the page shows is there, as the browser asks for it.
+  for (const href of new Set([
+    ...COLLECTION_COVERS.flat().map(gridPicture),
+    ...[...FIND_RESULTS, ...PHONE_CARDS.flat()].map((a) => gridPicture(a.id)),
+  ])) {
+    const res = await page.request.get(href);
+    expect(res.status(), href).toBe(200);
+    expect(res.headers()["content-type"], href).toContain("image/webp");
+  }
 });
 
 test("the phone menu opens without script and holds every link", async ({ browser }) => {

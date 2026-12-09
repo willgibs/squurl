@@ -8,7 +8,8 @@
     "build": "vite build",
     "serve": "node scripts/serve.ts dist",
     "test:e2e": "playwright test",
-    "measure": "node scripts/measure.ts"
+    "measure": "node scripts/measure.ts",
+    "samples": "node scripts/samples.ts"
   },
   "dependencies": {
     "@squurl/api": "workspace:*",
