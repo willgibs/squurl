@@ -42,6 +42,15 @@ struct Status: AsyncParsableCommand {
     func run() async throws { throw ExitCode(await global.cli().status()) }
 }
 
+struct Colors: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "The library's most common colors, at most 12, the most common first.")
+
+    @OptionGroup var global: GlobalOptions
+
+    func run() async throws { throw ExitCode(await global.cli().colors()) }
+}
+
 struct Pair: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Ask Squurl to allow the command line, and wait for your answer there.")
@@ -112,6 +121,9 @@ struct Search: AsyncParsableCommand {
     @Option(name: .customLong("in"), help: ArgumentHelp(Search.scopes + "."))
     var scope: String?
 
+    @Option(name: .long, help: ArgumentHelp(Search.colorHelp, valueName: "hex"))
+    var color: String?
+
     @Option(name: .long, help: "At most this many items (1 to 5000). Default 50.")
     var limit = 50
 
@@ -123,6 +135,17 @@ struct Search: AsyncParsableCommand {
         return names.dropLast().joined(separator: ", ") + " or " + (names.last ?? "")
     }()
 
+    static let colorHelp =
+        "Only items whose picture has this color, six hex digits such as 1f6feb. The closest come first."
+    static let colorProblem = "--color takes six hex digits, for example 1f6feb."
+
+    /// Six hex digits, with or without a leading `#`, either case, as `0xRRGGBB`; else nil.
+    static func rgb(_ text: String) -> Int? {
+        let digits = text.hasPrefix("#") ? text.dropFirst() : Substring(text)
+        guard digits.count == 6, digits.allSatisfy(\.isHexDigit) else { return nil }
+        return Int(digits, radix: 16)
+    }
+
     func validate() throws {
         let kinds = Set(API.ItemKind.allCases.map(\.rawValue))
         for value in kind where !kinds.contains(value) {
@@ -131,13 +154,14 @@ struct Search: AsyncParsableCommand {
         if let scope, API.ItemScope(rawValue: scope) == nil {
             throw ValidationError("--in must be \(Search.scopes)")
         }
+        if let color, Search.rgb(color) == nil { throw ValidationError(Search.colorProblem) }
         guard (1...5000).contains(limit) else { throw ValidationError("--limit must be 1 to 5000") }
     }
 
     func run() async throws {
         let request = CLI.SearchRequest(
             text: text, collections: collection, tags: tag, kinds: kind, scope: scope,
-            limit: limit)
+            color: color.flatMap(Search.rgb), limit: limit)
         throw ExitCode(await global.cli().search(request))
     }
 }
@@ -164,6 +188,9 @@ struct Similar: AsyncParsableCommand {
     @Option(name: .customLong("in"), help: ArgumentHelp(Search.scopes + "."))
     var scope: String?
 
+    @Option(name: .long, help: ArgumentHelp(Search.colorHelp, valueName: "hex"))
+    var color: String?
+
     @Option(name: .long, help: "At most this many items (1 to 200). Default 50.")
     var limit = 50
 
@@ -177,12 +204,14 @@ struct Similar: AsyncParsableCommand {
         if let scope, API.ItemScope(rawValue: scope) == nil {
             throw ValidationError("--in must be \(Search.scopes)")
         }
+        if let color, Search.rgb(color) == nil { throw ValidationError(Search.colorProblem) }
         guard (1...200).contains(limit) else { throw ValidationError("--limit must be 1 to 200") }
     }
 
     func run() async throws {
         let request = CLI.SimilarRequest(
-            id: id, collections: collection, tags: tag, kinds: kind, scope: scope, limit: limit)
+            id: id, collections: collection, tags: tag, kinds: kind, scope: scope,
+            color: color.flatMap(Search.rgb), limit: limit)
         throw ExitCode(await global.cli().similar(request))
     }
 }

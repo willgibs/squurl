@@ -231,6 +231,7 @@ extension CLI {
         var tags: [String] = []
         var kinds: [String] = []
         var scope: String?
+        var color: Int?
         var limit = 50
     }
 
@@ -242,6 +243,7 @@ extension CLI {
                 collections: request.collections, tags: request.tags, kinds: request.kinds,
                 scope: request.scope)
             if let text = request.text, !text.isEmpty { filter["text"] = text }
+            if let color = request.color { filter["color"] = color }
             let page = try await call("items.query", ["filter": filter, "limit": request.limit])
             let ids = (page["rows"] as? [[Any]] ?? []).compactMap { $0.first as? String }
             let records = try await records(ids)
@@ -258,6 +260,27 @@ extension CLI {
         }
     }
 
+    // MARK: colors
+
+    /// `library.colors`: one line per color, the most common first, `#1f6feb<TAB>128`. An
+    /// empty library prints nothing. With `--json`, the core's result as it is.
+    func colors() async -> Int32 {
+        await run { () throws(Failure) -> Int32 in
+            _ = try await connect()
+            let result = try await call("library.colors")
+            if output.json {
+                printJSON(result)
+                return 0
+            }
+            for entry in result["colors"] as? [[String: Any]] ?? [] {
+                let color = (entry["color"] as? NSNumber)?.intValue ?? 0
+                let items = (entry["items"] as? NSNumber)?.intValue ?? 0
+                say(String(format: "#%06x", color) + "\t\(items)")
+            }
+            return 0
+        }
+    }
+
     // MARK: similar
 
     struct SimilarRequest: Sendable {
@@ -266,6 +289,7 @@ extension CLI {
         var tags: [String] = []
         var kinds: [String] = []
         var scope: String?
+        var color: Int?
         var limit = 50
     }
 
@@ -274,9 +298,10 @@ extension CLI {
     func similar(_ request: SimilarRequest) async -> Int32 {
         await run { () throws(Failure) -> Int32 in
             _ = try await connect()
-            let filter = try await itemFilter(
+            var filter = try await itemFilter(
                 collections: request.collections, tags: request.tags, kinds: request.kinds,
                 scope: request.scope)
+            if let color = request.color { filter["color"] = color }
             var params: [String: Any] = ["id": request.id, "limit": request.limit]
             if !filter.isEmpty { params["filter"] = filter }
             let found = try await call("items.similar", params)
