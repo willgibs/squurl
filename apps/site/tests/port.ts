@@ -21,3 +21,6 @@ export const FIXTURE_DIST = "node_modules/.site-fixture";
 
 /** The fixture build's Chrome Web Store address: plainly not a real listing. */
 export const FIXTURE_STORE_URL = "https://chromewebstore.google.com/detail/squurl/fixture";
+
+/** The fixture build's iPhone Shortcut address: plainly not a real Shortcut. */
+export const FIXTURE_SHORTCUT_URL = "https://www.icloud.com/shortcuts/fixture";
