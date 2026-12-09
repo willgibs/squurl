@@ -1,0 +1,4 @@
+- Styles for a `@squurl/ui` component that only the app renders can live in `packages/app/src/shell/shell.css` inside `@layer components { … }`: the layer keeps their weight as in `packages/ui/src/styles/settings.css`, so no picture moves.
+- An interaction test against a new story needs a fresh `pnpm --filter @squurl/workbench build` first; Playwright serves `storybook-static` and a stale one times out in `openStory`.
+- A state no board draws can still be tested without a picture: give its story the `no-snap` tag.
+- Removing a `toasted` ref does not make a toast effect run twice; to prove "once" breaks, call the command twice on purpose.
