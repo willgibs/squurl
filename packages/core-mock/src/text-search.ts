@@ -17,6 +17,11 @@ const UNSPACED =
 const TATWEEL = "\u0640";
 const WIDTH_FORM = /[\uff00-\uffef]/u;
 const HALF_WIDTH_VOICING = /[\uff9e\uff9f]/u;
+/** A half-width kana (U+FF65 to U+FF9F) also takes the combining voicing marks with it. */
+const HALF_WIDTH_KANA = /[\uff65-\uff9f]/u;
+const VOICING = /[\uff9e\uff9f\u3099\u309a]/u;
+/** The most marks composed with one character: Unicode's stream-safe bound. */
+const MOST_MARKS = 30;
 const HANGUL_SYLLABLE = /[\uac00-\ud7a3]/u;
 const CHEROKEE = /\p{Script=Cherokee}/u;
 const SPACE_ONLY = /^\p{White_Space}*$/u;
@@ -40,10 +45,18 @@ interface Placed {
   end: number;
 }
 
+/** A character as search reads it: a Hangul syllable as its jamo, a letter of the five scripts
+ * whose marks are ignored as its canonical decomposition, its case folded. */
+function readCharacter(c: string, start: number, end: number, out: Placed[]): void {
+  const read = HANGUL_SYLLABLE.test(c) || MARKS_IGNORED.test(c) ? c.normalize("NFD") : c;
+  for (const d of read) out.push({ c: foldCase(d), start, end });
+}
+
 /**
- * The first pass: a full-width or half-width form (with the half-width voicing marks after it)
- * as its compatibility form, a Hangul syllable as its jamo, a letter of the five scripts whose
- * marks are ignored as its canonical decomposition, and every character with its case folded.
+ * The first pass: a full-width or half-width form (with the half-width voicing marks after it,
+ * and after a half-width kana the combining ones too) as its compatibility form, case folded; any other character is composed (NFC) with the marks
+ * after it (at most 30), and each character of that is read by `readCharacter`. What composition
+ * changes is placed at the whole run.
  */
 function readPoints(text: string): Placed[] {
   const points = Array.from(text);
@@ -51,18 +64,27 @@ function readPoints(text: string): Placed[] {
   for (let i = 0; i < points.length; i++) {
     const c = points[i] ?? "";
     const start = i;
-    let read = c;
     if (WIDTH_FORM.test(c)) {
+      let read = c;
+      const voicing = HALF_WIDTH_KANA.test(c) ? VOICING : HALF_WIDTH_VOICING;
       let marks = 0;
-      while (marks < 8 && HALF_WIDTH_VOICING.test(points[i + 1] ?? "")) {
+      while (marks < 8 && voicing.test(points[i + 1] ?? "")) {
         read += points[++i];
         marks++;
       }
-      read = read.normalize("NFKC");
-    } else if (HANGUL_SYLLABLE.test(c) || MARKS_IGNORED.test(c)) {
-      read = c.normalize("NFD");
+      for (const d of read.normalize("NFKC")) out.push({ c: foldCase(d), start, end: i + 1 });
+      continue;
     }
-    for (const d of read) out.push({ c: foldCase(d), start, end: i + 1 });
+    let marks = 0;
+    while (marks < MOST_MARKS && MARK.test(points[i + 1] ?? "")) {
+      i++;
+      marks++;
+    }
+    const run = points.slice(start, i + 1).join("");
+    const composed = run.normalize("NFC");
+    if (composed === run)
+      for (let k = start; k <= i; k++) readCharacter(points[k] ?? "", k, k + 1, out);
+    else for (const d of composed) readCharacter(d, start, i + 1, out);
   }
   return out;
 }

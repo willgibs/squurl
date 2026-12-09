@@ -267,6 +267,8 @@ with no words, such as `?!.`, matches nothing. The filter takes at most 500 char
 every word counts. The table `conformance/text-pairs.json` (scenario 39, and both
 cores' unit tests) is the reference; what a word is:
 
+- Text is composed before its words are read, so a word typed in parts is found (`か` followed
+  by U+3099 reads `が`; Unicode NFC).
 - A word is a longest run of letters (Unicode categories L*), numbers (N*) and private-use
   characters (Co), with the marks (M*) written after them. Every other character separates
   words: spaces, punctuation (an apostrophe, a hyphen, an underscore, a dot, `/`, `:`), symbols

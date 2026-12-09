@@ -125,3 +125,23 @@ test("the snippet keeps whole code points next to emoji, marks and control chara
     expect(at && snippet(text, at)).toBe(expected);
   }
 });
+
+test("a word typed in parts is found and highlighted whole", () => {
+  // The same table as the Swift core's ItemMatchesTests.partsAreHighlightedWhole.
+  const cases: [string, string, number, number][] = [
+    ["x が y", "が", 2, 4],
+    ["ガイ", "ガ", 0, 2],
+    ["한 z", "한", 0, 3],
+    ["été", "ete", 0, 4],
+  ];
+  for (const [text, query, start, end] of cases) {
+    const at = firstMatch(queryWords(query) ?? [], text);
+    expect([at?.start, at?.end]).toEqual([start, end]);
+  }
+  // At most 30 marks are composed with one character, Unicode's stream-safe bound: U+3099 is
+  // ordered before the grave accents and composed when it is the thirtieth, not the thirty-first.
+  const marks = (graves: number) => `か${"̀".repeat(graves)}゙`;
+  expect(textMatches(queryWords("が") ?? [], [marks(29)])).toBe(true);
+  expect(textMatches(queryWords("が") ?? [], [marks(30)])).toBe(false);
+  expect(words("゙")).toEqual([]);
+});

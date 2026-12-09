@@ -5,10 +5,11 @@
 //
 // A text is read in two passes. The first reads each character as what it stands for: a
 // character of the Halfwidth and Fullwidth Forms block as its compatibility form (NFKC, with the
-// half-width voicing marks that follow it), a Hangul syllable as its jamo, a letter of the five
-// scripts whose marks are ignored as its canonical decomposition, and every character with its
-// case folded. The second splits what that gives into words, each with the place (in bytes) of
-// the characters it came from.
+// voicing marks that follow it); any other character composed (NFC) with the marks that follow
+// it, and then a Hangul syllable as its jamo, a letter of the five scripts whose marks are
+// ignored as its canonical decomposition; and every character with its case folded. The second
+// splits what that gives into words, each with the place (in bytes) of the characters it came
+// from.
 
 #include "SquurlICU.h"
 
@@ -124,6 +125,57 @@ static int push_character(Placed *p, UChar32 c, int32_t start, int32_t end) {
     return push(p, c, start, end);
 }
 
+// ICU's normalizer, which libicucore exports but the SDK declares nowhere (it has no unorm2.h):
+// ICU's own declarations. CoreFoundation's form C is not used for composing: it composes a
+// supplementary character as the BMP character of its low 16 bits (U+10041 followed by U+0301
+// gives U+00C1).
+typedef struct UNormalizer2 UNormalizer2;
+const UNormalizer2 *unorm2_getNFCInstance(UErrorCode *error);
+int32_t unorm2_normalize(
+    const UNormalizer2 *normalizer, const UChar *source, int32_t length, UChar *destination,
+    int32_t capacity, UErrorCode *error);
+
+enum { MOST_MARKS = 30 };  // Marks composed with one character: Unicode's stream-safe bound.
+
+static int is_mark(UChar32 c) {
+    int8_t type = u_charType(c);
+    return type == U_NON_SPACING_MARK || type == U_COMBINING_SPACING_MARK
+        || type == U_ENCLOSING_MARK;
+}
+
+// A character and the marks after it, composed (NFC) through ICU, each character of
+// that read by `push_character`. When composition changes nothing, each keeps its own place;
+// otherwise each is placed at the whole run. `ends[k]` is the byte after `run[k]`.
+static int push_composed(
+    Placed *p, const UChar32 *run, const int32_t *ends, int32_t n, int32_t start)
+{
+    // A character alone whose NFC quick check is not "no" (0) is its own composition.
+    if (n == 1 && u_getIntPropertyValue(run[0], UCHAR_NFC_QUICK_CHECK) != 0)
+        return push_character(p, run[0], start, ends[0]);
+    UChar units[2 * (MOST_MARKS + 1)], out[4 * (MOST_MARKS + 1)];  // NFC at most triples.
+    int32_t count = 0;
+    for (int32_t k = 0; k < n; k++) U16_APPEND_UNSAFE(units, count, run[k]);
+    UErrorCode error = U_ZERO_ERROR;
+    const UNormalizer2 *nfc = unorm2_getNFCInstance(&error);
+    int32_t length = U_SUCCESS(error)
+        ? unorm2_normalize(nfc, units, count, out, 4 * (MOST_MARKS + 1), &error)
+        : 0;
+    int ok = 1;
+    if (U_FAILURE(error)
+        || (length == count && memcmp(out, units, (size_t)count * sizeof(UChar)) == 0))
+    {
+        for (int32_t k = 0; k < n && ok; k++)
+            ok = push_character(p, run[k], k ? ends[k - 1] : start, ends[k]);
+        return ok;
+    }
+    for (int32_t i = 0; i < length && ok;) {
+        UChar32 c;
+        U16_NEXT(out, i, length, c);
+        ok = push_character(p, c, start, ends[n - 1]);
+    }
+    return ok;
+}
+
 static int read_points(const char *text, int32_t length, Placed *p) {
     int32_t i = 0;
     while (i < length) {
@@ -132,11 +184,26 @@ static int read_points(const char *text, int32_t length, Placed *p) {
         U8_NEXT(text, i, length, c);
         if (c < 0) c = 0xFFFD;  // Bytes that are not UTF-8 separate words.
         if (c < 0xFF00 || c > 0xFFEF) {
-            if (!push_character(p, c, start, i)) return 0;
+            // The character and the marks after it (at most 30), composed: `か` followed by
+            // U+3099 is `が`.
+            UChar32 run[MOST_MARKS + 1] = {c};
+            int32_t ends[MOST_MARKS + 1] = {i};
+            int32_t n = 1;
+            while (n <= MOST_MARKS && i < length) {
+                int32_t next = i;
+                UChar32 mark;
+                U8_NEXT(text, next, length, mark);
+                if (mark < 0 || !is_mark(mark)) break;
+                run[n] = mark;
+                ends[n++] = i = next;
+            }
+            if (!push_composed(p, run, ends, n, start)) return 0;
             continue;
         }
         // A full-width or half-width form, with the half-width voicing marks after it (at most
-        // eight), read as its compatibility form: `ｶﾞ` is `ガ`.
+        // eight; after a half-width kana, U+FF65 to U+FF9F, the combining ones too), read as its
+        // compatibility form: `ｶﾞ` and `ｶ` followed by U+3099 are `ガ`.
+        int kana = c >= 0xFF65 && c <= 0xFF9F;
         UChar units[2 * 9];
         int32_t count = 0;
         U16_APPEND_UNSAFE(units, count, c);
@@ -144,7 +211,8 @@ static int read_points(const char *text, int32_t length, Placed *p) {
             int32_t next = i;
             UChar32 mark;
             U8_NEXT(text, next, length, mark);
-            if (mark != 0xFF9E && mark != 0xFF9F) break;
+            if (mark != 0xFF9E && mark != 0xFF9F && !(kana && (mark == 0x3099 || mark == 0x309A)))
+                break;
             U16_APPEND_UNSAFE(units, count, mark);
             i = next;
         }

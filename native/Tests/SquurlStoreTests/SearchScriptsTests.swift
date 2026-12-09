@@ -4,9 +4,10 @@ import Testing
 
 @testable import SquurlStore
 
-/// v14_search_scripts and the `squurl` tokenizer (contract 0.21.0): words are found in every
-/// script, the index of an older library is rebuilt whole or not at all, and every connection
-/// that checks a library can read the index.
+/// v14_search_scripts, v15_search_composed and the `squurl` tokenizer (contracts 0.21.0 and
+/// 0.23.0): words are found in every script and when written in parts, the index of an older
+/// library is rebuilt whole or not at all, and every connection that checks a library can read
+/// the index.
 @Suite struct SearchScriptsTests {
     private let notes = [
         "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4A": "新東京タワー",
@@ -14,11 +15,19 @@ import Testing
         "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4C": "أَحْمَد Ёжик",
         "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4D": "Café Crème",
         "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E": "東京、大阪",
+        // がいど and 한, as macOS spells a file name: marks and jamo apart.
+        "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F":
+            "\u{304B}\u{3099}\u{3044}\u{3068}\u{3099} \u{1112}\u{1161}\u{11AB}",
     ]
 
-    /// A library as the build before this one left it: the index built by `unicode61`, the
-    /// migration not applied, and notes in several scripts.
-    private func olderLibrary(_ dir: TempDir) throws {
+    /// The migrations that rebuild the index, in order.
+    private static let rebuilds = ["v14_search_scripts", "v15_search_composed"]
+
+    /// A library as an earlier build left it: the index built by `unicode61`, `migration` and
+    /// every later rebuild not applied, and notes in several scripts.
+    private func olderLibrary(_ dir: TempDir, before migration: String = "v14_search_scripts")
+        throws
+    {
         try makeStore(dir).close()
         let path = dir.libraryURL.appending(path: "squurl.db").path
         let queue = try DatabaseQueue(path: path, configuration: .searchWords)
@@ -29,8 +38,11 @@ import Testing
                 try db.execute(sql: "DROP TRIGGER \(trigger)")
             }
             try Schema.buildItemSearch(db, tokenizer: "unicode61 remove_diacritics 2")
-            try db.execute(
-                sql: "DELETE FROM grdb_migrations WHERE identifier = 'v14_search_scripts'")
+            for identifier in Self.rebuilds.drop(while: { $0 != migration }) {
+                try db.execute(
+                    sql: "DELETE FROM grdb_migrations WHERE identifier = ?",
+                    arguments: [identifier])
+            }
             for (id, note) in notes {
                 try db.execute(
                     sql: """
@@ -80,16 +92,35 @@ import Testing
         try store.close()
     }
 
+    /// v15_search_composed: an index built before text was composed is built again, so words
+    /// written in parts are found by their composed form, and every other word still is.
+    @Test func composedMigrationFindsWordsInParts() async throws {
+        let dir = try TempDir()
+        try olderLibrary(dir, before: "v15_search_composed")
+        let store = try LibraryStore.open(at: dir.libraryURL, options: TestClock().options)
+        #expect(try store.snapshots().map(\.reason) == [.premigration])
+        let tokenizer = try await store.pool.read { db in
+            try String.fetchOne(db, sql: "SELECT sql FROM sqlite_master WHERE name = 'item_search'")
+        }
+        #expect(tokenizer?.contains("tokenize = 'squurl'") == true)
+        #expect(try await found(store, "がいど") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F"])
+        #expect(try await found(store, "が 한") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4F"])
+        #expect(try await found(store, "か").isEmpty)
+        #expect(try await found(store, "タワー") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4A"])
+        #expect(try await found(store, "creme") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4D"])
+        try store.close()
+    }
+
     /// A rebuild that fails part-way (here: a connection without the tokenizer, so creating the
     /// new table fails after the old one was dropped) leaves the database as it was.
-    @Test func aFailedRebuildChangesNothing() throws {
+    @Test(arguments: rebuilds) func aFailedRebuildChangesNothing(_ migration: String) throws {
         let dir = try TempDir()
-        try olderLibrary(dir)
+        try olderLibrary(dir, before: migration)
         let path = dir.libraryURL.appending(path: "squurl.db").path
         let queue = try DatabaseQueue(path: path)
         #expect(throws: DatabaseError.self) { try Schema.migrator().migrate(queue) }
         try queue.read { db in
-            #expect(try !Schema.migrator().appliedIdentifiers(db).contains("v14_search_scripts"))
+            #expect(try !Schema.migrator().appliedIdentifiers(db).contains(migration))
             let sql = try String.fetchOne(
                 db, sql: "SELECT sql FROM sqlite_master WHERE name = 'item_search'")
             #expect(sql?.contains("unicode61") == true)
@@ -143,5 +174,24 @@ import Testing
         #expect(read.count == 500 && read.dropFirst().allSatisfy(\.joined) && !read[0].joined)
         #expect(words(String(repeating: "é", count: 500)) == [String(repeating: "e", count: 500)])
         #expect(SearchWords.phrases("東京、大阪 東京") == ["東 京", "大 阪"])
+        // Composition (Swift's `==` treats canonically equal strings as equal, so the code
+        // points are compared).
+        let points = { (text: String) in
+            SearchWords.words(text).map { $0.text.unicodeScalars.map(\.value) }
+        }
+        #expect(points("\u{304B}\u{3099}") == [[0x304C]])  // か followed by U+3099 reads が.
+        #expect(points("e\u{301}") == [[0x65]])  // A Latin letter still reads without its mark.
+        #expect(points("\u{FF76}\u{3099}") == [[0x30AC]])  // Half-width ｶ with U+3099 reads ガ.
+        #expect(points("\u{3099}") == [])  // A lone U+3099 is not read.
+        // At most 30 marks are composed with one character, Unicode's stream-safe bound: U+3099
+        // is ordered before the grave accents and composed as the thirtieth mark, not the 31st.
+        let graves = { (count: Int) in
+            "\u{304B}" + String(repeating: "\u{300}", count: count) + "\u{3099}"
+        }
+        #expect(points(graves(29)).first?.first == 0x304C)
+        #expect(points(graves(30)).first?.first == 0x304B)
+        // A supplementary character keeps its own number (CoreFoundation's form C would read
+        // U+10041 followed by U+0301 as U+00C1).
+        #expect(points("\u{10041}\u{301}") == [[0x10041, 0x301]])
     }
 }
