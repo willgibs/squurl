@@ -483,7 +483,7 @@ describe("the Core API of 1.0.0 is frozen and only grows within 1.x", () => {
     const lines = broken(change);
     expect(lines.length, lines.join("\n")).toBeGreaterThan(0);
     expect(
-      lines.every((each) => each.startsWith(line.split(":")[0])),
+      lines.every((each) => each.startsWith(line.split(":")[0] ?? line)),
       lines.join("\n"),
     ).toBe(true);
     expect(
