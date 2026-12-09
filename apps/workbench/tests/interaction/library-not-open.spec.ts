@@ -83,7 +83,8 @@ test("Try again asks once on a double click, and stays busy", async ({ page }) =
   await expect.poll(() => calls(page)).toEqual(["relaunch"]);
   await expect(again).toHaveAttribute("aria-busy", "true");
   await expect(again).toHaveAttribute("aria-disabled", "true");
-  await again.click();
+  // Busy: a later press asks nothing more (dispatched, since an aria-disabled button waits).
+  await again.dispatchEvent("click");
   await page.waitForTimeout(300);
   expect(await calls(page)).toEqual(["relaunch"]);
 });
@@ -112,9 +113,10 @@ test("the rail, the places, search and Add take no click and no focus", async ({
   await expect(page.getByRole("alert")).toBeVisible();
   const parts = [
     page.locator(".sq-shell-rail .sq-rail-nav a, .sq-shell-rail .sq-rail-nav button").first(),
-    page.getByRole("button", { name: "Collections", exact: true }),
-    page.locator("input[type='search']"),
-    page.getByRole("button", { name: "Add", exact: true }),
+    // Inert parts leave the accessibility tree, so they are found by their markup.
+    page.locator(".sq-shell-toolbar a", { hasText: /^Collections$/ }),
+    page.locator(".sq-shell-toolbar .sq-search-input"),
+    page.locator(".sq-shell-toolbar button", { hasText: /^Add$/ }),
   ];
   for (const part of parts) {
     await expect(part).toHaveCount(1);
@@ -172,7 +174,7 @@ test("the grid's own failed query keeps its old title", async ({ page }) => {
       .__shellMock;
     if (mock) mock.library.locked = true;
   });
-  await page.locator("input[type='search']").fill("zz");
+  await page.getByRole("searchbox", { name: "Search this view" }).fill("zz");
   const alert = page.getByRole("alert");
   await expect(alert.getByText("The library could not be loaded", { exact: true })).toBeVisible();
   await expect(alert.getByText(TITLE)).toHaveCount(0);
