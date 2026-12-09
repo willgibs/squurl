@@ -147,6 +147,15 @@ export function macHost(bridge: SquurlBridge): HostServices {
     revealApp: async () => {
       await bridge.request("shell.revealApp", "{}");
     },
+    libraryCopies: async () => {
+      const answer = JSON.parse(await bridge.request("shell.libraryCopies", "{}")) as {
+        copies?: Awaited<ReturnType<NonNullable<HostServices["libraryCopies"]>>>;
+      };
+      return answer.copies ?? [];
+    },
+    openLibraryCopy: async (date) => {
+      await bridge.request("shell.openLibraryCopy", JSON.stringify({ date }));
+    },
   };
 }
 
