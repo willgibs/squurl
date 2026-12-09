@@ -144,7 +144,7 @@ SCOPE_DENIED is about one command; ACCESS_DENIED is about the client.
 **Events** are `{ event, at, ... }`: `changes`, `job.progress`, `agent.activity`, `media.ready`,
 `analysis.ready`, `client.presence`, `client.pairingRequested` and `client.pairingResolved`. They carry positions
 and ids, never records (the pairing request is the one exception). `media.ready` lists items
-whose derived media (thumbnails, placeholder colour, pixel size) became available, coalesced;
+whose derived media (thumbnails, placeholder color, pixel size) became available, coalesced;
 derived media is made after an add and is not in the change feed, so this is how an interface
 learns to refetch rows, records and images. `analysis.ready` is shaped the same way (without
 `variants`) and names items whose analysis left pending (see "Picture analysis"). `client.presence` (from the service, to the interface
@@ -229,8 +229,8 @@ pattern-checked request field with a line break after, before and inside a valid
 JSON Schema and Swift, which must all refuse it, and scenario 28 does the same on both cores.
 
 **Windowed queries.** `items.query` returns `{ total, rows, cursor }`. Rows are
-`[id, width, height, color]`, with `color` the dominant colour as a 24-bit integer (`0xRRGGBB`) or
-null until known, so the first painted frame need not be grey. Continue with `{ cursor }` alone
+`[id, width, height, color]`, with `color` the dominant color as a 24-bit integer (`0xRRGGBB`) or
+null until known, so the first painted frame need not be gray. Continue with `{ cursor }` alone
 (the cursor carries the filter and sort); the last page has `cursor: null`. Fetch layout pages
 eagerly and in order (masonry placement depends on every earlier item), then records for what is
 on screen with `items.get` (500 at most). An item may be unsized, `0` by `0` in its row and its
@@ -328,9 +328,9 @@ so 50,000 items arrive as 25 small pages instead of one 130 ms stall.
 history of the feed; after a snapshot restore or rebuild it changes and old cursors fail with
 CURSOR_EXPIRED (as does a seq past the end): resync from scratch. `excludeOwn` hides the caller's
 own writes. `entities` keeps only changes to those entities; left out, every entity is included
-(the feed carries what clients sync; derived media and colours are not in it, see `media.ready`).
+(the feed carries what clients sync; derived media and colors are not in it, see `media.ready`).
 The returned cursor moves past skipped rows too. `library.info` gives the current
-position. Query cursors expire the same way when the core cannot honour them.
+position. Query cursors expire the same way when the core cannot honor them.
 
 **Links.** An item of kind `url` or `post` carries `url`, the address it is; no other kind does.
 A `url` input that becomes a link sets it to the input's `url`, whatever `sourceUrl` says, and
@@ -447,13 +447,13 @@ variant still being made (a `media.ready` event follows).
 
 **Picture analysis.** Squurl reads every item that has a still picture of its own, the one its
 thumbnail is made from: an image, a GIF's first frame, a video's poster frame, a link or post with
-a preview picture. Notes, files and links without a picture are never analysed. The reading runs
+a preview picture. Notes, files and links without a picture are never analyzed. The reading runs
 on this Mac only: no network, no account, no cost. It gives the item two things, derived like
 `color` (not in the change feed; never changing `rev` or `updatedAt`): `palette`, up to 6
 `{ color, share }` entries, the largest share first, `share` in thousandths of the picture (1 to
 1000), never the same color twice (equal colors are merged and their shares added, so a pure
 black picture has one entry); and the text in the picture. `analysis` is `pending`, `done` or `failed` on an item that is
-analysed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
+analyzed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
 with `done`. It also gives `labels`: what the picture shows, as up to 12 English words from the
 Mac's own classifier (confidence 0.5 or more, without eleven labels too general to help: art,
 container, material, outdoor, structure, document, machine, sky, cloudy, frame, decoration), the
@@ -463,7 +463,7 @@ find them. The text is not on the item: `items.imageText` takes up to 20 ids and
 text (lines joined by `\n`, at most 20,000 code points, cut at the end of the last whole line that
 fits, or at 20,000 when the first line is longer) with the BCP 47 tags of its
 languages, and lists apart ids still `pending`, ids with no text (`none`: none found, failed or
-never analysed) and ids that do not exist (`missing`). `truncated` is true whenever the core
+never analyzed) and ids that do not exist (`missing`). `truncated` is true whenever the core
 knows the picture held more text than it returns: when the text was cut at 20,000 code points,
 and when the reading itself stopped early (the Swift core keeps that from its recognizer; the
 mock's only reason is the cut). `languages` is the core's best guess from the words it read, most likely first; for a few words the guess can be wrong, and the list may be empty. `analysis.ready` names items as they leave

@@ -238,7 +238,7 @@ steps:
             }
         activityId: null
   - call: items.add
-    note: without expect (the 0.2 behaviour) and with expect link, a url is a link and nothing is fetched
+    note: without expect (the 0.2 behavior) and with expect link, a url is a link and nothing is fetched
     as: extension
     params:
       inputs:

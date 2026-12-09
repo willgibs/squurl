@@ -68,7 +68,7 @@ export const Event = named(
         event: z.literal("media.ready"),
         at: Timestamp,
         /**
-         * Items whose derived media (thumbnails, placeholder colour, pixel size) became
+         * Items whose derived media (thumbnails, placeholder color, pixel size) became
          * available, coalesced, up to 1000; truncated is true when there were more. Derived media
          * is not in the change feed, so refetch these items' rows, records and images.
          */

@@ -154,7 +154,7 @@ export const commandTable = {
   },
   "collections.update": {
     name: "collections.update",
-    summary: "Rename, move, recolour or reorder a collection.",
+    summary: "Rename, move, recolor or reorder a collection.",
     scope: "organize",
     mutates: true,
     mcp: true,
@@ -226,7 +226,7 @@ export const commandTable = {
   },
   "tags.update": {
     name: "tags.update",
-    summary: "Set or clear a tag's colour.",
+    summary: "Set or clear a tag's color.",
     scope: "organize",
     mutates: true,
     mcp: false,

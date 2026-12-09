@@ -19,7 +19,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Rename, move, recolour or reorder a collection. A patch: a missing key keeps the value, null clears it, a value sets it.",
+  "description": "Rename, move, recolor or reorder a collection. A patch: a missing key keeps the value, null clears it, a value sets it.",
   "properties": {
     "color": {
       "anyOf": [

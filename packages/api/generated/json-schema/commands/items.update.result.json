@@ -246,7 +246,7 @@
       "type": "object"
     },
     "PaletteEntry": {
-      "description": "One colour of an item's palette and the share of the picture it covers.",
+      "description": "One color of an item's palette and the share of the picture it covers.",
       "properties": {
         "color": {
           "$ref": "#/$defs/RGB24"
@@ -264,7 +264,7 @@
       "type": "object"
     },
     "RGB24": {
-      "description": "A colour as a 24-bit integer, 0xRRGGBB.",
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
       "maximum": 16777215,
       "minimum": 0,
       "type": "integer"

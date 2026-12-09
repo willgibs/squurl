@@ -13,7 +13,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Set or clear a tag's colour. A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename.",
+  "description": "Set or clear a tag's color. A patch: a missing key keeps the value, null clears it, a value sets it. Rename with tags.rename.",
   "properties": {
     "color": {
       "anyOf": [

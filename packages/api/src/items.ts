@@ -37,17 +37,17 @@ export const ItemTag = named(
 
 /** 24-bit sRGB (0xRRGGBB). Compact enough to ride in every layout row. */
 export const RGB24 = named("RGB24", z.int().min(0).max(0xffffff), {
-  description: "A colour as a 24-bit integer, 0xRRGGBB.",
+  description: "A color as a 24-bit integer, 0xRRGGBB.",
 });
 
 export const PaletteEntry = named(
   "PaletteEntry",
   z.object({
     color: RGB24,
-    /** Thousandths of the picture this colour covers, 1 to 1000. */
+    /** Thousandths of the picture this color covers, 1 to 1000. */
     share: z.int().min(1).max(1000),
   }),
-  { description: "One colour of an item's palette and the share of the picture it covers." },
+  { description: "One color of an item's palette and the share of the picture it covers." },
 );
 
 export const AnalysisState = named("AnalysisState", z.enum(["pending", "done", "failed"]), {
@@ -80,17 +80,17 @@ export const Item = named(
     height: z.int().nonnegative(),
     /** Seconds, for video and animated items. */
     duration: z.number().nonnegative().optional(),
-    /** Dominant colour, once computed. */
+    /** Dominant color, once computed. */
     color: RGB24.optional(),
     /**
-     * The picture's main colours, up to 6, the largest share first, once analysis is done.
+     * The picture's main colors, up to 6, the largest share first, once analysis is done.
      * Derived like color: not in the change feed, never changes rev or updatedAt.
      */
     palette: z.array(PaletteEntry).max(6).optional(),
     /**
      * Present on every item with a still picture of its own (an image, a GIF's first frame, a
      * video's poster frame, a link or post with a preview picture); absent on items that are
-     * never analysed (notes, files, links without a picture). An analysis.ready event names the
+     * never analyzed (notes, files, links without a picture). An analysis.ready event names the
      * item when it leaves pending. Derived: not in the change feed, never changes rev.
      */
     analysis: AnalysisState.optional(),
@@ -200,7 +200,7 @@ export const LayoutRow = named(
   {
     "x-fields": ["id", "width", "height", "color"],
     description:
-      "[id, width, height, color]: color is the dominant colour as 0xRRGGBB, or null until known.",
+      "[id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.",
   },
 );
 
@@ -519,7 +519,7 @@ export const ItemsImageTextResult = named(
     texts: z.array(ImageText),
     /** Analysis still to come; an analysis.ready event names each when it is done. */
     pending: z.array(ItemID),
-    /** Analysed with no text found, failed, or never analysed (no picture of its own). */
+    /** Analyzed with no text found, failed, or never analyzed (no picture of its own). */
     none: z.array(ItemID),
     /** Ids that do not exist. Trashed and hidden items are answered like any other. */
     missing: z.array(ItemID),

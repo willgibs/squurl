@@ -329,7 +329,7 @@ export const commands = [
   }),
   command({
     name: "collections.update",
-    summary: "Rename, move, recolour or reorder a collection.",
+    summary: "Rename, move, recolor or reorder a collection.",
     params: CollectionsUpdateParams,
     result: CollectionResult,
     scope: "organize",
@@ -419,7 +419,7 @@ export const commands = [
   }),
   command({
     name: "tags.update",
-    summary: "Set or clear a tag's colour.",
+    summary: "Set or clear a tag's color.",
     params: TagsUpdateParams,
     result: TagsUpdateResult,
     scope: "organize",

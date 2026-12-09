@@ -145,7 +145,7 @@ extension API {
             public static let info = CommandInfo(name: "collections.create", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
-        /// Rename, move, recolour or reorder a collection.
+        /// Rename, move, recolor or reorder a collection.
         public enum CollectionsUpdate: APICommand {
             public typealias Params = API.CollectionsUpdateParams
             public typealias Result = API.CollectionResult
@@ -208,7 +208,7 @@ extension API {
             public static let info = CommandInfo(name: "tags.rename", scope: .organize, mutates: true, mcp: true, layer: .core)
         }
 
-        /// Set or clear a tag's colour.
+        /// Set or clear a tag's color.
         public enum TagsUpdate: APICommand {
             public typealias Params = API.TagsUpdateParams
             public typealias Result = API.TagsUpdateResult
