@@ -189,7 +189,7 @@ A web page is the hostile party here: it can script the DOM the user captures, c
 
 ## Rejected alternatives
 
-- **Launching the app from the host**: breaks "nothing launches the app hidden"; the spool covers the closed case, except on the person's click on Open Squurl in the popup (`open`, in plain sight).
+- **Launching the app from the host**: breaks "nothing launches the app hidden"; the spool covers the closed case, except on the person's click on Open Squurl in the popup.
 - **A host-side command allowlist**: not a boundary (the token works on the socket directly); the core enforces it once.
 - **Chunking large responses to the browser**: no allowed command needs it.
 - **One client per browser**: more pairing state for the same scopes, and the browser could not be verified anyway.
