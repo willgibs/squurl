@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.20.0"
+    public static let version = "0.21.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {

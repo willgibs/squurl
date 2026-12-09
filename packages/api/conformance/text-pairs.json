@@ -114,14 +114,14 @@
         ["МОСКВА", true],
         ["моск", true],
         ["ёлка", true],
-        ["елка", false],
+        ["елка", true],
         ["αθήνα", true],
         ["ΑΘΉΝΑ", true],
-        ["αθηνα", false],
+        ["αθηνα", true],
         ["οδος", true],
         ["東京", true],
         ["東京タワー", true],
-        ["タワー", false],
+        ["タワー", true],
         ["сква", false]
       ]
     },
@@ -245,15 +245,15 @@
         ["مدر", true],
         ["درسة", false],
         ["كِتَاب", true],
-        ["كتاب", false],
-        ["اب", true],
+        ["كتاب", true],
+        ["اب", false],
         ["नमस्ते", true],
         ["नमस", true],
         ["मस", false],
-        ["ते", true],
+        ["ते", false],
         ["दुनिया", true],
         ["שָׁלוֹם", true],
-        ["שלום", false]
+        ["שלום", true]
       ]
     },
     {
@@ -278,10 +278,10 @@
         ["lu", true],
         ["ǣsir", true],
         ["Ǣ", true],
-        ["æsir", false],
+        ["æsir", true],
         ["aesir", false],
         ["ǿ", true],
-        ["ø", false],
+        ["ø", true],
         ["o", false]
       ]
     },
@@ -296,15 +296,116 @@
         ["\uab70\uabdd", false],
         ["sa\u1885g", true],
         ["ga", false],
-        ["ba", true],
+        ["ba", false],
         ["ta", true],
         ["va", true],
-        ["ka", true]
+        ["ka", false]
       ]
     },
     {
       "item": { "note": "Salsa\ud83e\udd51toast" },
       "queries": [["salsa\ud83e\udd51toast", true], ["Salsa\ud83e\udd51", true], ["salsa", true]]
+    },
+    {
+      "item": { "note": "東京都の地図" },
+      "queries": [
+        ["東京", true],
+        ["京都", true],
+        ["都の地", true],
+        ["東の京", false],
+        ["図地", false],
+        ["地図 東京", true],
+        ["東都", false]
+      ]
+    },
+    {
+      "item": { "note": "新東京タワー" },
+      "queries": [["東京", true], ["タワー", true], ["京タ", true], ["ワ", true]]
+    },
+    {
+      "item": { "note": "東の京" },
+      "queries": [["東京", false], ["京", true], ["東の京", true]]
+    },
+    {
+      "item": { "note": "美術館" },
+      "queries": [["術", true], ["美館", false]]
+    },
+    {
+      "item": { "note": "Tokyo東京2026" },
+      "queries": [
+        ["tokyo", true],
+        ["TOKYO東京", true],
+        ["東京20", true],
+        ["京2", true],
+        ["tokyo2026", false],
+        ["kyo", false],
+        ["東京tokyo", false],
+        ["026", false]
+      ]
+    },
+    {
+      "item": { "note": "ひらがなのテスト" },
+      "queries": [["がな", true], ["かな", false]]
+    },
+    {
+      "item": { "note": "ภาษาไทย" },
+      "queries": [["ไทย", true], ["ไทยภาษา", false]]
+    },
+    {
+      "item": { "note": "ພາສາລາວ" },
+      "queries": [["ລາວ", true]]
+    },
+    {
+      "item": { "note": "ភាសាខ្មែរ" },
+      "queries": [["ខ្មែរ", true]]
+    },
+    {
+      "item": { "note": "မြန်မာစာ" },
+      "queries": [["မာစာ", true]]
+    },
+    {
+      "item": { "note": "서울에서 만나요" },
+      "queries": [["서울", true], ["에서", false], ["만나요 서울", true]]
+    },
+    {
+      "item": { "note": "ἀρχή Καφές" },
+      "queries": [["αρχη", true], ["ΚΑΦΕΣ", true], ["καφες", true]]
+    },
+    {
+      "item": { "note": "Ёжик" },
+      "queries": [["ежик", true], ["ЁЖИК", true]]
+    },
+    {
+      "item": { "note": "أَحْمَد مُحَمَّد" },
+      "queries": [["احمد", true], ["محمد", true], ["حمد", false]]
+    },
+    {
+      "item": { "note": "בְּרֵאשִׁית" },
+      "queries": [["בראשית", true], ["ראשית", false]]
+    },
+    {
+      "item": { "note": "ＷＥＢデザイン" },
+      "queries": [["web", true]]
+    },
+    {
+      "item": { "note": "web design" },
+      "queries": [["ＷＥＢ", true]]
+    },
+    {
+      "item": { "note": "１２３番" },
+      "queries": [["123", true]]
+    },
+    {
+      "item": { "note": "ｶﾞｲﾄﾞ" },
+      "queries": [["ガイド", true]]
+    },
+    {
+      "item": { "note": "ガイド" },
+      "queries": [["ｶﾞｲﾄﾞ", true]]
+    },
+    {
+      "item": { "note": "서울 디자인" },
+      "queries": [["서우", true], ["디자", true], ["울서", false]]
     }
   ]
 }

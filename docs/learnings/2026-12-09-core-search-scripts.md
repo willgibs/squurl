@@ -1,0 +1,5 @@
+- 2026-12-09 (search scripts, contract 0.21.0): the word rule is the C tokenizer `squurl` (SquurlICU/SquurlWords.c); every GRDB connection that MATCHes or writes `item_search` needs `Configuration.searchWords` (or `registerSearchWords()`), else "no such tokenizer". `PRAGMA quick_check` without it answered `ok` through GRDB in `swift test` but "SQL logic error" from plain C on the system SQLite 3.51: register it on every connection that checks a library too.
+- Apple's SQLite refuses `sqlite3_auto_extension` (deprecated on Apple platforms), so registration is per connection through GRDB's `prepareDatabase`.
+- CoreFoundation's NFKC leaves half-width voicing marks uncomposed (`ｶﾞ` gives U+30AB U+3099): normalize to form C after KC. The SDK has no unorm2.h, uscript.h or ubrk.h.
+- Apple's ICU gives private-use U+F7F0..U+F8FF properties of its own; test the PUA ranges by number.
+- To compare the cores, compile SquurlWords.c with clang into a line-reading probe and diff against the mock's `wordSpans` over every code point (three contexts take seconds); the lane log's probe2.c and allcp.mjs do it.

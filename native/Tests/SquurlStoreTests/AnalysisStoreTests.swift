@@ -30,7 +30,8 @@ import Testing
     /// pending afterwards, and a note never is.
     @Test func oldLibraryIsMigratedAndPickedUpLater() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v8_tag_search")
         try queue.write { db in
             try db.execute(

@@ -35,7 +35,10 @@ code RATE_LIMITED, the app-level service's limit on how fast an agent or the com
 call; see "Conventions"; in 0.19.0 `labels` on `Item`, what a picture shows, searched like its
 text, and the `MatchField` `label`; see "Picture analysis" and "Why an item matched"; in 0.20.0
 folders Squurl watches: `inbox.folders` and the four commands that change the list, and their
-rules; see "Folders Squurl watches").
+rules; see "Folders Squurl watches"; in 0.21.0 the text search's words in every script: marks
+ignored in Greek, Cyrillic, Arabic and Hebrew as in Latin, each character a word in Chinese,
+Japanese, Thai, Lao, Khmer and Myanmar, Korean found while it is typed, full-width forms read as
+ordinary ones; see "Text search").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -251,48 +254,52 @@ empty, it is not an error. An activity that changed an item since deleted foreve
 
 **Text search.** `filter.text` is split into words. An item matches when every word starts some
 word of its searchable text, in any order (`posters brutalist` finds "Brutalist posters"; `alist`
-does not: a fragment from inside a word never matches). An item's searchable text is its title,
+does not: a fragment from inside a word never matches), and words typed together stand together
+(see the scripts written without spaces, below). An item's searchable text is its title,
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
 `url`, the names of its tags (a tag added, removed or renamed changes what a search finds at once)
 the text read from its picture and what its picture shows (its `labels`; see "Picture analysis";
 an item whose analysis is pending is not found by that text yet).
 Nothing in the text is query syntax: `title:x`, `OR`, quotes and `*` are words or separators like
 any others. Text that is empty or only white space (Unicode White_Space) is no filter; other text
-with no words, such as `?!.`, matches nothing. The filter takes at most 500 characters, so at most
-250 words, and every word counts. The table `conformance/text-pairs.json` (scenario 39, and both
+with no words, such as `?!.`, matches nothing. The filter takes at most 500 characters, and
+every word counts. The table `conformance/text-pairs.json` (scenario 39, and both
 cores' unit tests) is the reference; what a word is:
 
 - A word is a longest run of letters (Unicode categories L*), numbers (N*) and private-use
-  characters (Co). Every other character separates words: spaces, punctuation (an apostrophe,
-  a hyphen, an underscore, a dot, `/`, `:`), symbols, emoji and other marks. So `don't` is `don`
-  and `t`, `mid-century` is `mid` and `century`, `poster_v2-final.png` is `poster`, `v2`, `final`
-  and `png`, an address `https://www.example.org/a` is `https`, `www`, `example`, `org` and `a`,
-  and `3.14` is `3` and `14`. Digits and letters together are one word (`v2`).
-- Case is folded (simple case folding: `Σ`, `ς` and `σ` are one letter). Diacritics are folded
-  on Latin letters only. The dropped marks are exactly U+0300 to U+0304, U+0306 to U+030C,
-  U+030F, U+0311, U+031B, U+0323 to U+0328, U+032D, U+032E, U+0330 and U+0331. A Latin letter
-  whose canonical decomposition is a base letter plus only those marks is its base letter (`é`,
-  `ñ`, `ǖ` and `İ` read `e`, `n`, `u`, `i`); written separately, those marks are dropped without
-  ending the word (`Cafe` plus U+0301 is `cafe`). Exceptions: `ǡ ǣ ǯ ǽ ǿ` and their capitals
-  are kept whole. Letters without a decomposition keep their identity (`ø`, `æ`, `ł`, `ß`), and
-  so do letters of other scripts with their marks (`ё` is not `е`, `ά` is not `α`).
-- Scripts written without spaces are one word per run: `東京タワー` is a single word, so `東京`
-  finds it and `タワー` does not. Marks in other scripts separate words, so a Devanagari, Arabic
-  or Hebrew word written with vowel marks is several words.
-- Characters older than Unicode 6.1 (the version of the index's tables) are judged as 6.1 judged
-  them, in both cores: Cherokee capitals (U+13A0 to U+13F4) are not folded to the small letters
-  added later; the Mongolian letters U+1885 and U+1886 make words; the New Tai Lue signs U+19B0
-  to U+19C0, U+19C8 and U+19C9 and the Vedic signs U+1CF2 and U+1CF3 separate them. A character
-  added since, or not yet assigned, is part of a word in the Swift core (`salsa🥑toast` is one
-  word there) and is judged by today's categories in the mock (there `🥑` separates).
-- The Swift core gets this rule from SQLite FTS5's `unicode61` tokenizer with
-  `remove_diacritics 2`; the mock writes it out (`packages/core-mock/src/text-search.ts`).
-  Checked over every code point assigned in Unicode 16.0, the two cores disagree on 4,464, and
-  every one of them was added to Unicode after 6.1.
+  characters (Co), with the marks (M*) written after them. Every other character separates
+  words: spaces, punctuation (an apostrophe, a hyphen, an underscore, a dot, `/`, `:`), symbols
+  and emoji. So `don't` is `don` and `t`, `mid-century` is `mid` and `century`,
+  `poster_v2-final.png` is `poster`, `v2`, `final` and `png`, an address
+  `https://www.example.org/a` is `https`, `www`, `example`, `org` and `a`, and `3.14` is `3` and
+  `14`. Digits and letters together are one word (`v2`). A mark with no letter before it is not
+  read.
+- Case is folded (simple case folding). Accents and other marks are ignored in Latin, Greek,
+  Cyrillic, Arabic and Hebrew: a letter is read without them (`é`, `ё`, `ά`, `أ` read `e`, `е`,
+  `α`, `ا`). In every other script a mark is part of its word. Letters without a decomposition
+  keep their identity (`ø`, `æ`, `ł`, `ß`). (A mark ignored here is a non-spacing mark (Mn)
+  after a letter of those five scripts, read after the letter's canonical decomposition; the
+  Arabic tatweel U+0640 is ignored too; a spacing or enclosing mark after such a letter
+  separates words.)
+- In Chinese, Japanese, Thai, Lao, Khmer and Myanmar every character is a word, and characters
+  typed together must stand together in the item, in the same order: `東京` finds `東京都` and
+  `新東京`, not `東の京`. Korean is split at spaces like Latin, and a syllable still being typed
+  finds the words it begins. Full-width and half-width forms are read as their ordinary forms
+  (`Ａ` as `a`, `ｶ` as `カ`). (Characters typed together are those with no separator between
+  them, so `tokyo東京` asks for `tokyo`, `東` and `京` side by side; a separator in the item does
+  not part two such characters, so `京大` finds `東京、大阪`. A character whose
+  Script_Extensions include Hiragana or Katakana, such as `ー`, is a word like them. Korean
+  syllables are read as their jamo.)
+- The Swift core gets this rule from its own tokenizer, built on the system's ICU; the mock
+  writes it out (`packages/core-mock/src/text-search.ts`). Checked over every code point
+  assigned in Unicode 16.0, between two Latin letters, between two Han characters and before a
+  mark, the two cores agree on all of them.
 
-Known limits (a later lane, search in every script, will change them): Greek and Cyrillic keep
-their accents (`ё` does not find `е`); Chinese and Japanese text without spaces is one word, so only
-its beginning can be found; text with vowel marks (Hindi, Arabic, Hebrew) splits at the marks.
+Known limits: the Swift core's index follows the Unicode version of the macOS that wrote it, so
+a character added to Unicode later (Unicode 17.0 on macOS 26) can be read differently by the two
+cores, and by the index and a query after a macOS update, until the index is built again. A
+Korean syllable that has taken the next syllable's first consonant as its last (`성` on the way
+to `서울`) does not match until the next keystroke.
 
 **Why an item matched.** `items.matches` takes `text` (as `filter.text` takes it) and up to 200
 `ids`, and answers `matches`, one for each id that exists, in the order asked (trashed and hidden
@@ -303,9 +310,10 @@ the words matched by the rule above, in this order: `title`, `note`, `author`, `
 of whose texts match has empty `fields`, and so has every item when the text has no words (white
 space or punctuation only).
 With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
-matched, as the matched word (the whole word of the text) with up to 40 characters before and
-after it. Characters are code points. A word longer than 40 leaves less room around it, so that
-the snippet holds at most 120: each side gets the smaller of 40 and half of what the word leaves
+matched, as the matched word or phrase (the whole words of the text, from the first to the last
+of a phrase of characters typed together) with up to 40 characters before and after it.
+Characters are code points. A word longer than 40 leaves less room around it, so that the
+snippet holds at most 120: each side gets the smaller of 40 and half of what the word leaves
 of 120, rounded down; a word of 120 or more is cut to its first 120. Each side is then cut at a
 word end, where a word is a run of characters that are not white space: a side that would begin
 or end inside such a run loses that part of the run (never the matched word). Line breaks become

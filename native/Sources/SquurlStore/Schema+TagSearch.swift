@@ -2,18 +2,22 @@ import Foundation
 import GRDB
 
 extension Schema {
-    /// How `item_search` splits and folds words: the one definition it and `items.matches`'s
-    /// scratch table are built from. Changing it needs a migration that rebuilds `item_search`.
-    static let searchTokenizer = "unicode61 remove_diacritics 2"
-
     /// A text search finds an item by the names of its tags (API 0.6.0).
     ///
     /// An FTS5 table cannot gain a column, so `item_search` is rebuilt with a fifth column,
     /// `tags`, and every item is indexed again in one set-based statement. Triggers keep the
     /// column in step: tagging and untagging an item (a deleted tag's rows go by cascade, which
     /// fires them too) and renaming a tag. A search still reads the index only. No ordinary
-    /// column changes, so the format version stays.
+    /// column changes, so the format version stays. `v14_search_scripts` builds the same table,
+    /// triggers and rows again with its own tokenizer; this migration keeps the one it shipped
+    /// with.
     static func v8TagSearch(_ db: Database) throws {
+        try buildItemSearch(db, tokenizer: "unicode61 remove_diacritics 2")
+    }
+
+    /// Drops `item_search` and the triggers v1 and v7 left writing it, creates the table with `tokenizer`,
+    /// indexes every item in one set-based statement and creates the triggers again.
+    static func buildItemSearch(_ db: Database, tokenizer: String) throws {
         let source = "concat_ws(' ', source_title, source_url, author, original_name, url)"
         let body = "(SELECT group_concat(text, ' ') FROM item_text WHERE item_id = items.id)"
         let tags = """
@@ -31,7 +35,7 @@ extension Schema {
                 DROP TABLE item_search;
                 CREATE VIRTUAL TABLE item_search USING fts5(
                     title, note, body, source, tags,
-                    tokenize = '\(searchTokenizer)'
+                    tokenize = '\(tokenizer)'
                 );
                 INSERT INTO item_search (rowid, title, note, body, source, tags)
                     SELECT rid, title, note, \(body), \(source), \(tags) FROM items;

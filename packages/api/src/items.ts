@@ -162,8 +162,9 @@ export const ItemFilter = named(
     /**
      * Words to find: an item matches when every word starts some word of its title, note, author,
      * file name, source title and address, a link's own url, the names of its tags, text read
-     * from its picture, or what its picture shows, in any order, with case and Latin diacritics
-     * folded. Nothing is query syntax.
+     * from its picture, or what its picture shows, in any order, with case folded and accents
+     * ignored in Latin, Greek, Cyrillic, Arabic and Hebrew; in Chinese, Japanese, Thai, Lao,
+     * Khmer and Myanmar, characters typed together must stand together. Nothing is query syntax.
      * Empty or white space only: no filter. Other text with no words (punctuation) matches
      * nothing. Words are defined in the API README ("Text search").
      */
@@ -558,7 +559,7 @@ export const ItemMatch = named(
     fields: z.array(MatchField).max(9),
     /**
      * Only when fields holds imageText: the first place in the picture's text where a word
-     * matched, as the matched word with up to 40 characters before and after it, cut at word
+     * matched, as the matched word or phrase with up to 40 characters before and after it, cut at word
      * ends, line breaks turned into spaces, at most 120 characters (API README, "Why an item
      * matched").
      */

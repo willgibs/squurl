@@ -1,41 +1,70 @@
 // filter.text: the rule both cores share (packages/api/README.md, "Text search"). The Swift core
-// gets it from SQLite FTS5's unicode61 tokenizer with remove_diacritics 2; this is the same rule
-// written out, checked against that tokenizer over every code point (see the README).
+// gets it from its own FTS5 tokenizer, `squurl` (native/Sources/SquurlICU/SquurlWords.c), built
+// on the system's ICU; this is the same rule written out, and conformance/text-pairs.json holds
+// the two equal.
 
-/** Letters, numbers and private-use characters make words; everything else separates them. */
+/** Letters, numbers and private-use characters make words; marks join them. */
 const WORD = /[\p{L}\p{N}\p{Co}]/u;
-/** The Latin diacritics: dropped inside a word, as if they were not there. */
-// biome-ignore lint/complexity/useRegexLiterals: escaped, the code points stay legible
-const DIACRITIC = new RegExp(
-  "[\\u0300-\\u0304\\u0306-\\u030c\\u030f\\u0311\\u031b\\u0323-\\u0328\\u032d\\u032e\\u0330\\u0331]",
-  "u",
-);
-const LATIN = /\p{Script=Latin}/u;
-/** Latin letters with two marks that the index's tables keep whole (README, "Text search"). */
-const KEPT_WHOLE = new Set(["\u01e1", "\u01e3", "\u01ef", "\u01fd", "\u01ff"]);
+const MARK = /\p{M}/u;
+const NON_SPACING = /\p{Mn}/u;
+/** The scripts whose marks are ignored. */
+const MARKS_IGNORED =
+  /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}]/u;
+/** The scripts written without spaces, and Japanese's own signs: each character is a word. */
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]/u;
+/** Arabic tatweel only stretches a word. */
+const TATWEEL = "\u0640";
+const WIDTH_FORM = /[\uff00-\uffef]/u;
+const HALF_WIDTH_VOICING = /[\uff9e\uff9f]/u;
+const HANGUL_SYLLABLE = /[\uac00-\ud7a3]/u;
+const CHEROKEE = /\p{Script=Cherokee}/u;
 const SPACE_ONLY = /^\p{White_Space}*$/u;
-/**
- * Where the index's tables (Unicode 6.1) differ from today's Unicode on characters 6.1 already had:
- * Cherokee capitals have no small letters there; two Mongolian letters were still letters; New Tai
- * Lue vowel signs and tone marks and two Vedic signs were still marks.
- */
-const CHEROKEE_CAPITAL = /[\u13a0-\u13f4]/u;
-const WORD_IN_6_1 = /[\u1885\u1886]/u;
-const MARK_IN_6_1 = /[\u19b0-\u19c0\u19c8\u19c9\u1cf2\u1cf3]/u;
 
-/** Folds case (simple case folding) and strips a Latin letter's diacritics. */
-function fold(c: string): string {
-  if (c === "ı" || CHEROKEE_CAPITAL.test(c)) return c;
+/** Simple case folding (ICU's `u_foldCase`), one code point at a time. */
+function foldCase(c: string): string {
+  if (c === "ı") return c;
+  // Cherokee folds to its capitals, and ﬅ to ﬆ (Unicode 16).
+  if (CHEROKEE.test(c)) return c.toUpperCase();
+  if (c === "\ufb05") return "\ufb06";
   const upper = c.toUpperCase();
   let lower = Array.from(upper).length === 1 ? upper.toLowerCase() : c.toLowerCase();
   if (Array.from(lower).length !== 1) lower = (c.normalize("NFD")[0] ?? c).toLowerCase();
-  if (KEPT_WHOLE.has(lower)) return lower;
-  const parts = Array.from(lower.normalize("NFD"));
-  const [base, ...marks] = parts;
-  if (base && marks.length > 0 && LATIN.test(base) && marks.every((m) => DIACRITIC.test(m))) {
-    return base;
-  }
   return lower;
+}
+
+/** A character as search reads it, with where it came from in the text, in code points. */
+interface Placed {
+  c: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * The first pass: a full-width or half-width form (with the half-width voicing marks after it)
+ * as its compatibility form, a Hangul syllable as its jamo, a letter of the five scripts whose
+ * marks are ignored as its canonical decomposition, and every character with its case folded.
+ */
+function readPoints(text: string): Placed[] {
+  const points = Array.from(text);
+  const out: Placed[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const c = points[i] ?? "";
+    const start = i;
+    let read = c;
+    if (WIDTH_FORM.test(c)) {
+      let marks = 0;
+      while (marks < 8 && HALF_WIDTH_VOICING.test(points[i + 1] ?? "")) {
+        read += points[++i];
+        marks++;
+      }
+      read = read.normalize("NFKC");
+    } else if (HANGUL_SYLLABLE.test(c) || MARKS_IGNORED.test(c)) {
+      read = c.normalize("NFD");
+    }
+    for (const d of read) out.push({ c: foldCase(d), start, end: i + 1 });
+  }
+  return out;
 }
 
 /** A word of a text, folded, and where it stands in code points (`end` is past its last). */
@@ -43,29 +72,45 @@ export interface WordSpan {
   word: string;
   start: number;
   end: number;
+  /** Nothing separated it from the word before. */
+  joined: boolean;
 }
 
 /** The words of a text, folded, with their places. */
 export function wordSpans(text: string): WordSpan[] {
   const out: WordSpan[] = [];
-  let word = "";
-  let start = 0;
-  let end = 0;
-  let at = 0;
-  for (const c of text) {
-    if (DIACRITIC.test(c)) {
-      if (word) end = at + 1;
-    } else if (WORD_IN_6_1.test(c) || (WORD.test(c) && !MARK_IN_6_1.test(c))) {
-      if (!word) start = at;
-      word += fold(c);
-      end = at + 1;
-    } else if (word) {
-      out.push({ word, start, end });
-      word = "";
+  let word: WordSpan | undefined;
+  let unspaced = false;
+  let marksIgnored = false;
+  let joined = false;
+  for (const { c, start, end } of readPoints(text)) {
+    const isMark = MARK.test(c);
+    if (c === TATWEEL || (isMark && word && marksIgnored && NON_SPACING.test(c))) {
+      if (word) word.end = end;
+      continue;
     }
-    at++;
+    if (isMark && !word) continue;
+    const isWord = WORD.test(c);
+    if (word && ((isMark && !marksIgnored) || (isWord && !unspaced && !UNSPACED.test(c)))) {
+      word.word += c;
+      word.end = end;
+      if (isWord) marksIgnored = MARKS_IGNORED.test(c);
+      continue;
+    }
+    if (word) {
+      out.push(word);
+      word = undefined;
+      joined = true;
+    }
+    if (!isWord) {
+      joined = false;
+      continue;
+    }
+    word = { word: c, start, end, joined };
+    unspaced = UNSPACED.test(c);
+    marksIgnored = MARKS_IGNORED.test(c);
   }
-  if (word) out.push({ word, start, end });
+  if (word) out.push(word);
   return out;
 }
 
@@ -76,24 +121,69 @@ export function words(text: string): string[] {
 
 /**
  * What a filter's text asks for: `undefined` for no filter (empty or white space only), `null`
- * for text that can match nothing (no words), otherwise its words.
+ * for text that can match nothing (no words), otherwise its phrases: each run of words that
+ * nothing separated, its words joined by spaces, without repeats.
  */
 export function queryWords(text: string | undefined): string[] | null | undefined {
   if (text === undefined || SPACE_ONLY.test(text)) return undefined;
-  const found = words(text);
-  return found.length > 0 ? [...new Set(found)] : null;
+  const phrases: string[][] = [];
+  for (const w of wordSpans(text)) {
+    const last = phrases[phrases.length - 1];
+    if (w.joined && last) last.push(w.word);
+    else phrases.push([w.word]);
+  }
+  return phrases.length > 0 ? [...new Set(phrases.map((p) => p.join(" ")))] : null;
 }
 
-/** Every query word starts some word of the item's searchable texts, in any order. */
+/**
+ * Where a phrase stands in a text's words: its words in order, side by side, the last one
+ * started by the phrase's last word. Returns the index of each place's first word.
+ */
+function places(phrase: string, own: WordSpan[]): number[] {
+  const parts = phrase.split(" ");
+  const last = parts.length - 1;
+  const found: number[] = [];
+  for (let i = 0; i + last < own.length; i++) {
+    if (
+      parts.every((p, j) => (j === last ? own[i + j]?.word.startsWith(p) : own[i + j]?.word === p))
+    ) {
+      found.push(i);
+    }
+  }
+  return found;
+}
+
+/** Every query phrase stands in one of the item's searchable texts, in any order. */
 export function textMatches(query: string[], texts: (string | undefined)[]): boolean {
-  const own = texts.flatMap((t) => (t ? words(t) : []));
-  return query.every((q) => own.some((w) => w.startsWith(q)));
+  const own = texts.map((t) => (t ? wordSpans(t) : []));
+  return query.every((q) => own.some((w) => places(q, w).length > 0));
 }
 
-/** The first word of a text that some query word starts, or undefined. */
+/**
+ * The first place in a text where some query phrase stands, from its first word to its last
+ * (places that overlap it are one, as the index's highlight makes them), or undefined.
+ */
 export function firstMatch(query: string[], text: string | undefined): WordSpan | undefined {
   if (!text || query.length === 0) return undefined;
-  return wordSpans(text).find((w) => query.some((q) => w.word.startsWith(q)));
+  const own = wordSpans(text);
+  const found = query
+    .flatMap((q) => places(q, own).map((i) => [i, i + q.split(" ").length - 1] as const))
+    .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const first = found[0];
+  if (!first) return undefined;
+  let last = first[1];
+  for (const [from, to] of found) if (from <= last && to > last) last = to;
+  const [a, z] = [own[first[0]], own[last]];
+  if (!a || !z) return undefined;
+  return {
+    word: own
+      .slice(first[0], last + 1)
+      .map((w) => w.word)
+      .join(" "),
+    start: a.start,
+    end: z.end,
+    joined: a.joined,
+  };
 }
 
 const SPACE = /\p{White_Space}/u;

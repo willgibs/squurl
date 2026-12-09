@@ -20,7 +20,8 @@ import Testing
     @Test(arguments: ["v1", "v2", "v3", "v4_ingest"])
     func busMigrationUpgradesEveryEarlierVersion(from version: String) throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: version)
         try queue.write { db in
             try db.execute(

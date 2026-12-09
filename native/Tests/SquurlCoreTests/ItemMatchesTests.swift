@@ -21,8 +21,8 @@ import Testing
         return try #require((reply.result["matches"] as? [[String: Any]])?.first, "\(reply.json)")
     }
 
-    /// `fields` lists the texts where at least one word matched, so the search is asked word by
-    /// word: a field is listed exactly when the search finds the item by one of the words alone.
+    /// `fields` lists the texts where at least one phrase matched, so the search is asked phrase
+    /// by phrase: a field is listed exactly when the search finds the item by one of them alone.
     @Test func textPairsAgreeWithTheSearchWordByWord() async throws {
         var wrong: [String] = []
         var agreedFound = 0
@@ -51,10 +51,9 @@ import Testing
             for pair in c["queries"] as? [[Any]] ?? [] {
                 let query = try #require(pair[0] as? String)
                 var found = false
-                for phrase in LibraryStore.ftsPhrases(query) ?? [] {
-                    // Scalars: a quote and a combining mark after it are one Character.
-                    let word = String(
-                        String.UnicodeScalarView(phrase.unicodeScalars.dropFirst().dropLast(2)))
+                for phrase in SearchWords.phrases(query) {
+                    // The words of a phrase typed together again, as one run.
+                    let word = phrase.replacingOccurrences(of: " ", with: "")
                     let reply = try await app.send("items.query", ["filter": ["text": word]])
                     if reply.result["total"] as? Int == 1 { found = true }
                 }

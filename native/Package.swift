@@ -37,7 +37,9 @@ let package = Package(
         .testTarget(name: "SquurlModelsTests", dependencies: ["SquurlModels"]),
         .target(
             name: "SquurlStore",
-            dependencies: ["SquurlModels", .product(name: "GRDB", package: "GRDB.swift")]),
+            dependencies: [
+                "SquurlModels", "SquurlICU", .product(name: "GRDB", package: "GRDB.swift"),
+            ]),
         .testTarget(name: "SquurlStoreTests", dependencies: ["SquurlStore", "SquurlModels"]),
         .target(name: "SquurlSearch", dependencies: ["SquurlModels"]),
         .testTarget(name: "SquurlSearchTests", dependencies: ["SquurlSearch"]),
@@ -60,9 +62,16 @@ let package = Package(
                 "SquurlSpool", "SquurlICU",
                 .product(name: "GRDB", package: "GRDB.swift"),
             ]),
-        // `HTTPHost` reads UTS 46 from the system's ICU through its public C header (both ship
-        // with the macOS SDK; no new dependency).
-        .target(name: "SquurlICU", linkerSettings: [.linkedLibrary("icucore")]),
+        // `HTTPHost` reads UTS 46 from the system's ICU through its public C header, and the
+        // search index's tokenizer (registered with the system's SQLite, the one GRDB links)
+        // reads characters there and normalizes them with CoreFoundation (all ship with the macOS
+        // SDK; no new dependency).
+        .target(
+            name: "SquurlICU",
+            linkerSettings: [
+                .linkedLibrary("icucore"), .linkedLibrary("sqlite3"),
+                .linkedFramework("CoreFoundation"),
+            ]),
         .testTarget(
             name: "SquurlCoreTests",
             dependencies: [

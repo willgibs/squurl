@@ -26,6 +26,28 @@ import Testing
         #expect(all.fastest < 2.0 && text.fastest < 2.0)
     }
 
+    /// Words in every script (contract 0.21.0): a phrase of characters written without spaces
+    /// against 50,000 Japanese titles, and the time the migration takes to rebuild the index of
+    /// those items. Printed; the guard is against a gross regression only, as above.
+    @Test func aPhraseWithoutSpacesOnFiftyThousandItems() async throws {
+        let h = try Harness()
+        try await seed(h.core.store, count: Self.count) { index in
+            index % 100 == 0 ? "東京タワーのポスター \(index)" : "額縁の写真 \(index)"
+        }
+        let started = Date()
+        try await h.core.store.pool.write { db in try Schema.v14SearchScripts(db) }
+        let rebuild = Date().timeIntervalSince(started)
+        let app = try await h.session()
+
+        let phrase = try await measure(app, ["filter": ["text": "タワー"]])
+        let total = try await app.send("items.query", ["filter": ["text": "タワー"]])
+        print(
+            "items.query, \(Self.count) Japanese titles, phrase タワー: p50 \(ms(phrase.p50)) "
+                + "p95 \(ms(phrase.p95)); index rebuilt in \(ms(rebuild)) (load \(load()))")
+        #expect(total.result["total"] as? Int == Self.count / 100)
+        #expect(phrase.fastest < 2.0)
+    }
+
     /// An agent's search is recorded (contract 0.14.0): the same first page, 50 timed calls each
     /// after 3 untimed, by an agent (each call writes its read: the first a new activity, every
     /// later one merged into it) and by the app (not recorded). Printed; the guard is against a
@@ -116,7 +138,12 @@ import Testing
 
     /// Synthetic items written straight into the table (no feed or activity), as the store's
     /// own scale tests do.
-    func seed(_ store: LibraryStore, count: Int) async throws {
+    func seed(
+        _ store: LibraryStore, count: Int,
+        title: @escaping @Sendable (Int) -> String = {
+            $0 % 100 == 0 ? "poster \($0)" : "frame \($0)"
+        }
+    ) async throws {
         try await store.pool.write { db in
             let insert = try db.makeStatement(
                 sql: """
@@ -130,7 +157,7 @@ import Testing
                 let millis = Int64(added.timeIntervalSince1970 * 1000)
                 try insert.execute(arguments: [
                     ItemID.generate(at: added).rawValue,
-                    index % 100 == 0 ? "poster \(index)" : "frame \(index)",
+                    title(index),
                     100 + index % 400, 100 + index % 300, millis, millis,
                 ])
             }

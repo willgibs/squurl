@@ -143,7 +143,8 @@ import Testing
     /// thirty-day rules run on it.
     @Test func anOldLibraryIsMigrated() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v9_analysis")
         try queue.write { db in
             try db.execute(

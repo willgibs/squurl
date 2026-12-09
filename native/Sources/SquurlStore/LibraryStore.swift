@@ -122,6 +122,7 @@ public final class LibraryStore: Sendable {
         var configuration = Configuration()
         configuration.busyMode = .timeout(5)
         configuration.label = "squurl"
+        configuration.registerSearchWords()
         let pool: DatabasePool
         do {
             pool = try DatabasePool(path: package.databaseURL.path, configuration: configuration)
@@ -213,6 +214,7 @@ public final class LibraryStore: Sendable {
         configuration.readonly = true
         configuration.busyMode = .timeout(5)
         configuration.label = "squurl.ledger"
+        configuration.registerSearchWords()
         // A read-only connection still writes SQLite's `-shm` beside the database (and makes it
         // when it is missing). With no `-wal` there is nothing but the database file to read, so
         // it is read as immutable (a URI filename; Apple's SQLite takes them), which touches
