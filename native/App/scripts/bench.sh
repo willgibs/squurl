@@ -39,7 +39,7 @@ fi
 if [ "$mode" = window ]; then
   # Slot held. Tell the parent the run began, so a later 75 (the disk) is not read as "no slot".
   [ -n "${SQUURL_BENCH_STARTED:-}" ] && echo started > "$SQUURL_BENCH_STARTED"
-  echo "This builds Squurl, makes a library of 50,000 items and then shows a Squurl window on your screen for about two minutes. The whole run takes about @MINUTES@ minutes."
+  echo "This builds Squurl, makes a library of 50,000 items and then shows a Squurl window on your screen for about two minutes. The whole run takes about 28 minutes."
   echo "Press Return to start, then do not touch the Mac until the table prints."
   read -r _
 fi
