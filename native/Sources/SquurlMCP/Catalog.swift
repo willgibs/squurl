@@ -14,7 +14,8 @@ enum Catalog {
     /// In the order `tools/list` returns them (mcp.md's table). The Boards tools wait for
     /// `boards.*`, which the contract does not have yet.
     static let tools: [Tool] = [
-        ReadTools.libraryInfo, ReadTools.searchItems, ReadTools.getItems, ImageTools.viewImage,
+        ReadTools.libraryInfo, ReadTools.libraryColors, ReadTools.searchItems, ReadTools.getItems,
+        ImageTools.viewImage,
         ReadTools.findSimilar, ReadTools.listCollections, ReadTools.listTags, WriteTools.addItems,
         WriteTools.updateItem,
         WriteTools.organizeItems, WriteTools.editCollection, WriteTools.editTag,

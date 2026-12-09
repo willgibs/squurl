@@ -1,0 +1,2 @@
+- 2026-12-09 (review of color in MCP and the command line): an option value that starts with `-` (`--color -1f6fe`) is read by ArgumentParser as another option and refused with its own words before `validate()` runs; write `--color=-1f6fe` in a test to reach your own sentence.
+- MCP inputs are checked by `SchemaValidator` against the tool's input schema before any core call, so a contract def copied into ContractSchemas.swift (type, minimum, maximum) is the refusal; a float with a fraction, a string or an out-of-range integer never reaches the core.

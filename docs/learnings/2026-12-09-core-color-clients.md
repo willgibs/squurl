@@ -1,0 +1,4 @@
+- 2026-12-09 (color in MCP and the command line): `Schema.contract(name)` reads only the defs copied into `native/Sources/SquurlMCP/ContractSchemas.swift`; a missing name silently gives `{}`, so copy the generated def in verbatim first (ContractTests checks it equals the contract).
+- `add_items` with the same image bytes twice answers the first item's id (a duplicate): give each test picture its own size.
+- SquurlMCPTests has no GRDB: seed palettes and vectors through `store.recordAppearance` and `store.recordAnalysis` (vector bytes as `ImageVector.bytes` writes them), and do not call `core.start()` so ingest never overwrites them.
+- The core orders a color query with no sort nearest first even with words; text only narrows.
