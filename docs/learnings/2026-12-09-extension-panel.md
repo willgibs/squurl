@@ -1,0 +1,4 @@
+- 2026-12-09 (extension panel): Playwright can click the extension's icon: browser CDP session, `Target.getTargets` with `filter: [{}]` (the default leaves out "tab" targets), then `Extensions.triggerAction` with the page's TAB target id; Chromium needs `--enable-unsafe-extension-debugging`. On Chromium 159 it grants `activeTab` as a real click does (`captureVisibleTab` refused before, allowed after).
+- Chrome allows two `captureVisibleTab` calls a second; a third within the second fails like a refusal. Tests that capture again wait a second.
+- A popup page opened in a Playwright tab is itself the active tab: anything the popup reads from `tabs.query({active:true})` needs an e2e-only stand-in.
+- A distributed notification's `userInfo` (strings) reaches an observer from the unsandboxed native host; `SingleInstance.listen` takes `showItem` for it.
