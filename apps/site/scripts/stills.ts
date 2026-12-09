@@ -92,7 +92,7 @@ try {
           );
           return (
             inView.some((i) => i.src.includes("/samples/grid/")) &&
-            inView.every((i) => i.complete && i.naturalWidth > 0)
+            inView.every((i) => i.complete && (!i.currentSrc || i.naturalWidth > 0))
           );
         },
         undefined,
