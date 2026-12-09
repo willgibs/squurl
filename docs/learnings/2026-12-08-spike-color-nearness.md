@@ -1,0 +1,4 @@
+- 2026-12-08 (spike color-nearness): a spike can drive the real core in-process: `LibraryStore.create` in a temp folder, `Core(store:ingest:analysis:)` with a no-op `PictureAnalyzing` (`items.get` shows a palette only once analysis is done), `openSession(id: store.appClientID, kind: .app, ...)`, then `session.handle(json)`.
+- `pow(25.0, 7)` is "ambiguous" in a package that imports SquurlKit and Foundation; write the constant.
+- The curated sample set is muted museum work: saturated color picks find almost nothing at any sane distance while neutral picks match most of the library; keep that in mind when judging any color feature on it.
+- Palette entries hardly ever repeat a hex across pictures, so "most common color by exact hex" picks single near-monochrome pictures; group colors (bins or clusters) instead.
