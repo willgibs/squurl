@@ -1,0 +1,5 @@
+- Playwright's `page.clock.install()` keeps fake time moving with real time; a test that checks a timer within a 100 ms margin needs `clock.pauseAt(...)` or load eats the margin.
+- `KEPT_BACK` in `apps/site/scripts/samples.ts` dates a picture oldest of its collection (or the Inbox) and moves the newer ones up one: the way to keep a picture off the hero and the covers without re-dating the demo.
+- A replacement sample picture keeps every other date only if it takes the leaving picture's index in `brand/samples/manifest.json` (buildLibrary shuffles and dates by position).
+- `--update-snapshots` updates only failing baselines; a change under `maxDiffPixelRatio` (a heading rewrapped at 1024) leaves the old baseline in place and passing.
+- In zsh, `$6:white` in an ffmpeg filter is read as a history modifier; write `${6}`.
