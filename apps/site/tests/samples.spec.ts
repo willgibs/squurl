@@ -9,6 +9,7 @@ import {
   buildLibrary,
   checkWords,
   cutTitle,
+  KEPT_BACK,
   LIBRARY_FILE,
   PROVENANCE_FILE,
   readManifest,
@@ -121,4 +122,39 @@ test("the demo shows the sample pictures and links each back to its museum", asy
   const source = page.locator("aside[aria-label='Inspector'] a.sq-shell-link");
   await expect(source).toHaveAttribute("href", picture?.page ?? "");
   await expect(source).toHaveText(picture?.museum ?? "");
+});
+
+test("the two pictures that left are gone, and the demo's collections keep their counts", () => {
+  const ids = pictures.map((p) => p.id);
+  expect(ids).not.toContain("met-637486");
+  expect(ids).not.toContain("met-49779");
+  const { items } = buildLibrary(pictures);
+  const count = (name: string) => items.filter((i) => i.collections?.includes(name)).length;
+  expect(items).toHaveLength(184);
+  expect(count("Posters")).toBe(9);
+  expect(count("Type & lettering")).toBe(12);
+  expect(items.filter((i) => !i.collections)).toHaveLength(33);
+});
+
+test("a picture kept back is on no cover and not in the demo's first frame", () => {
+  const { items } = buildLibrary(pictures);
+  const newest = [...items].sort((a, b) => b.addedAt - a.addedAt);
+  for (const id of KEPT_BACK) {
+    const item = items.find((i) => i.file === id);
+    expect(item, id).toBeDefined();
+    const group = newest.filter((i) => i.collections?.[0] === item?.collections?.[0]);
+    // Among the oldest of its collection, or of the Inbox: far from a cover's three and the first frame.
+    expect(
+      group.slice(-KEPT_BACK.length).map((i) => i.file),
+      id,
+    ).toContain(id);
+    expect(newest.slice(0, 16).map((i) => i.file)).not.toContain(id);
+  }
+});
+
+test("the built site ships no generated sample art", async ({ request }) => {
+  const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+  expect(readdirSync(dist)).not.toContain("sample-art");
+  const res = await request.get("/sample-art/0.png");
+  expect(res.headers()["content-type"] ?? "").not.toContain("image/png");
 });

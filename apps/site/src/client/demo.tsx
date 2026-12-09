@@ -110,7 +110,8 @@ if (!root) throw new Error("missing #root");
 
 const worker = new Worker(new URL("./demo-worker.ts", import.meta.url), { type: "module" });
 worker.postMessage({ type: "init" } satisfies ToWorker);
-const sample = sampleHost(createCoreClient(workerTransport(worker)));
+// noArt: the site ships no generated art, so an address saved in this visit shows the placeholder.
+const sample = sampleHost(createCoreClient(workerTransport(worker)), { noArt: true });
 const client = sample.client;
 /** A sample's card shows its grid picture, the focused view its full one; anything added in this
  * visit keeps what the sample host gives it. */
