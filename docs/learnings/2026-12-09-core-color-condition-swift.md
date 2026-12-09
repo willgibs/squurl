@@ -1,0 +1,4 @@
+- 2026-12-09 (pictures of a color in Swift): a filter SQL cannot measure rides on the store's `ItemFilter` as a closure (`ColorCondition`, equal by its color); `queryLayout` and `nearest` read the candidates' `item_colors` in one statement and page in memory with a multi-key `PageCursor` (`sortKeys`, joined by `~` in the core's cursor).
+- Debug `swift test` timings are 5 to 10 times release and are dominated by unspecialized generics (a `Slice` of a raw buffer cost more than the SQL); judge speed only from `just bench`.
+- `swift test -c release` does not build here: SquurlLinkTests needs DEBUG-only symbols (`ServiceHost`).
+- CIEDE2000 is at least |ΔL| / SL and SL is at most 1.747: a lightness gap above 26 can skip the distance without changing any answer.
