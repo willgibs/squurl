@@ -396,6 +396,7 @@ extension Harness {
         #expect(analyzer.labelled.count == read.count)
         let after = try await store.items(read.map { ItemID(unchecked: $0) })
         #expect(after.map(\.rev) == before.map(\.rev))
+        #expect(after.map(\.updatedAt) == before.map(\.updatedAt))
         #expect(
             after.allSatisfy {
                 $0.analysis?.state == .done && $0.analysis?.labels == ["polka dots"]

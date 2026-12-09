@@ -195,6 +195,14 @@ import Testing
                 arguments: [id.rawValue])
         }
         #expect(left == 0)
+
+        // Emptying the Trash takes them too.
+        try await store.trash([earlier])
+        _ = try await store.emptyTrash()
+        let rows = try await store.pool.read { db in
+            try Int.fetchOne(db, sql: "SELECT count(*) FROM item_text WHERE source = 'ai'")
+        }
+        #expect(rows == 0)
     }
 
     /// Rows of item_text, item_analysis and embeddings, and search rows whose body holds "kiln".
