@@ -76,7 +76,8 @@ import WebKit
             note)
         let (library, picks, colorNote) = await colors(service)
         line(
-            "samples", "libraryColors", library.map { String(format: "%.3f", $0) } ?? "", colorNote)
+            "samples", "libraryColors", library.map { String(format: "%.3f", $0) } ?? "",
+            library == nil ? colorNote : "")
         line(
             "samples", "colorQueryP95",
             picks.map { String(format: "%.3f", $0) }.joined(separator: ","),
