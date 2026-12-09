@@ -295,9 +295,10 @@ its beginning can be found; text with vowel marks (Hindi, Arabic, Hebrew) splits
 `ids`, and answers `matches`, one for each id that exists, in the order asked (trashed and hidden
 items too), and `missing`. Each match lists in `fields` the item's texts in which at least one of
 the words matched by the rule above, in this order: `title`, `note`, `author`, `fileName`,
-`source` (the source's title and address), `url` (a link's own address), `tag` (its tags' names)
-`imageText` (the text read from its picture) and `label` (what its picture shows). An item none of whose texts match has empty
-`fields`, and so has every item when the text has no words (white space or punctuation only).
+`source` (the source's title and address), `url` (a link's own address), `tag` (its tags' names),
+`imageText` (the text read from its picture) and `label` (what its picture shows). An item none
+of whose texts match has empty `fields`, and so has every item when the text has no words (white
+space or punctuation only).
 With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
 matched, as the matched word (the whole word of the text) with up to 40 characters before and
 after it. Characters are code points. A word longer than 40 leaves less room around it, so that
