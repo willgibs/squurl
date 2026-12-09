@@ -147,6 +147,18 @@ extension-real: resolve-native
 bench mode="judge":
     @native/App/scripts/bench.sh {{ mode }}
 
+# Every file of a release under dist/<version>/, signed with SQUURL_SIGN_IDENTITY and
+# SQUURL_UPDATE_KEY_FILE; publishes nothing (docs/adr/0012-release-files-and-where-they-are-served.md).
+# `just release --rehearsal <version>` makes them signed ad hoc in a temporary folder and checks them.
+[positional-arguments]
+release *args:
+    scripts/release/release.sh "$@"
+
+# Once, by hand: the disk image's layout tool, pinned with hashes. The one step of a release that goes online.
+release-tools:
+    "$(brew --prefix python@3.12)/bin/python3.12" -m venv tools/release/.venv
+    tools/release/.venv/bin/pip install --require-hashes --only-binary :all: -r tools/release/requirements.txt
+
 # One whole update of the Debug app on 127.0.0.1, unseen (native/App/scripts/update-test.sh). Not part of verify.
 update-test: build-debug
     native/App/scripts/update-test.sh

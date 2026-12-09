@@ -8,6 +8,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { type Plugin, runnerImport } from "vite";
+import { releaseFiles } from "./release-files.ts";
 
 /** Content pages, by file name in src/ (and in dist/). `/privacy` serves `privacy.html`. */
 export const PAGES = [
@@ -40,6 +41,10 @@ export function prerender(): Plugin {
   let built: Promise<PagesModule> | null = null;
   return {
     name: "squurl-site-prerender",
+    // The update feed and the install script, when a release has written them (release-files.ts).
+    generateBundle() {
+      for (const file of releaseFiles()) this.emitFile({ type: "asset", ...file });
+    },
     configureServer(server) {
       // Development only: `/privacy` serves src/privacy.html, as Cloudflare's default
       // html_handling does for dist/privacy.html.

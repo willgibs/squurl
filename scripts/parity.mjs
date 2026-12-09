@@ -1,11 +1,15 @@
 #!/usr/bin/env node
 // Prints a status summary of docs/parity.yaml and fails if a row marked done has no tests,
-// a kept row has no reference, or an after_1_0 is not a list of strings.
-import { readFileSync } from "node:fs";
+// names a test path that is not in the repository, a kept row has no reference, or an after_1_0
+// is not a list of strings. A test may pass another file: `node scripts/parity.mjs <file>`; paths
+// are still read from the repository's root.
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
-const file = fileURLToPath(new URL("../docs/parity.yaml", import.meta.url));
+const root = fileURLToPath(new URL("../", import.meta.url));
+const file = process.argv[2] ?? resolve(root, "docs/parity.yaml");
 const { rows } = parse(readFileSync(file, "utf8"));
 
 const statuses = ["planned", "in-progress", "done", "later"];
@@ -19,6 +23,12 @@ for (const row of rows) {
   if (!statuses.includes(row.status)) problems.push(`${row.id}: unknown status "${row.status}"`);
   if (row.status === "done" && (!Array.isArray(row.tests) || row.tests.length === 0)) {
     problems.push(`${row.id}: marked done but has no tests`);
+  }
+  if (row.status === "done" && Array.isArray(row.tests)) {
+    for (const path of row.tests) {
+      if (!existsSync(resolve(root, String(path))))
+        problems.push(`${row.id}: no such test: ${path}`);
+    }
   }
   if (row.status !== "later" && (typeof row.reference !== "string" || row.reference === "")) {
     problems.push(`${row.id}: has no reference`);

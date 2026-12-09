@@ -1,0 +1,5 @@
+- `codesign -d -r-` writes an ad hoc requirement as `# designated => cdhash H"…"` (with "#") and an identity's as `designated => …`; strip both prefixes before `codesign --verify -R=`.
+- `curl` leaves no `com.apple.quarantine` on what it fetches (measured 9 December; it does add `com.apple.provenance`); a test in scripts/release.test.ts holds it.
+- A Node CLI called through a symbolic link: `import.meta.url` is the real path, so compare it with `realpathSync(process.argv[1])` or `main` silently never runs.
+- `xcodebuild -clonedSourcePackagesDirPath native/.build/xcode/SourcePackages -disableAutomaticPackageResolution` builds in a fresh derived-data folder from the packages `just build` already fetched.
+- `hdiutil makehybrid -o x.cdr` writes `x.cdr.dmg`; name the output `.dmg` to get what you asked for.

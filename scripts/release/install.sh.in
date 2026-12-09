@@ -1,0 +1,78 @@
+#!/bin/sh
+# Installs Squurl @VERSION@: curl -fsSL https://squurl.com/install.sh | sh
+#
+# It downloads Squurl-@VERSION@.zip, checks it against the checksum written below and the app
+# inside against Squurl's signature, and puts Squurl.app in /Applications, or in ~/Applications
+# when /Applications cannot be written. An older Squurl is moved to the Trash, never deleted.
+# It never asks for a password, never uses sudo, changes no attribute of any file and does not
+# open Squurl. SQUURL_INSTALL_DIR replaces /Applications (for tests).
+set -u
+
+VERSION='@VERSION@'
+BUILD='@BUILD@'
+URL='@URL@'
+SHA256='@SHA256@'
+REQUIREMENT='@REQUIREMENT@'
+
+say() { printf '%s\n' "$*"; }
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+FIRST="${SQUURL_INSTALL_DIR:-/Applications}"
+if [ -d "$FIRST" ] && [ -w "$FIRST" ]; then
+  DEST="$FIRST" WHERE="Applications"
+else
+  DEST="$HOME/Applications" WHERE="Applications in your home folder"
+  mkdir -p "$DEST" 2>/dev/null
+  { [ -d "$DEST" ] && [ -w "$DEST" ]; } ||
+    fail "Neither /Applications nor ~/Applications can be written. Nothing was changed."
+fi
+APP="$DEST/Squurl.app"
+
+FOUND=""
+if [ -e "$APP" ]; then
+  FOUND="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" 2>/dev/null)"
+  FOUND_BUILD="$(/usr/bin/plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist" 2>/dev/null)"
+  case "$FOUND_BUILD" in '' | *[!0-9]*) FOUND_BUILD=0 ;; esac
+  if [ "$FOUND_BUILD" -ge "$BUILD" ]; then
+    say "Squurl $FOUND is already installed; it is not older than $VERSION. Nothing was changed."
+    exit 0
+  fi
+  # Only an older Squurl is replaced, and only when it is not running.
+  if /usr/bin/pgrep -f "$APP/Contents/MacOS/" >/dev/null 2>&1; then
+    fail "Squurl is open. Quit it, then run this again."
+  fi
+fi
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/squurl-install.XXXXXX")" || exit 1
+case "$TMP" in /*) ;; *) exit 1 ;; esac
+trap 'rm -rf "$TMP"' EXIT
+trap 'exit 130' INT TERM
+
+say "Downloading Squurl $VERSION (@SIZE@)…"
+/usr/bin/curl -fsL -o "$TMP/Squurl.zip" "$URL" || fail "The download failed. Nothing was changed."
+GOT="$(/usr/bin/shasum -a 256 "$TMP/Squurl.zip" | cut -d ' ' -f 1)"
+[ "$GOT" = "$SHA256" ] || fail "The download does not match its checksum. Nothing was changed."
+
+printf '%s' "Checking its signature… "
+NEW="$TMP/unpacked/Squurl.app"
+if /usr/bin/ditto -x -k "$TMP/Squurl.zip" "$TMP/unpacked" 2>/dev/null && [ -d "$NEW" ] &&
+  /usr/bin/codesign --verify --strict --deep "$NEW" 2>/dev/null &&
+  /usr/bin/codesign --verify -R="$REQUIREMENT" "$NEW" 2>/dev/null; then
+  say "ok"
+else
+  say ""
+  fail "The download's signature is not Squurl's. Nothing was changed."
+fi
+
+if [ -n "$FOUND" ] || [ -e "$APP" ]; then
+  TRASH="$HOME/.Trash" NAME="Squurl $FOUND.app" N=2
+  while [ -e "$TRASH/$NAME" ]; do NAME="Squurl $FOUND $N.app" N=$((N + 1)); done
+  mkdir -p "$TRASH" && mv "$APP" "$TRASH/$NAME" ||
+    fail "The old Squurl could not be moved to the Trash. Nothing was changed."
+  mv "$NEW" "$APP" || fail "Squurl could not be put in $DEST. The old one is in the Trash."
+  say "Replaced Squurl $FOUND with $VERSION. The old one is in the Trash."
+else
+  mv "$NEW" "$APP" || fail "Neither /Applications nor ~/Applications can be written. Nothing was changed."
+  say "Installed in $WHERE."
+fi
+say "Open it from Applications, or type: open -a Squurl"

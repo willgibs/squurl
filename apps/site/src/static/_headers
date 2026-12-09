@@ -22,3 +22,11 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The update feed and the install script (`just release` writes them): read as text in a browser,
+# so "Read the script first" shows the script rather than downloading it.
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+
+/appcast.xml
+  Content-Type: application/xml

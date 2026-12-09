@@ -2,4 +2,4 @@
 brew "just"
 brew "xcodegen"
 brew "gitleaks"
-brew "create-dmg"
+brew "python@3.12"
