@@ -177,7 +177,11 @@ const ICON_JSON = {
         {
           "image-name": "nut.svg",
           name: "nut",
-          "fill-specializations": [{ appearance: "dark", value: { solid: DARK_NUT } }],
+          "fill-specializations": [
+            { appearance: "dark", value: { solid: DARK_NUT } },
+            // Tinted, and Clear which takes it: a white nut, so the acorn shows on the tinted tile.
+            { appearance: "tinted", value: { solid: WHITE } },
+          ],
         },
       ],
     },

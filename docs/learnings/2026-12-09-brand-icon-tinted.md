@@ -1,0 +1,3 @@
+- `.icon` appearance names are only base, light, dark, tinted (ictool says so on an unknown one); Clear has no key of its own and takes the tinted value, so a tinted fill also moves Clear Light and Clear Dark.
+- ictool's Tinted Dark caps a layer's brightness: a white nut gives about 2.2 to 1 against the tile, a dark-appearance gray about 2.0; blend mode and a tinted background fill changed nothing.
+- ictool renders Clear and Tinted as 16-bit PNGs; Default and Dark as 8-bit. Probes: docs/private/lane-logs/brand-icon-tinted/ (measure.mjs, sheet.mjs).
