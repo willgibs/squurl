@@ -108,18 +108,29 @@ describe("scripts/slot", () => {
 });
 
 describe("just bench window", () => {
-  it("refuses with its sentence, before any prompt, when no slot is free", () => {
-    hold();
-    // A stand-in sysctl reports an idle Mac, so the load rule does not answer first.
+  // Stand-ins first on PATH: sysctl reports an idle Mac, so the load rule does not answer first;
+  // just records that it ran and fails, so nothing is ever built. Its own temporary folder.
+  const bench = () => {
     const bin = temp("bin");
+    const tmp = temp("tmp");
     writeFileSync(
       join(bin, "sysctl"),
       '#!/bin/sh\n[ "$2" = vm.loadavg ] && { echo "{ 0.10 0.10 0.10 }"; exit 0; }\nexec /usr/sbin/sysctl "$@"\n',
       { mode: 0o755 },
     );
+    writeFileSync(join(bin, "just"), `#!/bin/sh\ntouch "${bin}/just-ran"\nexit 1\n`, {
+      mode: 0o755,
+    });
+    const benchEnv = { ...env(), PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp };
+    return { bin, tmp, benchEnv };
+  };
+
+  it("refuses with its sentence, before any prompt, when no slot is free", () => {
+    hold();
+    const { bin, tmp, benchEnv } = bench();
     const r = spawnSync("native/App/scripts/bench.sh", ["window"], {
       cwd: ROOT,
-      env: { ...env(), PATH: `${bin}:${process.env.PATH}` },
+      env: benchEnv,
       input: "",
       encoding: "utf8",
       timeout: 20000,
@@ -129,5 +140,30 @@ describe("just bench window", () => {
       "Other heavy jobs are running on this Mac, so the numbers would not count. Run just bench window again when they have ended.",
     );
     expect(r.stdout).toBe(""); // no prompt, no "building"
+    expect(readdirSync(bin)).not.toContain("just-ran");
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
+  it("frees the slot and leaves nothing when stopped at its prompt", async () => {
+    const { bin, tmp, benchEnv } = bench();
+    const child = spawn("native/App/scripts/bench.sh", ["window"], {
+      cwd: ROOT,
+      env: benchEnv,
+      detached: true,
+    });
+    let out = "";
+    child.stdout.on("data", (b) => {
+      out += b;
+    });
+    const done = new Promise<number | null>((ok) => child.on("close", ok));
+    for (let i = 0; i < 200 && !out.includes("Press Return"); i++)
+      await new Promise((ok) => setTimeout(ok, 50));
+    expect(out).toContain("The whole run takes about");
+    expect(readdirSync(slots)).toEqual(["slot-1"]);
+    process.kill(-(child.pid as number), "SIGINT");
+    await done;
+    expect(readdirSync(slots)).toEqual([]);
+    expect(readdirSync(tmp)).toEqual([]);
+    expect(readdirSync(bin)).not.toContain("just-ran");
   });
 });
