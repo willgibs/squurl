@@ -74,6 +74,14 @@ import WebKit
         line(
             "samples", "searchP95", times.map { String(format: "%.3f", $0) }.joined(separator: ","),
             note)
+        let (library, picks, colorNote) = await colors(service)
+        line(
+            "samples", "libraryColors", library.map { String(format: "%.3f", $0) } ?? "",
+            library == nil ? colorNote : "")
+        line(
+            "samples", "colorQueryP95",
+            picks.map { String(format: "%.3f", $0) }.joined(separator: ","),
+            colorNote)
         // The memory is read from outside, by bench.sh, once these 60 idle seconds have passed
         // (`ShellBench.memoryNow`): the app keeps running until the bench quits it.
         try? await Task.sleep(for: .seconds(60))
@@ -188,6 +196,51 @@ import WebKit
             if ok { times.append(elapsed) } else { failed += 1 }
         }
         return (failed == 0 ? times : [], failed == 0 ? "" : "\(failed) searches failed")
+    }
+
+    /// The spike's twelve named picks (spikes/color-nearness, main.swift); the library's four
+    /// most common colors make them sixteen, as the spike's four most common entries did.
+    static let namedPicks = [
+        0xE5352B, 0xF28C28, 0xF2C94C, 0x3FA34D, 0x2A9D8F, 0x2F6FDE, 0x7B4BC4, 0xE86FA7, 0x8B5E3C,
+        0x111111, 0xF5F5F5, 0x808080,
+    ]
+
+    /// `library.colors`' round trip, then each of the sixteen picks' color query (`filter.color`,
+    /// nearest first), ms, through the socket. Paced at 10 a second: the searches before them
+    /// have used the rate limit's burst.
+    static func colors(_ service: AppService) async -> (Double?, [Double], String) {
+        guard let client = await connect(service, scopes: ["read"]) else {
+            return (nil, [], "the bench client could not connect")
+        }
+        defer { client.close() }
+        func timed(_ id: String, _ command: String, _ params: [String: Any]) async -> (
+            Double, [String: Any]?
+        ) {
+            try? await Task.sleep(for: .milliseconds(105))
+            let request: [String: Any] = ["v": 1, "id": id, "command": command, "params": params]
+            guard let data = try? JSONSerialization.data(withJSONObject: request) else {
+                return (0, nil)
+            }
+            let start = ContinuousClock.now
+            let reply = try? await client.request(data)
+            let elapsed = (ContinuousClock.now - start) / .milliseconds(1)
+            let json = reply.flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }
+            return (elapsed, json?["status"] as? String == "ok" ? json : nil)
+        }
+        let (library, answer) = await timed("bench-colors", "library.colors", [:])
+        guard let answer else { return (nil, [], "library.colors failed") }
+        let common = ((answer["result"] as? [String: Any])?["colors"] as? [[String: Any]] ?? [])
+            .prefix(4).compactMap { $0["color"] as? Int }
+        var times: [Double] = []
+        for (i, pick) in (namedPicks + common).enumerated() {
+            let (elapsed, reply) = await timed(
+                "bench-color-\(i)", "items.query", ["filter": ["color": pick]])
+            guard reply != nil else { return (library, [], "a color query failed") }
+            times.append(elapsed)
+        }
+        return (library, times, "\(times.count) picks")
     }
 
     /// Adds every picture in `folder` through the socket, 20 a request, then waits until the

@@ -218,7 +218,7 @@ public enum AppearanceExtractor {
 
     // MARK: Colour science (sRGB, D65)
 
-    static let linear: [Double] = (0..<256).map { value in
+    package static let linear: [Double] = (0..<256).map { value in
         let c = Double(value) / 255
         return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
@@ -231,7 +231,7 @@ public enum AppearanceExtractor {
 
     private static let white = (x: 0.95047, y: 1.0, z: 1.08883)
 
-    static func lab(r: Int, g: Int, b: Int) -> (l: Double, a: Double, b: Double) {
+    package static func lab(r: Int, g: Int, b: Int) -> (l: Double, a: Double, b: Double) {
         let lr = linear[r]
         let lg = linear[g]
         let lb = linear[b]

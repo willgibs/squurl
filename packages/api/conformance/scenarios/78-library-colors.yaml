@@ -1,6 +1,5 @@
 name: library colors
 description: library.colors answers the library's most common colors, at most 12, each with the number of pictures that have a main color of its kind. An empty library has none; a picture counts once it is read, and not while it is hidden or trashed.
-mockOnly: true
 covers: [library.colors]
 steps:
   - call: library.colors

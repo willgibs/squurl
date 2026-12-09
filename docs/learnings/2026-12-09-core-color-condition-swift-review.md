@@ -1,0 +1,3 @@
+- A Codable struct that gains a `var` with a default still demands the key when decoding: give it `decodeIfPresent` and skip it when encoding, or every old token stops reading.
+- `item_analysis.state` allows only `done` and `failed`: an unread picture is one with no analysis row.
+- The mock sums `library.colors` in its table's insertion order, the Swift core in item-id order: equal in practice, not bit for bit.

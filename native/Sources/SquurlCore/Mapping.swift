@@ -54,15 +54,17 @@ extension API.Item {
 /// 1000 (largest remainders), the largest first.
 enum Palette {
     static func entries(_ colors: [PaletteColor]) -> [API.PaletteEntry] {
+        entries(colors.compactMap { StoredColor(hex: $0.hex, weight: $0.weight) })
+    }
+
+    /// The same from colors already read (`StoredColor` keeps only the valid ones).
+    static func entries(_ colors: [StoredColor]) -> [API.PaletteEntry] {
         var weights: [(color: Int, weight: Double)] = []
         for color in colors {
-            guard let value = Int(color.hex.trimmingCharacters(in: ["#"]), radix: 16),
-                (0...0xFF_FFFF).contains(value), color.weight.isFinite, color.weight > 0
-            else { continue }
-            if let index = weights.firstIndex(where: { $0.color == value }) {
+            if let index = weights.firstIndex(where: { $0.color == color.color }) {
                 weights[index].weight += color.weight
             } else {
-                weights.append((value, color.weight))
+                weights.append((color.color, color.weight))
             }
         }
         // Stable: equal weights keep ingest's order.
@@ -159,7 +161,8 @@ extension ItemFilter {
             tags: Set(filter.tagIds ?? []), batch: filter.batchId,
             kinds: filter.kinds.map { Set($0.compactMap { ItemKind(rawValue: $0.rawValue) }) },
             text: filter.text, untagged: filter.untagged ?? false,
-            addedAfter: filter.addedAfter, addedBefore: filter.addedBefore)
+            addedAfter: filter.addedAfter, addedBefore: filter.addedBefore,
+            color: filter.color.map(Colors.condition))
     }
 }
 
@@ -169,13 +172,14 @@ extension ItemSort {
         case .newest: self = .newest
         case .oldest: self = .oldest
         case .mostViewed: self = .mostViewed
-        // Never reached until lane CN2: Handlers.refuseColor refuses nearest_color first.
-        case .nearestColor: self = .newest
+        case .nearestColor: self = .nearestColor
         }
     }
 }
 
-/// Query cursors: `<epoch>.<core>.<query>.<sort key>.<item id>`. The filter and sort stay in
+/// Query cursors: `<epoch>.<core>.<query>.<sort keys>.<item id>`, the keys joined by `~`
+/// (`nearest_color` has three: the distance in tenths, the share and the added time, both
+/// negated; every other order one). The filter and sort stay in
 /// memory under the query number (a filter's text can be longer than a cursor may be), so a
 /// cursor from another process or another feed epoch expires.
 final class QueryCursors: Sendable {
@@ -209,16 +213,23 @@ final class QueryCursors: Sendable {
     }
 
     func cursor(epoch: String, query: Int, after page: PageCursor) -> String {
-        "\(epoch).\(instance).\(query).\(page.sortKey).\(page.lastID)"
+        let keys = page.sortKeys.map(String.init).joined(separator: "~")
+        return "\(epoch).\(instance).\(query).\(keys).\(page.lastID)"
     }
 
     /// The query and position a cursor names, or nil when it cannot be honoured.
     func resolve(_ cursor: String, epoch: String) -> (Int, Query, PageCursor)? {
         let parts = cursor.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 5, parts[0] == epoch, parts[1] == instance,
-            let id = Int(parts[2]), let key = Int64(parts[3]), ItemID(String(parts[4])) != nil,
+            let id = Int(parts[2]), ItemID(String(parts[4])) != nil,
             let query = state.withLock({ $0.queries[id] })
         else { return nil }
-        return (id, query, PageCursor(sortKey: key, id: String(parts[4])))
+        let keys = parts[3].split(separator: "~", omittingEmptySubsequences: false).map {
+            Int64($0)
+        }
+        guard keys.count == (query.sort == .nearestColor ? 3 : 1), !keys.contains(nil) else {
+            return nil
+        }
+        return (id, query, PageCursor(sortKeys: keys.compactMap(\.self), id: String(parts[4])))
     }
 }

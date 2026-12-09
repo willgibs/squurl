@@ -54,7 +54,8 @@ extension LibraryStore {
     /// `filter` admits, never `id` itself. One statement walks every candidate's stored vector
     /// and hands its bytes to `distance` where SQLite holds them (no copy per row), keeping only
     /// the nearest `limit` as it goes: an exact search, no index. Which items are candidates is
-    /// the same query `queryLayout` runs. One snapshot.
+    /// the same query `queryLayout` runs; a color narrows them to the palettes that match it,
+    /// measured first in the same snapshot. One snapshot.
     public func nearest(
         to id: ItemID, method: String, filter: ItemFilter, limit: Int,
         distance: @escaping @Sendable (UnsafeRawBufferPointer) -> Float?
@@ -78,7 +79,8 @@ extension LibraryStore {
         unreadArguments += [id.rawValue]
         let (walkValues, unreadValues) = (walkArguments, unreadArguments)
         return try await pool.read { db in
-            let nearest = try Self.walk(db, walk, walkValues, limit: limit, distance)
+            let only = try Self.colorMatchingIDs(db, filter)
+            let nearest = try Self.walk(db, walk, walkValues, limit: limit, only: only, distance)
             var layout: [Int64: LayoutRow] = [:]
             if !nearest.isEmpty {
                 let marks = Array(repeating: "?", count: nearest.count).joined(separator: ", ")
@@ -108,7 +110,7 @@ extension LibraryStore {
     /// where SQLite holds them, and keeps the nearest `limit`.
     fileprivate static func walk(
         _ db: Database, _ sql: String, _ arguments: StatementArguments, limit: Int,
-        _ distance: (UnsafeRawBufferPointer) -> Float?
+        only: Set<String>?, _ distance: (UnsafeRawBufferPointer) -> Float?
     ) throws -> [NearestRows.Near] {
         let statement = try db.makeStatement(sql: sql)
         try statement.setArguments(arguments)
@@ -125,9 +127,10 @@ extension LibraryStore {
             }
             guard let bytes = sqlite3_column_blob(handle, 1) else { continue }
             let count = Int(sqlite3_column_bytes(handle, 1))
+            func id() -> String { sqlite3_column_text(handle, 2).map { String(cString: $0) } ?? "" }
+            if let only, !only.contains(id()) { continue }
             if let measured = distance(UnsafeRawBufferPointer(start: bytes, count: count)) {
-                let id = sqlite3_column_text(handle, 2).map { String(cString: $0) } ?? ""
-                kept.offer(measured, rid: sqlite3_column_int64(handle, 0), id: id)
+                kept.offer(measured, rid: sqlite3_column_int64(handle, 0), id: id())
             }
         }
         return kept.nearestFirst

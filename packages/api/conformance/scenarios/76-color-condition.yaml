@@ -1,6 +1,5 @@
 name: color condition
 description: filter.color finds the pictures whose palette holds a main color close to the picked one; the first entry of a picture's own palette finds it. A note has no palette and never matches, and the color narrows what items.similar compares. Which colors are close enough is proven by each core's unit tests against color-pairs.json.
-mockOnly: true
 covers: [items.query, items.similar]
 steps:
   - call: items.add

@@ -28,6 +28,8 @@ import Testing
         bench\tfigure\tdownload\t12.1\t2.5\t
         bench\tfigure\tlaunchLaidOut\t0.8\t2.6\twindow not shown
         bench\tsamples\tsearchP95\t\(((1...200).map { "\($0 / 10)" }).joined(separator: ","))\t2.7\t
+        bench\tsamples\tcolorQueryP95\t30,40,61\t2.7\t16 picks
+        bench\tsamples\tlibraryColors\t45\t2.7\t
         bench\tfigure\tmemory\t240\t2.8\twindow not shown
         bench\tfigure\tinitialJS\t190\t2.5\t
         bench\tfigure\tsiteLCP\t900\t2.9\t
@@ -41,6 +43,9 @@ import Testing
         #expect(byKey["searchP95"]?.value == 19)
         #expect(byKey["searchP95"]?.verdict == "met")
         #expect(byKey["launchLaidOut"]?.verdict == "not judged")
+        #expect(byKey["colorQueryP95"]?.value == 61)
+        #expect(byKey["colorQueryP95"]?.verdict == "not judged")
+        #expect(byKey["libraryColors"]?.verdict == "not judged")
         #expect(byKey["scroll"]?.verdict == "waits for just bench window")
         #expect(byKey["launchFirstFrame"]?.verdict == "waits for just bench window")
         #expect(byKey["memory"]?.note == "window not shown")
