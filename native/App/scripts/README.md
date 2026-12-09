@@ -13,9 +13,11 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
   does (an accessory app: no Dock icon, no focus, the window never put on a screen) on a
   temporary support folder, and quits it. It measures the app zipped, the launch to the grid
   laid out (not painted; printed, not judged), the 95th percentile of 200 fixed searches through
-  the socket, the memory after 60 idle seconds (the app and every WebKit process it started,
-  each named; "window not shown"), the interface's first JavaScript gzipped, and the site's LCP
-  (`apps/site/scripts/measure.ts`, called as it is). It exits 1 when a budget is missed, 2 when a
+  the socket, the memory after 60 idle seconds (read from outside the app: the app and the
+  WebKit processes `lsappinfo` names after it and that started after it, each named; "window not
+  shown"; "not measured" with the reason when a kind is missing or there are two), the
+  interface's first JavaScript gzipped, and the site's LCP (`apps/site/scripts/measure.ts`,
+  called as it is). It exits 1 when a budget is missed, 2 when a
   figure could not be measured, and 0 when the one-minute load is above the number of cores
   ("this Mac is too busy to judge").
   Before it writes anything it checks the disk: with less free than the run needs plus 5 GB it

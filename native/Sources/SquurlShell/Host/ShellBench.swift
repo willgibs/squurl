@@ -20,6 +20,10 @@ import WebKit
         public init() {}
     }
 
+    /// Printed after the figures when the app has idled 60 seconds: bench.sh reads the memory of
+    /// the app and its WebKit processes now, from outside, then quits the app.
+    public static let memoryNow = "bench: idle 60 s, measure the memory now"
+
     /// The bench copy's whole run, longer than every wait below at its limit.
     public static let watchdogSeconds = 900
 
@@ -70,11 +74,10 @@ import WebKit
         line(
             "samples", "searchP95", times.map { String(format: "%.3f", $0) }.joined(separator: ","),
             note)
+        // The memory is read from outside, by bench.sh, once these 60 idle seconds have passed
+        // (`ShellBench.memoryNow`): the app keeps running until the bench quits it.
         try? await Task.sleep(for: .seconds(60))
-        let (megabytes, processes) = memory(host.webView)
-        line(
-            "figure", "memory", String(format: "%.1f", megabytes),
-            processes + (shown ? "" : "; window not shown"))
+        out.append(memoryNow)
         return out
     }
 
@@ -244,37 +247,5 @@ import WebKit
         guard sysctl(&name, 4, &info, &size, nil, 0) == 0 else { return 0 }
         let start = info.kp_proc.p_un.__p_starttime
         return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
-    }
-
-    /// The memory a person sees in Activity Monitor: this process and the page's WebKit
-    /// processes (content, GPU, networking), each named. WebKit's processes are children of
-    /// launchd and are attributed to whoever launched this copy (a terminal), so they are asked
-    /// of the web view itself, by its pid properties (WebKit SPI, read only in the bench).
-    static func memory(_ webView: WKWebView?) -> (Double, String) {
-        let keys = ["_webProcessIdentifier", "_gpuProcessIdentifier", "_networkProcessIdentifier"]
-        let web = keys.compactMap { key -> pid_t? in
-            guard let webView, webView.responds(to: NSSelectorFromString(key)) else { return nil }
-            return (webView.value(forKey: key) as? NSNumber).map { pid_t($0.int32Value) }
-        }
-        let mine = [getpid()] + Set(web.filter { $0 > 0 }).sorted()
-        var total = 0.0
-        var parts: [String] = []
-        for pid in mine {
-            var info = rusage_info_v4()
-            let read = withUnsafeMutablePointer(to: &info) {
-                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                    proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
-                }
-            }
-            guard read == 0 else { continue }
-            let megabytes = Double(info.ri_phys_footprint) / 1_048_576
-            var name = [CChar](repeating: 0, count: 256)
-            proc_name(pid, &name, 256)
-            total += megabytes
-            parts.append(
-                "\(String(decoding: name.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)) \(String(format: "%.1f", megabytes))"
-            )
-        }
-        return (total, parts.joined(separator: ", "))
     }
 }

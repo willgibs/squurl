@@ -80,11 +80,61 @@ before="$(snapshot)"
 fact loadBefore "$(load)"
 echo "building (just build)..."
 just build > "$tmp/build.log" 2>&1 || { tail -n 30 "$tmp/build.log"; exit 1; }
+# The app reads no private WebKit name: the bench finds WebKit's processes from outside it.
+if strings -a "$bin" | grep -qE '_(web|gpu|network)ProcessIdentifier'; then
+  echo "bench: FAIL the app names a private WebKit process id (_webProcessIdentifier, _gpuProcessIdentifier or _networkProcessIdentifier)" >&2
+  exit 1
+fi
 
-# Runs the bench copy of the app; its `bench` lines join the others. Quit in this function.
+# The memory after 60 idle seconds, read from outside the app while it waits to be quit: the app
+# and the three WebKit processes the system's app list names after it ("<its name> Web Content",
+# "<its name> Networking", "<its name> Graphics and Media"). The list ties only Web Content to
+# Networking, never a helper to the app, so a helper is the app's when it started after the bench
+# started the app; none or more than one of a kind is "not measured", with the reason.
+memory() {
+  local name entries kind entry p at found reason="" out note=""
+  name="$(lsappinfo info -only name "$(lsappinfo find pid="$pid")" | sed -nE 's/^"LSDisplayName"="(.*)"$/\1/p')"
+  local args=("$name=$pid")
+  if [ -z "$name" ]; then
+    reason="the system's app list has no name for the bench's app (pid $pid)"
+  else
+    entries="$(lsappinfo list | awk '/^ *[0-9]+\) "/ { n = $0; sub(/^ *[0-9]+\) "/, "", n); sub(/" ASN:.*/, "", n) }
+      /^ *pid = [0-9]+/ { print n "\t" $3 }')"
+    for kind in "Web Content" "Networking" "Graphics and Media"; do
+      found=()
+      while IFS=$'\t' read -r entry p; do
+        [ "$entry" = "$name $kind" ] || continue
+        at="$(ps -o lstart= -p "$p" | tr -s ' ' | sed 's/ $//')"
+        [ -n "$at" ] || continue
+        [ "$(LC_ALL=C date -j -f '%a %b %d %T %Y' "$at" +%s)" -ge "$launched" ] && found+=("$p")
+      done <<< "$entries"
+      case ${#found[@]} in
+        1) args+=("$name $kind=${found[0]}") ;;
+        0) reason="${reason:+$reason; }no \"$name $kind\" process started after the bench started its app" ;;
+        *) reason="${reason:+$reason; }${#found[@]} \"$name $kind\" processes started after the bench started its app (pids ${found[*]}), so which one is its own is not known" ;;
+      esac
+    done
+  fi
+  if [ -z "$reason" ] && out="$("$helper" memory "${args[@]}" 2>&1)"; then
+    [ "$mode" = window ] || note="; window not shown"
+    figure memory "${out%%$'\t'*}" "${out#*$'\t'}$note"
+  else
+    figure memory "" "${reason:-${out#squurl-bench: }}"
+  fi
+}
+
+# Runs the bench copy of the app; its `bench` lines join the others. Quit in this function: by
+# itself, or, once it says the memory can be read, by the bench after reading it.
 run_app() {
+  launched=$(date +%s)
   "$bin" "$@" > "$tmp/app.out" 2> "$tmp/app.err" &
   pid=$!
+  # The app's line is ShellBench.memoryNow.
+  while kill -0 "$pid" 2>/dev/null && ! grep -q '^bench: idle 60 s, measure the memory now$' "$tmp/app.out"; do sleep 1; done
+  if grep -q '^bench: idle 60 s' "$tmp/app.out"; then
+    memory
+    kill -TERM "$pid" 2>/dev/null || true
+  fi
   wait "$pid" || true
   pid=""
   grep '^bench' "$tmp/app.out" | grep -v '^bench: ' >> "$lines" || true

@@ -307,8 +307,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Prints the bench's figures and quits as the smoke run does. `--bench-window` first puts the
-    /// window at 1280 by 800 on the main screen, in front without taking the focus.
+    /// Prints the bench's figures and quits as the smoke run does, or, at the memory, waits for
+    /// the bench to quit it. `--bench-window` first puts the window at 1280 by 800 on the main
+    /// screen, in front without taking the focus.
     private func runBench(_ host: ShellHost, _ options: ShellBench.Options) {
         let limit = ShellBench.watchdogSeconds
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
@@ -323,11 +324,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task {
             let service = await self.service?.value
-            for line in await ShellBench.run(host: host, service: service, options: options) {
-                print(line)
-            }
+            let lines = await ShellBench.run(host: host, service: service, options: options)
+            for line in lines { print(line) }
             fflush(stdout)
-            kill(getpid(), SIGTERM)
+            // At `memoryNow` the bench reads the memory from outside and then quits this copy.
+            if lines.last != ShellBench.memoryNow { kill(getpid(), SIGTERM) }
         }
     }
 
