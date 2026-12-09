@@ -129,8 +129,9 @@ public final class WatchedFolders: Sendable {
     }
 
     var screenshotFolder: String? {
-        var place = screenshots().map { ($0 as NSString).expandingTildeInPath } ?? "~/Desktop"
-        if place.hasPrefix("~") { place = home + place.dropFirst() }
+        // `~` is this service's home (a test's, or the conformance host's), not the process's.
+        var place = screenshots() ?? "~/Desktop"
+        if place == "~" || place.hasPrefix("~/") { place = home + place.dropFirst() }
         return Self.resolved(place)
     }
 
