@@ -2,3 +2,4 @@
 - Swift's `String ==` is canonical equivalence (`"か\u{3099}" == "が"` is true): a test of composition compares `unicodeScalars`, never strings.
 - The every-code-point comparison of the cores can compare places too: print the C tokenizer's byte offsets, turn them into code points against the input line, and diff with the mock's `wordSpans` (lane log core-search-composed: probe.c, allcp.mjs, diff.py).
 - `just bench report` takes about 25 minutes on a busy Mac (adding 50,000 items is most of it); plan the before and after runs around it.
+- Two text-pairs cases with the same note text, or the same image bytes, fail scenario 39 on the Swift core: `items.add` answers `duplicate` even when the earlier item is in the Trash (by design, README "Duplicates and sync"); text-pairs.ts gives each image case its own bytes.
