@@ -94,9 +94,11 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.openExternal` | `{url: string}` (http/https, at most 4,096 characters) | `{opened: true}` once handed to the default browser |
 | `shell.copyText` | `{text: string}` (1 to 100,000 characters) | `{copied: true}`: the one entry on the general pasteboard, plain text |
 | `shell.reveal` | `{itemId: string}` | `{shown: true}`: the item's original file selected in Finder |
-| `shell.revealLibrary` | `{}` (not read) | `{shown: true}`: the open library's folder selected in Finder |
+| `shell.revealLibrary` | `{}` (not read) | `{shown: true}`: the open library's folder selected in Finder; when the library did not open, whatever is at the place it was tried. `unavailable` when nothing is there |
 | `shell.libraryCopies` | `{}` (not read) | `{copies: [{date, reason}]}`: copies of the database that pass `PRAGMA quick_check`, newest first, `date` ISO 8601; empty unless the library could not be opened because its database is damaged (`integrityCheckFailed`) |
 | `shell.openLibraryCopy` | `{date}` (ISO 8601, one of the offered) | `{opened: true}` once the copy is in place (the damaged database kept as a `prerestore` copy) and the library opened once; then the app starts again. `busy` while one runs, `failed` when the copy no longer passes |
+| `shell.libraryFailure` | `{}` (not read) | `{reason, folder?}` when the library did not open, `{}` when it is open. `reason` is one of `locked`, `newer`, `damaged`, `linked-folder`, `not-a-library`, `not-allowed`, `not-created`, `other`; `folder` (`snapshots`, `originals` or `derived`) only with `linked-folder`. The person's sentence for it is the message every core request answers (`LibraryOpenFailure`) |
+| `shell.relaunch` | `{}` (not read) | `{relaunching: true}`, answered just before the app quits and starts again ("Try again" on the failure screen; the library is opened once per launch). A second request while it quits starts nothing more. Never in a smoke or bench run; command-line arguments are not carried over |
 | `shell.revealApp` | `{}` (not read) | `{shown: true}`: the running app selected in Finder |
 | `shell.loadPreferences` | `{}` | `{values: {[key]: string}}`: every stored preference |
 | `shell.setPreference` | `{key: string, value: string \| null}` | `{}` once kept; a `null` value removes the key |

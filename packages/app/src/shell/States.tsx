@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { TRASH_EMPTY_TEXT } from "./messages.ts";
+import { onlyFirstReturn } from "./Trash.tsx";
 import type { FixedView } from "./views.ts";
 
 function Message({
@@ -187,39 +188,78 @@ const copyLoss = (when: string) =>
   `Saves and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
 
 export function ErrorState({
+  title = "The library could not be loaded",
   message,
   onRetry,
+  retrying = false,
+  onReveal,
   copy,
 }: {
+  title?: string | undefined;
   message: string;
   onRetry(): void;
+  /** "Try again" is starting the app again: busy, and it asks nothing more. */
+  retrying?: boolean | undefined;
+  /** "Show in Finder": the library's place (a library that did not open, when something is there). */
+  onReveal?: (() => void) | undefined;
   /** Only when the database is damaged and a copy passes the check (lane SN1). */
   copy?: OfferedCopy | undefined;
 }): ReactElement {
   const [asking, setAsking] = useState(false);
   const retry = (
-    <Button variant="neutral" size="sm" onClick={onRetry}>
+    <Button
+      variant="neutral"
+      size="sm"
+      aria-disabled={retrying || undefined}
+      aria-busy={retrying || undefined}
+      onClick={(e) => {
+        if (retrying || e.detail > 1) return;
+        onRetry();
+      }}
+      onKeyDown={onlyFirstReturn}
+    >
       Try again
     </Button>
   );
+  const reveal = onReveal ? (
+    <Button
+      variant="neutral"
+      size="sm"
+      onClick={(e) => {
+        if (e.detail <= 1) onReveal();
+      }}
+      onKeyDown={onlyFirstReturn}
+    >
+      Show in Finder
+    </Button>
+  ) : null;
+  const actions =
+    copy || reveal ? (
+      <div className="sq-shell-state-actions">
+        {copy ? (
+          <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
+            {`Open the Copy from ${copy.when}`}
+          </Button>
+        ) : null}
+        {retry}
+        {reveal}
+      </div>
+    ) : (
+      retry
+    );
   return (
     <Message
-      title="The library could not be loaded"
+      title={title}
       role="alert"
       action={
         copy ? (
           <>
             <p className="sq-shell-state-text">{copyLoss(copy.when)}</p>
-            <div className="sq-shell-state-actions">
-              {retry}
-              <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
-                {`Open the Copy from ${copy.when}`}
-              </Button>
-            </div>
+            {actions}
             <OpenCopyQuestion copy={copy} open={asking} onClose={() => setAsking(false)} />
           </>
         ) : (
-          retry
+          actions
         )
       }
     >
@@ -251,7 +291,7 @@ export function OpenCopyQuestion({
     >
       <DialogContent
         className="sq-shell-confirm"
-        title={`Open the copy from ${copy.when}?`}
+        title="Open this copy?"
         description={copyLoss(copy.when)}
         actions={
           <>

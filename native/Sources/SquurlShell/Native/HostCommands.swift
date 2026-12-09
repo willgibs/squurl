@@ -159,13 +159,11 @@ extension NativeCommands {
 
     // MARK: shell.revealLibrary, shell.revealApp
 
-    /// Shows the library folder in Finder.
+    /// Shows the library's package in Finder: the open one, or, when the open failed, whatever
+    /// is at the place it was tried.
     func revealLibrary() async throws -> String {
-        var isFolder: ObjCBool = false
         guard let folder = await resolver.libraryFolder(),
-            FileManager.default.fileExists(
-                atPath: folder.path(percentEncoded: false), isDirectory: &isFolder),
-            isFolder.boolValue
+            FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
         else { throw BridgeError.unavailable("no library folder to show") }
         effects.reveal(folder)
         return ShellPayload.encode(["shown": true])
@@ -232,5 +230,50 @@ public final class LibraryCopyCommands {
         // After the answer has gone back to the page.
         Task { @MainActor [relaunch] in relaunch() }
         return ShellPayload.encode(["opened": true])
+    }
+}
+
+/// `shell.libraryFailure` and `shell.relaunch`: the failure screen learns why the library did
+/// not open, and "Try again" starts Squurl again (the library is opened once per launch).
+/// Registered only when the app opens a library.
+@MainActor
+public final class LibraryFailureCommands {
+    let library: Task<LibraryHost, any Error>
+    /// Quits and starts Squurl again (`AppDelegate.relaunch`); tests count the calls.
+    let relaunch: @MainActor () -> Void
+    private var relaunching = false
+
+    public init(library: Task<LibraryHost, any Error>, relaunch: @escaping @MainActor () -> Void) {
+        self.library = library
+        self.relaunch = relaunch
+    }
+
+    public func register(on bridge: ShellBridge) {
+        bridge.register("shell.libraryFailure") { [self] _ in await failure() }
+        bridge.register("shell.relaunch") { [self] _ in again() }
+    }
+
+    /// `{}` → `{reason, folder?}` when the open failed, `{}` when the library is open.
+    func failure() async -> String {
+        do {
+            _ = try await library.value
+            return "{}"
+        } catch {
+            let failure = LibraryOpenFailure(error)
+            var answer = ["reason": failure.reason.rawValue]
+            if let folder = failure.folder { answer["folder"] = folder }
+            return ShellPayload.encode(answer)
+        }
+    }
+
+    /// `{}` → `{relaunching: true}`, answered before the app quits; a second request while it
+    /// quits is answered the same and starts nothing more.
+    func again() -> String {
+        if !relaunching {
+            relaunching = true
+            // After the answer has gone back to the page.
+            Task { @MainActor [relaunch] in relaunch() }
+        }
+        return ShellPayload.encode(["relaunching": true])
     }
 }

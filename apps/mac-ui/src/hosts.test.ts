@@ -138,6 +138,24 @@ test("opening, copying and Show in Finder are shell commands that reject when re
   await expect(host.copyText?.("refuse")).rejects.toThrow();
 });
 
+test("why the library did not open, and Try again, are shell commands", async () => {
+  const answers: Record<string, string> = {
+    "shell.libraryFailure": '{"reason":"linked-folder","folder":"snapshots"}',
+    "shell.relaunch": '{"relaunching":true}',
+  };
+  const { bridge, seen } = fakeBridge(async (command) => answers[command] ?? "{}");
+  const host = macHost(bridge);
+  expect(await host.libraryFailure?.()).toEqual({ reason: "linked-folder", folder: "snapshots" });
+  await host.relaunch?.();
+  answers["shell.libraryFailure"] = "{}";
+  expect(await host.libraryFailure?.()).toBeUndefined();
+  expect(seen).toEqual([
+    ["shell.libraryFailure", "{}"],
+    ["shell.relaunch", "{}"],
+    ["shell.libraryFailure", "{}"],
+  ]);
+});
+
 test("in a browser the page can tell there is no Finder: the sample host offers neither", () => {
   const { host } = sampleHost(createMockCore({ items: 0 }));
   expect(host.revealLibrary).toBeUndefined();

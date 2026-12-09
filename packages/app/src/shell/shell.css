@@ -683,6 +683,15 @@
   display: flex;
   gap: 6px;
 }
+/* No library is open: what needs one takes no click and no focus (inert) and is drawn in the
+   tokens' disabled state. */
+.sq-shell-closed {
+  display: contents;
+}
+.sq-shell-closed > *,
+.sq-shell-rail > .sq-rail-nav[inert] {
+  opacity: var(--sq-opacity-disabled);
+}
 /* DERIVED: loading says nothing for a moment, then a quiet caption fades in. */
 .sq-shell-loading .sq-shell-state-text {
   animation: sq-fade-in var(--sq-dur-crossfade) var(--sq-ease-standard) 400ms both;

@@ -13,6 +13,24 @@ export interface LibraryCopy {
   reason: "daily" | "premigration" | "prerestore" | "manual";
 }
 
+/**
+ * Why the library did not open (`shell.libraryFailure`): the failure screen chooses its title and
+ * actions by it. The sentence a person reads comes with the core's error, not from here.
+ */
+export interface LibraryFailure {
+  reason:
+    | "locked"
+    | "newer"
+    | "damaged"
+    | "linked-folder"
+    | "not-a-library"
+    | "not-allowed"
+    | "not-created"
+    | "other";
+  /** The package's own folder (`snapshots`, `originals` or `derived`), for `linked-folder`. */
+  folder?: string;
+}
+
 export interface HostServices {
   /**
    * URL of an image for an item, for a use. The host owns media addresses and decides which
@@ -58,7 +76,10 @@ export interface HostServices {
   copyText?(text: string): Promise<void>;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
-  /** Shows the library folder in Finder (the Mac app; absent in a browser). */
+  /**
+   * Shows the library folder in Finder (the Mac app; absent in a browser), or, when the library
+   * did not open, whatever is at its place. Rejects when nothing is there.
+   */
   revealLibrary?(): Promise<void>;
   /** Shows the app itself in Finder (the Mac app; absent in a browser). */
   revealApp?(): Promise<void>;
@@ -69,6 +90,10 @@ export interface HostServices {
   libraryCopies?(): Promise<LibraryCopy[]>;
   /** Puts the copy taken at `date` in place of the damaged database; the app then starts again. */
   openLibraryCopy?(date: string): Promise<void>;
+  /** Why the library did not open; `undefined` when it is open (the Mac app). */
+  libraryFailure?(): Promise<LibraryFailure | undefined>;
+  /** Starts the app again ("Try again" on the failure screen); resolves before it quits. */
+  relaunch?(): Promise<void>;
   /**
    * The person's choices about how this copy of the app shows things, kept by the host (the Mac
    * app: `preferences.json` in its support folder). Only preferences.ts reads or writes them.

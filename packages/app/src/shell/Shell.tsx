@@ -67,6 +67,7 @@ import {
   connectHost,
   type HostFiles,
   type HostServices,
+  type LibraryFailure,
   type MediaUse,
   type SettingsControls,
 } from "../host.ts";
@@ -188,6 +189,9 @@ const CLOCK = (
 /** Board R11-2 w8: under Most viewed, a card's hover caption says how often it was viewed. */
 const viewedOf = (item: Item): string | null => viewedCaption(item.viewCount);
 const VIEWED = <Icon icon={History} size={14} />;
+
+/** The failure screen's title for a library that did not open (the grid's own keeps its own). */
+const NOT_OPEN = "Squurl couldn’t open your library";
 
 function message(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) return String(error.message);
@@ -316,6 +320,9 @@ export function Shell({
   const [selected, setSelected] = useState(0);
   const [columns, setColumns] = useState(4);
   const [dropping, setDropping] = useState(false);
+  // No library is open: the window takes no drop, no paste and no library key.
+  const closed = useRef(false);
+  closed.current = snap?.status === "error";
   const [focusId, setFocusId] = useState<ItemID | null>(null);
   const [focusItem, setFocusItem] = useState<Item | null>(null);
   // The item the focused view shows, set at once (state lags a render). Answers for an item the
@@ -747,14 +754,16 @@ export function Shell({
     let depth = 0;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e) || modalOpen()) return;
+      if (!hasFiles(e) || modalOpen() || closed.current) return;
       depth++;
       setDropping(true);
     };
     const onOver = (e: DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = modalOpen() ? "none" : "copy";
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = modalOpen() || closed.current ? "none" : "copy";
+      }
     };
     const onLeave = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -766,13 +775,13 @@ export function Shell({
       e.preventDefault();
       depth = 0;
       setDropping(false);
-      if (modalOpen()) return;
+      if (modalOpen() || closed.current) return;
       void ingest([...(e.dataTransfer?.files ?? [])], host.intake?.drop);
     };
     const onPaste = (e: ClipboardEvent) => {
       // A paste into a text field belongs to the field, even when the clipboard also has files
       // (Finder puts the file and its name there); elsewhere only files are taken.
-      if (isTextField(e.target) || modalOpen()) return;
+      if (isTextField(e.target) || modalOpen() || closed.current) return;
       const files = [...(e.clipboardData?.files ?? [])];
       if (files.length === 0) return;
       e.preventDefault();
@@ -857,6 +866,14 @@ export function Shell({
       el.inert = focusId !== null;
     }
   }, [focusId]);
+  // No library is open: the rail's views take no click and no focus (drawn disabled in CSS).
+  const noLibrary = snap?.status === "error";
+  useLayoutEffect(() => {
+    const nav = shellRoot.current?.querySelector<HTMLElement>(
+      ":scope > .sq-shell-rail > .sq-rail-nav",
+    );
+    if (nav) nav.inert = noLibrary;
+  }, [noLibrary]);
   const closeFocus = useCallback(() => {
     const a = document.activeElement;
     refocusGrid.current = !a || a === document.body || !!a.closest(".sq-morph");
@@ -1019,7 +1036,7 @@ export function Shell({
     };
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || modalOpen()) return;
+      if (e.defaultPrevented || modalOpen() || closed.current) return;
       const t = e.target as HTMLElement;
       const meta = e.metaKey || e.ctrlKey;
       if (meta && !e.shiftKey && !e.altKey && ["1", "2", "3"].includes(e.key)) {
@@ -1127,18 +1144,49 @@ export function Shell({
     setStatus((s) => ({ ...s, state: "error" }));
   }, []);
 
+  // A library that did not open: "Try again" starts the app again where the host can (the
+  // library is opened once per launch); it stays busy until the window closes.
+  const [relaunching, setRelaunching] = useState(false);
   const retry = useCallback(() => {
-    if (snap?.status === "error") void store?.retry();
+    if (snap?.status === "error") {
+      const relaunch = host.relaunch;
+      if (!relaunch) void store?.retry();
+      else if (!relaunching) {
+        setRelaunching(true);
+        relaunch().catch(() => setRelaunching(false));
+      }
+    }
     if (gridError) {
       setGridError(null);
       setStatus((s) => ({ ...s, state: "loading" }));
       grid.current?.retry();
     }
-  }, [snap?.status, store, gridError]);
+  }, [snap?.status, store, gridError, host, relaunching]);
 
   // A damaged library: the host offers the newest copy that passes the check (lane SN1).
   const libraryFailed = snap?.status === "error";
   const [copyDate, setCopyDate] = useState<string | null>(null);
+  const [failure, setFailure] = useState<LibraryFailure | null>(null);
+  useEffect(() => {
+    setFailure(null);
+    if (!libraryFailed || !host.libraryFailure) return;
+    let live = true;
+    host.libraryFailure().then(
+      (found) => {
+        if (live) setFailure(found ?? null);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [libraryFailed, host]);
+  // Show in Finder: whenever something is at the library's place (not after a failed create).
+  const showLibrary = useMemo(() => {
+    const show = host.revealLibrary;
+    if (!show || !failure || failure.reason === "not-created") return undefined;
+    return () => void show().catch(() => {});
+  }, [failure, host]);
   useEffect(() => {
     setCopyDate(null);
     if (!libraryFailed || !host.libraryCopies) return;
@@ -1340,7 +1388,14 @@ export function Shell({
   let overlay: ReactElement | null = null;
   if (mode === "collections") {
     overlay = libraryError ? (
-      <ErrorState message={message(libraryError)} onRetry={retry} copy={offeredCopy} />
+      <ErrorState
+        title={NOT_OPEN}
+        message={message(libraryError)}
+        onRetry={retry}
+        retrying={relaunching}
+        onReveal={showLibrary}
+        copy={offeredCopy}
+      />
     ) : (
       <CollectionsView
         client={client}
@@ -1356,7 +1411,9 @@ export function Shell({
       <ErrorState
         message={message(error)}
         onRetry={retry}
-        copy={libraryError ? offeredCopy : undefined}
+        {...(libraryError
+          ? { title: NOT_OPEN, retrying: relaunching, onReveal: showLibrary, copy: offeredCopy }
+          : {})}
       />
     );
   else if (status.state === "loading") overlay = <LoadingState />;
@@ -1501,6 +1558,7 @@ export function Shell({
             agents={agents}
             onOpenAgentsPage={openAgentsPage}
             conditions={conditions.props}
+            closed={!!libraryError}
           />
         </div>
         {mode === "library" ? (

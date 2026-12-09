@@ -1,0 +1,5 @@
+- Every failed open's words live in one Swift table (`LibraryOpenFailure` in LibraryHost.swift); `CoreConnection.openFailure` answers its sentence, so Settings' pages and the failure screen print the same words. A failed create is wrapped in `LibraryNotCreated` so the sentence can tell it from a failed open.
+- GRDB's `DatabaseError` bridges to `NSError` with domain `GRDB.DatabaseError` and the extended result code; its low byte is SQLite's primary code, so SquurlShell sorts it without importing GRDB.
+- An `inert` element leaves the accessibility tree: Playwright's `getByRole` finds nothing, so tests find inert parts by CSS. A `display: contents` wrapper carries `inert` without moving layout; the faded look goes on its children.
+- A button with `aria-disabled="true"` makes Playwright's `click()` wait for it to be enabled; use `dispatchEvent("click")` to prove a busy button asks nothing.
+- `.sq-shell-rail > .sq-rail-nav` and `.sq-rail-header + .sq-rail-nav` are styled by position: never wrap the RailNav; set `inert` on it from the Shell instead.

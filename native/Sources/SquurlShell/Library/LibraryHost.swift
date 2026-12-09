@@ -27,6 +27,8 @@ public final class LibraryHost: Sendable {
     /// and starts the core's background work. Runs the blocking store open off the caller.
     /// A failed open is written to the log with its step and reason (public) and the library's
     /// path and the error's own description (private: either can hold the path).
+    /// When nothing was at `url` and making a library there failed, the error is wrapped in
+    /// `LibraryNotCreated`.
     public static func open(at url: URL) async throws -> LibraryHost {
         let creating = !FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         let store: LibraryStore
@@ -39,7 +41,7 @@ public final class LibraryHost: Sendable {
             log.error(
                 "the library did not open while \(failure.step, privacy: .public): \(failure.reason, privacy: .public) (\(url.path(percentEncoded: false), privacy: .private): \(String(describing: error), privacy: .private))"
             )
-            throw error
+            throw creating ? LibraryNotCreated(underlying: error) : error
         }
         let core = Core(store: store) { message in
             Self.log.error("core: \(message, privacy: .public)")
@@ -115,15 +117,27 @@ public final class LibraryHost: Sendable {
 public struct OpeningLibraryMediaResolver: MediaResolver {
     let library: Task<LibraryHost, any Error>
 
-    public init(library: Task<LibraryHost, any Error>) { self.library = library }
+    /// Where the library was to be opened; shown in Finder when the open failed.
+    let url: URL?
+
+    public init(library: Task<LibraryHost, any Error>, url: URL? = nil) {
+        self.library = library
+        self.url = url
+    }
 
     public func resolve(_ ref: MediaRef) async -> URL? {
         guard let host = try? await library.value else { return nil }
         return await host.mediaResolver.resolve(ref)
     }
 
+    /// The open library's package; when the open failed, the place it was tried, if something
+    /// is there.
     public func libraryFolder() async -> URL? {
-        guard let host = try? await library.value else { return nil }
+        guard let host = try? await library.value else {
+            guard let url, FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+            else { return nil }
+            return url
+        }
         return host.store.package.root
     }
 }
@@ -194,5 +208,97 @@ public struct LibraryCopies: Sendable {
             let store = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
             try store.close()
         }.value
+    }
+}
+
+/// `LibraryHost.open(at:)` found nothing at the library's place and could not make a library
+/// there; `underlying` is what the create threw.
+struct LibraryNotCreated: Error, CustomStringConvertible {
+    let underlying: any Error
+    var description: String { "the library could not be made: \(underlying)" }
+}
+
+/// Why the library did not open, as a person reads it: one reason and one sentence each. No
+/// case name and no path: the developer's detail goes to the log only (`LibraryHost.open`).
+public struct LibraryOpenFailure: Sendable, Equatable {
+    public enum Reason: String, Sendable {
+        case locked, newer, damaged, other
+        case linkedFolder = "linked-folder"
+        case notALibrary = "not-a-library"
+        case notAllowed = "not-allowed"
+        case notCreated = "not-created"
+    }
+
+    public let reason: Reason
+    /// The package's own folder (`snapshots`, `originals` or `derived`), only for `linkedFolder`.
+    public let folder: String?
+
+    static let packageFolders: Set<String> = ["snapshots", "originals", "derived"]
+
+    public init(_ error: any Error) {
+        (reason, folder) = Self.sort(error)
+    }
+
+    static func sort(_ error: any Error) -> (Reason, String?) {
+        if error is LibraryNotCreated { return (.notCreated, nil) }
+        guard let storeError = error as? StoreError else {
+            return (refused(error as NSError) ? .notAllowed : .other, nil)
+        }
+        switch storeError {
+        case .libraryLocked: return (.locked, nil)
+        case .newerFormat: return (.newer, nil)
+        case .integrityCheckFailed: return (.damaged, nil)
+        case .notALibrary: return (.notALibrary, nil)
+        case .folderNotUsable: return (.notAllowed, nil)
+        // A file where a folder inside the library should be; otherwise where the library is.
+        case .folderIsAFile(let name):
+            return (packageFolders.contains(name) ? .damaged : .notALibrary, nil)
+        case .unsafeFolder(let name) where packageFolders.contains(name):
+            return (.linkedFolder, name)
+        default: return (.other, nil)
+        }
+    }
+
+    /// The codes macOS and SQLite give for "you may not": POSIX `EACCES` and `EPERM` (on the
+    /// error or its underlying error), Cocoa 257 and 513, and SQLite's PERM, READONLY and AUTH.
+    static func refused(_ error: NSError) -> Bool {
+        let refusals: [String: Set<Int>] = [
+            NSPOSIXErrorDomain: [Int(EACCES), Int(EPERM)],
+            NSCocoaErrorDomain: [NSFileReadNoPermissionError, NSFileWriteNoPermissionError],
+        ]
+        func matches(_ error: NSError) -> Bool {
+            if error.domain == "GRDB.DatabaseError" {
+                // The extended result code; its low byte is the primary one.
+                return [3, 8, 23].contains(error.code & 0xFF)
+            }
+            return refusals[error.domain]?.contains(error.code) == true
+        }
+        if matches(error) { return true }
+        guard let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError else {
+            return false
+        }
+        return matches(underlying)
+    }
+
+    /// What the failure screen, and every other place that prints the failure, says.
+    public var sentence: String {
+        switch reason {
+        case .locked:
+            "Your library is open in another copy of Squurl or in another tool. Close it there, then try again."
+        case .newer:
+            "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed."
+        case .damaged:
+            "Part of your library is damaged, so Squurl didn\u{2019}t open it. Your saves are still in its folder."
+        case .linkedFolder:
+            "Squurl didn\u{2019}t open your library because its \u{201C}\(folder ?? "")\u{201D} folder is a link to another place. Put a real folder there, then try again."
+        case .notALibrary:
+            "There is a folder where your library should be, but Squurl can\u{2019}t read it as a library."
+        case .notAllowed:
+            "Squurl isn\u{2019}t allowed to use the folder that holds your library. Check the folder\u{2019}s permissions in Finder, then try again."
+        case .notCreated:
+            "Squurl couldn\u{2019}t make a library in your Pictures folder."
+        case .other:
+            "Squurl couldn\u{2019}t open your library. Your saves are still in its folder."
+        }
     }
 }

@@ -23,7 +23,7 @@ test("Cancel changes nothing, and Open Copy asks the host once", async ({ page }
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 
   await action.click();
-  const question = page.getByRole("dialog", { name: /^Open the copy from .*\?$/ });
+  const question = page.getByRole("dialog", { name: "Open this copy?" });
   await expect(question).toBeVisible();
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(question).toBeHidden();
@@ -51,7 +51,7 @@ test("by keyboard: Escape returns focus to the action, and a held Return asks on
   const action = page.getByRole("button", { name: /^Open the Copy from / });
   await action.focus();
   await page.keyboard.press("Enter");
-  const question = page.getByRole("dialog", { name: /^Open the copy from .*\?$/ });
+  const question = page.getByRole("dialog", { name: "Open this copy?" });
   await expect(question).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(question).toBeHidden();

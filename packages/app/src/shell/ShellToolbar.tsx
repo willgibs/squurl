@@ -110,112 +110,138 @@ export interface ShellToolbarProps {
   onOpenAgentsPage(): void;
   /** The search's conditions as chips, its list and its recent searches (round 11, board 3). */
   conditions: SearchConditions;
+  /** No library is open: the places, search, View and Add take no click and no focus. */
+  closed?: boolean | undefined;
+}
+
+/** What needs a library, made inert and drawn disabled while none is open. */
+function Shut({ closed, children }: { closed: boolean; children: ReactNode }): ReactNode {
+  return closed ? (
+    <div className="sq-shell-closed" inert>
+      {children}
+    </div>
+  ) : (
+    children
+  );
 }
 
 export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): ReactElement {
+  const closed = p.closed === true;
   return (
     <Toolbar
       className="sq-shell-toolbar"
       label="Toolbar"
       start={
-        <ModeSwitcher items={MODES} current={p.mode} onNavigate={(id) => p.onMode(id as Mode)} />
+        <Shut closed={closed}>
+          <ModeSwitcher items={MODES} current={p.mode} onNavigate={(id) => p.onMode(id as Mode)} />
+        </Shut>
       }
       center={
         p.libraryControls ? (
-          <SearchCapsule
-            {...p.conditions}
-            search={p.search}
-            onSearch={p.onSearch}
-            searchRef={p.searchRef}
-            kinds={p.kinds}
-            onKinds={p.onKinds}
-            onClearKinds={p.onClearKinds}
-            kindIcon={KIND_ICONS[p.kinds[0] ?? "image"]}
-            tag={p.tag}
-            onClearTag={p.onClearTag}
-          />
+          <Shut closed={closed}>
+            <SearchCapsule
+              {...p.conditions}
+              search={p.search}
+              onSearch={p.onSearch}
+              searchRef={p.searchRef}
+              kinds={p.kinds}
+              onKinds={p.onKinds}
+              onClearKinds={p.onClearKinds}
+              kindIcon={KIND_ICONS[p.kinds[0] ?? "image"]}
+              tag={p.tag}
+              onClearTag={p.onClearTag}
+            />
+          </Shut>
         ) : null
       }
       end={
         <AgentsEnd agents={p.agents} onOpenAgentsPage={p.onOpenAgentsPage}>
-          {p.libraryControls ? (
-            <Menu>
-              <MenuTrigger render={<IconButton label="View" />}>
-                <Icon icon={LayoutGrid} />
-              </MenuTrigger>
-              <MenuContent align="end" className="sq-shell-view-menu">
-                <MenuGroup>
-                  <MenuGroupLabel>Order</MenuGroupLabel>
-                  {ORDERS.map((o) => (
-                    <MenuItem
-                      key={o}
-                      icon={tick(o === p.order)}
-                      checked={o === p.order}
-                      onClick={() => p.onOrder(o)}
-                    >
-                      {ORDER_LABELS[o]}
-                    </MenuItem>
-                  ))}
-                </MenuGroup>
-                <MenuSeparator />
-                <MenuGroup>
-                  <MenuGroupLabel>Show</MenuGroupLabel>
-                  <MenuItem
-                    multiple
-                    icon={tick(p.kinds.length === 0)}
-                    checked={p.kinds.length === 0}
-                    onClick={() => p.kinds.length > 0 && p.onKinds([])}
-                  >
-                    All kinds
-                  </MenuItem>
-                  {KINDS.map((k) => {
-                    const on = p.kinds.includes(k.id);
-                    return (
+          <Shut closed={closed}>
+            {p.libraryControls ? (
+              <Menu>
+                <MenuTrigger render={<IconButton label="View" />}>
+                  <Icon icon={LayoutGrid} />
+                </MenuTrigger>
+                <MenuContent align="end" className="sq-shell-view-menu">
+                  <MenuGroup>
+                    <MenuGroupLabel>Order</MenuGroupLabel>
+                    {ORDERS.map((o) => (
                       <MenuItem
-                        key={k.id}
-                        multiple
-                        icon={
-                          <>
-                            {tick(on)}
-                            <Icon icon={KIND_ICONS[k.id]} />
-                          </>
-                        }
-                        checked={on}
-                        onClick={() =>
-                          p.onKinds(on ? p.kinds.filter((x) => x !== k.id) : [...p.kinds, k.id])
-                        }
+                        key={o}
+                        icon={tick(o === p.order)}
+                        checked={o === p.order}
+                        onClick={() => p.onOrder(o)}
                       >
-                        {k.label}
+                        {ORDER_LABELS[o]}
                       </MenuItem>
-                    );
-                  })}
-                </MenuGroup>
-                <MenuSeparator />
-                <MenuGroup>
-                  <MenuGroupLabel>Card size</MenuGroupLabel>
-                  {SIZES.map((s) => (
+                    ))}
+                  </MenuGroup>
+                  <MenuSeparator />
+                  <MenuGroup>
+                    <MenuGroupLabel>Show</MenuGroupLabel>
                     <MenuItem
-                      key={s.id}
-                      icon={tick(s.id === p.size)}
-                      checked={s.id === p.size}
-                      onClick={() => p.onSize(s.id)}
+                      multiple
+                      icon={tick(p.kinds.length === 0)}
+                      checked={p.kinds.length === 0}
+                      onClick={() => p.kinds.length > 0 && p.onKinds([])}
                     >
-                      {s.label}
+                      All kinds
                     </MenuItem>
-                  ))}
-                </MenuGroup>
-              </MenuContent>
-            </Menu>
-          ) : null}
-          {p.onNewCollection ? (
-            <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onNewCollection}>
-              New collection
-            </Button>
-          ) : (
-            <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onAdd}>
-              Add
-            </Button>
-          )}
+                    {KINDS.map((k) => {
+                      const on = p.kinds.includes(k.id);
+                      return (
+                        <MenuItem
+                          key={k.id}
+                          multiple
+                          icon={
+                            <>
+                              {tick(on)}
+                              <Icon icon={KIND_ICONS[k.id]} />
+                            </>
+                          }
+                          checked={on}
+                          onClick={() =>
+                            p.onKinds(on ? p.kinds.filter((x) => x !== k.id) : [...p.kinds, k.id])
+                          }
+                        >
+                          {k.label}
+                        </MenuItem>
+                      );
+                    })}
+                  </MenuGroup>
+                  <MenuSeparator />
+                  <MenuGroup>
+                    <MenuGroupLabel>Card size</MenuGroupLabel>
+                    {SIZES.map((s) => (
+                      <MenuItem
+                        key={s.id}
+                        icon={tick(s.id === p.size)}
+                        checked={s.id === p.size}
+                        onClick={() => p.onSize(s.id)}
+                      >
+                        {s.label}
+                      </MenuItem>
+                    ))}
+                  </MenuGroup>
+                </MenuContent>
+              </Menu>
+            ) : null}
+          </Shut>
+          <Shut closed={closed}>
+            {p.onNewCollection ? (
+              <Button
+                variant="ink"
+                icon={<Icon icon={Plus} size={14} />}
+                onClick={p.onNewCollection}
+              >
+                New collection
+              </Button>
+            ) : (
+              <Button variant="ink" icon={<Icon icon={Plus} size={14} />} onClick={p.onAdd}>
+                Add
+              </Button>
+            )}
+          </Shut>
         </AgentsEnd>
       }
     />
