@@ -1,5 +1,42 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cleanUntrustedText, tileLetter, UNTRUSTED_NAME_MAX } from "./untrusted.ts";
+import {
+  cleanUntrustedText,
+  INVISIBLE_REMOVED,
+  JOINER_SCRIPTS,
+  removeInvisible,
+  SELECTORS_AFTER,
+  tileLetter,
+  UNTRUSTED_NAME_MAX,
+} from "./untrusted.ts";
+
+// The rule for text nobody can see; the Swift command line's tests read the same file.
+type HexRange = [string, string];
+const table = JSON.parse(
+  readFileSync(new URL("../../../api/conformance/invisible-pairs.json", import.meta.url), "utf8"),
+) as {
+  removed: HexRange[];
+  joinerScripts: [string, HexRange[]][];
+  selectorsAfter: [HexRange[], HexRange[]][];
+  pairs: [string, string][];
+};
+const ranges = (list: HexRange[]) => list.map(([lo, hi]) => [parseInt(lo, 16), parseInt(hi, 16)]);
+const codes = (s: string) => Array.from(s, (c) => c.codePointAt(0)?.toString(16));
+
+describe("removeInvisible", () => {
+  it("holds the ranges of the shared file", () => {
+    expect(INVISIBLE_REMOVED).toEqual(ranges(table.removed));
+    expect(JOINER_SCRIPTS).toEqual(table.joinerScripts.map(([name, r]) => [name, ranges(r)]));
+    expect(SELECTORS_AFTER).toEqual(table.selectorsAfter.map(([s, b]) => [ranges(s), ranges(b)]));
+  });
+
+  it("leaves what the shared pairs say", () => {
+    expect(table.pairs.length).toBeGreaterThan(40);
+    for (const [text, left] of table.pairs) {
+      expect(codes(removeInvisible(text)), codes(text).join(" ")).toEqual(codes(left));
+    }
+  });
+});
 
 describe("cleanUntrustedText", () => {
   it("keeps an ordinary name", () => {
@@ -36,8 +73,8 @@ describe("cleanUntrustedText", () => {
     expect(cleanUntrustedText(`${family} Fox \u2764\uFE0F 1\uFE0F\u20E3`)).toBe(
       `${family} Fox \u2764\uFE0F 1\uFE0F\u20E3`,
     );
-    // A joiner or selector anywhere else is dropped.
-    expect(cleanUntrustedText("a\u200Db\uFE0Fc")).toBe("abc");
+    // A joiner between two letters is dropped; a selector after any character stays.
+    expect(cleanUntrustedText("a\u200Db\uFE0Fc")).toBe("ab\uFE0Fc");
     // The cap counts what the person sees, so a sequence is never cut in half.
     expect(cleanUntrustedText(`${family.repeat(5)}`, 3)).toBe(`${family}${family}…`);
   });

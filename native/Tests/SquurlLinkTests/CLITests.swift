@@ -475,4 +475,66 @@ func serve(_ peer: Peer, _ answer: (String, [String: Any]) -> String?) {
     func cleanRemovesControlsAndSequences(_ input: String, _ expected: String) {
         #expect(Terminal.clean(input) == expected)
     }
+
+    /// `packages/api/conformance/invisible-pairs.json`, which the interface's tests read too.
+    static func invisibleTable() throws -> [String: Any] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appending(path: "packages/api/conformance/invisible-pairs.json")
+        return try #require(
+            try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    }
+
+    static func ranges(_ list: Any?) throws -> [ClosedRange<UInt32>] {
+        try #require(list as? [[String]]).map {
+            try #require(UInt32($0[0], radix: 16))...#require(UInt32($0[1], radix: 16))
+        }
+    }
+
+    @Test func invisibleRangesAreTheSharedFiles() throws {
+        let table = try Self.invisibleTable()
+        #expect(Terminal.invisibleRemoved == (try Self.ranges(table["removed"])))
+        let scripts = try #require(table["joinerScripts"] as? [[Any]])
+        #expect(scripts.map { $0[0] as? String } == Terminal.joinerScripts.map(\.0))
+        for (row, (_, ranges)) in zip(scripts, Terminal.joinerScripts) {
+            #expect(try Self.ranges(row[1]) == ranges)
+        }
+        let selectors = try #require(table["selectorsAfter"] as? [[Any]])
+        #expect(selectors.count == Terminal.selectorsAfter.count)
+        for (row, (selector, base)) in zip(selectors, Terminal.selectorsAfter) {
+            #expect(try Self.ranges(row[0]) == selector)
+            #expect(try Self.ranges(row[1]) == base)
+        }
+    }
+
+    @Test func invisiblePairsLeaveWhatTheSharedFileSays() throws {
+        let pairs = try #require(Self.invisibleTable()["pairs"] as? [[String]])
+        #expect(pairs.count > 40)
+        for pair in pairs {
+            let left = Terminal.removeInvisible(pair[0])
+            #expect(
+                Array(left.unicodeScalars) == Array(pair[1].unicodeScalars),
+                "\(pair[0].unicodeScalars.map { String($0.value, radix: 16) })")
+        }
+    }
+
+    @Test(arguments: [
+        (
+            "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}",
+            "\u{645}\u{6CC}\u{200C}\u{62E}\u{648}\u{627}\u{647}\u{645}"
+        ),
+        (
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}",
+            "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"
+        ),
+        (
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+            "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}"
+        ),
+        ("a\u{200B}b", "ab"),
+    ])
+    func cleanPrintsWhatTheInvisibleRuleLeaves(_ input: String, _ expected: String) {
+        #expect(Array(Terminal.clean(input).unicodeScalars) == Array(expected.unicodeScalars))
+    }
 }
