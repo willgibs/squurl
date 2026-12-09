@@ -335,7 +335,7 @@ rows:
       - "a condition for an author"
     lane: ui
     status: in-progress
-    note: "Tag, collection, kind, preset and chosen dates, untagged, recent searches and filtering in place are tested. Missing: the color chip (CO1 has not landed; ItemFilter has no color)."
+    note: "Tag, collection, kind, preset and chosen dates, untagged, recent searches and filtering in place are tested. Missing: the color chip (CO1 has not landed; ItemFilter.color, the order nearest_color and library.colors are in the contract and the mock since 0.22.0, color.test.ts and scenarios 76 to 78; the Swift core answers them with lane CN2)."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - apps/workbench/tests/interaction/palette.spec.ts
