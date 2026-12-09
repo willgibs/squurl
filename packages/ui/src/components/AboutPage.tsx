@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { type ReactElement, type Ref, useId } from "react";
 import { AgentMark } from "./AgentMark.tsx";
 import { Icon } from "./util.tsx";
@@ -13,16 +13,20 @@ export interface AboutPageProps {
   version: string | null;
   /** Opens the site; absent, the row is a plain link that opens a new window. */
   onOpenSite?: (() => void) | undefined;
+  /** Opens the list of what changed in place (round 13, R13-3 A). */
+  onWhatsNew: () => void;
+  /** The "What’s new" row, where focus comes back from the list. */
+  whatsNewRef?: Ref<HTMLButtonElement>;
 }
 
 /**
- * Settings → About (board R11-4, w3): the app's mark, name and version, and the site. NOT BUILT
- * (each needs something that does not exist yet): the update state with "Check Now", "What's new"
- * and "Open-source licenses".
+ * Settings → About (board R11-4, w3; round 13, R13-3 A): the app's mark, name and version, What's
+ * new, and the site. NOT BUILT: "Open-source licenses" (and the "Credits" heading over it).
  */
 export function AboutPage(props: AboutPageProps): ReactElement {
   const id = useId();
   const site = useId();
+  const notes = useId();
   return (
     <section className="sq-settings-page" aria-labelledby={id}>
       <header className="sq-settings-about">
@@ -36,6 +40,23 @@ export function AboutPage(props: AboutPageProps): ReactElement {
           {props.version ? <p className="sq-settings-about-version">{props.version}</p> : null}
         </div>
       </header>
+      <div className="sq-agents-panel">
+        <button
+          ref={props.whatsNewRef}
+          type="button"
+          className="sq-unbutton sq-settings-row sq-settings-link"
+          aria-describedby={notes}
+          onClick={props.onWhatsNew}
+        >
+          <span className="sq-settings-row-text">
+            <span className="sq-settings-row-title">What’s new</span>
+            <span id={notes} className="sq-settings-row-detail">
+              Notes for this version.
+            </span>
+          </span>
+          <Icon icon={ChevronRight} />
+        </button>
+      </div>
       <div className="sq-agents-panel">
         <a
           className="sq-settings-row sq-settings-link"

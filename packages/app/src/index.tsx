@@ -15,8 +15,10 @@ export {
   type HostIntake,
   type HostPreferences,
   type HostServices,
+  type HostUpdates,
   type MediaUse,
   type SettingsControls,
+  type UpdateState,
 } from "./host.ts";
 export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./palette/index.tsx";
 export { Settings, type SettingsProps } from "./shell/Settings.tsx";

@@ -247,6 +247,16 @@ export function aboutVersion(version: string, build?: string): string | null {
   return `Version ${FSI}${v}${PDI}${b ? ` (${FSI}${b}${PDI})` : ""} · free, and stays on this Mac`;
 }
 
+/**
+ * A version from the shell, or from the update feed, as a line shows it: cleaned, at most 32
+ * characters, and isolated (FSI ... PDI) so it cannot reorder the sentence around it. Empty when
+ * nothing is left to show.
+ */
+export function shownVersion(version: string): string {
+  const v = cleanUntrustedText(version, VERSION_MAX);
+  return v ? `${FSI}${v}${PDI}` : "";
+}
+
 /** The card at the foot of the rail while the app runs from a temporary place (R11-4, w4). */
 export const PLACE_TITLE = "Move Squurl to Applications";
 export const PLACE_TEXT = "It is running from a temporary place, so browsers can’t reach it.";

@@ -100,6 +100,42 @@ export interface HostServices {
    * Absent: a choice lasts for the run.
    */
   preferences?: HostPreferences;
+  /**
+   * Squurl's own updates (the Mac app's `shell.update*` commands and `shell.updateChanged`).
+   * Absent in a browser: Settings then says this build does not check for updates.
+   */
+  updates?: HostUpdates;
+}
+
+/** The update state as the shell gives it (BRIDGE.md, "Updates"); every key always present. */
+export interface UpdateState {
+  phase: "off" | "idle" | "checking" | "downloading" | "ready" | "installing" | "failed";
+  reason: "not-set-up" | "not-in-applications" | null;
+  automatic: boolean;
+  /** The version running, as the shell gives it. */
+  current: string;
+  /** The version found by the last check (from the feed: text from outside). */
+  available: string | null;
+  /** The end of the last check, failed or not (ISO 8601). */
+  lastChecked: string | null;
+  error: "offline" | "bad-signature" | "other" | null;
+  /** The ready note was put away for `available` ("Later"). */
+  noteDismissed: boolean;
+  /** The version run before this one, once, on the first start after an update. */
+  updatedFrom: string | null;
+}
+
+/** The host's update commands. Each command rejects when the shell refuses it. */
+export interface HostUpdates {
+  /** The state now (`shell.updateState`). Subscribe with `onChange` first: events are not replayed. */
+  state(): Promise<UpdateState>;
+  /** Calls `listener` with the whole state on every change; returns the unsubscribe. */
+  onChange(listener: (state: UpdateState) => void): () => void;
+  check(): Promise<void>;
+  setAutomatic(on: boolean): Promise<void>;
+  restart(): Promise<void>;
+  dismissNote(version: string): Promise<void>;
+  acknowledgeUpdated(): Promise<void>;
 }
 
 /** A host's store of preferences: a flat table of text keys and text values (JSON, here). */
@@ -144,6 +180,8 @@ export function connectedHost(): Connected | null {
 export interface SettingsControls {
   /** Opens Settings on `page`, or on the page open last (General the first time). */
   open(page?: SettingsPage): void;
+  /** Opens Settings on About's list of what changed (the toast's "What’s new"). */
+  openWhatsNew?(): void;
   close(): void;
   /** Opens Settings, or closes it when open: what Cmd+, does in the page. */
   toggle(): void;

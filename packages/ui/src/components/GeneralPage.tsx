@@ -1,3 +1,4 @@
+import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import {
   type ReactElement,
   type ReactNode,
@@ -25,6 +26,126 @@ export interface GeneralPageProps {
   trashAfter: string;
   /** How long agent activity is kept ("30 days"). */
   activityFor: string;
+  /** The Updates group (round 16, A); absent, the group is left out. */
+  updates?: UpdatesGroupView | undefined;
+}
+
+/** A button of an update row. */
+export interface UpdateActionView {
+  label: string;
+  onPress: () => void;
+  /** Drawn with an outline ("What’s new" beside "Restart to update"). */
+  outline?: boolean;
+  disabled?: boolean;
+}
+
+/** The row that says where updates stand. */
+export interface UpdateRowView {
+  title: string;
+  detail: string | null;
+  actions: readonly UpdateActionView[];
+  /** A check under way: a small spinner where the button would be. */
+  busy?: boolean;
+}
+
+/** Settings › General › Updates. */
+export interface UpdatesGroupView {
+  /** The switch "Check for updates automatically"; absent while updates are off. */
+  automatic?: { on: boolean; onChange: (on: boolean) => void } | undefined;
+  status: UpdateRowView;
+  /** The status row comes before the switch (an update waits). */
+  statusFirst?: boolean;
+}
+
+/** A button that sends a command: once on a double click or a held Return. */
+function OnceButton({ action }: { action: UpdateActionView }): ReactElement {
+  return (
+    <Button
+      size="sm"
+      variant={action.outline ? "outline" : "neutral"}
+      disabled={action.disabled ?? false}
+      onClick={(e) => {
+        if (e.detail <= 1) action.onPress();
+      }}
+      onKeyDown={(e) => {
+        if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+      }}
+    >
+      {action.label}
+    </Button>
+  );
+}
+
+const AUTO_TITLE = "Check for updates automatically";
+const AUTO_DETAIL = "Once a day. It’s the only time Squurl goes online by itself.";
+
+/** The switch row: Ember only on the switch (round 16). */
+function AutomaticRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const id = useId();
+  // The second click of a double click is not another change.
+  const repeated = useRef(false);
+  return (
+    <div className="sq-settings-row">
+      <div className="sq-settings-row-text">
+        <span id={`${id}-title`} className="sq-settings-row-title">
+          {AUTO_TITLE}
+        </span>
+        <span id={`${id}-detail`} className="sq-settings-row-detail">
+          {AUTO_DETAIL}
+        </span>
+      </div>
+      <BaseSwitch.Root
+        className="sq-unbutton sq-switch"
+        render={<button type="button" />}
+        nativeButton
+        checked={on}
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-detail`}
+        onClickCapture={(e) => {
+          repeated.current = e.detail > 1;
+        }}
+        onKeyDown={(e) => {
+          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+        }}
+        onCheckedChange={(next: boolean) => {
+          if (!repeated.current) onChange(next);
+        }}
+      >
+        <BaseSwitch.Thumb className="sq-switch-thumb" />
+      </BaseSwitch.Root>
+    </div>
+  );
+}
+
+function UpdatesGroup({ view }: { view: UpdatesGroupView }): ReactElement {
+  const { status } = view;
+  const row = (
+    <div className="sq-settings-row sq-settings-update" aria-live="polite">
+      <div className="sq-settings-row-text">
+        <span className="sq-settings-row-title">{status.title}</span>
+        {status.detail ? <span className="sq-settings-row-detail">{status.detail}</span> : null}
+      </div>
+      {status.busy ? (
+        <span className="sq-settings-spinner" aria-hidden="true" />
+      ) : status.actions.length > 0 ? (
+        <span className="sq-settings-actions">
+          {status.actions.map((a) => (
+            <OnceButton key={a.label} action={a} />
+          ))}
+        </span>
+      ) : null}
+    </div>
+  );
+  const auto = view.automatic ? <AutomaticRow {...view.automatic} /> : null;
+  return (
+    <>
+      <h2 className="sq-agents-h2">Updates</h2>
+      <div className="sq-agents-panel">
+        {view.statusFirst ? row : auto}
+        {view.statusFirst ? auto : row}
+      </div>
+    </>
+  );
 }
 
 /** One row of a Settings group: a title, a line under it, and what sits at its end. */
@@ -90,7 +211,7 @@ function PathText({ path }: { path: string }): ReactElement {
 /**
  * Settings → General (board R11-4, w1): where the library lives and how large it is, and how long
  * Squurl keeps what is removed. The thirty days are fixed, so they are plain values, not menus.
- * NOT BUILT: the Updates group (updates do not exist yet).
+ * Then Updates (round 16, A; the ready row first while an update waits, round 18).
  */
 export function GeneralPage(props: GeneralPageProps): ReactElement {
   const id = useId();
@@ -146,6 +267,7 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           end={<span className="sq-settings-value">{props.activityFor}</span>}
         />
       </div>
+      {props.updates ? <UpdatesGroup view={props.updates} /> : null}
     </section>
   );
 }

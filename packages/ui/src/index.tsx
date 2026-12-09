@@ -67,7 +67,13 @@ export {
   SheetContent,
   SheetSection,
 } from "./components/Dialog.tsx";
-export { GeneralPage, type GeneralPageProps } from "./components/GeneralPage.tsx";
+export {
+  GeneralPage,
+  type GeneralPageProps,
+  type UpdateActionView,
+  type UpdateRowView,
+  type UpdatesGroupView,
+} from "./components/GeneralPage.tsx";
 export {
   Glass,
   type GlassMaterial,
@@ -112,6 +118,11 @@ export {
   UNTRUSTED_NAME_MAX,
 } from "./components/untrusted.ts";
 export { cx, Icon } from "./components/util.tsx";
+export {
+  type ReleaseNotesView,
+  WhatsNewPage,
+  type WhatsNewPageProps,
+} from "./components/WhatsNewPage.tsx";
 export {
   RailHeader,
   RailLink,

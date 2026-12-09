@@ -43,7 +43,9 @@ import {
   type SettingsPage,
   SettingsSurface,
   SITE_URL,
+  type UpdatesGroupView,
   useToast,
+  WhatsNewPage,
 } from "@squurl/ui";
 import {
   type ReactElement,
@@ -68,6 +70,8 @@ import {
   TRASH_KEPT_FOR,
 } from "./messages.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
+import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
+import { noUpdates, type UpdateAction, updatesWords, useUpdateState } from "./updates.ts";
 
 /** The Connect panel says a refused copy in its own line: no toast as well. */
 const copySayingItself = (text: string) => copyToClipboard(text, { saysItself: true });
@@ -259,6 +263,8 @@ export interface SettingsProps {
   initialPanel?: AgentsPageProps["initialOpen"];
   /** The page Settings opens on the first time (default General); later it opens on the last. */
   initialPage?: SettingsPage;
+  /** About's list of what changed open from the start (stories). */
+  initialWhatsNew?: boolean;
   /** Items in the library (`library.info`) and in the Inbox, as the rail counts them. */
   itemCount?: number | null;
   inboxCount?: number | null;
@@ -280,6 +286,7 @@ export function Settings({
   copyText = copySayingItself,
   initialPanel,
   initialPage = "general",
+  initialWhatsNew = false,
   itemCount = null,
   inboxCount = null,
   onUndone,
@@ -288,6 +295,9 @@ export function Settings({
   // Mounted through the exit motion, so the page does not vanish while it fades.
   const [mounted, setMounted] = useState(initialOpen);
   const [page, setPage] = useState<SettingsPage>(initialPage);
+  // About's list of what changed, open in place (round 13, R13-3 A).
+  const [whatsNew, setWhatsNew] = useState(initialWhatsNew);
+  const whatsNewRow = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const openRef = useRef(open);
@@ -296,6 +306,8 @@ export function Settings({
   const noticeId = useRef(0);
   // Feed undos sent and not answered: a second press sends nothing and records nothing.
   const sending = useRef(new Set<string>());
+  // A page chosen in the rail: focus starts at its heading, as when Settings opens.
+  const turned = useRef(false);
   // The shell's toasts (Settings sits inside its ToastProvider): "Removed <app>" (R8-2 A).
   const toasts = useToast();
 
@@ -306,6 +318,7 @@ export function Settings({
     returnTo.current = a instanceof HTMLElement && a !== document.body ? a : null;
     setMounted(true);
     if (asked) setPage(asked);
+    setWhatsNew(false);
     setOpen(true);
     setNotices([]);
   }, []);
@@ -316,6 +329,13 @@ export function Settings({
   const controls = useMemo<SettingsControls>(
     () => ({
       open: show,
+      openWhatsNew: () => {
+        if (modalOpen("consent")) return;
+        if (openRef.current) turned.current = true;
+        else show("about");
+        setPage("about");
+        setWhatsNew(true);
+      },
       close: hide,
       toggle: () => (openRef.current ? hide() : show()),
       isOpen: () => openRef.current,
@@ -341,13 +361,21 @@ export function Settings({
   const { store, snap } = useClients(client, mounted, workingMs);
   const activity = useActivity(client, mounted);
   const facts = useSettingsFacts(client, mounted, page === "general");
+  const update = useUpdateState(host);
   const browsers = useBrowsers(client, mounted && page === "browser");
-  // A page chosen in the rail: focus starts at its heading, as when Settings opens.
-  const turned = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes.
   useEffect(() => {
     if (turned.current) heading.current?.focus();
   }, [page]);
+  // Into the list, focus starts at its heading; back in About, at the row that opened it.
+  const listed = useRef(whatsNew);
+  useEffect(() => {
+    if (listed.current === whatsNew) return;
+    listed.current = whatsNew;
+    if (!openRef.current) return;
+    if (whatsNew) heading.current?.focus();
+    else whatsNewRow.current?.focus();
+  }, [whatsNew]);
   // Connect an app (R8-3 B): the core's text, shown and copied as it is.
   const connect = useMemo(
     () => ({
@@ -421,7 +449,35 @@ export function Settings({
   const turn = (next: SettingsPage) => {
     turned.current = true;
     setPage(next);
+    setWhatsNew(false);
   };
+  // Updates (round 16, A): the host's state; with no host for updates, this build does not check.
+  const updatesGroup = ((): UpdatesGroupView | undefined => {
+    const state = host.updates ? update : noUpdates(facts.info?.version ?? "");
+    if (!state) return undefined;
+    const u = host.updates;
+    const words = updatesWords(state, now ?? Date.now(), timeZone);
+    const send = (go: () => Promise<void>) => void go().catch(() => {});
+    const press: Record<UpdateAction["does"], () => void> = {
+      check: () => u && send(() => u.check()),
+      restart: () => u && send(() => u.restart()),
+      whatsNew: () => {
+        turn("about");
+        setWhatsNew(true);
+      },
+    };
+    return {
+      status: {
+        ...words.status,
+        actions: words.status.actions.map(({ does, ...a }) => ({ ...a, onPress: press[does] })),
+      },
+      statusFirst: words.first,
+      automatic:
+        words.automatic === null || !u
+          ? undefined
+          : { on: words.automatic, onChange: (on) => send(() => u.setAutomatic(on)) },
+    };
+  })();
   const dismiss = (id: string) => setNotices((list) => list.filter((n) => n.id !== id));
   const requests: AgentRequestView[] = (pairingSnap?.pending ?? snap?.pending ?? []).map((r) => ({
     id: r.requestId,
@@ -443,6 +499,7 @@ export function Settings({
         !activity.snap ||
         activity.snap.status === "loading" ||
         (page === "general" && facts.storage === undefined) ||
+        (page === "general" && !!host.updates && update === undefined) ||
         (page === "about" && facts.info === undefined) ||
         (page === "browser" && (!browsers.snap || browsers.snap.status === "loading"))
       }
@@ -458,6 +515,7 @@ export function Settings({
           size={facts.storage?.bytes === undefined ? null : byteWords(facts.storage.bytes)}
           trashAfter={TRASH_KEPT_FOR}
           activityFor={ACTIVITY_KEPT_FOR}
+          updates={updatesGroup}
         />
       ) : page === "browser" ? (
         <BrowserPage
@@ -479,11 +537,21 @@ export function Settings({
           {...(now === undefined ? {} : { now })}
           timeZone={timeZone}
         />
+      ) : page === "about" && whatsNew ? (
+        <WhatsNewPage
+          headingRef={heading}
+          notes={RELEASE_NOTES}
+          onBack={() => setWhatsNew(false)}
+          allVersionsUrl={allVersionsUrl(facts.info?.version)}
+          onOpenAllVersions={() => openAddress(allVersionsUrl(facts.info?.version))}
+        />
       ) : page === "about" ? (
         <AboutPage
           headingRef={heading}
           version={facts.info ? aboutVersion(facts.info.version, facts.info.build) : null}
           onOpenSite={() => openAddress(SITE_URL)}
+          onWhatsNew={() => setWhatsNew(true)}
+          whatsNewRef={whatsNewRow}
         />
       ) : page === "activity" ? (
         <ActivityPage
