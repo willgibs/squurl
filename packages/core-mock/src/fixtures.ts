@@ -132,6 +132,8 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
 /** One item of a library given whole (MockOptions.library): a picture with its own data. */
 export interface GivenItem {
   title: string;
+  /** Who made it, as its source names them. */
+  author?: string;
   /** When it was added, in ms since 1970. */
   addedAt: number;
   width: number;
@@ -196,6 +198,7 @@ export function seedGiven(
       id,
       kind: "image",
       title: item.title,
+      ...(item.author ? { author: item.author } : {}),
       ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
       ...(item.sourceTitle ? { sourceTitle: item.sourceTitle } : {}),
       width: item.width,

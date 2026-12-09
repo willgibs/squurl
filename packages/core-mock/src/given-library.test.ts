@@ -19,6 +19,7 @@ const LIBRARY: GivenLibrary = {
       height: 1000,
       sourceUrl: "https://museum.example/tile",
       sourceTitle: "A museum",
+      author: "Unknown Tiler",
       collections: ["Tilework"],
       tags: ["tile", "blue"],
       palette: [
@@ -68,6 +69,7 @@ test("a given library keeps its dates, collections, nesting, tags, palettes and 
   const tile = byTitle.get("A tile");
   expect(tile?.sourceUrl).toBe("https://museum.example/tile");
   expect(tile?.sourceTitle).toBe("A museum");
+  expect(tile?.author).toBe("Unknown Tiler");
 
   const cols = new Map([...t.collection.values()].map((c) => [c.name, c]));
   expect([...cols.keys()]).toEqual(["Pattern", "Tilework", "Posters"]);
@@ -92,6 +94,7 @@ test("a given library keeps its dates, collections, nesting, tags, palettes and 
     imageTextLength: "MAY MILTON".length,
   });
   expect(await ids({ text: "milton" })).toEqual(["A poster"]);
+  expect(await ids({ text: "tiler" })).toEqual(["A tile"]);
 });
 
 const DEFAULT_FINGERPRINT = "75a66398a77eb6e8";
