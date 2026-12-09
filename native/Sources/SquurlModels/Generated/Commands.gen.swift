@@ -22,8 +22,6 @@ extension API {
         public static let trashDaysBeforeDeletion = 30
         /// Days the activity log keeps an activity and the feed a deletion marker (ACTIVITY_KEEP_DAYS).
         public static let activityKeepDays = 30
-        /// The most folders of kind folder Squurl watches; the iPhone's entry is beside them.
-        public static let maxWatchedFolders = 16
         /// The names a watched folder takes, lower case without the dot (WATCHED_EXTENSIONS).
         public static let watchedExtensions: [String] = ["png", "jpg", "jpeg", "gif", "webp", "heic", "avif", "svg", "mp4", "mov", "webm", "webloc", "url", "txt"]
     }

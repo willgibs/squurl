@@ -24,7 +24,6 @@ import {
   ItemsUpdateParams,
   MAX_JSON_DEPTH,
   MAX_REQUEST_BYTES,
-  MAX_WATCHED_FOLDERS,
   NAMESPACES,
   nestedDeeperThan,
   requestFor,
@@ -115,7 +114,6 @@ test("the folders Squurl watches are the app's alone: service, settings, never M
   expect(swift).toContain(
     `watchedExtensions: [String] = [${WATCHED_EXTENSIONS.map((e) => `"${e}"`).join(", ")}]`,
   );
-  expect(swift).toContain(`maxWatchedFolders = ${MAX_WATCHED_FOLDERS}`);
 });
 
 test("the layer of the 0.1 commands is the core; the service holds clients, inbox, app, extension and library.storage", () => {

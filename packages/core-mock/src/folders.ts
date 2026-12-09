@@ -2,7 +2,6 @@
 // README "Folders Squurl watches"). The mock has no file system: what exists is a fixed table of
 // places under its home, which the socket adapter also makes under its temporary home, so one
 // scenario runs on both cores.
-import { MAX_WATCHED_FOLDERS } from "@squurl/api";
 import type { ParamsOf, ResultOf } from "@squurl/api/commands";
 import type {
   AddInput,
@@ -14,6 +13,9 @@ import type {
 import type { Context, MockLibrary } from "./library.ts";
 import type { MockService } from "./service.ts";
 import { MockError } from "./store.ts";
+
+/** The most folders of kind `folder` the list holds (decision 4); the iPhone's entry is beside them. */
+const MAX_WATCHED_FOLDERS = 16;
 
 /** The mock's home folder: `${home}` in a scenario played on the mock. */
 export const MOCK_HOME = "/Users/you";

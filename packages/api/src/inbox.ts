@@ -99,7 +99,7 @@ export const WATCHED_EXTENSIONS = [
 ] as const;
 
 /** The most folders of kind `folder` the list holds; the iPhone's entry is beside them. */
-export const MAX_WATCHED_FOLDERS = 16;
+const MAX_WATCHED_FOLDERS = 16;
 
 export const WatchedFolderAfter = named("WatchedFolderAfter", z.enum(["leave", "trash"]), {
   description:
