@@ -401,46 +401,42 @@
     },
     {
       "item": { "note": "ガイド" },
-      "queries": [["ｶﾞｲﾄﾞ", true]]
+      "queries": [["ｶﾞｲﾄﾞ", true], ["\u30ab\u3099\u30a4\u30c8\u3099", true]]
     },
     {
       "item": { "note": "서울 디자인" },
       "queries": [["서우", true], ["디자", true], ["울서", false]]
     },
     {
-      "item": { "note": "がいど" },
-      "queries": [["がいど", true], ["が", true], ["か", false], ["が", true]]
+      "item": { "note": "\u304b\u3099\u3044\u3068\u3099" },
+      "queries": [["がいど", true], ["が", true], ["か", false], ["\u304b\u3099", true]]
     },
     {
       "item": { "note": "がいど" },
-      "queries": [["がい", true], ["がいど", true]]
+      "queries": [["\u304b\u3099\u3044", true], ["\u304b\u3099\u3044\u3068\u3099", true]]
     },
     {
-      "item": { "note": "ぱん" },
+      "item": { "note": "\u306f\u309a\u3093" },
       "queries": [["ぱん", true], ["は", false]]
     },
     {
       "item": { "note": "ぱん" },
-      "queries": [["ぱん", true]]
+      "queries": [["\u306f\u309a\u3093", true]]
     },
     {
-      "item": { "fileName": "ガイド.png" },
+      "item": { "fileName": "\u30ab\u3099\u30a4\u30c8\u3099.png" },
       "queries": [["ガイド", true], ["ｶﾞｲﾄﾞ", true], ["カ", false]]
     },
     {
-      "item": { "note": "ガイド" },
-      "queries": [["ガイド", true]]
-    },
-    {
-      "item": { "note": "한글" },
+      "item": { "note": "\u1112\u1161\u11ab\u1100\u1173\u11af" },
       "queries": [["한글", true], ["한", true], ["글", false]]
     },
     {
       "item": { "note": "한글" },
-      "queries": [["한", true], ["한글", true]]
+      "queries": [["\u1112\u1161\u11ab", true], ["\u1112\u1161\u11ab\u1100\u1173\u11af", true]]
     },
     {
-      "item": { "note": "ｶ゙ｲﾄﾞ" },
+      "item": { "note": "\uff76\u3099\uff72\uff84\uff9e" },
       "queries": [["ガイド", true]]
     }
   ]
