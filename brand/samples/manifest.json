@@ -2004,6 +2004,51 @@
       ]
     },
     {
+      "id": "cma-300665",
+      "museum": "Cleveland Museum of Art",
+      "files": {
+        "grid": "samples/grid/cma-300665.webp",
+        "full": "samples/full/cma-300665.webp"
+      },
+      "title": "Vase",
+      "maker": "Walter Crane (British, 1845–1915)",
+      "date": "1889",
+      "page": "https://clevelandart.org/art/2017.208",
+      "credit": "Gift of Katharine Lee Reid",
+      "licence": {
+        "field": "share_license_status",
+        "value": "CC0"
+      },
+      "read": "2026-12-08",
+      "width": 1352,
+      "height": 1400,
+      "theme": "ceramics-glass",
+      "medium": "Earthenware",
+      "classification": "Ceramic",
+      "palette": [
+        {
+          "color": "#0a0909",
+          "share": 446
+        },
+        {
+          "color": "#6b6b6b",
+          "share": 172
+        },
+        {
+          "color": "#8e4734",
+          "share": 160
+        },
+        {
+          "color": "#492f2c",
+          "share": 141
+        },
+        {
+          "color": "#b78e68",
+          "share": 81
+        }
+      ]
+    },
+    {
       "id": "cma-83459",
       "museum": "Cleveland Museum of Art",
       "files": {

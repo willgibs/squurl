@@ -14,55 +14,58 @@
   ],
   "items": [
     {
-      "file": "met-452512",
-      "title": "Turquoise Bowl with Carved Rim",
+      "file": "met-449686",
+      "title": "Large Turquoise Jar",
       "addedAt": 1786808347883,
-      "width": 1400,
-      "height": 1300,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/452512",
+      "width": 931,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/449686",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
+      "tags": ["earthenware"],
       "palette": [
-        { "color": 12434874, "share": 443 },
-        { "color": 4091485, "share": 165 },
-        { "color": 2772802, "share": 156 },
-        { "color": 6325363, "share": 139 },
-        { "color": 9738388, "share": 97 }
+        { "color": 1382932, "share": 440 },
+        { "color": 7381404, "share": 204 },
+        { "color": 5735549, "share": 163 },
+        { "color": 4284247, "share": 105 },
+        { "color": 9549747, "share": 88 }
       ]
     },
     {
-      "file": "aic-105104",
-      "title": "Cover",
+      "file": "aic-130521",
+      "title": "The Sea off Satta in Suruga Province (Suruga Satta no kaijo), from the series…",
+      "author": "Utagawa Hiroshige",
       "addedAt": 1786840587694,
-      "width": 881,
+      "width": 933,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/105104",
+      "sourceUrl": "https://www.artic.edu/artworks/130521",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Pattern"],
-      "tags": ["silk", "linen", "textile"],
+      "collections": ["Woodblock prints"],
+      "tags": ["woodblock"],
       "palette": [
-        { "color": 9516117, "share": 358 },
-        { "color": 10512984, "share": 227 },
-        { "color": 12226666, "share": 204 },
-        { "color": 3807516, "share": 136 },
-        { "color": 13285007, "share": 75 }
+        { "color": 14407093, "share": 486 },
+        { "color": 11382420, "share": 230 },
+        { "color": 6781036, "share": 141 },
+        { "color": 2571089, "share": 84 },
+        { "color": 11030345, "share": 59 }
       ]
     },
     {
-      "file": "met-39649",
-      "title": "Bowl with dragons amid waves",
+      "file": "aic-135607",
+      "title": "Two Panels (Joined)",
       "addedAt": 1786988030440,
-      "width": 1400,
-      "height": 1050,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/39649",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Ceramics & glass"],
-      "tags": ["stoneware"],
+      "width": 980,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/135607",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Dress"],
+      "tags": ["silk", "textile"],
       "palette": [
-        { "color": 10000536, "share": 550 },
-        { "color": 7040345, "share": 196 },
-        { "color": 8290163, "share": 143 },
-        { "color": 5000508, "share": 111 }
+        { "color": 8850236, "share": 277 },
+        { "color": 8136514, "share": 259 },
+        { "color": 11052709, "share": 246 },
+        { "color": 8799825, "share": 166 },
+        { "color": 9597040, "share": 52 }
       ]
     },
     {
@@ -104,21 +107,21 @@
       ]
     },
     {
-      "file": "met-286656",
-      "title": "Photographs of British Algae: Cyanotype Impressions",
-      "author": "Anna Atkins",
+      "file": "cma-125229",
+      "title": "Square Ornament from a Tunic",
       "addedAt": 1787137766511,
-      "width": 1143,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/286656",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Bindings"],
-      "tags": ["photograph"],
+      "width": 1400,
+      "height": 1366,
+      "sourceUrl": "https://clevelandart.org/art/1947.192",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Pattern"],
+      "tags": ["silk", "textile"],
       "palette": [
-        { "color": 4816024, "share": 630 },
-        { "color": 9408393, "share": 136 },
-        { "color": 6129562, "share": 118 },
-        { "color": 7238000, "share": 116 }
+        { "color": 13142381, "share": 273 },
+        { "color": 12613215, "share": 250 },
+        { "color": 13672576, "share": 179 },
+        { "color": 11886674, "share": 168 },
+        { "color": 12827562, "share": 130 }
       ]
     },
     {
@@ -141,82 +144,63 @@
       ]
     },
     {
-      "file": "cma-98708",
-      "title": "Mosaic Pavement",
+      "file": "met-708072",
+      "title": "Mosaic Tesserae",
       "addedAt": 1787264030151,
       "width": 1400,
-      "height": 1265,
-      "sourceUrl": "https://clevelandart.org/art/1918.403",
-      "sourceTitle": "Cleveland Museum of Art",
+      "height": 942,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/708072",
+      "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
+      "tags": ["glass", "gold"],
       "palette": [
-        { "color": 6511185, "share": 269 },
-        { "color": 8352871, "share": 265 },
-        { "color": 10063746, "share": 250 },
-        { "color": 14869218, "share": 155 },
-        { "color": 12237239, "share": 61 }
+        { "color": 15328221, "share": 776 },
+        { "color": 13218456, "share": 83 },
+        { "color": 12013888, "share": 71 },
+        { "color": 5787723, "share": 39 },
+        { "color": 9519385, "share": 31 }
       ]
     },
     {
-      "file": "aic-1908",
-      "title": "Fragment",
+      "file": "cma-112982",
+      "title": "Panel for a Headdress",
       "addedAt": 1787291162427,
-      "width": 888,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/1908",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Pattern"],
-      "tags": ["silk", "textile"],
-      "palette": [
-        { "color": 3425073, "share": 364 },
-        { "color": 5790260, "share": 256 },
-        { "color": 8286773, "share": 157 },
-        { "color": 10585911, "share": 143 },
-        { "color": 12426043, "share": 80 }
-      ]
-    },
-    {
-      "file": "met-125954",
-      "title": "Kimono",
-      "addedAt": 1787298245555,
-      "width": 716,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/125954",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "width": 1400,
+      "height": 970,
+      "sourceUrl": "https://clevelandart.org/art/1931.75",
+      "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Dress"],
-      "tags": ["silk"],
+      "tags": ["silk", "linen", "embroidery"],
       "palette": [
-        { "color": 15526886, "share": 320 },
-        { "color": 8477486, "share": 296 },
-        { "color": 10714951, "share": 216 },
-        { "color": 12039589, "share": 137 },
-        { "color": 5189655, "share": 31 }
+        { "color": 11040856, "share": 325 },
+        { "color": 13683396, "share": 278 },
+        { "color": 9461313, "share": 199 },
+        { "color": 11508864, "share": 198 }
       ]
     },
     {
-      "file": "met-658676",
-      "title": "Vase",
-      "author": "William De Morgan",
-      "addedAt": 1787356067765,
-      "width": 1275,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/658676",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "file": "cma-83459",
+      "title": "Teabowl with Tortoiseshell Glaze",
+      "addedAt": 1787298245555,
+      "width": 1400,
+      "height": 980,
+      "sourceUrl": "https://clevelandart.org/art/2020.177",
+      "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Ceramics & glass"],
-      "tags": ["earthenware"],
+      "tags": ["stoneware"],
       "palette": [
-        { "color": 7172724, "share": 325 },
-        { "color": 5002068, "share": 305 },
-        { "color": 11843769, "share": 189 },
-        { "color": 940391, "share": 125 },
-        { "color": 2134694, "share": 56 }
+        { "color": 9343123, "share": 409 },
+        { "color": 1578775, "share": 259 },
+        { "color": 3157291, "share": 148 },
+        { "color": 5065286, "share": 100 },
+        { "color": 6908266, "share": 84 }
       ]
     },
     {
       "file": "cma-93173",
       "title": "Poppy Inkwell",
       "author": "Clara Wolcott Driscoll (American, 1861–1944)",
-      "addedAt": 1787388728283,
+      "addedAt": 1787356067765,
       "width": 1400,
       "height": 1071,
       "sourceUrl": "https://clevelandart.org/art/2018.289",
@@ -234,7 +218,7 @@
       "file": "cma-152505",
       "title": "Poem by Emperor Sanjo, from the series One Hundred Poems by One Hundred Poets…",
       "author": "Katsushika Hokusai (Japanese, 1760–1849)",
-      "addedAt": 1787400494962,
+      "addedAt": 1787388728283,
       "width": 1400,
       "height": 953,
       "sourceUrl": "https://clevelandart.org/art/1985.326",
@@ -253,7 +237,7 @@
       "file": "met-700315",
       "title": "Decorated Roman alphabet",
       "author": "Martin Engelbrecht",
-      "addedAt": 1787490420709,
+      "addedAt": 1787400494962,
       "width": 1400,
       "height": 1093,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/700315",
@@ -269,48 +253,46 @@
       ]
     },
     {
-      "file": "aic-25201",
-      "title": "Amida Falls in the Far Reaches of the Kisokaido (Kisoji no oku Amidagataki),…",
-      "author": "Katsushika Hokusai",
-      "addedAt": 1787564568146,
-      "width": 976,
+      "file": "aic-72684",
+      "title": "Lenox Building, Chicago, Illinois, Perspective",
+      "author": "Carter, Drake and Wight",
+      "addedAt": 1787490420709,
+      "width": 760,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/25201",
+      "sourceUrl": "https://www.artic.edu/artworks/72684",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Woodblock prints"],
-      "tags": ["woodblock"],
+      "collections": ["Buildings"],
+      "tags": ["drawing"],
       "palette": [
-        { "color": 13614983, "share": 347 },
-        { "color": 3363941, "share": 198 },
-        { "color": 9609614, "share": 170 },
-        { "color": 6127218, "share": 155 },
-        { "color": 14603967, "share": 130 }
+        { "color": 13416584, "share": 308 },
+        { "color": 14536869, "share": 283 },
+        { "color": 12165488, "share": 263 },
+        { "color": 10585171, "share": 102 },
+        { "color": 8348470, "share": 44 }
       ]
     },
     {
-      "file": "aic-21239",
-      "title": "The Sixth Month (Minatsuki), from the series \"Fashionable Twelve Months (Furyu…",
-      "author": "Torii Kiyonaga",
-      "addedAt": 1787610523247,
-      "width": 987,
+      "file": "aic-65208",
+      "title": "Cover",
+      "addedAt": 1787564568146,
+      "width": 902,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/21239",
+      "sourceUrl": "https://www.artic.edu/artworks/65208",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Dress"],
-      "tags": ["woodblock"],
+      "collections": ["Pattern"],
+      "tags": ["silk", "cotton", "linen"],
       "palette": [
-        { "color": 13747875, "share": 361 },
-        { "color": 9473397, "share": 225 },
-        { "color": 12562044, "share": 219 },
-        { "color": 11371093, "share": 106 },
-        { "color": 7957070, "share": 89 }
+        { "color": 12818287, "share": 394 },
+        { "color": 13611138, "share": 331 },
+        { "color": 11041123, "share": 197 },
+        { "color": 591625, "share": 78 }
       ]
     },
     {
       "file": "cma-171561",
       "title": "Landscape (from Advertisement series for Coloured Fabric, Beit & Co., Hamburg",
       "author": "Ernst Neumann (German, 1871–1954)",
-      "addedAt": 1787642690919,
+      "addedAt": 1787610523247,
       "width": 1009,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/2014.349",
@@ -327,29 +309,29 @@
       "text": "MONATSHEFTE FÜR GRAPHISCHES KUNSTGEWERBE"
     },
     {
-      "file": "aic-26199",
-      "title": "Crane and waves",
-      "author": "Utagawa Hiroshige",
-      "addedAt": 1787690826015,
-      "width": 652,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/26199",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Woodblock prints"],
-      "tags": ["woodblock"],
+      "file": "met-422002",
+      "title": "Indigo Bird, from the Song Birds of the World series (N42) for Allen & Ginter…",
+      "author": "Allen & Ginter",
+      "addedAt": 1787642690919,
+      "width": 1400,
+      "height": 1264,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/422002",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Botanical"],
+      "tags": ["lithograph"],
       "palette": [
-        { "color": 14144448, "share": 551 },
-        { "color": 9545122, "share": 152 },
-        { "color": 5598314, "share": 131 },
-        { "color": 1592431, "share": 90 },
-        { "color": 14789514, "share": 76 }
+        { "color": 14077627, "share": 465 },
+        { "color": 12759440, "share": 203 },
+        { "color": 15789799, "share": 178 },
+        { "color": 10458738, "share": 94 },
+        { "color": 5398624, "share": 60 }
       ]
     },
     {
       "file": "cma-679577",
       "title": "Landscape from Ōkyo Picture Book",
       "author": "Maruyama Ōkyo (Japanese, 1733–1795)",
-      "addedAt": 1787784036529,
+      "addedAt": 1787690826015,
       "width": 1400,
       "height": 1048,
       "sourceUrl": "https://clevelandart.org/art/1985.376.y",
@@ -362,6 +344,25 @@
         { "color": 11838601, "share": 135 },
         { "color": 5787971, "share": 38 },
         { "color": 8682602, "share": 35 }
+      ]
+    },
+    {
+      "file": "cma-111702",
+      "title": "Capriccio: A Palace with a Courtyard by the Lagoon",
+      "author": "Antonio Canaletto (Italian, 1697–1768)",
+      "addedAt": 1787784036529,
+      "width": 1400,
+      "height": 900,
+      "sourceUrl": "https://clevelandart.org/art/1930.23",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Buildings"],
+      "tags": ["drawing"],
+      "palette": [
+        { "color": 8486260, "share": 267 },
+        { "color": 9999497, "share": 258 },
+        { "color": 7170657, "share": 222 },
+        { "color": 5591626, "share": 131 },
+        { "color": 12170408, "share": 122 }
       ]
     },
     {
@@ -384,28 +385,10 @@
       ]
     },
     {
-      "file": "cma-125229",
-      "title": "Square Ornament from a Tunic",
-      "addedAt": 1787977146707,
-      "width": 1400,
-      "height": 1366,
-      "sourceUrl": "https://clevelandart.org/art/1947.192",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Pattern"],
-      "tags": ["silk", "textile"],
-      "palette": [
-        { "color": 13142381, "share": 273 },
-        { "color": 12613215, "share": 250 },
-        { "color": 13672576, "share": 179 },
-        { "color": 11886674, "share": 168 },
-        { "color": 12827562, "share": 130 }
-      ]
-    },
-    {
       "file": "met-670804",
       "title": "Vase",
       "author": "Christopher Dresser",
-      "addedAt": 1787992307710,
+      "addedAt": 1787977146707,
       "width": 1041,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/670804",
@@ -421,64 +404,64 @@
       ]
     },
     {
-      "file": "aic-72684",
-      "title": "Lenox Building, Chicago, Illinois, Perspective",
-      "author": "Carter, Drake and Wight",
-      "addedAt": 1788009402908,
-      "width": 760,
+      "file": "aic-10902",
+      "title": "Bottle (Kendi)",
+      "author": "Meissen Porcelain Manufactory",
+      "addedAt": 1787992307710,
+      "width": 982,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/72684",
+      "sourceUrl": "https://www.artic.edu/artworks/10902",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Buildings"],
-      "tags": ["drawing"],
+      "collections": ["Ceramics & glass"],
+      "tags": ["stoneware"],
       "palette": [
-        { "color": 13416584, "share": 308 },
-        { "color": 14536869, "share": 283 },
-        { "color": 12165488, "share": 263 },
-        { "color": 10585171, "share": 102 },
-        { "color": 8348470, "share": 44 }
+        { "color": 9013644, "share": 400 },
+        { "color": 14343136, "share": 228 },
+        { "color": 9781809, "share": 160 },
+        { "color": 11973558, "share": 136 },
+        { "color": 12549219, "share": 76 }
       ]
     },
     {
-      "file": "met-833899",
-      "title": "Geometric Polychrome Bowl",
-      "addedAt": 1788172648392,
+      "file": "met-447145",
+      "title": "Tile",
+      "addedAt": 1788009402908,
       "width": 1400,
-      "height": 1344,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/833899",
+      "height": 777,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/447145",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
+      "tags": ["tile"],
       "palette": [
-        { "color": 7497052, "share": 365 },
-        { "color": 13336405, "share": 195 },
-        { "color": 6109480, "share": 193 },
-        { "color": 10065296, "share": 167 },
-        { "color": 15198953, "share": 80 }
+        { "color": 8941401, "share": 288 },
+        { "color": 10389874, "share": 267 },
+        { "color": 7296066, "share": 205 },
+        { "color": 12168343, "share": 122 },
+        { "color": 5388075, "share": 118 }
       ]
     },
     {
-      "file": "cma-129162",
-      "title": "Cover",
-      "author": "Édouard Vuillard (French, 1868–1940)",
-      "addedAt": 1788173690355,
-      "width": 1096,
+      "file": "met-932530",
+      "title": "Calligraphic Composition in Ta‘liq",
+      "addedAt": 1788172648392,
+      "width": 951,
       "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1951.65.1",
-      "sourceTitle": "Cleveland Museum of Art",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/932530",
+      "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
-      "tags": ["lithograph"],
+      "tags": ["book"],
       "palette": [
-        { "color": 6712418, "share": 237 },
-        { "color": 8816509, "share": 223 },
-        { "color": 14340552, "share": 196 },
-        { "color": 10987164, "share": 184 },
-        { "color": 4870986, "share": 160 }
+        { "color": 9857098, "share": 248 },
+        { "color": 14989711, "share": 239 },
+        { "color": 11896157, "share": 232 },
+        { "color": 13213816, "share": 167 },
+        { "color": 7820093, "share": 114 }
       ]
     },
     {
       "file": "met-208146",
       "title": "Wallpaper",
-      "addedAt": 1788257350903,
+      "addedAt": 1788173690355,
       "width": 1400,
       "height": 990,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/208146",
@@ -497,7 +480,7 @@
       "file": "met-373134",
       "title": "Roman Majuscule Alphabet",
       "author": "Daniel Hopfer",
-      "addedAt": 1788413343984,
+      "addedAt": 1788257350903,
       "width": 1400,
       "height": 995,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/373134",
@@ -513,27 +496,28 @@
       ]
     },
     {
-      "file": "cma-111704",
-      "title": "Ornamental Brooch",
-      "addedAt": 1788417810964,
+      "file": "met-211388",
+      "title": "Clock",
+      "author": "David Roentgen",
+      "addedAt": 1788413343984,
       "width": 1400,
-      "height": 1383,
-      "sourceUrl": "https://clevelandart.org/art/1930.231",
-      "sourceTitle": "Cleveland Museum of Art",
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/211388",
+      "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
-      "tags": ["enamel"],
+      "tags": ["gold", "enamel"],
       "palette": [
-        { "color": 1973530, "share": 411 },
-        { "color": 4670781, "share": 227 },
-        { "color": 7498590, "share": 225 },
-        { "color": 9736068, "share": 137 }
+        { "color": 5986649, "share": 361 },
+        { "color": 4143930, "share": 281 },
+        { "color": 3610652, "share": 243 },
+        { "color": 9342604, "share": 115 }
       ]
     },
     {
       "file": "cma-151974",
       "title": "Ten Bamboo Studio Collection of Calligraphy and Painting",
       "author": "Hu Zhengyan (Chinese, c. 1584–1674)",
-      "addedAt": 1788456874121,
+      "addedAt": 1788417810964,
       "width": 1400,
       "height": 1011,
       "sourceUrl": "https://clevelandart.org/art/1984.45",
@@ -549,29 +533,28 @@
       ]
     },
     {
-      "file": "aic-13496",
-      "title": "Wallpaper Fragment",
-      "author": "Dauptain et Soeur",
-      "addedAt": 1788498638281,
-      "width": 884,
+      "file": "aic-79763",
+      "title": "Door",
+      "addedAt": 1788456874121,
+      "width": 693,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/13496",
+      "sourceUrl": "https://www.artic.edu/artworks/79763",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
-      "tags": ["wallpaper"],
+      "tags": ["gold"],
       "palette": [
-        { "color": 11316136, "share": 278 },
-        { "color": 10067099, "share": 276 },
-        { "color": 8555922, "share": 214 },
-        { "color": 7373194, "share": 187 },
-        { "color": 5927293, "share": 45 }
+        { "color": 11701555, "share": 456 },
+        { "color": 9794096, "share": 344 },
+        { "color": 6966824, "share": 97 },
+        { "color": 11049598, "share": 71 },
+        { "color": 13619152, "share": 32 }
       ]
     },
     {
       "file": "cma-142626",
       "title": "Bill Poster",
       "author": "Carle Vernet (French, 1758–1836)",
-      "addedAt": 1788597580484,
+      "addedAt": 1788498638281,
       "width": 989,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1966.352",
@@ -587,174 +570,62 @@
       ]
     },
     {
-      "file": "met-447013",
-      "title": "Tile Panel",
-      "addedAt": 1788617926663,
+      "file": "met-452512",
+      "title": "Turquoise Bowl with Carved Rim",
+      "addedAt": 1788597580484,
       "width": 1400,
-      "height": 1393,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/447013",
+      "height": 1300,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/452512",
       "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Tilework"],
-      "tags": ["tile"],
+      "collections": ["Objects"],
       "palette": [
-        { "color": 7898002, "share": 314 },
-        { "color": 4808575, "share": 246 },
-        { "color": 11514801, "share": 206 },
-        { "color": 14672868, "share": 141 },
-        { "color": 8412240, "share": 93 }
+        { "color": 12434874, "share": 443 },
+        { "color": 4091485, "share": 165 },
+        { "color": 2772802, "share": 156 },
+        { "color": 6325363, "share": 139 },
+        { "color": 9738388, "share": 97 }
       ]
     },
     {
-      "file": "aic-37013",
-      "title": "Prunted Beaker (Roemer)",
-      "addedAt": 1788777227454,
-      "width": 941,
+      "file": "aic-37015",
+      "title": "Beaker (Passglas)",
+      "addedAt": 1788617926663,
+      "width": 644,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/37013",
+      "sourceUrl": "https://www.artic.edu/artworks/37015",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Ceramics & glass"],
-      "tags": ["glass", "gold"],
+      "tags": ["glass"],
       "palette": [
-        { "color": 15855854, "share": 371 },
-        { "color": 9081229, "share": 296 },
-        { "color": 12305083, "share": 209 },
-        { "color": 6846573, "share": 88 },
-        { "color": 5268310, "share": 36 }
+        { "color": 15724782, "share": 460 },
+        { "color": 11185832, "share": 413 },
+        { "color": 7503205, "share": 69 },
+        { "color": 5398084, "share": 58 }
       ]
     },
     {
-      "file": "met-892571",
-      "title": "A manual of the art of bookbinding : containing full instructions in the…",
-      "author": "James Bartram Nicholson",
-      "addedAt": 1788802535112,
-      "width": 856,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/892571",
+      "file": "met-839136",
+      "title": "Annales de la vertu, ou, Cours d'histoire a l'usage des jeunes personnes",
+      "author": "Mme. la comtesse de Genlis",
+      "addedAt": 1788777227454,
+      "width": 1400,
+      "height": 1094,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/839136",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
       "palette": [
-        { "color": 6575951, "share": 276 },
-        { "color": 10849132, "share": 212 },
-        { "color": 14270852, "share": 187 },
-        { "color": 9919564, "share": 186 },
-        { "color": 5796471, "share": 139 }
-      ]
-    },
-    {
-      "file": "met-221486",
-      "title": "Violet and Columbine",
-      "author": "William Morris",
-      "addedAt": 1788831514531,
-      "width": 1131,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/221486",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Pattern"],
-      "tags": ["wool", "textile"],
-      "palette": [
-        { "color": 3094557, "share": 414 },
-        { "color": 4014372, "share": 308 },
-        { "color": 12895429, "share": 146 },
-        { "color": 6507568, "share": 90 },
-        { "color": 10263444, "share": 42 }
-      ]
-    },
-    {
-      "file": "met-422002",
-      "title": "Indigo Bird, from the Song Birds of the World series (N42) for Allen & Ginter…",
-      "author": "Allen & Ginter",
-      "addedAt": 1788897558831,
-      "width": 1400,
-      "height": 1264,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/422002",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["lithograph"],
-      "palette": [
-        { "color": 14077627, "share": 465 },
-        { "color": 12759440, "share": 203 },
-        { "color": 15789799, "share": 178 },
-        { "color": 10458738, "share": 94 },
-        { "color": 5398624, "share": 60 }
-      ]
-    },
-    {
-      "file": "met-14055",
-      "title": "Amish sampler with lettering and motifs",
-      "author": "Barbara Beiler",
-      "addedAt": 1788913523924,
-      "width": 1019,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/14055",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Type & lettering"],
-      "tags": ["silk", "linen", "embroidery"],
-      "palette": [
-        { "color": 13875097, "share": 406 },
-        { "color": 13019785, "share": 330 },
-        { "color": 11770492, "share": 145 },
-        { "color": 15588036, "share": 83 },
-        { "color": 9798252, "share": 36 }
-      ]
-    },
-    {
-      "file": "aic-65208",
-      "title": "Cover",
-      "addedAt": 1788914551168,
-      "width": 902,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/65208",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Pattern"],
-      "tags": ["silk", "cotton", "linen"],
-      "palette": [
-        { "color": 12818287, "share": 394 },
-        { "color": 13611138, "share": 331 },
-        { "color": 11041123, "share": 197 },
-        { "color": 591625, "share": 78 }
-      ]
-    },
-    {
-      "file": "aic-1990",
-      "title": "Fragment",
-      "addedAt": 1788917113149,
-      "width": 966,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/1990",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Pattern"],
-      "tags": ["textile"],
-      "palette": [
-        { "color": 7492688, "share": 292 },
-        { "color": 4991269, "share": 246 },
-        { "color": 9863030, "share": 190 },
-        { "color": 12038053, "share": 170 },
-        { "color": 14999510, "share": 102 }
-      ]
-    },
-    {
-      "file": "cma-156897",
-      "title": "Embroidery from a Cloud Collar: Ocean, Rocks, and Peonies",
-      "addedAt": 1788993051355,
-      "width": 1319,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1993.10",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Dress"],
-      "tags": ["silk", "embroidery", "silver"],
-      "palette": [
-        { "color": 859695, "share": 537 },
-        { "color": 2895914, "share": 217 },
-        { "color": 6041634, "share": 125 },
-        { "color": 6178336, "share": 85 },
-        { "color": 4343874, "share": 36 }
+        { "color": 6358547, "share": 452 },
+        { "color": 6631714, "share": 235 },
+        { "color": 7947569, "share": 177 },
+        { "color": 10854555, "share": 73 },
+        { "color": 10057581, "share": 63 }
       ]
     },
     {
       "file": "aic-25192",
       "title": "Aoigaoka Falls in the Eastern Capital (Toto Aoigaoka no taki), from the series…",
       "author": "Katsushika Hokusai",
-      "addedAt": 1789001240206,
+      "addedAt": 1788802535112,
       "width": 960,
       "height": 1400,
       "sourceUrl": "https://www.artic.edu/artworks/25192",
@@ -770,66 +641,66 @@
       ]
     },
     {
-      "file": "met-9316",
-      "title": "Vase",
-      "author": "Ralph Bagnall Beech",
-      "addedAt": 1789051583282,
-      "width": 930,
+      "file": "met-14055",
+      "title": "Amish sampler with lettering and motifs",
+      "author": "Barbara Beiler",
+      "addedAt": 1788831514531,
+      "width": 1019,
       "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/9316",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/14055",
       "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Ceramics & glass"],
-      "tags": ["earthenware"],
+      "collections": ["Type & lettering"],
+      "tags": ["silk", "linen", "embroidery"],
       "palette": [
-        { "color": 8301733, "share": 461 },
-        { "color": 2370847, "share": 198 },
-        { "color": 4744016, "share": 141 },
-        { "color": 13875333, "share": 101 },
-        { "color": 10191177, "share": 99 }
+        { "color": 13875097, "share": 406 },
+        { "color": 13019785, "share": 330 },
+        { "color": 11770492, "share": 145 },
+        { "color": 15588036, "share": 83 },
+        { "color": 9798252, "share": 36 }
       ]
     },
     {
-      "file": "cma-141703",
-      "title": "Twelve Months of Flowers:  September",
-      "author": "Henry Fletcher (British, active 1715–38)",
-      "addedAt": 1789126442079,
-      "width": 1050,
+      "file": "aic-57850",
+      "title": "Yusuf and Zulaykha",
+      "author": "Muhammed Hussayn B Sultan Hussayn",
+      "addedAt": 1788897558831,
+      "width": 887,
       "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1965.289",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["engraving"],
+      "sourceUrl": "https://www.artic.edu/artworks/57850",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Bindings"],
+      "tags": ["watercolor", "calligraphy", "gold"],
       "palette": [
-        { "color": 15195597, "share": 317 },
-        { "color": 12892583, "share": 244 },
-        { "color": 11179899, "share": 164 },
-        { "color": 9402455, "share": 164 },
-        { "color": 7034180, "share": 111 }
+        { "color": 5324558, "share": 695 },
+        { "color": 3548434, "share": 173 },
+        { "color": 8082721, "share": 90 },
+        { "color": 12033159, "share": 42 }
       ]
     },
     {
-      "file": "cma-123616",
-      "title": "Amphora Vase",
-      "addedAt": 1789135034403,
-      "width": 939,
+      "file": "aic-13496",
+      "title": "Wallpaper Fragment",
+      "author": "Dauptain et Soeur",
+      "addedAt": 1788913523924,
+      "width": 884,
       "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1944.190",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Ceramics & glass"],
-      "tags": ["porcelain"],
+      "sourceUrl": "https://www.artic.edu/artworks/13496",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Pattern"],
+      "tags": ["wallpaper"],
       "palette": [
-        { "color": 10199968, "share": 354 },
-        { "color": 2303525, "share": 201 },
-        { "color": 7766906, "share": 181 },
-        { "color": 12110270, "share": 140 },
-        { "color": 5396822, "share": 124 }
+        { "color": 11316136, "share": 278 },
+        { "color": 10067099, "share": 276 },
+        { "color": 8555922, "share": 214 },
+        { "color": 7373194, "share": 187 },
+        { "color": 5927293, "share": 45 }
       ]
     },
     {
       "file": "met-398882",
       "title": "Two Women in Day Dresses: Preparatory drawing for a fashion plate from Le…",
       "author": "Jules David",
-      "addedAt": 1789272282643,
+      "addedAt": 1788914551168,
       "width": 1082,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/398882",
@@ -845,10 +716,102 @@
       ]
     },
     {
+      "file": "aic-8499",
+      "title": "Scenic Wallpaper Panel: Vues de Lyon",
+      "addedAt": 1788917113149,
+      "width": 834,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/8499",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Pattern"],
+      "tags": ["woodblock", "painting", "wallpaper"],
+      "palette": [
+        { "color": 4609365, "share": 286 },
+        { "color": 2567989, "share": 199 },
+        { "color": 8550501, "share": 188 },
+        { "color": 7643064, "share": 168 },
+        { "color": 12433579, "share": 159 }
+      ]
+    },
+    {
+      "file": "met-9316",
+      "title": "Vase",
+      "author": "Ralph Bagnall Beech",
+      "addedAt": 1788993051355,
+      "width": 930,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/9316",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Ceramics & glass"],
+      "tags": ["earthenware"],
+      "palette": [
+        { "color": 8301733, "share": 461 },
+        { "color": 2370847, "share": 198 },
+        { "color": 4744016, "share": 141 },
+        { "color": 13875333, "share": 101 },
+        { "color": 10191177, "share": 99 }
+      ]
+    },
+    {
+      "file": "cma-132620",
+      "title": "The Botanical Magazine or Flower Garden Displayed:  Umbel-Flowering Bulb-Bearing…",
+      "author": "Thomas Curtis (British, 1846–1920)",
+      "addedAt": 1789001240206,
+      "width": 1400,
+      "height": 1171,
+      "sourceUrl": "https://clevelandart.org/art/1955.144",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Botanical"],
+      "tags": ["engraving"],
+      "palette": [
+        { "color": 14272176, "share": 519 },
+        { "color": 9843754, "share": 151 },
+        { "color": 12146747, "share": 149 },
+        { "color": 5589821, "share": 93 },
+        { "color": 11370339, "share": 88 }
+      ]
+    },
+    {
+      "file": "cma-123616",
+      "title": "Amphora Vase",
+      "addedAt": 1789051583282,
+      "width": 939,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/1944.190",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Ceramics & glass"],
+      "tags": ["porcelain"],
+      "palette": [
+        { "color": 10199968, "share": 354 },
+        { "color": 2303525, "share": 201 },
+        { "color": 7766906, "share": 181 },
+        { "color": 12110270, "share": 140 },
+        { "color": 5396822, "share": 124 }
+      ]
+    },
+    {
+      "file": "cma-447759",
+      "title": "Vase with Plum Blossoms",
+      "author": "Seifū Yohei IV (Japanese, 1872–1951)",
+      "addedAt": 1789126442079,
+      "width": 1154,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/2022.211",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Ceramics & glass"],
+      "tags": ["porcelain"],
+      "palette": [
+        { "color": 9739936, "share": 319 },
+        { "color": 12173248, "share": 284 },
+        { "color": 4342595, "share": 238 },
+        { "color": 7501945, "share": 159 }
+      ]
+    },
+    {
       "file": "met-393335",
       "title": "Monogram Crowned",
       "author": "Claude Mellan",
-      "addedAt": 1789309948227,
+      "addedAt": 1789135034403,
       "width": 1400,
       "height": 1225,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/393335",
@@ -864,64 +827,80 @@
       ]
     },
     {
-      "file": "aic-87064",
-      "title": "Great tit and cherry blossoms",
+      "file": "aic-25873",
+      "title": "Swallows and Cherry Blossoms",
       "author": "Utagawa Hiroshige",
-      "addedAt": 1789360782138,
-      "width": 479,
+      "addedAt": 1789272282643,
+      "width": 498,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/87064",
+      "sourceUrl": "https://www.artic.edu/artworks/25873",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
       "palette": [
-        { "color": 14801345, "share": 521 },
-        { "color": 12041387, "share": 250 },
-        { "color": 13084048, "share": 137 },
-        { "color": 10262144, "share": 92 }
+        { "color": 15129535, "share": 527 },
+        { "color": 13418659, "share": 294 },
+        { "color": 12096628, "share": 128 },
+        { "color": 8157539, "share": 51 }
       ]
     },
     {
-      "file": "met-159482",
-      "title": "Dress",
-      "addedAt": 1789369865804,
-      "width": 970,
+      "file": "cma-153760",
+      "title": "Mandala Base",
+      "addedAt": 1789309948227,
+      "width": 1400,
+      "height": 1186,
+      "sourceUrl": "https://clevelandart.org/art/1987.58",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Tilework"],
+      "tags": ["enamel"],
+      "palette": [
+        { "color": 7632757, "share": 414 },
+        { "color": 3289907, "share": 310 },
+        { "color": 3773087, "share": 240 },
+        { "color": 12428664, "share": 36 }
+      ]
+    },
+    {
+      "file": "met-679476",
+      "title": "Histoire secrette de Neron, ov, Le festin de Trimalcion, traduit de Petrone,…",
+      "author": "M. (Guillaume de) Lavaur",
+      "addedAt": 1789360782138,
+      "width": 989,
       "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/159482",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/679476",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Bindings"],
+      "palette": [
+        { "color": 4209208, "share": 429 },
+        { "color": 8590858, "share": 398 },
+        { "color": 8668454, "share": 96 },
+        { "color": 10969651, "share": 77 }
+      ]
+    },
+    {
+      "file": "met-125954",
+      "title": "Kimono",
+      "addedAt": 1789369865804,
+      "width": 716,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/125954",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
-      "tags": ["cotton"],
+      "tags": ["silk"],
       "palette": [
-        { "color": 13487564, "share": 566 },
-        { "color": 11548723, "share": 181 },
-        { "color": 13344393, "share": 114 },
-        { "color": 12996683, "share": 101 },
-        { "color": 7872800, "share": 38 }
-      ]
-    },
-    {
-      "file": "met-447145",
-      "title": "Tile",
-      "addedAt": 1789484509605,
-      "width": 1400,
-      "height": 777,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/447145",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Tilework"],
-      "tags": ["tile"],
-      "palette": [
-        { "color": 8941401, "share": 288 },
-        { "color": 10389874, "share": 267 },
-        { "color": 7296066, "share": 205 },
-        { "color": 12168343, "share": 122 },
-        { "color": 5388075, "share": 118 }
+        { "color": 15526886, "share": 320 },
+        { "color": 8477486, "share": 296 },
+        { "color": 10714951, "share": 216 },
+        { "color": 12039589, "share": 137 },
+        { "color": 5189655, "share": 31 }
       ]
     },
     {
       "file": "met-205482",
       "title": "Vase (vase Indien)",
       "author": "Sèvres Manufactory",
-      "addedAt": 1789523759410,
+      "addedAt": 1789484509605,
       "width": 902,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/205482",
@@ -937,28 +916,27 @@
       ]
     },
     {
-      "file": "met-317673",
-      "title": "Geometric gold weight",
-      "author": "Akan artist",
-      "addedAt": 1789578432998,
+      "file": "cma-94963",
+      "title": "Luster Wall Tile with a Couple",
+      "addedAt": 1789523759410,
       "width": 1400,
-      "height": 1346,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/317673",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "height": 1212,
+      "sourceUrl": "https://clevelandart.org/art/1915.524",
+      "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
       "palette": [
-        { "color": 14408667, "share": 559 },
-        { "color": 10716753, "share": 157 },
-        { "color": 7626556, "share": 140 },
-        { "color": 4076322, "share": 96 },
-        { "color": 11906462, "share": 48 }
+        { "color": 11842221, "share": 303 },
+        { "color": 9539207, "share": 230 },
+        { "color": 3224114, "share": 229 },
+        { "color": 6447455, "share": 170 },
+        { "color": 14210499, "share": 68 }
       ]
     },
     {
       "file": "met-54671",
       "title": "Birds and Flowers",
       "author": "Watanabe Seitei",
-      "addedAt": 1789630688016,
+      "addedAt": 1789578432998,
       "width": 1080,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/54671",
@@ -974,173 +952,135 @@
       ]
     },
     {
-      "file": "met-854659",
-      "title": "Le sopha : conte moral",
-      "author": "Claude-Prosper Jolyot de Crébillon",
+      "file": "cma-680110",
+      "title": "Textile Cover for Shazanrō Picture Book",
+      "author": "Tani Bunchō (Japanese, 1763–1841)",
+      "addedAt": 1789630688016,
+      "width": 1400,
+      "height": 1080,
+      "sourceUrl": "https://clevelandart.org/art/1985.375.a",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Bindings"],
+      "tags": ["woodblock", "book"],
+      "palette": [
+        { "color": 2699321, "share": 361 },
+        { "color": 12959666, "share": 200 },
+        { "color": 11378052, "share": 185 },
+        { "color": 9201727, "share": 144 },
+        { "color": 5851706, "share": 110 }
+      ]
+    },
+    {
+      "file": "cma-98708",
+      "title": "Mosaic Pavement",
       "addedAt": 1789651008077,
       "width": 1400,
-      "height": 1115,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/854659",
+      "height": 1265,
+      "sourceUrl": "https://clevelandart.org/art/1918.403",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Tilework"],
+      "palette": [
+        { "color": 6511185, "share": 269 },
+        { "color": 8352871, "share": 265 },
+        { "color": 10063746, "share": 250 },
+        { "color": 14869218, "share": 155 },
+        { "color": 12237239, "share": 61 }
+      ]
+    },
+    {
+      "file": "met-697703",
+      "title": "Gloriosa Superba (Climbing Lily)",
+      "author": "Pierre Joseph Redouté",
+      "addedAt": 1789689687541,
+      "width": 1082,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/697703",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Botanical"],
+      "tags": ["watercolor", "drawing", "gold"],
+      "palette": [
+        { "color": 15593197, "share": 784 },
+        { "color": 14145998, "share": 90 },
+        { "color": 12960433, "share": 78 },
+        { "color": 9220496, "share": 48 }
+      ]
+    },
+    {
+      "file": "met-286656",
+      "title": "Photographs of British Algae: Cyanotype Impressions",
+      "author": "Anna Atkins",
+      "addedAt": 1789732868686,
+      "width": 1143,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/286656",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Bindings"],
+      "tags": ["photograph"],
       "palette": [
-        { "color": 14865345, "share": 331 },
-        { "color": 12630708, "share": 323 },
-        { "color": 11378835, "share": 174 },
-        { "color": 9207668, "share": 133 },
-        { "color": 7296069, "share": 39 }
+        { "color": 4816024, "share": 630 },
+        { "color": 9408393, "share": 136 },
+        { "color": 6129562, "share": 118 },
+        { "color": 7238000, "share": 116 }
       ]
     },
     {
-      "file": "cma-94963",
-      "title": "Luster Wall Tile with a Couple",
-      "addedAt": 1789689687541,
-      "width": 1400,
-      "height": 1212,
-      "sourceUrl": "https://clevelandart.org/art/1915.524",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Tilework"],
-      "palette": [
-        { "color": 11842221, "share": 303 },
-        { "color": 9539207, "share": 230 },
-        { "color": 3224114, "share": 229 },
-        { "color": 6447455, "share": 170 },
-        { "color": 14210499, "share": 68 }
-      ]
-    },
-    {
-      "file": "cma-132618",
-      "title": "The Botanical Magazine or Flower Garden Displayed:  White Cape - Coast Lily",
-      "author": "Sydenham Edwards (British, 1768–1819)",
-      "addedAt": 1789732868686,
-      "width": 1400,
-      "height": 1133,
-      "sourceUrl": "https://clevelandart.org/art/1955.142",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["engraving"],
-      "palette": [
-        { "color": 14274753, "share": 540 },
-        { "color": 12761511, "share": 215 },
-        { "color": 10985614, "share": 139 },
-        { "color": 6055765, "share": 63 },
-        { "color": 8816243, "share": 43 }
-      ]
-    },
-    {
-      "file": "met-711327",
-      "title": "Design for a Valance with a Grotesque Motif and Thin Garlands of Flowers and…",
-      "author": "Anonymous, French, 19th century",
+      "file": "met-400534",
+      "title": "Lilac (Syringa Vulgaris), from the Flowers series for Old Judge Cigarettes",
+      "author": "Goodwin & Company",
       "addedAt": 1789809786583,
-      "width": 857,
+      "width": 778,
       "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/711327",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/400534",
       "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Buildings"],
+      "collections": ["Botanical"],
+      "tags": ["lithograph"],
+      "palette": [
+        { "color": 13674389, "share": 325 },
+        { "color": 14578272, "share": 242 },
+        { "color": 14998210, "share": 215 },
+        { "color": 11113081, "share": 158 },
+        { "color": 8154704, "share": 60 }
+      ]
+    },
+    {
+      "file": "met-366735",
+      "title": "Six South American Birds",
+      "author": "Abraham Meertens",
+      "addedAt": 1789812928372,
+      "width": 1025,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/366735",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Botanical"],
       "tags": ["watercolor", "drawing"],
       "palette": [
-        { "color": 14340041, "share": 690 },
-        { "color": 13219489, "share": 175 },
-        { "color": 11640206, "share": 135 }
+        { "color": 14998219, "share": 670 },
+        { "color": 12170663, "share": 143 },
+        { "color": 9473151, "share": 106 },
+        { "color": 5527642, "share": 81 }
       ]
     },
     {
-      "file": "cma-136207",
-      "title": "Flowers in a Glass",
-      "author": "Ambrosius Bosschaert (Dutch, 1573–1621)",
-      "addedAt": 1789812928372,
-      "width": 1171,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1960.108",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["painting"],
-      "palette": [
-        { "color": 1709327, "share": 458 },
-        { "color": 4076329, "share": 216 },
-        { "color": 6639429, "share": 151 },
-        { "color": 9140328, "share": 107 },
-        { "color": 11248020, "share": 68 }
-      ]
-    },
-    {
-      "file": "aic-135607",
-      "title": "Two Panels (Joined)",
+      "file": "aic-64884",
+      "title": "Mohnköpfe (Poppyheads) (Dress or Furnishing Fabric)",
+      "author": "Koloman (Kolo) Moser",
       "addedAt": 1789885891762,
-      "width": 980,
+      "width": 919,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/135607",
+      "sourceUrl": "https://www.artic.edu/artworks/64884",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
-      "tags": ["silk", "textile"],
+      "tags": ["silk", "cotton", "textile"],
       "palette": [
-        { "color": 8850236, "share": 277 },
-        { "color": 8136514, "share": 259 },
-        { "color": 11052709, "share": 246 },
-        { "color": 8799825, "share": 166 },
-        { "color": 9597040, "share": 52 }
-      ]
-    },
-    {
-      "file": "met-7551",
-      "title": "Chair",
-      "author": "Herter Brothers",
-      "addedAt": 1789901795999,
-      "width": 929,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/7551",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Objects"],
-      "tags": ["gold"],
-      "palette": [
-        { "color": 13091005, "share": 408 },
-        { "color": 9932936, "share": 342 },
-        { "color": 8151343, "share": 94 },
-        { "color": 4797461, "share": 87 },
-        { "color": 10654285, "share": 69 }
-      ]
-    },
-    {
-      "file": "met-447014",
-      "title": "Tile Panel",
-      "addedAt": 1789908445945,
-      "width": 1400,
-      "height": 1176,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/447014",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Tilework"],
-      "tags": ["tile"],
-      "palette": [
-        { "color": 9277583, "share": 387 },
-        { "color": 6978431, "share": 198 },
-        { "color": 4549242, "share": 192 },
-        { "color": 3493728, "share": 112 },
-        { "color": 10728112, "share": 111 }
-      ]
-    },
-    {
-      "file": "aic-130521",
-      "title": "The Sea off Satta in Suruga Province (Suruga Satta no kaijo), from the series…",
-      "author": "Utagawa Hiroshige",
-      "addedAt": 1789913310795,
-      "width": 933,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/130521",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Woodblock prints"],
-      "tags": ["woodblock"],
-      "palette": [
-        { "color": 14407093, "share": 486 },
-        { "color": 11382420, "share": 230 },
-        { "color": 6781036, "share": 141 },
-        { "color": 2571089, "share": 84 },
-        { "color": 11030345, "share": 59 }
+        { "color": 10365971, "share": 410 },
+        { "color": 10306598, "share": 388 },
+        { "color": 10394267, "share": 202 }
       ]
     },
     {
       "file": "cma-96992",
       "title": "Box",
-      "addedAt": 1789942359508,
+      "addedAt": 1789901795999,
       "width": 1400,
       "height": 1266,
       "sourceUrl": "https://clevelandart.org/art/1916.638",
@@ -1156,22 +1096,75 @@
       ]
     },
     {
-      "file": "cma-680110",
-      "title": "Textile Cover for Shazanrō Picture Book",
-      "author": "Tani Bunchō (Japanese, 1763–1841)",
-      "addedAt": 1789948343929,
+      "file": "met-447013",
+      "title": "Tile Panel",
+      "addedAt": 1789908445945,
       "width": 1400,
-      "height": 1080,
-      "sourceUrl": "https://clevelandart.org/art/1985.375.a",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Bindings"],
-      "tags": ["woodblock", "book"],
+      "height": 1393,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/447013",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Tilework"],
+      "tags": ["tile"],
       "palette": [
-        { "color": 2699321, "share": 361 },
-        { "color": 12959666, "share": 200 },
-        { "color": 11378052, "share": 185 },
-        { "color": 9201727, "share": 144 },
-        { "color": 5851706, "share": 110 }
+        { "color": 7898002, "share": 314 },
+        { "color": 4808575, "share": 246 },
+        { "color": 11514801, "share": 206 },
+        { "color": 14672868, "share": 141 },
+        { "color": 8412240, "share": 93 }
+      ]
+    },
+    {
+      "file": "aic-1908",
+      "title": "Fragment",
+      "addedAt": 1789913310795,
+      "width": 888,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/1908",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Pattern"],
+      "tags": ["silk", "textile"],
+      "palette": [
+        { "color": 3425073, "share": 364 },
+        { "color": 5790260, "share": 256 },
+        { "color": 8286773, "share": 157 },
+        { "color": 10585911, "share": 143 },
+        { "color": 12426043, "share": 80 }
+      ]
+    },
+    {
+      "file": "met-188022",
+      "title": "Brooch",
+      "addedAt": 1789942359508,
+      "width": 877,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/188022",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Objects"],
+      "tags": ["gold", "enamel"],
+      "palette": [
+        { "color": 13355978, "share": 804 },
+        { "color": 11970701, "share": 63 },
+        { "color": 10649941, "share": 55 },
+        { "color": 1001520, "share": 40 },
+        { "color": 3044176, "share": 38 }
+      ]
+    },
+    {
+      "file": "met-892571",
+      "title": "A manual of the art of bookbinding : containing full instructions in the…",
+      "author": "James Bartram Nicholson",
+      "addedAt": 1789948343929,
+      "width": 856,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/892571",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Bindings"],
+      "palette": [
+        { "color": 6575951, "share": 276 },
+        { "color": 10849132, "share": 212 },
+        { "color": 14270852, "share": 187 },
+        { "color": 9919564, "share": 186 },
+        { "color": 5796471, "share": 139 }
       ]
     },
     {
@@ -1194,58 +1187,58 @@
       "text": "May Milton"
     },
     {
-      "file": "aic-10902",
-      "title": "Bottle (Kendi)",
-      "author": "Meissen Porcelain Manufactory",
+      "file": "aic-18876",
+      "title": "Great American Shrike",
+      "author": "Robert Havell",
       "addedAt": 1789990036550,
-      "width": 982,
+      "width": 942,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/10902",
+      "sourceUrl": "https://www.artic.edu/artworks/18876",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Ceramics & glass"],
-      "tags": ["stoneware"],
+      "collections": ["Botanical"],
+      "tags": ["lithograph", "engraving"],
       "palette": [
-        { "color": 9013644, "share": 400 },
-        { "color": 14343136, "share": 228 },
-        { "color": 9781809, "share": 160 },
-        { "color": 11973558, "share": 136 },
-        { "color": 12549219, "share": 76 }
+        { "color": 16314076, "share": 819 },
+        { "color": 14141872, "share": 83 },
+        { "color": 11115135, "share": 59 },
+        { "color": 7893076, "share": 39 }
       ]
     },
     {
-      "file": "aic-150738",
-      "title": "Furisode",
+      "file": "aic-21239",
+      "title": "The Sixth Month (Minatsuki), from the series \"Fashionable Twelve Months (Furyu…",
+      "author": "Torii Kiyonaga",
       "addedAt": 1790080896526,
-      "width": 1122,
+      "width": 987,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/150738",
+      "sourceUrl": "https://www.artic.edu/artworks/21239",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
-      "tags": ["silk", "textile", "gold"],
+      "tags": ["woodblock"],
       "palette": [
-        { "color": 8420990, "share": 358 },
-        { "color": 10300202, "share": 171 },
-        { "color": 5671577, "share": 170 },
-        { "color": 6251105, "share": 162 },
-        { "color": 11747130, "share": 139 }
+        { "color": 13747875, "share": 361 },
+        { "color": 9473397, "share": 225 },
+        { "color": 12562044, "share": 219 },
+        { "color": 11371093, "share": 106 },
+        { "color": 7957070, "share": 89 }
       ]
     },
     {
-      "file": "aic-8499",
-      "title": "Scenic Wallpaper Panel: Vues de Lyon",
+      "file": "aic-1990",
+      "title": "Fragment",
       "addedAt": 1790084623564,
-      "width": 834,
+      "width": 966,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/8499",
+      "sourceUrl": "https://www.artic.edu/artworks/1990",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Pattern"],
-      "tags": ["woodblock", "painting", "wallpaper"],
+      "tags": ["textile"],
       "palette": [
-        { "color": 4609365, "share": 286 },
-        { "color": 2567989, "share": 199 },
-        { "color": 8550501, "share": 188 },
-        { "color": 7643064, "share": 168 },
-        { "color": 12433579, "share": 159 }
+        { "color": 7492688, "share": 292 },
+        { "color": 4991269, "share": 246 },
+        { "color": 9863030, "share": 190 },
+        { "color": 12038053, "share": 170 },
+        { "color": 14999510, "share": 102 }
       ]
     },
     {
@@ -1268,45 +1261,28 @@
       ]
     },
     {
-      "file": "met-229",
-      "title": "Folding Armchair",
-      "author": "Marks Adjustable Folding Chair Company",
+      "file": "cma-133598",
+      "title": "Bowl",
       "addedAt": 1790230739728,
       "width": 1400,
-      "height": 1127,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/229",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Objects"],
-      "palette": [
-        { "color": 2037781, "share": 304 },
-        { "color": 5459273, "share": 259 },
-        { "color": 8619912, "share": 206 },
-        { "color": 12631737, "share": 167 },
-        { "color": 13535313, "share": 64 }
-      ]
-    },
-    {
-      "file": "cma-153760",
-      "title": "Mandala Base",
-      "addedAt": 1790240603014,
-      "width": 1400,
-      "height": 1186,
-      "sourceUrl": "https://clevelandart.org/art/1987.58",
+      "height": 1350,
+      "sourceUrl": "https://clevelandart.org/art/1956.225",
       "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Tilework"],
-      "tags": ["enamel"],
+      "collections": ["Ceramics & glass"],
+      "tags": ["earthenware"],
       "palette": [
-        { "color": 7632757, "share": 414 },
-        { "color": 3289907, "share": 310 },
-        { "color": 3773087, "share": 240 },
-        { "color": 12428664, "share": 36 }
+        { "color": 5787978, "share": 296 },
+        { "color": 3683635, "share": 254 },
+        { "color": 8416086, "share": 196 },
+        { "color": 11702102, "share": 147 },
+        { "color": 11774107, "share": 107 }
       ]
     },
     {
       "file": "met-221577",
       "title": "Printed cotton",
       "author": "Robert Jones",
-      "addedAt": 1790262085736,
+      "addedAt": 1790240603014,
       "width": 1056,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/221577",
@@ -1322,27 +1298,134 @@
       ]
     },
     {
-      "file": "cma-97477",
-      "title": "Ornament with Bat Design",
-      "addedAt": 1790378581702,
-      "width": 1400,
-      "height": 1261,
-      "sourceUrl": "https://clevelandart.org/art/1917.1047",
+      "file": "cma-136207",
+      "title": "Flowers in a Glass",
+      "author": "Ambrosius Bosschaert (Dutch, 1573–1621)",
+      "addedAt": 1790262085736,
+      "width": 1171,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/1960.108",
       "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Buildings"],
+      "collections": ["Botanical"],
+      "tags": ["painting"],
       "palette": [
-        { "color": 3749687, "share": 292 },
-        { "color": 15066848, "share": 266 },
-        { "color": 11907759, "share": 188 },
-        { "color": 6182991, "share": 134 },
-        { "color": 9012349, "share": 120 }
+        { "color": 1709327, "share": 458 },
+        { "color": 4076329, "share": 216 },
+        { "color": 6639429, "share": 151 },
+        { "color": 9140328, "share": 107 },
+        { "color": 11248020, "share": 68 }
+      ]
+    },
+    {
+      "file": "met-719116",
+      "title": "Peacock feather brooch",
+      "addedAt": 1790378581702,
+      "width": 946,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/719116",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Objects"],
+      "tags": ["silver", "gold"],
+      "palette": [
+        { "color": 14145749, "share": 822 },
+        { "color": 7366753, "share": 79 },
+        { "color": 9538693, "share": 62 },
+        { "color": 5322298, "share": 37 }
+      ]
+    },
+    {
+      "file": "aic-46247",
+      "title": "Vase with Flowers and Vines",
+      "addedAt": 1790396449913,
+      "width": 976,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/46247",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Ceramics & glass"],
+      "tags": ["stoneware"],
+      "palette": [
+        { "color": 16053749, "share": 687 },
+        { "color": 1013139, "share": 150 },
+        { "color": 430778, "share": 83 },
+        { "color": 1201770, "share": 80 }
+      ]
+    },
+    {
+      "file": "met-711327",
+      "title": "Design for a Valance with a Grotesque Motif and Thin Garlands of Flowers and…",
+      "author": "Anonymous, French, 19th century",
+      "addedAt": 1790414162034,
+      "width": 857,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/711327",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Buildings"],
+      "tags": ["watercolor", "drawing"],
+      "palette": [
+        { "color": 14340041, "share": 690 },
+        { "color": 13219489, "share": 175 },
+        { "color": 11640206, "share": 135 }
+      ]
+    },
+    {
+      "file": "met-155800",
+      "title": "Cloak",
+      "addedAt": 1790432512221,
+      "width": 898,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/155800",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Dress"],
+      "tags": ["silk", "wool"],
+      "palette": [
+        { "color": 11579310, "share": 373 },
+        { "color": 14014165, "share": 349 },
+        { "color": 7028530, "share": 151 },
+        { "color": 9526861, "share": 127 }
+      ]
+    },
+    {
+      "file": "aic-37013",
+      "title": "Prunted Beaker (Roemer)",
+      "addedAt": 1790443981595,
+      "width": 941,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/37013",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Ceramics & glass"],
+      "tags": ["glass", "gold"],
+      "palette": [
+        { "color": 15855854, "share": 371 },
+        { "color": 9081229, "share": 296 },
+        { "color": 12305083, "share": 209 },
+        { "color": 6846573, "share": 88 },
+        { "color": 5268310, "share": 36 }
+      ]
+    },
+    {
+      "file": "met-221486",
+      "title": "Violet and Columbine",
+      "author": "William Morris",
+      "addedAt": 1790449922512,
+      "width": 1131,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/221486",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Pattern"],
+      "tags": ["wool", "textile"],
+      "palette": [
+        { "color": 3094557, "share": 414 },
+        { "color": 4014372, "share": 308 },
+        { "color": 12895429, "share": 146 },
+        { "color": 6507568, "share": 90 },
+        { "color": 10263444, "share": 42 }
       ]
     },
     {
       "file": "aic-88398",
       "title": "The Girls on the Bridge",
       "author": "Edvard Munch",
-      "addedAt": 1790396449913,
+      "addedAt": 1790459236987,
       "width": 934,
       "height": 1400,
       "sourceUrl": "https://www.artic.edu/artworks/88398",
@@ -1360,7 +1443,7 @@
       "file": "aic-6488",
       "title": "Ewer",
       "author": "William Adams",
-      "addedAt": 1790414162034,
+      "addedAt": 1790571050765,
       "width": 885,
       "height": 1400,
       "sourceUrl": "https://www.artic.edu/artworks/6488",
@@ -1376,120 +1459,45 @@
       ]
     },
     {
-      "file": "met-155743",
-      "title": "Ensemble",
-      "author": "S. Gluck",
-      "addedAt": 1790432512221,
-      "width": 819,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/155743",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Dress"],
-      "tags": ["silk"],
-      "palette": [
-        { "color": 13224134, "share": 385 },
-        { "color": 12892584, "share": 290 },
-        { "color": 11248020, "share": 287 },
-        { "color": 9666920, "share": 38 }
-      ]
-    },
-    {
-      "file": "met-919442",
-      "title": "The Latest Fashions, Expressly Designed and Prepared for Le Moniteur de la Mode",
-      "author": "A. Bodin",
-      "addedAt": 1790443981595,
-      "width": 1044,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/919442",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Dress"],
-      "tags": ["engraving"],
-      "palette": [
-        { "color": 15721420, "share": 609 },
-        { "color": 9144704, "share": 136 },
-        { "color": 12760481, "share": 129 },
-        { "color": 6835019, "share": 81 },
-        { "color": 12015193, "share": 45 }
-      ]
-    },
-    {
-      "file": "met-449686",
-      "title": "Large Turquoise Jar",
-      "addedAt": 1790449922512,
-      "width": 931,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/449686",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Objects"],
-      "tags": ["earthenware"],
-      "palette": [
-        { "color": 1382932, "share": 440 },
-        { "color": 7381404, "share": 204 },
-        { "color": 5735549, "share": 163 },
-        { "color": 4284247, "share": 105 },
-        { "color": 9549747, "share": 88 }
-      ]
-    },
-    {
-      "file": "aic-46450",
-      "title": "Paradise Flycatchers and Wisteria",
-      "author": "Ren Yi",
-      "addedAt": 1790459236987,
-      "width": 755,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/46450",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Woodblock prints"],
-      "palette": [
-        { "color": 13875871, "share": 475 },
-        { "color": 12101009, "share": 223 },
-        { "color": 10456960, "share": 169 },
-        { "color": 9075821, "share": 96 },
-        { "color": 7169115, "share": 37 }
-      ]
-    },
-    {
-      "file": "aic-135",
-      "title": "Jar with Tubular Handles, Peonies, “Endless Knot,” Pendant Balls, and Pendant…",
-      "addedAt": 1790571050765,
-      "width": 918,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/135",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Ceramics & glass"],
-      "tags": ["porcelain"],
-      "palette": [
-        { "color": 10133659, "share": 390 },
-        { "color": 8884104, "share": 331 },
-        { "color": 6916718, "share": 170 },
-        { "color": 11519665, "share": 68 },
-        { "color": 5074772, "share": 41 }
-      ]
-    },
-    {
-      "file": "met-386577",
-      "title": "Interior Design for Large Display Cabinet against Red and Green Panelling",
-      "author": "Anonymous, British, 19th century",
+      "file": "aic-51263",
+      "title": "Apron",
       "addedAt": 1790617918374,
-      "width": 1400,
-      "height": 1053,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/386577",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Buildings"],
-      "tags": ["gouache", "drawing"],
+      "width": 946,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/51263",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Dress"],
+      "tags": ["silk", "linen", "textile"],
       "palette": [
-        { "color": 12017495, "share": 334 },
-        { "color": 10323301, "share": 240 },
-        { "color": 12166274, "share": 194 },
-        { "color": 6191196, "share": 123 },
-        { "color": 13747112, "share": 109 }
+        { "color": 526344, "share": 334 },
+        { "color": 9794160, "share": 197 },
+        { "color": 7162440, "share": 181 },
+        { "color": 14538194, "share": 159 },
+        { "color": 12365480, "share": 129 }
+      ]
+    },
+    {
+      "file": "cma-97477",
+      "title": "Ornament with Bat Design",
+      "addedAt": 1790621075787,
+      "width": 1400,
+      "height": 1261,
+      "sourceUrl": "https://clevelandart.org/art/1917.1047",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Buildings"],
+      "palette": [
+        { "color": 3749687, "share": 292 },
+        { "color": 15066848, "share": 266 },
+        { "color": 11907759, "share": 188 },
+        { "color": 6182991, "share": 134 },
+        { "color": 9012349, "share": 120 }
       ]
     },
     {
       "file": "met-433565",
       "title": "Poster for Raynaud Frères",
       "author": "Anonymous",
-      "addedAt": 1790621075787,
+      "addedAt": 1790659610803,
       "width": 1400,
       "height": 1038,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/433565",
@@ -1509,7 +1517,7 @@
       "file": "met-49779",
       "title": "Calligraphy",
       "author": "Yuan Xilian",
-      "addedAt": 1790659610803,
+      "addedAt": 1790671307882,
       "width": 1400,
       "height": 864,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/49779",
@@ -1527,7 +1535,7 @@
       "file": "cma-448810",
       "title": "Title Page",
       "author": "Maurice Denis (French, 1870–1943)",
-      "addedAt": 1790671307882,
+      "addedAt": 1790680548419,
       "width": 1097,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/2021.170.1",
@@ -1544,64 +1552,65 @@
       "text": "amour\nDOUZE LITHOGRAPHIES en couleurs\nDE MAURICE DENIS\néditeur VOLLARD 6 rue laffitte"
     },
     {
-      "file": "met-188022",
-      "title": "Brooch",
-      "addedAt": 1790680548419,
-      "width": 877,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/188022",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Objects"],
-      "tags": ["gold", "enamel"],
-      "palette": [
-        { "color": 13355978, "share": 804 },
-        { "color": 11970701, "share": 63 },
-        { "color": 10649941, "share": 55 },
-        { "color": 1001520, "share": 40 },
-        { "color": 3044176, "share": 38 }
-      ]
-    },
-    {
-      "file": "cma-112982",
-      "title": "Panel for a Headdress",
+      "file": "cma-111704",
+      "title": "Ornamental Brooch",
       "addedAt": 1790696875989,
       "width": 1400,
-      "height": 970,
-      "sourceUrl": "https://clevelandart.org/art/1931.75",
+      "height": 1383,
+      "sourceUrl": "https://clevelandart.org/art/1930.231",
       "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Dress"],
-      "tags": ["silk", "linen", "embroidery"],
+      "collections": ["Objects"],
+      "tags": ["enamel"],
       "palette": [
-        { "color": 11040856, "share": 325 },
-        { "color": 13683396, "share": 278 },
-        { "color": 9461313, "share": 199 },
-        { "color": 11508864, "share": 198 }
+        { "color": 1973530, "share": 411 },
+        { "color": 4670781, "share": 227 },
+        { "color": 7498590, "share": 225 },
+        { "color": 9736068, "share": 137 }
       ]
     },
     {
-      "file": "met-400534",
-      "title": "Lilac (Syringa Vulgaris), from the Flowers series for Old Judge Cigarettes",
-      "author": "Goodwin & Company",
+      "file": "cma-152023",
+      "title": "The Three Fates, Costume Designs",
+      "author": "Pierre Milan (French)",
       "addedAt": 1790739989535,
-      "width": 778,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/400534",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["lithograph"],
+      "width": 1400,
+      "height": 838,
+      "sourceUrl": "https://clevelandart.org/art/1984.71",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Dress"],
+      "tags": ["engraving"],
       "palette": [
-        { "color": 13674389, "share": 325 },
-        { "color": 14578272, "share": 242 },
-        { "color": 14998210, "share": 215 },
-        { "color": 11113081, "share": 158 },
-        { "color": 8154704, "share": 60 }
+        { "color": 14537668, "share": 485 },
+        { "color": 10722448, "share": 149 },
+        { "color": 12695721, "share": 137 },
+        { "color": 8814965, "share": 123 },
+        { "color": 6775898, "share": 106 }
+      ]
+    },
+    {
+      "file": "aic-26735",
+      "title": "Sparrows and wisteria",
+      "author": "Utagawa Hiroshige",
+      "addedAt": 1790750419088,
+      "width": 729,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/26735",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Woodblock prints"],
+      "tags": ["woodblock"],
+      "palette": [
+        { "color": 14208681, "share": 435 },
+        { "color": 12039826, "share": 281 },
+        { "color": 10063991, "share": 144 },
+        { "color": 7038548, "share": 88 },
+        { "color": 3755354, "share": 52 }
       ]
     },
     {
       "file": "cma-143846",
       "title": "Poster for the Lembrée Gallery",
       "author": "Theo van Rysselberghe (Belgian, 1862–1926)",
-      "addedAt": 1790750419088,
+      "addedAt": 1790792511069,
       "width": 1041,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1968.257",
@@ -1618,64 +1627,64 @@
       "text": "ESTAMPES & ENCADREMENTS D'ART\nGRAVURES DU XVIIIe S.\nN° 1384\nN·LEMBRÉE\nAVENUE LOUISE ·17·\nBRUXELLES"
     },
     {
-      "file": "met-216471",
-      "title": "Green Silk Damask",
-      "addedAt": 1790792511069,
-      "width": 1400,
-      "height": 1267,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/216471",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Pattern"],
-      "tags": ["silk", "textile"],
-      "palette": [
-        { "color": 6912858, "share": 363 },
-        { "color": 8030567, "share": 351 },
-        { "color": 9805179, "share": 173 },
-        { "color": 15000804, "share": 80 },
-        { "color": 12238257, "share": 33 }
-      ]
-    },
-    {
-      "file": "met-360446",
-      "title": "Botanical Study",
-      "author": "Mary Delany",
+      "file": "met-39649",
+      "title": "Bowl with dragons amid waves",
       "addedAt": 1790797798608,
-      "width": 1246,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/360446",
+      "width": 1400,
+      "height": 1050,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/39649",
       "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Botanical"],
+      "collections": ["Ceramics & glass"],
+      "tags": ["stoneware"],
       "palette": [
-        { "color": 3882046, "share": 731 },
-        { "color": 8023884, "share": 129 },
-        { "color": 9603182, "share": 88 },
-        { "color": 15195858, "share": 52 }
+        { "color": 10000536, "share": 550 },
+        { "color": 7040345, "share": 196 },
+        { "color": 8290163, "share": 143 },
+        { "color": 5000508, "share": 111 }
       ]
     },
     {
-      "file": "aic-26735",
-      "title": "Sparrows and wisteria",
-      "author": "Utagawa Hiroshige",
+      "file": "met-7551",
+      "title": "Chair",
+      "author": "Herter Brothers",
       "addedAt": 1790811231561,
-      "width": 729,
+      "width": 929,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/26735",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/7551",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Objects"],
+      "tags": ["gold"],
+      "palette": [
+        { "color": 13091005, "share": 408 },
+        { "color": 9932936, "share": 342 },
+        { "color": 8151343, "share": 94 },
+        { "color": 4797461, "share": 87 },
+        { "color": 10654285, "share": 69 }
+      ]
+    },
+    {
+      "file": "aic-46450",
+      "title": "Paradise Flycatchers and Wisteria",
+      "author": "Ren Yi",
+      "addedAt": 1790825796180,
+      "width": 755,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/46450",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
-      "tags": ["woodblock"],
       "palette": [
-        { "color": 14208681, "share": 435 },
-        { "color": 12039826, "share": 281 },
-        { "color": 10063991, "share": 144 },
-        { "color": 7038548, "share": 88 },
-        { "color": 3755354, "share": 52 }
+        { "color": 13875871, "share": 475 },
+        { "color": 12101009, "share": 223 },
+        { "color": 10456960, "share": 169 },
+        { "color": 9075821, "share": 96 },
+        { "color": 7169115, "share": 37 }
       ]
     },
     {
       "file": "cma-370537",
       "title": "Jack-in-the-Pulpit Vase",
       "author": "Quezal Art Glass and Decorating Company (American, 1901–1924)",
-      "addedAt": 1790825796180,
+      "addedAt": 1790848929029,
       "width": 1064,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/2019.244",
@@ -1691,65 +1700,65 @@
       ]
     },
     {
-      "file": "met-211388",
-      "title": "Clock",
-      "author": "David Roentgen",
-      "addedAt": 1790848929029,
-      "width": 1400,
+      "file": "met-506864",
+      "title": "L-4 Archtop Guitar (serial no.",
+      "author": "Gibson Mandolin-Guitar Manufacturing Co., Ltd.",
+      "addedAt": 1790908893591,
+      "width": 911,
       "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/211388",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/506864",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
-      "tags": ["gold", "enamel"],
+      "tags": ["silver"],
       "palette": [
-        { "color": 5986649, "share": 361 },
-        { "color": 4143930, "share": 281 },
-        { "color": 3610652, "share": 243 },
-        { "color": 9342604, "share": 115 }
+        { "color": 14673124, "share": 451 },
+        { "color": 12830404, "share": 339 },
+        { "color": 6426631, "share": 93 },
+        { "color": 3018507, "share": 62 },
+        { "color": 7296069, "share": 55 }
       ]
     },
     {
-      "file": "met-40354",
-      "title": "Camellia by Water",
-      "author": "Ogata Kenzan",
-      "addedAt": 1790908893591,
-      "width": 1400,
-      "height": 1113,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/40354",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["painting"],
-      "palette": [
-        { "color": 4283481, "share": 341 },
-        { "color": 11967361, "share": 311 },
-        { "color": 8550497, "share": 162 },
-        { "color": 2829097, "share": 100 },
-        { "color": 7753276, "share": 86 }
-      ]
-    },
-    {
-      "file": "cma-445581",
-      "title": "Cover",
-      "author": "Odilon Redon (French, 1840–1916)",
+      "file": "aic-87064",
+      "title": "Great tit and cherry blossoms",
+      "author": "Utagawa Hiroshige",
       "addedAt": 1790951052847,
-      "width": 1036,
+      "width": 479,
       "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1966.413.8",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Bindings"],
-      "tags": ["lithograph"],
+      "sourceUrl": "https://www.artic.edu/artworks/87064",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Woodblock prints"],
+      "tags": ["woodblock"],
       "palette": [
-        { "color": 10654073, "share": 441 },
-        { "color": 11180678, "share": 299 },
-        { "color": 12500413, "share": 162 },
-        { "color": 10192748, "share": 98 }
+        { "color": 14801345, "share": 521 },
+        { "color": 12041387, "share": 250 },
+        { "color": 13084048, "share": 137 },
+        { "color": 10262144, "share": 92 }
+      ]
+    },
+    {
+      "file": "met-448906",
+      "title": "Bookbinding",
+      "addedAt": 1790955629832,
+      "width": 1400,
+      "height": 938,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/448906",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Bindings"],
+      "tags": ["book"],
+      "palette": [
+        { "color": 7096375, "share": 323 },
+        { "color": 11174500, "share": 204 },
+        { "color": 9004881, "share": 180 },
+        { "color": 12621944, "share": 171 },
+        { "color": 15461096, "share": 122 }
       ]
     },
     {
       "file": "cma-111656",
       "title": "Poem by Kakinomoto no Hitomaro, from One Hundred Poems by One Hundred Poets…",
       "author": "Katsushika Hokusai (Japanese, 1760–1849)",
-      "addedAt": 1790955552222,
+      "addedAt": 1790973876104,
       "width": 1400,
       "height": 960,
       "sourceUrl": "https://clevelandart.org/art/1930.190",
@@ -1765,27 +1774,45 @@
       ]
     },
     {
-      "file": "aic-18876",
-      "title": "Great American Shrike",
-      "author": "Robert Havell",
-      "addedAt": 1790955629832,
-      "width": 942,
+      "file": "aic-135",
+      "title": "Jar with Tubular Handles, Peonies, “Endless Knot,” Pendant Balls, and Pendant…",
+      "addedAt": 1791042995014,
+      "width": 918,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/18876",
+      "sourceUrl": "https://www.artic.edu/artworks/135",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Botanical"],
-      "tags": ["lithograph", "engraving"],
+      "collections": ["Ceramics & glass"],
+      "tags": ["porcelain"],
       "palette": [
-        { "color": 16314076, "share": 819 },
-        { "color": 14141872, "share": 83 },
-        { "color": 11115135, "share": 59 },
-        { "color": 7893076, "share": 39 }
+        { "color": 10133659, "share": 390 },
+        { "color": 8884104, "share": 331 },
+        { "color": 6916718, "share": 170 },
+        { "color": 11519665, "share": 68 },
+        { "color": 5074772, "share": 41 }
+      ]
+    },
+    {
+      "file": "met-854659",
+      "title": "Le sopha : conte moral",
+      "author": "Claude-Prosper Jolyot de Crébillon",
+      "addedAt": 1791085574944,
+      "width": 1400,
+      "height": 1115,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/854659",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Bindings"],
+      "palette": [
+        { "color": 14865345, "share": 331 },
+        { "color": 12630708, "share": 323 },
+        { "color": 11378835, "share": 174 },
+        { "color": 9207668, "share": 133 },
+        { "color": 7296069, "share": 39 }
       ]
     },
     {
       "file": "met-813852",
       "title": "Souvenir de St. Pétersbourg",
-      "addedAt": 1790973876104,
+      "addedAt": 1791133177402,
       "width": 1400,
       "height": 1031,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/813852",
@@ -1800,27 +1827,10 @@
       ]
     },
     {
-      "file": "met-679476",
-      "title": "Histoire secrette de Neron, ov, Le festin de Trimalcion, traduit de Petrone,…",
-      "author": "M. (Guillaume de) Lavaur",
-      "addedAt": 1791042995014,
-      "width": 989,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/679476",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Bindings"],
-      "palette": [
-        { "color": 4209208, "share": 429 },
-        { "color": 8590858, "share": 398 },
-        { "color": 8668454, "share": 96 },
-        { "color": 10969651, "share": 77 }
-      ]
-    },
-    {
       "file": "met-929087",
       "title": "Calligraphy",
       "author": "Gwan Yong-un",
-      "addedAt": 1791085574944,
+      "addedAt": 1791219653336,
       "width": 1050,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/929087",
@@ -1836,63 +1846,65 @@
       ]
     },
     {
-      "file": "aic-57850",
-      "title": "Yusuf and Zulaykha",
-      "author": "Muhammed Hussayn B Sultan Hussayn",
-      "addedAt": 1791133177402,
-      "width": 887,
+      "file": "aic-25201",
+      "title": "Amida Falls in the Far Reaches of the Kisokaido (Kisoji no oku Amidagataki),…",
+      "author": "Katsushika Hokusai",
+      "addedAt": 1791266113121,
+      "width": 976,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/57850",
+      "sourceUrl": "https://www.artic.edu/artworks/25201",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Bindings"],
-      "tags": ["watercolor", "calligraphy", "gold"],
+      "collections": ["Woodblock prints"],
+      "tags": ["woodblock"],
       "palette": [
-        { "color": 5324558, "share": 695 },
-        { "color": 3548434, "share": 173 },
-        { "color": 8082721, "share": 90 },
-        { "color": 12033159, "share": 42 }
+        { "color": 13614983, "share": 347 },
+        { "color": 3363941, "share": 198 },
+        { "color": 9609614, "share": 170 },
+        { "color": 6127218, "share": 155 },
+        { "color": 14603967, "share": 130 }
       ]
     },
     {
-      "file": "cma-152023",
-      "title": "The Three Fates, Costume Designs",
-      "author": "Pierre Milan (French)",
-      "addedAt": 1791219653336,
-      "width": 1400,
-      "height": 838,
-      "sourceUrl": "https://clevelandart.org/art/1984.71",
-      "sourceTitle": "Cleveland Museum of Art",
+      "file": "met-919442",
+      "title": "The Latest Fashions, Expressly Designed and Prepared for Le Moniteur de la Mode",
+      "author": "A. Bodin",
+      "addedAt": 1791291069182,
+      "width": 1044,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/919442",
+      "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Dress"],
       "tags": ["engraving"],
       "palette": [
-        { "color": 14537668, "share": 485 },
-        { "color": 10722448, "share": 149 },
-        { "color": 12695721, "share": 137 },
-        { "color": 8814965, "share": 123 },
-        { "color": 6775898, "share": 106 }
+        { "color": 15721420, "share": 609 },
+        { "color": 9144704, "share": 136 },
+        { "color": 12760481, "share": 129 },
+        { "color": 6835019, "share": 81 },
+        { "color": 12015193, "share": 45 }
       ]
     },
     {
-      "file": "met-155800",
-      "title": "Cloak",
-      "addedAt": 1791266113121,
-      "width": 898,
+      "file": "cma-156897",
+      "title": "Embroidery from a Cloud Collar: Ocean, Rocks, and Peonies",
+      "addedAt": 1791317649447,
+      "width": 1319,
       "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/155800",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "sourceUrl": "https://clevelandart.org/art/1993.10",
+      "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Dress"],
-      "tags": ["silk", "wool"],
+      "tags": ["silk", "embroidery", "silver"],
       "palette": [
-        { "color": 11579310, "share": 373 },
-        { "color": 14014165, "share": 349 },
-        { "color": 7028530, "share": 151 },
-        { "color": 9526861, "share": 127 }
+        { "color": 859695, "share": 537 },
+        { "color": 2895914, "share": 217 },
+        { "color": 6041634, "share": 125 },
+        { "color": 6178336, "share": 85 },
+        { "color": 4343874, "share": 36 }
       ]
     },
     {
       "file": "cma-164834",
       "title": "Long shawl with woven figures and animals",
-      "addedAt": 1791291069182,
+      "addedAt": 1791383358273,
       "width": 1400,
       "height": 628,
       "sourceUrl": "https://clevelandart.org/art/2006.200",
@@ -1910,7 +1922,7 @@
       "file": "cma-168953",
       "title": "An Alphabet: B is for Beggar",
       "author": "William Nicholson (British, 1872–1949)",
-      "addedAt": 1791317649447,
+      "addedAt": 1791402177037,
       "width": 1129,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/2010.628",
@@ -1927,9 +1939,28 @@
       "text": "B for Beggar."
     },
     {
+      "file": "met-341591",
+      "title": "Façade and Ruins",
+      "author": "Mauro Antonio Tesi",
+      "addedAt": 1791410132232,
+      "width": 1055,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/341591",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Buildings"],
+      "tags": ["drawing"],
+      "palette": [
+        { "color": 14535860, "share": 325 },
+        { "color": 8220769, "share": 202 },
+        { "color": 12496019, "share": 190 },
+        { "color": 10128247, "share": 166 },
+        { "color": 5919563, "share": 117 }
+      ]
+    },
+    {
       "file": "cma-109212",
       "title": "Elevation for Wall Decoration",
-      "addedAt": 1791383358273,
+      "addedAt": 1791560290298,
       "width": 905,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1927.363",
@@ -1945,29 +1976,10 @@
       ]
     },
     {
-      "file": "cma-111702",
-      "title": "Capriccio: A Palace with a Courtyard by the Lagoon",
-      "author": "Antonio Canaletto (Italian, 1697–1768)",
-      "addedAt": 1791402177037,
-      "width": 1400,
-      "height": 900,
-      "sourceUrl": "https://clevelandart.org/art/1930.23",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Buildings"],
-      "tags": ["drawing"],
-      "palette": [
-        { "color": 8486260, "share": 267 },
-        { "color": 9999497, "share": 258 },
-        { "color": 7170657, "share": 222 },
-        { "color": 5591626, "share": 131 },
-        { "color": 12170408, "share": 122 }
-      ]
-    },
-    {
       "file": "met-787866",
       "title": "Design for a Four Poster Bed",
       "author": "Jacques Androuet Du Cerceau",
-      "addedAt": 1791410132232,
+      "addedAt": 1791567797776,
       "width": 965,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/787866",
@@ -1985,7 +1997,7 @@
     {
       "file": "met-237873",
       "title": "Fragment of printed cotton",
-      "addedAt": 1791560290298,
+      "addedAt": 1791568476413,
       "width": 1400,
       "height": 864,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/237873",
@@ -2004,7 +2016,7 @@
       "file": "cma-159240",
       "title": "Frontispiece/ Title Page",
       "author": "Pierre Roche (French, 1855–1922)",
-      "addedAt": 1791567797776,
+      "addedAt": 1791575041442,
       "width": 1134,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1995.54.a",
@@ -2022,7 +2034,7 @@
     {
       "file": "met-5547",
       "title": "Pattern Book",
-      "addedAt": 1791568476413,
+      "addedAt": 1791603099405,
       "width": 1400,
       "height": 1199,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/5547",
@@ -2037,81 +2049,82 @@
       ]
     },
     {
-      "file": "met-448906",
-      "title": "Bookbinding",
-      "addedAt": 1791575041442,
-      "width": 1400,
-      "height": 938,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/448906",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Bindings"],
-      "tags": ["book"],
-      "palette": [
-        { "color": 7096375, "share": 323 },
-        { "color": 11174500, "share": 204 },
-        { "color": 9004881, "share": 180 },
-        { "color": 12621944, "share": 171 },
-        { "color": 15461096, "share": 122 }
-      ]
-    },
-    {
-      "file": "met-932530",
-      "title": "Calligraphic Composition in Ta‘liq",
-      "addedAt": 1791603099405,
-      "width": 951,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/932530",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Bindings"],
-      "tags": ["book"],
-      "palette": [
-        { "color": 9857098, "share": 248 },
-        { "color": 14989711, "share": 239 },
-        { "color": 11896157, "share": 232 },
-        { "color": 13213816, "share": 167 },
-        { "color": 7820093, "share": 114 }
-      ]
-    },
-    {
-      "file": "met-824488",
-      "title": "Purple paste paper book cover",
-      "author": "Anonymous",
+      "file": "cma-445581",
+      "title": "Cover",
+      "author": "Odilon Redon (French, 1840–1916)",
       "addedAt": 1791748929412,
-      "width": 1400,
-      "height": 1120,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/824488",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "width": 1036,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/1966.413.8",
+      "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Bindings"],
+      "tags": ["lithograph"],
       "palette": [
-        { "color": 8284275, "share": 419 },
-        { "color": 7101547, "share": 409 },
-        { "color": 15659249, "share": 92 },
-        { "color": 10652804, "share": 49 },
-        { "color": 13420487, "share": 31 }
+        { "color": 10654073, "share": 441 },
+        { "color": 11180678, "share": 299 },
+        { "color": 12500413, "share": 162 },
+        { "color": 10192748, "share": 98 }
       ]
     },
     {
-      "file": "met-719116",
-      "title": "Peacock feather brooch",
+      "file": "cma-129162",
+      "title": "Cover",
+      "author": "Édouard Vuillard (French, 1868–1940)",
       "addedAt": 1791797059411,
-      "width": 946,
+      "width": 1096,
       "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/719116",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Objects"],
-      "tags": ["silver", "gold"],
+      "sourceUrl": "https://clevelandart.org/art/1951.65.1",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Bindings"],
+      "tags": ["lithograph"],
       "palette": [
-        { "color": 14145749, "share": 822 },
-        { "color": 7366753, "share": 79 },
-        { "color": 9538693, "share": 62 },
-        { "color": 5322298, "share": 37 }
+        { "color": 6712418, "share": 237 },
+        { "color": 8816509, "share": 223 },
+        { "color": 14340552, "share": 196 },
+        { "color": 10987164, "share": 184 },
+        { "color": 4870986, "share": 160 }
+      ]
+    },
+    {
+      "file": "met-155743",
+      "title": "Ensemble",
+      "author": "S. Gluck",
+      "addedAt": 1791799654368,
+      "width": 819,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/155743",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Dress"],
+      "tags": ["silk"],
+      "palette": [
+        { "color": 13224134, "share": 385 },
+        { "color": 12892584, "share": 290 },
+        { "color": 11248020, "share": 287 },
+        { "color": 9666920, "share": 38 }
+      ]
+    },
+    {
+      "file": "met-446648",
+      "title": "Dish",
+      "addedAt": 1791805397747,
+      "width": 1048,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/446648",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Tilework"],
+      "palette": [
+        { "color": 11119268, "share": 549 },
+        { "color": 8882567, "share": 156 },
+        { "color": 5795982, "share": 105 },
+        { "color": 3758462, "share": 104 },
+        { "color": 2178404, "share": 86 }
       ]
     },
     {
       "file": "met-700316",
       "title": "Decorated Roman alphabet",
       "author": "Jeremias Wachsmuth",
-      "addedAt": 1791805397747,
+      "addedAt": 1791829813666,
       "width": 1400,
       "height": 1001,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/700316",
@@ -2127,28 +2140,29 @@
       ]
     },
     {
-      "file": "met-366735",
-      "title": "Six South American Birds",
-      "author": "Abraham Meertens",
-      "addedAt": 1791829813666,
-      "width": 1025,
+      "file": "cma-141703",
+      "title": "Twelve Months of Flowers:  September",
+      "author": "Henry Fletcher (British, active 1715–38)",
+      "addedAt": 1791848840140,
+      "width": 1050,
       "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/366735",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "sourceUrl": "https://clevelandart.org/art/1965.289",
+      "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
-      "tags": ["watercolor", "drawing"],
+      "tags": ["engraving"],
       "palette": [
-        { "color": 14998219, "share": 670 },
-        { "color": 12170663, "share": 143 },
-        { "color": 9473151, "share": 106 },
-        { "color": 5527642, "share": 81 }
+        { "color": 15195597, "share": 317 },
+        { "color": 12892583, "share": 244 },
+        { "color": 11179899, "share": 164 },
+        { "color": 9402455, "share": 164 },
+        { "color": 7034180, "share": 111 }
       ]
     },
     {
       "file": "cma-153129",
       "title": "Sculptress",
       "author": "Eugène Grasset (French, 1841–1917)",
-      "addedAt": 1791848840140,
+      "addedAt": 1791951068652,
       "width": 986,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1986.136",
@@ -2164,46 +2178,44 @@
       ]
     },
     {
-      "file": "met-506864",
-      "title": "L-4 Archtop Guitar (serial no.",
-      "author": "Gibson Mandolin-Guitar Manufacturing Co., Ltd.",
-      "addedAt": 1791951068652,
-      "width": 911,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/506864",
+      "file": "met-229",
+      "title": "Folding Armchair",
+      "author": "Marks Adjustable Folding Chair Company",
+      "addedAt": 1791956246289,
+      "width": 1400,
+      "height": 1127,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/229",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Objects"],
-      "tags": ["silver"],
       "palette": [
-        { "color": 14673124, "share": 451 },
-        { "color": 12830404, "share": 339 },
-        { "color": 6426631, "share": 93 },
-        { "color": 3018507, "share": 62 },
-        { "color": 7296069, "share": 55 }
+        { "color": 2037781, "share": 304 },
+        { "color": 5459273, "share": 259 },
+        { "color": 8619912, "share": 206 },
+        { "color": 12631737, "share": 167 },
+        { "color": 13535313, "share": 64 }
       ]
     },
     {
-      "file": "met-708072",
-      "title": "Mosaic Tesserae",
-      "addedAt": 1791956246289,
+      "file": "cma-137316",
+      "title": "Gold Weight (abrammuo): Geometric Form",
+      "addedAt": 1791965905936,
       "width": 1400,
-      "height": 942,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/708072",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "height": 940,
+      "sourceUrl": "https://clevelandart.org/art/1962.244",
+      "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
-      "tags": ["glass", "gold"],
       "palette": [
-        { "color": 15328221, "share": 776 },
-        { "color": 13218456, "share": 83 },
-        { "color": 12013888, "share": 71 },
-        { "color": 5787723, "share": 39 },
-        { "color": 9519385, "share": 31 }
+        { "color": 15133160, "share": 651 },
+        { "color": 10390628, "share": 161 },
+        { "color": 7365191, "share": 106 },
+        { "color": 12168336, "share": 47 },
+        { "color": 3221528, "share": 35 }
       ]
     },
     {
       "file": "cma-170282",
       "title": "Marbled Bowl",
-      "addedAt": 1791965905936,
+      "addedAt": 1791990098122,
       "width": 1400,
       "height": 1008,
       "sourceUrl": "https://clevelandart.org/art/2012.449",
@@ -2219,29 +2231,29 @@
       ]
     },
     {
-      "file": "met-341591",
-      "title": "Façade and Ruins",
-      "author": "Mauro Antonio Tesi",
-      "addedAt": 1791990098122,
-      "width": 1055,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/341591",
+      "file": "met-386577",
+      "title": "Interior Design for Large Display Cabinet against Red and Green Panelling",
+      "author": "Anonymous, British, 19th century",
+      "addedAt": 1792011750008,
+      "width": 1400,
+      "height": 1053,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/386577",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Buildings"],
-      "tags": ["drawing"],
+      "tags": ["gouache", "drawing"],
       "palette": [
-        { "color": 14535860, "share": 325 },
-        { "color": 8220769, "share": 202 },
-        { "color": 12496019, "share": 190 },
-        { "color": 10128247, "share": 166 },
-        { "color": 5919563, "share": 117 }
+        { "color": 12017495, "share": 334 },
+        { "color": 10323301, "share": 240 },
+        { "color": 12166274, "share": 194 },
+        { "color": 6191196, "share": 123 },
+        { "color": 13747112, "share": 109 }
       ]
     },
     {
       "file": "cma-123548",
       "title": "Flowers and Vegetables",
       "author": "Anton Carl Rahn (American, born Germany, 1842–1907)",
-      "addedAt": 1792011750008,
+      "addedAt": 1792026232421,
       "width": 1076,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1944.14",
@@ -2258,242 +2270,263 @@
       "text": "JAMES VICK\nFLOWER & VEGETABLE SEEDS\nROCHESTER, N.Y."
     },
     {
-      "file": "aic-64884",
-      "title": "Mohnköpfe (Poppyheads) (Dress or Furnishing Fabric)",
-      "author": "Koloman (Kolo) Moser",
-      "addedAt": 1792026232421,
-      "width": 919,
+      "file": "aic-150738",
+      "title": "Furisode",
+      "addedAt": 1792040556585,
+      "width": 1122,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/64884",
+      "sourceUrl": "https://www.artic.edu/artworks/150738",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Dress"],
-      "tags": ["silk", "cotton", "textile"],
+      "tags": ["silk", "textile", "gold"],
       "palette": [
-        { "color": 10365971, "share": 410 },
-        { "color": 10306598, "share": 388 },
-        { "color": 10394267, "share": 202 }
+        { "color": 8420990, "share": 358 },
+        { "color": 10300202, "share": 171 },
+        { "color": 5671577, "share": 170 },
+        { "color": 6251105, "share": 162 },
+        { "color": 11747130, "share": 139 }
       ]
     },
     {
-      "file": "cma-133598",
-      "title": "Bowl",
-      "addedAt": 1792040556585,
-      "width": 1400,
-      "height": 1350,
-      "sourceUrl": "https://clevelandart.org/art/1956.225",
-      "sourceTitle": "Cleveland Museum of Art",
+      "file": "met-658676",
+      "title": "Vase",
+      "author": "William De Morgan",
+      "addedAt": 1792049243243,
+      "width": 1275,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/658676",
+      "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Ceramics & glass"],
       "tags": ["earthenware"],
       "palette": [
-        { "color": 5787978, "share": 296 },
-        { "color": 3683635, "share": 254 },
-        { "color": 8416086, "share": 196 },
-        { "color": 11702102, "share": 147 },
-        { "color": 11774107, "share": 107 }
+        { "color": 7172724, "share": 325 },
+        { "color": 5002068, "share": 305 },
+        { "color": 11843769, "share": 189 },
+        { "color": 940391, "share": 125 },
+        { "color": 2134694, "share": 56 }
       ]
     },
     {
-      "file": "aic-46247",
-      "title": "Vase with Flowers and Vines",
-      "addedAt": 1792049243243,
-      "width": 976,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/46247",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Ceramics & glass"],
-      "tags": ["stoneware"],
-      "palette": [
-        { "color": 16053749, "share": 687 },
-        { "color": 1013139, "share": 150 },
-        { "color": 430778, "share": 83 },
-        { "color": 1201770, "share": 80 }
-      ]
-    },
-    {
-      "file": "cma-132620",
-      "title": "The Botanical Magazine or Flower Garden Displayed:  Umbel-Flowering Bulb-Bearing…",
-      "author": "Thomas Curtis (British, 1846–1920)",
+      "file": "aic-105104",
+      "title": "Cover",
       "addedAt": 1792068646126,
-      "width": 1400,
-      "height": 1171,
-      "sourceUrl": "https://clevelandart.org/art/1955.144",
+      "width": 881,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/105104",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Pattern"],
+      "tags": ["silk", "linen", "textile"],
+      "palette": [
+        { "color": 9516117, "share": 358 },
+        { "color": 10512984, "share": 227 },
+        { "color": 12226666, "share": 204 },
+        { "color": 3807516, "share": 136 },
+        { "color": 13285007, "share": 75 }
+      ]
+    },
+    {
+      "file": "cma-380082",
+      "title": "Lillium Pomponium (Turban Lily), plate 7 from Les Liliacées",
+      "author": "De Gouy (French, 1670–1830)",
+      "addedAt": 1792092995375,
+      "width": 962,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/2020.164",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
       "tags": ["engraving"],
       "palette": [
-        { "color": 14272176, "share": 519 },
-        { "color": 9843754, "share": 151 },
-        { "color": 12146747, "share": 149 },
-        { "color": 5589821, "share": 93 },
-        { "color": 11370339, "share": 88 }
+        { "color": 14012616, "share": 918 },
+        { "color": 11251620, "share": 47 },
+        { "color": 6061416, "share": 35 }
       ]
     },
     {
-      "file": "aic-51263",
-      "title": "Apron",
-      "addedAt": 1792092995375,
-      "width": 946,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/51263",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Dress"],
-      "tags": ["silk", "linen", "textile"],
-      "palette": [
-        { "color": 526344, "share": 334 },
-        { "color": 9794160, "share": 197 },
-        { "color": 7162440, "share": 181 },
-        { "color": 14538194, "share": 159 },
-        { "color": 12365480, "share": 129 }
-      ]
-    },
-    {
-      "file": "aic-25873",
-      "title": "Swallows and Cherry Blossoms",
-      "author": "Utagawa Hiroshige",
+      "file": "met-40354",
+      "title": "Camellia by Water",
+      "author": "Ogata Kenzan",
       "addedAt": 1792116429332,
-      "width": 498,
+      "width": 1400,
+      "height": 1113,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/40354",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Botanical"],
+      "tags": ["painting"],
+      "palette": [
+        { "color": 4283481, "share": 341 },
+        { "color": 11967361, "share": 311 },
+        { "color": 8550497, "share": 162 },
+        { "color": 2829097, "share": 100 },
+        { "color": 7753276, "share": 86 }
+      ]
+    },
+    {
+      "file": "met-81558",
+      "title": "Doublet",
+      "addedAt": 1792157511770,
+      "width": 1120,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/25873",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/81558",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Dress"],
+      "tags": ["silk"],
+      "palette": [
+        { "color": 2236446, "share": 332 },
+        { "color": 5985096, "share": 254 },
+        { "color": 10189387, "share": 217 },
+        { "color": 11245950, "share": 197 }
+      ]
+    },
+    {
+      "file": "met-317673",
+      "title": "Geometric gold weight",
+      "author": "Akan artist",
+      "addedAt": 1792175270016,
+      "width": 1400,
+      "height": 1346,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/317673",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Tilework"],
+      "palette": [
+        { "color": 14408667, "share": 559 },
+        { "color": 10716753, "share": 157 },
+        { "color": 7626556, "share": 140 },
+        { "color": 4076322, "share": 96 },
+        { "color": 11906462, "share": 48 }
+      ]
+    },
+    {
+      "file": "met-386440",
+      "title": "Leaves",
+      "author": "Anonymous, British, 19th century",
+      "addedAt": 1792209930638,
+      "width": 1128,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/386440",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Botanical"],
+      "tags": ["watercolor", "drawing"],
+      "palette": [
+        { "color": 15720394, "share": 454 },
+        { "color": 14470838, "share": 177 },
+        { "color": 11711895, "share": 146 },
+        { "color": 10133635, "share": 141 },
+        { "color": 8620656, "share": 82 }
+      ]
+    },
+    {
+      "file": "met-360446",
+      "title": "Botanical Study",
+      "author": "Mary Delany",
+      "addedAt": 1792321275271,
+      "width": 1246,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/360446",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Botanical"],
+      "palette": [
+        { "color": 3882046, "share": 731 },
+        { "color": 8023884, "share": 129 },
+        { "color": 9603182, "share": 88 },
+        { "color": 15195858, "share": 52 }
+      ]
+    },
+    {
+      "file": "cma-300665",
+      "title": "Vase",
+      "author": "Walter Crane (British, 1845–1915)",
+      "addedAt": 1792354820829,
+      "width": 1352,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/2017.208",
+      "sourceTitle": "Cleveland Museum of Art",
+      "collections": ["Ceramics & glass"],
+      "tags": ["earthenware"],
+      "palette": [
+        { "color": 657673, "share": 446 },
+        { "color": 7039851, "share": 172 },
+        { "color": 9324340, "share": 160 },
+        { "color": 4796204, "share": 141 },
+        { "color": 12029544, "share": 81 }
+      ]
+    },
+    {
+      "file": "met-824488",
+      "title": "Purple paste paper book cover",
+      "author": "Anonymous",
+      "addedAt": 1792389059991,
+      "width": 1400,
+      "height": 1120,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/824488",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Bindings"],
+      "palette": [
+        { "color": 8284275, "share": 419 },
+        { "color": 7101547, "share": 409 },
+        { "color": 15659249, "share": 92 },
+        { "color": 10652804, "share": 49 },
+        { "color": 13420487, "share": 31 }
+      ]
+    },
+    {
+      "file": "aic-26199",
+      "title": "Crane and waves",
+      "author": "Utagawa Hiroshige",
+      "addedAt": 1792428474052,
+      "width": 652,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/26199",
       "sourceTitle": "Art Institute of Chicago",
       "collections": ["Woodblock prints"],
       "tags": ["woodblock"],
       "palette": [
-        { "color": 15129535, "share": 527 },
-        { "color": 13418659, "share": 294 },
-        { "color": 12096628, "share": 128 },
-        { "color": 8157539, "share": 51 }
+        { "color": 14144448, "share": 551 },
+        { "color": 9545122, "share": 152 },
+        { "color": 5598314, "share": 131 },
+        { "color": 1592431, "share": 90 },
+        { "color": 14789514, "share": 76 }
       ]
     },
     {
-      "file": "aic-13602",
-      "title": "L'Artisan Moderne",
-      "author": "Henri de Toulouse-Lautrec",
-      "addedAt": 1792157511770,
-      "width": 984,
+      "file": "cma-163512",
+      "title": "Tile Spandrel with Floral Sprays",
+      "addedAt": 1792440004724,
+      "width": 888,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/13602",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Posters"],
-      "tags": ["lithograph", "poster"],
-      "palette": [
-        { "color": 16042377, "share": 345 },
-        { "color": 9735507, "share": 227 },
-        { "color": 13544298, "share": 217 },
-        { "color": 16103190, "share": 129 },
-        { "color": 6185790, "share": 82 }
-      ],
-      "text": "l'Artisan Moderne\nObjets d'art, meubles, ensembles décoratifs"
-    },
-    {
-      "file": "aic-37015",
-      "title": "Beaker (Passglas)",
-      "addedAt": 1792175270016,
-      "width": 644,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/37015",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Ceramics & glass"],
-      "tags": ["glass"],
-      "palette": [
-        { "color": 15724782, "share": 460 },
-        { "color": 11185832, "share": 413 },
-        { "color": 7503205, "share": 69 },
-        { "color": 5398084, "share": 58 }
-      ]
-    },
-    {
-      "file": "met-697703",
-      "title": "Gloriosa Superba (Climbing Lily)",
-      "author": "Pierre Joseph Redouté",
-      "addedAt": 1792209930638,
-      "width": 1082,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/697703",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["watercolor", "drawing", "gold"],
-      "palette": [
-        { "color": 15593197, "share": 784 },
-        { "color": 14145998, "share": 90 },
-        { "color": 12960433, "share": 78 },
-        { "color": 9220496, "share": 48 }
-      ]
-    },
-    {
-      "file": "cma-83459",
-      "title": "Teabowl with Tortoiseshell Glaze",
-      "addedAt": 1792321275271,
-      "width": 1400,
-      "height": 980,
-      "sourceUrl": "https://clevelandart.org/art/2020.177",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Ceramics & glass"],
-      "tags": ["stoneware"],
-      "palette": [
-        { "color": 9343123, "share": 409 },
-        { "color": 1578775, "share": 259 },
-        { "color": 3157291, "share": 148 },
-        { "color": 5065286, "share": 100 },
-        { "color": 6908266, "share": 84 }
-      ]
-    },
-    {
-      "file": "met-839136",
-      "title": "Annales de la vertu, ou, Cours d'histoire a l'usage des jeunes personnes",
-      "author": "Mme. la comtesse de Genlis",
-      "addedAt": 1792354820829,
-      "width": 1400,
-      "height": 1094,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/839136",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Bindings"],
-      "palette": [
-        { "color": 6358547, "share": 452 },
-        { "color": 6631714, "share": 235 },
-        { "color": 7947569, "share": 177 },
-        { "color": 10854555, "share": 73 },
-        { "color": 10057581, "share": 63 }
-      ]
-    },
-    {
-      "file": "cma-137316",
-      "title": "Gold Weight (abrammuo): Geometric Form",
-      "addedAt": 1792389059991,
-      "width": 1400,
-      "height": 940,
-      "sourceUrl": "https://clevelandart.org/art/1962.244",
+      "sourceUrl": "https://clevelandart.org/art/2004.70",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Tilework"],
       "palette": [
-        { "color": 15133160, "share": 651 },
-        { "color": 10390628, "share": 161 },
-        { "color": 7365191, "share": 106 },
-        { "color": 12168336, "share": 47 },
-        { "color": 3221528, "share": 35 }
+        { "color": 9212303, "share": 393 },
+        { "color": 8092280, "share": 326 },
+        { "color": 5857122, "share": 132 },
+        { "color": 13489615, "share": 104 },
+        { "color": 2963281, "share": 45 }
       ]
     },
     {
-      "file": "met-446648",
-      "title": "Dish",
-      "addedAt": 1792428474052,
-      "width": 1048,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/446648",
+      "file": "met-447014",
+      "title": "Tile Panel",
+      "addedAt": 1792484596279,
+      "width": 1400,
+      "height": 1176,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/447014",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
+      "tags": ["tile"],
       "palette": [
-        { "color": 11119268, "share": 549 },
-        { "color": 8882567, "share": 156 },
-        { "color": 5795982, "share": 105 },
-        { "color": 3758462, "share": 104 },
-        { "color": 2178404, "share": 86 }
+        { "color": 9277583, "share": 387 },
+        { "color": 6978431, "share": 198 },
+        { "color": 4549242, "share": 192 },
+        { "color": 3493728, "share": 112 },
+        { "color": 10728112, "share": 111 }
       ]
     },
     {
       "file": "cma-126086",
       "title": "Driving Rain at Shōno, from Fifty-Three Stations of the Tokaidō",
       "author": "Utagawa Hiroshige (Japanese, 1797–1858)",
-      "addedAt": 1792440004724,
+      "addedAt": 1792563741640,
       "width": 1400,
       "height": 934,
       "sourceUrl": "https://clevelandart.org/art/1948.306",
@@ -2512,7 +2545,7 @@
       "file": "met-637486",
       "title": "Poster for The Yellow Book, Volume IV",
       "author": "Aubrey Vincent Beardsley",
-      "addedAt": 1792484596279,
+      "addedAt": 1792644624565,
       "width": 1063,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/637486",
@@ -2531,7 +2564,7 @@
     {
       "file": "met-158269",
       "title": "Shoes",
-      "addedAt": 1792563741640,
+      "addedAt": 1792669011299,
       "width": 1400,
       "height": 860,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/158269",
@@ -2546,80 +2579,63 @@
       ]
     },
     {
-      "file": "met-81558",
-      "title": "Doublet",
-      "addedAt": 1792644624565,
-      "width": 1120,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/81558",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Dress"],
-      "tags": ["silk"],
-      "palette": [
-        { "color": 2236446, "share": 332 },
-        { "color": 5985096, "share": 254 },
-        { "color": 10189387, "share": 217 },
-        { "color": 11245950, "share": 197 }
-      ]
-    },
-    {
-      "file": "met-917450",
-      "title": "Belcher Mosaic Glass Co. : [catalog]",
-      "author": "Belcher Mosaic Glass Co.",
-      "addedAt": 1792669011299,
-      "width": 1073,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/917450",
+      "file": "met-833899",
+      "title": "Geometric Polychrome Bowl",
+      "addedAt": 1792671037771,
+      "width": 1400,
+      "height": 1344,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/833899",
       "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
       "palette": [
-        { "color": 15589574, "share": 406 },
-        { "color": 13548191, "share": 181 },
-        { "color": 9667953, "share": 177 },
-        { "color": 11181191, "share": 157 },
-        { "color": 7695714, "share": 79 }
+        { "color": 7497052, "share": 365 },
+        { "color": 13336405, "share": 195 },
+        { "color": 6109480, "share": 193 },
+        { "color": 10065296, "share": 167 },
+        { "color": 15198953, "share": 80 }
       ]
     },
     {
-      "file": "cma-380082",
-      "title": "Lillium Pomponium (Turban Lily), plate 7 from Les Liliacées",
-      "author": "De Gouy (French, 1670–1830)",
-      "addedAt": 1792671037771,
-      "width": 962,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/2020.164",
+      "file": "cma-132618",
+      "title": "The Botanical Magazine or Flower Garden Displayed:  White Cape - Coast Lily",
+      "author": "Sydenham Edwards (British, 1768–1819)",
+      "addedAt": 1792683105867,
+      "width": 1400,
+      "height": 1133,
+      "sourceUrl": "https://clevelandart.org/art/1955.142",
       "sourceTitle": "Cleveland Museum of Art",
       "collections": ["Botanical"],
       "tags": ["engraving"],
       "palette": [
-        { "color": 14012616, "share": 918 },
-        { "color": 11251620, "share": 47 },
-        { "color": 6061416, "share": 35 }
+        { "color": 14274753, "share": 540 },
+        { "color": 12761511, "share": 215 },
+        { "color": 10985614, "share": 139 },
+        { "color": 6055765, "share": 63 },
+        { "color": 8816243, "share": 43 }
       ]
     },
     {
-      "file": "met-386440",
-      "title": "Leaves",
-      "author": "Anonymous, British, 19th century",
-      "addedAt": 1792683105867,
-      "width": 1128,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/386440",
+      "file": "met-216471",
+      "title": "Green Silk Damask",
+      "addedAt": 1792711793086,
+      "width": 1400,
+      "height": 1267,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/216471",
       "sourceTitle": "The Metropolitan Museum of Art",
-      "collections": ["Botanical"],
-      "tags": ["watercolor", "drawing"],
+      "collections": ["Pattern"],
+      "tags": ["silk", "textile"],
       "palette": [
-        { "color": 15720394, "share": 454 },
-        { "color": 14470838, "share": 177 },
-        { "color": 11711895, "share": 146 },
-        { "color": 10133635, "share": 141 },
-        { "color": 8620656, "share": 82 }
+        { "color": 6912858, "share": 363 },
+        { "color": 8030567, "share": 351 },
+        { "color": 9805179, "share": 173 },
+        { "color": 15000804, "share": 80 },
+        { "color": 12238257, "share": 33 }
       ]
     },
     {
       "file": "cma-122190",
       "title": "Long Sampler",
-      "addedAt": 1792711793086,
+      "addedAt": 1792734368814,
       "width": 468,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1942.506",
@@ -2634,29 +2650,30 @@
       ]
     },
     {
-      "file": "aic-48169",
-      "title": "Panel",
-      "author": "Philippe de La Salle",
-      "addedAt": 1792734368814,
-      "width": 657,
+      "file": "aic-13602",
+      "title": "L'Artisan Moderne",
+      "author": "Henri de Toulouse-Lautrec",
+      "addedAt": 1792766860968,
+      "width": 984,
       "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/48169",
+      "sourceUrl": "https://www.artic.edu/artworks/13602",
       "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Pattern"],
-      "tags": ["silk", "textile"],
+      "collections": ["Posters"],
+      "tags": ["lithograph", "poster"],
       "palette": [
-        { "color": 4138543, "share": 281 },
-        { "color": 10634349, "share": 247 },
-        { "color": 6707294, "share": 194 },
-        { "color": 10390670, "share": 173 },
-        { "color": 13223878, "share": 105 }
-      ]
+        { "color": 16042377, "share": 345 },
+        { "color": 9735507, "share": 227 },
+        { "color": 13544298, "share": 217 },
+        { "color": 16103190, "share": 129 },
+        { "color": 6185790, "share": 82 }
+      ],
+      "text": "l'Artisan Moderne\nObjets d'art, meubles, ensembles décoratifs"
     },
     {
       "file": "cma-93176",
       "title": "Bowl",
       "author": "Tiffany Glass & Decorating Company (America, New York, 1892–1902)",
-      "addedAt": 1792766860968,
+      "addedAt": 1792790565920,
       "width": 1400,
       "height": 1083,
       "sourceUrl": "https://clevelandart.org/art/2023.129",
@@ -2675,7 +2692,7 @@
       "file": "cma-152506",
       "title": "Poem by Minamoto no Muneyuki from the series One Hundred Poems by One Hundred…",
       "author": "Katsushika Hokusai (Japanese, 1760–1849)",
-      "addedAt": 1792790565920,
+      "addedAt": 1792866626904,
       "width": 1400,
       "height": 973,
       "sourceUrl": "https://clevelandart.org/art/1985.327",
@@ -2691,46 +2708,10 @@
       ]
     },
     {
-      "file": "aic-79763",
-      "title": "Door",
-      "addedAt": 1792872188047,
-      "width": 693,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/79763",
-      "sourceTitle": "Art Institute of Chicago",
-      "collections": ["Pattern"],
-      "tags": ["gold"],
-      "palette": [
-        { "color": 11701555, "share": 456 },
-        { "color": 9794096, "share": 344 },
-        { "color": 6966824, "share": 97 },
-        { "color": 11049598, "share": 71 },
-        { "color": 13619152, "share": 32 }
-      ]
-    },
-    {
-      "file": "cma-447759",
-      "title": "Vase with Plum Blossoms",
-      "author": "Seifū Yohei IV (Japanese, 1872–1951)",
-      "addedAt": 1792912241306,
-      "width": 1154,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/2022.211",
-      "sourceTitle": "Cleveland Museum of Art",
-      "collections": ["Ceramics & glass"],
-      "tags": ["porcelain"],
-      "palette": [
-        { "color": 9739936, "share": 319 },
-        { "color": 12173248, "share": 284 },
-        { "color": 4342595, "share": 238 },
-        { "color": 7501945, "share": 159 }
-      ]
-    },
-    {
       "file": "aic-108853",
       "title": "Poetry Fragment (Qit'a) written in Nasta'liq Script",
       "author": "Islamic",
-      "addedAt": 1792936140478,
+      "addedAt": 1792872188047,
       "width": 878,
       "height": 1400,
       "sourceUrl": "https://www.artic.edu/artworks/108853",
@@ -2746,225 +2727,65 @@
       ]
     },
     {
-      "file": "cma-163512",
-      "title": "Tile Spandrel with Floral Sprays",
-      "addedAt": 1792960572273,
-      "width": 888,
+      "file": "met-159482",
+      "title": "Dress",
+      "addedAt": 1792912241306,
+      "width": 970,
       "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/2004.70",
-      "sourceTitle": "Cleveland Museum of Art",
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/159482",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "collections": ["Dress"],
+      "tags": ["cotton"],
+      "palette": [
+        { "color": 13487564, "share": 566 },
+        { "color": 11548723, "share": 181 },
+        { "color": 13344393, "share": 114 },
+        { "color": 12996683, "share": 101 },
+        { "color": 7872800, "share": 38 }
+      ]
+    },
+    {
+      "file": "aic-48169",
+      "title": "Panel",
+      "author": "Philippe de La Salle",
+      "addedAt": 1792936140478,
+      "width": 657,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/48169",
+      "sourceTitle": "Art Institute of Chicago",
+      "collections": ["Pattern"],
+      "tags": ["silk", "textile"],
+      "palette": [
+        { "color": 4138543, "share": 281 },
+        { "color": 10634349, "share": 247 },
+        { "color": 6707294, "share": 194 },
+        { "color": 10390670, "share": 173 },
+        { "color": 13223878, "share": 105 }
+      ]
+    },
+    {
+      "file": "met-917450",
+      "title": "Belcher Mosaic Glass Co. : [catalog]",
+      "author": "Belcher Mosaic Glass Co.",
+      "addedAt": 1792960572273,
+      "width": 1073,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/917450",
+      "sourceTitle": "The Metropolitan Museum of Art",
       "collections": ["Tilework"],
       "palette": [
-        { "color": 9212303, "share": 393 },
-        { "color": 8092280, "share": 326 },
-        { "color": 5857122, "share": 132 },
-        { "color": 13489615, "share": 104 },
-        { "color": 2963281, "share": 45 }
-      ]
-    },
-    {
-      "file": "met-286175",
-      "title": "[Still Life with Books]",
-      "author": "William Notman",
-      "addedAt": 1792977444120,
-      "width": 1400,
-      "height": 1088,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/286175",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["photograph", "glass", "silver"],
-      "palette": [
-        { "color": 6178364, "share": 357 },
-        { "color": 4467491, "share": 229 },
-        { "color": 7955289, "share": 184 },
-        { "color": 14669252, "share": 160 },
-        { "color": 10587521, "share": 70 }
-      ]
-    },
-    {
-      "file": "met-777804",
-      "title": "La Perspective",
-      "author": "Salomon de Caus",
-      "addedAt": 1793023766092,
-      "width": 1400,
-      "height": 1009,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/777804",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["woodcut", "engraving", "book"],
-      "palette": [
-        { "color": 11444103, "share": 260 },
-        { "color": 9470830, "share": 245 },
-        { "color": 12957857, "share": 199 },
-        { "color": 7563093, "share": 166 },
-        { "color": 14273464, "share": 130 }
-      ]
-    },
-    {
-      "file": "met-441755",
-      "title": "Landscape Study with Clouds",
-      "author": "Emile Loubon",
-      "addedAt": 1793091553532,
-      "width": 1400,
-      "height": 924,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/441755",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["painting"],
-      "palette": [
-        { "color": 8222057, "share": 284 },
-        { "color": 11249313, "share": 247 },
-        { "color": 9407881, "share": 234 },
-        { "color": 12886147, "share": 138 },
-        { "color": 6902075, "share": 97 }
-      ]
-    },
-    {
-      "file": "cma-135469",
-      "title": "Vase of Flowers",
-      "author": "Odilon Redon (French, 1840–1916)",
-      "addedAt": 1793118046450,
-      "width": 880,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1958.46",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["drawing"],
-      "palette": [
-        { "color": 14196287, "share": 346 },
-        { "color": 14000261, "share": 314 },
-        { "color": 11167809, "share": 173 },
-        { "color": 6830379, "share": 85 },
-        { "color": 7500386, "share": 82 }
-      ]
-    },
-    {
-      "file": "met-813076",
-      "title": "Frontispiece: mythological figures weigh astronomical theories, from \"The New…",
-      "author": "Francesco Curti",
-      "addedAt": 1793214035117,
-      "width": 1049,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/813076",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["engraving"],
-      "palette": [
-        { "color": 15721162, "share": 339 },
-        { "color": 12891813, "share": 249 },
-        { "color": 11181455, "share": 199 },
-        { "color": 9536889, "share": 134 },
-        { "color": 7695459, "share": 79 }
-      ]
-    },
-    {
-      "file": "cma-93239",
-      "title": "Still Life",
-      "author": "Preston Dickinson (American, 1891–1930)",
-      "addedAt": 1793363178249,
-      "width": 1400,
-      "height": 1115,
-      "sourceUrl": "https://clevelandart.org/art/1926.1664",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["painting"],
-      "palette": [
-        { "color": 6905675, "share": 434 },
-        { "color": 2040608, "share": 191 },
-        { "color": 4340784, "share": 176 },
-        { "color": 9406572, "share": 103 },
-        { "color": 12302230, "share": 96 }
-      ]
-    },
-    {
-      "file": "aic-9021",
-      "title": "The Bewitched Mill",
-      "author": "Franz Marc",
-      "addedAt": 1793383581095,
-      "width": 967,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/9021",
-      "sourceTitle": "Art Institute of Chicago",
-      "tags": ["painting"],
-      "palette": [
-        { "color": 13028813, "share": 262 },
-        { "color": 2450031, "share": 210 },
-        { "color": 8559006, "share": 196 },
-        { "color": 3883065, "share": 179 },
-        { "color": 11099204, "share": 153 }
-      ]
-    },
-    {
-      "file": "cma-423518",
-      "title": "Nuova pianta di Roma data in luce da Giambattista Nolli l’anno MDCCXLVII, known…",
-      "author": "Giovanni Battista Nolli (Italian, 1701–1756)",
-      "addedAt": 1793432358920,
-      "width": 1400,
-      "height": 885,
-      "sourceUrl": "https://clevelandart.org/art/2020.276.10",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["engraving", "etching"],
-      "palette": [
-        { "color": 12300708, "share": 354 },
-        { "color": 11248535, "share": 255 },
-        { "color": 13222067, "share": 192 },
-        { "color": 10064263, "share": 138 },
-        { "color": 8616818, "share": 61 }
-      ]
-    },
-    {
-      "file": "met-587682",
-      "title": "Aegyptus Hodierna, Map of Egypt",
-      "author": "Johann Baptist Homann",
-      "addedAt": 1793458623385,
-      "width": 1252,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/587682",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["engraving", "etching"],
-      "palette": [
-        { "color": 12435614, "share": 259 },
-        { "color": 10788976, "share": 233 },
-        { "color": 8222807, "share": 216 },
-        { "color": 14409408, "share": 196 },
-        { "color": 5129788, "share": 96 }
-      ]
-    },
-    {
-      "file": "met-587676",
-      "title": "Map of Alexandria",
-      "author": "Georg Braun",
-      "addedAt": 1793484665778,
-      "width": 1400,
-      "height": 1073,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/587676",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["etching"],
-      "palette": [
-        { "color": 9341560, "share": 344 },
-        { "color": 10722708, "share": 256 },
-        { "color": 7699049, "share": 241 },
-        { "color": 13418673, "share": 120 },
-        { "color": 15328735, "share": 39 }
-      ]
-    },
-    {
-      "file": "cma-159058",
-      "title": "Scolopendrium Vulgare",
-      "author": "Anna Atkins (British, 1799–1871)",
-      "addedAt": 1793502937676,
-      "width": 974,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1995.26",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["photograph"],
-      "palette": [
-        { "color": 12832201, "share": 420 },
-        { "color": 4223894, "share": 353 },
-        { "color": 6982301, "share": 79 },
-        { "color": 10334646, "share": 76 },
-        { "color": 14401691, "share": 72 }
+        { "color": 15589574, "share": 406 },
+        { "color": 13548191, "share": 181 },
+        { "color": 9667953, "share": 177 },
+        { "color": 11181191, "share": 157 },
+        { "color": 7695714, "share": 79 }
       ]
     },
     {
       "file": "met-267087",
       "title": "[Landscape]",
       "author": "Marie-Charles-Isidore Choiselat",
-      "addedAt": 1793601942817,
+      "addedAt": 1792977444120,
       "width": 1400,
       "height": 1060,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/267087",
@@ -2979,28 +2800,63 @@
       ]
     },
     {
-      "file": "cma-171296",
-      "title": "Vale of Kashmir",
-      "author": "Robert S. Duncanson (American, 1821–1872)",
-      "addedAt": 1793635819797,
+      "file": "cma-314507",
+      "title": "Diagrams of the Universe: The Two-and-a-Half Continents, the Universe in the…",
+      "addedAt": 1793023766092,
       "width": 1400,
-      "height": 764,
-      "sourceUrl": "https://clevelandart.org/art/2014.12",
+      "height": 770,
+      "sourceUrl": "https://clevelandart.org/art/2018.201",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["painting", "gold"],
+      "palette": [
+        { "color": 12293999, "share": 259 },
+        { "color": 10969156, "share": 243 },
+        { "color": 6969928, "share": 195 },
+        { "color": 9467995, "share": 180 },
+        { "color": 4604215, "share": 123 }
+      ]
+    },
+    {
+      "file": "aic-9021",
+      "title": "The Bewitched Mill",
+      "author": "Franz Marc",
+      "addedAt": 1793091553532,
+      "width": 967,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/9021",
+      "sourceTitle": "Art Institute of Chicago",
+      "tags": ["painting"],
+      "palette": [
+        { "color": 13028813, "share": 262 },
+        { "color": 2450031, "share": 210 },
+        { "color": 8559006, "share": 196 },
+        { "color": 3883065, "share": 179 },
+        { "color": 11099204, "share": 153 }
+      ]
+    },
+    {
+      "file": "cma-147607",
+      "title": "Still Life with Herrings",
+      "author": "Jean-Siméon Chardin (French, 1699–1779)",
+      "addedAt": 1793118046450,
+      "width": 1134,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/1974.1",
       "sourceTitle": "Cleveland Museum of Art",
       "tags": ["painting"],
       "palette": [
-        { "color": 2564118, "share": 310 },
-        { "color": 12500654, "share": 224 },
-        { "color": 5324839, "share": 206 },
-        { "color": 9872542, "share": 157 },
-        { "color": 8353123, "share": 103 }
+        { "color": 6113847, "share": 347 },
+        { "color": 7626567, "share": 282 },
+        { "color": 4206885, "share": 196 },
+        { "color": 9534300, "share": 115 },
+        { "color": 11575168, "share": 60 }
       ]
     },
     {
       "file": "met-337306",
       "title": "Landscape",
       "author": "Henri-Joseph Harpignies",
-      "addedAt": 1793690210013,
+      "addedAt": 1793214035117,
       "width": 1007,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/337306",
@@ -3015,81 +2871,28 @@
       ]
     },
     {
-      "file": "cma-386333",
-      "title": "Untitled (River, Hong Kong or Macau, China)",
-      "author": "William Pryor Floyd (British, 1834–c. 1900)",
-      "addedAt": 1793731400783,
+      "file": "met-587676",
+      "title": "Map of Alexandria",
+      "author": "Georg Braun",
+      "addedAt": 1793363178249,
       "width": 1400,
-      "height": 1107,
-      "sourceUrl": "https://clevelandart.org/art/2020.235",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["photograph"],
-      "palette": [
-        { "color": 13946823, "share": 415 },
-        { "color": 8940900, "share": 207 },
-        { "color": 12630447, "share": 148 },
-        { "color": 10652287, "share": 130 },
-        { "color": 7426890, "share": 100 }
-      ]
-    },
-    {
-      "file": "met-287838",
-      "title": "Indigo Vats",
-      "author": "Captain R. B. Hill",
-      "addedAt": 1793750343034,
-      "width": 1400,
-      "height": 1103,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/287838",
+      "height": 1073,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/587676",
       "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["photograph", "silver"],
+      "tags": ["etching"],
       "palette": [
-        { "color": 15590609, "share": 509 },
-        { "color": 14536375, "share": 164 },
-        { "color": 10653315, "share": 125 },
-        { "color": 8941929, "share": 107 },
-        { "color": 12693663, "share": 95 }
-      ]
-    },
-    {
-      "file": "cma-152006",
-      "title": "Rocky, Wooded Landscape with a Dell and Weir",
-      "author": "Thomas Gainsborough (British, 1727–1788)",
-      "addedAt": 1793765203807,
-      "width": 1400,
-      "height": 1072,
-      "sourceUrl": "https://clevelandart.org/art/1984.59",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["painting"],
-      "palette": [
-        { "color": 3878948, "share": 321 },
-        { "color": 5720885, "share": 231 },
-        { "color": 9868931, "share": 161 },
-        { "color": 11906971, "share": 153 },
-        { "color": 7892048, "share": 134 }
-      ]
-    },
-    {
-      "file": "met-285421",
-      "title": "Spiraea aruncus (Tyrol)",
-      "author": "Anna Atkins",
-      "addedAt": 1793901712979,
-      "width": 996,
-      "height": 1400,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/285421",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["photograph"],
-      "palette": [
-        { "color": 3832732, "share": 429 },
-        { "color": 11651014, "share": 297 },
-        { "color": 7511213, "share": 179 },
-        { "color": 14926492, "share": 95 }
+        { "color": 9341560, "share": 344 },
+        { "color": 10722708, "share": 256 },
+        { "color": 7699049, "share": 241 },
+        { "color": 13418673, "share": 120 },
+        { "color": 15328735, "share": 39 }
       ]
     },
     {
       "file": "cma-135262",
       "title": "Before the Race",
       "author": "Edgar Degas (French, 1834–1917)",
-      "addedAt": 1793975850471,
+      "addedAt": 1793383581095,
       "width": 1400,
       "height": 1207,
       "sourceUrl": "https://clevelandart.org/art/1958.27",
@@ -3104,46 +2907,279 @@
       ]
     },
     {
-      "file": "cma-164940",
-      "title": "Winter Trees Reflected in a Pond",
-      "author": "William Henry Fox Talbot (British, 1800–1877)",
-      "addedAt": 1794080716403,
-      "width": 1400,
-      "height": 1209,
-      "sourceUrl": "https://clevelandart.org/art/2006.4",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["photograph"],
+      "file": "aic-154235",
+      "title": "The Girl by the Window",
+      "author": "Edvard Munch",
+      "addedAt": 1793432358920,
+      "width": 947,
+      "height": 1400,
+      "sourceUrl": "https://www.artic.edu/artworks/154235",
+      "sourceTitle": "Art Institute of Chicago",
+      "tags": ["painting"],
       "palette": [
-        { "color": 5193012, "share": 449 },
-        { "color": 7758165, "share": 207 },
-        { "color": 10193018, "share": 141 },
-        { "color": 12759972, "share": 118 },
-        { "color": 15064270, "share": 85 }
+        { "color": 4735301, "share": 351 },
+        { "color": 7371405, "share": 200 },
+        { "color": 8951722, "share": 174 },
+        { "color": 5921123, "share": 147 },
+        { "color": 3157299, "share": 128 }
       ]
     },
     {
-      "file": "met-437097",
-      "title": "Haystacks: Autumn",
-      "author": "Jean-François Millet",
-      "addedAt": 1794081775962,
+      "file": "met-287838",
+      "title": "Indigo Vats",
+      "author": "Captain R. B. Hill",
+      "addedAt": 1793458623385,
       "width": 1400,
-      "height": 1093,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/437097",
+      "height": 1103,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/287838",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["photograph", "silver"],
+      "palette": [
+        { "color": 15590609, "share": 509 },
+        { "color": 14536375, "share": 164 },
+        { "color": 10653315, "share": 125 },
+        { "color": 8941929, "share": 107 },
+        { "color": 12693663, "share": 95 }
+      ]
+    },
+    {
+      "file": "met-587682",
+      "title": "Aegyptus Hodierna, Map of Egypt",
+      "author": "Johann Baptist Homann",
+      "addedAt": 1793484665778,
+      "width": 1252,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/587682",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["engraving", "etching"],
+      "palette": [
+        { "color": 12435614, "share": 259 },
+        { "color": 10788976, "share": 233 },
+        { "color": 8222807, "share": 216 },
+        { "color": 14409408, "share": 196 },
+        { "color": 5129788, "share": 96 }
+      ]
+    },
+    {
+      "file": "cma-135469",
+      "title": "Vase of Flowers",
+      "author": "Odilon Redon (French, 1840–1916)",
+      "addedAt": 1793502937676,
+      "width": 880,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/1958.46",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["drawing"],
+      "palette": [
+        { "color": 14196287, "share": 346 },
+        { "color": 14000261, "share": 314 },
+        { "color": 11167809, "share": 173 },
+        { "color": 6830379, "share": 85 },
+        { "color": 7500386, "share": 82 }
+      ]
+    },
+    {
+      "file": "cma-157013",
+      "title": "Landscape",
+      "author": "Henry White (British, 1819–1903)",
+      "addedAt": 1793601942817,
+      "width": 1400,
+      "height": 1065,
+      "sourceUrl": "https://clevelandart.org/art/1993.162",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["photograph"],
+      "palette": [
+        { "color": 5786178, "share": 425 },
+        { "color": 7627608, "share": 282 },
+        { "color": 9733236, "share": 135 },
+        { "color": 12299929, "share": 85 },
+        { "color": 14669502, "share": 73 }
+      ]
+    },
+    {
+      "file": "met-356589",
+      "title": "Sphaera Mundi",
+      "author": "Johannes de Sacrobosco (John Holybush)",
+      "addedAt": 1793635819797,
+      "width": 1400,
+      "height": 1020,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/356589",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["woodcut", "book"],
+      "palette": [
+        { "color": 16247775, "share": 461 },
+        { "color": 13550262, "share": 232 },
+        { "color": 1384735, "share": 142 },
+        { "color": 7822419, "share": 92 },
+        { "color": 12888962, "share": 73 }
+      ]
+    },
+    {
+      "file": "cma-93239",
+      "title": "Still Life",
+      "author": "Preston Dickinson (American, 1891–1930)",
+      "addedAt": 1793690210013,
+      "width": 1400,
+      "height": 1115,
+      "sourceUrl": "https://clevelandart.org/art/1926.1664",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["painting"],
+      "palette": [
+        { "color": 6905675, "share": 434 },
+        { "color": 2040608, "share": 191 },
+        { "color": 4340784, "share": 176 },
+        { "color": 9406572, "share": 103 },
+        { "color": 12302230, "share": 96 }
+      ]
+    },
+    {
+      "file": "cma-171296",
+      "title": "Vale of Kashmir",
+      "author": "Robert S. Duncanson (American, 1821–1872)",
+      "addedAt": 1793731400783,
+      "width": 1400,
+      "height": 764,
+      "sourceUrl": "https://clevelandart.org/art/2014.12",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["painting"],
+      "palette": [
+        { "color": 2564118, "share": 310 },
+        { "color": 12500654, "share": 224 },
+        { "color": 5324839, "share": 206 },
+        { "color": 9872542, "share": 157 },
+        { "color": 8353123, "share": 103 }
+      ]
+    },
+    {
+      "file": "met-283146",
+      "title": "Béni Haçan, Architecture Hypogéenne, Tombeau d'Amoneï",
+      "author": "Félix Teynard",
+      "addedAt": 1793750343034,
+      "width": 1400,
+      "height": 1122,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/283146",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["photograph"],
+      "palette": [
+        { "color": 15130575, "share": 335 },
+        { "color": 4996664, "share": 311 },
+        { "color": 7495249, "share": 158 },
+        { "color": 13417380, "share": 119 },
+        { "color": 10850171, "share": 77 }
+      ]
+    },
+    {
+      "file": "met-441755",
+      "title": "Landscape Study with Clouds",
+      "author": "Emile Loubon",
+      "addedAt": 1793765203807,
+      "width": 1400,
+      "height": 924,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/441755",
       "sourceTitle": "The Metropolitan Museum of Art",
       "tags": ["painting"],
       "palette": [
-        { "color": 7497029, "share": 424 },
-        { "color": 10913620, "share": 202 },
-        { "color": 8159089, "share": 148 },
-        { "color": 5391142, "share": 118 },
-        { "color": 12891022, "share": 108 }
+        { "color": 8222057, "share": 284 },
+        { "color": 11249313, "share": 247 },
+        { "color": 9407881, "share": 234 },
+        { "color": 12886147, "share": 138 },
+        { "color": 6902075, "share": 97 }
+      ]
+    },
+    {
+      "file": "cma-386333",
+      "title": "Untitled (River, Hong Kong or Macau, China)",
+      "author": "William Pryor Floyd (British, 1834–c. 1900)",
+      "addedAt": 1793901712979,
+      "width": 1400,
+      "height": 1107,
+      "sourceUrl": "https://clevelandart.org/art/2020.235",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["photograph"],
+      "palette": [
+        { "color": 13946823, "share": 415 },
+        { "color": 8940900, "share": 207 },
+        { "color": 12630447, "share": 148 },
+        { "color": 10652287, "share": 130 },
+        { "color": 7426890, "share": 100 }
+      ]
+    },
+    {
+      "file": "met-340327",
+      "title": "Arcadian landscape",
+      "author": "George Barret, the younger",
+      "addedAt": 1793975850471,
+      "width": 1400,
+      "height": 1058,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/340327",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["watercolor", "drawing"],
+      "palette": [
+        { "color": 11239270, "share": 244 },
+        { "color": 14265733, "share": 212 },
+        { "color": 9464663, "share": 209 },
+        { "color": 12817524, "share": 196 },
+        { "color": 6704961, "share": 139 }
+      ]
+    },
+    {
+      "file": "met-286175",
+      "title": "[Still Life with Books]",
+      "author": "William Notman",
+      "addedAt": 1794080716403,
+      "width": 1400,
+      "height": 1088,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/286175",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["photograph", "glass", "silver"],
+      "palette": [
+        { "color": 6178364, "share": 357 },
+        { "color": 4467491, "share": 229 },
+        { "color": 7955289, "share": 184 },
+        { "color": 14669252, "share": 160 },
+        { "color": 10587521, "share": 70 }
+      ]
+    },
+    {
+      "file": "met-285421",
+      "title": "Spiraea aruncus (Tyrol)",
+      "author": "Anna Atkins",
+      "addedAt": 1794081775962,
+      "width": 996,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/285421",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["photograph"],
+      "palette": [
+        { "color": 3832732, "share": 429 },
+        { "color": 11651014, "share": 297 },
+        { "color": 7511213, "share": 179 },
+        { "color": 14926492, "share": 95 }
+      ]
+    },
+    {
+      "file": "cma-423518",
+      "title": "Nuova pianta di Roma data in luce da Giambattista Nolli l’anno MDCCXLVII, known…",
+      "author": "Giovanni Battista Nolli (Italian, 1701–1756)",
+      "addedAt": 1794085239031,
+      "width": 1400,
+      "height": 885,
+      "sourceUrl": "https://clevelandart.org/art/2020.276.10",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["engraving", "etching"],
+      "palette": [
+        { "color": 12300708, "share": 354 },
+        { "color": 11248535, "share": 255 },
+        { "color": 13222067, "share": 192 },
+        { "color": 10064263, "share": 138 },
+        { "color": 8616818, "share": 61 }
       ]
     },
     {
       "file": "met-436305",
       "title": "Still Life",
       "author": "Georg Flegel",
-      "addedAt": 1794085239031,
+      "addedAt": 1794113337884,
       "width": 1400,
       "height": 1092,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/436305",
@@ -3155,24 +3191,6 @@
         { "color": 5522221, "share": 152 },
         { "color": 7501164, "share": 122 },
         { "color": 9271890, "share": 85 }
-      ]
-    },
-    {
-      "file": "cma-147607",
-      "title": "Still Life with Herrings",
-      "author": "Jean-Siméon Chardin (French, 1699–1779)",
-      "addedAt": 1794113337884,
-      "width": 1134,
-      "height": 1400,
-      "sourceUrl": "https://clevelandart.org/art/1974.1",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["painting"],
-      "palette": [
-        { "color": 6113847, "share": 347 },
-        { "color": 7626567, "share": 282 },
-        { "color": 4206885, "share": 196 },
-        { "color": 9534300, "share": 115 },
-        { "color": 11575168, "share": 60 }
       ]
     },
     {
@@ -3194,81 +3212,46 @@
       ]
     },
     {
-      "file": "cma-314507",
-      "title": "Diagrams of the Universe: The Two-and-a-Half Continents, the Universe in the…",
+      "file": "met-813076",
+      "title": "Frontispiece: mythological figures weigh astronomical theories, from \"The New…",
+      "author": "Francesco Curti",
       "addedAt": 1794284290459,
-      "width": 1400,
-      "height": 770,
-      "sourceUrl": "https://clevelandart.org/art/2018.201",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["painting", "gold"],
+      "width": 1049,
+      "height": 1400,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/813076",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["engraving"],
       "palette": [
-        { "color": 12293999, "share": 259 },
-        { "color": 10969156, "share": 243 },
-        { "color": 6969928, "share": 195 },
-        { "color": 9467995, "share": 180 },
-        { "color": 4604215, "share": 123 }
+        { "color": 15721162, "share": 339 },
+        { "color": 12891813, "share": 249 },
+        { "color": 11181455, "share": 199 },
+        { "color": 9536889, "share": 134 },
+        { "color": 7695459, "share": 79 }
       ]
     },
     {
-      "file": "met-283146",
-      "title": "Béni Haçan, Architecture Hypogéenne, Tombeau d'Amoneï",
-      "author": "Félix Teynard",
+      "file": "cma-164940",
+      "title": "Winter Trees Reflected in a Pond",
+      "author": "William Henry Fox Talbot (British, 1800–1877)",
       "addedAt": 1794285072414,
       "width": 1400,
-      "height": 1122,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/283146",
-      "sourceTitle": "The Metropolitan Museum of Art",
+      "height": 1209,
+      "sourceUrl": "https://clevelandart.org/art/2006.4",
+      "sourceTitle": "Cleveland Museum of Art",
       "tags": ["photograph"],
       "palette": [
-        { "color": 15130575, "share": 335 },
-        { "color": 4996664, "share": 311 },
-        { "color": 7495249, "share": 158 },
-        { "color": 13417380, "share": 119 },
-        { "color": 10850171, "share": 77 }
-      ]
-    },
-    {
-      "file": "aic-154235",
-      "title": "The Girl by the Window",
-      "author": "Edvard Munch",
-      "addedAt": 1794303314971,
-      "width": 947,
-      "height": 1400,
-      "sourceUrl": "https://www.artic.edu/artworks/154235",
-      "sourceTitle": "Art Institute of Chicago",
-      "tags": ["painting"],
-      "palette": [
-        { "color": 4735301, "share": 351 },
-        { "color": 7371405, "share": 200 },
-        { "color": 8951722, "share": 174 },
-        { "color": 5921123, "share": 147 },
-        { "color": 3157299, "share": 128 }
-      ]
-    },
-    {
-      "file": "met-340327",
-      "title": "Arcadian landscape",
-      "author": "George Barret, the younger",
-      "addedAt": 1794321878171,
-      "width": 1400,
-      "height": 1058,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/340327",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["watercolor", "drawing"],
-      "palette": [
-        { "color": 11239270, "share": 244 },
-        { "color": 14265733, "share": 212 },
-        { "color": 9464663, "share": 209 },
-        { "color": 12817524, "share": 196 },
-        { "color": 6704961, "share": 139 }
+        { "color": 5193012, "share": 449 },
+        { "color": 7758165, "share": 207 },
+        { "color": 10193018, "share": 141 },
+        { "color": 12759972, "share": 118 },
+        { "color": 15064270, "share": 85 }
       ]
     },
     {
       "file": "cma-172894",
       "title": "Amaryllis",
       "author": "Charles Demuth (American, 1883–1935)",
-      "addedAt": 1794424785275,
+      "addedAt": 1794303314971,
       "width": 950,
       "height": 1400,
       "sourceUrl": "https://clevelandart.org/art/1923.2490",
@@ -3283,28 +3266,82 @@
       ]
     },
     {
-      "file": "met-266382",
-      "title": "Architecture in Dharwar and Mysore",
-      "author": "Thomas Biggs",
-      "addedAt": 1794433767138,
+      "file": "met-437097",
+      "title": "Haystacks: Autumn",
+      "author": "Jean-François Millet",
+      "addedAt": 1794321878171,
       "width": 1400,
-      "height": 1076,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/266382",
+      "height": 1093,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/437097",
       "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["photograph", "book", "silver"],
+      "tags": ["painting"],
       "palette": [
-        { "color": 14341825, "share": 330 },
-        { "color": 6509385, "share": 216 },
-        { "color": 4075560, "share": 189 },
-        { "color": 9141612, "share": 144 },
-        { "color": 11642767, "share": 121 }
+        { "color": 7497029, "share": 424 },
+        { "color": 10913620, "share": 202 },
+        { "color": 8159089, "share": 148 },
+        { "color": 5391142, "share": 118 },
+        { "color": 12891022, "share": 108 }
+      ]
+    },
+    {
+      "file": "cma-152006",
+      "title": "Rocky, Wooded Landscape with a Dell and Weir",
+      "author": "Thomas Gainsborough (British, 1727–1788)",
+      "addedAt": 1794424785275,
+      "width": 1400,
+      "height": 1072,
+      "sourceUrl": "https://clevelandart.org/art/1984.59",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["painting"],
+      "palette": [
+        { "color": 3878948, "share": 321 },
+        { "color": 5720885, "share": 231 },
+        { "color": 9868931, "share": 161 },
+        { "color": 11906971, "share": 153 },
+        { "color": 7892048, "share": 134 }
+      ]
+    },
+    {
+      "file": "cma-159058",
+      "title": "Scolopendrium Vulgare",
+      "author": "Anna Atkins (British, 1799–1871)",
+      "addedAt": 1794433767138,
+      "width": 974,
+      "height": 1400,
+      "sourceUrl": "https://clevelandart.org/art/1995.26",
+      "sourceTitle": "Cleveland Museum of Art",
+      "tags": ["photograph"],
+      "palette": [
+        { "color": 12832201, "share": 420 },
+        { "color": 4223894, "share": 353 },
+        { "color": 6982301, "share": 79 },
+        { "color": 10334646, "share": 76 },
+        { "color": 14401691, "share": 72 }
+      ]
+    },
+    {
+      "file": "met-777804",
+      "title": "La Perspective",
+      "author": "Salomon de Caus",
+      "addedAt": 1794474231469,
+      "width": 1400,
+      "height": 1009,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/777804",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["woodcut", "engraving", "book"],
+      "palette": [
+        { "color": 11444103, "share": 260 },
+        { "color": 9470830, "share": 245 },
+        { "color": 12957857, "share": 199 },
+        { "color": 7563093, "share": 166 },
+        { "color": 14273464, "share": 130 }
       ]
     },
     {
       "file": "met-358366",
       "title": "The Celestial Map- Northern Hemisphere",
       "author": "Albrecht Dürer",
-      "addedAt": 1794474231469,
+      "addedAt": 1794481841321,
       "width": 1272,
       "height": 1400,
       "sourceUrl": "https://www.metmuseum.org/art/collection/search/358366",
@@ -3319,39 +3356,21 @@
       ]
     },
     {
-      "file": "met-356589",
-      "title": "Sphaera Mundi",
-      "author": "Johannes de Sacrobosco (John Holybush)",
-      "addedAt": 1794481841321,
-      "width": 1400,
-      "height": 1020,
-      "sourceUrl": "https://www.metmuseum.org/art/collection/search/356589",
-      "sourceTitle": "The Metropolitan Museum of Art",
-      "tags": ["woodcut", "book"],
-      "palette": [
-        { "color": 16247775, "share": 461 },
-        { "color": 13550262, "share": 232 },
-        { "color": 1384735, "share": 142 },
-        { "color": 7822419, "share": 92 },
-        { "color": 12888962, "share": 73 }
-      ]
-    },
-    {
-      "file": "cma-157013",
-      "title": "Landscape",
-      "author": "Henry White (British, 1819–1903)",
+      "file": "met-266382",
+      "title": "Architecture in Dharwar and Mysore",
+      "author": "Thomas Biggs",
       "addedAt": 1794544482853,
       "width": 1400,
-      "height": 1065,
-      "sourceUrl": "https://clevelandart.org/art/1993.162",
-      "sourceTitle": "Cleveland Museum of Art",
-      "tags": ["photograph"],
+      "height": 1076,
+      "sourceUrl": "https://www.metmuseum.org/art/collection/search/266382",
+      "sourceTitle": "The Metropolitan Museum of Art",
+      "tags": ["photograph", "book", "silver"],
       "palette": [
-        { "color": 5786178, "share": 425 },
-        { "color": 7627608, "share": 282 },
-        { "color": 9733236, "share": 135 },
-        { "color": 12299929, "share": 85 },
-        { "color": 14669502, "share": 73 }
+        { "color": 14341825, "share": 330 },
+        { "color": 6509385, "share": 216 },
+        { "color": 4075560, "share": 189 },
+        { "color": 9141612, "share": 144 },
+        { "color": 11642767, "share": 121 }
       ]
     }
   ]
