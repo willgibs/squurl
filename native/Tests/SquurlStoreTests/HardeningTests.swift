@@ -281,7 +281,8 @@ import Testing
     /// Upgrading a library whose tag names already clash under the new key still succeeds.
     @Test func tagKeyMigrationToleratesExistingClashes() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v2")
         try queue.write { db in
             for (id, name) in [("tag_1", "Été"), ("tag_2", "été")] {

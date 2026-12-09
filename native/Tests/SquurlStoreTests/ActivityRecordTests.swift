@@ -11,7 +11,8 @@ import Testing
     /// back as it was: no kind, no stored name (the core looks it up) and nothing touched.
     @Test func anOldLibraryIsMigrated() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v10_trash")
         try queue.write { db in
             try db.execute(

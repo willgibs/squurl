@@ -21,7 +21,8 @@ import Testing
     /// by its address afterwards, new and changed rows too, and the rest is untouched.
     @Test func migrationIndexesTheSourceAddressOfExistingRows() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v6_link_url")
         try queue.write { db in
             try db.execute(

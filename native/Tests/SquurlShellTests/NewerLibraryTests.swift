@@ -96,7 +96,8 @@ import Testing
         try await Self.expectRefusedUntouched(url)
 
         // And with no `-wal` or `-shm` beside it (checkpointed first, so nothing is lost).
-        let queue = try DatabaseQueue(path: url.appending(path: "squurl.db").path)
+        let queue = try DatabaseQueue(
+            path: url.appending(path: "squurl.db").path, configuration: .searchWords)
         try await queue.writeWithoutTransaction { db in
             try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
         }

@@ -23,7 +23,8 @@ import Testing
     /// names afterwards, and tagging, untagging, renaming and deleting change that at once.
     @Test func migrationIndexesTheTagsOfExistingRows() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v7_source_search")
         try queue.write { db in
             try db.execute(
@@ -70,19 +71,32 @@ import Testing
     }
 
     @Test func queryWordsAreTheIndexsWords() {
-        #expect(LibraryStore.ftsQuery("don't Cafe\u{301}") == "\"don\"* \"t\"* \"Cafe\u{301}\"*")
-        #expect(LibraryStore.ftsQuery("a\u{305}b ≈ π") == "\"a\"* \"b\"* \"π\"*")
-        #expect(LibraryStore.ftsQuery("title:x OR \"y\"*") == "\"title\"* \"x\"* \"OR\"* \"y\"*")
+        // Words are folded as the index folds them; marks of the five scripts go.
+        #expect(LibraryStore.ftsQuery("don't Cafe\u{301}") == "\"don\"* \"t\"* \"cafe\"*")
+        #expect(LibraryStore.ftsQuery("a\u{305}b ≈ π") == "\"ab\"* \"π\"*")
+        #expect(LibraryStore.ftsQuery("title:x OR \"y\"*") == "\"title\"* \"x\"* \"or\"* \"y\"*")
         #expect(LibraryStore.ftsQuery("?!. \u{3000}") == nil)
+        // Characters typed together are one phrase, its last word a prefix.
+        #expect(
+            LibraryStore.ftsQuery("東京、大阪 Tokyo東京2026") == "\"東 京\"* \"大 阪\"* \"tokyo 東 京 2026\"*")
+        #expect(LibraryStore.ftsQuery("ＷＥＢ ｶﾞｲﾄﾞ") == "\"web\"* \"ガ イ ド\"*")
+        #expect(LibraryStore.ftsQuery("서우") == "\"\u{1109}\u{1165}\u{110B}\u{116E}\"*")
         // Query syntax never survives: every character is part of a word or a separator.
         #expect(
             LibraryStore.ftsQuery("(a) ^b -c +d NEAR(e, 2) f AND g NOT h note:i\u{0}j\nk*")
-                == "\"a\"* \"b\"* \"c\"* \"d\"* \"NEAR\"* \"e\"* \"2\"* \"f\"* \"AND\"* \"g\"* \"NOT\"* \"h\"* \"note\"* \"i\"* \"j\"* \"k\"*"
+                == "\"a\"* \"b\"* \"c\"* \"d\"* \"near\"* \"e\"* \"2\"* \"f\"* \"and\"* \"g\"* \"not\"* \"h\"* \"note\"* \"i\"* \"j\"* \"k\"*"
         )
         #expect(LibraryStore.ftsQuery("\"\"*:") == nil)
-        // The longest text a filter takes, 500 characters, is 250 words: every one is kept.
+        // The longest text a filter takes, 500 characters: every word is kept, repeats once.
         let long = String(repeating: "a ", count: 249) + "b"
-        #expect(LibraryStore.ftsQuery(long)?.split(separator: " ").count == 250)
+        #expect(LibraryStore.ftsQuery(long) == "\"a\"* \"b\"*")
+        let han = String(repeating: "東", count: 500)
+        #expect(LibraryStore.ftsQuery(han)?.split(separator: " ").count == 500)
+        // The index reads a query's own words back as the same words.
+        for text in ["Tokyo東京2026", "ภาษาไทย", "ខ្មែរ", "أَحْمَد", "서울", "Ǣsir ǿ ΚΑΦΕΣ"] {
+            let words = SearchWords.words(text).map(\.text)
+            #expect(SearchWords.words(words.joined(separator: " ")).map(\.text) == words)
+        }
     }
 
     /// 50,000 items with two tags each: a search reads the index, not every item, and stays
@@ -101,11 +115,13 @@ import Testing
     /// each ends with the schema a new library gets, and a failed v8 leaves v7 as it was.
     @Test func migrationOfOldLibraries() throws {
         let dir = try TempDir()
-        let fresh = try DatabaseQueue(path: dir.url.appending(path: "new.db").path)
+        let fresh = try DatabaseQueue(
+            path: dir.url.appending(path: "new.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(fresh)
         let newSchema = try fresh.read(schema)
 
-        let untagged = try DatabaseQueue(path: dir.url.appending(path: "untagged.db").path)
+        let untagged = try DatabaseQueue(
+            path: dir.url.appending(path: "untagged.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(untagged, upTo: "v7_source_search")
         try untagged.write { db in
             try db.execute(
@@ -118,7 +134,8 @@ import Testing
         #expect(try untagged.read(schema) == newSchema)
         #expect(try untagged.read { db in try ids(db, matching: "poster") } == [a])
 
-        let broken = try DatabaseQueue(path: dir.url.appending(path: "broken.db").path)
+        let broken = try DatabaseQueue(
+            path: dir.url.appending(path: "broken.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(broken, upTo: "v7_source_search")
         try broken.write { db in
             try db.execute(
@@ -139,7 +156,8 @@ import Testing
         try Schema.migrator().migrate(broken)
         #expect(try broken.read(schema) == newSchema)
 
-        let big = try DatabaseQueue(path: dir.url.appending(path: "big.db").path)
+        let big = try DatabaseQueue(
+            path: dir.url.appending(path: "big.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(big, upTo: "v7_source_search")
         try big.write { db in
             try db.execute(
@@ -171,7 +189,8 @@ import Testing
 
     @Test func fiftyThousandItems() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "big.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "big.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue)
         let clock = ContinuousClock()
         let fill = try clock.measure {

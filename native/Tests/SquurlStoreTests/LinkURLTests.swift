@@ -34,7 +34,8 @@ import Testing
     /// store held. The duplicate key always has it; without one, only source_url is left.
     @Test func migrationRecoversTheAddressOfExistingLinks() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v5_bus")
         try queue.write { db in
             try db.execute(

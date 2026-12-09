@@ -175,7 +175,8 @@ import Testing
 
     @Test func anOldLibraryGainsTheTwoColumns() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v11_activity_record")
         try Schema.migrator().migrate(queue)
         let columns = try queue.read { db in try db.columns(in: "activity").map(\.name) }

@@ -180,6 +180,7 @@ extension LibraryStore {
         var configuration = Configuration()
         configuration.readonly = true
         configuration.label = "squurl.snapshot-check"
+        configuration.registerSearchWords()
         do {
             let queue = try DatabaseQueue(
                 path: snapshot.url.absoluteString + "?immutable=1", configuration: configuration)
@@ -215,7 +216,8 @@ extension LibraryStore {
         }
         if files.fileExists(atPath: package.databaseURL.path) {
             do {
-                let current = try DatabasePool(path: package.databaseURL.path)
+                let current = try DatabasePool(
+                    path: package.databaseURL.path, configuration: .searchWords)
                 defer { try? current.close() }
                 _ = try Snapshots.take(
                     pool: current, package: package, reason: .prerestore, now: now)
@@ -246,7 +248,7 @@ extension LibraryStore {
                 to: URL(filePath: staging.path + "-wal"))
         }
         // The restored feed rewinds, so it gets a new epoch and old cursors expire.
-        let queue = try DatabaseQueue(path: staging.path)
+        let queue = try DatabaseQueue(path: staging.path, configuration: .searchWords)
         try queue.write { db in try LibraryStore.renewFeedEpoch(db) }
         try queue.close()
         for suffix in ["-wal", "-shm"] {

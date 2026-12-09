@@ -9,7 +9,8 @@ import Testing
     @Test("an item trashed before this version has no trashedBy")
     func olderTrashKeepsNoTrasher() throws {
         let dir = try TempDir()
-        let queue = try DatabaseQueue(path: dir.url.appending(path: "old.db").path)
+        let queue = try DatabaseQueue(
+            path: dir.url.appending(path: "old.db").path, configuration: .searchWords)
         try Schema.migrator().migrate(queue, upTo: "v12_activity_reads")
         try queue.write { db in
             try db.execute(

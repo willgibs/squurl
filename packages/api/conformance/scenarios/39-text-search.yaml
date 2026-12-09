@@ -1,5 +1,5 @@
 name: text search
-description: One rule for filter.text in every core. The text is split into words; an item is found when every word starts some word of its searchable text (title, note, author, file name, source title and address, a link's own address, and the names of its tags), in any order, with case and Latin diacritics folded. The cases are the table in text-pairs.json, played after these steps.
+description: One rule for filter.text in every core. The text is split into words; an item is found when every word starts some word of its searchable text (title, note, author, file name, source title and address, a link's own address, and the names of its tags), in any order, with case folded and accents ignored in Latin, Greek, Cyrillic, Arabic and Hebrew; in Chinese, Japanese, Thai, Lao, Khmer and Myanmar every character is a word, and characters typed together must stand together in the item, in order. The cases are the table in text-pairs.json, played after these steps.
 covers: [items.query, tags.add, tags.rename, tags.remove, tags.delete]
 textPairs: true
 steps:

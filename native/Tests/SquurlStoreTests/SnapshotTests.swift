@@ -56,7 +56,7 @@ import Testing
         try upgraded.close()
 
         // The snapshot is a readable database from before the migration, with the data.
-        let queue = try DatabaseQueue(path: snapshots[0].url.path)
+        let queue = try DatabaseQueue(path: snapshots[0].url.path, configuration: .searchWords)
         let (count, old) = try await queue.read { db in
             (
                 try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items"),
