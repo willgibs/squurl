@@ -21,12 +21,15 @@ struct Place {
         mkdir(support, 0o700)
     }
 
-    func host(limits: Spool.Limits = Spool.Limits(), browser: API.BrowserId? = nil) -> NativeHost {
+    func host(
+        limits: Spool.Limits = Spool.Limits(), browser: API.BrowserId? = nil,
+        oldestServed: String = NativeHost.lowestExtensionVersion
+    ) -> NativeHost {
         NativeHost(
             config: HostConfig(
                 origin: Self.origin, browser: browser, socket: location,
                 spool: Spool(root: URL(fileURLWithPath: inbox, isDirectory: true), limits: limits),
-                handshakeTimeout: .seconds(20)))
+                handshakeTimeout: .seconds(20)), oldestServed: oldestServed)
     }
 
     func writeToken(_ token: String = "sqt_extension") {

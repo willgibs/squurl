@@ -17,6 +17,8 @@ export type FailReason =
   | "app_not_running"
   | "timeout"
   | "bad_reply"
+  | "app_too_old"
+  | "extension_too_old"
   | "unknown";
 
 /**
@@ -68,6 +70,8 @@ const PROBLEM_TITLES: Record<FailReason, string> = {
   app_not_running: TITLES.failed,
   timeout: TITLES.failed,
   bad_reply: TITLES.failed,
+  app_too_old: TITLES.failed,
+  extension_too_old: TITLES.failed,
   unknown: TITLES.failed,
 };
 
@@ -96,6 +100,7 @@ const HOST_FAIL: Record<string, FailReason> = {
   revoked: "revoked",
   spool_full: "spool_full",
   spool_unwritable: "spool_full",
+  extension_too_old: "extension_too_old",
 };
 
 /**
@@ -114,6 +119,18 @@ export function connectionFromStatus(reply: unknown): Connection {
 /** The connection when the status question failed (`fromError` in save.ts gives the state). */
 export function connectionFromFailure(state: State): Connection {
   return state.kind === "problem" && state.reason === "not_installed" ? "not_connected" : "unknown";
+}
+
+/**
+ * The app's version from a status reply (`appVersion`), or undefined when the app is older than
+ * the field or the value is not one: an unknown version, never an error.
+ */
+export function appVersionFromStatus(reply: unknown): string | undefined {
+  if (!isObj(reply)) return undefined;
+  const version = reply["appVersion"];
+  return typeof version === "string" && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(version)
+    ? version
+    : undefined;
 }
 
 /** The state after a status question (`{host:"status"}`). */
@@ -140,8 +157,10 @@ const BY_CODE: Record<
   // The app refuses the client itself: not_paired, revoked, paused, denied or agents_off.
   ACCESS_DENIED: (m) => (m === "not_paired" || m === "revoked" ? m : "refused"),
   SCOPE_DENIED: () => "refused",
-  INVALID: () => "unknown",
-  UNKNOWN_COMMAND: () => "unknown",
+  // The app serves extensions from a version on (native-host.md, "Versions").
+  INVALID: (m) => (m === "extension_too_old" ? m : "unknown"),
+  // An app older than this extension lacks the command.
+  UNKNOWN_COMMAND: () => "app_too_old",
   NOT_FOUND: () => "unknown",
   CONFLICT: () => "unknown",
   CURSOR_EXPIRED: () => "unknown",

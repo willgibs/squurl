@@ -9,8 +9,19 @@ final class NativeHost: Sendable {
     let config: HostConfig
     let relay: Relay
 
-    init(config: HostConfig, requestTimeout: Duration = .seconds(120)) {
+    /// The oldest extension this host serves (native-host.md, "Versions"). A request from an
+    /// older one is refused INVALID `extension_too_old`; one that names no version is served.
+    static let lowestExtensionVersion = "0.0.0"
+
+    /// `lowestExtensionVersion`, or another floor a test names.
+    let oldestServed: String
+
+    init(
+        config: HostConfig, requestTimeout: Duration = .seconds(120),
+        oldestServed: String = NativeHost.lowestExtensionVersion
+    ) {
         self.config = config
+        self.oldestServed = oldestServed
         relay = Relay(config: config, requestTimeout: requestTimeout)
     }
 
@@ -37,7 +48,25 @@ final class NativeHost: Sendable {
         guard let command = object["command"] as? String else {
             return Reply.error(id, .invalid, "A request needs a command.")
         }
+        if Self.isTooOld(object["extensionVersion"], lowest: oldestServed) {
+            return Reply.error(
+                id, .invalid, Reply.extensionTooOldMessage, reason: "extension_too_old")
+        }
         return Reply.capped(await request(message, id: id, command: command), id: id)
+    }
+
+    /// Whether `version` is a version below `lowestExtensionVersion`. Anything that is not
+    /// three dot-separated numbers is no version at all, and is served as today.
+    static func isTooOld(_ version: Any?, lowest: String) -> Bool {
+        func parts(_ text: String) -> [Int]? {
+            let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+            guard parts.count == 3, text.utf8.count <= 32 else { return nil }
+            let numbers = parts.compactMap { $0.allSatisfy(\.isASCII) ? Int($0) : nil }
+            return numbers.count == 3 && numbers.allSatisfy { $0 >= 0 } ? numbers : nil
+        }
+        guard let text = version as? String, let found = parts(text), let floor = parts(lowest)
+        else { return false }
+        return found.lexicographicallyPrecedes(floor)
     }
 
     private func request(_ envelope: Data, id: String, command: String) async -> Data {

@@ -1,6 +1,7 @@
 // The save flow, independent of Chrome: a `send` function stands in for the native port.
 import { buildSave, type ClickInfo, type SaveKind, STATUS_REQUEST } from "./request.ts";
 import {
+  appVersionFromStatus,
   type Connection,
   connectionFromFailure,
   connectionFromStatus,
@@ -21,6 +22,19 @@ export const HOST_NAME = "com.squurl.host";
  * save after all, saving again is harmless (the core reports a duplicate).
  */
 export const REPLY_TIMEOUT_MS = 30_000;
+
+/**
+ * `send`, with the extension's own version added to every message it carries (`extensionVersion`,
+ * native-host.md "Versions"), so the app can tell an extension too old for it.
+ */
+export function withExtensionVersion(send: Send, version: string): Send {
+  return (message) =>
+    send(
+      typeof message === "object" && message !== null && !Array.isArray(message)
+        ? { ...message, extensionVersion: version }
+        : message,
+    );
+}
 
 class Timeout extends Error {}
 
@@ -61,10 +75,14 @@ export async function save(
 export async function askStatus(
   send: Send,
   timeoutMs: number = REPLY_TIMEOUT_MS,
-): Promise<{ state: State; connection: Connection }> {
+): Promise<{ state: State; connection: Connection; appVersion?: string | undefined }> {
   try {
     const reply = await withTimeout(send, STATUS_REQUEST, timeoutMs);
-    return { state: stateFromStatus(reply), connection: connectionFromStatus(reply) };
+    return {
+      state: stateFromStatus(reply),
+      connection: connectionFromStatus(reply),
+      appVersion: appVersionFromStatus(reply),
+    };
   } catch (error) {
     const state = fromError(error);
     return { state, connection: connectionFromFailure(state) };

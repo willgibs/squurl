@@ -5,6 +5,7 @@ import SquurlModels
 enum Reply {
     static let notPairedMessage = "Turn on the browser extension in Squurl Settings."
     static let closedMessage = "Open Squurl to continue."
+    static let extensionTooOldMessage = "Update the Squurl extension to keep saving."
     static let spoolMessage =
         "Squurl is closed and its Inbox can't take more right now. Open Squurl to continue."
 
@@ -28,7 +29,7 @@ enum Reply {
     ) -> Data {
         var reply: [String: Any] = [
             "host": "status", "app": running ? "running" : "closed", "paired": paired,
-            "spooled": spooled,
+            "spooled": spooled, "appVersion": AppVersion.current,
         ]
         if let library { reply["library"] = ["id": library.id, "name": library.name] }
         return encode(reply)
