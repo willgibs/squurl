@@ -7,6 +7,10 @@ import type { Adapter, ClientSpec } from "../runner.ts";
 export interface ConnectableCore {
   /** Moves the core's clock forward (MockLibrary's injected clock), for `advanceDays`. */
   advanceClock?(ms: number): void;
+  /** The home folder the core sees (`${home}`), when it is not the runner's own. */
+  readonly home?: string;
+  /** The library's package as the core sees it (`${library}`). */
+  readonly libraryPath?: string;
   connect(spec: ClientSpec): {
     handle(request: unknown): Promise<ResponseEnvelope>;
     /** Events for this connection; returns a function that stops delivery. */
@@ -38,6 +42,8 @@ export function inProcessAdapter(name: string, fresh: () => ConnectableCore): Ad
       };
       for (const [key, spec] of Object.entries(clients)) if (!spec.later) open(key, spec);
       return {
+        ...(core.home ? { home: core.home } : {}),
+        ...(core.libraryPath ? { library: core.libraryPath } : {}),
         async send(client, request) {
           const connection = connections.get(client);
           if (!connection) throw new Error(`no client ${client}`);

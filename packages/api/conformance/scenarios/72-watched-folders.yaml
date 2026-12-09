@@ -1,0 +1,126 @@
+name: watched folders
+description: The app adds, changes and removes the folders Squurl watches. A new list is empty with iCloud Drive on; an added folder answers its record (its name, its path written with ~, leave by default, watching, nothing added yet, its own client of kind phone named after it). Each bad place is refused with its reason, in the contract's order; an agent, the command-line tool that asked for settings and the extension are refused as for any settings command. The places are the fixed table both cores share under the home.
+layer: service
+mockOnly: true
+covers: [inbox.folders, inbox.addFolder, inbox.updateFolder, inbox.removeFolder]
+clients:
+  agent: { kind: agent }
+  cli: { kind: cli, scopes: [read, settings] }
+  ext: { kind: extension, label: ext }
+steps:
+  - call: inbox.folders
+    expect: { result: { folders: [], iCloudDrive: "on" } }
+  - call: inbox.folders
+    as: agent
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: inbox.addFolder
+    as: cli
+    params: { path: "${home}/Watch/01" }
+    note: only the app can hold settings; the cli's request for it was dropped
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: inbox.removeFolder
+    as: ext
+    params: { id: wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { error: { code: SCOPE_DENIED } }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/note.txt" }
+    note: a file
+    expect: { error: { code: INVALID, details: { reason: not_a_folder } } }
+  - call: inbox.addFolder
+    params: { path: "${home}/Nowhere" }
+    note: nothing there
+    expect: { error: { code: INVALID, details: { reason: not_a_folder } } }
+  - call: inbox.addFolder
+    params: { path: "/" }
+    expect: { error: { code: INVALID, details: { reason: disk_root } } }
+  - call: inbox.addFolder
+    params: { path: "${home}" }
+    expect: { error: { code: INVALID, details: { reason: home_folder } } }
+  - call: inbox.addFolder
+    params: { path: "${library}" }
+    note: the library's own package
+    expect: { error: { code: INVALID, details: { reason: inside_library } } }
+  - call: inbox.addFolder
+    params:
+      { path: "${home}/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/Squurl" }
+    expect: { error: { code: INVALID, details: { reason: phone_folder } } }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/01" }
+    expect:
+      result:
+        folder:
+          {
+            id: { $type: string },
+            displayPath: "~/Watch/01",
+            name: "01",
+            after: leave,
+            kind: folder,
+            state: watching,
+            added: 0,
+            screenshots: false,
+            lastArrivedAt: { $absent: true },
+          }
+    save: { first: result.folder }
+  - call: clients.list
+    expect:
+      {
+        result:
+          {
+            clients:
+              {
+                $contains:
+                  { id: "${first.clientId}", kind: phone, name: "01", setup: watch_folder },
+              },
+          },
+      }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/01/" }
+    note: the same folder, written with a trailing slash
+    expect: { error: { code: CONFLICT, details: { reason: already_watched } } }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/02", after: trash }
+    expect: { result: { folder: { name: "02", after: trash } } }
+    save: { second: result.folder.id }
+  - call: inbox.folders
+    expect:
+      result: { folders: [{ id: "${first.id}" }, { id: "${second}" }], iCloudDrive: "on" }
+  - call: inbox.updateFolder
+    params: { id: "${first.id}", after: trash }
+    expect: { result: { folder: { id: "${first.id}", name: "01", after: trash } } }
+  - call: inbox.updateFolder
+    params: { id: "${first.id}", path: "${home}/Watch/02" }
+    expect: { error: { code: CONFLICT, details: { reason: already_watched } } }
+  - call: inbox.updateFolder
+    params: { id: "${first.id}", path: "/" }
+    expect: { error: { code: INVALID, details: { reason: disk_root } } }
+  - call: inbox.updateFolder
+    params: { id: "${first.id}", path: "${home}/Watch/03" }
+    note: a new place keeps the id, after, count and client; the name follows the place
+    expect:
+      result:
+        folder:
+          {
+            id: "${first.id}",
+            displayPath: "~/Watch/03",
+            name: "03",
+            after: trash,
+            added: 0,
+            clientId: "${first.clientId}",
+          }
+  - call: clients.list
+    expect: { result: { clients: { $contains: { id: "${first.clientId}", name: "03" } } } }
+  - call: inbox.updateFolder
+    params: { id: wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E, after: leave }
+    expect: { error: { code: NOT_FOUND } }
+  - call: inbox.removeFolder
+    params: { id: wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    expect: { error: { code: NOT_FOUND } }
+  - call: inbox.removeFolder
+    params: { id: "${second}" }
+    expect: { result: { folder: { id: "${second}", name: "02" } } }
+  - call: inbox.folders
+    expect: { result: { folders: [{ id: "${first.id}", name: "03" }] } }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/02" }
+    note: a removed folder's place can be added again
+    expect: { result: { folder: { name: "02", after: leave } } }

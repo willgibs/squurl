@@ -16,6 +16,7 @@ import type {
   PairingRequest,
   Scope,
 } from "@squurl/api/types";
+import { MockFolders } from "./folders.ts";
 import type { Context, MockClient, MockLibrary } from "./library.ts";
 import { MockError } from "./store.ts";
 
@@ -218,6 +219,8 @@ export class MockService {
   browsers: ExtensionBrowser[] = MOCK_BROWSERS.map((b) => ({ ...b }));
   /** Set for an app that runs from a place that will vanish: no browser can be turned on or off. */
   browsersBlocked: ExtensionBlocked | undefined = undefined;
+  /** Folders Squurl watches and the iPhone's folder. Stories call `folders.set` with fixtures. */
+  readonly folders: MockFolders;
   private requests = 0;
   /**
    * The rate limit's clock, in ms, apart from the library's (which moves 1 ms a call). Tests set
@@ -232,6 +235,7 @@ export class MockService {
     options: { agentAccess: boolean },
   ) {
     this.agentAccess = options.agentAccess;
+    this.folders = new MockFolders(lib, this);
   }
 
   /** The active record with this label, if any. */
