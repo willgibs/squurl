@@ -49,7 +49,7 @@ for pin in $(python3 -I -c 'import json, sys; print(" ".join(p["location"].rstri
 done
 
 # Everything temporary lives in $T; the trap removes it. mktemp's failure must not leave T empty.
-TMADE="$(mktemp -d "${TMPDIR:-/tmp}/squrel.XXXXXX")" || TMADE=""
+TMADE="$(mktemp -d "${TMPDIR:-/tmp}/squurl-release.XXXXXX")" || TMADE=""
 T="$([ -n "$TMADE" ] && cd "$TMADE" && pwd -P)" || T=""
 [ -n "$T" ] || refuse "error: no temporary folder"
 SERVER_PID="" PORT="" MNT="" FAILS=0
@@ -91,8 +91,9 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 
 say "== build (Release, from this tree; Swift packages only from what is already fetched)"
 LOG="$T/build.log"
+# pnpm checks the registry for a newer pnpm unless told not to: no network call.
 {
-  pnpm build &&
+  npm_config_update_notifier=false pnpm build &&
     swift build -c release --disable-keychain --only-use-versions-from-resolved-file --package-path native &&
     xcodegen generate --spec native/App/project.yml --project native/App --quiet &&
     xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Release \

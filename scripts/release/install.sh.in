@@ -33,12 +33,13 @@ if [ -e "$APP" ]; then
   FOUND="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" 2>/dev/null)"
   FOUND_BUILD="$(/usr/bin/plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist" 2>/dev/null)"
   case "$FOUND_BUILD" in '' | *[!0-9]*) FOUND_BUILD=0 ;; esac
-  if /usr/bin/pgrep -f "$APP/Contents/MacOS/" >/dev/null 2>&1; then
-    fail "Squurl is open. Quit it, then run this again."
-  fi
   if [ "$FOUND_BUILD" -ge "$BUILD" ]; then
     say "Squurl $FOUND is already installed; it is not older than $VERSION. Nothing was changed."
     exit 0
+  fi
+  # Only an older Squurl is replaced, and only when it is not running.
+  if /usr/bin/pgrep -f "$APP/Contents/MacOS/" >/dev/null 2>&1; then
+    fail "Squurl is open. Quit it, then run this again."
   fi
 fi
 

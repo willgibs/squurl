@@ -189,8 +189,12 @@ function main(argv: string[]): void {
   switch (cmd) {
     case "number": {
       const n = buildNumber(arg(0));
+      // The value is echoed with control and invisible characters shown as "?", so a typed
+      // escape sequence or direction override cannot rewrite the terminal's line.
       if (n === null)
-        throw new Refusal(`${arg(0)} is not a version as people write it, like 1.0 or 1.0.1.`);
+        throw new Refusal(
+          `${arg(0).replace(/[\p{Cc}\p{Cf}]/gu, "?")} is not a version as people write it, like 1.0 or 1.0.1.`,
+        );
       console.log(n);
       return;
     }

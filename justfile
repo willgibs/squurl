@@ -150,8 +150,9 @@ bench mode="judge":
 # Every file of a release under dist/<version>/, signed with SQUURL_SIGN_IDENTITY and
 # SQUURL_UPDATE_KEY_FILE; publishes nothing (docs/adr/0012-release-files-and-where-they-are-served.md).
 # `just release --rehearsal <version>` makes them signed ad hoc in a temporary folder and checks them.
+[positional-arguments]
 release *args:
-    scripts/release/release.sh {{ args }}
+    scripts/release/release.sh "$@"
 
 # Once, by hand: the disk image's layout tool, pinned with hashes. The one step of a release that goes online.
 release-tools:

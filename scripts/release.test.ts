@@ -41,8 +41,33 @@ describe("versions", () => {
     expect(buildNumber("1.0")).toBe(10000);
     expect(buildNumber("0.9")).toBe(900);
     expect(buildNumber("1.2.3")).toBe(10203);
-    for (const bad of ["1", "1.0.0.0", "1.100", "v1.0", "1.0 "])
+    for (const bad of [
+      "1",
+      "1.0.0.0",
+      "1.100",
+      "v1.0",
+      "1.0 ",
+      "1.0\n",
+      "1.0\u001b[31m",
+      "\u202e1.0",
+      "1.\u200b0",
+      "\uff11.\uff10",
+      `${"1".repeat(500)}.0`,
+      "../1.0",
+    ])
       expect(buildNumber(bad)).toBeNull();
+  });
+
+  it("are taken by `just release` as one argument, never as shell, and echoed without control characters", () => {
+    const r = spawnSync("just", ["release", "1.0\u001b[2J; echo INJECTED"], {
+      cwd: HERE,
+      encoding: "utf8",
+    });
+    expect(r.stdout).not.toContain("INJECTED");
+    expect(r.stderr).toContain(
+      "1.0?[2J; echo INJECTED is not a version as people write it, like 1.0 or 1.0.1.\n",
+    );
+    expect(r.status).not.toBe(0);
   });
 });
 
@@ -56,9 +81,31 @@ describe("the refusals", () => {
   const SHA = "0123456789abcdef0123456789abcdef01234567";
 
   function repo(
-    o: { version?: string; publicKey?: string; last?: string | null; entry?: string } = {},
+    o: {
+      version?: string;
+      publicKey?: string;
+      last?: string | null;
+      entry?: string;
+      tools?: "dmgbuild" | "sign_update";
+    } = {},
   ): string {
     const dir = mkdtempSync(join(T, "repo-"));
+    // Stand-ins for the tools, so the refusals after them can be reached; git ignores them.
+    if (o.tools) {
+      writeFileSync(join(dir, ".gitignore"), "tools/release/.venv/\nnative/.build/\n");
+      const stub = (path: string) => {
+        mkdirSync(join(dir, path, ".."), { recursive: true });
+        writeFileSync(join(dir, path), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+      };
+      stub("tools/release/.venv/bin/dmgbuild");
+      if (o.tools === "sign_update")
+        stub("native/.build/artifacts/sparkle/Sparkle/bin/sign_update");
+      mkdirSync(join(dir, "native"), { recursive: true });
+      writeFileSync(
+        join(dir, "native/Package.resolved"),
+        JSON.stringify({ pins: [{ location: "https://github.com/sparkle-project/Sparkle" }] }),
+      );
+    }
     mkdirSync(join(dir, "scripts"));
     symlinkSync(HERE, join(dir, "scripts/release"));
     mkdirSync(join(dir, "native/App"), { recursive: true });
@@ -182,6 +229,16 @@ describe("the refusals", () => {
       "the release tools missing",
       () => release(repo(), good),
       "The release tools are missing. Run just release-tools first.",
+    ],
+    [
+      "Sparkle's tools missing",
+      () => release(repo({ tools: "dmgbuild" }), good),
+      "sign_update is not in native/.build/artifacts/sparkle/Sparkle/bin. Fetch the Swift packages first: just resolve-native.",
+    ],
+    [
+      "a Swift package not fetched",
+      () => release(repo({ tools: "sign_update" }), good),
+      "Fetch the Swift packages first: just resolve-native.",
     ],
   ])("refuses %s", (_name, act, sentence) => {
     const r = act();
@@ -417,6 +474,24 @@ describe("install.sh", () => {
       });
       expect(r.err).toBe("Squurl is open. Quit it, then run this again.\n");
       expect(r.code).toBe(1);
+    } finally {
+      child?.kill();
+    }
+  });
+
+  it("says a running Squurl that is not older is already installed", async () => {
+    let child: ReturnType<typeof spawn> | undefined;
+    try {
+      const r = await install(publish("1.0"), {
+        setup: (apps) => {
+          const a = app(apps, "1.0", "/bin/sleep");
+          child = spawn(join(a, "Contents/MacOS/Squurl"), ["30"], { stdio: "ignore" });
+        },
+      });
+      expect(r.out).toBe(
+        "Squurl 1.0 is already installed; it is not older than 1.0. Nothing was changed.\n",
+      );
+      expect(r.code).toBe(0);
     } finally {
       child?.kill();
     }
