@@ -16,6 +16,8 @@ import { collectionDot, plural } from "./messages.ts";
 import { PlaceNote } from "./PlaceNote.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
+import { UpdateNote } from "./UpdateNote.tsx";
+import type { UpdateNoteView } from "./updates.ts";
 import {
   collectionOf,
   collectionView,
@@ -49,6 +51,8 @@ export interface RailProps {
   temporaryPlace?: boolean;
   /** The card's "Show in Finder"; absent where the host cannot show the app. */
   onShowApp?: (() => void) | undefined;
+  /** The note when an update is ready or was not installed (round 18, R18-3 B). */
+  update?: UpdateNoteView | null;
   /** Collections an agent app changed (round 12, board 1, w7 and w8): a dot on their rows. */
   marks?: ReadonlyMap<CollectionID, CollectionMark>;
 }
@@ -166,6 +170,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
         <div className="sq-shell-rail-foot">
           {props.temporaryPlace ? <PlaceNote onShow={props.onShowApp} /> : null}
           {props.reading ? <ReadingNote reading={props.reading} /> : null}
+          {props.update ? <UpdateNote key={props.update.key} note={props.update} /> : null}
           {FOOT_VIEWS.map(row)}
         </div>
       </RailNav>

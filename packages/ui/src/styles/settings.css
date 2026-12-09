@@ -596,6 +596,109 @@
     font: var(--sq-type-body);
     color: var(--sq-text-secondary);
   }
+  /* About's two groups (What's new; the site) sit apart as the board's boxes do (round 13). */
+  .sq-settings-page .sq-agents-panel + .sq-agents-panel {
+    margin-top: 22px;
+  }
+  button.sq-settings-link {
+    width: 100%;
+    text-align: start;
+  }
+  /* Updates (round 16, A): two buttons side by side at the row's end; while a check runs, the
+     board's 14 px ring in their place. */
+  .sq-settings-actions {
+    display: flex;
+    flex: none;
+    gap: 8px;
+  }
+  .sq-settings-spinner {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-inline-end: 4px;
+    border: 2px solid var(--sq-line-in-capsule);
+    border-top-color: var(--sq-text-primary);
+    border-radius: 50%;
+    box-sizing: border-box;
+    animation: sq-settings-spin 0.9s linear infinite;
+  }
+  @keyframes sq-settings-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sq-settings-spinner {
+      animation: none;
+    }
+  }
+  /* What's new (round 13, R13-3 A, w2): "‹ About", the newest version's notes in a box, earlier
+     versions as rows that unfold, and the site's page of every version at the foot. */
+  .sq-whatsnew-back {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: 2px;
+    height: 24px;
+    margin: 0 0 6px -4px;
+    padding-inline-end: 4px;
+    border-radius: var(--sq-radius-row);
+    font: var(--sq-type-caption);
+    font-weight: var(--sq-weight-medium);
+    color: var(--sq-text-primary);
+  }
+  .sq-whatsnew-back .sq-icon {
+    width: 14px;
+    height: 14px;
+  }
+  .sq-whatsnew-back:focus-visible,
+  .sq-whatsnew-all:focus-visible {
+    outline: none;
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-whatsnew-latest {
+    padding: 14px 16px 10px;
+  }
+  .sq-whatsnew-version {
+    display: flex;
+    align-items: baseline;
+    margin: 0 0 8px;
+    font: var(--sq-type-card-title);
+  }
+  .sq-whatsnew-date {
+    margin-inline-start: auto;
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
+  .sq-whatsnew-list {
+    margin: 0;
+    padding-inline-start: 18px;
+    font: var(--sq-type-body);
+  }
+  .sq-whatsnew-list li {
+    margin-bottom: 4px;
+  }
+  .sq-whatsnew-earlier + .sq-whatsnew-earlier {
+    box-shadow: inset 0 0.5px 0 var(--sq-line-divider);
+  }
+  .sq-whatsnew-unfolded {
+    padding: 0 16px 10px;
+  }
+  .sq-whatsnew-chevron {
+    display: flex;
+    color: var(--sq-icon-default);
+  }
+  .sq-whatsnew-chevron[data-open] {
+    transform: rotate(90deg);
+  }
+  .sq-whatsnew-foot {
+    margin: 16px 0 0;
+    font: var(--sq-type-body);
+  }
+  .sq-whatsnew-all {
+    border-radius: var(--sq-radius-row);
+    color: var(--sq-text-primary);
+  }
   /* Browser (board R11-4, w2 and w6): a row is the board's 60 px, its 24 px letter tile (radius 6)
      beside the name and the state line under both; the note leads the page while the app runs
      from a temporary place. The tile is the built one, in its size on the board. */

@@ -69,6 +69,14 @@
 .sq-shell-place .sq-button[data-variant="neutral"]:hover {
   background: var(--sq-button-neutral-hover);
 }
+/* Round 18 (R18-3 B, w2 and w6): the note when an update is ready or was not installed, built as
+   the place card, under the reading note; its two buttons stack as the board draws them. */
+.sq-shell-update-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 /* Board R12-2 (w9): the note while many pictures wait to be read, above Hidden and Trash. The
    bar's track is the built video track (the board's own track has no token). The bar changes
    without animation. */

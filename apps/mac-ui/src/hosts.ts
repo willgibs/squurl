@@ -8,7 +8,9 @@ import type {
   HostIntake,
   HostPreferences,
   HostServices,
+  HostUpdates,
   SettingsControls,
+  UpdateState,
 } from "@squurl/app";
 import { browserPreferences, sampleHost } from "@squurl/app/sample";
 import {
@@ -68,7 +70,86 @@ export function macIntake(bridge: SquurlBridge): HostIntake {
  * closes it, as Settings… does in any Mac app; the controls ignore it while consent is asked.
  */
 export function macSettings(bridge: SquurlBridge): (controls: SettingsControls) => () => void {
-  return (controls) => bridge.subscribe("shell.settings", () => controls.open());
+  return (controls) =>
+    bridge.subscribe("shell.settings", (payload) => {
+      // "Check for Updates…" sends `{ page: "general" }`; Settings… sends nothing.
+      let page: unknown;
+      try {
+        page = (JSON.parse(payload) as { page?: unknown } | null)?.page;
+      } catch {
+        page = undefined;
+      }
+      if (page === "general") controls.open("general");
+      else controls.open();
+    });
+}
+
+const PHASES = new Set(["off", "idle", "checking", "downloading", "ready", "installing", "failed"]);
+const REASONS = new Set([null, "not-set-up", "not-in-applications"]);
+const ERRORS = new Set([null, "offline", "bad-signature", "other"]);
+const text = (v: unknown): v is string => typeof v === "string";
+const textOrNull = (v: unknown): v is string | null => v === null || typeof v === "string";
+
+/** The update state from the shell's JSON (BRIDGE.md, "Updates"), or null when it is not one. */
+export function readUpdateState(json: string): UpdateState | null {
+  let s: Record<string, unknown>;
+  try {
+    s = JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (!s || typeof s !== "object") return null;
+  const ok =
+    PHASES.has(s.phase as string) &&
+    REASONS.has(s.reason as string | null) &&
+    ERRORS.has(s.error as string | null) &&
+    typeof s.automatic === "boolean" &&
+    typeof s.noteDismissed === "boolean" &&
+    text(s.current) &&
+    textOrNull(s.available) &&
+    textOrNull(s.lastChecked) &&
+    textOrNull(s.updatedFrom);
+  if (!ok) return null;
+  const { phase, reason, automatic, current, available, lastChecked, error } = s;
+  const { noteDismissed, updatedFrom } = s;
+  return {
+    phase,
+    reason,
+    automatic,
+    current,
+    available,
+    lastChecked,
+    error,
+    noteDismissed,
+    updatedFrom,
+  } as UpdateState;
+}
+
+/**
+ * Squurl's own updates through the shell (BRIDGE.md, "Updates"): its six commands and the
+ * `shell.updateChanged` event. A state that cannot be read is not passed on.
+ */
+export function macUpdates(bridge: SquurlBridge): HostUpdates {
+  const send = async (command: string, payload: unknown = {}) => {
+    await bridge.request(command, JSON.stringify(payload));
+  };
+  return {
+    state: async () => {
+      const state = readUpdateState(await bridge.request("shell.updateState", "{}"));
+      if (!state) throw new Error("the update state could not be read");
+      return state;
+    },
+    onChange: (listener) =>
+      bridge.subscribe("shell.updateChanged", (payload) => {
+        const state = readUpdateState(payload);
+        if (state) listener(state);
+      }),
+    check: () => send("shell.checkForUpdates"),
+    setAutomatic: (on) => send("shell.setAutomaticUpdateChecks", { on }),
+    restart: () => send("shell.restartToUpdate"),
+    dismissNote: (version) => send("shell.dismissUpdateNote", { version }),
+    acknowledgeUpdated: () => send("shell.acknowledgeUpdated"),
+  };
 }
 
 /**
@@ -156,6 +237,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     intake: macIntake(bridge),
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),
+    updates: macUpdates(bridge),
     ...macCommands(bridge),
     reveal: async (id) => {
       await bridge.request("shell.reveal", JSON.stringify({ itemId: id }));

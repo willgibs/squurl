@@ -101,6 +101,7 @@ import {
 } from "./States.tsx";
 import { showItemView } from "./show-item.ts";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
+import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
 import {
@@ -513,6 +514,47 @@ export function Shell({
     }),
     [host],
   );
+  // Squurl's own updates (round 18): the note at the rail's foot and the toast once after one.
+  const update = useUpdateState(host);
+  // Notes put away with "Later" in this run, by note and version.
+  const [later, setLater] = useState<ReadonlySet<string>>(() => new Set());
+  const updates = host.updates;
+  const noteWords = updateNote(update, later);
+  const version = update?.available ?? "";
+  const { key: nk, title: nt, text: nx, act: na } = noteWords ?? {};
+  const note = useMemo<UpdateNoteView | null>(() => {
+    if (!nk || !nt || !nx || !na || !updates) return null;
+    const ready = nk.startsWith("ready:");
+    return {
+      key: nk,
+      title: nt,
+      text: nx,
+      act: na,
+      // A refused restart or check says nothing: no board gives words for it.
+      onAct: () => void (ready ? updates.restart() : updates.check()).catch(() => {}),
+      onLater: () => {
+        setLater((was) => new Set(was).add(nk));
+        // The ready note is put away for its version; the failed one only for this run.
+        if (ready) void updates.dismissNote(version).catch(() => {});
+      },
+    };
+  }, [nk, nt, nx, na, version, updates]);
+  // Said once when a note appears, as the reading note is.
+  const said = note ? `${note.title}. ${note.text}` : null;
+  useEffect(() => {
+    if (said) announce(said);
+  }, [said, announce]);
+  const toastTitle = updatedToast(update);
+  const toasted = useRef(false);
+  useEffect(() => {
+    if (!toastTitle || toasted.current || !updates) return;
+    toasted.current = true;
+    toasts.add({
+      title: toastTitle,
+      actionProps: { children: "What’s new", onClick: () => settings.current?.openWhatsNew?.() },
+    });
+    void updates.acknowledgeUpdated().catch(() => {});
+  }, [toastTitle, updates, toasts]);
   const setAgentsOpen = agents.setOpen;
   const openAgentsPage = useCallback(() => {
     setAgentsOpen(false);
@@ -1534,6 +1576,7 @@ export function Shell({
           reading={snap?.reading ?? null}
           temporaryPlace={!!place}
           onShowApp={onShowApp}
+          update={note}
           marks={changed.marks}
         />
         <div className="sq-shell-toolbar-wrap">
