@@ -27,6 +27,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, chromium, expect, test, type Worker } from "@playwright/test";
 import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
+import { APP_VERSION_PATTERN } from "../src/state.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const extensionDir = resolve(here, "../.output/chrome-mv3-e2e");
@@ -302,7 +303,7 @@ test("(d) status as the button asks it: running, paired, this library, nothing s
   expect(await rawStatus(dev)).toEqual({
     host: "status",
     app: "running",
-    appVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/),
+    appVersion: expect.stringMatching(APP_VERSION_PATTERN),
     paired: true,
     library: { id: libraryId, name: expect.any(String) },
     spooled: 0,
@@ -413,7 +414,7 @@ test("(b) with nothing listening the save is queued in this run's Inbox", async 
   expect(await rawStatus(dev)).toEqual({
     host: "status",
     app: "closed",
-    appVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/),
+    appVersion: expect.stringMatching(APP_VERSION_PATTERN),
     paired: true,
     spooled: 0,
   });

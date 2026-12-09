@@ -122,15 +122,20 @@ export function connectionFromFailure(state: State): Connection {
 }
 
 /**
+ * What a version of the app looks like: two or three numbers of one to four digits joined by dots,
+ * written as people say it ("0.9", "1.0", "1.0.1"). The same rule is held by `Version` in the
+ * site's release schema (apps/site/src/build/release.ts) and by `AppVersion.swift`.
+ */
+export const APP_VERSION_PATTERN = /^\d{1,4}(\.\d{1,4}){1,2}$/;
+
+/**
  * The app's version from a status reply (`appVersion`), or undefined when the app is older than
  * the field or the value is not one: an unknown version, never an error.
  */
 export function appVersionFromStatus(reply: unknown): string | undefined {
   if (!isObj(reply)) return undefined;
   const version = reply["appVersion"];
-  return typeof version === "string" && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(version)
-    ? version
-    : undefined;
+  return typeof version === "string" && APP_VERSION_PATTERN.test(version) ? version : undefined;
 }
 
 /** The state after a status question (`{host:"status"}`). */
