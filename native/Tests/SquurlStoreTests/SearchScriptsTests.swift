@@ -174,27 +174,24 @@ import Testing
         #expect(read.count == 500 && read.dropFirst().allSatisfy(\.joined) && !read[0].joined)
         #expect(words(String(repeating: "é", count: 500)) == [String(repeating: "e", count: 500)])
         #expect(SearchWords.phrases("東京、大阪 東京") == ["東 京", "大 阪"])
-    }
-
-    /// Composition's edges (Swift's `==` treats canonically equal strings as equal, so the
-    /// code points are compared).
-    @Test func edgesOfComposition() {
-        let read = { (text: String) in
+        // Composition (Swift's `==` treats canonically equal strings as equal, so the code
+        // points are compared).
+        let points = { (text: String) in
             SearchWords.words(text).map { $0.text.unicodeScalars.map(\.value) }
         }
-        #expect(read("\u{304B}\u{3099}") == [[0x304C]])  // か followed by U+3099 reads が.
-        #expect(read("e\u{301}") == [[0x65]])  // A Latin letter still reads without its mark.
-        #expect(read("\u{FF76}\u{3099}") == [[0x30AC]])  // Half-width ｶ with U+3099 reads ガ.
-        #expect(read("\u{3099}") == [])  // A lone U+3099 is not read.
+        #expect(points("\u{304B}\u{3099}") == [[0x304C]])  // か followed by U+3099 reads が.
+        #expect(points("e\u{301}") == [[0x65]])  // A Latin letter still reads without its mark.
+        #expect(points("\u{FF76}\u{3099}") == [[0x30AC]])  // Half-width ｶ with U+3099 reads ガ.
+        #expect(points("\u{3099}") == [])  // A lone U+3099 is not read.
         // At most 30 marks are composed with one character, Unicode's stream-safe bound: U+3099
         // is ordered before the grave accents and composed as the thirtieth mark, not the 31st.
         let graves = { (count: Int) in
             "\u{304B}" + String(repeating: "\u{300}", count: count) + "\u{3099}"
         }
-        #expect(read(graves(29)).first?.first == 0x304C)
-        #expect(read(graves(30)).first?.first == 0x304B)
+        #expect(points(graves(29)).first?.first == 0x304C)
+        #expect(points(graves(30)).first?.first == 0x304B)
         // A supplementary character keeps its own number (CoreFoundation's form C would read
         // U+10041 followed by U+0301 as U+00C1).
-        #expect(read("\u{10041}\u{301}") == [[0x10041, 0x301]])
+        #expect(points("\u{10041}\u{301}") == [[0x10041, 0x301]])
     }
 }
