@@ -9,13 +9,12 @@ public enum SpoolCommand: String, Sendable, Hashable, CaseIterable {
 
 /// Which root an entry was found in; it decides which source may write there and the limits.
 public enum SpoolRootKind: Sendable, Hashable {
-    /// `~/Library/Application Support/Squurl/Inbox/`, written by the native host.
+    /// `~/Library/Application Support/Squurl/Inbox/`, written by the native host. (The iPhone
+    /// saves plain files into a folder Squurl watches, never spool entries.)
     case local
-    /// iCloud Drive `Squurl/Inbox/`, written by the iPhone Shortcut.
-    case iCloud
 
     /// The only source allowed to write in this root.
-    var source: API.InboxSource { self == .local ? .extension : .phone }
+    var source: API.InboxSource { .extension }
 }
 
 /// The limits of `docs/protocols/inbox-spool.md` ("Limits").
@@ -28,7 +27,7 @@ public enum SpoolLimits {
     /// The largest payload sent back to the core as a `data` input: the contract caps
     /// `base64` at 28,000,000 characters, which is 21,000,000 bytes. Larger goes as a `file`.
     public static let dataInputBytes = 21_000_000
-    /// One payload file in the iCloud root or a watch folder.
+    /// One payload file outside the local root (none is read today).
     public static let remotePayloadBytes: Int64 = 2 << 30
     public static let entryBytes: Int64 = 4 << 30
     /// Arrays and objects inside one another in `entry.json` or `failure.json`, counted by
@@ -257,8 +256,7 @@ public struct SpoolEntry: Sendable, Hashable {
     /// item is named and typed as a relayed save would be. A payload the `data` input cannot
     /// carry (over `dataBytes`, past the request's room, or unreadable) becomes a contract `file`
     /// input naming it instead, which takes the name from the path and drops `mime` and
-    /// `fileName`: it still imports. A `phone` entry's input without `fileName` keeps the
-    /// payload's name, as the `file` input gave it. Inputs without `capturedAt` get the
+    /// `fileName`: it still imports. Inputs without `capturedAt` get the
     /// entry's `createdAt`, and `force` is dropped.
     public func commandParams(
         folder: String, dataBytes: Int = SpoolLimits.dataInputBytes,
@@ -300,7 +298,6 @@ public struct SpoolEntry: Sendable, Hashable {
             let base64 = bytes.base64EncodedString()
             fields["kind"] = .string("data")
             fields["file"] = nil
-            if fields["fileName"] == nil, source == .phone { fields["fileName"] = .string(name) }
             if fields["capturedAt"] == nil { fields["capturedAt"] = captured }
             fields["base64"] = .string("")
             // The encoder writes "/" as "\/": base64 grows by one byte per slash.

@@ -1,7 +1,6 @@
 name: iphone folder
 description: The app sets up the iPhone's folder in iCloud Drive with kind phone and no path. It is always trash, answered after the folders, has its own client of kind phone named iPhone, is set up once, and cannot be changed; a path or an after other than trash with kind phone is an invalid parameter. Removing and restoring it works as for a folder.
 layer: service
-mockOnly: true
 covers:
   [inbox.addFolder, inbox.updateFolder, inbox.removeFolder, inbox.restoreFolder, inbox.folders]
 steps:

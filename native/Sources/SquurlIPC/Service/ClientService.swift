@@ -66,6 +66,9 @@ public final class ClientService: Sendable {
         /// `helperPath` and `appBundle`'s place, so a host that names none never reaches a real
         /// browser's folder.
         public var browsers: BrowserSwitch.Setup?
+        /// Where the Mac saves screenshots (`com.apple.screencapture`'s `location`), read each
+        /// time `inbox.folders` is asked for; nil is the Desktop. Tests replace it.
+        public var screenshots: @Sendable () -> String? = WatchedFolders.screenshotLocation
         /// Tests only: called before each file step, to simulate a crash there.
         var fault: FaultHook?
         /// Tests only: how `library.storage` measures the folder.
@@ -147,6 +150,8 @@ public final class ClientService: Sendable {
     let size: LibrarySize?
     /// Which browsers the extension is on in (`extension.*`).
     public let browsers: BrowserSwitch
+    /// The folders Squurl watches (`inbox.folders` and the commands that change the list).
+    let watched: WatchedFolders
     let state: Mutex<State>
     let host = Mutex(Host())
 
@@ -177,6 +182,10 @@ public final class ClientService: Sendable {
                     } ?? configuration.folder).appending(path: "SquurlNativeHost"),
                     place: { appBundle.flatMap { AppPlace.transient($0) } }),
             origins: configuration.extensionOrigins, log: configuration.log)
+        watched = WatchedFolders(
+            support: configuration.folder.path, home: configuration.home,
+            library: configuration.library, screenshots: configuration.screenshots,
+            log: configuration.log)
         var initial = State()
         do {
             let registry = try files.load()

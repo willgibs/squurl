@@ -15,6 +15,7 @@
         let service: ClientService
         let core: Core
         let importer: InboxImporter
+        let watcher: FolderWatcher
         let server: SocketServer
         let join: ServiceJoin
 
@@ -36,6 +37,15 @@
                 clients: { source in await Self.inboxClient(source, service: service, app: app) },
                 log: RPCHost.log)
             try importer.spool.prepare()
+            watcher = FolderWatcher(
+                core: core,
+                configuration: FolderWatcher.Configuration(
+                    stateFile: folder.appending(path: "Inbox/watch-state.json")),
+                arrived: { [service] a in
+                    service.folderArrived(
+                        API.WatchedFolderID(unchecked: a.folderId), count: a.count,
+                        itemIds: a.itemIds, at: a.at)
+                }, log: RPCHost.log)
             let location = SocketLocation(supportFolder: folder.path, fallbackFolder: nil)
             let lock = try InstanceLock.acquire(location)
             join = ServiceJoin(service: service, opener: CoreOpener(core: core))
@@ -45,10 +55,12 @@
             join.attach(server)
             service.setInbox(ImporterInbox(importer: importer))
             // As the app does at launch: import what is waiting in the Inbox, then rescan.
-            Task { [importer] in
+            Task { [importer, watcher, service] in
                 do { try await importer.start() } catch {
                     RPCHost.log("the Inbox importer did not start: \(error)")
                 }
+                watcher.start()
+                await service.setFolderWatcher(WatcherLink(watcher: watcher))
             }
         }
 
@@ -110,6 +122,22 @@
     }
 
     /// The Inbox commands answered by the importer.
+    /// The service's list, handed to the watcher.
+    struct WatcherLink: FolderWatching {
+        let watcher: FolderWatcher
+
+        func watch(_ places: [WatchedPlace]) async {
+            await watcher.watch(
+                places.map {
+                    FolderWatcher.Folder(
+                        id: $0.id.rawValue, path: $0.path, trash: $0.trash,
+                        client: InboxClient(
+                            id: $0.clientId, name: $0.clientName, kind: .phone,
+                            scopes: $0.scopes))
+                })
+        }
+    }
+
     struct ImporterInbox: InboxCommands {
         let importer: InboxImporter
 

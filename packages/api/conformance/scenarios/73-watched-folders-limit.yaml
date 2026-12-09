@@ -1,7 +1,6 @@
 name: watched folders limit
 description: The list holds at most sixteen folders; the iPhone's folder is beside them. With sixteen, adding one already watched is refused as already watched before the limit is checked, another is refused as too many, the iPhone can still be set up, and a removed folder cannot be restored while the list is full.
 layer: service
-mockOnly: true
 covers: [inbox.addFolder, inbox.removeFolder, inbox.restoreFolder]
 steps:
   - call: inbox.addFolder

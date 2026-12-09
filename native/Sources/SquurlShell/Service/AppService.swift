@@ -106,6 +106,8 @@ public final class AppService: Sendable {
     public let join: ServiceJoin
     /// Nil when no library opened: nothing is imported until one does (the next launch).
     public let importer: InboxImporter?
+    /// Adds what appears in the folders Squurl watches; nil when no library opened.
+    public let watcher: FolderWatcher?
     public let browser: BrowserExtension
     let server: SocketServer
     let lock: InstanceLock
@@ -185,6 +187,15 @@ public final class AppService: Sendable {
                 log: { Self.log.error("inbox: \($0, privacy: .public)") })
         }
         self.importer = importer
+        let watcher = library.map { library in
+            FolderWatcher(
+                core: library.core,
+                configuration: FolderWatcher.Configuration(
+                    stateFile: paths.inbox.appending(path: "watch-state.json")),
+                arrived: { WatcherLink.arrived($0, service: service) },
+                log: { Self.log.error("watch: \($0, privacy: .public)") })
+        }
+        self.watcher = watcher
         let join = ServiceJoin(service: service, opener: LibraryOpener(library: library))
         self.join = join
         // Hooks and the Inbox before the first connection is accepted, so a pairing request
@@ -206,6 +217,10 @@ public final class AppService: Sendable {
         }
         do { try await importer.start() } catch {
             Self.log.error("the Inbox importer did not start: \(error, privacy: .public)")
+        }
+        if let watcher {
+            watcher.start()
+            await service.setFolderWatcher(WatcherLink(watcher: watcher))
         }
         await browser.launch(developmentExtension: developmentExtension, service: self)
         Self.log.notice("serving the socket")
@@ -281,6 +296,7 @@ public final class AppService: Sendable {
     public func stop() async {
         stopServing()
         await importer?.stop()
+        await watcher?.stop()
         eventSink.finish()
     }
 
@@ -340,6 +356,27 @@ struct LibraryOpener: CoreSessionOpener {
             try await library.core.openSession(
                 id: client.id, name: client.name, kind: client.kind, scopes: client.scopes,
                 options: SessionOptions(allowedCommands: client.allowedCommands)))
+    }
+}
+
+/// The service's list, handed to the watcher; its arrivals, handed back.
+struct WatcherLink: FolderWatching {
+    let watcher: FolderWatcher
+
+    func watch(_ places: [WatchedPlace]) async {
+        await watcher.watch(
+            places.map {
+                FolderWatcher.Folder(
+                    id: $0.id.rawValue, path: $0.path, trash: $0.trash,
+                    client: InboxClient(
+                        id: $0.clientId, name: $0.clientName, kind: .phone, scopes: $0.scopes))
+            })
+    }
+
+    static func arrived(_ a: FolderWatcher.Arrival, service: ClientService) {
+        service.folderArrived(
+            API.WatchedFolderID(unchecked: a.folderId), count: a.count, itemIds: a.itemIds,
+            at: a.at)
     }
 }
 

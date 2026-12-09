@@ -137,6 +137,26 @@ extension ClientService {
             return await run(API.Commands.InboxDiscard.self, request, id, caller) {
                 try await self.inbox().discard($0)
             }
+        case API.Commands.InboxFolders.info.name:
+            return await run(API.Commands.InboxFolders.self, request, id, caller) { _ in
+                self.folders()
+            }
+        case API.Commands.InboxAddFolder.info.name:
+            return await run(API.Commands.InboxAddFolder.self, request, id, caller) {
+                try await self.addFolder($0)
+            }
+        case API.Commands.InboxUpdateFolder.info.name:
+            return await run(API.Commands.InboxUpdateFolder.self, request, id, caller) {
+                try await self.updateFolder($0)
+            }
+        case API.Commands.InboxRemoveFolder.info.name:
+            return await run(API.Commands.InboxRemoveFolder.self, request, id, caller) {
+                try await self.removeFolder($0)
+            }
+        case API.Commands.InboxRestoreFolder.info.name:
+            return await run(API.Commands.InboxRestoreFolder.self, request, id, caller) {
+                try await self.restoreFolder($0)
+            }
         default:
             // A service command added to the contract but not routed here yet.
             return Self.encode(id: id, ServiceError(.unknownCommand, "unknown command \(name)"))
@@ -304,7 +324,7 @@ extension ClientService {
     /// Adds an active record and, for a socket client, writes its credential file first: a
     /// crash after the file but before the registry leaves a file nobody accepts, which the
     /// next launch removes. Never changes agent access.
-    private func add(
+    func add(
         kind: API.ClientKind, label: String, name: String, scopes: [API.Scope],
         setup: API.ClientSetup, to registry: inout Registry
     ) throws -> StoredClient {

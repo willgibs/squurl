@@ -348,6 +348,8 @@ export function socketAdapter(options: SocketOptions): Adapter {
         }
         writeFileSync(join(dir, "Watch", "note.txt"), "not a folder\n");
         mkdirSync(join(dir, PHONE_FOLDER), { recursive: true });
+        // iCloud Drive itself, which the service also asks for before it calls iCloud Drive on.
+        mkdirSync(join(dir, "Library/Mobile Documents/com~apple~CloudDocs"), { recursive: true });
         const on = await app("clients.setAccess", { agentAccess: true });
         if (on.status !== "ok") throw new Error(`agent access: ${JSON.stringify(on)}`);
         for (const [name, spec] of Object.entries(clients)) {

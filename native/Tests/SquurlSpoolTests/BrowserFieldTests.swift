@@ -49,11 +49,16 @@ import Testing
             let entry = try SpoolEntry.parse(Data(text.utf8), folder: id, root: .local).get()
             #expect(entry.browser == nil, "\(odd.prefix(20))")
         }
-        // A phone's entry never names a browser, even one on the list.
+        // A phone's entry has no root of its own: in the local Inbox it is refused.
         let phone = String(decoding: plain, as: UTF8.self).replacing(
             #""kind":"extension""#, with: #""browser":"chrome","kind":"phone""#)
-        let entry = try SpoolEntry.parse(Data(phone.utf8), folder: id, root: .iCloud).get()
-        #expect(entry.source == .phone)
-        #expect(entry.browser == nil)
+        guard
+            case .failure(let failure) = SpoolEntry.parse(
+                Data(phone.utf8), folder: id, root: .local)
+        else {
+            Issue.record("a phone entry was accepted")
+            return
+        }
+        #expect(failure.reason == SpoolFailure.wrongRoot)
     }
 }
