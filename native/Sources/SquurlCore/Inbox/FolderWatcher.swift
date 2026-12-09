@@ -212,8 +212,10 @@ public final class FolderWatcher: Sendable {
                     s.places[folder.id] = back
                 }
                 if s.places[folder.id]?.path != folder.path {
-                    s.places[folder.id] = Place(
-                        path: folder.path, files: Self.snapshot(folder.path))
+                    // A folder that cannot be read yet is looked at first when it can be.
+                    s.places[folder.id] = Self.snapshot(folder.path).map {
+                        Place(path: folder.path, files: $0)
+                    }
                     s.growing[folder.id] = nil
                 }
             }
@@ -227,17 +229,19 @@ public final class FolderWatcher: Sendable {
 
     func wake() { _ = state.withLock { $0.kick }?.yield() }
 
-    /// Every regular file at the top level now, as seen.
-    static func snapshot(_ path: String) -> [String: Seen] {
+    /// Every regular file at the top level now, as seen; nil when the folder cannot be read.
+    static func snapshot(_ path: String) -> [String: Seen]? {
+        guard let names = names(path) else { return nil }
         var files: [String: Seen] = [:]
-        for name in names(path) {
+        for name in names {
             if let seen = stat(path, name) { files[name] = seen }
         }
         return files
     }
 
-    static func names(_ path: String) -> [String] {
-        guard let dir = opendir(path) else { return [] }
+    /// The names at the top level, or nil when the folder cannot be read.
+    static func names(_ path: String) -> [String]? {
+        guard let dir = opendir(path) else { return nil }
         defer { closedir(dir) }
         var out: [String] = []
         while let entry = readdir(dir) {
@@ -288,22 +292,30 @@ public final class FolderWatcher: Sendable {
     /// The files at the top level that are new or changed and have been still for long enough.
     private func look(at folder: Folder, waiting: inout Bool) -> [(String, Seen)] {
         var info = Darwin.stat()
+        // Missing or denied: the list says so; nothing is forgotten.
         guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
-            access(folder.path, R_OK | X_OK) == 0
-        else { return [] }  // missing or denied: the list says so; nothing is forgotten
+            let names = Self.names(folder.path)
+        else { return [] }
         let now = configuration.now()
-        let names = Self.names(folder.path)
         let present = Set(names)
         var ready: [(String, Seen)] = []
+        // Read for the first time (it could not be read when it was added): what is there now
+        // was there before, and is not added.
+        let first =
+            state.withLock { $0.places[folder.id] == nil } ? Self.snapshot(folder.path) : nil
         state.withLock { s in
-            guard var place = s.places[folder.id] else { return }
+            guard var place = s.places[folder.id] else {
+                if let first { s.places[folder.id] = Place(path: folder.path, files: first) }
+                return
+            }
             var growing = s.growing[folder.id] ?? [:]
             // A file that went is forgotten, so it is new again if it comes back.
             place.files = place.files.filter { present.contains($0.key) }
             growing = growing.filter { present.contains($0.key) }
             for name in names.sorted() {
                 if name.hasPrefix(".") {
-                    if name.hasSuffix(".icloud"), name.count > 8 {
+                    // A placeholder that was there when the folder was added is left alone.
+                    if name.hasSuffix(".icloud"), name.count > 8, place.files[name] == nil {
                         let real = String(name.dropFirst().dropLast(7))
                         if Self.takes(real) {
                             configuration.download(

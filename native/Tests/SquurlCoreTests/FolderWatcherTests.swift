@@ -25,9 +25,10 @@ private func watcher(_ h: Harness, _ w: World, trash: URL? = nil) -> FolderWatch
     c.now = { w.clock.withLock { $0 } }
     let bin = trash ?? h.dir.url.appending(path: "Trash")
     c.trash = { url in
-        try? FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        try FileManager.default.moveItem(
-            at: url, to: bin.appending(path: UUID().uuidString + url.lastPathComponent))
+        // One folder per file, so a name of 255 bytes fits as it is.
+        let into = bin.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: url, to: into.appending(path: url.lastPathComponent))
         w.trashed.withLock { $0.append(url.lastPathComponent) }
     }
     c.download = { url in w.downloads.withLock { $0.append(url.lastPathComponent) } }
@@ -185,6 +186,7 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         let h = try Harness()
         let w = World()
         let drop = try folder(h)
+        try put(drop, ".there-before.heic.icloud", Data())
         let watcher = watcher(h, w)
         await watcher.watch([spec(drop)])
         try put(drop, ".IMG_0001.heic.icloud", Data())
@@ -218,5 +220,82 @@ private func settle(_ watcher: FolderWatcher, _ w: World) async {
         #expect(object["v"] as? Int == 1)
         let folders = try #require(object["folders"] as? [String: [String: Any]])
         #expect((folders.values.first?["files"] as? [String: Any])?.keys.first == "seen.png")
+    }
+
+    @Test func aFolderThatCouldNotBeReadAddsNothingThatWasThere() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        try put(drop, "before.png", Pictures.png(bands: [(0x111111, 1)]))
+        chmod(drop.path, 0)
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        await settle(watcher, w)
+        chmod(drop.path, 0o755)
+        await settle(watcher, w)
+        #expect(try await total(h) == 0, "it was there before the folder could be read")
+        // Unreadable again later: what it had seen is kept.
+        chmod(drop.path, 0)
+        await settle(watcher, w)
+        chmod(drop.path, 0o755)
+        await settle(watcher, w)
+        #expect(try await total(h) == 0)
+        #expect(w.trashed.withLock { $0 }.isEmpty)
+        try put(drop, "after.png", Pictures.png(bands: [(0x222222, 1)]))
+        await settle(watcher, w)
+        #expect(try await total(h) == 1)
+    }
+
+    @Test func hostileNamesAndContentsReadNothingOutsideAndTrashOnlyWhatWasAdded() async throws {
+        let h = try Harness()
+        let w = World()
+        let drop = try folder(h)
+        let outside = try folder(h, "Outside")
+        try put(outside, "secret.png", Pictures.png(bands: [(0x010101, 1)]))
+        try put(outside, "target.png", Pictures.png(bands: [(0x020202, 1)]))
+        let watcher = watcher(h, w)
+        await watcher.watch([spec(drop, trash: true)])
+        let fm = FileManager.default
+        try fm.createSymbolicLink(
+            at: drop.appending(path: "link.png"),
+            withDestinationURL: outside.appending(path: "secret.png"))
+        try fm.createSymbolicLink(
+            at: drop.appending(path: "folder.png"), withDestinationURL: outside)
+        try fm.linkItem(
+            at: outside.appending(path: "target.png"), to: drop.appending(path: "hard.png"))
+        #expect(mkfifo(drop.appending(path: "pipe.png").path, 0o600) == 0)
+        let pictures = [
+            "bell\u{07}line\nname.png", "\u{202E}gnp.exe.png", "zero\u{200B}width.png",
+            "\u{0430}pple.png", String(repeating: "x", count: 251) + ".png",
+        ]
+        for (i, name) in pictures.enumerated() {
+            try put(drop, name, Pictures.png(bands: [(UInt32(0x303030 + i * 0x101), 1)]))
+        }
+        let webloc = try PropertyListSerialization.data(
+            fromPropertyList: ["URL": "javascript:alert(1)"], format: .xml, options: 0)
+        try put(drop, "script.webloc", webloc)
+        try put(drop, "garbage.webloc", Data([0xFF, 0x00, 0x13]))
+        try put(drop, "local.url", Data("[InternetShortcut]\nURL=file:///etc/hosts\n".utf8))
+        try put(
+            drop, "huge.txt",
+            Data(("https://example.com/" + String(repeating: "a", count: 5000)).utf8))
+        try put(drop, "latin1.txt", Data([0x68, 0x74, 0x74, 0x70, 0x3A, 0x2F, 0x2F, 0xE9]))
+        try put(drop, "spaced.txt", Data("https://exa mple.com/".utf8))
+        await settle(watcher, w)
+        await settle(watcher, w)
+        let added = try await total(h)
+        let trashed = Set(w.trashed.withLock { $0 })
+        #expect(trashed.isSubset(of: Set(pictures + ["hard.png"])), "\(trashed)")
+        #expect(added == trashed.count, "each trashed file was added, nothing else: \(trashed)")
+        #expect(w.arrivals.withLock { $0.map(\.count).reduce(0, +) } == added)
+        for kept in [
+            "link.png", "folder.png", "pipe.png", "script.webloc", "local.url", "huge.txt",
+        ] {
+            #expect(fm.fileExists(atPath: drop.appending(path: kept).path), "\(kept)")
+        }
+        #expect(fm.fileExists(atPath: outside.appending(path: "secret.png").path))
+        #expect(fm.fileExists(atPath: outside.appending(path: "target.png").path))
+        #expect(
+            trashed.contains(String(repeating: "x", count: 251) + ".png"), "a name of 255 bytes")
     }
 }
