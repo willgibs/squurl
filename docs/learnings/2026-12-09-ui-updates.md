@@ -1,0 +1,4 @@
+- Updates (lane UP2): `HostServices.updates` is the one way in; `useUpdateState(host)` (packages/app/src/shell/updates.ts) keeps one subscription per `HostUpdates` (subscribe first, then ask; an event wins over a late answer), so Shell and Settings share it.
+- The fake host takes an update state (`withFakeHost(base, state)`, `storyHost(..., state)`); tests change it with `window.__updateMock.set(...)` and read calls in `__hostMock.calls` (`dismissUpdateNote`, `restartToUpdate`, ...). Commands never change the fake state.
+- About's list imports `release/changes.json` straight into the bundle (`resolveJsonModule`); a unit test checks its shape. Settings' `initialWhatsNew` opens it in stories; `SettingsControls.openWhatsNew` is the toast's way in.
+- Escape inside What's new is stopped on the page's own `keydown` (React stops the native event before Base UI's dialog sees it), so it goes back to About instead of closing Settings.
