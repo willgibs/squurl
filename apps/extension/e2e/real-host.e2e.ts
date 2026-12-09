@@ -23,6 +23,8 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BrowserContext, chromium, expect, test, type Worker } from "@playwright/test";
@@ -191,6 +193,61 @@ const spooled = () => {
   const folder = join(support, "Inbox", "new");
   return existsSync(folder) ? readdirSync(folder).filter((n) => !n.startsWith(".")) : [];
 };
+/** A message as the popup's page sends it (the rows, Show, Open), run by the worker. */
+const fromPopup = (worker: Worker, message: object) =>
+  worker.evaluate(
+    ([m]) =>
+      (globalThis as never as { __squurlTestPopup(m: object): Promise<void> }).__squurlTestPopup(m),
+    [message] as const,
+  );
+/** The last save, as the popup reads it. */
+const lastSave = (worker: Worker) =>
+  worker.evaluate(
+    async () =>
+      (await chrome.storage.session.get("lastSave"))["lastSave"] as Record<string, unknown>,
+  );
+/** The host's raw answer to a message, sent exactly as the extension sends it. */
+const rawHost = (worker: Worker, message: object) =>
+  worker.evaluate(([m]) => chrome.runtime.sendNativeMessage("com.squurl.host", m), [
+    message,
+  ] as const);
+
+/**
+ * Clicks the extension's icon over the web page, as the person does: Chrome's own action, run
+ * through the DevTools protocol on the page's tab target, which grants `activeTab` as a click
+ * does (proven on Chromium 159: before it `captureVisibleTab` is refused).
+ */
+async function clickIcon(url: string): Promise<void> {
+  const browser = context.browser();
+  if (browser === null) throw new Error("no browser to ask");
+  const cdp = await browser.newBrowserCDPSession();
+  const { targetInfos } = (await cdp.send("Target.getTargets")) as {
+    targetInfos: { type: string; url: string; targetId: string }[];
+  };
+  const tab = targetInfos.find((t) => t.type === "tab" && t.url === url);
+  if (tab === undefined) throw new Error("the web page's tab is not open");
+  // An experimental domain Playwright's types do not list.
+  const send = cdp.send.bind(cdp) as unknown as (method: string, params: object) => Promise<void>;
+  await send("Extensions.triggerAction", { id: DEV_ID, targetId: tab.targetId });
+  await cdp.detach();
+}
+
+/** A plain web page on this machine, for the popup's rows. */
+let web: Server | undefined;
+let webUrl = "";
+const WEB_TITLE = "Spring type specimens";
+/** The item Show in Squurl was asked for while Squurl ran. */
+let shownItem = "";
+/** Opens the web page in front, closing every other page (the popup's window is this one). */
+async function openWebPage(path: string) {
+  for (const open of context.pages()) await open.close();
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.goto(`${webUrl}${path}`);
+  await page.bringToFront();
+  return page;
+}
+
 const setOrigins = (ids: string[]) =>
   writeFileSync(
     join(support, "credentials", "extension-origins.json"),
@@ -271,11 +328,25 @@ test.beforeAll(async () => {
     }),
   );
 
+  web = createServer((_request, response) => {
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(
+      `<!doctype html><title>${WEB_TITLE}</title><body style="margin:0;background:#c2582b"><h1>Specimens</h1>`,
+    );
+  });
+  await new Promise<void>((done) => web?.listen(0, "127.0.0.1", done));
+  webUrl = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
+
   const both = `${extensionDir},${otherDir}`;
   context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     env: env as Record<string, string>,
-    args: [`--disable-extensions-except=${both}`, `--load-extension=${both}`],
+    // `--enable-unsafe-extension-debugging` lets the protocol run the extension's action.
+    args: [
+      `--disable-extensions-except=${both}`,
+      `--load-extension=${both}`,
+      "--enable-unsafe-extension-debugging",
+    ],
   });
   const worker = async (id: string) => {
     const find = () => context.serviceWorkers().find((w) => new URL(w.url()).host === id);
@@ -295,6 +366,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await context?.close();
+  web?.close();
   await service?.stop();
   if (base) rmSync(base, { recursive: true, force: true });
 });
@@ -408,6 +480,59 @@ test("(c) an extension that is not on the origin list is refused and nothing is 
   expect(spooled()).toEqual([]);
 });
 
+test("(e) the popup's icon grants activeTab, and a capture is saved and read back", async () => {
+  const page = await openWebPage("/captured");
+  // Without the icon's click the browser gives no picture: no other permission covers it.
+  await fromPopup(dev, { type: "capture" });
+  expect(await lastSave(dev)).toMatchObject({ kind: "capture", phase: "failed" });
+  await clickIcon(`${webUrl}/captured`);
+  const before = (await items()).length;
+  await fromPopup(dev, { type: "capture" });
+  const last = await lastSave(dev);
+  expect(last).toMatchObject({ kind: "capture", phase: "saved", name: WEB_TITLE });
+  expect(last["item"]).toMatch(/^itm_/);
+  expect(last["thumb"]).toMatch(/^data:image\/jpeg;base64,/);
+  const library = await items();
+  expect(library).toHaveLength(before + 1);
+  const captured = library.find((item) => item.id === last["item"]) as Item & { title?: string };
+  expect(captured).toMatchObject({
+    kind: "image",
+    mime: "image/png",
+    sourceUrl: `${webUrl}/captured`,
+    title: WEB_TITLE,
+  });
+  expect(captured.width).toBeGreaterThan(0);
+  await page.close();
+});
+
+test("(e) Save this page saves the tab's own address and title, as the menu does", async () => {
+  const page = await openWebPage("/saved-page");
+  await clickIcon(`${webUrl}/saved-page`);
+  await fromPopup(dev, { type: "savePage" });
+  const last = await lastSave(dev);
+  expect(last).toMatchObject({ kind: "page", phase: "saved", name: WEB_TITLE });
+  const item = (await items()).find((i) => i.id === last["item"]);
+  expect(item).toMatchObject({ kind: "url", url: `${webUrl}/saved-page` });
+  expect(item?.sourceUrl).toBe(`${webUrl}/saved-page`);
+  expect(await badge(dev)).toEqual(saved);
+  await page.close();
+});
+
+test("(e) Show in Squurl is answered while Squurl runs; Open opens nothing outside an app", async () => {
+  const last = await lastSave(dev);
+  shownItem = String(last["item"]);
+  expect(await rawHost(dev, { host: "show", item: shownItem })).toEqual({
+    host: "show",
+    ok: true,
+  });
+  expect(await rawHost(dev, { host: "show", item: "itm_../../x" })).toEqual({
+    host: "show",
+    ok: false,
+  });
+  // The debug host is in no app bundle: it opens nothing.
+  expect(await rawHost(dev, { host: "open" })).toEqual({ host: "open", ok: false });
+});
+
 test("(b) with nothing listening the save is queued in this run's Inbox", async () => {
   await service?.stop();
   service = undefined;
@@ -441,6 +566,22 @@ test("(b) with nothing listening the save is queued in this run's Inbox", async 
   expect(await rawStatus(other)).toMatchObject({ host: "status", app: "closed", spooled: 1 });
   setOrigins([DEV_ID]);
   await expect(rawStatus(other)).rejects.toThrow();
+
+  // A show while Squurl is closed is refused and starts nothing.
+  expect(shownItem).toMatch(/^itm_/);
+  expect(await rawHost(dev, { host: "show", item: shownItem })).toEqual({
+    host: "show",
+    ok: false,
+  });
+
+  // A capture waits like any save, and the status counts it.
+  const page = await openWebPage("/queued-capture");
+  await clickIcon(`${webUrl}/queued-capture`);
+  await fromPopup(dev, { type: "capture" });
+  expect(await lastSave(dev)).toMatchObject({ kind: "capture", phase: "queued" });
+  expect(spooled()).toHaveLength(2);
+  expect(await rawStatus(dev)).toMatchObject({ app: "closed", spooled: 2 });
+  await page.close();
 });
 
 // The service imports the Inbox when it starts, as the app does at launch (the app's own import
@@ -453,6 +594,13 @@ test("(b) once the service starts, the queued entry is imported", async () => {
   expect((await items()).filter((item) => item.sourceUrl === "https://example.com/queued")).toEqual(
     [expect.objectContaining({ kind: "url" })],
   );
+  // The capture is imported as a picture with its page as the source.
+  await expect
+    .poll(async () => (await items()).map((item) => item.sourceUrl), { timeout: 60_000 })
+    .toContain(`${webUrl}/queued-capture`);
+  expect((await items()).filter((item) => item.sourceUrl === `${webUrl}/queued-capture`)).toEqual([
+    expect.objectContaining({ kind: "image", mime: "image/png" }),
+  ]);
   await expect.poll(spooled, { timeout: 60_000 }).toEqual([]);
   expect(await rawStatus(dev)).toMatchObject({ app: "running", spooled: 0 });
 });

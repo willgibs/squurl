@@ -79,8 +79,12 @@ function render(view: View, kind: string | undefined): void {
     body.append(bar);
   }
   byId("foot").textContent = view.foot;
+  // A failure puts the focus on Try again, as built; Show and Open wait for a click or Tab, as
+  // the board draws them (no ring).
   const first = body.querySelector("button");
-  if (first !== null && !body.contains(document.activeElement)) first.focus();
+  if (view.actions[0] === "retry" && first !== null && !body.contains(document.activeElement)) {
+    first.focus();
+  }
 }
 
 const tell = (message: object) => void chrome.runtime.sendMessage(message).catch(() => undefined);
