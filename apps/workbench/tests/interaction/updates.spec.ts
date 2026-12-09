@@ -151,3 +151,50 @@ test("the toast shows once after an update; What’s new opens About's list", as
     .poll(() => calls(page, "openExternal"))
     .toEqual([["openExternal", "https://squurl.com/changes#v0.0.0"]]);
 });
+
+test("the switch changes once on a double click or a held Return", async ({ page }) => {
+  await openStory(page, "app-settings--updates-up-to-date");
+  const sw = settings(page).getByRole("switch", { name: "Check for updates automatically" });
+  await sw.dblclick();
+  await expect.poll(() => calls(page, "setAutomaticUpdateChecks")).toHaveLength(1);
+  await holdReturn(page, sw);
+  await expect.poll(() => calls(page, "setAutomaticUpdateChecks")).toHaveLength(2);
+  await page.waitForTimeout(200);
+  expect(await calls(page, "setAutomaticUpdateChecks")).toHaveLength(2);
+});
+
+test("the note: a double click on Later puts it away once and opens nothing under it", async ({
+  page,
+}) => {
+  await openStory(page, "app-updates--note");
+  const current = page.locator('.sq-shell-rail-foot [aria-current="page"]');
+  await expect(current).toHaveCount(0);
+  await note(page).getByRole("button", { name: "Later" }).dblclick();
+  await expect(note(page)).toHaveCount(0);
+  await page.waitForTimeout(200);
+  expect(await calls(page, "dismissUpdateNote")).toEqual([["dismissUpdateNote", "1.1"]]);
+  await expect(current).toHaveCount(0);
+});
+
+test("the note: a held Return on Restart to update or Try again asks once", async ({ page }) => {
+  await openStory(page, "app-updates--note");
+  await holdReturn(page, note(page).getByRole("button", { name: "Restart to update" }));
+  await expect.poll(() => calls(page, "restartToUpdate")).toHaveLength(1);
+  await openStory(page, "app-updates--note-not-installed");
+  await holdReturn(page, note(page).getByRole("button", { name: "Try again" }));
+  await expect.poll(() => calls(page, "checkForUpdates")).toHaveLength(1);
+  await page.waitForTimeout(200);
+  expect(await calls(page, "checkForUpdates")).toHaveLength(1);
+});
+
+test("About's list: an earlier version unfolds in place and folds again", async ({ page }) => {
+  await openStory(page, "app-whatsnewearlier--earlier");
+  const row = page.getByRole("button", { name: /Version 1\.0/ });
+  await expect(row).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("The first release.")).toHaveCount(0);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("listitem").filter({ hasText: "The first release." })).toBeVisible();
+  await row.press("Enter");
+  await expect(page.getByText("The first release.")).toHaveCount(0);
+});

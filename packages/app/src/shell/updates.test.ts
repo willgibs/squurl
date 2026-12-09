@@ -116,6 +116,50 @@ describe("Settings › General › Updates", () => {
   });
 });
 
+describe("versions from outside, in the row, the note and the toast", () => {
+  const cases: [string, string][] = [
+    ["control characters", "1.1\u0000\u0007\u001b[31m"],
+    ["direction overrides", "\u202e1.1\u202d\u2066x\u2069"],
+    ["invisible characters", "1\u200b.\u200d1\ufeff\u00ad"],
+    ["look-alikes", "\u0031.\uff11\u0406"],
+    ["40 characters", "1.".padEnd(40, "9")],
+    ["500 characters", "2.".padEnd(500, "8")],
+  ];
+  for (const [name, hostile] of cases) {
+    it(`${name}: cleaned, at most 32 characters, isolated, the same everywhere`, () => {
+      const shown = cleanUntrustedText(hostile, 32);
+      expect(shown.length).toBeGreaterThan(0);
+      expect(shown.length).toBeLessThanOrEqual(32);
+      const unsafe = (c: number) =>
+        c < 0x20 ||
+        c === 0x7f ||
+        (c >= 0x200b && c <= 0x200f) ||
+        (c >= 0x202a && c <= 0x202e) ||
+        (c >= 0x2066 && c <= 0x2069);
+      expect([...shown].some((c) => unsafe(c.codePointAt(0) ?? 0))).toBe(false);
+      const ready = { ...IDLE, phase: "ready" as const, available: hostile };
+      expect(at(ready).status.title).toBe(`Squurl ${v(shown)} is ready`);
+      expect(updateNote(ready, new Set())?.title).toBe(`Squurl ${v(shown)} is ready`);
+      expect(at({ current: hostile }).status.title).toBe(`Squurl ${v(shown)} is up to date`);
+      expect(updatedToast({ ...IDLE, current: hostile, updatedFrom: "1.0" })).toBe(
+        `Updated to Squurl ${v(shown)}`,
+      );
+    });
+  }
+
+  it("an empty version: no note, and the rows and the toast name Squurl alone", () => {
+    expect(updateNote({ ...IDLE, phase: "ready", available: "" }, new Set())).toBeNull();
+    expect(
+      updateNote({ ...IDLE, phase: "ready", available: "\u200b\u202e" }, new Set()),
+    ).toBeNull();
+    expect(at({ phase: "ready", available: "" }).status.title).toBe(
+      "Squurl 1.0 is up to date".replace("1.0", v("1.0")),
+    );
+    expect(at({ current: "" }).status.title).toBe("Squurl is up to date");
+    expect(updatedToast({ ...IDLE, current: "", updatedFrom: "1.0" })).toBe("Updated to Squurl");
+  });
+});
+
 describe("the note and the toast", () => {
   it("the ready note shows once per version, until Later", () => {
     const ready = { ...IDLE, phase: "ready" as const, available: "1.1" };
