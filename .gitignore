@@ -33,6 +33,7 @@ xcuserdata/
 
 # Release output
 dist-release/
+tools/release/.venv/
 *.dmg
 *.app
 *.dSYM/
