@@ -778,15 +778,17 @@ test("budgets: own script and first-paint CSS, no inline script or style", async
       .filter((n) => n.startsWith(prefix) && n.endsWith(ext))
       .reduce((sum, n) => sum + gzipSync(readFileSync(`${dist}${n}`), { level: 9 }).length, 0);
   expect(gz("shell-", ".js"), "shell script, gzipped").toBeLessThan(5 * 1024);
-  // The content pages' one stylesheet (named after site.css since /changes, a page without
-  // script, shares it).
-  const css = await (await request.get("/download")).text();
-  const sheet = css.match(/href="\/assets\/([a-z]+-)[\w-]+\.css"/)?.[1] ?? "none";
-  expect(gz(sheet, ".css"), "first-paint CSS, gzipped").toBeGreaterThan(1024);
-  expect(gz(sheet, ".css"), "first-paint CSS, gzipped").toBeLessThan(20 * 1024);
   for (const route of ROUTES) {
     const html = await (await request.get(route)).text();
     expect(html, route).not.toMatch(/\sstyle=|<style/);
+    // Every stylesheet the page links, whatever the build names it: its first-paint CSS.
+    const sheets = [...html.matchAll(/<link rel="stylesheet"[^>]*href="\/assets\/([^"]+\.css)"/g)];
+    const css = sheets.reduce(
+      (sum, [, n]) => sum + gzipSync(readFileSync(`${dist}${n}`), { level: 9 }).length,
+      0,
+    );
+    expect(css, `${route} first-paint CSS, gzipped`).toBeGreaterThan(1024);
+    expect(css, `${route} first-paint CSS, gzipped`).toBeLessThan(20 * 1024);
   }
 });
 

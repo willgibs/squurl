@@ -26,6 +26,99 @@ const LABELS = [
 
 const main = (page: Page) => page.locator("main");
 
+/** Every word of /download in reading order (decisions 1, 4 and 5), as one line. */
+function pageWords(released: boolean): string {
+  const steps = [
+    [
+      "Open Squurl from Applications",
+      "macOS says it can’t check Squurl, because Squurl is free and not registered with Apple. Close the message. Don’t move Squurl to the Trash.",
+    ],
+    [
+      "Allow it in System Settings",
+      "Open System Settings, then Privacy & Security. Scroll down to Security and click Open Anyway beside the line about Squurl. The button is there for about an hour after step 1.",
+    ],
+    [
+      "Confirm, and you’re in",
+      "Use Touch ID or your password, then choose Open Anyway once more. Squurl opens, and macOS won’t ask again.",
+    ],
+  ];
+  return [
+    "Download Squurl",
+    "Free, for macOS 26 or later. Your library stays on your Mac.",
+    released
+      ? "Download for Mac Squurl 1.0 · 24 MB disk image · What’s new"
+      : "Squurl is not out yet, so there is nothing to download.",
+    "Opening Squurl the first time",
+    "Drag Squurl to Applications first. Because Squurl is free and isn’t registered with Apple, macOS stops it the first time you open it. Allowing it takes three steps, once.",
+    // Inside the schematic windows only "Open Anyway" is written (decision 2), in steps 2 and 3.
+    ...steps.flatMap(([title, words], i) => [
+      ...(i > 0 ? ["Open Anyway"] : []),
+      LABELS[i],
+      String(i + 1),
+      title,
+      words,
+    ]),
+    "Can’t find Open Anyway? Open Squurl from Applications again, then go back to step 2. Save these steps as a picture",
+    "The pictures are simplified; the words in macOS’s windows are the system’s own.",
+    ...(released
+      ? [
+          "Prefer Terminal?",
+          "One line downloads Squurl, checks it against the signature published here and puts it in Applications. Squurl then opens without the steps above.",
+          "curl -fsSL https://squurl.com/install.sh | sh Copy",
+          "Read the script first · it changes nothing outside Applications.",
+        ]
+      : []),
+    "Save from Chrome",
+    "Right-click an image, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you’re on, or a picture of what the tab shows. It talks only to Squurl on this Mac.",
+    ...(released ? ["Add to Chrome Free · needs Squurl on this Mac"] : []),
+  ].join(" ");
+}
+
+for (const released of [false, true]) {
+  test(`every word of /download, in order, ${released ? "released" : "before the first release"}`, async ({
+    page,
+  }) => {
+    await page.goto(`${released ? FIXTURE : ""}/download`);
+    const text = (await main(page).innerText()).replace(/\s+/g, " ").trim();
+    expect(text).toBe(pageWords(released));
+  });
+}
+
+test("the three steps are one column at 767 px and side by side above it", async ({ page }) => {
+  const lefts = async () =>
+    page
+      .locator(".fo-step")
+      .evaluateAll((s) => s.map((e) => Math.round(e.getBoundingClientRect().x)));
+  await page.setViewportSize({ width: 767, height: 900 });
+  await page.goto("/download");
+  expect(new Set(await lefts()).size).toBe(1);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(new Set(await lefts()).size).toBe(3);
+});
+
+test("Copy copies once on a double click and reads Copied for 2 seconds", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const copied: string[] = [];
+    Object.assign(window, { __copied: copied });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void copied.push(t) },
+    });
+  });
+  await page.goto(`${FIXTURE}/download`);
+  const button = page.locator(".code-copy");
+  await button.dblclick();
+  await expect(button).toHaveText("Copied");
+  await button.click();
+  await page.clock.runFor(1900);
+  await expect(button).toHaveText("Copied");
+  await page.clock.runFor(200);
+  await expect(button).toHaveText("Copy");
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(
+    ["curl -fsSL https://squurl.com/install.sh | sh"],
+  );
+});
+
 test("before the first release: the sentence, the steps and Chrome, no button and no Terminal", async ({
   browser,
 }) => {
