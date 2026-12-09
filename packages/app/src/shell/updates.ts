@@ -196,14 +196,14 @@ export function updatedToast(s: UpdateState | null | undefined): string | null {
  * then asked (events are not replayed); an event that arrives before the answer wins over it.
  * `undefined` until known, `null` when the host would not say.
  */
-interface UpdateStore {
+export interface UpdateStore {
   get(): UpdateState | null | undefined;
   subscribe(listener: () => void): () => void;
 }
 
 const stores = new WeakMap<HostUpdates, UpdateStore>();
 
-function storeOf(updates: HostUpdates): UpdateStore {
+export function updateStore(updates: HostUpdates): UpdateStore {
   const had = stores.get(updates);
   if (had) return had;
   let state: UpdateState | null | undefined;
@@ -255,6 +255,6 @@ const NONE: UpdateStore = { get: () => null, subscribe: () => () => {} };
  * updates (a browser) or it would not say.
  */
 export function useUpdateState(host: HostServices): UpdateState | null | undefined {
-  const store = host.updates ? storeOf(host.updates) : NONE;
+  const store = host.updates ? updateStore(host.updates) : NONE;
   return useSyncExternalStore(store.subscribe, store.get, store.get);
 }

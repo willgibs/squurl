@@ -10,6 +10,8 @@ import {
   macPreferences,
   macSettings,
   macShowItem,
+  macUpdates,
+  readUpdateState,
   sampleRequested,
 } from "./hosts.ts";
 
@@ -222,4 +224,83 @@ test("boot: the stored preferences are there when it resolves, none when the she
     expect(seen.map(([command]) => command)).toEqual(["shell.info", "shell.loadPreferences"]);
   }
   vi.unstubAllGlobals();
+});
+
+test("Check for Updates… opens Settings at General; Settings… on the page open last", () => {
+  const { bridge, emit } = fakeBridge(async () => "{}");
+  const controls = { open: vi.fn(), close: vi.fn(), toggle: vi.fn(), isOpen: () => false };
+  macSettings(bridge)(controls);
+  emit("shell.settings", JSON.stringify({ page: "general" }));
+  emit("shell.settings", "null");
+  emit("shell.settings", JSON.stringify({ page: "trash" }));
+  emit("shell.settings", "not json");
+  expect(controls.open.mock.calls).toEqual([["general"], [], [], []]);
+});
+
+const READY = {
+  phase: "ready",
+  reason: null,
+  automatic: true,
+  current: "0.9",
+  available: "1.0",
+  lastChecked: "2026-11-13T09:12:00.000Z",
+  error: null,
+  noteDismissed: false,
+  updatedFrom: null,
+};
+
+test("the update state is read whole, or not at all", () => {
+  expect(readUpdateState(JSON.stringify(READY))).toEqual(READY);
+  expect(readUpdateState(JSON.stringify({ ...READY, extra: 1 }))).toEqual(READY);
+  for (const bad of [
+    { ...READY, phase: "sleeping" },
+    { ...READY, reason: "elsewhere" },
+    { ...READY, error: "late" },
+    { ...READY, automatic: "yes" },
+    { ...READY, current: 1 },
+    { ...READY, available: undefined },
+    { ...READY, noteDismissed: null },
+  ]) {
+    expect(readUpdateState(JSON.stringify(bad))).toBeNull();
+  }
+  expect(readUpdateState("nope")).toBeNull();
+  expect(readUpdateState("null")).toBeNull();
+});
+
+test("updates: each command goes to the shell with its payload", async () => {
+  const { bridge, seen } = fakeBridge(async (command) =>
+    command === "shell.updateState" ? JSON.stringify(READY) : "{}",
+  );
+  const updates = macUpdates(bridge);
+  expect(await updates.state()).toEqual(READY);
+  await updates.check();
+  await updates.setAutomatic(false);
+  await updates.restart();
+  await updates.dismissNote("1.0");
+  await updates.acknowledgeUpdated();
+  expect(seen).toEqual([
+    ["shell.updateState", "{}"],
+    ["shell.checkForUpdates", "{}"],
+    ["shell.setAutomaticUpdateChecks", '{"on":false}'],
+    ["shell.restartToUpdate", "{}"],
+    ["shell.dismissUpdateNote", '{"version":"1.0"}'],
+    ["shell.acknowledgeUpdated", "{}"],
+  ]);
+  expect(macHost(bridge).updates).toBeDefined();
+});
+
+test("updates: the event hands on each readable state; a refused command rejects", async () => {
+  const { bridge, emit, listeners } = fakeBridge(async () => {
+    throw new Error("no update is ready to install");
+  });
+  const updates = macUpdates(bridge);
+  const heard = vi.fn();
+  const stop = updates.onChange(heard);
+  emit("shell.updateChanged", JSON.stringify({ ...READY, phase: "installing" }));
+  emit("shell.updateChanged", "{}");
+  expect(heard.mock.calls).toEqual([[{ ...READY, phase: "installing" }]]);
+  stop();
+  expect(listeners.get("shell.updateChanged")?.size ?? 0).toBe(0);
+  await expect(updates.restart()).rejects.toThrow("no update is ready");
+  await expect(updates.state()).rejects.toThrow();
 });
