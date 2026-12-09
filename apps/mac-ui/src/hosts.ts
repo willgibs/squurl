@@ -175,6 +175,19 @@ export function macHost(bridge: SquurlBridge): HostServices {
     openLibraryCopy: async (date) => {
       await bridge.request("shell.openLibraryCopy", JSON.stringify({ date }));
     },
+    libraryFailure: async () => {
+      type Failure = NonNullable<Awaited<ReturnType<NonNullable<HostServices["libraryFailure"]>>>>;
+      const answer = JSON.parse(
+        await bridge.request("shell.libraryFailure", "{}"),
+      ) as Partial<Failure>;
+      if (typeof answer.reason !== "string") return undefined;
+      return typeof answer.folder === "string"
+        ? { reason: answer.reason, folder: answer.folder }
+        : { reason: answer.reason };
+    },
+    relaunch: async () => {
+      await bridge.request("shell.relaunch", "{}");
+    },
   };
 }
 

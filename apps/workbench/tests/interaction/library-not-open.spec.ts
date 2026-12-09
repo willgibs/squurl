@@ -1,0 +1,180 @@
+import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// A library that did not open (lane LO2): its title, its sentence and its actions; "Try again"
+// asks the host to start the app again, once; the window around the screen does not pretend.
+
+test.describe.configure({ timeout: 180_000 });
+const expect = baseExpect.configure({ timeout: 60_000 });
+
+declare global {
+  interface Window {
+    __failureCalls?: string[];
+  }
+}
+
+const TITLE = "Squurl couldn’t open your library";
+const calls = (page: Page) => page.evaluate(() => [...(window.__failureCalls ?? [])]);
+const actions = (page: Page) => page.getByRole("alert").getByRole("button").allTextContents();
+
+const CASES: [string, string, string[]][] = [
+  [
+    "locked",
+    "Your library is open in another copy of Squurl or in another tool. Close it there, then try again.",
+    ["Try again", "Show in Finder"],
+  ],
+  [
+    "newer",
+    "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.",
+    ["Try again", "Show in Finder"],
+  ],
+  [
+    "linked-folder",
+    "Squurl didn’t open your library because its “snapshots” folder is a link to another place. Put a real folder there, then try again.",
+    ["Try again", "Show in Finder"],
+  ],
+  [
+    "not-a-library",
+    "There is a folder where your library should be, but Squurl can’t read it as a library.",
+    ["Try again", "Show in Finder"],
+  ],
+  [
+    "not-allowed",
+    "Squurl isn’t allowed to use the folder that holds your library. Check the folder’s permissions in Finder, then try again.",
+    ["Try again", "Show in Finder"],
+  ],
+  [
+    "other",
+    "Squurl couldn’t open your library. Your saves are still in its folder.",
+    ["Try again", "Show in Finder"],
+  ],
+];
+
+for (const [reason, sentence, buttons] of CASES) {
+  test(`${reason}: the title, the sentence and the actions in order`, async ({ page }) => {
+    await openStory(page, `app-shell--not-open-${reason}`);
+    const alert = page.getByRole("alert");
+    await expect(alert.getByText(TITLE, { exact: true })).toBeVisible();
+    await expect(alert.getByText(sentence, { exact: true })).toBeVisible();
+    expect(await actions(page)).toEqual(buttons);
+  });
+}
+
+test("damaged: the copy's action first, then Try again and Show in Finder", async ({ page }) => {
+  await openStory(page, "app-shell--damaged-with-copy");
+  const alert = page.getByRole("alert");
+  await expect(alert.getByText(TITLE, { exact: true })).toBeVisible();
+  await expect(
+    alert.getByText(
+      "Part of your library is damaged, so Squurl didn’t open it. Your saves are still in its folder.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(alert.getByRole("button", { name: /^Open the Copy from / })).toBeVisible();
+  const names = await actions(page);
+  expect(names.slice(1)).toEqual(["Try again", "Show in Finder"]);
+  expect(names[0]).toMatch(/^Open the Copy from /);
+});
+
+test("Try again asks once on a double click, and stays busy", async ({ page }) => {
+  await openStory(page, "app-shell--not-open-locked");
+  const again = page.getByRole("button", { name: "Try again" });
+  await again.dblclick();
+  await expect.poll(() => calls(page)).toEqual(["relaunch"]);
+  await expect(again).toHaveAttribute("aria-busy", "true");
+  await expect(again).toHaveAttribute("aria-disabled", "true");
+  await again.click();
+  await page.waitForTimeout(300);
+  expect(await calls(page)).toEqual(["relaunch"]);
+});
+
+test("Try again asks once on a held Return", async ({ page }) => {
+  await openStory(page, "app-shell--not-open-other");
+  const again = page.getByRole("button", { name: "Try again" });
+  await again.focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => calls(page)).toEqual(["relaunch"]);
+  await page.waitForTimeout(300);
+  expect(await calls(page)).toEqual(["relaunch"]);
+});
+
+test("Show in Finder asks the host once", async ({ page }) => {
+  await openStory(page, "app-shell--not-open-linked-folder");
+  await page.getByRole("button", { name: "Show in Finder" }).dblclick();
+  await expect.poll(() => calls(page)).toEqual(["revealLibrary"]);
+  await page.waitForTimeout(300);
+  expect(await calls(page)).toEqual(["revealLibrary"]);
+});
+
+test("the rail, the places, search and Add take no click and no focus", async ({ page }) => {
+  await openStory(page, "app-shell--not-open-other");
+  await expect(page.getByRole("alert")).toBeVisible();
+  const parts = [
+    page.locator(".sq-shell-rail .sq-rail-nav a, .sq-shell-rail .sq-rail-nav button").first(),
+    page.getByRole("button", { name: "Collections", exact: true }),
+    page.locator("input[type='search']"),
+    page.getByRole("button", { name: "Add", exact: true }),
+  ];
+  for (const part of parts) {
+    await expect(part).toHaveCount(1);
+    const taken = await part.evaluate((el) => {
+      (el as HTMLElement).focus();
+      return {
+        inert: el.closest("[inert]") !== null,
+        focused: document.activeElement === el,
+        faded: Number(getComputedStyle(el.closest("[inert], .sq-shell-closed > *") ?? el).opacity),
+      };
+    });
+    expect(taken).toEqual({ inert: true, focused: false, faded: 0.4 });
+    // A real click lands on nothing that answers: the screen stays as it is.
+    const box = await part.boundingBox();
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  await expect(page.getByRole("alert").getByText(TITLE, { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "New collection" })).toHaveCount(0);
+});
+
+test("a file dropped or pasted adds nothing and shows nothing", async ({ page }) => {
+  await openStory(page, "app-shell--not-open-locked");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "a.png", { type: "image/png" }));
+    for (const type of ["dragenter", "dragover"]) {
+      document.body.dispatchEvent(
+        new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }),
+      );
+    }
+  });
+  await expect(page.locator(".sq-shell-drop")).toHaveCount(0);
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "a.png", { type: "image/png" }));
+    document.body.dispatchEvent(
+      new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }),
+    );
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+    );
+  });
+  await page.waitForTimeout(500);
+  await expect(page.locator(".sq-toast")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-drop")).toHaveCount(0);
+});
+
+test("the grid's own failed query keeps its old title", async ({ page }) => {
+  await openStory(page, "app-shell--populated");
+  await expect(page.locator(".sq-grid [role='option']").first()).toBeVisible();
+  await page.evaluate(() => {
+    const mock = (window as unknown as { __shellMock?: { library: { locked: boolean } } })
+      .__shellMock;
+    if (mock) mock.library.locked = true;
+  });
+  await page.locator("input[type='search']").fill("zz");
+  const alert = page.getByRole("alert");
+  await expect(alert.getByText("The library could not be loaded", { exact: true })).toBeVisible();
+  await expect(alert.getByText(TITLE)).toHaveCount(0);
+  expect(await actions(page)).toEqual(["Try again"]);
+});
