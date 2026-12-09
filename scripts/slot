@@ -1,7 +1,12 @@
 #!/bin/sh
 # slot: run one heavy command when one of N machine-wide slots is free.
 #
-#   slot <command> [args...]
+#   slot [--try] <command> [args...]
+#
+# With no free slot it waits, and says so: one line on stderr, "slot: waiting for a turn (N of N
+# slots in use)", and, while stderr is a terminal, one more each 60 seconds. With --try it
+# never waits: the command runs if a slot is free at once, else it prints "slot: no free slot (N
+# of N in use)" on stderr and exits 75.
 #
 # Every lane on this machine shares the same slots, so at most N heavy jobs
 # (a full verify, a Swift build or test run, a Playwright suite, an Xcode
@@ -30,8 +35,13 @@ if [ -z "$N" ] && [ -f "$D/limit" ]; then
 fi
 N=${N:-4}
 
+try=""
+if [ "${1:-}" = "--try" ]; then
+  try=1
+  shift
+fi
 if [ $# -eq 0 ]; then
-  echo "usage: slot <command> [args...]" >&2
+  echo "usage: slot [--try] <command> [args...]" >&2
   exit 64
 fi
 
@@ -75,6 +85,15 @@ while :; do
     fi
     i=$((i + 1))
   done
+  if [ -n "$try" ]; then
+    echo "slot: no free slot ($N of $N in use)" >&2
+    exit 75
+  fi
+  if [ "$waited" -eq 0 ]; then
+    echo "slot: waiting for a turn ($N of $N slots in use)" >&2
+  elif [ -t 2 ] && [ $((waited % 60)) -eq 0 ]; then
+    echo "slot: still waiting (${waited}s)" >&2
+  fi
   sleep 3
   waited=$((waited + 3))
 done

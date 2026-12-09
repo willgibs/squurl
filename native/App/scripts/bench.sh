@@ -13,14 +13,35 @@ case "$mode" in judge | report | window | compare) ;; *) echo "usage: just bench
 
 if [ -z "${SQUURL_BENCH_SLOTTED:-}" ]; then
   if [ "$mode" = window ]; then
-    echo "This shows a Squurl window on your screen for about two minutes."
-    echo "Press Return to start, then do not touch the Mac until the table prints."
-    read -r _
-  else
-    echo "just bench shows no window: it starts its own copy of Squurl (no Dock icon, no focus)"
-    echo "on a library it makes in a temporary folder, and leaves nothing running."
+    # Never waits and never measures on a busy Mac: refuses before the prompt, builds and writes nothing.
+    cores="$(sysctl -n hw.ncpu)"
+    busy="$(sysctl -n vm.loadavg | awk '{print $2}')"
+    if awk -v l="$busy" -v c="$cores" 'BEGIN { exit !(l > c) }'; then
+      echo "This Mac is too busy to measure now (load $busy on $cores cores). Run just bench window again when the other jobs have ended." >&2
+      exit 75
+    fi
+    started="$(mktemp)"
+    code=0
+    SQUURL_BENCH_STARTED="$started" scripts/slot --try env SQUURL_BENCH_SLOTTED=1 "$0" window || code=$?
+    ran=""
+    [ -s "$started" ] && ran=1
+    rm -f "$started"
+    if [ "$code" = 75 ] && [ -z "$ran" ]; then
+      echo "Other heavy jobs are running on this Mac, so the numbers would not count. Run just bench window again when they have ended." >&2
+    fi
+    exit "$code"
   fi
+  echo "just bench shows no window: it starts its own copy of Squurl (no Dock icon, no focus)"
+  echo "on a library it makes in a temporary folder, and leaves nothing running."
   exec env SQUURL_BENCH_SLOTTED=1 scripts/slot "$0" "$mode"
+fi
+
+if [ "$mode" = window ]; then
+  # Slot held. Tell the parent the run began, so a later 75 (the disk) is not read as "no slot".
+  [ -n "${SQUURL_BENCH_STARTED:-}" ] && echo started > "$SQUURL_BENCH_STARTED"
+  echo "This builds Squurl, makes a library of 50,000 items and then shows a Squurl window on your screen for about two minutes. The whole run takes about 28 minutes."
+  echo "Press Return to start, then do not touch the Mac until the table prints."
+  read -r _
 fi
 
 # The disk, before anything is written: what the run puts in its temporary folder (in kB: about
@@ -151,16 +172,21 @@ for file in $(grep -oE '(src|href)="[^"]+\.js"' "$ui/index.html" | sed -E 's/^[a
 done
 figure initialJS "$(div "$bytes" 1000)" "scripts index.html loads, gzip -6"
 
+echo "making a library of 10,000 items..."
 start=$(date +%s)
 "$helper" fill "$lib" 10000 2> /dev/null
 fact fill10k "$(($(date +%s) - start)) s"
+echo "launching Squurl on 10,000 items, waiting for the grid${frames[0]:+ and its first frame}..."
 run_app --bench-launch ${frames[@]+"${frames[@]}"} --library "$lib"
 
+echo "adding 40,000 more items (50,000 in all)..."
 start=$(date +%s)
 "$helper" fill "$lib" 50000 2> /dev/null
 fact fill50k "$(($(date +%s) - start)) s more"
+echo "launching Squurl on 50,000 items: ${frames[0]:+the first frame and the scroll, }the searches, then 60 idle seconds for the memory..."
 run_app --bench ${frames[@]+"${frames[@]}"} --library "$lib"
 
+echo "measuring the site (its page load, a few runs)..."
 if pnpm --filter @squurl/site measure > "$tmp/site.log" 2>&1; then :; fi
 lcp="$(grep -m1 'unthrottled' "$tmp/site.log" | sed -nE 's/.*LCP median ([0-9.]+) ms.*/\1/p')"
 figure siteLCP "$lcp" "apps/site/scripts/measure.ts${lcp:+, median of its runs}"

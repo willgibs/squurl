@@ -143,7 +143,8 @@ extension-real: resolve-native
     pnpm --filter @squurl/extension exec playwright test e2e/real-host
 
 # Measure the plan's budgets on a generated library in a temporary folder (native/App/scripts/README.md).
-# Not part of verify. `report` never fails; `window` shows a window and is run by hand only.
+# Not part of verify. `report` never fails; `window` shows a window, is run by hand only, never waits
+# for a slot and refuses (exit 75) on a busy Mac. Waits for a slot are said aloud by scripts/slot.
 bench mode="judge":
     @native/App/scripts/bench.sh {{ mode }}
 

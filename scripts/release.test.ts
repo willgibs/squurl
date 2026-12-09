@@ -35,6 +35,31 @@ const run = promisify(execFile);
 const HERE = realpathSync(new URL("./release/", import.meta.url).pathname);
 const T = realpathSync(mkdtempSync(join(tmpdir(), "release-test-")));
 afterAll(() => rmSync(T, { recursive: true, force: true }));
+// Run from inside a git hook, this process may carry GIT_DIR and the like for the real repository
+// (9 December: a push from a worktree made this test's commits there). No child sees them: the
+// names are git's own list, as .githooks/pre-push unsets them, so a name git adds is dropped too.
+const LOCAL = new Set(
+  execFileSync("git", ["rev-parse", "--local-env-vars"], {
+    env: { PATH: process.env.PATH },
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter(Boolean),
+);
+const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !LOCAL.has(k))),
+  ...extra,
+});
+const COMMIT = [
+  "-c",
+  "core.hooksPath=/dev/null",
+  "-c",
+  "user.name=t",
+  "-c",
+  "user.email=t@example.com",
+  "commit",
+  "-q",
+];
 
 describe("versions", () => {
   it("are numbered by UP1's rule", () => {
@@ -61,6 +86,7 @@ describe("versions", () => {
   it("are taken by `just release` as one argument, never as shell, and echoed without control characters", () => {
     const r = spawnSync("just", ["release", "1.0\u001b[2J; echo INJECTED"], {
       cwd: HERE,
+      env: env(),
       encoding: "utf8",
     });
     expect(r.stdout).not.toContain("INJECTED");
@@ -134,24 +160,24 @@ describe("the refusals", () => {
     for (const a of [
       ["init", "-q"],
       ["add", "-A"],
-      ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "t"],
+      [...COMMIT, "-m", "t"],
     ]) {
-      execFileSync("git", a, { cwd: dir });
+      execFileSync("git", a, { cwd: dir, env: env() });
     }
     return dir;
   }
 
   function release(
     dir: string,
-    env: Record<string, string>,
+    extra: Record<string, string>,
     version = "1.0",
   ): { status: number | null; stderr: string } {
     const clean = Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !k.startsWith("SQUURL_")),
+      Object.entries(process.env).filter(([k]) => !k.startsWith("SQUURL_") && !LOCAL.has(k)),
     );
     const r = spawnSync("bash", [join(HERE, "release.sh"), version], {
       cwd: dir,
-      env: { ...clean, ...env },
+      env: { ...clean, ...extra },
       encoding: "utf8",
     });
     return { status: r.status, stderr: r.stderr };
@@ -203,14 +229,8 @@ describe("the refusals", () => {
       () => {
         const d = repo();
         writeFileSync(join(d, "update.key"), key.seed);
-        execFileSync("git", ["add", "-A"], { cwd: d });
-        execFileSync(
-          "git",
-          ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "k"],
-          {
-            cwd: d,
-          },
-        );
+        execFileSync("git", ["add", "-A"], { cwd: d, env: env() });
+        execFileSync("git", [...COMMIT, "-m", "k"], { cwd: d, env: env() });
         return release(d, { ...good, SQUURL_UPDATE_KEY_FILE: join(d, "update.key") });
       },
       "The update key's file is inside the repository. Keep it outside, then run just release again.",
@@ -245,6 +265,38 @@ describe("the refusals", () => {
     expect(r.stderr).toBe(`${sentence}\n`);
     expect(r.status).toBe(1);
   });
+
+  it("makes its repository and commit there, whatever GIT_DIR and GIT_INDEX_FILE name", () => {
+    const decoy = realpathSync(mkdtempSync(join(tmpdir(), "release-decoy-")));
+    const at = (cwd: string, ...a: string[]) =>
+      execFileSync("git", a, { cwd, env: env(), encoding: "utf8" });
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+    try {
+      at(decoy, "init", "-q");
+      at(decoy, ...COMMIT, "--allow-empty", "-m", "decoy");
+      const head = at(decoy, "rev-parse", "HEAD");
+      const config = readFileSync(join(decoy, ".git/config"), "utf8");
+      process.env.GIT_DIR = join(decoy, ".git");
+      process.env.GIT_INDEX_FILE = join(decoy, ".git/index");
+      let dir: string;
+      try {
+        dir = repo();
+      } finally {
+        for (const [k, v] of Object.entries(saved)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      }
+      expect(at(dir, "rev-parse", "--show-toplevel").trim()).toBe(realpathSync(dir));
+      expect(at(dir, "log", "--format=%s")).toBe("t\n");
+      expect(at(decoy, "rev-parse", "HEAD")).toBe(head);
+      expect(at(decoy, "log", "--format=%s")).toBe("decoy\n");
+      expect(at(decoy, "diff", "--cached", "--name-only")).toBe("");
+      expect(readFileSync(join(decoy, ".git/config"), "utf8")).toBe(config);
+    } finally {
+      rmSync(decoy, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("the secret scan", () => {
@@ -253,25 +305,25 @@ describe("the secret scan", () => {
     const seed = newKey().seed;
     writeFileSync(join(dir, "notes.txt"), `${seed}\n`);
     const commit = () => {
-      execFileSync("git", ["add", "-Af"], { cwd: dir });
-      execFileSync(
-        "git",
-        ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "t"],
-        { cwd: dir },
-      );
+      execFileSync("git", ["add", "-Af"], { cwd: dir, env: env() });
+      execFileSync("git", [...COMMIT, "-m", "t"], { cwd: dir, env: env() });
     };
-    execFileSync("git", ["init", "-q"], { cwd: dir });
+    execFileSync("git", ["init", "-q"], { cwd: dir, env: env() });
     commit();
     const scan = () =>
-      spawnSync("gitleaks", [
-        "detect",
-        "--no-banner",
-        "--redact",
-        "--config",
-        join(HERE, "../../.gitleaks.toml"),
-        "--source",
-        dir,
-      ]).status;
+      spawnSync(
+        "gitleaks",
+        [
+          "detect",
+          "--no-banner",
+          "--redact",
+          "--config",
+          join(HERE, "../../.gitleaks.toml"),
+          "--source",
+          dir,
+        ],
+        { env: env() },
+      ).status;
     expect(scan()).toBe(0);
     writeFileSync(join(dir, "update.key"), seed);
     commit();
@@ -345,7 +397,7 @@ describe("install.sh", () => {
       join(a, "Contents/Info.plist"),
       `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleExecutable</key><string>Squurl</string><key>CFBundleShortVersionString</key><string>${short}</string><key>CFBundleVersion</key><string>${buildNumber(short)}</string></dict></plist>`,
     );
-    execFileSync("codesign", ["--force", "--sign", "-", a]);
+    execFileSync("codesign", ["--force", "--sign", "-", a], { env: env() });
     return a;
   }
 
@@ -360,6 +412,7 @@ describe("install.sh", () => {
     mkdirSync(dir);
     const a = app(dir, version);
     const requirement = execFileSync("codesign", ["-d", "-r-", a], {
+      env: env(),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
@@ -367,14 +420,18 @@ describe("install.sh", () => {
       rmSync(a, { recursive: true });
       app(dir, version, "/usr/bin/true", o.id);
     }
-    execFileSync("ditto", [
-      "-c",
-      "-k",
-      "--sequesterRsrc",
-      "--keepParent",
-      join(dir, "Squurl.app"),
-      join(dir, "Squurl.zip"),
-    ]);
+    execFileSync(
+      "ditto",
+      [
+        "-c",
+        "-k",
+        "--sequesterRsrc",
+        "--keepParent",
+        join(dir, "Squurl.app"),
+        join(dir, "Squurl.zip"),
+      ],
+      { env: env() },
+    );
     const zip = readFileSync(join(dir, "Squurl.zip"));
     const name = `/${n}/Squurl-${version}.zip`;
     if (o.servedAs !== "missing") files.set(name, zip);
@@ -403,10 +460,9 @@ describe("install.sh", () => {
     mkdirSync(apps);
     mkdirSync(home);
     o.setup?.(apps, home);
-    const env = { ...process.env, HOME: home, SQUURL_INSTALL_DIR: apps };
-    const r = await run("sh", [script], { env }).catch(
-      (e: { code: number; stdout: string; stderr: string }) => e,
-    );
+    const r = await run("sh", [script], {
+      env: env({ HOME: home, SQUURL_INSTALL_DIR: apps }),
+    }).catch((e: { code: number; stdout: string; stderr: string }) => e);
     return { code: "code" in r ? r.code : 0, out: r.stdout, err: r.stderr, apps, home };
   }
 
@@ -416,7 +472,9 @@ describe("install.sh", () => {
       "Downloading Squurl 1.0 (1 MB)…\nChecking its signature… ok\nInstalled in Applications.\nOpen it from Applications, or type: open -a Squurl\n",
     );
     expect(r.code).toBe(0);
-    execFileSync("codesign", ["--verify", "--strict", "--deep", join(r.apps, "Squurl.app")]);
+    execFileSync("codesign", ["--verify", "--strict", "--deep", join(r.apps, "Squurl.app")], {
+      env: env(),
+    });
   });
 
   it("falls back to ~/Applications when the first folder cannot be written", async () => {
@@ -469,7 +527,7 @@ describe("install.sh", () => {
       const r = await install(publish("1.0"), {
         setup: (apps) => {
           const a = app(apps, "0.9", "/bin/sleep");
-          child = spawn(join(a, "Contents/MacOS/Squurl"), ["30"], { stdio: "ignore" });
+          child = spawn(join(a, "Contents/MacOS/Squurl"), ["30"], { env: env(), stdio: "ignore" });
         },
       });
       expect(r.err).toBe("Squurl is open. Quit it, then run this again.\n");
@@ -485,7 +543,7 @@ describe("install.sh", () => {
       const r = await install(publish("1.0"), {
         setup: (apps) => {
           const a = app(apps, "1.0", "/bin/sleep");
-          child = spawn(join(a, "Contents/MacOS/Squurl"), ["30"], { stdio: "ignore" });
+          child = spawn(join(a, "Contents/MacOS/Squurl"), ["30"], { env: env(), stdio: "ignore" });
         },
       });
       expect(r.out).toBe(
@@ -517,8 +575,11 @@ describe("install.sh", () => {
     const script = publish("1.0");
     const zip = join(T, "fetched.zip");
     const url = /^URL='(.*)'$/m.exec(readFileSync(script, "utf8"))?.[1] ?? "";
-    await run("curl", ["-fsSL", "-o", zip, url]);
-    const r = spawnSync("xattr", ["-p", "com.apple.quarantine", zip], { encoding: "utf8" });
+    await run("curl", ["-fsSL", "-o", zip, url], { env: env() });
+    const r = spawnSync("xattr", ["-p", "com.apple.quarantine", zip], {
+      env: env(),
+      encoding: "utf8",
+    });
     expect(r.status).toBe(1);
   });
 });

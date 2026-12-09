@@ -27,8 +27,17 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
 - `just bench window`: also the two figures that need drawn frames, the cold launch to the
   grid's first frame (10,000 items) and the longest frame of a 5 s scripted scroll (50,000
   items). It shows a 1280 by 800 Squurl window, in front without taking the focus, for about
-  two minutes, after you press Return. Only a person runs it, by hand; no script, gate or agent
-  does.
+  two minutes, after you press Return; the whole run (the build, the library, 60 idle seconds) is
+  longer, and the prompt says how long. It never waits and never measures on a busy Mac: before
+  its prompt it refuses, with exit 75 and a sentence, when the one-minute load is above the
+  number of cores or when no slot is free (it takes its slot with `scripts/slot --try`), and
+  nothing is built, written or started first. Only a person runs it, by hand; no script, gate
+  or agent does.
+- Waits are said aloud: `scripts/slot` prints `slot: waiting for a turn (N of N slots in use)`
+  when it finds no free slot (and `slot: still waiting (120s)` each minute on a terminal), the
+  other modes wait for their slot that way, and each stage that can last more than ten seconds
+  names itself before it starts. Control-C at any point releases the slot and removes the
+  temporary folder.
 - `just bench compare`: times the real ingest (pictures added through the socket, waiting for
   thumbnails and analysis) against the bench's writer, on 1,000 pictures.
 
