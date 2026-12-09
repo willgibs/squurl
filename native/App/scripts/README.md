@@ -1,0 +1,41 @@
+# The app's scripts
+
+`smoke.sh` and `smoke-debug.sh` are `just smoke` (see their headers). `bench.sh` is `just bench`.
+
+## `just bench`
+
+Measures the budgets of docs/plan.md section 7 in the Release app, on a library it generates in
+a temporary folder, and writes the table to the terminal and to `bench/latest.json` (not
+committed: the numbers depend on the Mac and its load). It fixes nothing; a missed budget is a
+finding. It is not part of `just verify`, and it runs under `scripts/slot`.
+
+- `just bench`: shows no window. It builds, then starts its own copy of Squurl as `just smoke`
+  does (an accessory app: no Dock icon, no focus, the window never put on a screen) on a
+  temporary support folder, and quits it. It measures the app zipped, the launch to the grid
+  laid out (not painted; printed, not judged), the 95th percentile of 200 fixed searches through
+  the socket, the memory after 60 idle seconds (read from outside the app: the app and the
+  WebKit processes `lsappinfo` names after it whose parent entry is the app's or one of its
+  helpers, or, with no parent given, that started after it, each named; "window not shown"; "not
+  measured" with the reason when a kind is missing or there are two), the
+  interface's first JavaScript gzipped, and the site's LCP (`apps/site/scripts/measure.ts`,
+  called as it is). It exits 1 when a budget is missed, 2 when a
+  figure could not be measured, and 0 when the one-minute load is above the number of cores
+  ("this Mac is too busy to judge").
+  Before it writes anything it checks the disk: with less free than the run needs plus 5 GB it
+  says both numbers and exits 75.
+- `just bench report`: the same, and never fails.
+- `just bench window`: also the two figures that need drawn frames, the cold launch to the
+  grid's first frame (10,000 items) and the longest frame of a 5 s scripted scroll (50,000
+  items). It shows a 1280 by 800 Squurl window, in front without taking the focus, for about
+  two minutes, after you press Return. Only a person runs it, by hand; no script, gate or agent
+  does.
+- `just bench compare`: times the real ingest (pictures added through the socket, waiting for
+  thumbnails and analysis) against the bench's writer, on 1,000 pictures.
+
+The library: procedural pictures 540 px wide (squurl-bench `BenchArt`, fixed seed 1, generated
+by us), filled by `squurl-bench fill`, which adds each picture through the real ingest worker
+for its thumbnails and writes its analysis row directly, because Vision on 50,000 pictures takes
+hours. The searches come from a command-line client made as Settings makes one, paced under the
+command line's rate limit so that no request waits for it.
+
+Comparing one run with an earlier one (the plan's "a regression over 10% fails") comes after 1.0.

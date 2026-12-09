@@ -56,3 +56,6 @@ sparkle_private_key*
 docs/private/
 .claude/settings.local.json
 .claude/worktrees/
+
+# just bench output (numbers depend on the Mac and its load)
+/bench/

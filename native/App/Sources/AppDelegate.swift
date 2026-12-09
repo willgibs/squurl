@@ -31,9 +31,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `--off-screen` (debug build only): the window is made but never shown and the app never
     /// takes the focus, for the Debug app's checks in `just smoke`.
     private let offScreen: Bool
+    /// `--bench…`: the app's half of `just bench`, on a temporary support folder (ShellBench).
+    private let bench: ShellBench.Options?
+    /// The smoke and bench runs serve from a temporary support folder of their own.
+    private var temporary: Bool { smoke || bench != nil }
 
-    init(smoke: Bool, offScreen: Bool, paths: ServicePaths?, claim: SingleInstance.Claim?) {
+    init(
+        smoke: Bool, offScreen: Bool, bench: ShellBench.Options? = nil, paths: ServicePaths?,
+        claim: SingleInstance.Claim?
+    ) {
         self.smoke = smoke
+        self.bench = bench
         self.offScreen = offScreen
         standardPaths = paths
         self.claim = claim
@@ -61,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Before launch finishes, so the system never shows its fallback menu.
         MainMenu.install(appName: Self.appName)
         // Not in the checks' runs, so they never take the Services port of a copy a person runs.
-        if !smoke, !offScreen, let port = Self.servicesPort {
+        if !temporary, !offScreen, let port = Self.servicesPort {
             NSRegisterServicesProvider(services, NSServiceProviderName(port))
         }
     }
@@ -105,12 +113,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             smokeFolder = folder
             choice = .library(folder.appending(path: "Smoke.squurllibrary"))
         }
+        // The bench never opens a library it was not given (it makes its own in a temporary folder).
+        if bench != nil, !CommandLine.arguments.contains(LibraryChoice.libraryArgument) {
+            print("bench: FAIL --bench needs --library <the bench's library>")
+            exit(64)
+        }
         // A folder left by a crashed run under the same process id would carry its clients over.
-        if smoke { try? FileManager.default.removeItem(at: smokeServiceFolder) }
+        if temporary { try? FileManager.default.removeItem(at: smokeServiceFolder) }
         let paths =
-            (smoke ? nil : standardPaths) ?? ServicePaths.temporary(in: smokeServiceFolder)
+            (temporary ? nil : standardPaths) ?? ServicePaths.temporary(in: smokeServiceFolder)
         smokeSocket = paths.socket.primarySocket
-        if !smoke {
+        if !temporary {
             handOvers = SingleInstance.listen(paths.socket) { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -157,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         var configuration = ShellConfiguration(
             interfaceRoot: interfaceRoot,
-            devServerURL: smoke
+            devServerURL: temporary
                 ? nil
                 : ShellConfiguration.devServer(
                     environment: environment, isDebugBuild: Self.isDebugBuild),
@@ -166,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isDebugBuild: Self.isDebugBuild)
         configuration.sampleLibrary = choice == .sample
         configuration.frameProbe = ShellConfiguration.frameProbe(environment: environment)
-        configuration.ephemeralDataStore = smoke || sessionLibrary != nil
+        configuration.ephemeralDataStore = temporary || sessionLibrary != nil
         configuration.windowTitle = Self.appName
         configuration.windowPlacementFile = WindowPlacement.file(in: paths.supportFolder)
         configuration.windowOffScreen = offScreen
@@ -185,8 +198,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         opened.onArrival = { [weak host] in host?.showWindow() }
         opened.onAvailable = { [weak host] in host?.bridge.emit("shell.filesOpened") }
         if smoke { ShellSmoke.installFakeEffects(on: host) }
-        host.start(activate: !smoke && !offScreen)
+        host.start(activate: !temporary && !offScreen)
         if smoke { runSmoke(host) }
+        if let bench { runBench(host, bench) }
     }
 
     /// A termination signal quits as the Quit command does, so the server stops and the socket
@@ -232,13 +246,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
         -> Bool
     {
-        if !flag, !smoke { host?.showWindow() }
+        if !flag, !temporary { host?.showWindow() }
         return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         host?.tearDown()
         if smoke { finishSmoke() }
+        if bench != nil { try? FileManager.default.removeItem(at: smokeServiceFolder) }
     }
 
     /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.
@@ -289,6 +304,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The run ends as a logout or `kill` ends the app; `finishSmoke` reports.
             self.smokeResult = result
             kill(getpid(), SIGTERM)
+        }
+    }
+
+    /// Prints the bench's figures and quits as the smoke run does, or, at the memory, waits for
+    /// the bench to quit it. `--bench-window` first puts the window at 1280 by 800 on the main
+    /// screen, in front without taking the focus.
+    private func runBench(_ host: ShellHost, _ options: ShellBench.Options) {
+        let limit = ShellBench.watchdogSeconds
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(limit)) {
+            print("bench: FAIL timed out after \(limit) s")
+            exit(2)
+        }
+        if options.frames, !offScreen, let window = host.window, let screen = NSScreen.main {
+            let frame = screen.visibleFrame
+            window.setFrame(
+                NSRect(x: frame.midX - 640, y: frame.midY - 400, width: 1280, height: 800),
+                display: true)
+        }
+        Task {
+            let service = await self.service?.value
+            let lines = await ShellBench.run(host: host, service: service, options: options)
+            for line in lines { print(line) }
+            fflush(stdout)
+            // At `memoryNow` the bench reads the memory from outside and then quits this copy.
+            if lines.last != ShellBench.memoryNow { kill(getpid(), SIGTERM) }
         }
     }
 
