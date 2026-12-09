@@ -42,22 +42,19 @@ const PAGES: Record<PageKey, Page> = {
   },
   privacy: {
     title: "Privacy · Squurl",
-    description:
-      "Squurl is free and has no account. Here is everything it keeps, everything it fetches, and who can see what.",
+    description: "How Squurl handles your data.",
     path: "/privacy",
     body: <Privacy />,
   },
   agents: {
-    title: "Agents · Squurl",
-    description:
-      "Squurl has an MCP server built in. An agent app on this Mac, like Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it.",
+    title: "Agent apps · Squurl",
+    description: "Setting up agent apps with Squurl.",
     path: "/agents",
     body: <Agents />,
   },
   iphone: {
     title: "iPhone · Squurl",
-    description:
-      "A Shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved.",
+    description: "Saving to Squurl from your iPhone.",
     path: "/iphone",
     body: <IPhone />,
   },

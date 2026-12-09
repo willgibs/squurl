@@ -351,7 +351,7 @@ export function Privacy(): ReactElement {
       <Section id="fetches" title="The two things Squurl fetches">
         <List
           items={[
-            // WAITING: UP1 (the update check is not built yet): true only once it is.
+            // WAITING: UP1 (the update check, and the setting that turns it off).
             <>
               <strong>An update check, once a day.</strong> It asks whether a newer Squurl exists.
               You can turn it off in Settings.
