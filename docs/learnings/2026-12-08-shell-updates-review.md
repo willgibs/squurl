@@ -1,0 +1,3 @@
+- Sparkle 2.10.1 reports an archive signed with another EdDSA key as `SUSparkleErrorDomain` 4005 over 4005, with no 3001/3002 left in the chain (measured with `just update-test`'s copies); only its sentence "The update is improperly signed…" (table "Sparkle" of its own bundle) tells it apart. A feed signed with another key is 1000 over 3002.
+- A hidden `NSMenuItem` is not reliably validated: show or hide it in the menu's delegate (`menuNeedsUpdate`), and in a test call that and `validateMenuItem` directly; `NSMenu.update()` in a unit test passed once and failed once with no change.
+- A script whose trap removes `$T` whole must check that `mktemp` made it: `cd ""` succeeds and leaves the working directory.

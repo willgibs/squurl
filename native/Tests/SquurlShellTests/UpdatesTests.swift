@@ -380,16 +380,15 @@ func sparkleError(_ code: Int, underlying: NSError? = nil) -> NSError {
         MainMenu.onUpdates(check: {}, restart: {}, phase: { phase })
         let menu = try appMenu()
         let restart = try #require(menu.items.first { $0.title == "Restart to Update" })
-        // What AppKit does before the menu opens: the delegate's update, then validation.
-        func open() {
-            menu.delegate?.menuNeedsUpdate?(menu)
-            menu.update()
-        }
+        // What AppKit asks before the menu opens (NSMenu.update() alone is not steady in a test:
+        // it passed once and failed once without a change).
+        func open() { menu.delegate?.menuNeedsUpdate?(menu) }
         open()
         #expect(restart.isHidden)
         phase = .ready
         open()
-        #expect(!restart.isHidden && restart.isEnabled)
+        let target = try #require(restart.target as? MainMenu.Actions)
+        #expect(!restart.isHidden && target.validateMenuItem(restart))
         phase = .idle
         open()
         #expect(restart.isHidden)
