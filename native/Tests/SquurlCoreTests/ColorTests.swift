@@ -293,4 +293,120 @@ import Testing
             "color timing at 10,000: query median \(times[8]) ms, worst \(times[15]) ms;"
                 + " library.colors \(library) ms")
     }
+
+    /// Equally near entries in one palette: the larger share counts, in either order.
+    @Test func equallyNearTheLargerShareCounts() {
+        let picked = Colors.lab(Self.picked)
+        let entries = [(Self.picked, 300), (Self.picked, 600)].map {
+            API.PaletteEntry(color: $0.0, share: $0.1)
+        }
+        #expect(Colors.match(entries, picked: picked) == ColorMatch(tenths: 0, share: 600))
+        #expect(
+            Colors.match(entries.reversed(), picked: picked) == ColorMatch(tenths: 0, share: 600))
+    }
+
+    /// The orders without a color keep their one-key cursor: the same text as before, a
+    /// hand-made one still continues, and a cursor carried to another query's number expires.
+    @Test func oneKeyCursorsAreUnchanged() async throws {
+        let h = try Harness()
+        let ids = try await Self.seed(h.core.store, Array(repeating: nil, count: 5))
+        let app = try await h.session()
+        for sort in ["newest", "oldest", "most_viewed"] {
+            var seen: [String] = []
+            var reply = try await app.send("items.query", ["sort": sort, "limit": 2])
+            while let cursor = reply.result["cursor"] as? String {
+                #expect(reply.ok, "\(reply.json)")
+                seen += Self.ids(reply)
+                let parts = cursor.split(separator: ".").map(String.init)
+                #expect(parts.count == 5 && Int64(parts[3]) != nil, "\(cursor)")
+                reply = try await app.send("items.query", ["cursor": cursor, "limit": 2])
+            }
+            seen += Self.ids(reply)
+            #expect(Set(seen) == Set(ids) && seen.count == 5, "\(sort)")
+        }
+        let newest = try await app.send("items.query", ["sort": "newest", "limit": 1])
+        let near = try await app.send(
+            "items.query", ["filter": ["color": Self.picked], "limit": 1])
+        let one = try #require(newest.result["cursor"] as? String).split(separator: ".")
+        // No palette here: the color query has no next page, so build its cursor by hand.
+        #expect(near.ok && near.result["cursor"] as? String == nil, "\(near.json)")
+        let mine = try #require(Int(one[2]))
+        let queries = h.core.queries
+        let nearID = queries.remember(
+            QueryCursors.Query(
+                filter: API.ItemFilter(color: Self.picked), sort: .nearestColor))
+        #expect(nearID != mine)
+        let crossed = try await app.send(
+            "items.query", ["cursor": "\(one[0]).\(one[1]).\(nearID).\(one[3]).\(one[4])"])
+        #expect(crossed.code == "CURSOR_EXPIRED")
+        let back = try await app.send(
+            "items.query", ["cursor": "\(one[0]).\(one[1]).\(mine).0~0~0.\(one[4])"])
+        #expect(back.code == "CURSOR_EXPIRED")
+        let bad = try await app.send(
+            "items.query", ["cursor": "\(one[0]).\(one[1]).\(nearID).0~x~0.\(one[4])"])
+        #expect(bad.code == "CURSOR_EXPIRED")
+        // The store's own token for a one-key cursor reads and writes as before.
+        let old = Data(#"{"key":5,"id":"x"}"#.utf8).base64EncodedString()
+        let cursor = try #require(PageCursor(token: old))
+        #expect(cursor.sortKeys == [5])
+        #expect(PageCursor(token: cursor.token) == cursor)
+        #expect(
+            !String(decoding: Data(base64Encoded: cursor.token)!, as: UTF8.self).contains("rest"))
+    }
+
+    /// Stored palettes as nothing promises them: hexes that do not read, weights of 0, more
+    /// than six colors, one color written twice, Lab columns that disagree with the hex, an
+    /// analysis that is not done. Matching reads the contract palette from the hex only.
+    @Test func hostilePalettes() async throws {
+        let h = try Harness()
+        let ids = try await Self.seed(h.core.store, Array(repeating: nil, count: 9))
+        let p = String(format: "#%06X", Self.picked)
+        let rows: [(Int, [(String, Double)])] = [
+            (0, [("zz", 1), ("", 1), ("#GG0000", 1), ("#1000000", 1), (p.lowercased(), 0.5)]),
+            (1, [(p, 0), ("#00FF00", 1)]),  // weight 0: no entry
+            (
+                2,
+                [0x00FF00, 0x0000FF, 0x00FFFF, 0x008000, 0x000080, 0x808000].map {
+                    (String(format: "#%06X", $0), 0.16)
+                } + [(p, 0.04)]
+            ),  // seventh: not in the palette
+            (3, [(p, 0.03), (p.lowercased(), 0.03), ("#00FF00", 0.94)]),  // merged: share 60
+            (4, [("#000000", 1)]),
+            (5, [("#FFFFFF", 1)]),
+            (6, [(p, 1)]),  // analysis failed: no palette
+            (7, [("zz", 1), ("", 1)]),  // nothing reads: an empty palette
+            (8, [(p, 1)]),  // no analysis row: no palette
+        ]
+        try await h.core.store.pool.write { db in
+            for (n, colors) in rows {
+                if n != 8 {
+                    try db.execute(
+                        sql:
+                            "INSERT INTO item_analysis (item_id, state, analyzed_at) VALUES (?, ?, 0)",
+                        arguments: [ids[n], n == 6 ? "failed" : "done"])
+                }
+                for (idx, (hex, weight)) in colors.enumerated() {
+                    // The stored Lab is the picked color's: it must never be read.
+                    try db.execute(
+                        sql: """
+                            INSERT INTO item_colors (item_id, idx, hex, l, a, b, weight, rev)
+                            VALUES (?, ?, ?, 52.5, 30.6, 5.6, ?, 0)
+                            """, arguments: [ids[n], idx, hex, weight])
+                }
+            }
+        }
+        let app = try await h.session()
+        for (pick, want) in [
+            (Self.picked, [ids[0], ids[3]]), (0, [ids[4]]), (0xFF_FFFF, [ids[5]]),
+        ] {
+            let reply = try await app.send("items.query", ["filter": ["color": pick]])
+            #expect(reply.ok, "\(reply.json)")
+            #expect(Self.ids(reply) == want, "\(pick)")
+        }
+        let colors = try await app.send("library.colors", [:])
+        #expect(colors.ok, "\(colors.json)")
+        let similar = try await app.send(
+            "items.similar", ["id": ids[0], "filter": ["color": 0]])
+        #expect(similar.ok || similar.code != nil)
+    }
 }
