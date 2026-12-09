@@ -1,6 +1,8 @@
 // The mock's stand-in for picture analysis (contract 0.7.0, "Picture analysis"): a palette worked
 // out from the item's colour by a fixed rule, and text taken from a PNG's "Squurl text" tEXt chunk
-// or from the invented texts of a few sample items. Nothing here looks at pixels.
+// or from the invented texts of a few sample items, and labels (contract 0.19.0) taken from a
+// "Squurl labels" chunk or written by hand for those sample items. Nothing here looks at pixels:
+// the sample labels illustrate, they are not claimed to be true of the generated pictures.
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import type { AnalysisState, ImageText, ItemID, ItemKind, PaletteEntry } from "@squurl/api/types";
 import { contentHash, textBytes } from "./ids.ts";
@@ -8,6 +10,13 @@ import type { ItemRow, Tables } from "./store.ts";
 
 /** The tEXt keyword the mock reads a picture's text from. */
 export const MOCK_TEXT_KEYWORD = "Squurl text";
+
+/** The tEXt keyword the mock reads a picture's labels from, comma-separated. */
+export const MOCK_LABELS_KEYWORD = "Squurl labels";
+
+/** At most this many labels on one item, each at most LABEL_MAX code points (the contract's). */
+const LABELS_MAX = 12;
+const LABEL_MAX = 64;
 
 /** Kinds with a still picture of their own in the mock (it makes no link previews). */
 const PICTURE_KINDS: ReadonlySet<ItemKind> = new Set(["image", "gif", "video"]);
@@ -23,13 +32,20 @@ interface Reading {
   /** Code points of the whole text before the cut (imageTextLength). */
   length: number;
   languages: string[];
+  /** What the picture shows, revealed when the reading is done; empty when nothing passed. */
+  labels: string[];
   /** A PNG's pixels: two files with the same pixels get the same palette, as on the Swift core. */
   pixels?: string;
 }
 
 /** A reading of `text` in `languages`, cut once to the contract's limit. */
-function reading(state: AnalysisState, text: string, languages: string[]): Reading {
-  return { state, ...cutText(text), length: Array.from(text).length, languages };
+function reading(
+  state: AnalysisState,
+  text: string,
+  languages: string[],
+  labels: string[],
+): Reading {
+  return { state, ...cutText(text), length: Array.from(text).length, languages, labels };
 }
 
 /** Shares for 3, 4 and 5 colours; each adds up to 1000, the largest first. */
@@ -118,10 +134,31 @@ function latin1(bytes: Uint8Array): string {
 
 /**
  * The text of a PNG's `Squurl text` tEXt chunk (Latin-1), or "" when it has none. A test
- * affordance of the mock only: the Swift core reads pixels. It reads only inside `bytes` (a chunk
- * whose length runs past the end is cut there), always moves forward, and stops at IEND.
+ * affordance of the mock only: the Swift core reads pixels.
  */
 export function pngText(bytes: Uint8Array): string {
+  return pngChunk(bytes, MOCK_TEXT_KEYWORD).replace(/\r\n?/g, "\n").trim();
+}
+
+/**
+ * The labels of a PNG's `Squurl labels` tEXt chunk (Latin-1, comma-separated): each trimmed and
+ * cut to 64 code points, empty ones dropped, at most 12 in the order given. A test affordance of
+ * the mock only, like `pngText`.
+ */
+export function pngLabels(bytes: Uint8Array): string[] {
+  return pngChunk(bytes, MOCK_LABELS_KEYWORD)
+    .split(",")
+    .map((label) => Array.from(label.trim()).slice(0, LABEL_MAX).join(""))
+    .filter((label) => label.length > 0)
+    .slice(0, LABELS_MAX);
+}
+
+/**
+ * The text of the first tEXt chunk with this keyword, or "" when there is none. It reads only
+ * inside `bytes` (a chunk whose length runs past the end is cut there), always moves forward, and
+ * stops at IEND.
+ */
+function pngChunk(bytes: Uint8Array, keyword: string): string {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let at = 8;
   while (at + 12 <= bytes.length) {
@@ -132,10 +169,8 @@ export function pngText(bytes: Uint8Array): string {
       const data = bytes.subarray(at + 8, Math.min(at + 8 + length, bytes.length));
       const zero = data.indexOf(0);
       // A tEXt keyword is 1 to 79 bytes.
-      if (zero >= 1 && zero <= 79 && latin1(data.subarray(0, zero)) === MOCK_TEXT_KEYWORD) {
-        return latin1(data.subarray(zero + 1))
-          .replace(/\r\n?/g, "\n")
-          .trim();
+      if (zero >= 1 && zero <= 79 && latin1(data.subarray(0, zero)) === keyword) {
+        return latin1(data.subarray(zero + 1));
       }
     }
     at += 12 + length;
@@ -155,27 +190,35 @@ export function pngPixels(bytes: Uint8Array): string {
   return pixels && contentHash(textBytes(pixels));
 }
 
-/** Invented texts for the newest sample images (original words, written for Squurl). */
-const SAMPLE_TEXTS: { text: string; languages: string[] }[] = [
+/**
+ * Invented texts for the newest sample images (original words, written for Squurl), with labels
+ * chosen by hand from the Mac classifier's own list (underscores read as spaces).
+ */
+const SAMPLE_TEXTS: { text: string; languages: string[]; labels: string[] }[] = [
   {
     text: "OPEN STUDIO\nSaturday the fourteenth\nKiln yard, north gate\nDoors at ten",
     languages: ["en"],
+    labels: ["sign"],
   },
   {
     text: "Marché du soir\nfruits, fleurs, pain chaud\njusqu'à vingt et une heures",
     languages: ["fr"],
+    labels: ["sign"],
   },
   {
     text: "LINEN & OCHRE\nA small catalogue of quiet colours\nVolume three",
     languages: ["en"],
+    labels: ["book", "textile"],
   },
   {
     text: "SIGNAL/NOISE\nposter series one to twelve\nprinted in two inks",
     languages: ["en"],
+    labels: ["printed page"],
   },
   {
     text: "Lantern Ferry\nboats leave every hour\nlast crossing 23:40",
     languages: ["en"],
+    labels: ["printed page"],
   },
 ];
 
@@ -208,7 +251,8 @@ export class MockAnalysis {
     for (const row of pictures) {
       const shown = row.trashedAt === undefined && row.hiddenAt === undefined;
       const sample = row.kind === "image" && shown ? SAMPLE_TEXTS[images++] : undefined;
-      this.readings.set(row.id, reading("done", sample?.text ?? "", sample?.languages ?? []));
+      const { text = "", languages = [], labels = [] } = sample ?? {};
+      this.readings.set(row.id, reading("done", text, languages, labels));
     }
   }
 
@@ -218,7 +262,8 @@ export class MockAnalysis {
     const text = bytes ? pngText(bytes) : "";
     const state = row.width > 0 && row.height > 0 ? "pending" : "failed";
     const pixels = bytes ? pngPixels(bytes) : "";
-    this.readings.set(row.id, { ...reading(state, text, text ? ["en"] : []), pixels });
+    const labels = bytes ? pngLabels(bytes) : [];
+    this.readings.set(row.id, { ...reading(state, text, text ? ["en"] : [], labels), pixels });
     if (state === "pending" && !this.manual && this.timer === undefined) {
       this.timer = setTimeout(() => this.finish(), 0);
     }
@@ -249,6 +294,7 @@ export class MockAnalysis {
     palette?: PaletteEntry[];
     analysis?: AnalysisState;
     imageTextLength?: number;
+    labels?: string[];
   } {
     const reading = this.readings.get(row.id);
     if (!reading) return {};
@@ -261,7 +307,14 @@ export class MockAnalysis {
       ),
       analysis: "done",
       imageTextLength: reading.length,
+      labels: [...reading.labels],
     };
+  }
+
+  /** What a search reads as the picture's labels, once the reading is done. */
+  searchLabels(id: ItemID): string[] {
+    const reading = this.readings.get(id);
+    return reading?.state === "done" ? reading.labels : [];
   }
 
   /** The text a search reads, once the reading is done. */

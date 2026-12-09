@@ -1,0 +1,42 @@
+name: picture-labels
+description: An added picture's labels (what it shows, read on this Mac) arrive with analysis.ready; a search finds the picture by its first label, items.matches names label, and the labels are never tags. The picture is white dots on red, which the Mac's classifier reads as polka dots (for a core that reads pixels); it holds "polka dots" in a "Squurl labels" tEXt chunk (for the mock).
+layer: core
+mockOnly: true
+covers: [items.add, items.get, items.query, items.matches, tags.list]
+steps:
+  - call: items.add
+    params:
+      inputs:
+        - kind: data
+          mime: image/png
+          base64: iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAIAAADTED8xAAADxUlEQVR42u3dwa3qQBQEUQdBOOQvsoIEWNFIVk+fr1qX/rtWbew7w/V6PIFZLiOAAAABAAIABAAIABAAIABgPoD3t39//H/w89/iv35T//HP4Oe/0X+F9vBv4Oe/1y8AfgFk9p//Bn7+2/0C4BeAAfELwID4BWBA/AIwIH4BGBD/egDeE/P7EOYB8A8HYFeEf3oXyLYg//o2KOA8ACAAQACAAAABAAIABAAIABAAIABAAIAAAAEAAgAEAAgAKAzAiST+I/3OBPM7ExzY3UrAX+0XAL8AMrubyfh7/QLgF4AB8QvAgPgFYED8AjAgfgEYEP96AN4T8/sQ5gHw+30Auyj8m7tAtgX517dBAecBAAEAAgAEAAgAEAAgAEAAgAAAAQACAAQACAAQACAAQABAYQBOJPEf6XcmmN+Z4MDuVgL+ar8A+AWQ2d1Mxt/rFwC/AAyIXwAGxC8AA+IXgAHxC8CA+NcD8J6Y34cwD4Df7wPYReHf3AWyLci/vg0KOA8ACAAQACAAQACAAAABAAIABAAIABAAIABAAIAAAAEAAgAKA3Aiif9IvzPB/M4EB3a3EvBX+wXAL4DM7mYy/l6/APgFYED8AjAgfgEYEL8ADIhfAAbEvx6A98T8PoR5APx+H8AuCv/mLpBtQf71bVDAeQBAAIAAAAEAAgAEAAgAEAAgAEAAgAAAAQACAAQACAAQAFAYgBNJ/Ef6nQnmdyY4sLuVgL/aLwB+AWR2N5Px9/oFwC8AA+IXgAHxC8CA+AVgQPwCMCD+9QC8J+b3IcwD4Pf7AHZR+Dd3gWwL8q9vgwLOAwACAAQACAAQACAAQACAAAABAAIABAAIABAAIABAAIAAgMIAnEjiP9LvTDC/M8GB3a0E/NV+AfALILO7mYy/1y8AfgEYEL8ADIhfAAbELwAD4heAAfGvB+A9Mb8PYR4Av98HsIvCv7kLZFuQf30bFHAeABAAIABAAIAAAAEAAgAEAAgAEAAgAEAAgAAAAQACAAQAFAbgRBL/kX5ngvmdCQ7sbiXgr/YLgF8Amd3NZPy9fgHwC8CA+AVgQPwCMCB+ARgQvwAMiH89AO+J+X0I8wD4/T6AXRT+zV0g24L869uggPMAgAAAAQACAAQACAAQACAAQACAAAABAAIABAAIABAAIACgMAAnkviP9DsTzO9McGB3KwF/tV8A/ALI7G4m4+/1C4BfAAbELwAD4heAAfELwID4BWBA/OsBeE/M70OYB8Dv9wHsovBv7gLZFuRf3wYFnAcABAAIABAAIABAAIAAgFY+CoJ+/gaea2IAAAAYdEVYdFNxdXVybCBsYWJlbHMAcG9sa2EgZG90c+qHnN8AAAAASUVORK5CYII=
+    save: { id: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    note: events are hints; labels arrive with the reading, so this scenario waits for it
+    expect: { event: { itemIds: { $contains: "${id}" } } }
+  - call: items.get
+    params: { ids: ["${id}"] }
+    expect:
+      result:
+        items:
+          - id: "${id}"
+            analysis: done
+            labels: { $type: array, $not: { $len: 0 } }
+    save: { label: result.items.0.labels.0 }
+  - call: items.query
+    note: a label is searched like the picture's text
+    params: { filter: { text: "${label}" } }
+    expect:
+      { result: { total: 1, rows: [["${id}", { $any: true }, { $any: true }, { $any: true }]] } }
+  - call: items.matches
+    params: { text: "${label}", ids: ["${id}"] }
+    expect: { result: { matches: [{ id: "${id}", fields: [label] }], missing: [] } }
+  - call: tags.list
+    note: labels are not tags
+    expect: { result: { tags: [] } }
+  - call: items.query
+    note: a picture with labels and no tags is still untagged
+    params: { filter: { untagged: true } }
+    expect:
+      { result: { total: 1, rows: [["${id}", { $any: true }, { $any: true }, { $any: true }]] } }

@@ -99,6 +99,13 @@ export const Item = named(
      * holds no text. items.imageText returns the text itself.
      */
     imageTextLength: z.int().nonnegative().optional(),
+    /**
+     * What the picture shows, as words the Mac's classifier gives (English), at most 12, the most
+     * confident first; present once the picture is read, empty when it shows nothing the
+     * classifier is sure of. Derived like palette: not in the change feed, never changes rev.
+     * Search reads them; they are not tags.
+     */
+    labels: z.array(z.string().min(1).max(64)).max(12).optional(),
     capturedAt: Timestamp.optional(),
     addedAt: Timestamp,
     updatedAt: Timestamp,
@@ -154,8 +161,9 @@ export const ItemFilter = named(
     kinds: z.array(ItemKind).max(7).optional(),
     /**
      * Words to find: an item matches when every word starts some word of its title, note, author,
-     * file name, source title and address, a link's own url, the names of its tags, or text read
-     * from it, in any order, with case and Latin diacritics folded. Nothing is query syntax.
+     * file name, source title and address, a link's own url, the names of its tags, text read
+     * from its picture, or what its picture shows, in any order, with case and Latin diacritics
+     * folded. Nothing is query syntax.
      * Empty or white space only: no filter. Other text with no words (punctuation) matches
      * nothing. Words are defined in the API README ("Text search").
      */
@@ -531,10 +539,10 @@ export const ItemsMatchesParams = named(
 
 export const MatchField = named(
   "MatchField",
-  z.enum(["title", "note", "author", "fileName", "source", "url", "tag", "imageText"]),
+  z.enum(["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label"]),
   {
     description:
-      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.",
+      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
   },
 );
 
@@ -547,7 +555,7 @@ export const ItemMatch = named(
      * in the order of MatchField. Empty when none matched, and for every item when the text has
      * no words.
      */
-    fields: z.array(MatchField).max(8),
+    fields: z.array(MatchField).max(9),
     /**
      * Only when fields holds imageText: the first place in the picture's text where a word
      * matched, as the matched word with up to 40 characters before and after it, cut at word

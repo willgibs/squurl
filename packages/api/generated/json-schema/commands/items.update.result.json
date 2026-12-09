@@ -118,6 +118,15 @@
         "kind": {
           "$ref": "#/$defs/ItemKind"
         },
+        "labels": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
         "mime": {
           "maxLength": 127,
           "type": "string"

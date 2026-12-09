@@ -450,7 +450,7 @@ export type Cursor = string;
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED" | "RATE_LIMITED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED", "RATE_LIMITED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one. */
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one. */
 export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent;
 
 /** Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish. */
@@ -577,6 +577,7 @@ export interface Item {
   palette?: PaletteEntry[] | undefined;
   analysis?: AnalysisState | undefined;
   imageTextLength?: number | undefined;
+  labels?: string[] | undefined;
   capturedAt?: Timestamp | undefined;
   addedAt: Timestamp;
   updatedAt: Timestamp;
@@ -798,9 +799,9 @@ export interface LibraryStorageResult {
   bytes?: number | undefined;
 }
 
-/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture. */
-export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText";
-export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText"] as const;
+/** One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows. */
+export type MatchField = "title" | "note" | "author" | "fileName" | "source" | "url" | "tag" | "imageText" | "label";
+export const MatchFieldValues = ["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label"] as const;
 
 export interface MediaFile {
   id: ItemID;

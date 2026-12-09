@@ -47,7 +47,7 @@ extension LibraryStore {
             defer { try? db.execute(sql: "DELETE FROM temp.item_match") }
             let insert = try db.makeStatement(
                 sql: "INSERT INTO temp.item_match (rowid, text) VALUES (?, ?)")
-            // In the order of `fields`.
+            // In the order of `fields`; `label` (the last) has no column yet, so it never matches.
             let columns = [
                 "title", "note", "author", "original_name", "source", "url", "tags", "image_text",
             ]
@@ -61,7 +61,7 @@ extension LibraryStore {
                     try insert.execute(arguments: [position * fields.count + field, plain])
                 }
             }
-            let picture = fields.count - 1
+            let picture = fields.firstIndex(of: .imageText) ?? -1
             let hits = try Row.fetchAll(
                 db,
                 sql: """

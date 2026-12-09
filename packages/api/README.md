@@ -32,7 +32,8 @@ an activity and when, what an undo reversed, and `nameShared` on a listed client
 and `ItemFilter` loses the single forms `collectionId` and `tagId` (use `collectionIds` and
 `tagIds`; an old field is now ignored like any unknown key); see "Windowed queries"; in 0.18.0 the
 code RATE_LIMITED, the app-level service's limit on how fast an agent or the command line may
-call; see "Conventions").
+call; see "Conventions"; in 0.19.0 `labels` on `Item`, what a picture shows, searched like its
+text, and the `MatchField` `label`; see "Picture analysis" and "Why an item matched").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -250,8 +251,8 @@ word of its searchable text, in any order (`posters brutalist` finds "Brutalist 
 does not: a fragment from inside a word never matches). An item's searchable text is its title,
 note (a note's text), author, file name, source title, source address (`sourceUrl`), a link's own
 `url`, the names of its tags (a tag added, removed or renamed changes what a search finds at once)
-and the text read from its picture (see "Picture analysis"; an item whose analysis is pending is
-not found by that text yet).
+the text read from its picture and what its picture shows (its `labels`; see "Picture analysis";
+an item whose analysis is pending is not found by that text yet).
 Nothing in the text is query syntax: `title:x`, `OR`, quotes and `*` are words or separators like
 any others. Text that is empty or only white space (Unicode White_Space) is no filter; other text
 with no words, such as `?!.`, matches nothing. The filter takes at most 500 characters, so at most
@@ -295,7 +296,7 @@ its beginning can be found; text with vowel marks (Hindi, Arabic, Hebrew) splits
 items too), and `missing`. Each match lists in `fields` the item's texts in which at least one of
 the words matched by the rule above, in this order: `title`, `note`, `author`, `fileName`,
 `source` (the source's title and address), `url` (a link's own address), `tag` (its tags' names)
-and `imageText` (the text read from its picture). An item none of whose texts match has empty
+`imageText` (the text read from its picture) and `label` (what its picture shows). An item none of whose texts match has empty
 `fields`, and so has every item when the text has no words (white space or punctuation only).
 With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
 matched, as the matched word (the whole word of the text) with up to 40 characters before and
@@ -453,7 +454,12 @@ on this Mac only: no network, no account, no cost. It gives the item two things,
 1000), never the same color twice (equal colors are merged and their shares added, so a pure
 black picture has one entry); and the text in the picture. `analysis` is `pending`, `done` or `failed` on an item that is
 analysed and absent on one that never is; `imageTextLength` (code points, 0 for no text) comes
-with `done`. The text is not on the item: `items.imageText` takes up to 20 ids and returns each
+with `done`. It also gives `labels`: what the picture shows, as up to 12 English words from the
+Mac's own classifier (confidence 0.5 or more, without eleven labels too general to help: art,
+container, material, outdoor, structure, document, machine, sky, cloudy, frame, decoration), the
+most confident first. Search reads them like the picture's text; they are not tags, and nothing
+attaches, changes or removes them. They are English in 1.0: a search in another language does not
+find them. The text is not on the item: `items.imageText` takes up to 20 ids and returns each
 text (lines joined by `\n`, at most 20,000 code points, cut at the end of the last whole line that
 fits, or at 20,000 when the first line is longer) with the BCP 47 tags of its
 languages, and lists apart ids still `pending`, ids with no text (`none`: none found, failed or

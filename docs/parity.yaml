@@ -367,7 +367,7 @@ rows:
       - "the text of tweets"
     lane: core
     status: in-progress
-    note: "Title, note, source, file name, tags and the text in the picture are found, with a reason for each match (scenarios 39, 43, 58, 59). Missing: what the picture shows is not searchable (labels are stored only as suggested tags; lanes LB1 and LB2), and no test for matching in every script."
+    note: "Title, note, source, file name, tags and the text in the picture are found, with a reason for each match (scenarios 39, 43, 58, 59). What the picture shows (its labels) is in the contract and searched by the mock (scenario 71, mock only until lane LB2). Missing: the Swift core does not read or search labels yet (lane LB2), and no test for matching in every script."
     tests:
       - packages/api/conformance/scenarios/16-query-filters.yaml
       - packages/api/conformance/scenarios/39-text-search.yaml
@@ -375,6 +375,8 @@ rows:
       - packages/api/conformance/scenarios/43-image-text-search.yaml
       - packages/api/conformance/scenarios/58-item-matches.yaml
       - packages/api/conformance/scenarios/59-item-matches-snippet.yaml
+      - packages/api/conformance/scenarios/71-picture-labels.yaml
+      - packages/core-mock/src/labels.test.ts
       - native/Tests/SquurlCoreTests/ItemMatchesTests.swift
       - native/Tests/SquurlStoreTests/ItemMatchTableTests.swift
       - packages/core-mock/src/text-search.test.ts
@@ -452,11 +454,13 @@ rows:
       - "reading a library again on demand"
     lane: intelligence
     status: in-progress
-    note: "Text, vector and suggested tags are read on this Mac and tested, with the note at the rail's foot (reading.spec.ts). Missing: no test that what a picture shows reaches search, and labels are not yet shown to a person (lanes LB1 and LB2)."
+    note: "Text, vector and suggested tags are read on this Mac and tested, with the note at the rail's foot (reading.spec.ts). Labels (what a picture shows) are in the contract and reach search in the mock (scenario 71). Missing: the Swift core does not give labels yet (lane LB2), and labels are not yet shown to a person."
     tests:
       - packages/api/conformance/scenarios/41-picture-analysis.yaml
       - packages/api/conformance/scenarios/42-image-text-cut.yaml
+      - packages/api/conformance/scenarios/71-picture-labels.yaml
       - packages/core-mock/src/analysis.test.ts
+      - packages/core-mock/src/labels.test.ts
       - native/Tests/SquurlMCPTests/ImageTextTests.swift
       - native/Tests/SquurlIntelligenceTests/ItemAnalyzerTests.swift
       - native/Tests/SquurlIntelligenceTests/TaggingTests.swift

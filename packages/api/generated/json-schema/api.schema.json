@@ -1592,7 +1592,7 @@
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -1998,6 +1998,15 @@
         "kind": {
           "$ref": "#/$defs/ItemKind"
         },
+        "labels": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 12,
+          "type": "array"
+        },
         "mime": {
           "maxLength": 127,
           "type": "string"
@@ -2157,7 +2166,7 @@
           "items": {
             "$ref": "#/$defs/MatchField"
           },
-          "maxItems": 8,
+          "maxItems": 9,
           "type": "array"
         },
         "id": {
@@ -2985,7 +2994,7 @@
       "type": "object"
     },
     "MatchField": {
-      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.",
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
       "enum": [
         "title",
         "note",
@@ -2994,7 +3003,8 @@
         "source",
         "url",
         "tag",
-        "imageText"
+        "imageText",
+        "label"
       ],
       "type": "string"
     },
