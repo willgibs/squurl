@@ -70,7 +70,7 @@ import Testing
         #expect(answer?["code"] as? String == "INTERNAL")
         #expect(
             answer?["message"] as? String
-                == "The library could not be opened: the snapshots folder is a symbolic link")
+                == LibraryOpenFailure(StoreError.unsafeFolder("snapshots")).sentence)
         #expect(reply["id"] as? String == "t-1")
 
         // The browser extension did not start: not even the development origin was written.

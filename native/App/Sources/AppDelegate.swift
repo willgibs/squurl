@@ -146,10 +146,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var connection: CoreConnection?
         var resolver: any MediaResolver = NoMediaResolver()
         var copies: LibraryCopies?
+        var failures: LibraryFailureCommands?
         if case .library(let url) = choice {
             let library = Task { try await LibraryHost.open(at: url) }
             self.library = library
             copies = LibraryCopies(url: url, library: library)
+            failures = LibraryFailureCommands(library: library) { [weak self] in self?.relaunch() }
             // The development extension is always on in the smoke run, on its own folders.
             let service = AppService.start(
                 library: library, paths: paths,
@@ -163,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             connection = CoreConnection(
                 session: Task { try await library.value.openAppSession() }, service: service)
-            resolver = OpeningLibraryMediaResolver(library: library)
+            resolver = OpeningLibraryMediaResolver(library: library, url: url)
             Task { [opened] in
                 do {
                     _ = try await library.value
@@ -223,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let commands = LibraryCopyCommands(copies: copies) { [weak self] in self?.relaunch() }
             commands.register(on: host.bridge)
         }
+        failures?.register(on: host.bridge)
         opened.onArrival = { [weak host] in host?.showWindow() }
         opened.onAvailable = { [weak host] in host?.bridge.emit("shell.filesOpened") }
         if smoke { ShellSmoke.installFakeEffects(on: host) }
@@ -284,7 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if bench != nil { try? FileManager.default.removeItem(at: smokeServiceFolder) }
     }
 
-    /// Starts Squurl again after a copy of the library was put in place: a helper waits until
+    /// Starts Squurl again (after a copy of the library was put in place, or for "Try again" on
+    /// the failure screen): a helper waits until
     /// this copy has quit (and so released the instance lock), then opens the app. Never in a
     /// smoke or bench run.
     private func relaunch() {

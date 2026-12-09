@@ -92,26 +92,12 @@ public final class CoreConnection: Sendable {
     static func openFailure(_ error: any Error, request: String) -> Data {
         // Scanned, not parsed: this runs before any session checks the request's size or depth.
         let id = JSONGuard.topLevelID(Data(request.utf8))
-        let apiError: API.ApiError
-        switch error as? StoreError {
-        case .libraryLocked?:
-            apiError = API.ApiError(
-                code: .libraryLocked,
-                message: "The library is open in another copy of Squurl or in another tool.",
-                retryable: true)
-        case .newerFormat?:
-            apiError = API.ApiError(
-                code: .internal,
-                message:
-                    "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed."
-            )
-        case let storeError?:
-            apiError = API.ApiError(
-                code: .internal, message: "The library could not be opened: \(storeError)")
-        case nil:
-            apiError = API.ApiError(
-                code: .internal, message: "The library could not be opened: \(error)")
-        }
+        // One sentence per way the open fails (`LibraryOpenFailure`); the code is unchanged.
+        let failure = LibraryOpenFailure(error)
+        let apiError =
+            failure.reason == .locked
+            ? API.ApiError(code: .libraryLocked, message: failure.sentence, retryable: true)
+            : API.ApiError(code: .internal, message: failure.sentence)
         let envelope = API.ResponseEnvelope<API.LibraryInfoParams>.error(
             API.ResponseError(
                 id: id.flatMap { (1...64).contains($0.count) ? $0 : nil }, error: apiError))
