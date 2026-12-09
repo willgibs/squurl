@@ -213,9 +213,9 @@ public struct LibraryCopies: Sendable {
 
 /// `LibraryHost.open(at:)` found nothing at the library's place and could not make a library
 /// there; `underlying` is what the create threw.
-public struct LibraryNotCreated: Error, CustomStringConvertible {
-    public let underlying: any Error
-    public var description: String { "the library could not be made: \(underlying)" }
+struct LibraryNotCreated: Error, CustomStringConvertible {
+    let underlying: any Error
+    var description: String { "the library could not be made: \(underlying)" }
 }
 
 /// Why the library did not open, as a person reads it: one reason and one sentence each. No
