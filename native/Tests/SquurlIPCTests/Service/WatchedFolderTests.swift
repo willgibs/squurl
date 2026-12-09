@@ -12,6 +12,22 @@ private final class Told: FolderWatching {
     var last: [WatchedPlace] { places.withLock { $0.last ?? [] } }
 }
 
+/// Records the places told, the first telling slowly.
+private final class SlowFirst: FolderWatching {
+    let places = Mutex<[[WatchedPlace]]>([])
+    let calls = Mutex(0)
+    func watch(_ places: [WatchedPlace]) async {
+        if calls.withLock({
+            $0 += 1
+            return $0
+        }) == 2 {
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        self.places.withLock { $0.append(places) }
+    }
+    var last: [WatchedPlace] { places.withLock { $0.last ?? [] } }
+}
+
 /// A service whose home and library are temporary folders.
 private func fixture() throws -> (Fixture, URL) {
     let f = Fixture()
@@ -195,5 +211,48 @@ private func make(_ url: URL, _ path: String) throws -> String {
         let object =
             try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
         #expect(object?["v"] as? Int == 1)
+    }
+
+    @Test func theWatcherHearsTheListsInOrder() async throws {
+        let (f, home) = try fixture()
+        let slow = SlowFirst()
+        await f.service.setFolderWatcher(slow)
+        let one = try make(home, "One")
+        let two = try make(home, "Two")
+        let (service, app) = (f.service!, f.app)
+        func add(_ path: String) -> Data {
+            Data(#"{"v":1,"id":"r","command":"inbox.addFolder","params":{"path":"\#(path)"}}"#.utf8)
+        }
+        let (bodyA, bodyB) = (add(one), add(two))
+        let a = Task { await service.handle(bodyA, caller: app) }
+        try await Task.sleep(for: .milliseconds(100))
+        let b = Task { await service.handle(bodyB, caller: app) }
+        _ = (await a.value, await b.value)
+        #expect(slow.places.withLock { $0.count } >= 3)
+        #expect(Set(slow.last.map(\.clientName)) == ["One", "Two"])
+    }
+
+    @Test func aRevokedFolderClientIsNoLongerWatched() async throws {
+        let (f, home) = try fixture()
+        let told = Told()
+        await f.service.setFolderWatcher(told)
+        let added = await f.call("inbox.addFolder", ["path": try make(home, "Drop")])
+        let client = try #require(
+            (added.result?["folder"] as? [String: Any])?["clientId"] as? String)
+        #expect(told.last.count == 1)
+        #expect(await f.call("clients.revoke", ["id": client]).ok)
+        for _ in 0..<100 where !told.last.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(told.last.isEmpty)
+    }
+
+    @Test func aNewerListIsNeverToldToTheWatcher() async throws {
+        let (f, _) = try fixture()
+        try FileManager.default.createDirectory(at: f.folder, withIntermediateDirectories: true)
+        try Data(#"{"v":2,"folders":[]}"#.utf8).write(
+            to: f.folder.appending(path: "watched-folders.json"))
+        f.relaunch()
+        let told = Told()
+        await f.service.setFolderWatcher(told)
+        #expect(told.places.withLock { $0 }.isEmpty, "what the watcher remembers is kept")
     }
 }

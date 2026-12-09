@@ -67,6 +67,9 @@ public final class WatchedFolders: Sendable {
     let log: @Sendable (String) -> Void
     let list: Mutex<List>
     let watcher = Mutex<(any FolderWatching)?>(nil)
+    /// The last telling of the list: each waits for the one before, so the watcher is told
+    /// the lists in order and the last one it hears is the newest.
+    let telling = Mutex<Task<Void, Never>?>(nil)
 
     init(
         support: String, home: URL, library: URL?, screenshots: @escaping @Sendable () -> String?,
@@ -260,11 +263,26 @@ extension ClientService {
     }
 
     func tellWatcher() async {
+        let told = watched.telling.withLock { last -> Task<Void, Never> in
+            let previous = last
+            let next = Task { [self] in
+                await previous?.value
+                await self.tellWatcherNow()
+            }
+            last = next
+            return next
+        }
+        await told.value
+    }
+
+    private func tellWatcherNow() async {
         guard let watcher = watched.watcher.withLock({ $0 }) else { return }
         let list = watched.list.withLock { $0 }
-        let clients = state.withLock { $0.registry?.clients ?? [] }
+        // A newer list, or a registry that cannot be read: the watcher is not told, so what it
+        // remembers of each folder is kept for a Squurl that can read them.
+        guard !list.newer, let clients = state.withLock({ $0.registry?.clients }) else { return }
         var places: [WatchedPlace] = []
-        for f in list.newer ? [] : list.folders {
+        for f in list.folders {
             guard let c = clients.first(where: { $0.id == f.clientId }), c.state == .active else {
                 continue
             }

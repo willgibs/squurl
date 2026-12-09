@@ -561,5 +561,9 @@ public final class ClientService: Sendable {
         for p in effects.presence { hooks.presence(p) }
         for event in effects.pairing { hooks.pairing(event) }
         for c in effects.changes { hooks.changed(c) }
+        // A folder whose client was revoked is no longer watched.
+        if effects.changes.contains(.clients), watched.watcher.withLock({ $0 }) != nil {
+            Task { await self.tellWatcher() }
+        }
     }
 }
