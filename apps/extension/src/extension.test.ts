@@ -9,6 +9,7 @@ import {
   pemBody,
 } from "./build-check.ts";
 import { CHECK_MS, Indicator } from "./indicator.ts";
+import { REASON_LINES, REASONS } from "./popup-view.ts";
 import {
   buildSave,
   cleanTitle,
@@ -17,8 +18,23 @@ import {
   MAX_URL_LENGTH,
   nextRequestId,
 } from "./request.ts";
-import { checkStatus, HOST_NAME, REPLY_TIMEOUT_MS, save } from "./save.ts";
-import { badgeFor, CHECK, PROBLEM, stateFromSave, stateFromStatus, TITLES } from "./state.ts";
+import {
+  askStatus,
+  checkStatus,
+  HOST_NAME,
+  REPLY_TIMEOUT_MS,
+  save,
+  withExtensionVersion,
+} from "./save.ts";
+import {
+  appVersionFromStatus,
+  badgeFor,
+  CHECK,
+  PROBLEM,
+  stateFromSave,
+  stateFromStatus,
+  TITLES,
+} from "./state.ts";
 
 /** A fake native port: records what was sent and answers with a canned reply or error. */
 function fakePort(reply: unknown) {
@@ -581,5 +597,71 @@ describe("the build", () => {
     const pem = readFileSync(new URL("../dev-public-key.txt", import.meta.url), "utf8");
     expect(pem).not.toMatch(/PRIVATE/);
     expect(extensionIdFromKey(pemBody(pem))).toBe("kgeiakilgojlhohfecjofdodmhpgbmaf");
+  });
+});
+
+describe("versions between the extension and the app", () => {
+  const id = "v-1";
+  const err = (code: string, reason?: string) => ({
+    status: "error",
+    id,
+    error: { code, message: "m", ...(reason ? { details: { reason } } : {}) },
+  });
+
+  test("every message carries the extension's version; a request stays a valid envelope", async () => {
+    const port = fakePort((m: unknown) =>
+      (m as { host?: string }).host === "status"
+        ? { host: "status", app: "running", paired: true, spooled: 0 }
+        : {
+            status: "ok",
+            id: (m as { id: string }).id,
+            result: { outcomes: [{ status: "added" }] },
+          },
+    );
+    const send = withExtensionVersion(port.send, "1.2.3");
+    await askStatus(send);
+    await save(send, "page", { pageUrl: page }, "T");
+    expect(port.sent[0]).toEqual({ host: "status", extensionVersion: "1.2.3" });
+    const request = port.sent[1] as Record<string, unknown>;
+    expect(request["extensionVersion"]).toBe("1.2.3");
+    expect(request["command"]).toBe("items.add");
+    expect(RequestEnvelope.safeParse(request).success).toBe(true);
+  });
+
+  test("the app's version is learned from status; a reply without it is an unknown version", async () => {
+    const base = { host: "status", app: "running", paired: true, spooled: 0 };
+    const known = await askStatus(fakePort({ ...base, appVersion: "1.4.0" }).send);
+    expect(known).toEqual({
+      state: { kind: "idle" },
+      connection: "connected",
+      appVersion: "1.4.0",
+    });
+    const older = await askStatus(fakePort(base).send);
+    expect(older).toEqual({
+      state: { kind: "idle" },
+      connection: "connected",
+      appVersion: undefined,
+    });
+    for (const odd of [7, "", "1.4", "1.4.0<b>", null, { v: 1 }]) {
+      expect(appVersionFromStatus({ ...base, appVersion: odd })).toBeUndefined();
+      expect(stateFromStatus({ ...base, appVersion: odd })).toEqual({ kind: "idle" });
+    }
+  });
+
+  test("an app without the command, and an app too new for this extension, each say what to do", () => {
+    const missing = stateFromSave(err("UNKNOWN_COMMAND"), id);
+    expect(missing).toEqual({ kind: "problem", reason: "app_too_old" });
+    expect(REASON_LINES[REASONS.app_too_old as keyof typeof REASON_LINES]).toBe(
+      "Update Squurl to use this.",
+    );
+    const old = stateFromSave(err("INVALID", "extension_too_old"), id);
+    expect(old).toEqual({ kind: "problem", reason: "extension_too_old" });
+    expect(REASON_LINES[REASONS.extension_too_old as keyof typeof REASON_LINES]).toBe(
+      "Update the Squurl extension to keep saving.",
+    );
+    expect(stateFromSave(err("INVALID", "too_large"), id)).toEqual({
+      kind: "problem",
+      reason: "unknown",
+    });
   });
 });

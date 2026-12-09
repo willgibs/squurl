@@ -1,0 +1,108 @@
+import Foundation
+import GRDB
+import Testing
+
+@testable import SquurlStore
+
+/// Every library a release wrote is opened by every later build (docs/compatibility.md). The
+/// fixtures live in `native/Tests/Fixtures/libraries/`, outside every target, each made by the
+/// script beside it; a release that adds a migration adds its own, and none is ever removed.
+@Suite struct FixtureLibraryTests {
+    struct Expected: Decodable {
+        var items: [String]
+        var collections: [String]
+        var tags: [String]
+        var activity: [String]
+        var nested: [String: String]
+        var trashed: [String]
+        var hidden: [String]
+        var search: Search
+        var migrations: [String]
+        struct Search: Decodable {
+            var text: String
+            var finds: [String]
+        }
+    }
+
+    static let fixtures = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../Fixtures/libraries", directoryHint: .isDirectory).standardized
+
+    @Test(arguments: ["main-2026-12"])
+    func aLibraryAnEarlierBuildWroteOpensWhole(_ name: String) async throws {
+        let folder = Self.fixtures.appending(path: name, directoryHint: .isDirectory)
+        let expected = try JSONDecoder().decode(
+            Expected.self, from: Data(contentsOf: folder.appending(path: "expected.json")))
+        let dir = try TempDir()
+        let url = dir.url.appending(path: "Fixture.squurllibrary", directoryHint: .isDirectory)
+        try FileManager.default.copyItem(
+            at: folder.appending(path: "Fixture.squurllibrary"), to: url)
+
+        // Until a release adds a migration, this build has nothing left to migrate in a library
+        // today's main wrote, so one throwaway later migration proves the path.
+        let shipped = Schema.migrator().migrations
+        #expect(Set(expected.migrations).isSubset(of: shipped))
+        var options = LibraryStore.OpenOptions(dailySnapshot: false)
+        if Set(shipped) == Set(expected.migrations) {
+            options.extraMigrations = [
+                (
+                    "v999_fixture_probe",
+                    { db in try db.create(table: "fixture_probe") { $0.column("x") } }
+                )
+            ]
+        }
+        let store = try LibraryStore.open(at: url, options: options)
+        defer { try? store.close() }
+
+        // It migrated, and a copy from before the migration was kept.
+        let applied = try await store.pool.read { db in
+            try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations")
+        }
+        #expect(Set(applied) == Set(shipped + options.extraMigrations.map(\.0)))
+        let snapshots = try store.snapshots()
+        #expect(snapshots.map(\.reason) == [.premigration])
+        // The copy is the library as it was before: its own migrations and the same items.
+        if let copy = snapshots.first {
+            var readOnly = Configuration()
+            readOnly.readonly = true
+            let before = try DatabaseQueue(
+                path: copy.url.absoluteString + "?immutable=1", configuration: readOnly)
+            defer { try? before.close() }
+            try await before.read { db in
+                let ledger = try String.fetchAll(
+                    db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
+                #expect(ledger == expected.migrations)
+                #expect(
+                    try String.fetchAll(db, sql: "SELECT id FROM items ORDER BY id")
+                        == expected.items)
+            }
+        }
+
+        // Every row reads with the same ids.
+        let ids = { (table: String) in
+            try await store.pool.read { db in
+                try String.fetchAll(db, sql: "SELECT id FROM \(table) ORDER BY id")
+            }
+        }
+        #expect(try await ids("items") == expected.items)
+        #expect(try await ids("collections") == expected.collections)
+        #expect(try await ids("tags") == expected.tags)
+        #expect(try await ids("activity") == expected.activity)
+        let parents = try await store.pool.read { db in
+            let rows = try Row.fetchAll(
+                db, sql: "SELECT id, parent_id FROM collections WHERE parent_id IS NOT NULL")
+            return Dictionary(
+                uniqueKeysWithValues: rows.map { ($0["id"] as String, $0["parent_id"] as String) })
+        }
+        #expect(parents == expected.nested)
+        let scoped = { (scope: ItemFilter.Scope) in
+            try await store.queryLayout(ItemFilter(scope: scope)).rows.map(\.id.rawValue).sorted()
+        }
+        #expect(try await scoped(.trash) == expected.trashed)
+        #expect(try await scoped(.hidden) == expected.hidden)
+        #expect(try await scoped(.library).count == expected.items.count - 2)
+
+        // One search finds what it should.
+        let found = try await store.queryLayout(ItemFilter(text: expected.search.text)).rows
+        #expect(found.map(\.id.rawValue) == expected.search.finds)
+    }
+}

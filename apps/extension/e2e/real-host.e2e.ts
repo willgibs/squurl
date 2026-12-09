@@ -302,6 +302,7 @@ test("(d) status as the button asks it: running, paired, this library, nothing s
   expect(await rawStatus(dev)).toEqual({
     host: "status",
     app: "running",
+    appVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/),
     paired: true,
     library: { id: libraryId, name: expect.any(String) },
     spooled: 0,
@@ -412,6 +413,7 @@ test("(b) with nothing listening the save is queued in this run's Inbox", async 
   expect(await rawStatus(dev)).toEqual({
     host: "status",
     app: "closed",
+    appVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/),
     paired: true,
     spooled: 0,
   });

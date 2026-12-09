@@ -115,11 +115,13 @@ describe("what the popup shows for each result of a save", () => {
 });
 
 describe("the reason table", () => {
-  test("every failure has a line or the three steps, and the board's four lines are all used", () => {
+  test("every failure has a line or the three steps, and every line is used", () => {
     expect(Object.keys(REASONS).sort()).toEqual(
       [
         "app_not_running",
+        "app_too_old",
         "bad_reply",
+        "extension_too_old",
         "fetch_failed",
         "not_fetchable",
         "not_installed",

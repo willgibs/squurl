@@ -109,6 +109,9 @@ public final class LibraryStore: Sendable {
         }
         // Before anything is written: a linked folder would take the writes (and the pruning).
         try package.checkFolders()
+        // Then, still before anything is written: a database a newer Squurl migrated is left as
+        // it is. After the folders, since this reader leaves its marks in `squurl.db-shm`.
+        if !creating { try refuseNewerDatabase(package, options: options) }
         try package.ensureFolders()
         // Held by the lock, so no other process is adding; this one skips its live copies.
         PartialFiles.sweep(originals: package.originalsURL)
@@ -151,6 +154,7 @@ public final class LibraryStore: Sendable {
                     try migrator.hasCompletedMigrations(db)
                 )
             }
+            // Refused before the open already, unless the read-only look could not be made.
             guard !superseded else {
                 throw StoreError.newerFormat(
                     found: Schema.formatVersion + 1, supported: Schema.formatVersion)
@@ -192,6 +196,41 @@ public final class LibraryStore: Sendable {
             try? pool.close()
             if let error = error as? DatabaseError, let damaged = damaged(error) { throw damaged }
             throw error
+        }
+    }
+
+    /// Refuses a database that holds a migration this build does not know (a newer Squurl wrote
+    /// it), looking through a read-only connection, so nothing in the package changes.
+    private static func refuseNewerDatabase(_ package: LibraryPackage, options: OpenOptions)
+        throws
+    {
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.busyMode = .timeout(5)
+        configuration.label = "squurl.ledger"
+        // A read-only connection still writes SQLite's `-shm` beside the database (and makes it
+        // when it is missing). With no `-wal` there is nothing but the database file to read, so
+        // it is read as immutable (a URI filename; Apple's SQLite takes them), which touches
+        // neither. The lock this open holds keeps every other writer out meanwhile.
+        let wal = package.databaseURL.path + "-wal"
+        let hasWAL = FileManager.default.fileExists(atPath: wal)
+        let path =
+            hasWAL ? package.databaseURL.path : package.databaseURL.absoluteString + "?immutable=1"
+        let superseded: Bool
+        do {
+            let queue = try DatabaseQueue(path: path, configuration: configuration)
+            defer { try? queue.close() }
+            let migrator = Schema.migrator(extra: options.extraMigrations)
+            superseded = try queue.read { db in try migrator.hasBeenSuperseded(db) }
+        } catch let error as DatabaseError where hasWAL && error.resultCode == .SQLITE_CANTOPEN {
+            // A `-shm` that cannot be opened or made: left to the check after the open.
+            return
+        } catch let error as DatabaseError {
+            throw damaged(error) ?? error
+        }
+        guard !superseded else {
+            throw StoreError.newerFormat(
+                found: Schema.formatVersion + 1, supported: Schema.formatVersion)
         }
     }
 

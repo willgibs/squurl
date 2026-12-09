@@ -99,6 +99,12 @@ public final class CoreConnection: Sendable {
                 code: .libraryLocked,
                 message: "The library is open in another copy of Squurl or in another tool.",
                 retryable: true)
+        case .newerFormat?:
+            apiError = API.ApiError(
+                code: .internal,
+                message:
+                    "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed."
+            )
         case let storeError?:
             apiError = API.ApiError(
                 code: .internal, message: "The library could not be opened: \(storeError)")

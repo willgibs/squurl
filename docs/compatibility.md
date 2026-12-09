@@ -1,0 +1,52 @@
+# Compatibility
+
+What Squurl 1.0 writes, every later version reads. Squurl updates often and you update when you choose, so each part that outlives one version (your library, the messages between the app and its helpers, the browser extension, your preferences) promises what happens across versions. Every promise below names the test that holds it; a promise without a test is not made here.
+
+## Your library
+
+- A library is a folder with a manifest, `library.json`, whose `formatVersion` is 1 today. (`native/Tests/SquurlStoreTests/LibraryTests.swift` › `refusesANewerFormatInTheManifestOrTheDatabase`)
+- A library written by an earlier Squurl opens in a later one: the later one runs the migrations the library lacks, and every item, collection, tag and activity row keeps its id. Migrations only go forward. (`native/Tests/SquurlStoreTests/FixtureLibraryTests.swift` › `aLibraryAnEarlierBuildWroteOpensWhole`)
+- Before a migration changes anything, a copy of the database is kept in the library's `snapshots` folder. (same test)
+- A library written by a newer Squurl is refused with one sentence, "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed.", and nothing in it changes: no file is added, removed or rewritten, apart from SQLite's shared-memory index (`squurl.db-shm`), which every reader of a database updates. That holds whether the newer version raised `formatVersion` or only added a migration. (`native/Tests/SquurlShellTests/NewerLibraryTests.swift` › `aNewerManifestIsRefusedAndNothingChanges`, `aNewerDatabaseIsRefusedAndNothingChanges`)
+- Libraries written by released versions are kept in this repository and opened by every build. Every release that adds a migration adds its own, and none is ever removed. (`native/Tests/Fixtures/libraries/`, `FixtureLibraryTests`)
+
+## The Core API
+
+- The Core API has a semantic version, `API_VERSION`. (`packages/api/src/contract.test.ts` › `every command declares scope, mutation and MCP exposure, in a known namespace`)
+- A command the app does not have is answered `UNKNOWN_COMMAND`, never guessed at, so a newer tool talking to an older app learns what is missing. (`native/Tests/SquurlCoreTests/SquurlCoreTests.swift` › `unknownCommandsAndUnreadableRequests`; `packages/api/conformance/scenarios/14-errors-and-scopes.yaml`)
+
+## The socket
+
+- The socket that agents and the command line use has a protocol version, 1. A client that speaks another is refused with `protocol_unsupported` and the versions the app supports. (`native/Tests/SquurlIPCTests/ServerTests.swift` › `anotherProtocolVersionIsRefused`)
+
+## The helpers inside the app
+
+- The command line, the MCP helper and the browser's native host ship inside the app and update with it. The Core API version a helper names when it connects is information only: a helper that names another is served. (`native/Tests/SquurlShellTests/HelperVersionTests.swift` › `aHelperNamingAnotherAPIVersionIsServed`)
+- `squurl --version` prints the app's version and the Core API's. (`native/Tests/SquurlLinkTests/CLIEndsTests.swift` › `versionIsTheDocumentedForm`)
+
+## The Inbox
+
+- Each entry in the Inbox folder names its format, `spool: 1`. An entry written in a newer format is left where it is, for a Squurl that can read it. (`native/Tests/SquurlSpoolTests/SpoolTests.swift` › `sourceRootAndVersionRules`)
+
+## Connected apps
+
+- The list of connected apps, `clients.json`, has a version, 1. A list written by a newer Squurl is left as it is: no app is trusted and nothing in the list changes until a Squurl that can read it opens. (`native/Tests/SquurlIPCTests/Service/RegistryTests.swift` › `corruptRegistriesFailClosedAndAreKept`)
+
+## Your preferences
+
+- A preference this version does not know, written by a newer one, is kept through every change. (`native/Tests/SquurlShellTests/PreferenceTests.swift` › `aKeyThisBuildDoesNotKnowIsKept`)
+- A preference whose value is missing, not readable or of another shape shows its default. (`packages/app/src/preferences.test.ts` › `a stored value` › `%s counts as absent: the fallback shows`)
+- A preferences file that cannot be read (damaged, too large, or holding more than this version accepts) is never destroyed: before a new one is written, it is moved aside as `preferences.json.unreadable`. One is kept; a later one replaces an older one. (`PreferenceTests.swift` › `damageReadsAsEmptyAndTheNextWriteMovesItAside`, `anUnreadableFileReadsAsEmptyAndTheNextWriteMovesItAside`, `anOlderFileAsideIsReplaced`, `aMissingOrGoodFileIsNotMoved`)
+
+## The browser extension
+
+The extension updates through the browser's store, the app by its own updates, so each tells the other its version (`docs/protocols/native-host.md`, "Versions").
+
+- The extension sends its version with every message, and the app answers with its own. (`native/Tests/SquurlNativeHostTests/VersionTests.swift` › `theStatusReplyCarriesTheAppsVersion`; `apps/extension/src/extension.test.ts` › `every message carries the extension's version; a request stays a valid envelope`)
+- An app older than the field is read as an unknown version, never as an error, and an extension older than the field is served as before. (`extension.test.ts` › `the app's version is learned from status; a reply without it is an unknown version`; `VersionTests.swift` › `aTooOldExtensionIsToldToUpdate`, `whatIsNotAVersionIsServed`)
+- When the app lacks what the extension asks for, the extension says "Update Squurl to use this." When the app serves only newer extensions, it says "Update the Squurl extension to keep saving." 1.0 serves every extension. (`extension.test.ts` › `an app without the command, and an app too new for this extension, each say what to do`; `VersionTests.swift` › `aTooOldExtensionIsToldToUpdate`, `noExtensionIsRefusedAtTheFirstFloor`)
+
+## What a reading was made with
+
+- Each reading of a picture that Squurl stores (its text, the classifier's tags, its likeness vector) is stored with the name of the method that made it. (`native/Tests/SquurlCoreTests/AnalysisVisionTests.swift` › `aGeneratedPictureIsReadFoundAndItsPaletteKept`)
+- A version that reads better names a new method, and reads older items again in the background before it does. Until then the methods stay as they are. (`native/Tests/SquurlShellTests/ReaderMethodTests.swift` › `theThreeReadersNameTheirMethods`)

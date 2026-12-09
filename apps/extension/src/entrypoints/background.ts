@@ -7,7 +7,7 @@
 import { Indicator } from "../indicator.ts";
 import { describeTarget, type LastSave, outcome, readSession, SESSION } from "../last-save.ts";
 import type { ClickInfo, SaveKind } from "../request.ts";
-import { askStatus, HOST_NAME, type Send, save } from "../save.ts";
+import { askStatus, HOST_NAME, type Send, save, withExtensionVersion } from "../save.ts";
 import { BADGE_COLOR, BADGE_TEXT_COLOR, type State } from "../state.ts";
 
 /** Only web addresses are offered: no menu item for data:, blob:, file: or chrome: targets. */
@@ -28,7 +28,10 @@ const MENU: Record<string, { kind: SaveKind; create: chrome.contextMenus.CreateP
   },
 };
 
-const send: Send = (message) => chrome.runtime.sendNativeMessage(HOST_NAME, message as object);
+const send: Send = withExtensionVersion(
+  (message) => chrome.runtime.sendNativeMessage(HOST_NAME, message as object),
+  chrome.runtime.getManifest().version,
+);
 
 const indicator = new Indicator(async (text, title) => {
   await chrome.action.setBadgeText({ text });

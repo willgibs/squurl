@@ -22,6 +22,8 @@ export const REASON_LINES = {
   address: "This address can’t be saved.",
   waiting: "Too many saves are waiting. Open Squurl so it can add them.",
   time: "Squurl didn’t answer in time.",
+  updateApp: "Update Squurl to use this.",
+  updateExtension: "Update the Squurl extension to keep saving.",
 } as const;
 
 /**
@@ -42,6 +44,8 @@ export const REASONS: Record<FailReason, keyof typeof REASON_LINES | "connect"> 
   timeout: "time",
   app_not_running: "time", // GENERAL: the app quit while it was saving
   bad_reply: "time", // GENERAL: an answer that could not be read
+  app_too_old: "updateApp", // the app lacks the command (UNKNOWN_COMMAND)
+  extension_too_old: "updateExtension", // the app serves only newer extensions
   unknown: "time", // GENERAL: any other error from Squurl
 };
 

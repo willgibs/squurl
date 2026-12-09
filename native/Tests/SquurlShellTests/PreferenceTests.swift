@@ -153,12 +153,50 @@ struct PreferenceRig {
     ]
 
     @Test(arguments: damaged.indices)
-    func damageReadsAsEmptyAndTheNextWriteReplacesIt(_ index: Int) throws {
+    func damageReadsAsEmptyAndTheNextWriteMovesItAside(_ index: Int) throws {
         let rig = try PreferenceRig()
-        try Data(Self.damaged[index].utf8).write(to: rig.store.url)
+        let bytes = Data(Self.damaged[index].utf8)
+        try bytes.write(to: rig.store.url)
         #expect(rig.store.load() == [:])
+        #expect(!FileManager.default.fileExists(atPath: rig.store.asideURL.path))
         try rig.store.set("fresh", to: "1")
         #expect(rig.store.load() == ["fresh": "1"])
+        #expect(try Data(contentsOf: rig.store.asideURL) == bytes)
+    }
+
+    /// A key a newer page wrote, which this build's page does not know, is kept by every write.
+    @Test func aKeyThisBuildDoesNotKnowIsKept() throws {
+        let rig = try PreferenceRig()
+        try Data(#"{"later.feature":"{\"on\":true}"}"#.utf8).write(to: rig.store.url)
+        try rig.store.set("grid.size", to: "3")
+        #expect(rig.store.load() == ["later.feature": #"{"on":true}"#, "grid.size": "3"])
+    }
+
+    /// One file is kept aside: a later unusable file replaces an older one.
+    @Test func anOlderFileAsideIsReplaced() throws {
+        let rig = try PreferenceRig()
+        try Data("first".utf8).write(to: rig.store.url)
+        try rig.store.set("a", to: "1")
+        try Data("second".utf8).write(to: rig.store.url)
+        try rig.store.set("b", to: "2")
+        #expect(try Data(contentsOf: rig.store.asideURL) == Data("second".utf8))
+        #expect(rig.store.load() == ["b": "2"])
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: rig.support.path).sorted() == [
+                "preferences.json", "preferences.json.unreadable",
+            ])
+    }
+
+    /// Nothing is moved aside when there is nothing to keep, or nothing wrong with the file.
+    @Test func aMissingOrGoodFileIsNotMoved() throws {
+        let rig = try PreferenceRig()
+        try rig.store.set("a", to: "1")
+        try rig.store.set("b", to: "2")
+        #expect(rig.store.load() == ["a": "1", "b": "2"])
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: rig.support.path) == [
+                "preferences.json"
+            ])
     }
 
     /// A hand-edited file that names a key twice: the first value is the one read.
@@ -168,7 +206,7 @@ struct PreferenceRig {
         #expect(rig.store.load() == ["a": "1"])
     }
 
-    @Test func anUnreadableFileReadsAsEmptyAndTheNextWriteReplacesIt() throws {
+    @Test func anUnreadableFileReadsAsEmptyAndTheNextWriteMovesItAside() throws {
         let rig = try PreferenceRig()
         try rig.store.set("a", to: "1")
         let path = rig.store.url.path(percentEncoded: false)
@@ -178,6 +216,9 @@ struct PreferenceRig {
         }
         try rig.store.set("fresh", to: "1")
         #expect(rig.store.load() == ["fresh": "1"])
+        let aside = rig.store.asideURL.path(percentEncoded: false)
+        #expect(chmod(aside, 0o600) == 0)
+        #expect(try Data(contentsOf: rig.store.asideURL) == Data(#"{"a":"1"}"#.utf8))
     }
 
     @Test func aFIFOInItsPlaceNeitherBlocksNorStays() throws {
