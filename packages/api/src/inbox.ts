@@ -2,7 +2,7 @@
 // the app-level service; only the interface can see or touch them.
 import { z } from "zod";
 import { ApiError } from "./envelope.ts";
-import { ClientID, Timestamp } from "./primitives.ts";
+import { ClientID, Timestamp, WatchedFolderID } from "./primitives.ts";
 import { named } from "./registry.ts";
 
 /** A spool entry's id, which is also its folder name. */
@@ -100,12 +100,6 @@ export const WATCHED_EXTENSIONS = [
 
 /** The most folders of kind `folder` the list holds; the iPhone's entry is beside them. */
 export const MAX_WATCHED_FOLDERS = 16;
-
-export const WatchedFolderID = named(
-  "WatchedFolderID",
-  z.string().regex(/^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$/),
-  { description: 'A folder Squurl watches: "wf_" and a 26-character ULID.' },
-);
 
 export const WatchedFolderAfter = named("WatchedFolderAfter", z.enum(["leave", "trash"]), {
   description:

@@ -2406,7 +2406,6 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.folderId, at: path + ".folderId", pattern: APIPatterns.p5, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 255, into: &issues)
             APICheck.number(Double(self.count), at: path + ".count", min: 1, max: 9007199254740991, into: &issues)
             APICheck.count(self.itemIds.count, at: path + ".itemIds", max: 1000, into: &issues)
@@ -2434,7 +2433,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p6, into: &issues)
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
         }
     }
 
@@ -2495,11 +2494,11 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p6, into: &issues)
+            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
             if let v = self.sourceApp {
                 APICheck.string(v, at: path + ".sourceApp", max: 120, into: &issues)
             }
-            APICheck.string(self.reason, at: path + ".reason", pattern: APIPatterns.p7, into: &issues)
+            APICheck.string(self.reason, at: path + ".reason", pattern: APIPatterns.p6, into: &issues)
             APICheck.string(self.message, at: path + ".message", max: 2000, into: &issues)
             APICheck.count(self.inputs.count, at: path + ".inputs", max: 200, into: &issues)
             for (i0, e0) in self.inputs.enumerated() {
@@ -2556,7 +2555,6 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
         }
     }
 
@@ -2648,7 +2646,6 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
             if let v = self.path {
                 APICheck.string(v, at: path + ".path", min: 1, max: 1024, into: &issues)
             }
@@ -4115,7 +4112,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.equal(self.v, 1, at: path + ".v", into: &issues)
             APICheck.string(self.id, at: path + ".id", min: 1, max: 64, into: &issues)
-            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p8, into: &issues)
+            APICheck.string(self.command, at: path + ".command", pattern: APIPatterns.p7, into: &issues)
             self.params.validate(at: path + ".params", into: &issues)
         }
     }
@@ -5145,7 +5142,6 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.string(self.id, at: path + ".id", pattern: APIPatterns.p5, into: &issues)
             APICheck.string(self.path, at: path + ".path", min: 1, max: 1024, into: &issues)
             APICheck.string(self.displayPath, at: path + ".displayPath", min: 1, max: 1024, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 255, into: &issues)
@@ -5160,7 +5156,11 @@ extension API {
     }
 
     /// A folder Squurl watches: "wf_" and a 26-character ULID.
-    public typealias WatchedFolderID = String
+    public struct WatchedFolderID: PrefixedID {
+        public static let prefix = "wf"
+        public let rawValue: String
+        public init(unchecked rawValue: String) { self.rawValue = rawValue }
+    }
 
     /// folder: a folder the person chose. phone: the iPhone's folder in iCloud Drive.
     public enum WatchedFolderKind: String, Codable, Hashable, Sendable, CaseIterable {
@@ -5182,9 +5182,8 @@ extension API {
         static let p2 = APIPattern("^[A-Za-z0-9_-]{1,64}$", icu: "^[A-Za-z0-9_-]{1,64}\\z")
         static let p3 = APIPattern("^[a-z][a-z0-9-]{0,31}$", icu: "^[a-z][a-z0-9-]{0,31}\\z")
         static let p4 = APIPattern("^#[0-9a-f]{6}$", icu: "^#[0-9a-f]{6}\\z")
-        static let p5 = APIPattern("^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$", icu: "^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}\\z")
-        static let p6 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
-        static let p7 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
-        static let p8 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")
+        static let p5 = APIPattern("^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$", icu: "^[A-Za-z0-9][A-Za-z0-9._-]{7,63}\\z")
+        static let p6 = APIPattern("^[A-Za-z][A-Za-z_]{0,63}$", icu: "^[A-Za-z][A-Za-z_]{0,63}\\z")
+        static let p7 = APIPattern("^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*$", icu: "^[a-z][a-zA-Z]*\\.[a-z][a-zA-Z]*\\z")
     }
 }

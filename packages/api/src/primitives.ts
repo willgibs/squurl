@@ -6,7 +6,8 @@ const ULID_BODY = "[0-7][0-9A-HJKMNP-TV-Z]{25}";
 
 /**
  * A prefixed ULID id such as `itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E`. Each id is its own branded type in
- * TypeScript and reuses the hand-written id struct of the same name in Swift (SquurlModels).
+ * TypeScript; in Swift it reuses the hand-written id struct of the same name (SquurlModels), or
+ * `just gen` makes one inside `API` for an id not written there (HAND_WRITTEN_IDS).
  */
 // `.brand<Name>()` on a still-generic Name widens to `unknown` through a helper; the cast states
 // the resolved type (zod-parity.gen.ts catches a regression).
@@ -32,6 +33,7 @@ export const ClientID = prefixedId("ClientID", "cli", "A client of the core");
 export const ActivityID = prefixedId("ActivityID", "act", "One entry in the activity log");
 export const BatchID = prefixedId("BatchID", "bat", "A group of activities that undo together");
 export const LibraryID = prefixedId("LibraryID", "lib", "A library");
+export const WatchedFolderID = prefixedId("WatchedFolderID", "wf", "A folder Squurl watches");
 
 /** UTC timestamp with exactly millisecond precision, such as 2026-11-13T09:30:00.000Z. */
 export const Timestamp = named("Timestamp", z.iso.datetime({ precision: 3 }), {

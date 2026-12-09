@@ -47,7 +47,7 @@ export type WatchedFolderFixture = Omit<WatchedFolder, "clientId">;
 /** Round 16's three folders, home-relative paths written with ~ (`MockFolders.set` adds the home). */
 export const MOCK_WATCHED_FOLDERS: readonly WatchedFolderFixture[] = [
   {
-    id: "wf_01JEZ0000000000000000000S1",
+    id: "wf_01JEZ0000000000000000000S1" as WatchedFolderID,
     path: "~/Pictures/Screenshots",
     displayPath: "~/Pictures/Screenshots",
     name: "Screenshots",
@@ -59,7 +59,7 @@ export const MOCK_WATCHED_FOLDERS: readonly WatchedFolderFixture[] = [
     screenshots: true,
   },
   {
-    id: "wf_01JEZ0000000000000000000L2",
+    id: "wf_01JEZ0000000000000000000R2" as WatchedFolderID,
     path: "~/Documents/Studio/Clients/Northwind Ceramics/Spring 2027/Moodboards/References/Inbound from the team, spring campaign references",
     displayPath:
       "~/Documents/Studio/Clients/Northwind Ceramics/Spring 2027/Moodboards/References/Inbound from the team, spring campaign references",
@@ -72,7 +72,7 @@ export const MOCK_WATCHED_FOLDERS: readonly WatchedFolderFixture[] = [
     screenshots: false,
   },
   {
-    id: "wf_01JEZ0000000000000000000M3",
+    id: "wf_01JEZ0000000000000000000M3" as WatchedFolderID,
     path: "~/Desktop/Field trip",
     displayPath: "~/Desktop/Field trip",
     name: "Field trip",
@@ -86,7 +86,7 @@ export const MOCK_WATCHED_FOLDERS: readonly WatchedFolderFixture[] = [
 
 /** The iPhone's entry once set up, as round 16 draws it after saves arrived. */
 export const MOCK_PHONE_FOLDER: WatchedFolderFixture = {
-  id: "wf_01JEZ0000000000000000000P4",
+  id: "wf_01JEZ0000000000000000000P4" as WatchedFolderID,
   path: `~/${MOCK_PHONE_FOLDER_PATH}`,
   displayPath: "iCloud Drive/Shortcuts/Squurl",
   name: "Squurl",
@@ -210,8 +210,15 @@ export class MockFolders {
     return (this.service.active(spec.label) ?? this.service.create(spec, setup)).id;
   }
 
+  /** An absolute path resolved as the service resolves one: no `.`, `..`, empty or last `/`. */
   private normal(path: string): string {
-    return path.length > 1 ? path.replace(/\/+$/, "") : path;
+    if (!path.startsWith("/")) return path;
+    const parts: string[] = [];
+    for (const part of path.split("/")) {
+      if (part === "..") parts.pop();
+      else if (part !== "" && part !== ".") parts.push(part);
+    }
+    return `/${parts.join("/")}`;
   }
 
   private display(path: string): string {

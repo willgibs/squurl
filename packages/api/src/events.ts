@@ -3,9 +3,17 @@
 import { z } from "zod";
 import { PairingOutcome, PairingRequest, PairingRequestID } from "./clients.ts";
 import { ActivityTouched } from "./history.ts";
-import { WatchedFolderID, WatchedFolderKind } from "./inbox.ts";
+import { WatchedFolderKind } from "./inbox.ts";
 import { MediaVariant } from "./items.ts";
-import { ActivityID, BatchID, ClientID, ClientKind, ItemID, Timestamp } from "./primitives.ts";
+import {
+  ActivityID,
+  BatchID,
+  ClientID,
+  ClientKind,
+  ItemID,
+  Timestamp,
+  WatchedFolderID,
+} from "./primitives.ts";
 import { named } from "./registry.ts";
 import { ChangeEntity, SyncCursor } from "./sync.ts";
 

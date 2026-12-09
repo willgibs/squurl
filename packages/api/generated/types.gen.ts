@@ -1134,7 +1134,7 @@ export type WatchedFolderAfter = "leave" | "trash";
 export const WatchedFolderAfterValues = ["leave", "trash"] as const;
 
 /** A folder Squurl watches: "wf_" and a 26-character ULID. */
-export type WatchedFolderID = string;
+export type WatchedFolderID = string & z.$brand<"WatchedFolderID">;
 
 /** folder: a folder the person chose. phone: the iPhone's folder in iCloud Drive. */
 export type WatchedFolderKind = "folder" | "phone";

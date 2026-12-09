@@ -242,7 +242,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     }
 }
 
-/// Hand-written id types and the prefix each schema expects.
+/// Id types (hand-written, or generated in API) and the prefix each schema expects.
 let apiIDPrefixes: [(swift: String, schema: String)] = [
     (ActivityID.prefix, "act"),
     (BatchID.prefix, "bat"),
@@ -251,4 +251,5 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (ItemID.prefix, "itm"),
     (LibraryID.prefix, "lib"),
     (TagID.prefix, "tag"),
+    (API.WatchedFolderID.prefix, "wf"),
 ]

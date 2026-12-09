@@ -1,3 +1,4 @@
+import { InboxFoldersResult } from "@squurl/api";
 import type { ClientRecord, Event, WatchedFolder } from "@squurl/api/types";
 import { expect, test } from "vitest";
 import { MOCK_HOME, MOCK_PHONE_FOLDER, MOCK_WATCHED_FOLDERS, MockLibrary } from "./index.ts";
@@ -257,6 +258,35 @@ test("the round's fixtures: three folders and the iPhone, each with a client", a
   expect(folders[3]).toMatchObject({ kind: "phone", added: 3 });
   const { clients } = (await call("clients.list")).result as { clients: ClientRecord[] };
   for (const f of folders) expect(clients.some((c) => c.id === f.clientId)).toBe(true);
+  // Every fixture value is one the contract allows.
+  expect(InboxFoldersResult.safeParse((await call("inbox.folders")).result).error).toBeUndefined();
+});
+
+test("a hostile path is refused or resolved, never a place outside the table", async () => {
+  const { add, call, list } = app();
+  const refused: [string, string][] = [
+    [`${home}/Watch/01\u0000`, "not_a_folder"],
+    [`${home}/Watch/\u202e10`, "not_a_folder"],
+    [`${home}/Watch/0\u200b1`, "not_a_folder"],
+    [`${home}/Watch/\u041e1`, "not_a_folder"],
+    ["Watch/01", "not_a_folder"],
+    [`${home}/Watch/01/../..`, "home_folder"],
+    [`${home}/../..`, "disk_root"],
+  ];
+  for (const [path, reason] of refused) {
+    expect(await call("inbox.addFolder", { path }), path).toMatchObject({
+      status: "error",
+      error: { details: { reason } },
+    });
+  }
+  for (const path of ["", `${home}/${"a".repeat(5000)}`]) {
+    expect(await call("inbox.addFolder", { path })).toMatchObject({ error: { code: "INVALID" } });
+  }
+  expect(await add({ path: `${home}/Watch/./02/../01/` })).toMatchObject({
+    path: watch(1),
+    name: "01",
+  });
+  expect((await list()).folders.map((f) => f.path)).toEqual([watch(1)]);
 });
 
 test("an arrival adds as the folder's client and tells the app alone", async () => {

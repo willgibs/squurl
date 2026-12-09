@@ -11,7 +11,8 @@
     "WatchedFolderID": {
       "description": "A folder Squurl watches: \"wf_\" and a 26-character ULID.",
       "pattern": "^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-      "type": "string"
+      "type": "string",
+      "x-id-prefix": "wf"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
