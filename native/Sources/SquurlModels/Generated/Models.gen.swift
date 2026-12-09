@@ -1990,7 +1990,7 @@ extension API {
     /// Opaque page cursor. Pass it back unchanged; never parse it.
     public typealias Cursor = String
 
-    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honoured; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client); retry after details.retryAfterMs. INTERNAL: a bug.
+    /// INVALID: params failed validation (see issues). UNKNOWN_COMMAND: no such command. NOT_FOUND: a record named by id does not exist. CONFLICT: the change cannot apply to the current state (see details.reason). SCOPE_DENIED: the client may not do this: it lacks a scope the call needs, or details.reason says why (not_own_activity, not_own_batch, force_not_allowed, command_not_allowed). ACCESS_DENIED: the app-level service refuses the client itself; details.reason is not_paired, paused (retryable), revoked, denied or agents_off. CURSOR_EXPIRED: the cursor cannot be honored; start again without one. LIBRARY_LOCKED: the library is busy (migrating, restoring) or open elsewhere; retry. APP_NOT_RUNNING: Squurl is not open; raised by transports. FETCH_FAILED: only in an items.add outcome, for a url input with expect media that could not be stored as media; details.reason is blocked_address, unreachable, timed_out, http_status (with details.status), too_large, not_media or too_many_redirects, and retryable is true for unreachable, timed_out and the statuses 408, 429 and 5xx, except for an http address, which is fetched over https and never retryable. RATE_LIMITED: an agent or the command line sent requests faster than the service allows (a burst of 120, then 10 a second per client); retry after details.retryAfterMs. INTERNAL: a bug.
     public enum ErrorCode: String, Codable, Hashable, Sendable, CaseIterable {
         case invalid = "INVALID"
         case unknownCommand = "UNKNOWN_COMMAND"
@@ -2006,7 +2006,7 @@ extension API {
         case rateLimited = "RATE_LIMITED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
@@ -2509,6 +2509,7 @@ extension API {
         public var palette: [PaletteEntry]?
         public var analysis: AnalysisState?
         public var imageTextLength: Int?
+        public var labels: [String]?
         public var capturedAt: Date?
         public var addedAt: Date
         public var updatedAt: Date
@@ -2520,7 +2521,7 @@ extension API {
         public var tags: [ItemTag]
         public var collectionIds: [CollectionID]
 
-        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
+        public init(id: ItemID, kind: ItemKind, title: String? = nil, note: String? = nil, url: HttpUrl? = nil, sourceUrl: HttpUrl? = nil, sourceTitle: String? = nil, author: String? = nil, fileName: String? = nil, mime: String? = nil, byteSize: Int? = nil, width: Int, height: Int, duration: Double? = nil, color: RGB24? = nil, palette: [PaletteEntry]? = nil, analysis: AnalysisState? = nil, imageTextLength: Int? = nil, labels: [String]? = nil, capturedAt: Date? = nil, addedAt: Date, updatedAt: Date, viewCount: Int, hiddenAt: Date? = nil, trashedAt: Date? = nil, trashedBy: ClientStamp? = nil, rev: Int, tags: [ItemTag], collectionIds: [CollectionID]) {
             self.id = id
             self.kind = kind
             self.title = title
@@ -2539,6 +2540,7 @@ extension API {
             self.palette = palette
             self.analysis = analysis
             self.imageTextLength = imageTextLength
+            self.labels = labels
             self.capturedAt = capturedAt
             self.addedAt = addedAt
             self.updatedAt = updatedAt
@@ -2570,6 +2572,7 @@ extension API {
             case palette
             case analysis
             case imageTextLength
+            case labels
             case capturedAt
             case addedAt
             case updatedAt
@@ -2602,6 +2605,7 @@ extension API {
             self.palette = try c.decodeAbsentOrValue([PaletteEntry].self, forKey: .palette)
             self.analysis = try c.decodeAbsentOrValue(AnalysisState.self, forKey: .analysis)
             self.imageTextLength = try c.decodeAbsentOrValue(Int.self, forKey: .imageTextLength)
+            self.labels = try c.decodeAbsentOrValue([String].self, forKey: .labels)
             self.capturedAt = try c.decodeAbsentOrValue(Date.self, forKey: .capturedAt)
             self.addedAt = try c.decode(Date.self, forKey: .addedAt)
             self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
@@ -2634,6 +2638,7 @@ extension API {
             try c.encodeIfPresent(palette, forKey: .palette)
             try c.encodeIfPresent(analysis, forKey: .analysis)
             try c.encodeIfPresent(imageTextLength, forKey: .imageTextLength)
+            try c.encodeIfPresent(labels, forKey: .labels)
             try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
             try c.encode(addedAt, forKey: .addedAt)
             try c.encode(updatedAt, forKey: .updatedAt)
@@ -2690,6 +2695,12 @@ extension API {
             }
             if let v = self.imageTextLength {
                 APICheck.number(Double(v), at: path + ".imageTextLength", min: 0, max: 9007199254740991, into: &issues)
+            }
+            if let v = self.labels {
+                APICheck.count(v.count, at: path + ".labels", max: 12, into: &issues)
+                for (i0, e0) in v.enumerated() {
+                    APICheck.string(e0, at: path + ".labels" + "[\(i0)]", min: 1, max: 64, into: &issues)
+                }
             }
             APICheck.number(Double(self.viewCount), at: path + ".viewCount", min: 0, max: 9007199254740991, into: &issues)
             if let v = self.trashedBy {
@@ -2833,7 +2844,7 @@ extension API {
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
-            APICheck.count(self.fields.count, at: path + ".fields", max: 8, into: &issues)
+            APICheck.count(self.fields.count, at: path + ".fields", max: 9, into: &issues)
             if let v = self.imageTextSnippet {
                 APICheck.string(v, at: path + ".imageTextSnippet", min: 1, max: 120, into: &issues)
             }
@@ -3557,7 +3568,7 @@ extension API {
         case failed = "failed"
     }
 
-    /// [id, width, height, color]: color is the dominant colour as 0xRRGGBB, or null until known.
+    /// [id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.
     /// Encoded as a JSON array: [id, width, height, color].
     public struct LayoutRow: APIPayload {
         public var id: ItemID
@@ -3696,7 +3707,7 @@ extension API {
         }
     }
 
-    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.
+    /// One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.
     public enum MatchField: String, Codable, Hashable, Sendable, CaseIterable {
         case title = "title"
         case note = "note"
@@ -3706,6 +3717,7 @@ extension API {
         case url = "url"
         case tag = "tag"
         case imageText = "imageText"
+        case label = "label"
     }
 
     public struct MediaFile: APIPayload {
@@ -3875,7 +3887,7 @@ extension API {
     /// Opaque id of a pending pairing request.
     public typealias PairingRequestID = String
 
-    /// One colour of an item's palette and the share of the picture it covers.
+    /// One color of an item's palette and the share of the picture it covers.
     public struct PaletteEntry: APIPayload {
         public var color: RGB24
         public var share: Int
@@ -3891,7 +3903,7 @@ extension API {
         }
     }
 
-    /// A colour as a 24-bit integer, 0xRRGGBB.
+    /// A color as a 24-bit integer, 0xRRGGBB.
     public typealias RGB24 = Int
 
     public struct RequestEnvelope<Params: APIPayload>: APIPayload {

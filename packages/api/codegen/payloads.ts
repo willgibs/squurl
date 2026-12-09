@@ -25,7 +25,7 @@ export function schemaFor(type: string): z.ZodType {
 const ITM = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
 const T0 = "2026-11-13T09:30:00.000Z";
 
-/** Cases random sampling may miss: the patch states, null colours, emoji, old dates. */
+/** Cases random sampling may miss: the patch states, null colors, emoji, old dates. */
 export const EDGE_CASES: { type: string; value: unknown }[] = [
   { type: "ItemsUpdateParams", value: { id: ITM } },
   { type: "ItemsUpdateParams", value: { id: ITM, title: null, note: "😀".repeat(20000) } },

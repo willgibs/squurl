@@ -1,5 +1,5 @@
 name: stale-cursor
-description: A cursor the core cannot honour fails with CURSOR_EXPIRED, for both query pages and the change feed.
+description: A cursor the core cannot honor fails with CURSOR_EXPIRED, for both query pages and the change feed.
 covers: [items.query, sync.changes]
 steps:
   - call: items.query

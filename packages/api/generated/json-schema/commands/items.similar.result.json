@@ -7,7 +7,7 @@
       "x-id-prefix": "itm"
     },
     "LayoutRow": {
-      "description": "[id, width, height, color]: color is the dominant colour as 0xRRGGBB, or null until known.",
+      "description": "[id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.",
       "items": false,
       "maxItems": 4,
       "minItems": 4,
@@ -45,7 +45,7 @@
       ]
     },
     "RGB24": {
-      "description": "A colour as a 24-bit integer, 0xRRGGBB.",
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
       "maximum": 16777215,
       "minimum": 0,
       "type": "integer"

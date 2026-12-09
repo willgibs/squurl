@@ -196,7 +196,8 @@ function matches(
       .map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name);
     const own = [row.title, row.note, row.sourceTitle, row.sourceUrl, row.url, row.author];
     const read = lib.analysis.searchText(row.id);
-    if (!textMatches(text, [...own, row.fileName, ...tagNames, read])) return false;
+    const labels = lib.analysis.searchLabels(row.id);
+    if (!textMatches(text, [...own, row.fileName, ...tagNames, read, ...labels])) return false;
   }
   return true;
 }
@@ -1041,6 +1042,7 @@ export const handlers: Handlers = {
         ["url", [row.url]],
         ["tag", tags.map((t) => (lib.tables.tag.get(t.tagId) as TagRow).name)],
         ["imageText", [read]],
+        ["label", lib.analysis.searchLabels(row.id)],
       ];
       const match: ItemMatch = { id, fields: [] };
       for (const [field, own] of texts) {

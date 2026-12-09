@@ -30,7 +30,7 @@ export const LibraryInfoResult = named(
     trashCount: z.int().nonnegative(),
     collectionCount: z.int().nonnegative(),
     tagCount: z.int().nonnegative(),
-    /** Items, in any state, whose picture is still waiting to be analysed on this Mac. */
+    /** Items, in any state, whose picture is still waiting to be analyzed on this Mac. */
     analysisPendingCount: z.int().nonnegative(),
     /** The newest position in the change feed; pass it to sync.changes to see only later changes. */
     latestCursor: SyncCursor,

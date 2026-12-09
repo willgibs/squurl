@@ -52,6 +52,14 @@ import Testing
         }
     }
 
+    @Test func labelsAreSearchedAndFetched() throws {
+        let search = Self.words(try #require(Catalog.toolsByName["search_items"]))
+        let read = "tag names, the text read in its picture or what its picture shows"
+        #expect(search.contains(read), "a search's labels are not named: \(search)")
+        let get = try #require(Catalog.toolsByName["get_items"]).description
+        #expect(get.contains("the picture's palette, labels and analysis state"), "\(get)")
+    }
+
     @Test func pagingCollectionsAndLimitsAreStated() throws {
         let search = Self.words(try #require(Catalog.toolsByName["search_items"]))
         #expect(search.contains("cursor is null"), "the last page is not explained: \(search)")

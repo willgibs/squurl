@@ -58,7 +58,7 @@ export const commandTable = {
   },
   "items.matches": {
     name: "items.matches",
-    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
+    summary: "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
     scope: "read",
     mutates: false,
     mcp: false,
@@ -154,7 +154,7 @@ export const commandTable = {
   },
   "collections.update": {
     name: "collections.update",
-    summary: "Rename, move, recolour or reorder a collection.",
+    summary: "Rename, move, recolor or reorder a collection.",
     scope: "organize",
     mutates: true,
     mcp: true,
@@ -226,7 +226,7 @@ export const commandTable = {
   },
   "tags.update": {
     name: "tags.update",
-    summary: "Set or clear a tag's colour.",
+    summary: "Set or clear a tag's color.",
     scope: "organize",
     mutates: true,
     mcp: false,

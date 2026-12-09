@@ -1,10 +1,10 @@
 name: tags-update
-description: A tag's colour is set and cleared as a patch, guarded by expectedRev and undoable.
+description: A tag's color is set and cleared as a patch, guarded by expectedRev and undoable.
 layer: core
 covers: [tags.update]
 steps:
   - call: items.add
-    params: { inputs: [{ kind: note, text: coloured }], tags: [Grain] }
+    params: { inputs: [{ kind: note, text: colored }], tags: [Grain] }
     save: { id: result.outcomes.0.id }
   - call: tags.list
     save: { grain: result.tags.0.id, rev: result.tags.0.rev }
@@ -15,9 +15,9 @@ steps:
         result:
           { tag: { name: Grain, color: "#ff8800", itemCount: 1 }, activityId: { $type: string } },
       }
-    save: { recolour: result.activityId }
+    save: { recolor: result.activityId }
   - call: tags.update
-    note: the same colour again changes nothing
+    note: the same color again changes nothing
     params: { id: "${grain}", color: "#ff8800" }
     expect: { result: { tag: { color: "#ff8800" }, activityId: null } }
   - call: tags.update
@@ -37,11 +37,11 @@ steps:
     expect: { result: { tag: { color: { $absent: true } } } }
     save: { clear: result.activityId }
   - call: history.undo
-    note: the recolour was edited afterwards, so it cannot be undone alone
-    params: { target: { kind: activity, id: "${recolour}" } }
+    note: the recolor was edited afterwards, so it cannot be undone alone
+    params: { target: { kind: activity, id: "${recolor}" } }
     expect: { error: { code: CONFLICT, details: { reason: changed_since } } }
   - call: history.undo
-    note: undoing the clear brings the colour back
+    note: undoing the clear brings the color back
     params: { target: { kind: activity, id: "${clear}" } }
   - call: tags.list
     expect: { result: { tags: [{ id: "${grain}", color: "#ff8800" }] } }

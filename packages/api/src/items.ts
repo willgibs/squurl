@@ -37,17 +37,17 @@ export const ItemTag = named(
 
 /** 24-bit sRGB (0xRRGGBB). Compact enough to ride in every layout row. */
 export const RGB24 = named("RGB24", z.int().min(0).max(0xffffff), {
-  description: "A colour as a 24-bit integer, 0xRRGGBB.",
+  description: "A color as a 24-bit integer, 0xRRGGBB.",
 });
 
 export const PaletteEntry = named(
   "PaletteEntry",
   z.object({
     color: RGB24,
-    /** Thousandths of the picture this colour covers, 1 to 1000. */
+    /** Thousandths of the picture this color covers, 1 to 1000. */
     share: z.int().min(1).max(1000),
   }),
-  { description: "One colour of an item's palette and the share of the picture it covers." },
+  { description: "One color of an item's palette and the share of the picture it covers." },
 );
 
 export const AnalysisState = named("AnalysisState", z.enum(["pending", "done", "failed"]), {
@@ -80,17 +80,17 @@ export const Item = named(
     height: z.int().nonnegative(),
     /** Seconds, for video and animated items. */
     duration: z.number().nonnegative().optional(),
-    /** Dominant colour, once computed. */
+    /** Dominant color, once computed. */
     color: RGB24.optional(),
     /**
-     * The picture's main colours, up to 6, the largest share first, once analysis is done.
+     * The picture's main colors, up to 6, the largest share first, once analysis is done.
      * Derived like color: not in the change feed, never changes rev or updatedAt.
      */
     palette: z.array(PaletteEntry).max(6).optional(),
     /**
      * Present on every item with a still picture of its own (an image, a GIF's first frame, a
      * video's poster frame, a link or post with a preview picture); absent on items that are
-     * never analysed (notes, files, links without a picture). An analysis.ready event names the
+     * never analyzed (notes, files, links without a picture). An analysis.ready event names the
      * item when it leaves pending. Derived: not in the change feed, never changes rev.
      */
     analysis: AnalysisState.optional(),
@@ -99,6 +99,13 @@ export const Item = named(
      * holds no text. items.imageText returns the text itself.
      */
     imageTextLength: z.int().nonnegative().optional(),
+    /**
+     * What the picture shows, as words the Mac's classifier gives (English), at most 12, the most
+     * confident first; present once the picture is read, empty when it shows nothing the
+     * classifier is sure of. Derived like palette: not in the change feed, never changes rev.
+     * Search reads them; they are not tags.
+     */
+    labels: z.array(z.string().min(1).max(64)).max(12).optional(),
     capturedAt: Timestamp.optional(),
     addedAt: Timestamp,
     updatedAt: Timestamp,
@@ -154,8 +161,9 @@ export const ItemFilter = named(
     kinds: z.array(ItemKind).max(7).optional(),
     /**
      * Words to find: an item matches when every word starts some word of its title, note, author,
-     * file name, source title and address, a link's own url, the names of its tags, or text read
-     * from it, in any order, with case and Latin diacritics folded. Nothing is query syntax.
+     * file name, source title and address, a link's own url, the names of its tags, text read
+     * from its picture, or what its picture shows, in any order, with case and Latin diacritics
+     * folded. Nothing is query syntax.
      * Empty or white space only: no filter. Other text with no words (punctuation) matches
      * nothing. Words are defined in the API README ("Text search").
      */
@@ -192,7 +200,7 @@ export const LayoutRow = named(
   {
     "x-fields": ["id", "width", "height", "color"],
     description:
-      "[id, width, height, color]: color is the dominant colour as 0xRRGGBB, or null until known.",
+      "[id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known.",
   },
 );
 
@@ -511,7 +519,7 @@ export const ItemsImageTextResult = named(
     texts: z.array(ImageText),
     /** Analysis still to come; an analysis.ready event names each when it is done. */
     pending: z.array(ItemID),
-    /** Analysed with no text found, failed, or never analysed (no picture of its own). */
+    /** Analyzed with no text found, failed, or never analyzed (no picture of its own). */
     none: z.array(ItemID),
     /** Ids that do not exist. Trashed and hidden items are answered like any other. */
     missing: z.array(ItemID),
@@ -531,10 +539,10 @@ export const ItemsMatchesParams = named(
 
 export const MatchField = named(
   "MatchField",
-  z.enum(["title", "note", "author", "fileName", "source", "url", "tag", "imageText"]),
+  z.enum(["title", "note", "author", "fileName", "source", "url", "tag", "imageText", "label"]),
   {
     description:
-      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.",
+      "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
   },
 );
 
@@ -547,7 +555,7 @@ export const ItemMatch = named(
      * in the order of MatchField. Empty when none matched, and for every item when the text has
      * no words.
      */
-    fields: z.array(MatchField).max(8),
+    fields: z.array(MatchField).max(9),
     /**
      * Only when fields holds imageText: the first place in the picture's text where a word
      * matched, as the matched word with up to 40 characters before and after it, cut at word

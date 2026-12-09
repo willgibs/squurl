@@ -68,7 +68,7 @@ export const Event = named(
         event: z.literal("media.ready"),
         at: Timestamp,
         /**
-         * Items whose derived media (thumbnails, placeholder colour, pixel size) became
+         * Items whose derived media (thumbnails, placeholder color, pixel size) became
          * available, coalesced, up to 1000; truncated is true when there were more. Derived media
          * is not in the change feed, so refetch these items' rows, records and images.
          */
@@ -129,6 +129,6 @@ export const Event = named(
   ]),
   {
     description:
-      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette and picture text were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
+      "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
   },
 );

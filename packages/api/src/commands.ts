@@ -206,7 +206,7 @@ export const commands = [
   command({
     name: "items.matches",
     summary:
-      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
+      "Say, for up to 200 items, in which of their texts the words of a search match (title, note, author, file name, source, a link's own address, tag names, the text read in the picture, what the picture shows), with the place in the picture's text where a word matched. Lists apart ids that do not exist.",
     params: ItemsMatchesParams,
     result: ItemsMatchesResult,
     scope: "read",
@@ -329,7 +329,7 @@ export const commands = [
   }),
   command({
     name: "collections.update",
-    summary: "Rename, move, recolour or reorder a collection.",
+    summary: "Rename, move, recolor or reorder a collection.",
     params: CollectionsUpdateParams,
     result: CollectionResult,
     scope: "organize",
@@ -419,7 +419,7 @@ export const commands = [
   }),
   command({
     name: "tags.update",
-    summary: "Set or clear a tag's colour.",
+    summary: "Set or clear a tag's color.",
     params: TagsUpdateParams,
     result: TagsUpdateResult,
     scope: "organize",

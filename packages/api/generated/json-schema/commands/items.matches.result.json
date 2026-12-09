@@ -12,7 +12,7 @@
           "items": {
             "$ref": "#/$defs/MatchField"
           },
-          "maxItems": 8,
+          "maxItems": 9,
           "type": "array"
         },
         "id": {
@@ -31,7 +31,7 @@
       "type": "object"
     },
     "MatchField": {
-      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture.",
+      "description": "One of an item's texts: source is the source's title and address, url a link's own address, tag the names of its tags, imageText the text read from its picture, label what its picture shows.",
       "enum": [
         "title",
         "note",
@@ -40,7 +40,8 @@
         "source",
         "url",
         "tag",
-        "imageText"
+        "imageText",
+        "label"
       ],
       "type": "string"
     }
