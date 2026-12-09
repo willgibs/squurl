@@ -2,13 +2,14 @@
 // long and hostile names; General, Browser and About (R11-4). The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
 import type { ClientID, Event } from "@squurl/api/types";
-import { Settings } from "@squurl/app";
+import { Settings, type UpdateState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MOCK_BROWSERS_EACH_STATE, MOCK_LONG_LIBRARY_PATH, MockLibrary } from "@squurl/core-mock";
 import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
+import { withFakeHost } from "./fakeHost.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -55,7 +56,26 @@ interface Setup {
   setBrowser?: "hold" | "fail";
   /** The story turns this browser's switch once the page shows (a change on its way, a refusal). */
   turn?: string;
+  /** The shell's update state (the fake host's); absent, no host for updates (a browser). */
+  update?: Partial<UpdateState>;
+  /** About's list of what changed, open. */
+  whatsNew?: boolean;
 }
+
+/** Up to date, checked at 9:12 this morning (the board's time). */
+const UPDATE_IDLE: UpdateState = {
+  phase: "idle",
+  reason: null,
+  automatic: true,
+  current: "1.0",
+  available: null,
+  lastChecked: "2026-11-13T09:12:00.000Z",
+  error: null,
+  noteDismissed: false,
+  updatedFrom: null,
+};
+/** A version from a hostile feed: a direction override, a control character, 40 characters. */
+const HOSTILE_VERSION = `\u202E1.1\u0007${"9".repeat(34)}\u202C`;
 
 /** What the core says when it cannot read its list of connected apps (CONFLICT registry_unavailable). */
 const REGISTRY_UNREADABLE =
@@ -79,7 +99,13 @@ function SettingsStory({
   blocked = false,
   setBrowser,
   turn,
+  update,
+  whatsNew = false,
 }: Setup) {
+  const [host] = useState(() => {
+    const base = { mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal };
+    return update ? withFakeHost(base, { ...UPDATE_IDLE, ...update }) : base;
+  });
   const [client] = useState(() => {
     // Requests are made "a moment ago": the mock clock starts just before NOW.
     const lib = new MockLibrary({ items: 0, seed: 9, agentAccess: true, startTime: NOW - MINUTE });
@@ -191,9 +217,10 @@ function SettingsStory({
       <ToastProvider>
         <Settings
           client={client}
-          host={{ mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal }}
+          host={host}
           initialOpen
           initialPage={page}
+          initialWhatsNew={whatsNew}
           itemCount={1284}
           inboxCount={38}
           now={NOW}
@@ -339,8 +366,46 @@ export const General: Story = { args: { page: "general" } };
 export const GeneralNotMeasured: Story = { args: { page: "general", storage: "not-measured" } };
 /** General with the longest path library.storage gives (1,024 characters). */
 export const GeneralLongPath: Story = { args: { page: "general", storage: "long-path" } };
-/** R11-4 w3: About, as far as it is built. */
+/** R11-4 w3: About, as far as it is built, with What's new (R13-3 A). */
 export const About: Story = { args: { page: "about" } };
+/** R13-3 A w2: About's list of what changed, in place (release/changes.json as shipped). */
+export const AboutWhatsNew: Story = { args: { page: "about", whatsNew: true } };
+
+/** Round 16 A: up to date, last checked this morning. */
+export const UpdatesUpToDate: Story = { args: { page: "general", update: {} } };
+/** Round 16 A: a check under way; a small spinner in place of Check now. */
+export const UpdatesChecking: Story = { args: { page: "general", update: { phase: "checking" } } };
+/** Round 16 A, with round 18's order: the ready row first. */
+export const UpdatesReady: Story = {
+  args: { page: "general", update: { phase: "ready", available: "1.1" } },
+};
+/** Round 16 A: automatic checks off. */
+export const UpdatesAutomaticOff: Story = {
+  args: { page: "general", update: { automatic: false, lastChecked: "2026-10-30T09:12:00.000Z" } },
+};
+/** Round 16 A: the check failed (squurl.com could not be reached). */
+export const UpdatesCheckFailed: Story = {
+  args: { page: "general", update: { phase: "failed", error: "offline" } },
+};
+/** Round 18's note words in the row: the update could not be installed. */
+export const UpdatesNotInstalled: Story = {
+  args: { page: "general", update: { phase: "failed", available: "1.1", error: "other" } },
+};
+/** Off: the app runs from a temporary place. (Not set up is what General shows with no host.) */
+export const UpdatesNotInApplications: Story = {
+  args: {
+    page: "general",
+    update: { phase: "off", reason: "not-in-applications", automatic: false },
+  },
+};
+/** Off: this build has no update key. */
+export const UpdatesNotSetUp: Story = {
+  args: { page: "general", update: { phase: "off", reason: "not-set-up", automatic: false } },
+};
+/** A hostile version from the feed in the ready row: cleaned, cut and isolated. */
+export const UpdatesHostileVersion: Story = {
+  args: { page: "general", update: { phase: "ready", available: HOSTILE_VERSION } },
+};
 /** R11-4 w2: Browser, one browser in each state the page draws (the board's last save at 14:02). */
 export const Browser: Story = { args: { page: "browser", browsers: "each" } };
 /** Brave turned on, its change on its way: the switch stays off, still, and says so. */

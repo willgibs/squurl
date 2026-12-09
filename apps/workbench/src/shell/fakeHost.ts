@@ -1,10 +1,20 @@
 // A stand-in for the Mac app's host commands (opening an address, copying, "Show in Finder"):
 // each call is recorded, and can be refused or held, so the stories and the interaction tests
 // see what the interface asks the host for without a browser, a clipboard or Finder.
-import type { HostPreferences, HostServices } from "@squurl/app";
+import type { HostPreferences, HostServices, HostUpdates, UpdateState } from "@squurl/app";
 import { memoryPreferences } from "@squurl/app/sample";
 
-type Command = "openExternal" | "copyText" | "reveal" | "revealLibrary" | "revealApp";
+type Command =
+  | "openExternal"
+  | "copyText"
+  | "reveal"
+  | "revealLibrary"
+  | "revealApp"
+  | "checkForUpdates"
+  | "setAutomaticUpdateChecks"
+  | "restartToUpdate"
+  | "dismissUpdateNote"
+  | "acknowledgeUpdated";
 
 declare global {
   interface Window {
@@ -23,11 +33,13 @@ declare global {
       hold: Command | null;
       release(): void;
     };
+    /** The fake host's update state: read it, or set it (as `shell.updateChanged` would). */
+    __updateMock?: { state: UpdateState; set(state: UpdateState): void };
   }
 }
 
-/** `base` with the host commands, recorded in `window.__hostMock`. */
-export function withFakeHost(base: HostServices): HostServices {
+/** `base` with the host commands, recorded in `window.__hostMock`; with updates when given a state. */
+export function withFakeHost(base: HostServices, update?: UpdateState): HostServices {
   const held: (() => void)[] = [];
   const mock: NonNullable<Window["__hostMock"]> = {
     calls: [],
@@ -48,11 +60,44 @@ export function withFakeHost(base: HostServices): HostServices {
   };
   return {
     ...base,
+    ...(update ? { updates: fakeUpdates(update, run) } : {}),
     openExternal: (url) => run("openExternal", url),
     copyText: (text) => run("copyText", text),
     reveal: (id) => run("reveal", id),
     revealLibrary: () => run("revealLibrary", ""),
     revealApp: () => run("revealApp", ""),
+  };
+}
+
+/**
+ * The shell's updates as a story sets them: each command recorded (the version or the switch as
+ * its value), the state changed only by the story or the test (`window.__updateMock.set`), never
+ * by a command, so "Restart to update" restarts nothing.
+ */
+function fakeUpdates(
+  start: UpdateState,
+  run: (command: Command, value: string) => Promise<void>,
+): HostUpdates {
+  const listeners = new Set<(state: UpdateState) => void>();
+  const mock: NonNullable<Window["__updateMock"]> = {
+    state: start,
+    set(state) {
+      mock.state = state;
+      for (const l of listeners) l(state);
+    },
+  };
+  window.__updateMock = mock;
+  return {
+    state: () => Promise.resolve(mock.state),
+    onChange: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    check: () => run("checkForUpdates", ""),
+    setAutomatic: (on) => run("setAutomaticUpdateChecks", String(on)),
+    restart: () => run("restartToUpdate", ""),
+    dismissNote: (version) => run("dismissUpdateNote", version),
+    acknowledgeUpdated: () => run("acknowledgeUpdated", ""),
   };
 }
 
@@ -73,7 +118,8 @@ export function storyHost(
   base: HostServices,
   fake = false,
   preferences: Readonly<Record<string, string>> = {},
+  update?: UpdateState,
 ): HostServices {
-  const host = fake || window.__useFakeHost === true ? withFakeHost(base) : base;
+  const host = fake || update || window.__useFakeHost === true ? withFakeHost(base, update) : base;
   return { ...host, preferences: storyPreferences(preferences) };
 }
