@@ -161,9 +161,16 @@ test("paging through nearest_color over three pages is exact across ties", async
     ],
     addedAt: NOW - Math.floor(i / 2) * 1000,
   }));
-  const { api } = core(items);
-  const whole = (await api.items.query({ filter: { color: c } })).rows.map((r) => r[0]);
-  expect(whole).toHaveLength(8);
+  const { api, mock, title } = core(items);
+  const rows = (await api.items.query({ filter: { color: c } })).rows;
+  const whole = rows.map((r) => r[0]);
+  // Equal distance, share and added time: the larger id first, as newest breaks ties.
+  const id = new Map([...mock.library.tables.item.values()].map((r) => [r.title, r.id]));
+  const pair = (x: string, y: string) =>
+    (id.get(x) as string) > (id.get(y) as string) ? [x, y] : [y, x];
+  expect(title(rows)).toEqual(
+    [pair("t0", "t1"), pair("t2", "t3"), pair("t4", "t5"), pair("t6", "t7")].flat(),
+  );
   const paged: unknown[] = [];
   let page = await api.items.query({ filter: { color: c }, limit: 3 });
   let pages = 1;
