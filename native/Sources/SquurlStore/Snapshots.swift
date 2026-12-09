@@ -107,6 +107,9 @@ enum Snapshots {
         return daily.filter { !keep.contains($0.url) } + safety
     }
 
+    /// How long after the newest daily snapshot the next one is due.
+    static let dailyInterval: TimeInterval = 24 * 3600
+
     /// How many premigration and how many prerestore snapshots are kept.
     static let keptPerSafetyReason = 3
 
@@ -129,17 +132,62 @@ extension LibraryStore {
     /// All snapshots, newest first.
     public func snapshots() throws -> [Snapshot] { try Snapshots.list(in: package) }
 
-    /// Takes today's daily snapshot if there is none yet, then prunes: daily snapshots to 7
-    /// daily and 4 weekly, premigration and prerestore to the newest 3 each, manual never. Returns the new snapshot, if one was taken.
+    /// Whether a daily snapshot is due at `now`: there is none, or 24 hours have passed since the
+    /// newest one (either way, so a clock set back does not stop the copies).
+    public func dailySnapshotDue(at now: Date? = nil) throws -> Bool {
+        let now = now ?? clock()
+        guard let newest = try snapshots().first(where: { $0.reason == .daily }) else {
+            return true
+        }
+        return abs(now.timeIntervalSince(newest.date)) >= Snapshots.dailyInterval
+    }
+
+    /// Takes a daily snapshot when one is due (`dailySnapshotDue`), then prunes: daily snapshots
+    /// to 7 daily and 4 weekly, premigration and prerestore to the newest 3 each, manual never.
+    /// Returns the new snapshot, if one was taken.
     @discardableResult
-    public func snapshotIfDue(calendar: Calendar = .current) throws -> Snapshot? {
-        let now = clock()
-        let existing = try snapshots()
+    public func snapshotIfDue(at now: Date? = nil, calendar: Calendar = .current) throws
+        -> Snapshot?
+    {
+        let now = now ?? clock()
         let taken: Snapshot? =
-            existing.contains { $0.reason == .daily && calendar.isDate($0.date, inSameDayAs: now) }
-            ? nil : try snapshot(reason: .daily)
+            try dailySnapshotDue(at: now)
+            ? Snapshots.take(pool: pool, package: package, reason: .daily, now: now) : nil
         try Snapshots.prune(package, calendar: calendar)
         return taken
+    }
+
+    /// When the last write to this store was committed (by this process, since it opened), or
+    /// nil when nothing was written since.
+    public var lastWriteAt: Date? { lastWrite.at.withLock { $0 } }
+
+    /// The snapshots of a library that need not be open, newest first.
+    public static func snapshots(libraryAt url: URL) throws -> [Snapshot] {
+        try Snapshots.list(in: LibraryPackage(root: url))
+    }
+
+    /// Whether a snapshot passes `PRAGMA quick_check` on its own, opened read-only and immutable
+    /// (a URI filename, as `refuseNewerDatabase` reads), so nothing is written beside it. A raw
+    /// copy of a damaged database (one that carries its WAL) is never offered.
+    public static func snapshotPassesCheck(_ snapshot: Snapshot) -> Bool {
+        let files = FileManager.default
+        guard files.fileExists(atPath: snapshot.url.path),
+            !files.fileExists(atPath: snapshot.url.path + "-wal")
+        else { return false }
+        var configuration = Configuration()
+        configuration.readonly = true
+        configuration.label = "squurl.snapshot-check"
+        do {
+            let queue = try DatabaseQueue(
+                path: snapshot.url.absoluteString + "?immutable=1", configuration: configuration)
+            defer { try? queue.close() }
+            let problems = try queue.read { db in
+                try String.fetchAll(db, sql: "PRAGMA quick_check")
+            }
+            return problems == ["ok"]
+        } catch {
+            return false
+        }
     }
 
     /// Replaces a closed library's database with a snapshot. Throws `libraryLocked` while any

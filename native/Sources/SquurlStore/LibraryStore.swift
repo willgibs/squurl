@@ -38,6 +38,8 @@ public final class LibraryStore: Sendable {
     let openingExpiry = Mutex<ExpiryOutcome?>(nil)
     let clock: @Sendable () -> Date
     let lock: LibraryLock
+    /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
+    let lastWrite: LastWrite
     /// Whether this open ran `PRAGMA quick_check` (at most daily, or after an unclean close).
     let ranIntegrityCheck: Bool
 
@@ -57,6 +59,7 @@ public final class LibraryStore: Sendable {
         self.pool = pool
         self.appClientID = appClientID
         self.clock = clock
+        self.lastWrite = LastWrite(clock: clock)
     }
 
     // MARK: Create and open
@@ -191,6 +194,8 @@ public final class LibraryStore: Sendable {
             // The thirty-day rules, and files a deletion could not remove last time.
             let opening = try? store.expire()
             store.openingExpiry.withLock { $0 = opening }
+            // From here on, every committed write is noted (the open's own are not).
+            pool.add(transactionObserver: store.lastWrite, extent: .observerLifetime)
             return store
         } catch {
             try? pool.close()
@@ -372,4 +377,20 @@ public final class LibraryStore: Sendable {
                 arguments: [id.rawValue, name, kind.rawValue, scopesJSON, now, now])
         }
     }
+}
+
+/// Notes when a transaction that changed something was committed.
+final class LastWrite: TransactionObserver, Sendable {
+    let at = Mutex<Date?>(nil)
+    private let clock: @Sendable () -> Date
+
+    init(clock: @escaping @Sendable () -> Date) { self.clock = clock }
+
+    func observes(eventsOfKind eventKind: DatabaseEventKind) -> Bool { true }
+    func databaseDidChange(with event: DatabaseEvent) {}
+    func databaseDidCommit(_ db: Database) {
+        let now = clock()
+        at.withLock { $0 = now }
+    }
+    func databaseDidRollback(_ db: Database) {}
 }
