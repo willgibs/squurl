@@ -116,7 +116,7 @@ function setupShare(button: HTMLButtonElement): void {
 /** As long as the app's Connect panel reads "Copied" (COPIED_MS in @squurl/ui's ConnectAppPanel). */
 const COPIED_MS = 2000;
 
-/** "Copy" beside the install line on /download. */
+/** "Copy" beside a command line: the install line on /download, the command line on /agents. */
 function setupCopy(button: HTMLButtonElement): void {
   const label = button.textContent;
   // Once per press: not again while a copy is on its way or the button reads "Copied".

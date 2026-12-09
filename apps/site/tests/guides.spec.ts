@@ -1,0 +1,200 @@
+// The three guides (/agents, /iphone, /privacy; round 19, R19-3 A), against the built site and,
+// for the Shortcut, the fixture build (playwright.config.ts).
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Page, test } from "@playwright/test";
+import { qrMatrix, qrPath } from "../src/content/qr.ts";
+import { SHORTCUT_URL } from "../src/site.config.ts";
+import { FIXTURE_SHORTCUT_URL, fixturePort } from "./port.ts";
+
+const FIXTURE = `http://127.0.0.1:${fixturePort()}`;
+
+const GUIDES = {
+  "/agents": [
+    "Let your AI agent work with your library",
+    "Connect an app",
+    "Things to ask",
+    "What an agent can do",
+    "What it can’t do",
+    "Undo anything",
+    "The command line",
+  ],
+  "/iphone": ["Save from your iPhone", "Set it up", "What it needs", "If something doesn’t arrive"],
+  "/privacy": [
+    "Your library stays on your Mac",
+    "What stays on your Mac",
+    "The two things Squurl fetches",
+    "The Chrome extension",
+    "Agents",
+    "Your iPhone",
+    "This site",
+  ],
+} as const;
+
+const headings = (page: Page) =>
+  page.locator("main h1, main h2").evaluateAll((hs) => hs.map((h) => h.textContent));
+
+for (const [route, [title, ...sections]] of Object.entries(GUIDES)) {
+  test(`${route} reads with JavaScript off: its title, then every section in order`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto(route);
+    expect(await headings(page)).toEqual([title, ...sections]);
+    await expect(page.locator("main")).not.toContainText("stub");
+    await context.close();
+  });
+}
+
+test("/agents: the steps, the requests with their scopes, and every fragment's words", async ({
+  page,
+}) => {
+  await page.goto("/agents");
+  const main = page.locator("main");
+  await expect(main.locator(".guide-steps li")).toHaveText([
+    "1In Squurl, open Settings, then Agents, and turn on Allow agents.",
+    "2Choose Connect an app, pick your app and copy the setup into it. Squurl doesn’t change other apps’ settings.",
+    "3The first time your app reaches Squurl, Squurl asks. Choose Read, Add or Organize, then Allow. Each app asks once.",
+  ]);
+  await expect(main.locator(".guide-ask span")).toHaveText([
+    "Needs Read",
+    "Needs Organize",
+    "Needs Organize",
+  ]);
+  await expect(main.locator(".guide-mini li")).toHaveText(
+    ["Claude Desktop", "Claude Code", "Cursor", "VS Code"].map((n) => `${n[0]}${n}Copy setup`),
+  );
+  await expect(main.locator(".consent-plate")).toContainText("See saves, collections and tags");
+  await expect(main.locator(".guide-row-tall")).toHaveText(
+    "Allow agentsOff disconnects every app at once",
+  );
+  await expect(main.locator(".guide-toast")).toHaveText("Undo session");
+  await expect(main.locator(".code-line code")).toHaveText("squurl search poster --json");
+});
+
+test("/agents: Copy copies the command line once and reads Copied for 2 seconds", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const copied: string[] = [];
+    Object.assign(window, { __copied: copied });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void copied.push(t) },
+    });
+  });
+  await page.goto("/agents");
+  const button = page.locator(".code-copy");
+  await button.dblclick();
+  await expect(button).toHaveText("Copied");
+  await page.clock.runFor(2100);
+  await expect(button).toHaveText("Copy");
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(
+    ["squurl search poster --json"],
+  );
+});
+
+test("/iphone without the Shortcut's address: no QR code and no Add the Shortcut", async ({
+  page,
+}) => {
+  expect(SHORTCUT_URL, "the committed config has no Shortcut yet").toBeNull();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/iphone");
+    await expect(page.locator("main svg[aria-label='QR code']")).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("Point your iPhone’s camera");
+    await expect(page.locator("main")).not.toContainText("Add the Shortcut.");
+    await expect(page.getByRole("link", { name: "Add the Shortcut" })).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("Opens the Shortcuts app.");
+  }
+});
+
+test("/iphone with an address: the QR code wide, the button on a phone", async ({ page }) => {
+  await page.goto(`${FIXTURE}/iphone`);
+  const qr = page.locator("main svg[aria-label='QR code']");
+  await expect(qr).toBeVisible();
+  await expect(
+    page.getByText("Point your iPhone’s camera here to add the Shortcut."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add the Shortcut" })).toBeHidden();
+  // The drawn modules are exactly qrcode-generator's code for the address (decoded once by
+  // Vision during lane SW3; this keeps the drawing tied to the matrix).
+  expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(qrMatrix(FIXTURE_SHORTCUT_URL)));
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(qr).toBeHidden();
+  const add = page.getByRole("link", { name: "Add the Shortcut" });
+  await expect(add).toBeVisible();
+  await expect(add).toHaveAttribute("href", FIXTURE_SHORTCUT_URL);
+  await expect(page.getByText("Opens the Shortcuts app.")).toBeVisible();
+});
+
+test("no byte of qrcode-generator ships", () => {
+  for (const dist of ["../dist/", `../${"node_modules/.site-fixture"}/`]) {
+    const root = fileURLToPath(new URL(dist, import.meta.url));
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((n) =>
+      /\.(html|js|css)$/.test(n),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    for (const n of files) {
+      const text = readFileSync(`${root}${n}`, "utf8");
+      expect(text, n).not.toMatch(/qrcode|Kazuhiko|getModuleCount|createSvgTag/i);
+    }
+  }
+});
+
+test("/privacy: what this site promises holds: no cookie, no other origin, only its own scripts", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const urls: string[] = [];
+  context.on("request", (r) => {
+    urls.push(r.url());
+  });
+  for (const route of ["/", "/privacy", "/agents", "/iphone", "/download", "/changes"]) {
+    const res = await page.goto(route);
+    expect(res?.headers()["set-cookie"], route).toBeUndefined();
+    const scripts = await page
+      .locator("script")
+      .evaluateAll((s) => s.map((e) => e.getAttribute("src")));
+    for (const src of scripts) expect(src, route).toMatch(/^\/assets\/shell-[\w-]+\.js$/);
+  }
+  expect(await context.cookies()).toEqual([]);
+  const origin = new URL(baseURL ?? "").origin;
+  expect(urls.filter((u) => !u.startsWith(`${origin}/`))).toEqual([]);
+  await context.close();
+});
+
+// New baselines (macOS Chromium only, as the home's).
+for (const [name, url, width, scheme] of [
+  ["agents-1440-light", "/agents", 1440, "light"],
+  ["agents-1440-dark", "/agents", 1440, "dark"],
+  ["agents-390-light", "/agents", 390, "light"],
+  ["agents-390-dark", "/agents", 390, "dark"],
+  ["iphone-1440-light", "/iphone", 1440, "light"],
+  ["iphone-390-light", "/iphone", 390, "light"],
+  ["iphone-shortcut-1440-light", `${FIXTURE}/iphone`, 1440, "light"],
+  ["privacy-1440-light", "/privacy", 1440, "light"],
+  ["privacy-390-light", "/privacy", 390, "light"],
+] as const) {
+  test(`guide picture of ${name}`, async ({ browser, browserName }) => {
+    test.skip(process.platform !== "darwin" || browserName !== "chromium", "macOS Chromium only");
+    const context = await browser.newContext({
+      viewport: { width, height: 900 },
+      colorScheme: scheme,
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.evaluate((s) => {
+      document.documentElement.dataset.scheme = s;
+    }, scheme);
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      fullPage: true,
+      maxDiffPixelRatio: 0.002,
+    });
+    await context.close();
+  });
+}

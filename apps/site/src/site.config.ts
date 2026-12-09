@@ -24,6 +24,13 @@ export const MAKER = "Will Gibson";
  */
 export const CHROME_STORE_URL: string | null = process.env.SQUURL_CHROME_STORE_URL || null;
 
+/**
+ * The iPhone Shortcut's iCloud address, once it is published (Will's launch checklist). Until then
+ * (null) /iphone shows neither the QR code nor "Add the Shortcut". SQUURL_SHORTCUT_URL stands in for
+ * it in a test build only (apps/site/README.md).
+ */
+export const SHORTCUT_URL: string | null = process.env.SQUURL_SHORTCUT_URL || null;
+
 /** The attributes the root element and the color-scheme meta get for an appearance. */
 export function appearanceAttrs(appearance: Appearance): { html: string; colorScheme: string } {
   return appearance === "light"

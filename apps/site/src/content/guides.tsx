@@ -1,0 +1,402 @@
+// The three guides, /agents, /iphone and /privacy, in the home's chapter language (round 19,
+// board 3, option A): a page head, then sections, each a heading and prose with an optional
+// fragment beside it. Every factual sentence was checked against the code (lane SW3).
+import type { ReactElement, ReactNode } from "react";
+import { SHORTCUT_URL } from "../site.config.ts";
+import { Layout } from "./chrome.tsx";
+import { PairingPlate } from "./fragments.tsx";
+import { qrMatrix, qrPath } from "./qr.ts";
+
+function Guide(props: {
+  eyebrow: string;
+  title: string;
+  lede: string;
+  after?: ReactNode;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <Layout>
+      <article className="doc guide">
+        <div className="doc-head">
+          <p className="eyebrow">{props.eyebrow}</p>
+          <h1 className="doc-h1">{props.title}</h1>
+          <p className="doc-lede">{props.lede}</p>
+          {props.after}
+        </div>
+        {props.children}
+      </article>
+    </Layout>
+  );
+}
+
+function Section(props: {
+  id: string;
+  title: string;
+  fragment?: ReactNode;
+  children: ReactNode;
+}): ReactElement {
+  return (
+    <section className="guide-sec" aria-labelledby={props.id}>
+      <div className="guide-col">
+        <h2 id={props.id} className="doc-h2">
+          {props.title}
+        </h2>
+        {props.children}
+      </div>
+      {props.fragment ? <div className="guide-frag">{props.fragment}</div> : null}
+    </section>
+  );
+}
+
+function Steps({ steps }: { steps: readonly string[] }): ReactElement {
+  return (
+    <ol className="guide-steps">
+      {steps.map((step, i) => (
+        <li key={step}>
+          <span className="guide-n" aria-hidden="true">
+            {i + 1}
+          </span>
+          <span>{step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function List({ items }: { items: readonly ReactNode[] }): ReactElement {
+  return (
+    <ul className="doc-list">
+      {items.map((item, i) => (
+        // The lists are fixed text: the index is a stable key.
+        // biome-ignore lint/suspicious/noArrayIndexKey: fixed content
+        <li key={i}>{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Settings › Agents' switch, on (AgentsPage in @squurl/ui). */
+function AllowAgents(): ReactElement {
+  return (
+    <div className="guide-row guide-row-tall">
+      <span>
+        <strong>Allow agents</strong>
+        <br />
+        <span className="small">Off disconnects every app at once</span>
+      </span>
+      <span className="guide-switch" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** Connect an app's list, in the panel's order (ConnectAppPanel in @squurl/ui). */
+const APPS = ["Claude Desktop", "Claude Code", "Cursor", "VS Code"] as const;
+
+function AppList(): ReactElement {
+  return (
+    <ul className="guide-mini">
+      {APPS.map((name) => (
+        <li key={name} className="guide-row">
+          <span className="guide-tile" aria-hidden="true">
+            {name[0]}
+          </span>
+          {name}
+          <span className="small">Copy setup</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const CHANGES = [
+  ["9:38 PM", "Created collection Harbor festival"],
+  ["9:39 PM", "Added 14 items to Harbor festival"],
+  ["9:40 PM", "Tagged 6 items lettering"],
+] as const;
+
+/** One session in Settings › Activity (ActivityFeed in @squurl/ui). */
+function ActivitySession(): ReactElement {
+  return (
+    <div className="guide-mini">
+      <div className="guide-row">
+        <span className="guide-tile" aria-hidden="true">
+          C
+        </span>
+        <strong>Claude Desktop</strong>
+        <span className="small">Today, 9:38 PM · 3 changes</span>
+      </div>
+      {CHANGES.map(([time, change]) => (
+        <div key={time} className="guide-row guide-row-flat">
+          <span className="small">{time}</span>
+          {change}
+        </div>
+      ))}
+      <div className="guide-row guide-row-flat guide-row-end">
+        <span className="guide-toast">
+          <span>Undo session</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const CLI_LINE = "squurl search poster --json";
+
+const ASKS = [
+  ["“Find the posters I saved last month with a lot of orange in them.”", "Needs Read"],
+  [
+    "“Gather references for the Harbor festival project into a new collection called Harbor festival.”",
+    "Needs Organize",
+  ],
+  ["“Tag everything in my Inbox that has hand-drawn lettering with lettering.”", "Needs Organize"],
+] as const;
+
+export function Agents(): ReactElement {
+  return (
+    <Guide
+      eyebrow="Agents"
+      title="Let your AI agent work with your library"
+      lede="Squurl has an MCP server built in. An agent app on this Mac, like Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it."
+    >
+      <Section id="connect" title="Connect an app" fragment={<AppList />}>
+        <Steps
+          steps={[
+            "In Squurl, open Settings, then Agents, and turn on Allow agents.",
+            "Choose Connect an app, pick your app and copy the setup into it. Squurl doesn’t change other apps’ settings.",
+            "The first time your app reaches Squurl, Squurl asks. Choose Read, Add or Organize, then Allow. Each app asks once.",
+          ]}
+        />
+      </Section>
+      <Section id="ask" title="Things to ask">
+        <p className="doc-p">Ask in your own words, in the app you already use.</p>
+        <ul className="guide-asks">
+          {ASKS.map(([ask, scope]) => (
+            <li key={ask} className="guide-ask">
+              {ask}
+              <span>{scope}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section id="can" title="What an agent can do" fragment={<PairingPlate />}>
+        <p className="doc-p">When an app first connects, you choose how far it goes.</p>
+        <List
+          items={[
+            <>
+              <strong>Read</strong> searches and looks at your saves, collections and tags.
+            </>,
+            <>
+              <strong>Add</strong> also saves new things to your Inbox.
+            </>,
+            <>
+              <strong>Organize</strong> also tags, files into collections, arranges and moves to
+              Trash.
+            </>,
+          ]}
+        />
+      </Section>
+      <Section id="cant" title="What it can’t do" fragment={<AllowAgents />}>
+        <List
+          items={[
+            "Reach your library while Allow agents is off, or before you allow the app.",
+            "Delete anything for good. What it moves to the Trash stays there for 30 days, and you can undo any change for 30 days.",
+            "Change Squurl’s settings, or allow another app.",
+            "See anything on your Mac outside your library.",
+          ]}
+        />
+      </Section>
+      <Section id="undo" title="Undo anything" fragment={<ActivitySession />}>
+        <p className="doc-p">
+          Settings, then Activity, lists everything agents did, newest first, kept on this Mac for
+          30 days. Undo one change or a whole session.
+        </p>
+      </Section>
+      <Section
+        id="cli"
+        title="The command line"
+        fragment={
+          <div className="code-line">
+            <code>{CLI_LINE}</code>
+            <button className="code-copy" type="button" data-copy={CLI_LINE}>
+              Copy
+            </button>
+          </div>
+        }
+      >
+        <p className="doc-p">
+          Squurl also has a command line, <code>squurl</code>, for Terminal and scripts: search,
+          add, tag, find similar and undo. It pairs like any other app, and its changes appear in
+          Activity too.
+        </p>
+      </Section>
+    </Guide>
+  );
+}
+
+/** About 150 px on whole pixels per module (round 19's drawing), on white. */
+function QRCode({ text }: { text: string }): ReactElement {
+  const matrix = qrMatrix(text);
+  const n = matrix.length;
+  const size = n * Math.max(4, Math.round(150 / n));
+  return (
+    <div className="guide-qr">
+      <svg
+        role="img"
+        aria-label="QR code"
+        width={size}
+        height={size}
+        viewBox={`0 0 ${n} ${n}`}
+        shapeRendering="crispEdges"
+      >
+        <path className="guide-qr-on" d={qrPath(matrix)} />
+      </svg>
+    </div>
+  );
+}
+
+/** The QR code on a wide screen, the button on a phone; neither without the Shortcut's address. */
+function AddShortcut({ url }: { url: string }): ReactElement {
+  return (
+    <>
+      <div className="guide-wide">
+        <QRCode text={url} />
+        <p className="doc-p">Point your iPhone’s camera here to add the Shortcut.</p>
+      </div>
+      <div className="guide-phone">
+        <a className="button-primary send" href={url}>
+          Add the Shortcut
+        </a>
+        <p className="small">Opens the Shortcuts app.</p>
+      </div>
+    </>
+  );
+}
+
+export function IPhone({
+  shortcutUrl = SHORTCUT_URL,
+}: {
+  shortcutUrl?: string | null;
+}): ReactElement {
+  return (
+    <Guide
+      eyebrow="iPhone"
+      title="Save from your iPhone"
+      lede="A Shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved."
+      after={shortcutUrl ? <AddShortcut url={shortcutUrl} /> : null}
+    >
+      {/* STAND-IN (round 19, R19-3): these steps and the row beside them hold until the real
+          Shortcut and Settings › Capture exist (Will's launch checklist; the page is lane WF3's).
+          The folder, wherever it is named, is "iCloud Drive › Shortcuts › Squurl". */}
+      <Section
+        id="set-up"
+        title="Set it up"
+        fragment={
+          <div className="guide-row guide-row-tall">
+            <span>
+              <strong>From your iPhone</strong>
+              <br />
+              <span className="small">Last arrived 2 minutes ago · 14 saves</span>
+            </span>
+          </div>
+        }
+      >
+        <Steps
+          steps={[
+            "Add the Shortcut, then tap Add Shortcut.",
+            "On your Mac, open Squurl’s Settings, then Capture, and under From your iPhone choose I’ve Added It.",
+            "On your iPhone, share a picture or a link and choose Save to Squurl. It arrives in your Inbox.",
+          ]}
+        />
+      </Section>
+      <Section id="needs" title="What it needs">
+        <p className="doc-p">
+          iCloud Drive turned on, on your iPhone and on your Mac, signed in to the same Apple
+          Account. The Shortcuts app, which comes with iPhone.
+        </p>
+      </Section>
+      <Section id="trouble" title="If something doesn’t arrive">
+        <div className="guide-trouble">
+          <p className="doc-p">
+            <strong>Saved, but nothing arrived?</strong> Open Squurl on your Mac. Saves made while
+            it’s closed arrive when it opens.
+          </p>
+          <p className="doc-p">
+            <strong>Still nothing after a few minutes?</strong> Check that iCloud Drive is on, on
+            both, with the same Apple Account.
+          </p>
+          <p className="doc-p">
+            <strong>No Save to Squurl in the share sheet?</strong> Scroll the share sheet to the
+            end, tap Edit Actions and add it.
+          </p>
+        </div>
+      </Section>
+    </Guide>
+  );
+}
+
+export function Privacy(): ReactElement {
+  return (
+    <Guide
+      eyebrow="Privacy"
+      title="Your library stays on your Mac"
+      lede="Squurl is free and has no account. Here is everything it keeps, everything it fetches, and who can see what."
+    >
+      <Section id="stays" title="What stays on your Mac">
+        <p className="doc-p">
+          Everything you save, its tags and collections, the words read from your pictures, the
+          color index and the search all live in your library, on this Mac. There is no Squurl
+          server, and nothing about you or your library is sent anywhere by Squurl.
+        </p>
+      </Section>
+      <Section id="fetches" title="The two things Squurl fetches">
+        <List
+          items={[
+            // WAITING: UP1 (the update check is not built yet): true only once it is.
+            <>
+              <strong>An update check, once a day.</strong> It asks whether a newer Squurl exists.
+              You can turn it off in Settings.
+            </>,
+            <>
+              <strong>A picture you save from the web.</strong> Squurl downloads it once from the
+              address you saved, as your browser would. A saved link is kept as its address; Squurl
+              does not visit it.
+            </>,
+          ]}
+        />
+      </Section>
+      <Section id="chrome" title="The Chrome extension">
+        {/* STOPPED (lane SW3): "It sees a page only when you use it: when you right-click and
+            choose Save to Squurl, or save from its panel." belongs first here, but the panel
+            saves nothing on main (apps/extension/src/popup-view.ts: it explains the last save).
+            It returns, as written, once lane EX2's panel saves or Fable rewords it. */}
+        <p className="doc-p">
+          What you save goes to Squurl on this Mac and nowhere else. It doesn’t read your history or
+          the pages you don’t save.
+        </p>
+      </Section>
+      <Section id="agents" title="Agents" fragment={<AllowAgents />}>
+        <p className="doc-p">
+          Agent apps can’t reach your library until you turn on Allow agents and allow each app,
+          once. You choose Read, Add or Organize. Everything an agent does is listed in Activity and
+          can be undone, and turning agents off disconnects every app at once.
+        </p>
+        <p className="doc-p">
+          An agent app may send what it reads to its own service, under its own terms.
+        </p>
+      </Section>
+      <Section id="iphone" title="Your iPhone">
+        <p className="doc-p">
+          Saves from the Shortcut travel through your own iCloud Drive, from your iPhone to your
+          Mac.
+        </p>
+      </Section>
+      <Section id="site" title="This site">
+        <p className="doc-p">
+          squurl.com sets no cookies and runs no analytics. Like any website, the company that hosts
+          it sees the requests it serves.
+          {/* WAITING: RE1: one sentence on who serves the download and the update check. */}
+        </p>
+      </Section>
+    </Guide>
+  );
+}

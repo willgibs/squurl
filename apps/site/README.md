@@ -26,6 +26,7 @@ Two environment variables build the site as it will be, for tests only (Playwrig
 
 - `SQUURL_RELEASE_FILE`: a release file to use instead of `release/release.json`, relative to `apps/site` (the tests use `tests/fixtures/release.json`).
 - `SQUURL_CHROME_STORE_URL`: a Chrome Web Store address to use instead of `CHROME_STORE_URL` in `src/site.config.ts` (the tests use an address ending in `/fixture`).
+- `SQUURL_SHORTCUT_URL`: an iPhone Shortcut address to use instead of `SHORTCUT_URL` in `src/site.config.ts` (the tests use an address ending in `/fixture`); /iphone then shows its QR code and "Add the Shortcut".
 
 - `just site-dev`: development server (pages render on request).
 - `just site-build`: `dist/`.

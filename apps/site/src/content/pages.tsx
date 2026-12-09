@@ -8,6 +8,7 @@ import { APPEARANCE, appearanceAttrs } from "../site.config.ts";
 import { Changes } from "./changes.tsx";
 import { Layout } from "./chrome.tsx";
 import { Download } from "./download.tsx";
+import { Agents, IPhone, Privacy } from "./guides.tsx";
 import { HEADLINE, Home } from "./home.tsx";
 
 const ORIGIN = "https://squurl.com";
@@ -41,46 +42,24 @@ const PAGES: Record<PageKey, Page> = {
   },
   privacy: {
     title: "Privacy · Squurl",
-    description: "How Squurl handles your data.",
+    description:
+      "Squurl is free and has no account. Here is everything it keeps, everything it fetches, and who can see what.",
     path: "/privacy",
-    body: (
-      <Stub title="Privacy">
-        <p>This page is a stub. The full privacy notice comes with the first release.</p>
-        <p>
-          Squurl keeps your library on your Mac. It has no accounts and no analytics. The only
-          automatic network request it makes is the update check, which you can turn off.
-        </p>
-        <p>This site sets no cookies and loads nothing from other sites.</p>
-      </Stub>
-    ),
+    body: <Privacy />,
   },
   agents: {
-    title: "Agent apps · Squurl",
-    description: "Setting up agent apps with Squurl.",
+    title: "Agents · Squurl",
+    description:
+      "Squurl has an MCP server built in. An agent app on this Mac, like Claude Desktop, Claude Code, Cursor or VS Code, can search your library, add to it and organize it, once you allow it.",
     path: "/agents",
-    body: (
-      <Stub title="Setting up agent apps">
-        <p>This page is a stub. Setup steps come with the first release.</p>
-        <p>
-          Agent access is off by default. You turn it on in Squurl's settings and pair each agent
-          app on its own; every change an agent makes is logged and can be undone.
-        </p>
-      </Stub>
-    ),
+    body: <Agents />,
   },
   iphone: {
     title: "iPhone · Squurl",
-    description: "Saving to Squurl from your iPhone.",
+    description:
+      "A Shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved.",
     path: "/iphone",
-    body: (
-      <Stub title="Saving from your iPhone">
-        <p>This page is a stub. Setup steps come with the first release.</p>
-        <p>
-          You will be able to save from the iPhone share sheet. Saves wait in iCloud Drive until
-          Squurl on your Mac picks them up; no Squurl server is involved.
-        </p>
-      </Stub>
-    ),
+    body: <IPhone />,
   },
   download: {
     title: "Download · Squurl",

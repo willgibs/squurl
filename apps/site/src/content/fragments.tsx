@@ -255,6 +255,59 @@ const LEVELS = [
   ["Organize", "Also tag, file, arrange and move to Trash"],
 ] as const;
 
+/** The request Squurl shows when an agent app asks to connect, on its plate (the home, /agents). */
+export function PairingPlate(): ReactElement {
+  return (
+    <figure
+      className="consent-plate"
+      aria-label="The request Squurl shows when an agent app asks to connect"
+    >
+      <div className="pairing">
+        <div className="pairing-head-block">
+          <div className="pairing-head">
+            <span className="pairing-tile" aria-hidden="true">
+              C
+            </span>
+            <div className="pairing-names">
+              <p className="pairing-title">Claude Desktop wants to connect</p>
+              <p className="pairing-sub">Through Squurl’s built-in MCP server, on this Mac</p>
+            </div>
+          </div>
+          <div className="pairing-origin">
+            <p className="pairing-path">/Applications/Claude.app</p>
+            <p className="pairing-origin-note">
+              Apps choose their own names. This is the file asking.
+            </p>
+          </div>
+        </div>
+        <ul className="pairing-levels" aria-label="What it can do">
+          {LEVELS.map(([name, desc], i) => (
+            <li key={name} className="pairing-level" data-on={i === 0 ? "" : undefined}>
+              <span className="pairing-radio" />
+              <span className="pairing-level-text">
+                <span className="pairing-level-name">
+                  {name}
+                  {i === 0 ? <span className="visually-hidden"> (chosen)</span> : null}
+                </span>
+                <span className="pairing-level-desc">{desc}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="pairing-note">
+          Everything an agent does is logged and can be undone.
+          <br />
+          You can change or revoke this any time in Settings › Agents.
+        </p>
+        <div className="pairing-actions" aria-hidden="true">
+          <span className="pairing-secondary">Don’t Allow</span>
+          <span className="pairing-primary">Allow</span>
+        </div>
+      </div>
+    </figure>
+  );
+}
+
 /** The consent points beside the pairing panel (recipes 15 and 15a), on its plate. */
 export function AgentsFragment(): ReactElement {
   return (
@@ -267,53 +320,7 @@ export function AgentsFragment(): ReactElement {
           </li>
         ))}
       </ul>
-      <figure
-        className="consent-plate"
-        aria-label="The request Squurl shows when an agent app asks to connect"
-      >
-        <div className="pairing">
-          <div className="pairing-head-block">
-            <div className="pairing-head">
-              <span className="pairing-tile" aria-hidden="true">
-                C
-              </span>
-              <div className="pairing-names">
-                <p className="pairing-title">Claude Desktop wants to connect</p>
-                <p className="pairing-sub">Through Squurl’s built-in MCP server, on this Mac</p>
-              </div>
-            </div>
-            <div className="pairing-origin">
-              <p className="pairing-path">/Applications/Claude.app</p>
-              <p className="pairing-origin-note">
-                Apps choose their own names. This is the file asking.
-              </p>
-            </div>
-          </div>
-          <ul className="pairing-levels" aria-label="What it can do">
-            {LEVELS.map(([name, desc], i) => (
-              <li key={name} className="pairing-level" data-on={i === 0 ? "" : undefined}>
-                <span className="pairing-radio" />
-                <span className="pairing-level-text">
-                  <span className="pairing-level-name">
-                    {name}
-                    {i === 0 ? <span className="visually-hidden"> (chosen)</span> : null}
-                  </span>
-                  <span className="pairing-level-desc">{desc}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="pairing-note">
-            Everything an agent does is logged and can be undone.
-            <br />
-            You can change or revoke this any time in Settings › Agents.
-          </p>
-          <div className="pairing-actions" aria-hidden="true">
-            <span className="pairing-secondary">Don’t Allow</span>
-            <span className="pairing-primary">Allow</span>
-          </div>
-        </div>
-      </figure>
+      <PairingPlate />
     </div>
   );
 }
