@@ -1,0 +1,311 @@
+// /download and /changes (round 19, R19-2), in both states: as built from the committed release
+// files (before the first release, no store listing) and from the fixtures (released, listed),
+// which Playwright's second server builds (playwright.config.ts, README).
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { type Browser, devices, expect, type Page, test } from "@playwright/test";
+import { readChanges } from "../src/build/release.ts";
+import { FIXTURE_STORE_URL, fixturePort } from "./port.ts";
+
+const FIXTURE = `http://127.0.0.1:${fixturePort()}`;
+const RELEASE = JSON.parse(
+  readFileSync(fileURLToPath(new URL("./fixtures/release.json", import.meta.url)), "utf8"),
+) as { url: string };
+const PICTURE = "/first-open/opening-squurl-the-first-time.png";
+const STEP_TITLES = [
+  "Open Squurl from Applications",
+  "Allow it in System Settings",
+  "Confirm, and you’re in",
+];
+const LABELS = [
+  "macOS’s own message (schematic)",
+  "System Settings › Privacy & Security (schematic)",
+  "Touch ID or password (schematic)",
+];
+
+const main = (page: Page) => page.locator("main");
+
+/** Every word of /download in reading order (decisions 1, 4 and 5), as one line. */
+function pageWords(released: boolean): string {
+  const steps = [
+    [
+      "Open Squurl from Applications",
+      "macOS says it can’t check Squurl, because Squurl is free and not registered with Apple. Close the message. Don’t move Squurl to the Trash.",
+    ],
+    [
+      "Allow it in System Settings",
+      "Open System Settings, then Privacy & Security. Scroll down to Security and click Open Anyway beside the line about Squurl. The button is there for about an hour after step 1.",
+    ],
+    [
+      "Confirm, and you’re in",
+      "Use Touch ID or your password, then choose Open Anyway once more. Squurl opens, and macOS won’t ask again.",
+    ],
+  ];
+  return [
+    "Download Squurl",
+    "Free, for macOS 26 or later. Your library stays on your Mac.",
+    released
+      ? "Download for Mac Squurl 1.0 · 24 MB disk image · What’s new"
+      : "Squurl is not out yet, so there is nothing to download.",
+    "Opening Squurl the first time",
+    "Drag Squurl to Applications first. Because Squurl is free and isn’t registered with Apple, macOS stops it the first time you open it. Allowing it takes three steps, once.",
+    // Inside the schematic windows only "Open Anyway" is written (decision 2), in steps 2 and 3.
+    ...steps.flatMap(([title, words], i) => [
+      ...(i > 0 ? ["Open Anyway"] : []),
+      LABELS[i],
+      String(i + 1),
+      title,
+      words,
+    ]),
+    "Can’t find Open Anyway? Open Squurl from Applications again, then go back to step 2. Save these steps as a picture",
+    "The pictures are simplified; the words in macOS’s windows are the system’s own.",
+    ...(released
+      ? [
+          "Prefer Terminal?",
+          "One line downloads Squurl, checks it against the signature published here and puts it in Applications. Squurl then opens without the steps above.",
+          "curl -fsSL https://squurl.com/install.sh | sh Copy",
+          "Read the script first · it changes nothing outside Applications.",
+        ]
+      : []),
+    "Save from Chrome",
+    "Right-click an image, a link or a page and choose Save to Squurl. The extension’s small panel saves the page you’re on, or a picture of what the tab shows. It talks only to Squurl on this Mac.",
+    ...(released ? ["Add to Chrome Free · needs Squurl on this Mac"] : []),
+  ].join(" ");
+}
+
+for (const released of [false, true]) {
+  test(`every word of /download, in order, ${released ? "released" : "before the first release"}`, async ({
+    page,
+  }) => {
+    await page.goto(`${released ? FIXTURE : ""}/download`);
+    // biome-ignore lint/performance/useDomNodeTextContent: what shows, without the hidden touch button
+    const text = (await main(page).innerText()).replace(/\s+/g, " ").trim();
+    expect(text).toBe(pageWords(released));
+  });
+}
+
+test("the three steps are one column at 767 px and side by side above it", async ({ page }) => {
+  const lefts = async () =>
+    page
+      .locator(".fo-step")
+      .evaluateAll((s) => s.map((e) => Math.round(e.getBoundingClientRect().x)));
+  await page.setViewportSize({ width: 767, height: 900 });
+  await page.goto("/download");
+  expect(new Set(await lefts()).size).toBe(1);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  expect(new Set(await lefts()).size).toBe(3);
+});
+
+test("Copy copies once on a double click and reads Copied for 2 seconds", async ({ page }) => {
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const copied: string[] = [];
+    Object.assign(window, { __copied: copied });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void copied.push(t) },
+    });
+  });
+  await page.goto(`${FIXTURE}/download`);
+  const button = page.locator(".code-copy");
+  await button.dblclick();
+  await expect(button).toHaveText("Copied");
+  await button.click();
+  await page.clock.runFor(1900);
+  await expect(button).toHaveText("Copied");
+  await page.clock.runFor(200);
+  await expect(button).toHaveText("Copy");
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(
+    ["curl -fsSL https://squurl.com/install.sh | sh"],
+  );
+});
+
+test("before the first release: the sentence, the steps and Chrome, no button and no Terminal", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/download");
+  await expect(page.locator("h1")).toHaveText("Download Squurl");
+  await expect(main(page)).toContainText(
+    "Free, for macOS 26 or later. Your library stays on your Mac.",
+  );
+  await expect(main(page)).toContainText("Squurl is not out yet, so there is nothing to download.");
+  await expect(main(page)).not.toContainText("When it is ready");
+  await expect(main(page).locator(".button-primary, [data-share]")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Prefer Terminal?" })).toHaveCount(0);
+  await expect(page.locator("h3")).toHaveText(STEP_TITLES);
+  for (const label of LABELS) await expect(page.getByRole("img", { name: label })).toBeVisible();
+  const save = page.getByRole("link", { name: "Save these steps as a picture" });
+  await expect(save).toHaveAttribute("href", PICTURE);
+  await expect(save).toHaveAttribute("download", "");
+  const chrome = page.locator("section#chrome");
+  await expect(chrome.getByRole("heading", { level: 2 })).toHaveText("Save from Chrome");
+  await expect(chrome).toContainText("It talks only to Squurl on this Mac.");
+  await expect(chrome.getByRole("link")).toHaveCount(0);
+  await expect(chrome).not.toContainText("needs Squurl on this Mac");
+  await context.close();
+});
+
+test("released: the button, its facts, Terminal with Copy, and Add to Chrome", async ({ page }) => {
+  await page.addInitScript(() => {
+    const copied: string[] = [];
+    Object.assign(window, { __copied: copied });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void copied.push(t) },
+    });
+  });
+  await page.goto(`${FIXTURE}/download`);
+  const button = main(page).getByRole("link", { name: "Download for Mac" });
+  await expect(button).toHaveAttribute("href", RELEASE.url);
+  await expect(main(page).locator(".doc-row .small").first()).toHaveText(
+    "Squurl 1.0 · 24 MB disk image · What’s new",
+  );
+  await expect(page.getByRole("link", { name: "What’s new" }).first()).toHaveAttribute(
+    "href",
+    "/changes",
+  );
+  await expect(main(page)).not.toContainText("not out yet");
+  await expect(page.getByRole("heading", { name: "Prefer Terminal?" })).toBeVisible();
+  await expect(main(page)).toContainText("Squurl then opens without the steps above.");
+  await expect(page.locator(".code-line code")).toHaveText(
+    "curl -fsSL https://squurl.com/install.sh | sh",
+  );
+  await expect(page.getByRole("link", { name: "Read the script first" })).toHaveAttribute(
+    "href",
+    "/install.sh",
+  );
+  await expect(main(page)).toContainText(
+    "Read the script first · it changes nothing outside Applications.",
+  );
+  await page.getByRole("button", { name: "Copy" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(
+    ["curl -fsSL https://squurl.com/install.sh | sh"],
+  );
+  await expect(page.getByRole("button", { name: "Copy" })).toBeVisible({ timeout: 4000 });
+  const chrome = page.locator("section#chrome");
+  await expect(chrome.getByRole("link", { name: "Add to Chrome" })).toHaveAttribute(
+    "href",
+    FIXTURE_STORE_URL,
+  );
+  await expect(chrome).toContainText("Free · needs Squurl on this Mac");
+});
+
+test("listed in the store: every Chrome link on the home leads to the store's page", async ({
+  page,
+}) => {
+  await page.goto(`${FIXTURE}/`);
+  await expect(page.getByRole("link", { name: "Add to Chrome" })).toHaveAttribute(
+    "href",
+    FIXTURE_STORE_URL,
+  );
+  const extension = page.getByRole("link", { name: "Chrome extension", exact: true });
+  await expect(extension).toHaveCount(2);
+  for (const a of await extension.all()) await expect(a).toHaveAttribute("href", FIXTURE_STORE_URL);
+});
+
+test("on a touch screen the released page offers to send itself to a Mac", async ({ browser }) => {
+  const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
+  const context = await browser.newContext(phone);
+  const page = await context.newPage();
+  await page.goto(`${FIXTURE}/download`);
+  await expect(
+    main(page).getByRole("button", { name: "Send this page to your Mac" }),
+  ).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Download for Mac" })).toBeHidden();
+  await context.close();
+});
+
+test("the saved picture of the steps is committed and matches the strip at 2x", async ({
+  page,
+  request,
+}) => {
+  const res = await request.get(PICTURE);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toContain("image/png");
+  const png = await res.body();
+  const size = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+  await page.goto("/download");
+  const box = await page.locator(".fo-steps").boundingBox();
+  expect(size).toEqual({
+    width: Math.round((box?.width ?? 0) * 2),
+    height: Math.round((box?.height ?? 0) * 2),
+  });
+});
+
+test("What’s new lists every version of release/changes.json, in order, each with its id", async ({
+  browser,
+}) => {
+  const changes = readChanges();
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/changes");
+  await expect(page.locator("h1")).toHaveText("What’s new");
+  await expect(page.getByRole("link", { name: "the download" })).toHaveAttribute(
+    "href",
+    "/download",
+  );
+  await expect(page.locator("script")).toHaveCount(0);
+  const entries = page.locator("section.entry");
+  expect(await entries.evaluateAll((s) => s.map((e) => e.id))).toEqual(
+    changes.map((c) => `v${c.version}`),
+  );
+  for (const [i, change] of changes.entries()) {
+    const entry = entries.nth(i);
+    await expect(entry.locator("h2")).toHaveText(`Squurl ${change.version}`);
+    await expect(entry.locator("li")).toHaveText(change.changes);
+  }
+  await expect(page.getByText("Your version")).toHaveCount(changes.length);
+  for (const yours of await page.getByText("Your version").all()) await expect(yours).toBeHidden();
+  await context.close();
+});
+
+test("/changes#v1.0 puts 1.0 on the band with “Your version”, and no other entry", async ({
+  page,
+}) => {
+  await page.goto("/changes#v1.0");
+  const here = page.locator("section#v1\\.0");
+  await expect(here.getByText("Your version")).toBeVisible();
+  await expect(page.locator("section.entry:not(#v1\\.0) .entry-yours:visible")).toHaveCount(0);
+  const band = await here.evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(band).not.toBe("rgba(0, 0, 0, 0)");
+});
+
+// Baselines (macOS Chromium only, as the home's).
+async function picture(
+  browser: Browser,
+  name: string,
+  url: string,
+  width: number,
+  scheme: "light" | "dark",
+) {
+  const context = await browser.newContext({
+    viewport: { width, height: 900 },
+    colorScheme: scheme,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.evaluate((s) => {
+    document.documentElement.dataset.scheme = s;
+  }, scheme);
+  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true, maxDiffPixelRatio: 0.002 });
+  await context.close();
+}
+
+for (const [name, url, width, scheme] of [
+  ["download-before-1440-light", "/download", 1440, "light"],
+  ["download-before-390-light", "/download", 390, "light"],
+  ["download-after-1440-light", `${FIXTURE}/download`, 1440, "light"],
+  ["download-after-1440-dark", `${FIXTURE}/download`, 1440, "dark"],
+  ["download-after-390-light", `${FIXTURE}/download`, 390, "light"],
+  ["changes-1440-light", "/changes", 1440, "light"],
+  ["changes-390-light", "/changes", 390, "light"],
+  ["changes-yours-1440-light", "/changes#v1.0", 1440, "light"],
+] as const) {
+  test(`picture of ${name}`, async ({ browser, browserName }) => {
+    test.skip(process.platform !== "darwin" || browserName !== "chromium", "macOS Chromium only");
+    await picture(browser, name, url, width, scheme);
+  });
+}

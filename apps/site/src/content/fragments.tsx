@@ -93,7 +93,7 @@ export function CollectFragment(): ReactElement {
         </ul>
       </Panel>
       <Panel title="Or save the whole page" className="collect">
-        <ul className="context-menu extension-panel">
+        <ul className="context-menu extension-panel" aria-label="Squurl’s panel in Chrome">
           <li className="extension-name">
             <Acorn size={14} />
             Squurl

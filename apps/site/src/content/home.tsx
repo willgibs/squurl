@@ -16,10 +16,10 @@ import { PHONE_CARDS } from "./samples.ts";
 
 export const HEADLINE = "Keep every design reference in one place, on your Mac.";
 
-function DownloadButton(): ReactElement {
-  // The download is not out: the button leads to the page that says so.
+/** The home's button leads to the download page; the download page's to the disk image. */
+export function DownloadButton({ href = "/download" }: { href?: string }): ReactElement {
   return (
-    <a className="button-primary" href="/download">
+    <a className="button-primary" href={href}>
       <DownloadGlyph />
       Download for Mac
     </a>
@@ -27,7 +27,7 @@ function DownloadButton(): ReactElement {
 }
 
 /** Not a Mac (a phone, or a touch screen at any width): the page offers to travel to one. */
-function SendButton(): ReactElement {
+export function SendButton(): ReactElement {
   return (
     <button className="button-primary send" type="button" data-share>
       Send this page to your Mac

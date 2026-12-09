@@ -1,0 +1,5 @@
+- A content page without the shell script (`/changes`) renames the shared stylesheet from `shell-*.css` to `site-*.css`; the budget test now reads the name from the built page, and `measure.ts` counts every non-demo CSS file.
+- The released and store-listed site is a second build: Playwright's second web server builds it from `tests/fixtures/release.json` and `SQUURL_CHROME_STORE_URL` into `node_modules/.site-fixture` (Vite resolves a relative `--outDir` against `src/`, so pass an absolute one).
+- Schematic pictures with many positioned shapes are SVG with geometry in attributes and color in classes: the CSP forbids `style=`, and dark comes from `--fo-*` variables.
+- `node scripts/stills.ts steps` (after a build) remakes only the first-open steps picture; its test compares the PNG with 2x the `.fo-steps` box at 1440.
+- The page classes `doc-*` (head, h1, lede, h2, p, note, link, list, block) are meant for SW3's guides as well.
