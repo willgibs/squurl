@@ -102,18 +102,40 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
     // MARK: Native to page
 
     /// Queues an event for the page. Events emitted within one frame arrive together, in order.
+    /// While the window cannot be seen no frame comes and events wait (`BridgeEventQueue`).
     public func emit(_ event: String, payload: String = "null") {
         precondition(BridgeRequest.isValidName(event), "event names are dotted, like items.changed")
         queue.append(event, payload: payload)
-        startDisplayLink()
+        startFrames()
+    }
+
+    /// How many events may wait before the core's are replaced by one `core.reconnected`.
+    /// Lowered only by the smoke run.
+    public var eventLimit: Int {
+        get { queue.limit }
+        set { queue.limit = max(1, newValue) }
     }
 
     /// Drops undelivered events, for example when the page navigates.
     func reset() {
-        queue = BridgeEventQueue()
+        queue = BridgeEventQueue(limit: queue.limit)
     }
 
-    private func startDisplayLink() {
+    /// Sends one batch and calls `done` once the page has taken it. Nil: the web view's page.
+    typealias Deliver =
+        @MainActor (_ batch: String, _ done: @escaping @MainActor () -> Void) -> Void
+    /// A seam for tests: where batches go, and what asks for frames (nil: the web view's display
+    /// link). A test that sets `requestFrames` calls `deliverNextBatch()` as its frames.
+    var deliver: Deliver?
+    /// Whether the core's events gave way to the notice since the last batch (tests).
+    var hasMissedEvents: Bool { queue.missed }
+    var requestFrames: (@MainActor () -> Void)?
+
+    private func startFrames() {
+        if let requestFrames {
+            requestFrames()
+            return
+        }
         guard let webView else { return }
         if displayLink == nil {
             let link = webView.displayLink(target: self, selector: #selector(frame(_:)))
@@ -124,22 +146,33 @@ public final class ShellBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     @objc private func frame(_ link: CADisplayLink) {
+        if !deliverNextBatch() { link.isPaused = true }
+    }
+
+    /// One frame's work: sends what waits, as one batch. False when there was nothing to send.
+    @discardableResult
+    func deliverNextBatch() -> Bool {
         // One batch in flight at a time keeps order and stops a slow page from piling up calls.
-        guard !flushInFlight else { return }
-        guard let webView, let batch = queue.drain() else {
-            link.isPaused = true
-            return
-        }
+        guard !flushInFlight else { return true }
+        let deliver = self.deliver ?? webViewDelivery
+        guard let deliver, let batch = queue.drain() else { return false }
         flushInFlight = true
-        webView.callAsyncJavaScript(
-            "return window.squurlBridge ? window.squurlBridge._deliver(batch) : -1",
-            arguments: ["batch": batch], in: nil, in: .page
-        ) { [weak self] result in
-            guard let self else { return }
-            self.flushInFlight = false
-            if case .failure(let error) = result {
-                self.log.error(
-                    "event delivery failed: \(error.localizedDescription, privacy: .public)")
+        deliver(batch) { [weak self] in self?.flushInFlight = false }
+        return true
+    }
+
+    private var webViewDelivery: Deliver? {
+        guard let webView else { return nil }
+        return { [log] batch, done in
+            webView.callAsyncJavaScript(
+                "return window.squurlBridge ? window.squurlBridge._deliver(batch) : -1",
+                arguments: ["batch": batch], in: nil, in: .page
+            ) { result in
+                done()
+                if case .failure(let error) = result {
+                    log.error(
+                        "event delivery failed: \(error.localizedDescription, privacy: .public)")
+                }
             }
         }
     }
