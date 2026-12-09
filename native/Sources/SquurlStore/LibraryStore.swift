@@ -107,10 +107,11 @@ public final class LibraryStore: Sendable {
         guard creating || FileManager.default.fileExists(atPath: package.databaseURL.path) else {
             throw StoreError.integrityCheckFailed(["squurl.db is missing"])
         }
-        // Before anything is written: a database a newer Squurl migrated is left as it is.
-        if !creating { try refuseNewerDatabase(package, options: options) }
         // Before anything is written: a linked folder would take the writes (and the pruning).
         try package.checkFolders()
+        // Then, still before anything is written: a database a newer Squurl migrated is left as
+        // it is. After the folders, since this reader leaves its marks in `squurl.db-shm`.
+        if !creating { try refuseNewerDatabase(package, options: options) }
         try package.ensureFolders()
         // Held by the lock, so no other process is adding; this one skips its live copies.
         PartialFiles.sweep(originals: package.originalsURL)
