@@ -8,6 +8,17 @@ import Testing
 @testable import SquurlCore
 @testable import SquurlStore
 
+/// A stand-in whose labels reading hangs and ignores cancellation, as a stalled Vision request may.
+final class HungLabels: PictureAnalyzing {
+    let waiting = Mutex<CheckedContinuation<Void, Never>?>(nil)
+    var method: String { "fake/v1" }
+    func analyze(_ pictures: [URL]) async throws -> PictureOutcome { .failed("not asked") }
+    func labels(_ pictures: [URL]) async throws -> [String] {
+        await withCheckedContinuation { c in waiting.withLock { $0 = c } }
+        return ["late"]
+    }
+}
+
 /// A stand-in analyser that records what it was asked, how many ran at once, and answers by
 /// the item id in the picture's file name.
 final class RecordingAnalyzer: PictureAnalyzing {
@@ -226,6 +237,30 @@ extension Harness {
         hung.withLock { $0 }?.resume()
         try await Task.sleep(for: .milliseconds(200))
         #expect(try await h.core.store.analysisPendingCount() == 1)
+    }
+
+    /// The same for the labels of a picture read before labels were kept: a hung reading does
+    /// not hold up the stop, and when it returns at last it stores nothing.
+    @Test func aHungLabelsReadingNeitherBlocksStopNorWritesAfterIt() async throws {
+        let h = try Harness(analysis: analysisConfiguration(RecordingAnalyzer()))
+        try await h.core.start()
+        let app = try await h.session()
+        let ids = try await h.addPictures(1, app)
+        #expect(try await h.waitUntilAnalysed())
+        await h.core.stop()
+        try await h.core.store.pool.write { db in
+            try db.execute(sql: "DELETE FROM item_text WHERE source = 'ai'")
+        }
+        let hung = HungLabels()
+        let again = Core(store: h.core.store, analysis: analysisConfiguration(hung))
+        try await again.start()
+        while hung.waiting.withLock({ $0 }) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let start = ContinuousClock.now
+        await again.stop()
+        #expect(ContinuousClock.now - start < .seconds(5))
+        hung.waiting.withLock { $0 }?.resume()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(try await h.core.store.labelCandidates().map(\.id.rawValue) == ids)
     }
 
     /// `analysis.ready` gathers as `media.ready` does: at most 1000 ids an event, each id once,
