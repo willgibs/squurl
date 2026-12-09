@@ -273,6 +273,57 @@ for (const width of [1440, 390]) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`at ${width}, /download's last block sits as far above the footer as the home's`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    // Measured as the guides' test measures it: from the end of the block's content to the
+    // footer's hairline.
+    const space = (end: string) =>
+      page.evaluate((sel) => {
+        const last = document.querySelector(sel) as HTMLElement;
+        const pad = Number.parseFloat(getComputedStyle(last).paddingBottom);
+        const footer = document.querySelector(".site-footer")?.getBoundingClientRect().top ?? 0;
+        return footer - (last.getBoundingClientRect().bottom - pad);
+      }, end);
+    await page.goto("/");
+    const home = await space(".close-inner");
+    expect(home).toBe(width > 767 ? 120 : 72);
+    for (const base of ["", FIXTURE]) {
+      await page.goto(`${base}/download`);
+      expect(await space("article.doc > .doc-block:last-child"), base || "before").toBe(home);
+    }
+    await context.close();
+  });
+}
+
+test("at 390, “Save these steps as a picture” is one line of its own under its sentence", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+  const page = await context.newPage();
+  for (const base of ["", FIXTURE]) {
+    await page.goto(`${base}/download`);
+    const link = page.getByRole("link", { name: "Save these steps as a picture" });
+    const { lines, left, noteLeft } = await link.evaluate((a) => {
+      const range = document.createRange();
+      range.selectNodeContents(a);
+      const tops = [...range.getClientRects()].filter((r) => r.height > 0).map((r) => r.top);
+      const note = (a.parentElement as HTMLElement).getBoundingClientRect();
+      return {
+        lines: new Set(tops.map(Math.round)).size,
+        left: a.getBoundingClientRect().left,
+        noteLeft: note.left,
+      };
+    });
+    expect(lines, base || "before").toBe(1);
+    expect(left, base || "before").toBe(noteLeft);
+  }
+  await context.close();
+});
+
 test("What’s new lists every version of release/changes.json, in order, each with its id", async ({
   browser,
 }) => {

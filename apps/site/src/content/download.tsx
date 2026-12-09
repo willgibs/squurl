@@ -66,7 +66,7 @@ function Terminal(): ReactElement {
 export function Download({ release }: { release: Release | null }): ReactElement {
   return (
     <Layout>
-      <article className="doc">
+      <article className="doc doc-download">
         <div className="doc-head doc-head-download">
           <h1 className="doc-h1">Download Squurl</h1>
           <p className="doc-lede">Free, for macOS 26 or later. Your library stays on your Mac.</p>
@@ -83,7 +83,7 @@ export function Download({ release }: { release: Release | null }): ReactElement
           <FirstOpenSteps />
           <p className="doc-note">
             Can’t find Open Anyway? Open Squurl from Applications again, then go back to step 2.{" "}
-            <a className="doc-link" href={STEPS_PICTURE} download>
+            <a className="doc-link doc-link-own-line" href={STEPS_PICTURE} download>
               Save these steps as a picture
             </a>
           </p>

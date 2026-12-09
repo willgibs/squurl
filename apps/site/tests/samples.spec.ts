@@ -12,6 +12,7 @@ import {
   KEPT_BACK,
   LIBRARY_FILE,
   PROVENANCE_FILE,
+  provenanceLines,
   readManifest,
   withSamplesBlock,
 } from "../scripts/samples.ts";
@@ -64,6 +65,27 @@ test("PROVENANCE.md has one line for each sample picture and none for a picture 
   );
   expect(new Set(named)).toEqual(new Set([...files("grid"), ...files("full")]));
   for (const file of named) expect(statSync(join(STATIC, file as string)).size).toBeGreaterThan(0);
+});
+
+test("a picture trimmed to the object's edge says so in PROVENANCE, and its box is on record", () => {
+  const plain = pictures.find((p) => !p.crop);
+  if (!plain) throw new Error("no untrimmed picture");
+  const crop = { x: 118, y: 236, width: 3762, height: 3259 };
+  const [untrimmed, trimmed] = provenanceLines([plain, { ...plain, crop }]);
+  expect(untrimmed).not.toContain("Trimmed");
+  expect(trimmed).toBe(
+    untrimmed?.replace(". Public domain (", ". Trimmed to the object's edge. Public domain ("),
+  );
+  for (const n of Object.values(crop)) expect(trimmed).not.toContain(String(n));
+
+  const cropped = pictures.filter((p) => p.crop);
+  expect(cropped.map((p) => p.id).sort()).toEqual(["cma-126086", "met-216471", "met-447014"]);
+  for (const p of cropped) {
+    // The committed files are the box made smaller: the same shape, to a pixel of rounding.
+    const box = p.crop as NonNullable<typeof p.crop>;
+    expect(Math.abs(box.width / box.height - p.width / p.height), p.id).toBeLessThan(0.002);
+    expect(Math.min(box.x, box.y), p.id).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test("the demo's data file is the one scripts/samples.ts writes from the manifest", () => {
