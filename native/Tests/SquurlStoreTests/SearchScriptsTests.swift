@@ -13,6 +13,7 @@ import Testing
         "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4B": "ภาษาไทย",
         "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4C": "أَحْمَد Ёжик",
         "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4D": "Café Crème",
+        "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E": "東京、大阪",
     ]
 
     /// A library as the build before this one left it: the index built by `unicode61`, the
@@ -60,6 +61,9 @@ import Testing
         #expect(try await found(store, "creme") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4D"])
         #expect(try await found(store, "京タ") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4A"])
         #expect(try await found(store, "東タ").isEmpty)
+        // A separator in the item does not part two such characters.
+        #expect(try await found(store, "京大") == ["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"])
+        #expect(try await found(store, "大東").isEmpty)
         // The triggers the migration left keep the index in step.
         try await store.pool.write { db in
             try db.execute(
@@ -102,7 +106,8 @@ import Testing
     }
 
     /// Without the tokenizer a connection cannot search a library built with it (why every
-    /// opening registers it); with it, the library checks whole.
+    /// opening registers it; plain SQLite 3.51 also fails `PRAGMA quick_check` without it, with
+    /// "SQL logic error"); with it, the library checks whole.
     @Test func aConnectionNeedsTheTokenizer() throws {
         let dir = try TempDir()
         try makeStore(dir).close()

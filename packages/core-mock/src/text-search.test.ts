@@ -1,7 +1,7 @@
 import { loadTextPairs, textPairSteps } from "@squurl/api/conformance";
 import { expect, test } from "vitest";
 import { MockLibrary } from "./index.ts";
-import { firstMatch, queryWords, snippet, words } from "./text-search.ts";
+import { firstMatch, queryWords, snippet, textMatches, words } from "./text-search.ts";
 
 // filter.text as both cores share it (conformance scenario 39). The Swift store's TextSearchTests
 // read the same table. Unlike the scenario, this reports every query that disagrees.
@@ -98,6 +98,9 @@ test("edges of the word rule", () => {
   // Characters typed together are one phrase; a separator starts the next.
   expect(queryWords("東京、大阪 tokyo東京2026")).toEqual(["東 京", "大 阪", "tokyo 東 京 2026"]);
   expect(queryWords("あ".repeat(500))).toEqual([Array(500).fill("あ").join(" ")]);
+  // A separator in the item does not part two such characters (answer 6, as FTS5 counts them).
+  expect(textMatches(queryWords("京大") ?? [], ["東京、大阪"])).toBe(true);
+  expect(textMatches(queryWords("大東") ?? [], ["東京、大阪"])).toBe(false);
   expect(queryWords(undefined)).toBeUndefined();
   expect(queryWords(" \t　\n")).toBeUndefined();
   expect(queryWords("?!.")).toBeNull();
