@@ -120,7 +120,9 @@ import Testing
         let hostile = [
             // A name holding quotes and the list's own separator.
             Self.entry(1, "Squurl Networking\" ASN:0x0-0xa11: x", "0xb1", pid: 7),
-            // A name broken by a newline, then a pid line that must not reach the entry above.
+            // An entry with no pid line, then a name broken by a newline, then a pid line that
+            // must not reach the entry above.
+            "6) \"Squurl Graphics and Media\" ASN:0x0-0xb6: ",
             "2) \"Squurl Graphics and Media\n    pid = 8 type=\"UIElement\"",
             "    pid = 9 ",
             // A tab, a dollar sign and a back quote, and the fields in another order.
@@ -139,7 +141,7 @@ import Testing
                     "Squurl Graphics and Media=102",
                 ]))
         let entries = BenchHelpers.entries(hostile.joined(separator: "\n"))
-        #expect(entries.map(\.pid) == [7, 10, 11, 12])
+        #expect(entries.map(\.pid) == [7, nil, 10, 11, 12])
         #expect(entries[0].name == "Squurl Networking\" ASN:0x0-0xa11: x")
     }
 }
