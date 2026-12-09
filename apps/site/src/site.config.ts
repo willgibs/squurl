@@ -29,7 +29,15 @@ export const CHROME_STORE_URL: string | null = process.env.SQUURL_CHROME_STORE_U
  * (null) /iphone shows neither the QR code nor "Add the Shortcut". SQUURL_SHORTCUT_URL stands in for
  * it in a test build only (apps/site/README.md).
  */
-export const SHORTCUT_URL: string | null = process.env.SQUURL_SHORTCUT_URL || null;
+export const SHORTCUT_URL: string | null = checkedShortcutUrl(process.env.SQUURL_SHORTCUT_URL);
+
+/** The build stops on an address that is not plain https: it is drawn as a QR code and linked. */
+function checkedShortcutUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  // Printable ASCII only: no spaces, control or invisible characters.
+  if (/^https:\/\/[\x21-\x7e]+$/.test(raw) && URL.canParse(raw)) return raw;
+  throw new Error(`The Shortcut's address must be a plain https address: ${JSON.stringify(raw)}`);
+}
 
 /** The attributes the root element and the color-scheme meta get for an appearance. */
 export function appearanceAttrs(appearance: Appearance): { html: string; colorScheme: string } {
