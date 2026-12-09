@@ -250,3 +250,75 @@ extension Result {
         return nil
     }
 }
+
+/// Review additions: SQLite's own errors as GRDB throws them, hostile folder names and odd
+/// requests.
+extension LibraryFailureTests {
+    /// A real SQLite refusal, as GRDB throws it (not a hand-made error), sorts as "not allowed";
+    /// a real CANTOPEN is "anything else".
+    @Test func realSQLiteErrorsAreSorted() throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appending(path: "r.db").path(percentEncoded: false)
+        try DatabaseQueue(path: path).write { try $0.execute(sql: "CREATE TABLE t(a)") }
+        var config = Configuration()
+        config.readonly = true
+        let queue = try DatabaseQueue(path: path, configuration: config)
+        do {
+            try queue.write { try $0.execute(sql: "INSERT INTO t VALUES (1)") }
+            Issue.record("a read-only database took a write")
+        } catch {
+            #expect((error as? DatabaseError)?.resultCode == .SQLITE_READONLY)
+            #expect(LibraryOpenFailure(error).reason == .notAllowed)
+        }
+        let missing = root.appending(path: "no/such/folder/r.db").path(percentEncoded: false)
+        do {
+            _ = try DatabaseQueue(path: missing)
+            Issue.record("a database opened in a missing folder")
+        } catch {
+            #expect((error as? DatabaseError)?.resultCode == .SQLITE_CANTOPEN)
+            #expect(LibraryOpenFailure(error).reason == .other)
+        }
+    }
+
+    /// Control characters, direction overrides, invisible and look-alike characters and a
+    /// 255-byte name: nothing of the name reaches the answer or the sentence.
+    @Test func aHostileFolderNameNeverReachesTheWindow() async throws {
+        let names = [
+            "Lib\u{0007}\u{001B}[31m\n.squurllibrary",
+            "\u{202E}yrarbillruqs.\u{200B}\u{FEFF}Main",
+            "M\u{0430}in\u{2215}x.squurllibrary",
+            String(repeating: "a", count: 241) + ".squurllibrary",
+        ]
+        for name in names {
+            let root = try AppServiceTests.folder()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let url = root.appending(path: name, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            let (failure, message) = try await Self.answers(
+                Task { try await LibraryHost.open(at: url) })
+            #expect(failure == ["reason": "not-a-library"])
+            #expect(message == Self.sentences[.notALibrary])
+        }
+    }
+
+    /// Extra or malformed parameters are not read: the same answers, and one relaunch.
+    @Test func oddRequestsAreAnsweredTheSame() async throws {
+        var relaunched = 0
+        let commands = LibraryFailureCommands(library: Task { throw StoreError.libraryLocked }) {
+            relaunched += 1
+        }
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        commands.register(on: bridge)
+        for payload in ["", "not json", "[]", #"{"reason":"other","x":[1,{"y":null}]}"#] {
+            let failure = await bridge.handle([
+                "v": 1, "cmd": "shell.libraryFailure", "payload": payload,
+            ])
+            #expect(failure.0 as? String == #"{"reason":"locked"}"#)
+            let again = await bridge.handle(["v": 1, "cmd": "shell.relaunch", "payload": payload])
+            #expect(again.0 as? String == #"{"relaunching":true}"#)
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(relaunched == 1)
+    }
+}

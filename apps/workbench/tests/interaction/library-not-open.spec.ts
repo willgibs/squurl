@@ -180,3 +180,57 @@ test("the grid's own failed query keeps its old title", async ({ page }) => {
   await expect(alert.getByText(TITLE)).toHaveCount(0);
   expect(await actions(page)).toEqual(["Try again"]);
 });
+
+test("the library's keys do nothing and say nothing", async ({ page }) => {
+  await openStory(page, "app-shell--not-open-other");
+  await expect(page.getByRole("alert")).toBeVisible();
+  const current = page.locator(".sq-shell-toolbar a[aria-current='page']");
+  await expect(current).toHaveText("Library");
+  for (const key of ["Meta+2", "Meta+1", "Meta+n", "Meta+f", "Meta+z", "Meta+a"]) {
+    await page.keyboard.press(key);
+  }
+  await page.waitForTimeout(500);
+  await expect(current).toHaveText("Library");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".sq-toast")).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement?.closest("[inert]") ?? null)).toBeNull();
+  await expect(page.getByRole("alert").getByText(TITLE, { exact: true })).toBeVisible();
+});
+
+test("Tab reaches the screen's actions and never an inert part", async ({ page, browserName }) => {
+  await openStory(page, "app-shell--not-open-locked");
+  await expect(page.getByRole("alert")).toBeVisible();
+  const reached = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    const at = await page.evaluate(() => {
+      const a = document.activeElement;
+      return { inert: !!a?.closest("[inert]"), name: a?.textContent?.trim() ?? "" };
+    });
+    expect(at.inert).toBe(false);
+    reached.add(at.name);
+  }
+  expect(reached).toContain("Try again");
+  expect(reached).toContain("Show in Finder");
+  // Pressed, it stays where it is while busy: focus is not lost.
+  const again = page.getByRole("button", { name: "Try again" });
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(again).toHaveAttribute("aria-busy", "true");
+  await expect(again).toBeFocused();
+});
+
+test("not-created: no Show in Finder, nothing is there to show", async ({ page }) => {
+  await page.goto(
+    "/iframe.html?id=app-shell--not-open-other&viewMode=story&globals=scheme:light&args=failure:not-created",
+  );
+  const alert = page.getByRole("alert");
+  await expect(alert.getByText(TITLE, { exact: true })).toBeVisible();
+  await expect(
+    alert.getByText("Squurl couldn’t make a library in your Pictures folder.", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => calls(page)).toEqual([]);
+  // The reason has arrived (the sentence is the core's; the actions wait on the host's answer).
+  await page.waitForTimeout(500);
+  expect(await actions(page)).toEqual(["Try again"]);
+});
