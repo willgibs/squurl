@@ -23,6 +23,12 @@ extension LibraryStore {
         guard !raw.isEmpty else { return [:] }
         let query = Self.ftsPhrases(text)?.joined(separator: " OR ")
         let fields = API.MatchField.allCases
+        // The texts read here, in the order of `fields`; the fields after them (`label`) have no
+        // text in this core yet, so they never match. Rows are keyed by `perItem`.
+        let columns = [
+            "title", "note", "author", "original_name", "source", "url", "tags", "image_text",
+        ]
+        let perItem = columns.count
         return try await pool.read { db in
             let rows = try Row.fetchAll(
                 db,
@@ -47,10 +53,6 @@ extension LibraryStore {
             defer { try? db.execute(sql: "DELETE FROM temp.item_match") }
             let insert = try db.makeStatement(
                 sql: "INSERT INTO temp.item_match (rowid, text) VALUES (?, ?)")
-            // In the order of `fields`; `label` (the last) has no column yet, so it never matches.
-            let columns = [
-                "title", "note", "author", "original_name", "source", "url", "tags", "image_text",
-            ]
             for (position, row) in rows.enumerated() {
                 for (field, column) in columns.enumerated() {
                     guard let value: String = row[column], !value.isEmpty else { continue }
@@ -58,22 +60,22 @@ extension LibraryStore {
                     let plain = String(
                         String.UnicodeScalarView(
                             value.unicodeScalars.map { $0 == "\u{1}" || $0 == "\u{2}" ? " " : $0 }))
-                    try insert.execute(arguments: [position * fields.count + field, plain])
+                    try insert.execute(arguments: [position * perItem + field, plain])
                 }
             }
-            let picture = fields.firstIndex(of: .imageText) ?? -1
+            let picture = columns.firstIndex(of: "image_text") ?? -1
             let hits = try Row.fetchAll(
                 db,
                 sql: """
-                    SELECT rowid, CASE WHEN rowid % \(fields.count) = \(picture)
+                    SELECT rowid, CASE WHEN rowid % \(perItem) = \(picture)
                         THEN highlight(item_match, 0, char(1), char(2)) END AS marked
                     FROM temp.item_match WHERE item_match MATCH ? ORDER BY rowid
                     """, arguments: [query])
-            let row = { (key: Int) in rows[key / fields.count] }
+            let row = { (key: Int) in rows[key / perItem] }
             for hit in hits {
                 let key: Int = hit["rowid"]
                 let id = ItemID(unchecked: row(key)["id"])
-                found[id]?.fields.append(fields[key % fields.count])
+                found[id]?.fields.append(fields[key % perItem])
                 if let marked: String = hit["marked"], let text: String = row(key)["image_text"] {
                     found[id]?.imageTextSnippet = Self.snippet(marked: marked, text: text)
                 }
