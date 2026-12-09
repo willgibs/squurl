@@ -372,6 +372,41 @@ test("Try again repeats the same save once on a double click and on a held Retur
   expect(requests.filter((url) => !url.startsWith(`chrome-extension://${DEV_ID}/`))).toEqual([]);
 });
 
+test("Show in Squurl and Open Squurl act once on a double click and on a held Return", async () => {
+  setMode("running");
+  await menuClick("page", { pageUrl: "https://example.com/shown" });
+  const asked = (host: string) => received().filter((m) => m.host === host).length;
+  const requests: string[] = [];
+  context.on("request", (request) => requests.push(request.url()));
+  const page = await context.newPage();
+  await page.goto(POPUP);
+  await expect(heading(page)).toHaveText("Saved");
+  for (const [name, host] of [
+    ["Show in Squurl", "show"],
+    ["Open Squurl", "open"],
+  ] as const) {
+    // Open Squurl is offered while Squurl is closed (the stub host then answers no to both).
+    if (host === "open") setMode("closed");
+    for (const press of ["dblclick", "held"] as const) {
+      await page.reload();
+      const button = page.getByRole("button", { name });
+      await expect(button).toBeEnabled();
+      const before = asked(host);
+      if (press === "dblclick") await button.dblclick();
+      else {
+        await button.focus();
+        for (let i = 0; i < 8; i += 1) await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+      }
+      await expect.poll(() => asked(host), { timeout: 20_000 }).toBe(before + 1);
+      await page.waitForTimeout(1500);
+      expect(asked(host), `${host}, ${press}`).toBe(before + 1);
+    }
+  }
+  await page.close();
+  expect(requests.filter((url) => !url.startsWith(`chrome-extension://${DEV_ID}/`))).toEqual([]);
+});
+
 test("hostile text in the popup is text only; Copy address copies exactly; Try again refuses again", async () => {
   setMode("running");
   const page = await context.newPage();

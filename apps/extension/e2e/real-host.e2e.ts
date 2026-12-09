@@ -516,6 +516,23 @@ test("(e) Save this page saves the tab's own address and title, as the menu does
   expect(item).toMatchObject({ kind: "url", url: `${webUrl}/saved-page` });
   expect(item?.sourceUrl).toBe(`${webUrl}/saved-page`);
   expect(await badge(dev)).toEqual(saved);
+  // The menu's "Save page to Squurl" on the same tab sends the same request: the app answers
+  // with the same item, and the last save reads the same but for its own id and moment.
+  const tabId = await dev.evaluate(
+    async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id,
+  );
+  await dev.evaluate(
+    ([info, tab]) =>
+      (
+        globalThis as never as { __squurlTestMenuClick(i: object, t?: number): Promise<unknown> }
+      ).__squurlTestMenuClick(info, tab),
+    [{ menuItemId: "squurl-page", pageUrl: `${webUrl}/saved-page` }, tabId] as const,
+  );
+  const fromMenu = await lastSave(dev);
+  const same = ({ id: _id, at: _at, ...rest }: Record<string, unknown>) => rest;
+  expect(fromMenu["id"]).not.toBe(last["id"]);
+  expect(same(fromMenu)).toEqual(same(last));
+  expect(await badge(dev)).toEqual(saved);
   await page.close();
 });
 
