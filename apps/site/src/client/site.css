@@ -579,6 +579,7 @@ summary:focus-visible {
 .fragment-title {
   font: var(--site-h3);
   color: var(--sq-text-primary);
+  text-wrap: balance;
 }
 
 .drop-target {
@@ -1067,6 +1068,7 @@ summary:focus-visible {
 
 .privacy-title {
   font: var(--site-panel-title);
+  text-wrap: balance;
 }
 
 /* ---- Closing block and footer (handoff 3) ---- */
@@ -1397,6 +1399,11 @@ summary:focus-visible {
   max-width: 820px;
 }
 
+/* /download's head ends as a block does, so its last line keeps clear of the next hairline. */
+.doc-head-download {
+  padding-bottom: 56px;
+}
+
 .doc-head-list {
   margin-bottom: 40px;
 }
@@ -1586,10 +1593,6 @@ summary:focus-visible {
   left: 20px;
 }
 
-.fo-l3 {
-  top: 242px;
-}
-
 .fo-text {
   display: grid;
   grid-template-columns: 22px 1fr;
@@ -1714,6 +1717,10 @@ summary:focus-visible {
     padding: 40px 0;
   }
 
+  .doc-head-download {
+    padding-bottom: 40px;
+  }
+
   .fo-steps {
     flex-direction: column;
   }
@@ -1761,6 +1768,16 @@ summary:focus-visible {
   align-items: start;
   padding: 48px 0;
   box-shadow: inset 0 0.5px 0 var(--sq-line-hairline);
+}
+
+/* A guide ends as the home does: its last section 120px (72px at 767 and under) above the
+   footer's hairline, as the home's closing band (.close-inner). */
+.guide > .guide-sec:last-child {
+  padding-bottom: 0;
+}
+
+.doc.guide {
+  padding-bottom: 120px;
 }
 
 .guide-col {
@@ -1958,6 +1975,10 @@ summary:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
     padding: 36px 0;
+  }
+
+  .doc.guide {
+    padding-bottom: 72px;
   }
 
   .guide-wide {

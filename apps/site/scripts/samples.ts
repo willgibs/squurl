@@ -52,6 +52,12 @@ const COLLECTIONS: { name: string; theme: string; parent?: string }[] = [
   { name: "Dress", theme: "dress" },
 ];
 
+/**
+ * Pictures kept off the demo's first frame and its collections' covers, where a scan's edge or a
+ * mark would show: each is dated as the oldest of its collection, or of the Inbox when unfiled.
+ */
+export const KEPT_BACK: readonly string[] = ["met-813076", "met-267087", "met-824488"];
+
 /** Words in a medium or classification, and the tag each gives; the first three distinct win. */
 const TAGS: [words: string[], tag: string][] = [
   [["woodblock"], "woodblock"],
@@ -130,6 +136,21 @@ export function buildLibrary(pictures: SamplePicture[]) {
   // The unfiled (the Inbox) take the newest dates, so the Inbox shows the newest saves.
   const order = [...shuffled.filter(filed), ...shuffled.filter((p) => !filed(p))];
   const times = order.map(() => Math.floor(NOW - 90 * DAY + r() * 90 * DAY)).sort((a, b) => a - b);
+  // A picture kept back takes the oldest date of its collection (or of the Inbox); the newer
+  // ones each move one date up, so their order holds.
+  const group = (p: SamplePicture) => COLLECTIONS.find((c) => c.theme === p.theme)?.name ?? "";
+  for (const id of KEPT_BACK) {
+    const at = order.findIndex((p) => p.id === id);
+    if (at < 0) continue;
+    const kin = order
+      .map((_, i) => i)
+      .filter((i) => group(order[i] as SamplePicture) === group(order[at] as SamplePicture))
+      .sort((x, y) => (times[y] as number) - (times[x] as number));
+    const dates = kin.map((i) => times[i] as number);
+    [...kin.filter((i) => i !== at), at].forEach((i, k) => {
+      times[i] = dates[k] as number;
+    });
+  }
   const items = order.map((p, i) => {
     const collection = COLLECTIONS.find((c) => c.theme === p.theme);
     const tags = tagsOf(p);

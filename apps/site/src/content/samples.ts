@@ -16,7 +16,7 @@ export const gridPicture = (id: string): string => `/samples/grid/${id}.webp`;
 
 /** Organize's "Collections" panel: Pattern, Woodblock prints, and Ceramics & glass. */
 export const COLLECTION_COVERS: readonly Cover[] = [
-  ["aic-65208", "met-237873", "aic-1908"],
+  ["met-208146", "aic-13496", "aic-1908"],
   ["aic-130521", "cma-111656", "aic-26199"],
   ["aic-46247", "met-670804", "aic-135"],
 ];

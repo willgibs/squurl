@@ -45,7 +45,7 @@ function track(context: BrowserContext, page?: Page) {
 }
 
 const isDemo = (url: string) =>
-  /\/demo(?:$|\?)|\/assets\/demo-|demo-worker|sample-art|sample-library/.test(url);
+  /\/demo(?:$|\?)|\/assets\/demo-|demo-worker|sample-library/.test(url);
 
 function expectSameOrigin(urls: readonly string[], base: string) {
   const origin = new URL(base).origin;
@@ -510,6 +510,44 @@ test("the built home names nothing 1.0 leaves out", () => {
   }
   expect(html).not.toContain("Nothing leaves");
   expect(html).not.toContain("until you empty the Trash");
+});
+
+const NARROW_PASS: [route: string, width: number][] = [
+  ["/", 1024],
+  ["/", 768],
+  ["/agents", 1440],
+  ["/agents", 390],
+  ["/iphone", 390],
+  ["/privacy", 390],
+];
+
+test("no heading leaves one word alone on its last line", async ({ browser }) => {
+  for (const [route, width] of NARROW_PASS) {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    await page.goto(route);
+    const alone = await page.locator("main h1, main h2, main h3").evaluateAll((heads) =>
+      heads
+        .filter((h) => {
+          const tops: number[] = [];
+          const walk = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            for (const m of (n.textContent ?? "").matchAll(/\S+/g)) {
+              const r = document.createRange();
+              r.setStart(n, m.index ?? 0);
+              r.setEnd(n, (m.index ?? 0) + m[0].length);
+              const box = r.getClientRects()[0];
+              if (box) tops.push(Math.round(box.top));
+            }
+          }
+          const lines = [...new Set(tops)];
+          return lines.length > 1 && tops.filter((t) => t === lines.at(-1)).length === 1;
+        })
+        .map((h) => h.textContent),
+    );
+    expect(alone, `${route} at ${width}`).toEqual([]);
+    await context.close();
+  }
 });
 
 test("the picture fragments and the phone still read the one list in samples.ts", async ({

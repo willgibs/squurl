@@ -113,7 +113,7 @@ export const STEPS = [
   {
     title: "Confirm, and you’re in",
     words:
-      "Use Touch ID or your password, then choose Open Anyway once more. Squurl opens, and macOS won’t ask again.",
+      "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS won’t ask again.",
     label: "Touch ID or password (schematic)",
   },
 ] as const;

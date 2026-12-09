@@ -362,50 +362,50 @@
       ]
     },
     {
-      "id": "met-637486",
-      "museum": "The Metropolitan Museum of Art",
+      "id": "aic-67194",
+      "museum": "Art Institute of Chicago",
       "files": {
-        "grid": "samples/grid/met-637486.webp",
-        "full": "samples/full/met-637486.webp"
+        "grid": "samples/grid/aic-67194.webp",
+        "full": "samples/full/aic-67194.webp"
       },
-      "title": "Poster for The Yellow Book, Volume IV",
-      "maker": "Aubrey Vincent Beardsley",
-      "date": "January 1895",
-      "page": "https://www.metmuseum.org/art/collection/search/637486",
-      "credit": "Gift of Martin Birnbaum, 1957",
+      "title": "Eldorado: Aristide Bruant",
+      "maker": "Henri de Toulouse-Lautrec",
+      "date": "1892",
+      "page": "https://www.artic.edu/artworks/67194",
+      "credit": "Mr. and Mrs. Carter H. Harrison Collection",
       "licence": {
-        "field": "isPublicDomain",
+        "field": "is_public_domain",
         "value": true
       },
-      "read": "2026-12-08",
-      "width": 1063,
+      "read": "2026-12-09",
+      "width": 949,
       "height": 1400,
       "theme": "posters",
-      "medium": "Lithograph and relief process",
-      "classification": "Prints",
+      "medium": "Color lithograph on tan wove paper",
+      "classification": "lithograph",
       "palette": [
         {
-          "color": "#c0a47b",
-          "share": 556
+          "color": "#3c4e49",
+          "share": 474
         },
         {
-          "color": "#a78e6b",
-          "share": 178
+          "color": "#db9010",
+          "share": 181
         },
         {
-          "color": "#343332",
-          "share": 97
+          "color": "#887b50",
+          "share": 177
         },
         {
-          "color": "#e9dfd6",
-          "share": 94
+          "color": "#caaa75",
+          "share": 103
         },
         {
-          "color": "#796954",
-          "share": 75
+          "color": "#e3d1b0",
+          "share": 65
         }
       ],
-      "text": "The Yellow Book\nContents of Vol. IV\nJanuary 1895\nAUBREY BEARDSLEY\nPRICE $1.50 NET"
+      "text": "ELDORADO\naristide\nBRUANT\ndans\nson cabaret"
     },
     {
       "id": "cma-142626",
@@ -544,43 +544,43 @@
       "text": "B for Beggar."
     },
     {
-      "id": "met-49779",
+      "id": "met-355507",
       "museum": "The Metropolitan Museum of Art",
       "files": {
-        "grid": "samples/grid/met-49779.webp",
-        "full": "samples/full/met-49779.webp"
+        "grid": "samples/grid/met-355507.webp",
+        "full": "samples/full/met-355507.webp"
       },
-      "title": "Calligraphy",
-      "maker": "Yuan Xilian",
-      "date": "20th century",
-      "page": "https://www.metmuseum.org/art/collection/search/49779",
-      "credit": "Gift of Robert Hatfield Ellsworth, in memory of La Ferne Hatfield Ellsworth, 1995",
+      "title": "Sheet of Monogram Designs",
+      "maker": "Anonymous, French, 19th century",
+      "date": "19th century",
+      "page": "https://www.metmuseum.org/art/collection/search/355507",
+      "credit": "The Elisha Whittelsey Collection, The Elisha Whittelsey Fund, 1953",
       "licence": {
         "field": "isPublicDomain",
         "value": true
       },
-      "read": "2026-12-08",
+      "read": "2026-12-09",
       "width": 1400,
-      "height": 864,
+      "height": 1002,
       "theme": "letters",
-      "medium": "Folding fan mounted as an album leaf; ink on paper",
-      "classification": "Calligraphy",
+      "medium": "Pen and blue ink, watercolor, gouache, and gold gilt",
+      "classification": "Drawings",
       "palette": [
         {
-          "color": "#f2e9db",
-          "share": 641
+          "color": "#debc81",
+          "share": 613
         },
         {
-          "color": "#e7d4b0",
-          "share": 191
+          "color": "#d2b178",
+          "share": 291
         },
         {
-          "color": "#dbc8a3",
-          "share": 113
+          "color": "#ebdfc9",
+          "share": 62
         },
         {
-          "color": "#c9b796",
-          "share": 55
+          "color": "#b68b5d",
+          "share": 34
         }
       ]
     },
