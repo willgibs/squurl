@@ -9,8 +9,8 @@
 // again whenever the steps change (`node apps/site/scripts/stills.ts steps` makes only that one).
 //
 // Playwright's Chromium takes the picture and encodes the WebP (canvas, quality 0.78): no other
-// tool is needed. The pictures are our own app drawing our own generated sample art;
-// brand/PROVENANCE.md has a line for each.
+// tool is needed. The pictures are our own app drawing the public-domain museum works of the
+// sample library (brand/samples/manifest.json); brand/PROVENANCE.md has a line for each.
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,11 +83,20 @@ try {
         undefined,
         { timeout: 60_000 },
       );
-      // Every image in view has loaded (lazy ones below the fold are not in the picture).
-      await page.waitForFunction(() =>
-        [...document.images]
-          .filter((i) => i.getBoundingClientRect().top < innerHeight)
-          .every((i) => i.complete),
+      // The sample pictures are in the grid, and every image in view has loaded and decoded (lazy
+      // ones below the fold are not in the picture).
+      await page.waitForFunction(
+        () => {
+          const inView = [...document.images].filter(
+            (i) => i.getBoundingClientRect().top < innerHeight,
+          );
+          return (
+            inView.some((i) => i.src.includes("/samples/grid/")) &&
+            inView.every((i) => i.complete && (!i.currentSrc || i.naturalWidth > 0))
+          );
+        },
+        undefined,
+        { timeout: 60_000 },
       );
       // Let the image fades the app plays on first load finish.
       await page.waitForTimeout(1500);

@@ -6,6 +6,7 @@ import {
 } from "@squurl/core-client";
 import { type MockClientSpec, MockLibrary, type MockOptions } from "./library.ts";
 
+export type { GivenItem, GivenLibrary } from "./fixtures.ts";
 export {
   MOCK_HOME,
   MOCK_PHONE_FOLDER,

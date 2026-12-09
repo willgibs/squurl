@@ -5,6 +5,7 @@
 // the sample labels illustrate, they are not claimed to be true of the generated pictures.
 import { IMAGE_TEXT_MAX } from "@squurl/api/limits";
 import type { AnalysisState, ImageText, ItemID, ItemKind, PaletteEntry } from "@squurl/api/types";
+import type { GivenReading } from "./fixtures.ts";
 import { contentHash, textBytes } from "./ids.ts";
 import type { ItemRow, Tables } from "./store.ts";
 
@@ -36,6 +37,8 @@ interface Reading {
   labels: string[];
   /** A PNG's pixels: two files with the same pixels get the same palette, as on the Swift core. */
   pixels?: string;
+  /** A palette given with the item (MockOptions.library), in place of the rule's. */
+  palette?: PaletteEntry[];
 }
 
 /** A reading of `text` in `languages`, cut once to the contract's limit. */
@@ -242,8 +245,20 @@ export class MockAnalysis {
     this.readings.delete(id);
   }
 
-  /** Seeded items are read already; the newest sample images in the library carry the texts. */
-  seed(): void {
+  /**
+   * Seeded items are read already; the newest sample images in the library carry the texts. A
+   * library given whole (`given`) carries its own palettes and texts instead.
+   */
+  seed(given?: Map<ItemID, GivenReading>): void {
+    if (given) {
+      for (const [id, { palette, text }] of given) {
+        this.readings.set(id, {
+          ...reading("done", text, [], []),
+          ...(palette ? { palette } : {}),
+        });
+      }
+      return;
+    }
     const pictures = [...this.tables.item.values()]
       .filter((row) => PICTURE_KINDS.has(row.kind))
       .sort((a, b) => b.addedAt - a.addedAt);
@@ -301,10 +316,15 @@ export class MockAnalysis {
     if (reading.state !== "done") return { analysis: reading.state };
     return {
       // An item the mock gave no colour gets one from its content, the same on every run.
-      palette: mockPalette(
-        row.color ??
-          Number.parseInt(contentHash(textBytes(reading.pixels || row.contentKey)).slice(0, 6), 16),
-      ),
+      palette:
+        reading.palette?.map((entry) => ({ ...entry })) ??
+        mockPalette(
+          row.color ??
+            Number.parseInt(
+              contentHash(textBytes(reading.pixels || row.contentKey)).slice(0, 6),
+              16,
+            ),
+        ),
       analysis: "done",
       imageTextLength: reading.length,
       labels: [...reading.labels],

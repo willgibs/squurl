@@ -1,5 +1,5 @@
 // Seeded fixtures: a believable library built from a seed, the same on every run.
-import type { CollectionID, ItemID, ItemKind, TagID } from "@squurl/api/types";
+import type { CollectionID, ItemID, ItemKind, PaletteEntry, TagID } from "@squurl/api/types";
 import { rng, type UlidFactory } from "./ids.ts";
 import type { Tables } from "./store.ts";
 
@@ -127,4 +127,118 @@ export function seedLibrary(tables: Tables, ids: UlidFactory, options: FixtureOp
       }
     }
   }
+}
+
+/** One item of a library given whole (MockOptions.library): a picture with its own data. */
+export interface GivenItem {
+  title: string;
+  /** Who made it, as its source names them. */
+  author?: string;
+  /** When it was added, in ms since 1970. */
+  addedAt: number;
+  width: number;
+  height: number;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  /** Names of the collections it is in. */
+  collections?: string[];
+  /** Tag names, added by the user. */
+  tags?: string[];
+  /** Its palette, read from its own pixels; absent: the mock's rule makes one. */
+  palette?: PaletteEntry[];
+  /** The words in the picture, if any. */
+  text?: string;
+}
+
+/** A library given whole: collections in order (a parent before its children), then items. */
+export interface GivenLibrary {
+  collections: { name: string; parent?: string }[];
+  items: GivenItem[];
+}
+
+/** What the picture analysis starts from for a given item. */
+export interface GivenReading {
+  palette?: PaletteEntry[];
+  text: string;
+}
+
+/** Seeds a library given whole, oldest item first; returns each item's palette and text. */
+export function seedGiven(
+  tables: Tables,
+  ids: UlidFactory,
+  library: GivenLibrary,
+  now: number,
+): Map<ItemID, GivenReading> {
+  const collections = new Map<string, CollectionID>();
+  library.collections.forEach(({ name, parent }, i) => {
+    const at = now - 365 * 86_400_000 + i * 1000;
+    const id = ids.make("col", at) as CollectionID;
+    const parentId = parent === undefined ? undefined : collections.get(parent);
+    if (parent !== undefined && !parentId)
+      throw new Error(`no collection "${parent}" before "${name}"`);
+    tables.collection.set(id, {
+      id,
+      name,
+      ...(parentId ? { parentId } : {}),
+      position: i + 1,
+      createdAt: at,
+      updatedAt: at,
+      rev: 0,
+    });
+    collections.set(name, id);
+  });
+  const tags = new Map<string, TagID>();
+  const readings = new Map<ItemID, GivenReading>();
+  const counts = new Map<CollectionID, number>();
+  const items = [...library.items].sort((a, b) => a.addedAt - b.addedAt);
+  items.forEach((item, i) => {
+    const at = item.addedAt;
+    const id = ids.make("itm", at) as ItemID;
+    tables.item.set(id, {
+      id,
+      kind: "image",
+      title: item.title,
+      ...(item.author ? { author: item.author } : {}),
+      ...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
+      ...(item.sourceTitle ? { sourceTitle: item.sourceTitle } : {}),
+      width: item.width,
+      height: item.height,
+      ...(item.palette?.[0] ? { color: item.palette[0].color } : {}),
+      addedAt: at,
+      updatedAt: at,
+      viewCount: 0,
+      contentKey: `given:${i}`,
+      rev: 0,
+    });
+    for (const name of item.collections ?? []) {
+      const col = collections.get(name);
+      if (!col) throw new Error(`no collection "${name}"`);
+      const position = (counts.get(col) ?? 0) + 1;
+      counts.set(col, position);
+      tables.collection_item.set(`${col}/${id}`, {
+        collectionId: col,
+        itemId: id,
+        position,
+        addedAt: at,
+        rev: 0,
+      });
+    }
+    for (const name of item.tags ?? []) {
+      let tag = tags.get(name);
+      if (!tag) {
+        tag = ids.make("tag", at) as TagID;
+        tables.tag.set(tag, { id: tag, name, createdAt: at, rev: 0 });
+        tags.set(name, tag);
+      }
+      tables.item_tag.set(`${id}/${tag}`, {
+        itemId: id,
+        tagId: tag,
+        origin: "user",
+        addedAt: at,
+        rev: 0,
+      });
+    }
+    readings.set(id, { ...(item.palette ? { palette: item.palette } : {}), text: item.text ?? "" });
+  });
+  return readings;
 }

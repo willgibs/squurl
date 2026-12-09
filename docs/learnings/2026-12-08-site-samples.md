@@ -1,0 +1,5 @@
+- AIC's IIIF answers only some widths: the image's own full width, 1686 and 843 work; `,2000` and most other sizes get 403 (read `info.json` for the full width).
+- Biome formats committed JSON, so a script that writes JSON must run `biome format --write` on it, and a test should compare parsed JSON, not bytes (`apps/site/scripts/samples.ts`).
+- In the site's fragments, an SVG `<image preserveAspectRatio="xMidYMid slice">` crops a picture to fill without CSS or a style attribute; images in inline SVG hold the page's load event, so screenshots see them.
+- The demo has an `<img>` with an empty src: a wait for "every image in view decoded" must skip images without a `currentSrc` (`stills.ts`).
+- `MockOptions.library` seeds a library given whole; `given-library.test.ts` holds the default seed's fingerprint, so any change to `seedLibrary` must update it on purpose.
