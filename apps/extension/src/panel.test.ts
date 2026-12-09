@@ -98,14 +98,22 @@ describe("what the panel shows", () => {
   });
 
   test("Squurl closed with saves waiting: the count, its line, Open Squurl, the rows working", () => {
-    for (const last of [undefined, capture("page", { phase: "queued" })]) {
-      const view = viewFor({ last, connection: "closed", waiting: 3 });
-      expect(view.status).toEqual({ text: "Squurl is closed", on: false });
-      expect(view.title).toBe("3 saves waiting");
-      expect(view.lines).toEqual(["Squurl is closed. They arrive in your Inbox when it opens."]);
-      expect(view.actions).toEqual(["open"]);
-      expect(view.rows).toBe("on");
-    }
+    const view = viewFor({ last: undefined, connection: "closed", waiting: 3 });
+    expect(view.status).toEqual({ text: "Squurl is closed", on: false });
+    expect(view.title).toBe("3 saves waiting");
+    expect(view.lines).toEqual(["Squurl is closed. They arrive in your Inbox when it opens."]);
+    expect(view.actions).toEqual(["open"]);
+    expect(view.rows).toBe("on");
+    // A save just queued keeps its own state, Saved for later, with Open Squurl under its row.
+    const queued = viewFor({
+      last: capture("page", { phase: "queued" }),
+      connection: "closed",
+      waiting: 3,
+    });
+    expect(queued.title).toBe("Saved for later");
+    expect(queued.lines).toEqual(["Squurl is closed. It will add this the next time it opens."]);
+    expect(queued.row?.name).toBe(TITLE);
+    expect(queued.actions).toEqual(["open"]);
     expect(viewFor({ last: undefined, connection: "closed", waiting: 1 }).title).toBe(
       "1 save waiting",
     );

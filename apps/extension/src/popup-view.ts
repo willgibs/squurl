@@ -54,9 +54,9 @@ export const REASONS: Record<FailReason, keyof typeof REASON_LINES | "connect"> 
   app_not_running: "time", // GENERAL: the app quit while it was saving
   bad_reply: "time", // GENERAL: an answer that could not be read
   app_too_old: "updateApp", // the app lacks the command (UNKNOWN_COMMAND)
-  extension_too_old: "updateExtension",
-  capture_refused: "captureRefused",
-  capture_too_large: "captureTooLarge", // the app serves only newer extensions
+  extension_too_old: "updateExtension", // the app serves only newer extensions
+  capture_refused: "captureRefused", // the browser gave no picture of the tab
+  capture_too_large: "captureTooLarge", // over the contract's limit, even as JPEG
   unknown: "time", // GENERAL: any other error from Squurl
 };
 
@@ -137,8 +137,9 @@ export function viewFor({
   const reachable = connection === "connected" || connection === "closed";
   const closed = connection === "closed";
   if (tab === "other") return { ...base(status, "", [OWN_PAGE]), rows: "off" };
-  // While Squurl is closed the saves waiting for it are counted, the last one among them.
-  if (closed && waiting > 0 && (last === undefined || last.phase === "queued")) {
+  // While Squurl is closed with nothing saved this session, the saves waiting for it are counted.
+  // A save just queued keeps its own result, "Saved for later", with Open Squurl (decisions 5, 8).
+  if (closed && waiting > 0 && last === undefined) {
     return {
       ...base(status, waitingTitle(waiting), [
         "Squurl is closed. They arrive in your Inbox when it opens.",
