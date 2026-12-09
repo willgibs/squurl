@@ -1,17 +1,17 @@
 // The nav, footer and frame every content page shares (round 7, handoff sections 1 to 4).
 import type { ReactElement, ReactNode } from "react";
-import { MAKER } from "../site.config.ts";
+import { CHROME_STORE_URL, MAKER } from "../site.config.ts";
 import { Acorn, MenuGlyph } from "./icons.tsx";
 
 /** Nav links. `wide` ones show from 1200 px; the rest from 1024; below that, the menu holds all. */
 const LINKS = [
   { href: "/#features", label: "Features", wide: false },
-  { href: "/#agents", label: "Agents", wide: true },
-  { href: "/#privacy", label: "Privacy", wide: false },
-  // STAND-IN destination: there is no extension page or store listing yet; the closing block
-  // carries "Add to Chrome".
-  { href: "/#get", label: "Chrome extension", wide: true },
+  { href: "/agents", label: "Agents", wide: true },
+  { href: "/privacy", label: "Privacy", wide: false },
 ] as const;
+
+/** Where "Add to Chrome" and every "Chrome extension" link lead: the store, once it is listed. */
+export const CHROME_EXTENSION_HREF = CHROME_STORE_URL ?? "/download#chrome";
 
 function Header(): ReactElement {
   return (
@@ -66,9 +66,13 @@ function Footer(): ReactElement {
         </p>
         <nav className="footer-nav" aria-label="Footer">
           <a href="/download">Download</a>
-          <a href="/#get">Chrome extension</a>
+          <a href="/changes">What’s new</a>
+          <a href={CHROME_EXTENSION_HREF}>Chrome extension</a>
+          <a href="/iphone">iPhone</a>
+          <a href="/agents">Agents</a>
           <a href="/privacy">Privacy</a>
-          {/* ◆ STAND-IN credit: MAKER in site.config.ts, for the owner to confirm. */}
+          {/* ◆ STAND-IN credit: MAKER in site.config.ts, for the owner to confirm. It stays for
+              the owner's launch checklist. */}
           <span>Made by {MAKER}</span>
         </nav>
       </div>

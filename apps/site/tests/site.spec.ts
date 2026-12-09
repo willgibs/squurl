@@ -11,15 +11,16 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { APPEARANCE } from "../src/site.config.ts";
+import { COLLECTION_COVERS, FIND_RESULTS, PHONE_CARDS } from "../src/content/samples.ts";
+import { APPEARANCE, CHROME_STORE_URL } from "../src/site.config.ts";
 
 const ROUTES = ["/", "/privacy", "/agents", "/iphone", "/download"] as const;
 const SECTIONS = [
   "Save it the moment you see it",
-  "Order when you want it, room to think when you don’t",
+  "Sort it when you’re ready",
   "Find it by what it looks like",
-  "Your AI agent can help, on your terms",
-  "Your library stays yours",
+  "Let your AI agent help, on your terms",
+  "Your library stays on your Mac",
   "Get Squurl",
 ];
 
@@ -433,7 +434,7 @@ test("the nav and the phone layout at each breakpoint", async ({ browser }) => {
     return { links, menu, overflow };
   };
   expect(await visible(1440)).toEqual({
-    links: ["Features", "Agents", "Privacy", "Chrome extension", "Download"],
+    links: ["Features", "Agents", "Privacy", "Download"],
     menu: false,
     overflow: 1440,
   });
@@ -444,6 +445,76 @@ test("the nav and the phone layout at each breakpoint", async ({ browser }) => {
   });
   expect(await visible(900)).toEqual({ links: ["Download"], menu: true, overflow: 900 });
   expect(await visible(390)).toEqual({ links: [], menu: true, overflow: 390 });
+});
+
+test("the header and footer links lead where round 19 says, on every page", async ({ page }) => {
+  const chrome = CHROME_STORE_URL ?? "/download#chrome";
+  for (const route of ["/", "/privacy"]) {
+    await page.goto(route);
+    const header = page.locator("header nav[aria-label='Site'] a");
+    expect(await header.evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([
+      "/#features",
+      "/agents",
+      "/privacy",
+      "/download",
+    ]);
+    const footer = page.locator("footer nav[aria-label='Footer'] a");
+    expect(
+      await footer.evaluateAll((as) => as.map((a) => [a.textContent, a.getAttribute("href")])),
+      route,
+    ).toEqual([
+      ["Download", "/download"],
+      ["What’s new", "/changes"],
+      ["Chrome extension", chrome],
+      ["iPhone", "/iphone"],
+      ["Agents", "/agents"],
+      ["Privacy", "/privacy"],
+    ]);
+    await expect(page.locator("footer nav[aria-label='Footer'] > :last-child")).toHaveText(
+      /^Made by \S/,
+    );
+  }
+  await page.goto("/");
+  expect(CHROME_STORE_URL).toBeNull();
+  await expect(page.getByRole("link", { name: "Add to Chrome" })).toHaveAttribute(
+    "href",
+    "/download#chrome",
+  );
+  const extension = page.getByRole("link", { name: "Chrome extension", exact: true });
+  await expect(extension).toHaveCount(2);
+  for (const a of await extension.all())
+    await expect(a).toHaveAttribute("href", "/download#chrome");
+});
+
+test("the built home names nothing 1.0 leaves out", () => {
+  const html = readFileSync(fileURLToPath(new URL("../dist/index.html", import.meta.url)), "utf8");
+  for (const word of [/\bboards?\b/i, /\brediscover/i, /\bposts?\b/i, /screen[- ]?capture/i]) {
+    expect(html, String(word)).not.toMatch(word);
+  }
+  expect(html).not.toContain("Nothing leaves");
+  expect(html).not.toContain("until you empty the Trash");
+});
+
+test("the picture fragments and the phone still read the one list in samples.ts", async ({
+  page,
+}) => {
+  const src = (name: string) =>
+    readFileSync(fileURLToPath(new URL(`../src/content/${name}`, import.meta.url)), "utf8");
+  for (const name of ["fragments.tsx", "home.tsx"]) {
+    expect(src(name), `${name} draws no picture of its own`).not.toMatch(/#[0-9a-f]{6}\b/i);
+  }
+  await page.goto("/");
+  const fills = (selector: string) =>
+    page
+      .locator(selector)
+      .evaluateAll((els) => els.map((e) => e.getAttribute("fill")?.toUpperCase()));
+  expect(await fills(".covers .cover rect")).toEqual(COLLECTION_COVERS.flat());
+  expect(await fills(".results .art-card > rect:first-child")).toEqual(
+    FIND_RESULTS.map((a) => a.bg),
+  );
+  expect(await fills(".phone-still .art-card > rect:first-child")).toEqual(
+    PHONE_CARDS.flat().map((a) => a.bg),
+  );
 });
 
 test("the phone menu opens without script and holds every link", async ({ browser }) => {
@@ -458,9 +529,13 @@ test("the phone menu opens without script and holds every link", async ({ browse
     "Features",
     "Agents",
     "Privacy",
-    "Chrome extension",
     "Download",
   ]);
+  expect(
+    await page
+      .locator("nav[aria-label='Menu'] a")
+      .evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
+  ).toEqual(["/#features", "/agents", "/privacy", "/download"]);
   await context.close();
 });
 
