@@ -116,4 +116,82 @@ import Testing
         #expect(await newer.offered().isEmpty)
         #expect(try LibraryStore.snapshots(libraryAt: folder.library).count == 1)
     }
+
+    /// A damaged library (garbage over `squurl.db`, no WAL) whose one daily copy is good.
+    static func damaged(_ folder: Folder) async throws -> (Snapshot, LibraryCopies) {
+        try Self.made(folder)
+        let host = try await LibraryHost.open(at: folder.library)
+        await host.close()
+        let daily = try #require(try LibraryStore.snapshots(libraryAt: folder.library).first)
+        try Data(repeating: 0x5A, count: 8_192).write(to: folder.database)
+        for suffix in ["-wal", "-shm"] {
+            try? FileManager.default.removeItem(at: URL(filePath: folder.database.path + suffix))
+        }
+        let copies = LibraryCopies(
+            url: folder.library, library: Task { try await LibraryHost.open(at: folder.library) })
+        return (daily, copies)
+    }
+
+    @Test func onlyGoodCopiesInTheFolderAreOffered() async throws {
+        let folder = try Folder()
+        let (daily, copies) = try await Self.damaged(folder)
+        let files = FileManager.default
+        // Newer than the good copy, and none of them a copy to offer: an empty file, a link to a
+        // good database outside the library, a folder, and names that do not parse.
+        try Data().write(to: folder.snapshots.appending(path: "squurl-29990101-000000-daily.db"))
+        let outside = folder.url.appending(path: "outside.db")
+        try files.copyItem(at: daily.url, to: outside)
+        try files.createSymbolicLink(
+            at: folder.snapshots.appending(path: "squurl-29990102-000000-manual.db"),
+            withDestinationURL: outside)
+        try files.createDirectory(
+            at: folder.snapshots.appending(path: "squurl-29990103-000000-daily.db"),
+            withIntermediateDirectories: true)
+        for name in [
+            "squurl-2999-daily.db", "squurl-29990104-000000-weekly.db",
+            "x-29990104-000000-daily.db",
+            "squurl-29990104-000000-daily.db.bak", "squurl-29991399-000000-daily.db",
+        ] {
+            try files.copyItem(at: daily.url, to: folder.snapshots.appending(path: name))
+        }
+        let offered = await copies.offered()
+        #expect(offered.map(\.url.lastPathComponent) == [daily.url.lastPathComponent])
+    }
+
+    @MainActor @Test func theCommandOpensOnlyAnOfferedCopyAndOnce() async throws {
+        let folder = try Folder()
+        let (daily, copies) = try await Self.damaged(folder)
+        var relaunched = 0
+        let commands = LibraryCopyCommands(copies: copies) { relaunched += 1 }
+        let damaged = try Data(contentsOf: folder.database)
+        for date in ["../squurl.db", "", "yesterday", "2999-01-01T00:00:00Z"] {
+            await #expect(throws: (any Error).self) {
+                try await commands.open(#"{"date":"\#(date)"}"#)
+            }
+        }
+        #expect(try Data(contentsOf: folder.database) == damaged)
+        #expect(try LibraryStore.snapshots(libraryAt: folder.library).count == 1)
+        let listed = try await commands.list()
+        let date = LibraryCopyCommands.iso(daily.date)
+        let answer = try JSONSerialization.jsonObject(with: Data(listed.utf8)) as? [String: Any]
+        let rows = try #require(answer?["copies"] as? [[String: String]])
+        #expect(rows == [["date": date, "reason": "daily"]])
+        // Checked again before use: a copy damaged after it was offered is not put in place.
+        let good = try Data(contentsOf: daily.url)
+        try Data(repeating: 0x5A, count: 8_192).write(to: daily.url)
+        await #expect(throws: (any Error).self) {
+            try await commands.open(#"{"date":"\#(date)"}"#)
+        }
+        #expect(try Data(contentsOf: folder.database) == damaged)
+        try good.write(to: daily.url)
+        // Two at once: one opens, the other is refused.
+        async let first = try? commands.open(#"{"date":"\#(date)"}"#)
+        async let second = try? commands.open(#"{"date":"\#(date)"}"#)
+        let answers = await [first, second].compactMap { $0 }
+        #expect(answers == [#"{"opened":true}"#])
+        await Task.yield()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(relaunched == 1)
+        #expect(try Data(contentsOf: folder.database) != damaged)
+    }
 }

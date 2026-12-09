@@ -168,10 +168,13 @@ extension LibraryStore {
 
     /// Whether a snapshot passes `PRAGMA quick_check` on its own, opened read-only and immutable
     /// (a URI filename, as `refuseNewerDatabase` reads), so nothing is written beside it. A raw
-    /// copy of a damaged database (one that carries its WAL) is never offered.
+    /// copy of a damaged database (one that carries its WAL) is never offered, nor anything in
+    /// the folder that is not a file of its own (a link, a folder) or not a Squurl database this
+    /// build can open (an empty file passes `quick_check`).
     public static func snapshotPassesCheck(_ snapshot: Snapshot) -> Bool {
         let files = FileManager.default
-        guard files.fileExists(atPath: snapshot.url.path),
+        guard let kind = try? files.attributesOfItem(atPath: snapshot.url.path)[.type],
+            kind as? FileAttributeType == .typeRegular,
             !files.fileExists(atPath: snapshot.url.path + "-wal")
         else { return false }
         var configuration = Configuration()
@@ -181,10 +184,13 @@ extension LibraryStore {
             let queue = try DatabaseQueue(
                 path: snapshot.url.absoluteString + "?immutable=1", configuration: configuration)
             defer { try? queue.close() }
-            let problems = try queue.read { db in
-                try String.fetchAll(db, sql: "PRAGMA quick_check")
+            let migrator = Schema.migrator()
+            return try queue.read { db in
+                guard try String.fetchAll(db, sql: "PRAGMA quick_check") == ["ok"],
+                    try !migrator.appliedIdentifiers(db).isEmpty
+                else { return false }
+                return try !migrator.hasBeenSuperseded(db)
             }
-            return problems == ["ok"]
         } catch {
             return false
         }
