@@ -45,6 +45,11 @@ export interface HostServices {
    */
   connectSettings?(controls: SettingsControls): () => void;
   /**
+   * Show in Squurl from the browser extension (the Mac app's `shell.showItem`): calls `listener`
+   * with the item to select; returns the unsubscribe. The window has already come forward.
+   */
+  onShowItem?(listener: (id: ItemID) => void): () => void;
+  /**
    * Opens an http(s) address in the person's default browser (the Mac app). Rejects when the
    * host refuses it. Absent: the interface opens it as a link that opens a new window.
    */

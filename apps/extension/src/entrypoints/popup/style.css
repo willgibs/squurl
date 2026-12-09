@@ -2,7 +2,8 @@
    tokens choose dark by attribute and the whole file would outweigh this page): grounds
    --sq-surface-raised, text --sq-text-primary and --sq-text-secondary, --sq-icon-default,
    --sq-line-divider, --sq-fill-control, --sq-line-outline, --sq-accent and --sq-focus-halo,
-   the acorn --sq-agent-idle-nut and --sq-agent-idle-cap, radii --sq-radius-row and capsule. */
+   the acorn --sq-agent-idle-nut and --sq-agent-idle-cap, radii --sq-radius-row and capsule,
+   the rows' highlight --sq-fill-current. Round 17's rows: board 1, option C. */
 :root {
   color-scheme: light dark;
   --ground: #ffffff;
@@ -12,6 +13,7 @@
   --div: rgba(0, 0, 0, 0.12);
   --ctl: rgba(0, 0, 0, 0.05);
   --outline: rgba(0, 0, 0, 0.2);
+  --cur: rgba(0, 0, 0, 0.06);
   --accent: #e5531a;
   --halo: rgba(229, 83, 26, 0.2);
   --nut: #3a3a3c;
@@ -26,6 +28,7 @@
     --div: rgba(255, 255, 255, 0.1);
     --ctl: rgba(255, 255, 255, 0.08);
     --outline: rgba(255, 255, 255, 0.2);
+    --cur: rgba(255, 255, 255, 0.09);
     --accent: #ff7a3d;
     --halo: rgba(255, 122, 61, 0.22);
     --nut: #e5e5e7;
@@ -86,6 +89,36 @@ body {
   background: var(--ink);
   box-shadow: none;
 }
+.rows {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  border-bottom: 0.5px solid var(--div);
+}
+.rows[hidden] {
+  display: none;
+}
+.rows .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+.rows .row svg {
+  color: var(--icon);
+}
+.rows .row:hover:enabled {
+  background: var(--cur);
+}
+.rows.off {
+  opacity: 0.4;
+}
 .bd {
   padding: 14px;
 }
@@ -124,6 +157,12 @@ ol {
   justify-content: center;
   color: var(--icon);
   background: var(--div);
+}
+.th img {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
 }
 .it .tx {
   min-width: 0;

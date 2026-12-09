@@ -35,6 +35,11 @@ enum Reply {
         return encode(reply)
     }
 
+    /// The answer to `show` or `open`: `{"host":"show","ok":true}`.
+    static func answer(_ host: String, ok: Bool) -> Data {
+        encode(["host": host, "ok": ok])
+    }
+
     /// `body`, or the stand-in when it is over what Chrome accepts.
     static func capped(_ body: Data, id: String?) -> Data {
         guard body.count > Framing.maxOutboundBytes else { return body }

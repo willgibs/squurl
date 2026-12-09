@@ -43,7 +43,9 @@ public enum SingleInstance {
 
     /// Per bundle, with the support folder as the object, so a copy only ever reaches the copy
     /// serving the same folder. Any process of this user can post or observe it: it carries the
-    /// folder's path and nothing else, and all it can do is bring the window forward.
+    /// folder's path and, from the native host's Show in Squurl, an item id (`itemKey`); all it
+    /// can do is bring the window forward and ask the page to show that item. The host names it
+    /// by the same rule (SquurlNativeHost `AppLink.showWindowName`).
     static func showWindowName(bundleID: String?) -> Notification.Name {
         Notification.Name((bundleID ?? "com.squurl.app") + ".show-window")
     }
@@ -96,6 +98,21 @@ public enum SingleInstance {
         }
     }
 
+    /// The key beside the folder that names the item to show (the host's `AppLink.itemKey`).
+    static let itemKey = "item"
+
+    /// The item a notification asks to show: an item id as the contract writes it (`itm_` and a
+    /// 26-character ULID), else nil, and the request only brings the window forward.
+    static func item(of note: Notification) -> String? {
+        guard let item = note.userInfo?[itemKey] as? String else { return nil }
+        let bytes = Array(item.utf8)
+        guard bytes.count == 30, item.hasPrefix("itm_"), (0x30...0x37).contains(bytes[4]) else {
+            return nil
+        }
+        let alphabet = Set("0123456789ABCDEFGHJKMNPQRSTVWXYZ".utf8)
+        return bytes[4...].allSatisfy(alphabet.contains) ? item : nil
+    }
+
     /// Whether a notification is a request for `folder` (already canonical): its object is that
     /// path and nothing else. Whatever else it carries is ignored.
     static func isRequest(_ note: Notification, for folder: String) -> Bool {
@@ -105,25 +122,31 @@ public enum SingleInstance {
         return object == folder
     }
 
-    /// In the copy that serves: `show` runs on `queue` when another copy hands over (at most once
-    /// per `gate`'s interval). Keep the token for as long as the copy serves.
+    /// In the copy that serves: `show` runs on `queue` when another copy hands over or the
+    /// native host asks (at most once per `gate`'s interval), then `showItem` with the item when
+    /// the request named a well-formed one. Keep the token for as long as the copy serves.
     public static func listen(
         _ location: SocketLocation, bundleID: String? = Bundle.main.bundleIdentifier,
-        queue: OperationQueue = .main, show: @escaping @Sendable () -> Void
+        queue: OperationQueue = .main, show: @escaping @Sendable () -> Void,
+        showItem: (@Sendable (String) -> Void)? = nil
     ) -> any NSObjectProtocol {
-        listen(location, bundleID: bundleID, queue: queue, gate: Gate(), show: show)
+        listen(
+            location, bundleID: bundleID, queue: queue, gate: Gate(), show: show,
+            showItem: showItem)
     }
 
     static func listen(
         _ location: SocketLocation, bundleID: String?, queue: OperationQueue, gate: Gate,
-        show: @escaping @Sendable () -> Void
+        show: @escaping @Sendable () -> Void, showItem: (@Sendable (String) -> Void)? = nil
     ) -> any NSObjectProtocol {
         let folder = canonical(location.supportFolder)
         // The center delivers only notifications whose object is this folder; checked again here.
         return DistributedNotificationCenter.default().addObserver(
             forName: showWindowName(bundleID: bundleID), object: folder, queue: queue
         ) { note in
-            if isRequest(note, for: folder), gate.admits() { show() }
+            guard isRequest(note, for: folder), gate.admits() else { return }
+            show()
+            if let showItem, let item = item(of: note) { showItem(item) }
         }
     }
 }

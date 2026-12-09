@@ -1,12 +1,13 @@
 // Builds Core API requests from what the browser tells us about a right-click.
 // Everything the page supplies (titles, URLs) is data: capped, stripped, never interpreted.
-import type { AddUrlInput, ItemsAddParams, RequestEnvelope } from "@squurl/api/types";
+import type { AddDataInput, AddUrlInput, ItemsAddParams, RequestEnvelope } from "@squurl/api/types";
 
 /** Limits from the Core API contract (`HttpUrl` 4096, titles 500 code points). */
 export const MAX_URL_LENGTH = 4096;
 export const MAX_TITLE_CODE_POINTS = 500;
 
-export type SaveKind = "image" | "link" | "page";
+/** What a save is of; `capture` is a picture of what the tab shows (the popup's second row). */
+export type SaveKind = "image" | "link" | "page" | "capture";
 
 /** What a context-menu click gives us, narrowed to the fields we read. */
 export interface ClickInfo {
@@ -107,6 +108,35 @@ export function buildSave(
     input.sourceUrl = page.url;
     if (title !== undefined) input.sourceTitle = title;
   }
+  return { ok: true, request: { v: 1, id, command: "items.add", params: { inputs: [input] } } };
+}
+
+/** A picture of the visible tab, as bytes the browser gave (never fetched). */
+export interface Picture {
+  mime: "image/png" | "image/jpeg";
+  base64: string;
+}
+
+/**
+ * The `items.add` request for a capture: one `data` input with the picture's bytes, the tab's
+ * title as its title, the moment of capture, and the page as its source. No file name. A page
+ * that is not http or https is refused before any bytes are sent (the popup dims its rows).
+ */
+export function buildCapture(
+  picture: Picture,
+  info: ClickInfo,
+  tabTitle: unknown,
+  capturedAt: Date,
+  id: string = nextRequestId(),
+): BuildResult {
+  const page = cleanUrl(info.pageUrl);
+  if ("error" in page) return { ok: false, reason: page.error };
+  const title = cleanTitle(tabTitle);
+  const input: AddDataInput = { kind: "data", mime: picture.mime, base64: picture.base64 };
+  if (title !== undefined) input.title = title;
+  input.sourceUrl = page.url;
+  if (title !== undefined) input.sourceTitle = title;
+  input.capturedAt = capturedAt.toISOString();
   return { ok: true, request: { v: 1, id, command: "items.add", params: { inputs: [input] } } };
 }
 

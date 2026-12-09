@@ -1,18 +1,25 @@
 // What the popup shows, independent of the page: one View for each last save and connection.
-// The words are design round 12's (board R12-3, option A), one for one.
+// The words are design round 12's (board R12-3, option A), with round 17's (board 1, option C):
+// two rows, the capture, Show in Squurl, Open Squurl and the saves waiting.
 import { type LastSave, plain, type Session } from "./last-save.ts";
 import type { SaveKind } from "./request.ts";
 import type { Connection, FailReason } from "./state.ts";
 
-export type Action = "retry" | "copy";
+export type Action = "retry" | "copy" | "show" | "open";
+
+/** The tab the popup was opened over: a web page, or one Squurl cannot save (dims the rows). */
+export type TabKind = "web" | "other";
 
 export interface View {
   /** The header's status, with a filled dot (`on`) or a hollow one; none while unknown. */
   status: { text: string; on: boolean } | undefined;
+  /** Empty when the state has no title (idle, a browser's own page). */
   title: string;
   lines: string[];
   steps: string[];
-  row: { name: string; detail: string } | undefined;
+  /** "Save this page" and "Capture visible page": shown, dimmed, or absent (not connected). */
+  rows: "on" | "off" | undefined;
+  row: { name: string; detail: string; thumb?: string | undefined } | undefined;
   actions: Action[];
   foot: string;
 }
@@ -24,6 +31,8 @@ export const REASON_LINES = {
   time: "Squurl didn’t answer in time.",
   updateApp: "Update Squurl to use this.",
   updateExtension: "Update the Squurl extension to keep saving.",
+  captureRefused: "The browser didn’t allow a picture of this page.",
+  captureTooLarge: "This page is too large to capture.",
 } as const;
 
 /**
@@ -46,6 +55,8 @@ export const REASONS: Record<FailReason, keyof typeof REASON_LINES | "connect"> 
   bad_reply: "time", // GENERAL: an answer that could not be read
   app_too_old: "updateApp", // the app lacks the command (UNKNOWN_COMMAND)
   extension_too_old: "updateExtension", // the app serves only newer extensions
+  capture_refused: "captureRefused", // the browser gave no picture of the tab
+  capture_too_large: "captureTooLarge", // over the contract's limit, even as JPEG
   unknown: "time", // GENERAL: any other error from Squurl
 };
 
@@ -56,7 +67,16 @@ const STATUS: Record<Connection, View["status"]> = {
   unknown: undefined,
 };
 
-const FOOT = "Right-click an image, a link or a page, then choose Save to Squurl.";
+const FOOT = "To save one image or link, right-click it.";
+const IDLE = "Saves go to your Inbox in Squurl, on this Mac.";
+const OWN_PAGE = "This is one of the browser’s own pages. Squurl can’t save it.";
+/** What the row says a save is of. */
+const DETAIL: Record<SaveKind, string> = {
+  image: "image",
+  link: "link",
+  page: "page",
+  capture: "picture of the page",
+};
 const NAME_MAX = 44;
 const DETAIL_MAX = 40;
 
@@ -72,8 +92,12 @@ export function shortenMiddle(text: string, max: number): string {
 function row(last: LastSave): View["row"] {
   const site = plain(last.site);
   const name = plain(last.name) || site;
-  const detail = site === "" ? last.kind : `${shortenMiddle(site, DETAIL_MAX)} · ${last.kind}`;
-  return { name: shortenMiddle(name, NAME_MAX), detail };
+  const what = DETAIL[last.kind];
+  const detail = site === "" ? what : `${shortenMiddle(site, DETAIL_MAX)} · ${what}`;
+  const shown = { name: shortenMiddle(name, NAME_MAX), detail };
+  return last.kind === "capture" && last.thumb !== undefined
+    ? { ...shown, thumb: last.thumb }
+    : shown;
 }
 
 function connect(status: View["status"]): View {
@@ -82,6 +106,7 @@ function connect(status: View["status"]): View {
     title: "Connect to Squurl",
     lines: ["Squurl needs to let this browser save to it."],
     steps: ["Open Squurl.", "Choose Settings, then Browser.", "Turn on this browser."],
+    rows: undefined,
     row: undefined,
     actions: [],
     foot: "No Squurl on this Mac? It is free at squurl.com.",
@@ -89,36 +114,75 @@ function connect(status: View["status"]): View {
 }
 
 function base(status: View["status"], title: string, lines: string[]): View {
-  return { status, title, lines, steps: [], row: undefined, actions: [], foot: FOOT };
+  return { status, title, lines, steps: [], rows: "on", row: undefined, actions: [], foot: FOOT };
 }
 
-function noun(kind: SaveKind): string {
+function noun(kind: Exclude<SaveKind, "capture">): string {
   return `this ${kind}`;
 }
 
-export function viewFor({ last, connection = "unknown" }: Session): View {
+/** "1 save waiting", "3 saves waiting". */
+export function waitingTitle(count: number): string {
+  return count === 1 ? "1 save waiting" : `${count} saves waiting`;
+}
+
+export function viewFor({
+  last,
+  connection = "unknown",
+  waiting = 0,
+  tab = "web",
+}: Session & { tab?: TabKind | undefined }): View {
   const status = STATUS[connection];
   if (connection === "not_connected") return connect(status);
   const reachable = connection === "connected" || connection === "closed";
-  if (last === undefined) {
-    return base(status, "Nothing saved yet", ["Saves go to your Inbox in Squurl, on this Mac."]);
+  const closed = connection === "closed";
+  if (tab === "other") return { ...base(status, "", [OWN_PAGE]), rows: "off" };
+  // While Squurl is closed with nothing saved this session, the saves waiting for it are counted.
+  // A save just queued keeps its own result, "Saved for later", with Open Squurl (decisions 5, 8).
+  if (closed && waiting > 0 && last === undefined) {
+    return {
+      ...base(status, waitingTitle(waiting), [
+        "Squurl is closed. They arrive in your Inbox when it opens.",
+      ]),
+      actions: ["open"],
+    };
   }
+  if (last === undefined) return base(status, "", [IDLE]);
+  // Show in Squurl needs the item the app saved; while Squurl is closed it can only be opened.
+  const done: Action[] = closed ? ["open"] : last.item !== undefined ? ["show"] : [];
   switch (last.phase) {
     case "saving":
       return {
-        ...base(status, "Still saving…", [
-          `Squurl is still fetching ${noun(last.kind)}. You can keep browsing; the icon shows a check when it is in.`,
-        ]),
+        ...base(
+          status,
+          "Still saving…",
+          last.kind === "capture"
+            ? []
+            : [
+                `Squurl is still fetching ${noun(last.kind)}. You can keep browsing; the icon shows a check when it is in.`,
+              ],
+        ),
         row: row(last),
       };
     case "saved":
-      return { ...base(status, "Saved", ["It is in your Inbox in Squurl."]), row: row(last) };
+      return last.kind === "capture"
+        ? {
+            ...base(status, "Captured", ["A picture of what the tab shows is in your Inbox."]),
+            row: row(last),
+            actions: done,
+          }
+        : {
+            ...base(status, "Saved", ["It is in your Inbox in Squurl."]),
+            row: row(last),
+            actions: done,
+          };
     case "queued":
       return {
         ...base(status, "Saved for later", [
           "Squurl is closed. It will add this the next time it opens.",
         ]),
         row: row(last),
+        actions: ["open"],
       };
     case "failed": {
       const reason = REASONS[last.reason ?? "unknown"] ?? "time";
@@ -126,7 +190,13 @@ export function viewFor({ last, connection = "unknown" }: Session): View {
       if (reason === "connect" && !reachable) return connect(STATUS.not_connected);
       const line = REASON_LINES[reason === "connect" ? "time" : reason];
       return {
-        ...base(status, `Couldn’t save ${noun(last.kind)}`, [line]),
+        ...base(
+          status,
+          last.kind === "capture"
+            ? "Couldn’t capture this page"
+            : `Couldn’t save ${noun(last.kind)}`,
+          [line],
+        ),
         row: row(last),
         actions: last.address === "" ? ["retry"] : ["retry", "copy"],
       };

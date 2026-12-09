@@ -33,8 +33,28 @@ const record = (over: Partial<LastSave>): LastSave => ({
   ...over,
 });
 
-const STATES: Record<string, { last?: LastSave; connection: string }> = {
-  saved: { last: record({}), connection: "connected" },
+const ITEM = "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E";
+const PAGE = "https://journal.example.org/spring-type";
+const pageSave = (over: Partial<LastSave>) =>
+  record({
+    kind: "page",
+    name: "Spring type specimens",
+    address: PAGE,
+    retry: { info: { pageUrl: PAGE }, title: "Spring type specimens" },
+    item: ITEM,
+    ...over,
+  });
+
+/** A state: what storage holds, and whether the tab is one of the browser's own pages. */
+const STATES: Record<
+  string,
+  { last?: LastSave; connection: string; waiting?: number; own?: boolean }
+> = {
+  saved: { last: record({ item: ITEM }), connection: "connected" },
+  captured: { last: pageSave({ kind: "capture", thumb: "THUMB" }), connection: "connected" },
+  "saved-page": { last: pageSave({}), connection: "connected" },
+  "closed-waiting": { connection: "closed", waiting: 3 },
+  "own-page": { connection: "connected", own: true },
   saving: { last: record({ phase: "saving" }), connection: "connected" },
   "saved-for-later": { last: record({ phase: "queued" }), connection: "closed" },
   failed: { last: record({ phase: "failed", reason: "fetch_failed" }), connection: "connected" },
@@ -72,20 +92,41 @@ test.afterAll(async () => {
 for (const [name, state] of Object.entries(STATES)) {
   for (const scheme of ["light", "dark"] as const) {
     test(`the popup: ${name}, ${scheme}`, async () => {
-      await worker.evaluate(
-        async (items: Record<string, unknown>) => {
-          await chrome.storage.session.clear();
-          await chrome.storage.session.set(items);
-        },
-        state.last === undefined
-          ? { connection: state.connection }
-          : { lastSave: state.last, connection: state.connection },
-      );
+      const items: Record<string, unknown> = { connection: state.connection };
+      if (state.waiting !== undefined) items["waiting"] = state.waiting;
+      if (state.last !== undefined) items["lastSave"] = state.last;
+      await worker.evaluate(async (items: Record<string, unknown>) => {
+        const last = items["lastSave"] as { thumb?: string } | undefined;
+        // The capture's small picture, drawn here the way the worker makes one (a JPEG).
+        if (last?.thumb === "THUMB") {
+          const canvas = new OffscreenCanvas(96, 72);
+          const g = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+          g.fillStyle = "#f4efe6";
+          g.fillRect(0, 0, 96, 72);
+          g.fillStyle = "#1f2a44";
+          g.fillRect(10, 10, 52, 10);
+          g.fillStyle = "#c2582b";
+          g.fillRect(10, 28, 34, 34);
+          g.fillStyle = "#8a8f99";
+          for (const y of [30, 40, 50]) g.fillRect(52, y, 34, 4);
+          const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let text = "";
+          for (const b of bytes) text += String.fromCharCode(b);
+          last.thumb = `data:image/jpeg;base64,${btoa(text)}`;
+        }
+        await chrome.storage.session.clear();
+        await chrome.storage.session.set(items);
+      }, items);
       const page = await context.newPage();
       await page.setViewportSize({ width: 320, height: 400 });
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`chrome-extension://${DEV_ID}/popup.html?__squurlTestStill`);
-      await expect(page.locator("h1")).toBeVisible();
+      const own = state.own === true ? "&__squurlTestTab=other" : "";
+      await page.goto(`chrome-extension://${DEV_ID}/popup.html?__squurlTestStill${own}`);
+      await expect(page.locator("#body p, #body h1").first()).toBeVisible();
+      if (state.last?.thumb !== undefined) {
+        await expect(page.locator(".th img")).toHaveJSProperty("complete", true);
+      }
       if (state.last?.phase === "failed") {
         // Focus lands on the first button, and every control has a name.
         await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();

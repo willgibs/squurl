@@ -635,12 +635,14 @@ describe("versions between the extension and the app", () => {
       state: { kind: "idle" },
       connection: "connected",
       appVersion: "1.4.0",
+      waiting: 0,
     });
     const older = await askStatus(fakePort(base).send);
     expect(older).toEqual({
       state: { kind: "idle" },
       connection: "connected",
       appVersion: undefined,
+      waiting: 0,
     });
     for (const written of ["0.9", "1.0", "1.4", "1.0.1", "1.4.0"]) {
       expect(appVersionFromStatus({ ...base, appVersion: written })).toBe(written);
