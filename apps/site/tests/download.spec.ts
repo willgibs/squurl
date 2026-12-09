@@ -79,6 +79,7 @@ for (const released of [false, true]) {
     page,
   }) => {
     await page.goto(`${released ? FIXTURE : ""}/download`);
+    // biome-ignore lint/performance/useDomNodeTextContent: what shows, without the hidden touch button
     const text = (await main(page).innerText()).replace(/\s+/g, " ").trim();
     expect(text).toBe(pageWords(released));
   });
