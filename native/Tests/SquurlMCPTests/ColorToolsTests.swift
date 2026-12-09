@@ -135,6 +135,7 @@ import Testing
         }
         #expect(result.summary == lines.joined(separator: "\n"))
         #expect(result.summary.hasSuffix(": 1 picture"))
+        #expect(result.summary == "#1f6feb: 2 pictures\n#ff8800: 1 picture")
     }
 
     /// The sentences an agent reads are the contract's, word for word (they are doc comments in

@@ -17,7 +17,12 @@ import Testing
         #expect(similar.color.flatMap(Search.rgb) == 2_060_267)
     }
 
-    @Test(arguments: ["1f6fe", "red", "#1f6feb0", "##1f6feb", "", "1f6f g", "0x1f6f"])
+    @Test(
+        arguments: [
+            "1f6fe", "red", "#1f6feb0", "##1f6feb", "", "#", "1f6f g", " 1f6feb", "0x1f6f",
+            "0x1f6feb", "+1f6fe", "\u{FF11}\u{FF46}\u{FF16}\u{FF46}\u{FF45}\u{FF42}",
+            "1f6fe\u{FF42}", "1f6fe\u{0661}",
+        ])
     func anythingElseIsAUsageError(_ value: String) {
         for arguments in [
             ["search", "--color", value],
@@ -33,6 +38,22 @@ import Testing
                         == "--color takes six hex digits, for example 1f6feb.")
             }
         }
+    }
+
+    /// A value that starts with `-` is read as an option before `--color` sees it: still a
+    /// usage error; written with `=`, it reaches the color's own sentence.
+    @Test func aValueLikeAnOptionIsAUsageError() {
+        for arguments in [["search", "--color", "-1f6fe"], ["search", "--color=-1f6fe"]] {
+            do {
+                _ = try Squurl.parseAsRoot(arguments)
+                Issue.record("parsed \(arguments)")
+            } catch {
+                #expect(Squurl.exitCode(for: error).rawValue == 64)
+            }
+        }
+        #expect(
+            (try? Squurl.parseAsRoot(["search", "--color=-1f6fe"])) == nil
+                && Search.rgb("-1f6fe") == nil)
     }
 
     @Test func theHelpSaysWhatItIs() {

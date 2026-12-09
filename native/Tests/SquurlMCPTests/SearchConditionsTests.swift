@@ -59,6 +59,26 @@ import Testing
         #expect(!link.sent.withLock { $0 }.contains { $0.command == "items.query" })
     }
 
+    /// A color that is not an integer 0 to 0xFFFFFF is refused before anything is sent.
+    @Test func aColorThatIsNotOneIsRefused() async {
+        let bad: [JSON] = [
+            "1f6feb", "#1f6feb", "", .int(-1), .int(16_777_216), .double(1.5), .bool(true),
+            .null, ["r": 1],
+        ]
+        for tool in ["search_items", "find_similar"] {
+            for value in bad {
+                let link = FakeLink()
+                let h = Harness(link: { _ in link })
+                let base: [String: JSON] =
+                    tool == "search_items" ? [:] : ["id": "itm_01JD3V00000000000000000001"]
+                let result = await h.call(
+                    tool, .object(base.merging(["color": value]) { a, _ in a }))
+                #expect(result.errorCode == "INVALID", "\(tool) \(value)")
+                #expect(link.commands.isEmpty, "\(tool) \(value)")
+            }
+        }
+    }
+
     @Test func aColorIsSentAsTheFiltersColor() async throws {
         for tool in ["search_items", "find_similar"] {
             let link = FakeLink { command, _ in
