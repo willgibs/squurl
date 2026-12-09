@@ -1,0 +1,112 @@
+name: color order
+description: With filter.color and no sort the order is nearest_color, the closest first; equal distances and shares follow newest's order, and paging through them is exact. Any other sort keeps its own order and the color only filters. nearest_color without filter.color is an invalid parameter.
+mockOnly: true
+covers: [items.query]
+steps:
+  - call: items.query
+    params: { sort: nearest_color }
+    expect:
+      error:
+        code: INVALID
+        message: "items.query: invalid request"
+        issues: [{ path: "$.params.sort", message: nearest_color needs filter.color }]
+  - call: items.add
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAC3RFWHRDb21tZW50AG9uZQGnnC0AAAJRSURBVHicHZKxatRBEMZHjeflPDMhJOGMYVA8yHFk4JSQpBiISXEcLAkRUsjYiFpkIYhNYGwsRNhG0GqLYLug/ZIXWJ9g32DfRPj3w/B9v+8HAIAABMAAAuAAFMADGEAAiAAJIAMUgArQoDtHvEN4l/Ge4JLD+4o9jw8M+wGXIw4SPsw4LPio4krD7jnSXaIlpp5Q39FAaehpxWg10Fqk9USbmUaFtiptN+qiIN8j7jEvCw8do/Ka5w3jUeAnkSnxs8zjwjuVp4274ChLJH2Wociqk3WVkZdtk6dBxlEmSXazzIrsVTls0tVEd5/cgB2KW3fusTry7rm5SXAc3cvkDrKT4o6rmzfXQUHtkQ5Z10RHTkl17HVqOgu6H1WSnmRdFD2retG0Q4j+AfkV9hvit51/rn7q/Qvzh8EfRT9P/jT7i+LfVv+++Q44Wp9slW0k9tTZRG3m7dDsVbBFtPNkb7K9K3ZZ7XOzbh4MyxTWODyRMHaBNez7cGRhEcLrGDSFDzlclXBdw9cWujExDiiucySJExdfahQf5xbPQ9QYP6b4KUcr8VuNP1rspsf0kNImp2eSdl060HTi06mlNyF9iOlTSl9y+l7Sz5puWupEwTykPOI8ljxzWTQvfL6w/C7kq5gt5e85/yr5d81/Wu60wvKIyhaXHSl7rhxrOfPlrZXLUK5j+ZbKz1x+l/K3lttWOgmxrlDd5jqVeujqXOuFr++tfg71a6w/Ur3J9U+pt7X+a7VTFhtSI24sTVxz2tQ3b81CC7HF1FJuubRSW22t/QfaUxlQLEPt1QAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { a: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${a}" } } }
+  - call: items.add
+    note: the same pixels in a file that differs, so it is no duplicate and has the same palette
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAC3RFWHRDb21tZW50AHR3b2oBkLoAAAJRSURBVHicHZKxatRBEMZHjeflPDMhJOGMYVA8yHFk4JSQpBiISXEcLAkRUsjYiFpkIYhNYGwsRNhG0GqLYLug/ZIXWJ9g32DfRPj3w/B9v+8HAIAABMAAAuAAFMADGEAAiAAJIAMUgArQoDtHvEN4l/Ge4JLD+4o9jw8M+wGXIw4SPsw4LPio4krD7jnSXaIlpp5Q39FAaehpxWg10Fqk9USbmUaFtiptN+qiIN8j7jEvCw8do/Ka5w3jUeAnkSnxs8zjwjuVp4274ChLJH2Wociqk3WVkZdtk6dBxlEmSXazzIrsVTls0tVEd5/cgB2KW3fusTry7rm5SXAc3cvkDrKT4o6rmzfXQUHtkQ5Z10RHTkl17HVqOgu6H1WSnmRdFD2retG0Q4j+AfkV9hvit51/rn7q/Qvzh8EfRT9P/jT7i+LfVv+++Q44Wp9slW0k9tTZRG3m7dDsVbBFtPNkb7K9K3ZZ7XOzbh4MyxTWODyRMHaBNez7cGRhEcLrGDSFDzlclXBdw9cWujExDiiucySJExdfahQf5xbPQ9QYP6b4KUcr8VuNP1rspsf0kNImp2eSdl060HTi06mlNyF9iOlTSl9y+l7Sz5puWupEwTykPOI8ljxzWTQvfL6w/C7kq5gt5e85/yr5d81/Wu60wvKIyhaXHSl7rhxrOfPlrZXLUK5j+ZbKz1x+l/K3lttWOgmxrlDd5jqVeujqXOuFr++tfg71a6w/Ur3J9U+pt7X+a7VTFhtSI24sTVxz2tQ3b81CC7HF1FJuubRSW22t/QfaUxlQLEPt1QAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
+    save: { b: result.outcomes.0.id }
+  - await: analysis.ready
+    within: 120000
+    expect: { event: { itemIds: { $contains: "${b}" } } }
+  - call: items.get
+    params: { ids: ["${a}"] }
+    save: { c: result.items.0.palette.0.color }
+  - call: items.query
+    note: the two are equally near with equal shares, so the one added last comes first
+    params: { filter: { color: "${c}" } }
+    expect:
+      {
+        result:
+          {
+            rows:
+              [
+                ["${b}", { $type: number }, { $type: number }, { $any: true }],
+                ["${a}", { $type: number }, { $type: number }, { $any: true }],
+              ],
+          },
+      }
+  - call: items.query
+    params: { filter: { color: "${c}" }, sort: nearest_color, limit: 1 }
+    expect:
+      {
+        result:
+          {
+            total: 2,
+            rows: [["${b}", { $type: number }, { $type: number }, { $any: true }]],
+            cursor: { $type: string },
+          },
+      }
+    save: { next: result.cursor }
+  - call: items.query
+    note: the next page starts after the tie, skipping nothing and repeating nothing
+    params: { cursor: "${next}", limit: 1 }
+    expect:
+      {
+        result:
+          {
+            total: 2,
+            rows: [["${a}", { $type: number }, { $type: number }, { $any: true }]],
+            cursor: null,
+          },
+      }
+  - call: items.query
+    params: { filter: { color: "${c}" }, sort: oldest }
+    expect:
+      {
+        result:
+          {
+            rows:
+              [
+                ["${a}", { $type: number }, { $type: number }, { $any: true }],
+                ["${b}", { $type: number }, { $type: number }, { $any: true }],
+              ],
+          },
+      }
+  - call: items.query
+    params: { filter: { color: "${c}" }, sort: newest }
+    expect:
+      {
+        result:
+          {
+            rows:
+              [
+                ["${b}", { $type: number }, { $type: number }, { $any: true }],
+                ["${a}", { $type: number }, { $type: number }, { $any: true }],
+              ],
+          },
+      }

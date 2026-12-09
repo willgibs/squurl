@@ -38,7 +38,8 @@ folders Squurl watches: `inbox.folders` and the four commands that change the li
 rules; see "Folders Squurl watches"; in 0.21.0 the text search's words in every script: marks
 ignored in Greek, Cyrillic, Arabic and Hebrew as in Latin, each character a word in Chinese,
 Japanese, Thai, Lao, Khmer and Myanmar, Korean found while it is typed, full-width forms read as
-ordinary ones; see "Text search").
+ordinary ones; see "Text search"; in 0.22.0 `color` in `ItemFilter`, the order `nearest_color` and
+`library.colors`, the library's most common colors; see "Pictures of a color").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
@@ -500,6 +501,33 @@ the item has no picture to compare (a note, a link without a picture, or a pictu
 be read): no rows. An id that does not exist is NOT_FOUND; a hidden or trashed item can be the
 start. The Swift core compares the vectors it keeps from Vision's feature print; the mock stands in
 with the distance between the items' palettes.
+
+**Pictures of a color.** `ItemFilter.color` (an `RGB24`) keeps the items whose picture has the
+color. Only an item with a `palette` can match (an analyzed picture; a note or a picture not read
+yet never does). Its entries with a `share` of `COLOR_MATCH_MIN_SHARE` (50 thousandths) or more are
+measured; the item matches when one lies within `COLOR_MATCH_DISTANCE` (14.4) of the picked color,
+and it counts once, by its nearest such entry (among equally near, the larger share). The distance
+is CIEDE2000 with kL = kC = kH = 1 between the two colors' CIELAB, both worked out from the 24-bit
+hex as the extractor converts (the sRGB transfer function, its matrix to XYZ, the D65 white
+0.95047, 1, 1.08883, the CIE `f`), never from a stored Lab, and rounded to one decimal before it
+is compared or ordered (at most 14.4 matches). `color` holds in `items.similar`'s filter too, where
+it only narrows the items compared. `ItemSort` `nearest_color` puts the smallest rounded distance
+first, then the larger share of the matching entry, then as `newest` (added time, then id, both
+descending); paging through it skips and repeats nothing while the library stays the same. It is
+the order when `filter.color` is set and `sort` is left out; without `filter.color` it is INVALID
+with one issue at `$.params.sort`, "nearest_color needs filter.color". Any other `sort` keeps its
+order and the color only filters. `library.colors` (no parameters) reads every palette in the
+scope `library` and answers `colors`, at most `LIBRARY_COLORS_MAX` (12), the heaviest first, each
+`{ color, items }`. Every entry goes into one of 41 fixed bins of OKLab (Ottosson's conversion
+from the hex): chroma under 0.04 is neutral, bin 0 to 4 by lightness (under 0.3, 0.5, 0.7, 0.85,
+and above); every other entry is bin 5 + sector × 3 + band, the sector `min(11, floor(hue / 30))`
+of its hue in degrees (`atan2(b, a)`, plus 360 when negative) and the band 0, 1 or 2 by lightness
+(under 0.45, under 0.7, above). A bin weighs the sum of its entries' shares; its `color` is their
+share-weighted mean in OKLab, back to sRGB clamped in linear light and rounded; its `items` counts
+the items with an entry of 50 or more in it, once each. Bins with `items` of 0 are left out and
+equal weights go in bin order. Nothing is stored: palettes are read as they are.
+`conformance/color-pairs.json` holds pairs with their rounded distance and colors with their bin,
+which both cores' unit tests read.
 
 **Clients and pairing** (`docs/protocols/socket.md`). The registry is app-wide, not per library.
 A record is `active` or `revoked`; the person may delete a revoked one (`clients.remove`, CONFLICT

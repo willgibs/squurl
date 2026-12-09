@@ -1,0 +1,4 @@
+- 2026-12-09 (pictures of a color, contract 0.22.0): `/** */` comments on schema fields never reach the generated JSON Schema or Swift; only a `named(..., { description })` does. A constant reaches codegen/main.ts only if `src/index.ts` re-exports it (limits.ts is not `export *`ed: re-export it beside its schema).
+- The mock's `nearest_color` cursor carries three keys joined by `~` (distance in tenths, share negated, added time negated), then the id; the scenarios' twin PNGs of scenario 49 (same pixels, different tEXt) give both cores equal palettes, so ties and paging are proven across cores without choosing a palette.
+- Conformance `$len` takes a number only; use `$not: { $len: 0 }` for "some".
+- The color list was made by a one-off generator kept outside git (docs/private lane log of core-color-condition, make-pairs.ts): it keeps every pair 0.02 from a rounding edge and every bin color 0.002 from a lightness or chroma edge.

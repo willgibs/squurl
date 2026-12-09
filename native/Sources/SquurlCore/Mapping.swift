@@ -169,6 +169,8 @@ extension ItemSort {
         case .newest: self = .newest
         case .oldest: self = .oldest
         case .mostViewed: self = .mostViewed
+        // Never reached until lane CN2: Handlers.refuseColor refuses nearest_color first.
+        case .nearestColor: self = .newest
         }
     }
 }

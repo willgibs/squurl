@@ -3,7 +3,7 @@
 
 extension API {
     /// The contract version these types implement (API_VERSION in packages/api/src/index.ts).
-    public static let version = "0.21.0"
+    public static let version = "0.22.0"
 
     /// Limits every transport and the core share (packages/api/src/limits.ts).
     public enum Limits {
@@ -24,6 +24,12 @@ extension API {
         public static let activityKeepDays = 30
         /// The names a watched folder takes, lower case without the dot (WATCHED_EXTENSIONS).
         public static let watchedExtensions: [String] = ["png", "jpg", "jpeg", "gif", "webp", "heic", "avif", "svg", "mp4", "mov", "webm", "webloc", "url", "txt"]
+        /// The least share, in thousandths, a palette entry needs to match a color (COLOR_MATCH_MIN_SHARE).
+        public static let colorMatchMinShare = 50
+        /// The largest CIEDE2000 distance, rounded to one decimal, that matches a color (COLOR_MATCH_DISTANCE).
+        public static let colorMatchDistance: Double = 14.4
+        /// The most colors library.colors returns (LIBRARY_COLORS_MAX).
+        public static let libraryColorsMax = 12
     }
 
     /// The command table. Routing, scope checks and the MCP shim derive from it.
@@ -33,6 +39,13 @@ extension API {
             public typealias Params = API.LibraryInfoParams
             public typealias Result = API.LibraryInfoResult
             public static let info = CommandInfo(name: "library.info", scope: .read, mutates: false, mcp: true, layer: .core)
+        }
+
+        /// The library's most common colors, at most 12, the most common first.
+        public enum LibraryColors: APICommand {
+            public typealias Params = API.LibraryColorsParams
+            public typealias Result = API.LibraryColorsResult
+            public static let info = CommandInfo(name: "library.colors", scope: .read, mutates: false, mcp: true, layer: .core)
         }
 
         /// Run a filtered, sorted query: the total, the first page of [id, width, height, color] rows and a cursor for the next page.
@@ -409,6 +422,7 @@ extension API {
         /// Every command, in table order.
         public static let all: [CommandInfo] = [
             LibraryInfo.info,
+            LibraryColors.info,
             ItemsQuery.info,
             ItemsGet.info,
             ItemsMedia.info,

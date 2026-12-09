@@ -23,7 +23,7 @@ export const FOOT_VIEWS: { id: FixedView; label: string }[] = [
 
 /** The View menu's orders: the contract's `ItemSort`, one choice for the whole window. */
 export const ORDERS = ["newest", "oldest", "most_viewed"] as const satisfies readonly ItemSort[];
-export const ORDER_LABELS: Record<ItemSort, string> = {
+export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
   newest: "Newest first",
   oldest: "Oldest first",
   most_viewed: "Most viewed",

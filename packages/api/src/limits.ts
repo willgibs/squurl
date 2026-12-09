@@ -156,6 +156,16 @@ export const SIMILAR_LIMIT_DEFAULT = 50;
 export const SIMILAR_LIMIT_MAX = 200;
 
 /**
+ * Pictures of a color (`ItemFilter.color`): a palette entry counts when it covers at least this
+ * many thousandths of the picture, and matches when its CIEDE2000 distance from the picked color,
+ * rounded to one decimal, is at most COLOR_MATCH_DISTANCE. See the API README, "Pictures of a color".
+ */
+export const COLOR_MATCH_MIN_SHARE = 50;
+export const COLOR_MATCH_DISTANCE = 14.4;
+/** The most colors `library.colors` returns. */
+export const LIBRARY_COLORS_MAX = 12;
+
+/**
  * Days an item stays in the trash before the core deletes it forever. Fixed: there is no setting.
  * A client works out the days left from `trashedAt` and this number; it never types 30 itself.
  */

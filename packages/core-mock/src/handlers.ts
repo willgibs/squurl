@@ -19,6 +19,7 @@ import type {
   MatchField,
   MediaFile,
   MediaVariant,
+  PaletteEntry,
   SyncCursor,
   Tag,
   TagID,
@@ -26,6 +27,7 @@ import type {
   UpsertOutcome,
 } from "@squurl/api/types";
 import { paletteDistance } from "./analysis.ts";
+import { colorMatch, libraryColors } from "./color.ts";
 import { fakeFetch } from "./fetch.ts";
 import { base64Bytes, contentHash, imageSize, textBytes } from "./ids.ts";
 import type { Context, MockLibrary } from "./library.ts";
@@ -189,6 +191,7 @@ function matches(
   if (f.untagged && lib.tables.item_tag.countForItem(row.id) > 0) return false;
   if (f.addedAfter && !(row.addedAt > Date.parse(f.addedAfter))) return false;
   if (f.addedBefore && !(row.addedAt < Date.parse(f.addedBefore))) return false;
+  if (f.color !== undefined && !colorMatch(lib.analysis.fields(row).palette, f.color)) return false;
   if (text === null) return false;
   if (text) {
     const tagNames = lib.tables.item_tag
@@ -202,44 +205,76 @@ function matches(
   return true;
 }
 
-function sortKey(row: ItemRow, sort: ItemSort): number {
-  return sort === "most_viewed" ? row.viewCount : row.addedAt;
+/**
+ * A row's place: numbers compared in turn, then the item id. For `nearest_color` the numbers are
+ * the rounded distance in tenths, the matching entry's share negated and the added time negated,
+ * all ascending; every other order has one number.
+ */
+type Key = [number[], string];
+
+function sortKey(lib: MockLibrary, row: ItemRow, q: Query): number[] {
+  if (q.sort === "nearest_color") {
+    const m = colorMatch(lib.analysis.fields(row).palette, q.filter.color as number);
+    if (!m) throw new Error("a row past the color filter has a match");
+    return [Math.round(m.distance * 10), -m.share, -row.addedAt];
+  }
+  return [q.sort === "most_viewed" ? row.viewCount : row.addedAt];
 }
 
-function compare(sort: ItemSort, a: [number, string], b: [number, string]): number {
+function compare(sort: ItemSort, a: Key, b: Key): number {
   const dir = sort === "oldest" ? 1 : -1;
-  if (a[0] !== b[0]) return (a[0] - b[0]) * dir;
+  const numbers = sort === "nearest_color" ? 1 : dir;
+  for (const [i, x] of a[0].entries()) {
+    const y = b[0][i] as number;
+    if (x !== y) return (x - y) * numbers;
+  }
   return a[1] < b[1] ? -dir : a[1] > b[1] ? dir : 0;
 }
 
-/** Cursor: `<epoch>.<query id>.<sort key>.<item id>`; unknown or foreign ones expire. */
+/**
+ * Cursor: `<epoch>.<query id>.<sort keys joined by ~>.<item id>`; unknown or foreign ones expire.
+ * The next page starts after the first row that compares past the cursor's keys, so equal
+ * distances and shares never skip or repeat a row while the library stays as it is.
+ */
 function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.query"> {
   const lib = ctx.lib;
   let query: Query;
   let queryId: string;
-  let after: [number, string] | undefined;
+  let after: Key | undefined;
   if (p.cursor) {
     const [epoch, qid, key, id] = p.cursor.split(".");
     const known = qid ? (lib.recallQuery(qid) as Query | undefined) : undefined;
-    if (epoch !== lib.epoch || !known || key === undefined || !id || Number.isNaN(Number(key))) {
+    const numbers = key === undefined || key === "" ? [] : key.split("~").map(Number);
+    const width = known?.sort === "nearest_color" ? 3 : 1;
+    if (
+      epoch !== lib.epoch ||
+      !known ||
+      !id ||
+      numbers.length !== width ||
+      numbers.some(Number.isNaN)
+    ) {
       throw new MockError("CURSOR_EXPIRED", "this cursor can no longer be used; query again");
     }
     query = known;
     queryId = qid as string;
-    after = [Number(key), id];
+    after = [numbers, id];
   } else {
-    query = { filter: p.filter ?? {}, sort: p.sort ?? "newest" };
+    const filter = p.filter ?? {};
+    if (p.sort === "nearest_color" && filter.color === undefined) {
+      throw new MockError("INVALID", "items.query: invalid request", undefined, [
+        { path: "$.params.sort", message: "nearest_color needs filter.color" },
+      ]);
+    }
+    query = { filter, sort: p.sort ?? (filter.color !== undefined ? "nearest_color" : "newest") };
     queryId = lib.rememberQuery(query);
   }
   const text = queryWords(query.filter.text);
   const batch = batchItems(lib, query.filter);
   const all = [...lib.tables.item.values()]
     .filter((r) => matches(lib, r, query.filter, text, batch))
-    .map((r) => ({ row: r, key: [sortKey(r, query.sort), r.id] as [number, string] }))
+    .map((r) => ({ row: r, key: [sortKey(lib, r, query), r.id] as Key }))
     .sort((a, b) => compare(query.sort, a.key, b.key));
-  const start = after
-    ? all.findIndex((x) => compare(query.sort, x.key, after as [number, string]) > 0)
-    : 0;
+  const start = after ? all.findIndex((x) => compare(query.sort, x.key, after as Key) > 0) : 0;
   const limit = p.limit ?? DEFAULT_PAGE;
   const page = start < 0 ? [] : all.slice(start, start + limit);
   const last = page.at(-1);
@@ -247,7 +282,7 @@ function itemsQuery(ctx: Context, p: ParamsOf<"items.query">): ResultOf<"items.q
   return {
     total: all.length,
     rows: page.map(({ row }): LayoutRow => [row.id, row.width, row.height, row.color ?? null]),
-    cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0]}.${last.key[1]}` : null,
+    cursor: more && last ? `${lib.epoch}.${queryId}.${last.key[0].join("~")}.${last.key[1]}` : null,
   };
 }
 
@@ -991,6 +1026,15 @@ export const handlers: Handlers = {
     };
   },
 
+  "library.colors": (ctx) => {
+    const palettes: PaletteEntry[][] = [];
+    for (const row of ctx.lib.tables.item.values()) {
+      if (row.trashedAt !== undefined || row.hiddenAt !== undefined) continue;
+      const { palette } = ctx.lib.analysis.fields(row);
+      if (palette) palettes.push(palette);
+    }
+    return { colors: libraryColors(palettes) };
+  },
   "items.query": itemsQuery,
 
   "items.get": (ctx, p) => {

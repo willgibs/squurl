@@ -1,7 +1,11 @@
 import { z } from "zod";
+import { RGB24 } from "./items.ts";
+import { LIBRARY_COLORS_MAX } from "./limits.ts";
 import { ClientID, ClientKind, LibraryID, Scope, Timestamp } from "./primitives.ts";
 import { named } from "./registry.ts";
 import { SyncCursor } from "./sync.ts";
+
+export { LIBRARY_COLORS_MAX } from "./limits.ts";
 
 export const LibraryInfoParams = named("LibraryInfoParams", z.object({}));
 
@@ -51,5 +55,25 @@ export const LibraryStorageResult = named(
      * measurement is older than 60 seconds.
      */
     bytes: z.int().nonnegative().optional(),
+  }),
+);
+
+// library.colors -----------------------------------------------------------
+
+export const LibraryColorsParams = named("LibraryColorsParams", z.object({}));
+
+export const LibraryColor = named(
+  "LibraryColor",
+  z.object({
+    color: RGB24,
+    /** Pictures with a main color of this kind. A query by this color may find a few more or fewer. */
+    items: z.int().min(1),
+  }),
+);
+
+export const LibraryColorsResult = named(
+  "LibraryColorsResult",
+  z.object({
+    colors: z.array(LibraryColor).max(LIBRARY_COLORS_MAX),
   }),
 );

@@ -84,6 +84,8 @@ import {
   ItemsUpdateResult,
 } from "./items.ts";
 import {
+  LibraryColorsParams,
+  LibraryColorsResult,
   LibraryInfoParams,
   LibraryInfoResult,
   LibraryStorageParams,
@@ -161,6 +163,16 @@ export const commands = [
     summary: "Describe the open library, its counts, the change-feed position and the caller.",
     params: LibraryInfoParams,
     result: LibraryInfoResult,
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  }),
+  command({
+    name: "library.colors",
+    summary: "The library's most common colors, at most 12, the most common first.",
+    params: LibraryColorsParams,
+    result: LibraryColorsResult,
     scope: "read",
     mutates: false,
     mcp: true,
