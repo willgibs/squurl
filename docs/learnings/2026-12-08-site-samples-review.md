@@ -1,0 +1,4 @@
+- The briefs write sizes in decimal units (a 52,800-byte file is "53 KB"): a limit of "350 KB" is 350,000 bytes, so test with `350_000`, not `350 * 1024`.
+- CMA's `creators[].death_year` holds a firm's closing year too (Maw & Co., "1850–1969"): read `description` before treating a year as a person's death.
+- `apps/site/scripts/samples.ts` throws on control, direction and zero-width characters in a museum's words; a line break in a title would split PROVENANCE's one line per picture.
+- The lane's encoding is reproducible on this Mac (sips to sRGB, cwebp 1.6.0 `-m 6`): a grid file re-encoded from its original came out byte for byte the same.
