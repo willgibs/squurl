@@ -171,7 +171,7 @@ check "SHA256SUMS" sh -c 'cd "$1" && shasum -a 256 -c -s SHA256SUMS' sh "$OUT"
 python3 -I -m http.server 0 --bind 127.0.0.1 --directory "$OUT" >"$T/server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 50); do
-  PORT="$(lsof -nP -a -p "$SERVER_PID" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR==2 { n = split($9, a, ":"); print a[n] }')"
+  PORT="$(lsof -nP -a -p "$SERVER_PID" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR==2 { n = split($9, a, ":"); print a[n] }' || true)"
   [ -n "$PORT" ] && break; sleep 0.2
 done
 rel install-script "$T/install-local.sh" scripts/release/install.sh.in "$V" "http://127.0.0.1:$PORT/$ZIP" "$SUM" "$ZIPBYTES" "$OUT/requirement.txt"
@@ -182,5 +182,5 @@ kill "$SERVER_PID" 2>/dev/null; wait "$SERVER_PID" 2>/dev/null || true; SERVER_P
 
 say "== just update-test (the update itself, on Debug copies of this tree)"
 check "just update-test" sh -c 'just update-test >"$1" 2>&1' sh "$T/update-test.log"
-grep -E '^update-test: |^  ' "$T/update-test.log" | sed 's/^/  /' | cut -c1-200 || true
+sed -n '/^update-test: /,$p' "$T/update-test.log" | sed 's/^/  /' | cut -c1-200 || true
 [ "$FAILS" = 0 ]
