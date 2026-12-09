@@ -48,6 +48,38 @@ enum ReadTools {
             ])
     }
 
+    /// The contract's sentence for a `library.colors` entry's `items` (a doc comment).
+    static let colorItemsDescription =
+        "Pictures with a main color of this kind. A query by this color may find a few more or fewer."
+
+    /// `library.colors` as it is. No `dataNotice`: a list of colors carries nothing saved.
+    static let libraryColors = Tool(
+        name: "library_colors", title: "Library colors",
+        description: "The library's most common colors, at most 12, the most common first.",
+        inputSchema: Schema.empty,
+        outputSchema: Schema.object(
+            [
+                "colors": Schema.array(
+                    Schema.object(
+                        [
+                            "color": Schema.contract("RGB24"),
+                            "items": Schema.described(
+                                ["type": "integer", "minimum": 1], colorItemsDescription),
+                        ], required: ["color", "items"]), max: 12)
+            ], required: ["colors"]),
+        annotations: .read, scope: .read
+    ) { context, _ in
+        let colors = try await context.call("library.colors")["colors"]?.array ?? []
+        let lines = colors.map { entry in
+            let hex = String(format: "#%06x", entry["color"]?.int ?? 0)
+            return "\(hex): \(counted(entry["items"]?.int ?? 0, "picture"))"
+        }
+        return ToolOutput(
+            summary: lines.isEmpty
+                ? "The library has no colors yet." : lines.joined(separator: "\n"),
+            structured: ["colors": .array(colors)])
+    }
+
     /// The conditions `search_items` and `find_similar` take: the contract's `ItemFilter`, with
     /// tags by name. Every condition given must hold.
     static let conditions: [String: JSON] = [
@@ -73,13 +105,20 @@ enum ReadTools {
         "untagged": Schema.described(Schema.boolean, "Only items with no tags."),
         "addedAfter": Schema.contract("Timestamp"),
         "addedBefore": Schema.contract("Timestamp"),
+        "color": Schema.described(Schema.contract("RGB24"), colorDescription),
     ]
+
+    /// The contract's sentence for `ItemFilter.color` (a doc comment, so not in its schema).
+    static let colorDescription =
+        "Only items whose picture has this color: one of its main colors, covering at least a twentieth of the picture, is close to it. How close is fixed and cannot be set."
 
     /// The `ItemFilter` for the conditions given, or nil when a name given names no tag: `tag`
     /// and `tags` become `tagIds`, from one `tags.list`, and `collectionId` joins
     /// `collectionIds` (the filter has only the lists; an id given twice is sent once).
     static func filter(_ args: Arguments, _ context: Context) async throws -> [String: JSON]? {
-        var filter = args.pick(["text", "kinds", "scope", "untagged", "addedAfter", "addedBefore"])
+        var filter = args.pick([
+            "text", "kinds", "scope", "untagged", "addedAfter", "addedBefore", "color",
+        ])
         let collections = joined(args["collectionId"], args["collectionIds"]?.array ?? [])
         if !collections.isEmpty { filter["collectionIds"] = .array(collections) }
         let names = args["tags"]?.array?.compactMap(\.string) ?? []

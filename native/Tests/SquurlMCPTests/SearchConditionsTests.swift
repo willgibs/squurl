@@ -59,6 +59,26 @@ import Testing
         #expect(!link.sent.withLock { $0 }.contains { $0.command == "items.query" })
     }
 
+    @Test func aColorIsSentAsTheFiltersColor() async throws {
+        for tool in ["search_items", "find_similar"] {
+            let link = FakeLink { command, _ in
+                command == "items.query"
+                    ? ["total": 0, "rows": [], "cursor": .null]
+                    : ["rows": [], "distances": [], "state": "ready"]
+            }
+            let h = Harness(link: { _ in link })
+            let id: JSON = "itm_01JD3V00000000000000000001"
+            let command = tool == "search_items" ? "items.query" : "items.similar"
+            let base: [String: JSON] = tool == "search_items" ? ["text": "grid"] : ["id": id]
+            _ = await h.call(tool, .object(base.merging(["color": 2_060_267]) { a, _ in a }))
+            _ = await h.call(tool, .object(base))
+            let sent = link.sent.withLock { $0 }.filter { $0.command == command }
+            #expect(sent.count == 2, "\(tool)")
+            #expect(sent.first?.params["filter"]?["color"] == 2_060_267, "\(tool)")
+            #expect(sent.last?.params["filter"]?["color"] == nil, "\(tool)")
+        }
+    }
+
     @Test(
         arguments: [
             ["tags": []], ["tags": .array(Array(repeating: "Poster", count: 21))],

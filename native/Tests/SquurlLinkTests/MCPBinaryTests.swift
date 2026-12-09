@@ -40,7 +40,7 @@ struct MCPBinaryTests {
         let listed = try await agent.request("tools/list", [:])
         let names = (listed["tools"] as? [[String: Any]])?.compactMap { $0["name"] as? String }
         let documented = try Self.documentedTools()
-        #expect(documented.count == 18, "mcp.md: \(documented)")
+        #expect(documented.count == 19, "mcp.md: \(documented)")
         #expect(names == documented)
 
         // Agent access is off on a fresh folder: the hello answers unpaired with canRequest

@@ -266,6 +266,12 @@ enum ContractSchemas {
             ],
             "type": "string"
           },
+          "RGB24": {
+            "description": "A color as a 24-bit integer, 0xRRGGBB.",
+            "maximum": 16777215,
+            "minimum": 0,
+            "type": "integer"
+          },
           "SimilarState": {
             "description": "ready: the item and every item the filter admits that has a picture have been analyzed. pending: the item, or an item the filter admits, is not analyzed yet; the rows are what can be said now (none while the item itself is pending). none: the item has no picture to compare (a note, a link without a picture, or a picture that could not be read), so there are no rows.",
             "enum": [

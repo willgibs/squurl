@@ -104,6 +104,7 @@ import Testing
         ("search_items", "untagged", "items.query", ["filter", "untagged"]),
         ("search_items", "addedAfter", "items.query", ["filter", "addedAfter"]),
         ("search_items", "addedBefore", "items.query", ["filter", "addedBefore"]),
+        ("search_items", "color", "items.query", ["filter", "color"]),
         ("search_items", "sort", "items.query", ["sort"]),
         ("search_items", "limit", "items.query", ["limit"]),
         ("search_items", "cursor", "items.query", ["cursor"]),
@@ -121,6 +122,7 @@ import Testing
         ("find_similar", "untagged", "items.similar", ["filter", "untagged"]),
         ("find_similar", "addedAfter", "items.similar", ["filter", "addedAfter"]),
         ("find_similar", "addedBefore", "items.similar", ["filter", "addedBefore"]),
+        ("find_similar", "color", "items.similar", ["filter", "color"]),
         ("add_items", "collectionId", "items.add", ["collectionId"]),
         ("add_items", "tags", "items.add", ["tags"]),
         ("update_item", "id", "items.update", ["id"]),
@@ -208,6 +210,7 @@ import Testing
         // R D I O, docs/protocols/mcp.md "Tools".
         let table: [String: (Bool, Bool, Bool, Bool)] = [
             "library_info": (true, false, false, false),
+            "library_colors": (true, false, false, false),
             "search_items": (true, false, false, false),
             "get_items": (true, false, false, false), "view_image": (true, false, false, false),
             "find_similar": (true, false, false, false),
@@ -249,7 +252,8 @@ import Testing
     /// Every core command a tool uses is in the contract and open to MCP.
     @Test func commandsAreMcpCommands() {
         for name in [
-            "library.info", "items.query", "items.get", "items.media", "items.similar",
+            "library.info", "library.colors", "items.query", "items.get", "items.media",
+            "items.similar",
             "collections.list",
             "tags.list",
             "items.add", "items.update", "collections.addItems", "collections.removeItems",
