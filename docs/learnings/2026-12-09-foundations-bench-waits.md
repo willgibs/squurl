@@ -2,3 +2,4 @@
 - A signal sent to `slot` alone is not enough in a test: sh runs its trap only after the foreground command ends; send it to the process group (detached spawn), as Control-C does.
 - A git hook inherits GIT_DIR and friends; `.githooks/pre-push` unsets `git rev-parse --local-env-vars` so SwiftPM's git on Sparkle works (scripts/hooks.test.ts).
 - `.githooks/pre-commit` runs only biome, swift format and gitleaks on the staged files, all meant to see this repository, so it keeps its variables.
+- Every test that runs git in a temporary folder drops `git rev-parse --local-env-vars` from its children (release.test.ts, hooks.test.ts): under a hook, GIT_DIR made its `git init` and commits act on the real repository.
