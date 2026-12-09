@@ -42,10 +42,10 @@ DMGBUILD="$ROOT/tools/release/.venv/bin/dmgbuild"
 [ -x "$DMGBUILD" ] || refuse "The release tools are missing. Run just release-tools first."
 TOOLS=native/.build/artifacts/sparkle/Sparkle/bin
 [ -x "$TOOLS/sign_update" ] ||
-  refuse "sign_update is not in $TOOLS. Fetch the Swift packages first: just resolve-native."
+  refuse "sign_update is not in $TOOLS. Fetch the Swift packages first: just build."
 for pin in $(python3 -I -c 'import json, sys; print(" ".join(p["location"].rstrip("/").removesuffix(".git").rsplit("/", 1)[-1] for p in json.load(open(sys.argv[1]))["pins"]))' native/Package.resolved); do
   { [ -d "native/.build/checkouts/$pin" ] && [ -d "native/.build/xcode/SourcePackages/checkouts/$pin" ]; } ||
-    refuse "Fetch the Swift packages first: just resolve-native."
+    refuse "Fetch the Swift packages first: just build."
 done
 
 # Everything temporary lives in $T; the trap removes it. mktemp's failure must not leave T empty.
