@@ -68,13 +68,10 @@ test("PROVENANCE.md has one line for each sample picture and none for a picture 
 });
 
 test("a picture trimmed to the object's edge says so in PROVENANCE, and its box is on record", () => {
-  const [plain] = pictures;
-  if (!plain) throw new Error("no pictures");
+  const plain = pictures.find((p) => !p.crop);
+  if (!plain) throw new Error("no untrimmed picture");
   const crop = { x: 118, y: 236, width: 3762, height: 3259 };
-  const [untrimmed, trimmed] = provenanceLines([
-    { ...plain, crop: undefined },
-    { ...plain, crop },
-  ]);
+  const [untrimmed, trimmed] = provenanceLines([plain, { ...plain, crop }]);
   expect(untrimmed).not.toContain("Trimmed");
   expect(trimmed).toBe(
     untrimmed?.replace(". Public domain (", ". Trimmed to the object's edge. Public domain ("),
