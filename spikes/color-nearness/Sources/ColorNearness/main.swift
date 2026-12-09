@@ -169,11 +169,20 @@ case "timing":
     Timing.run(pictures: load(url(2)), t: [.cie76: Double(args[3])!, .de2000: Double(args[4])!, .oklab: Double(args[5])!])
 
 case "selftest":
-    // Sharma, Wu and Dalal (2005), table 1, pairs 1, 7 and 17.
+    // Sharma, Wu and Dalal (2005), table 1, pairs 1, 7, 10, 11, 13, 15, 17, 19, 25, 27 and 34
+    // (10 to 15 straddle the hue discontinuities).
     for (p, q, want) in [
         (Lab(l: 50, a: 2.6772, b: -79.7751), Lab(l: 50, a: 0, b: -82.7485), 2.0425),
         (Lab(l: 50, a: 0, b: 0), Lab(l: 50, a: -1, b: 2), 2.3669),
+        (Lab(l: 50, a: 2.49, b: -0.001), Lab(l: 50, a: -2.49, b: 0.001), 7.1792),
+        (Lab(l: 50, a: 2.49, b: -0.001), Lab(l: 50, a: -2.49, b: 0.0011), 7.2195),
+        (Lab(l: 50, a: -0.001, b: 2.49), Lab(l: 50, a: 0.0009, b: -2.49), 4.8045),
+        (Lab(l: 50, a: -0.001, b: 2.49), Lab(l: 50, a: 0.0011, b: -2.49), 4.7461),
         (Lab(l: 50, a: 2.5, b: 0), Lab(l: 73, a: 25, b: -18), 27.1492),
+        (Lab(l: 50, a: 2.5, b: 0), Lab(l: 56, a: -27, b: -3), 31.9030),
+        (Lab(l: 60.2574, a: -34.0099, b: 36.2677), Lab(l: 60.4626, a: -34.1751, b: 39.4387), 1.2644),
+        (Lab(l: 61.2901, a: 3.7196, b: -5.3901), Lab(l: 61.4292, a: 2.2480, b: -4.9620), 1.8731),
+        (Lab(l: 90.8027, a: -2.0831, b: 1.4410), Lab(l: 91.1528, a: -1.6435, b: 0.0447), 1.4441),
     ] {
         let got = ColorMath.ciede2000(p, q)
         print(String(format: "%.4f want %.4f %@", got, want, abs(got - want) < 0.0001 ? "ok" : "WRONG"))
