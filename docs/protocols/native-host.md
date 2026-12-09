@@ -93,8 +93,8 @@ Extension to host: either a Core API request envelope, or a host control message
 Host to extension: Core API response envelopes, unchanged, and host messages:
 
 ```json
-{"host":"status","app":"running","appVersion":"1.0.0","paired":true,"library":{"id":"lib_01JD3R...","name":"Main"},"spooled":0}
-{"host":"status","app":"closed","appVersion":"1.0.0","paired":true,"spooled":3}
+{"host":"status","app":"running","appVersion":"1.0","paired":true,"library":{"id":"lib_01JD3R...","name":"Main"},"spooled":0}
+{"host":"status","app":"closed","appVersion":"1.0","paired":true,"spooled":3}
 {"host":"queued","id":"x-41","entry":"01JD3T6W2K8M4N6P8Q0R2S4T6V"}
 ```
 
@@ -108,9 +108,9 @@ Host to extension: Core API response envelopes, unchanged, and host messages:
 The extension updates by the browser store's clock and the app by its own, so each tells the other its version.
 
 - The extension adds `extensionVersion` (its manifest's version) to every message it sends, the status question and each request. The host reads it and does not pass it on as anything else; the core ignores the field in an envelope.
-- The host adds `appVersion` (the app's version; the host ships inside the app) to every `status` reply. `app` stays the app's state.
+- The host adds `appVersion` (the app's version, two or three numbers joined by dots, written as people say it: "1.0", "1.0.1"; the host ships inside the app) to every `status` reply. `app` stays the app's state.
 - The host serves extensions from one version on, `NativeHost.lowestExtensionVersion` (`0.0.0` at 1.0, so none is refused yet). A request from an older extension is answered `{"status":"error","id":…,"error":{"code":"INVALID","message":"Update the Squurl extension to keep saving.","details":{"reason":"extension_too_old"}}}`, so a later app can refuse an installed extension without a change in it. Versions are compared as three numbers; a message without `extensionVersion`, or with one that is not three numbers, is served as before.
-- The popup says "Update the Squurl extension to keep saving." for `extension_too_old`, and "Update Squurl to use this." for `UNKNOWN_COMMAND` (an app older than the extension lacks the command). A `status` reply without `appVersion` (an app older than the field) is read as an unknown version, never as an error.
+- The popup says "Update the Squurl extension to keep saving." for `extension_too_old`, and "Update Squurl to use this." for `UNKNOWN_COMMAND` (an app older than the extension lacks the command). A `status` reply without `appVersion` (an app older than the field) or with a value that is not a version is read as an unknown version, never as an error.
 
 ## Settled points (2026-11-26)
 

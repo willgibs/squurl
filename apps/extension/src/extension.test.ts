@@ -642,7 +642,11 @@ describe("versions between the extension and the app", () => {
       connection: "connected",
       appVersion: undefined,
     });
-    for (const odd of [7, "", "1.4", "1.4.0<b>", null, { v: 1 }]) {
+    for (const written of ["0.9", "1.0", "1.4", "1.0.1", "1.4.0"]) {
+      expect(appVersionFromStatus({ ...base, appVersion: written })).toBe(written);
+    }
+    const odds = [7, "", "1", "1.2.3.4", "1.", ".4", "1.4.0<b>", " 1.4", "1.4\n", "12345.0"];
+    for (const odd of [...odds, null, { v: 1 }]) {
       expect(appVersionFromStatus({ ...base, appVersion: odd })).toBeUndefined();
       expect(stateFromStatus({ ...base, appVersion: odd })).toEqual({ kind: "idle" });
     }
