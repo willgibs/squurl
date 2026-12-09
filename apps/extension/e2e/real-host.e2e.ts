@@ -221,9 +221,10 @@ async function clickIcon(url: string): Promise<void> {
   const browser = context.browser();
   if (browser === null) throw new Error("no browser to ask");
   const cdp = await browser.newBrowserCDPSession();
-  const { targetInfos } = (await cdp.send("Target.getTargets")) as {
+  const { targetInfos } = (await cdp.send("Target.getTargets", { filter: [{}] })) as {
     targetInfos: { type: string; url: string; targetId: string }[];
   };
+  // Every kind of target: by default the protocol leaves out the "tab" ones.
   const tab = targetInfos.find((t) => t.type === "tab" && t.url === url);
   if (tab === undefined) throw new Error("the web page's tab is not open");
   // An experimental domain Playwright's types do not list.
@@ -577,8 +578,11 @@ test("(b) with nothing listening the save is queued in this run's Inbox", async 
   // A capture waits like any save, and the status counts it.
   const page = await openWebPage("/queued-capture");
   await clickIcon(`${webUrl}/queued-capture`);
+  // Chrome allows two captures a second (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND).
+  await page.waitForTimeout(1100);
   await fromPopup(dev, { type: "capture" });
-  expect(await lastSave(dev)).toMatchObject({ kind: "capture", phase: "queued" });
+  const { kind, phase, reason } = await lastSave(dev);
+  expect({ kind, phase, reason }).toEqual({ kind: "capture", phase: "queued", reason: undefined });
   expect(spooled()).toHaveLength(2);
   expect(await rawStatus(dev)).toMatchObject({ app: "closed", spooled: 2 });
   await page.close();

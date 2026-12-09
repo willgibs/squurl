@@ -296,7 +296,9 @@ test("the session holds only the last save: no credential, no content, no other 
   console.log("session after a second save:", JSON.stringify(second));
 
   for (const items of [first, failed, second]) {
-    expect(Object.keys(items).every((key) => ["lastSave", "connection"].includes(key))).toBe(true);
+    expect(
+      Object.keys(items).every((key) => ["lastSave", "connection", "waiting"].includes(key)),
+    ).toBe(true);
   }
   expect(first["lastSave"]).toMatchObject({ phase: "saved", kind: "image", name: "one.png" });
   expect(failed["lastSave"]).toMatchObject({ phase: "failed", kind: "page", reason: "unknown" });
@@ -304,6 +306,8 @@ test("the session holds only the last save: no credential, no content, no other 
     "address",
     "at",
     "id",
+    // The item the app saved it as, for Show in Squurl: an id, not content.
+    "item",
     "kind",
     "name",
     "phase",

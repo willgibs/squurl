@@ -150,7 +150,11 @@ if (still) {
   chrome.tabs
     .query({ active: true, currentWindow: true })
     .then(([active]) => {
-      tab = kindOf(active?.url);
+      // The end-to-end tests open this page in a tab of its own, which is then the active tab:
+      // it stands for a web page there (only in the e2e build).
+      const asTab =
+        import.meta.env.MODE === "e2e" && active?.url?.startsWith(`${location.origin}/popup.html`);
+      tab = asTab ? "web" : kindOf(active?.url);
     })
     .catch(() => undefined)
     .finally(() => void load());
