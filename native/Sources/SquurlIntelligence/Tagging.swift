@@ -110,9 +110,13 @@ public enum PictureLabels {
         where label.confidence.isFinite && label.confidence >= threshold
             && !general.contains(label.identifier)
         {
+            // A line break is read as a space too: the store joins the words by line feeds.
             let word = String(
                 String.UnicodeScalarView(
-                    label.identifier.unicodeScalars.map { $0 == "_" ? " " : $0 }.prefix(maxLength)))
+                    label.identifier.unicodeScalars.map {
+                        "_\n\r".unicodeScalars.contains($0) ? " " : $0
+                    }
+                    .prefix(maxLength)))
             guard !word.isEmpty else { continue }
             strongest[word] = max(strongest[word] ?? 0, label.confidence)
         }

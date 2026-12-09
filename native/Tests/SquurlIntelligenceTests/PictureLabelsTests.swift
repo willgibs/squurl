@@ -41,4 +41,19 @@ import Testing
         #expect(PictureLabels.words(from: []) == [])
         #expect(PictureLabels.words(from: [ClassifierLabel("document", 0.35)]) == [])
     }
+
+    /// Whatever the classifier names, every word is 1 to 64 code points with no line break (the
+    /// store joins the words by line feeds), and only finite confidences of 0.5 or more count.
+    @Test func oddIdentifiersAndConfidencesStillGiveWordsTheContractAllows() {
+        let long = String(repeating: "\u{1F600}", count: 70)
+        let words = PictureLabels.words(from: [
+            ClassifierLabel("", 0.9), ClassifierLabel("x\r", 0.95), ClassifierLabel("a\nb", 0.9),
+            ClassifierLabel(long, 0.8), ClassifierLabel("Vase-2", 1.5),
+            ClassifierLabel("inf", .infinity),
+            ClassifierLabel("low", -1), ClassifierLabel("art", 0.99), ClassifierLabel("sky_", 0.6),
+        ])
+        #expect(words == ["Vase-2", "x ", "a b", String(long.unicodeScalars.prefix(64)), "sky "])
+        #expect(words.allSatisfy { (1...64).contains($0.unicodeScalars.count) })
+        #expect(words.joined(separator: "\n").split(separator: "\n").map(String.init) == words)
+    }
 }
