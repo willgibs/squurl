@@ -21,7 +21,17 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 BUILT="$ROOT/native/.build/xcode/Build/Products/Debug/Squurl.app"
 TOOLS="$ROOT/native/.build/artifacts/sparkle/Sparkle/bin"
 ID=com.squurl.app.debug.updatetest
-T="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/squt.XXXXXX")" && pwd -P)"
+# The trap removes $T and $RUN whole, so both must be this run's own new folders: a failed
+# `mktemp` would leave `cd ""` in the working directory, and the cleanup would remove that.
+TMADE="$(mktemp -d "${TMPDIR:-/tmp}/squt.XXXXXX")" || TMADE=""
+T="$([ -n "$TMADE" ] && cd "$TMADE" && pwd -P)"
+case "$(basename "${T:-/}")" in
+squt.??????) ;;
+*)
+  echo "update-test: FAIL a temporary folder of its own"
+  exit 1
+  ;;
+esac
 RUN="$ROOT/native/.build/update-test/$(basename "$T")"
 A="$RUN/A/Squurl.app" B="$RUN/B/Squurl.app"
 SERVER_PID="" APP_PID="" PORT=""
