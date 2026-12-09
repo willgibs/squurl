@@ -249,6 +249,23 @@ public struct PageCursor: Hashable, Sendable, Codable {
         self.rest = rest
         self.id = id
     }
+
+    private enum CodingKeys: String, CodingKey { case key, rest, id }
+
+    /// A one-key cursor reads and writes exactly as before `rest` existed.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        key = try values.decode(Int64.self, forKey: .key)
+        rest = try values.decodeIfPresent([Int64].self, forKey: .rest) ?? []
+        id = try values.decode(String.self, forKey: .id)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(key, forKey: .key)
+        if !rest.isEmpty { try values.encode(rest, forKey: .rest) }
+        try values.encode(id, forKey: .id)
+    }
 }
 
 /// One page of a windowed query.
