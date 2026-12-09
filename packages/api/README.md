@@ -39,8 +39,7 @@ rules; see "Folders Squurl watches"; in 0.21.0 the text search's words in every 
 ignored in Greek, Cyrillic, Arabic and Hebrew as in Latin, each character a word in Chinese,
 Japanese, Thai, Lao, Khmer and Myanmar, Korean found while it is typed, full-width forms read as
 ordinary ones; see "Text search"; in 0.22.0 `color` in `ItemFilter`, the order `nearest_color` and
-`library.colors`, the library's most common colors; see "Pictures of a color"; in 0.23.0 text
-is composed before its words are read, so a word typed in parts is found; see "Text search").
+`library.colors`, the library's most common colors; see "Pictures of a color").
 
 ```
 src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
