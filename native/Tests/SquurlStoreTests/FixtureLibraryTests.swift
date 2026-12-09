@@ -58,7 +58,24 @@ import Testing
             try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations")
         }
         #expect(Set(applied) == Set(shipped + options.extraMigrations.map(\.0)))
-        #expect(try store.snapshots().map(\.reason) == [.premigration])
+        let snapshots = try store.snapshots()
+        #expect(snapshots.map(\.reason) == [.premigration])
+        // The copy is the library as it was before: its own migrations and the same items.
+        if let copy = snapshots.first {
+            var readOnly = Configuration()
+            readOnly.readonly = true
+            let before = try DatabaseQueue(
+                path: copy.url.absoluteString + "?immutable=1", configuration: readOnly)
+            defer { try? before.close() }
+            try await before.read { db in
+                let ledger = try String.fetchAll(
+                    db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
+                #expect(ledger == expected.migrations)
+                #expect(
+                    try String.fetchAll(db, sql: "SELECT id FROM items ORDER BY id")
+                        == expected.items)
+            }
+        }
 
         // Every row reads with the same ids.
         let ids = { (table: String) in

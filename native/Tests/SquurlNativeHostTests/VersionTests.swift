@@ -30,7 +30,13 @@ import Testing
     }
 
     /// A message with no version, or none that reads as one, is served as today.
-    @Test(arguments: [nil, "", "1.2", "1.x.0", "-1.0.0", "1.0.0-beta", "１.0.0"] as [String?])
+    @Test(
+        arguments: [
+            nil, "", "1.2", "1.x.0", "-1.0.0", "1.0.0-beta", "１.0.0", "1.0.0.0", "01.0", "١.0.0",
+            "1.0.\u{0}", "1.\n0.0", "99999999999999999999.0.0",
+            String(repeating: "1", count: 10_000),
+            String(repeating: "1.", count: 5_000) + "0",
+        ] as [String?])
     func whatIsNotAVersionIsServed(_ version: String?) {
         #expect(!NativeHost.isTooOld(version, lowest: "1.2.0"))
         #expect(!NativeHost.isTooOld(7, lowest: "1.2.0"))
