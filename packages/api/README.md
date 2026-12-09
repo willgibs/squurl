@@ -310,8 +310,9 @@ of whose texts match has empty `fields`, and so has every item when the text has
 space or punctuation only).
 With `imageText` comes `imageTextSnippet`: the first place in the picture's text where a word
 matched, as the matched word or phrase (the whole words of the text, from the first to the last
-of a phrase of characters typed together) with up to 40 characters before and after it. Characters are code points. A word longer than 40 leaves less room around it, so that
-the snippet holds at most 120: each side gets the smaller of 40 and half of what the word leaves
+of a phrase of characters typed together) with up to 40 characters before and after it.
+Characters are code points. A word longer than 40 leaves less room around it, so that the
+snippet holds at most 120: each side gets the smaller of 40 and half of what the word leaves
 of 120, rounded down; a word of 120 or more is cut to its first 120. Each side is then cut at a
 word end, where a word is a run of characters that are not white space: a side that would begin
 or end inside such a run loses that part of the run (never the matched word). Line breaks become
