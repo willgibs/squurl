@@ -178,11 +178,12 @@ import Testing
         #expect(rows == [["date": date, "reason": "daily"]])
         // Checked again before use: a copy damaged after it was offered is not put in place.
         let good = try Data(contentsOf: daily.url)
-        try Data(repeating: 0x5A, count: 8_192).write(to: daily.url)
+        try Data(repeating: 0xA5, count: 8_192).write(to: daily.url)
         await #expect(throws: (any Error).self) {
             try await commands.open(#"{"date":"\#(date)"}"#)
         }
         #expect(try Data(contentsOf: folder.database) == damaged)
+        #expect(try LibraryStore.snapshots(libraryAt: folder.library).count == 1)
         try good.write(to: daily.url)
         // Two at once: one opens, the other is refused.
         async let first = try? commands.open(#"{"date":"\#(date)"}"#)
