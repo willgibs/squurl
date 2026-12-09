@@ -23,15 +23,18 @@ final class RecordingAnalyzer: PictureAnalyzing {
     let delay: Duration
     let answer: @Sendable (String) async throws -> PictureOutcome
     let labelWords: [String]
+    /// How long a reading goes on after it is cancelled, as Vision's own cancel may take.
+    let linger: Duration
 
     init(
-        delay: Duration = .milliseconds(20), labels: [String] = [],
+        delay: Duration = .milliseconds(20), labels: [String] = [], linger: Duration = .zero,
         answer: @escaping @Sendable (String) async throws -> PictureOutcome = { _ in
             .done(AnalysisResult(text: "QUOKKA\nlantern", textMethod: "fake/v1", languages: ["en"]))
         }
     ) {
         self.delay = delay
         self.labelWords = labels
+        self.linger = linger
         self.answer = answer
     }
 
@@ -55,12 +58,19 @@ final class RecordingAnalyzer: PictureAnalyzing {
             $0.peak = max($0.peak, $0.running)
         }
         defer { state.withLock { $0.running -= 1 } }
-        try await Task.sleep(for: delay)
+        do {
+            try await Task.sleep(for: delay)
+        } catch {
+            let linger = self.linger
+            try? await Task.detached { try await Task.sleep(for: linger) }.value
+            throw error
+        }
         return try await answer(id)
     }
 
     var order: [String] { state.withLock { $0.order } }
     var labelled: [String] { state.withLock { $0.labelled } }
+    var running: Int { state.withLock { $0.running } }
     var peak: Int { state.withLock { $0.peak } }
 }
 
@@ -167,7 +177,7 @@ extension Harness {
     }
 
     @Test func quittingMidQueueResumesWhenTheLibraryOpensAgain() async throws {
-        let analyzer = RecordingAnalyzer(delay: .milliseconds(150))
+        let analyzer = RecordingAnalyzer(delay: .milliseconds(150), linger: .milliseconds(300))
         let pause = PauseSwitch()
         pause.on.withLock { $0 = true }
         let h = try Harness(analysis: analysisConfiguration(analyzer, pause: pause))
@@ -180,6 +190,12 @@ extension Harness {
         await h.core.stop()
         let left = try await h.core.store.analysisPendingCount()
         #expect(left > 0 && left < 8)
+        // `stop()` returns once the queue's loop has, without waiting for the reading in hand:
+        // `Bounded.run` gives up on cancel and leaves it to end by itself, as a stalled Vision
+        // request must not hold up a quit (aHungReadingNeitherBlocksStopNorWritesAfterIt), and
+        // it stores nothing once cancelled. So the test waits for that reading to end before the
+        // next core starts reading; `peak` counts readings of one queue at a time.
+        while analyzer.running > 0 { try await Task.sleep(for: .milliseconds(10)) }
 
         let again = Core(store: h.core.store, analysis: analysisConfiguration(analyzer))
         try await again.start()
