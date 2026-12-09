@@ -119,15 +119,21 @@ const COPIED_MS = 2000;
 /** "Copy" beside the install line on /download. */
 function setupCopy(button: HTMLButtonElement): void {
   const label = button.textContent;
+  // Once per press: not again while a copy is on its way or the button reads "Copied".
+  let busy = false;
   button.addEventListener("click", async () => {
+    if (busy) return;
+    busy = true;
     try {
       await navigator.clipboard.writeText(button.dataset.copy ?? "");
       button.textContent = "Copied";
       setTimeout(() => {
         button.textContent = label;
+        busy = false;
       }, COPIED_MS);
     } catch {
       // No clipboard access: the line stays on the page to select.
+      busy = false;
     }
   });
 }
