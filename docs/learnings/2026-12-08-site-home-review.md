@@ -1,0 +1,3 @@
+- The site's tests read `dist/`: rebuild (`pnpm --filter @squurl/site build`) before every Playwright probe, or a broken source passes against the old build.
+- To prove the Chrome store branch, set `CHROME_STORE_URL` to any address, rebuild and grep `dist/*.html` for the hrefs; the footer test then fails on its `toBeNull`, as it should.
+- Round 19's 390 board clips "poster" out of the Find field entirely; the built field does the same, and its accessible name still carries the word.

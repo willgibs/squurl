@@ -72,7 +72,7 @@ function Footer(): ReactElement {
           <a href="/agents">Agents</a>
           <a href="/privacy">Privacy</a>
           {/* ◆ STAND-IN credit: MAKER in site.config.ts, for the owner to confirm. It stays for
-              the owner's launch checklist. */}
+              the owner’s launch checklist (LC1). */}
           <span>Made by {MAKER}</span>
         </nav>
       </div>

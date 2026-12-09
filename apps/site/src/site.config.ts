@@ -12,7 +12,8 @@ export type Appearance = "light" | "system";
 
 /**
  * STAND-IN: the footer credit, the repository owner's name as in the git history, to confirm.
- * It stays for the owner's launch checklist: a person's name on a public page is his to confirm.
+ * It stays for the owner's launch checklist (LC1): a person's name on a public page is his to
+ * confirm.
  */
 export const MAKER = "Will Gibson";
 
