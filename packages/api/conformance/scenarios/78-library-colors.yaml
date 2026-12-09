@@ -10,7 +10,17 @@ steps:
   - call: library.colors
     expect: { result: { colors: [] } }
   - call: items.add
-    params: { inputs: [{ kind: data, mime: image/png, base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAC3RFWHRDb21tZW50AG9uZQGnnC0AAAJRSURBVHicHZKxatRBEMZHjeflPDMhJOGMYVA8yHFk4JSQpBiISXEcLAkRUsjYiFpkIYhNYGwsRNhG0GqLYLug/ZIXWJ9g32DfRPj3w/B9v+8HAIAABMAAAuAAFMADGEAAiAAJIAMUgArQoDtHvEN4l/Ge4JLD+4o9jw8M+wGXIw4SPsw4LPio4krD7jnSXaIlpp5Q39FAaehpxWg10Fqk9USbmUaFtiptN+qiIN8j7jEvCw8do/Ka5w3jUeAnkSnxs8zjwjuVp4274ChLJH2Wociqk3WVkZdtk6dBxlEmSXazzIrsVTls0tVEd5/cgB2KW3fusTry7rm5SXAc3cvkDrKT4o6rmzfXQUHtkQ5Z10RHTkl17HVqOgu6H1WSnmRdFD2retG0Q4j+AfkV9hvit51/rn7q/Qvzh8EfRT9P/jT7i+LfVv+++Q44Wp9slW0k9tTZRG3m7dDsVbBFtPNkb7K9K3ZZ7XOzbh4MyxTWODyRMHaBNez7cGRhEcLrGDSFDzlclXBdw9cWujExDiiucySJExdfahQf5xbPQ9QYP6b4KUcr8VuNP1rspsf0kNImp2eSdl060HTi06mlNyF9iOlTSl9y+l7Sz5puWupEwTykPOI8ljxzWTQvfL6w/C7kq5gt5e85/yr5d81/Wu60wvKIyhaXHSl7rhxrOfPlrZXLUK5j+ZbKz1x+l/K3lttWOgmxrlDd5jqVeujqXOuFr++tfg71a6w/Ur3J9U+pt7X+a7VTFhtSI24sTVxz2tQ3b81CC7HF1FJuubRSW22t/QfaUxlQLEPt1QAAAABJRU5ErkJggg== }] }
+    params:
+      {
+        inputs:
+          [
+            {
+              kind: data,
+              mime: image/png,
+              base64: iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAC3RFWHRDb21tZW50AG9uZQGnnC0AAAJRSURBVHicHZKxatRBEMZHjeflPDMhJOGMYVA8yHFk4JSQpBiISXEcLAkRUsjYiFpkIYhNYGwsRNhG0GqLYLug/ZIXWJ9g32DfRPj3w/B9v+8HAIAABMAAAuAAFMADGEAAiAAJIAMUgArQoDtHvEN4l/Ge4JLD+4o9jw8M+wGXIw4SPsw4LPio4krD7jnSXaIlpp5Q39FAaehpxWg10Fqk9USbmUaFtiptN+qiIN8j7jEvCw8do/Ka5w3jUeAnkSnxs8zjwjuVp4274ChLJH2Wociqk3WVkZdtk6dBxlEmSXazzIrsVTls0tVEd5/cgB2KW3fusTry7rm5SXAc3cvkDrKT4o6rmzfXQUHtkQ5Z10RHTkl17HVqOgu6H1WSnmRdFD2retG0Q4j+AfkV9hvit51/rn7q/Qvzh8EfRT9P/jT7i+LfVv+++Q44Wp9slW0k9tTZRG3m7dDsVbBFtPNkb7K9K3ZZ7XOzbh4MyxTWODyRMHaBNez7cGRhEcLrGDSFDzlclXBdw9cWujExDiiucySJExdfahQf5xbPQ9QYP6b4KUcr8VuNP1rspsf0kNImp2eSdl060HTi06mlNyF9iOlTSl9y+l7Sz5puWupEwTykPOI8ljxzWTQvfL6w/C7kq5gt5e85/yr5d81/Wu60wvKIyhaXHSl7rhxrOfPlrZXLUK5j+ZbKz1x+l/K3lttWOgmxrlDd5jqVeujqXOuFr++tfg71a6w/Ur3J9U+pt7X+a7VTFhtSI24sTVxz2tQ3b81CC7HF1FJuubRSW22t/QfaUxlQLEPt1QAAAABJRU5ErkJggg==,
+            },
+          ],
+      }
     save: { a: result.outcomes.0.id }
   - await: analysis.ready
     within: 120000
