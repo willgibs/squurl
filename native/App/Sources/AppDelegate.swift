@@ -138,9 +138,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         var connection: CoreConnection?
         var resolver: any MediaResolver = NoMediaResolver()
+        var copies: LibraryCopies?
         if case .library(let url) = choice {
             let library = Task { try await LibraryHost.open(at: url) }
             self.library = library
+            copies = LibraryCopies(url: url, library: library)
             // The development extension is always on in the smoke run, on its own folders.
             let service = AppService.start(
                 library: library, paths: paths,
@@ -195,6 +197,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
         opened.register(on: host.bridge)
+        if let copies {
+            let commands = LibraryCopyCommands(copies: copies) { [weak self] in self?.relaunch() }
+            commands.register(on: host.bridge)
+        }
         opened.onArrival = { [weak host] in host?.showWindow() }
         opened.onAvailable = { [weak host] in host?.bridge.emit("shell.filesOpened") }
         if smoke { ShellSmoke.installFakeEffects(on: host) }
@@ -254,6 +260,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         host?.tearDown()
         if smoke { finishSmoke() }
         if bench != nil { try? FileManager.default.removeItem(at: smokeServiceFolder) }
+    }
+
+    /// Starts Squurl again after a copy of the library was put in place: a helper waits until
+    /// this copy has quit (and so released the instance lock), then opens the app. Never in a
+    /// smoke or bench run.
+    private func relaunch() {
+        guard !temporary else { return }
+        let waiter = Process()
+        waiter.executableURL = URL(filePath: "/bin/sh")
+        waiter.arguments = [
+            "-c",
+            "while /bin/kill -0 \"$0\" 2>/dev/null; do /bin/sleep 0.2; done; exec /usr/bin/open \"$1\"",
+            String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundleURL.path,
+        ]
+        do { try waiter.run() } catch { return }
+        NSApplication.shared.terminate(nil)
     }
 
     /// Stops ingest and closes the store. Bounded, so a stuck decode cannot stop the app quitting.

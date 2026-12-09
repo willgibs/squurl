@@ -75,6 +75,7 @@ import { PREFERENCES, usePreference } from "../preferences.ts";
 import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
+import { addedWords } from "./details.ts";
 import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
@@ -1096,6 +1097,29 @@ export function Shell({
     }
   }, [snap?.status, store, gridError]);
 
+  // A damaged library: the host offers the newest copy that passes the check (lane SN1).
+  const libraryFailed = snap?.status === "error";
+  const [copyDate, setCopyDate] = useState<string | null>(null);
+  useEffect(() => {
+    setCopyDate(null);
+    if (!libraryFailed || !host.libraryCopies) return;
+    let live = true;
+    host.libraryCopies().then(
+      (copies) => {
+        if (live) setCopyDate(copies[0]?.date ?? null);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [libraryFailed, host]);
+  const offeredCopy = useMemo(() => {
+    const open = host.openLibraryCopy;
+    if (!copyDate || !open) return undefined;
+    return { when: addedWords(copyDate), onOpen: () => open(copyDate) };
+  }, [copyDate, host]);
+
   const onView = useCallback((v: ViewId) => {
     setView(v);
     setMode("library");
@@ -1277,7 +1301,7 @@ export function Shell({
   let overlay: ReactElement | null = null;
   if (mode === "collections") {
     overlay = libraryError ? (
-      <ErrorState message={message(libraryError)} onRetry={retry} />
+      <ErrorState message={message(libraryError)} onRetry={retry} copy={offeredCopy} />
     ) : (
       <CollectionsView
         client={client}
@@ -1288,7 +1312,14 @@ export function Shell({
         onOpen={(id) => onView(collectionView(id))}
       />
     );
-  } else if (error) overlay = <ErrorState message={message(error)} onRetry={retry} />;
+  } else if (error)
+    overlay = (
+      <ErrorState
+        message={message(error)}
+        onRetry={retry}
+        copy={libraryError ? offeredCopy : undefined}
+      />
+    );
   else if (status.state === "loading") overlay = <LoadingState />;
   else if (status.total === 0) {
     const showAll = kinds.length > 0 ? () => thenGrid(() => setKinds([])) : undefined;

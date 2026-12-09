@@ -6,6 +6,13 @@ import type { SettingsPage } from "@squurl/ui";
  * or an animated picture's file, served so the web view can seek it by byte ranges). */
 export type MediaUse = "card" | "focus" | "play";
 
+/** A copy of the library's database (`shell.libraryCopies`). */
+export interface LibraryCopy {
+  /** When it was taken, ISO 8601. */
+  date: string;
+  reason: "daily" | "premigration" | "prerestore" | "manual";
+}
+
 export interface HostServices {
   /**
    * URL of an image for an item, for a use. The host owns media addresses and decides which
@@ -50,6 +57,13 @@ export interface HostServices {
   revealLibrary?(): Promise<void>;
   /** Shows the app itself in Finder (the Mac app; absent in a browser). */
   revealApp?(): Promise<void>;
+  /**
+   * The copies of the library's database that pass the check, newest first (the Mac app). Empty
+   * unless the library could not be opened because its database is damaged.
+   */
+  libraryCopies?(): Promise<LibraryCopy[]>;
+  /** Puts the copy taken at `date` in place of the damaged database; the app then starts again. */
+  openLibraryCopy?(date: string): Promise<void>;
   /**
    * The person's choices about how this copy of the app shows things, kept by the host (the Mac
    * app: `preferences.json` in its support folder). Only preferences.ts reads or writes them.

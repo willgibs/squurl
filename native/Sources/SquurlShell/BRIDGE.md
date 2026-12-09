@@ -93,6 +93,8 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.copyText` | `{text: string}` (1 to 100,000 characters) | `{copied: true}`: the one entry on the general pasteboard, plain text |
 | `shell.reveal` | `{itemId: string}` | `{shown: true}`: the item's original file selected in Finder |
 | `shell.revealLibrary` | `{}` (not read) | `{shown: true}`: the open library's folder selected in Finder |
+| `shell.libraryCopies` | `{}` (not read) | `{copies: [{date, reason}]}`: copies of the database that pass `PRAGMA quick_check`, newest first, `date` ISO 8601; empty unless the library could not be opened because its database is damaged (`integrityCheckFailed`) |
+| `shell.openLibraryCopy` | `{date}` (ISO 8601, one of the offered) | `{opened: true}` once the copy is in place (the damaged database kept as a `prerestore` copy) and the library opened once; then the app starts again. `busy` while one runs, `failed` when the copy no longer passes |
 | `shell.revealApp` | `{}` (not read) | `{shown: true}`: the running app selected in Finder |
 | `shell.loadPreferences` | `{}` | `{values: {[key]: string}}`: every stored preference |
 | `shell.setPreference` | `{key: string, value: string \| null}` | `{}` once kept; a `null` value removes the key |

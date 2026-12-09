@@ -42,6 +42,12 @@ public final class Core: Sendable {
     /// before a request once a day of that clock has passed since they last ran, as the mock's do.
     private let expiryClock: (@Sendable () -> Date)?
     private let lastExpiry: Mutex<Date?>
+    /// How often the daily snapshot is checked for (it is taken 24 hours after the last one).
+    private let copyCheckInterval: Duration
+    private let lastCopyCheck: Mutex<Date?>
+    /// Since when a due snapshot has been put off by a burst of writes.
+    private let copyPutOffSince = Mutex<Date?>(nil)
+    private let copyTask = Mutex<Task<Void, Never>?>(nil)
     /// Downloads in flight by session, so closing a session or stopping the core cancels them.
     private let downloads = Mutex<Downloads>(Downloads())
     struct Downloads {
@@ -55,6 +61,7 @@ public final class Core: Sendable {
         analysis: AnalysisConfiguration = AnalysisConfiguration(),
         fetcher: MediaFetcher = MediaFetcher(),
         expiryInterval: Duration = .seconds(86_400),
+        copyCheckInterval: Duration = .seconds(3_600),
         log: @escaping @Sendable (String) -> Void = { _ in },
         expiryClock: (@Sendable () -> Date)? = nil
     ) {
@@ -62,6 +69,8 @@ public final class Core: Sendable {
         self.expiryInterval = expiryInterval
         self.expiryClock = expiryClock
         self.lastExpiry = Mutex(expiryClock?())
+        self.copyCheckInterval = copyCheckInterval
+        self.lastCopyCheck = Mutex(expiryClock?())
         self.ingest = IngestWorker(store: store, configuration: configuration)
         self.fetcher = fetcher
         self.log = log
@@ -102,6 +111,16 @@ public final class Core: Sendable {
             }
         }
         expiryTask.withLock { $0 = task }
+        // The daily snapshot, also while the library stays open: checked once an hour.
+        let check = copyCheckInterval
+        let copies = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: check)
+                guard !Task.isCancelled, let self else { return }
+                self.copyIfDue(now: Date())
+            }
+        }
+        copyTask.withLock { $0 = copies }
     }
 
     /// With an injected clock: runs the thirty-day rules when a day of it has passed since they
@@ -117,6 +136,46 @@ public final class Core: Sendable {
             return false
         }
         if due { runExpiry() }
+        let check = Double(copyCheckInterval.components.seconds)
+        let copyDue = lastCopyCheck.withLock { last in
+            guard let previous = last, now.timeIntervalSince(previous) < check else {
+                last = now
+                return true
+            }
+            return false
+        }
+        if copyDue { copyIfDue(now: now) }
+    }
+
+    /// A write this recent puts the daily snapshot off (`VACUUM INTO` holds the writer)...
+    static let copyQuietPeriod: TimeInterval = 60
+    /// ...for at most this long.
+    static let copyLongestPutOff: TimeInterval = 6 * 3600
+
+    /// Takes the daily snapshot when 24 hours have passed since the last one, unless a write
+    /// happened in the last minute (then at a later check, put off for at most six hours).
+    func copyIfDue(now: Date) {
+        do {
+            guard try store.dailySnapshotDue(at: now) else { return }
+            let busy = store.lastWriteAt.map { now.timeIntervalSince($0) < Self.copyQuietPeriod }
+            let putOff = copyPutOffSince.withLock { since in
+                guard busy == true else {
+                    since = nil
+                    return false
+                }
+                let start = since ?? now
+                since = start
+                guard now.timeIntervalSince(start) < Self.copyLongestPutOff else {
+                    since = nil
+                    return false
+                }
+                return true
+            }
+            if putOff { return }
+            try store.snapshotIfDue(at: now)
+        } catch {
+            log("daily snapshot failed: \(error)")
+        }
     }
 
     /// The one line about queued paths a pass left in place (the store has no logger).
@@ -212,6 +271,7 @@ public final class Core: Sendable {
         }
         for task in tasks { task.cancel() }
         expiryTask.withLock { $0?.cancel() }
+        copyTask.withLock { $0?.cancel() }
         await analysis.stop()
         await ingest.stop()
         if let ready = mediaAnnouncer.flush() { announcer.mediaReady(ready) }

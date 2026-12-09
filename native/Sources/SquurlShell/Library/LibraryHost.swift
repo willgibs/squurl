@@ -146,3 +146,53 @@ public struct LibraryMediaResolver: MediaResolver {
         return await locator.locate(item: ref.id, variant: ref.variant)
     }
 }
+
+/// The copies a library that could not be opened can go back to. Offered only when the open
+/// failed with `integrityCheckFailed` (the check failed, or the database cannot be read); each
+/// copy passes `PRAGMA quick_check` before it is offered and again before it is used.
+public struct LibraryCopies: Sendable {
+    public let url: URL
+    let library: Task<LibraryHost, any Error>
+
+    public init(url: URL, library: Task<LibraryHost, any Error>) {
+        self.url = url
+        self.library = library
+    }
+
+    /// Whether the open failed because the database is damaged.
+    func openFailedDamaged() async -> Bool {
+        do {
+            _ = try await library.value
+            return false
+        } catch StoreError.integrityCheckFailed {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The copies that pass the check, newest first; none unless the database is damaged.
+    public func offered() async -> [Snapshot] {
+        guard await openFailedDamaged() else { return [] }
+        let url = url
+        return await Task.detached(priority: .userInitiated) {
+            let all = (try? LibraryStore.snapshots(libraryAt: url)) ?? []
+            return all.filter { LibraryStore.snapshotPassesCheck($0) }
+        }.value
+    }
+
+    /// Puts the offered copy taken at `date` (to the second) in place of the damaged database,
+    /// keeping that first as a `prerestore` copy, and opens the library once to prove it opens.
+    public func open(date: Date) async throws {
+        let url = url
+        let copy = await offered().first {
+            abs($0.date.timeIntervalSince(date)) < 1
+        }
+        guard let copy else { throw StoreError.notFound("no copy from that date passes the check") }
+        try await Task.detached(priority: .userInitiated) {
+            try LibraryStore.restore(libraryAt: url, from: copy)
+            let store = try LibraryStore.open(at: url, options: .init(dailySnapshot: false))
+            try store.close()
+        }.value
+    }
+}

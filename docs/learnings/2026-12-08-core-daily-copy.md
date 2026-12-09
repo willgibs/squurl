@@ -1,0 +1,5 @@
+- A closed library keeps `squurl.db-wal` beside it, and that WAL can hold every page: overwriting only `squurl.db` with garbage still opens. A damage test removes `-wal` and `-shm` too.
+- A snapshot is checked read-only through a URI filename (`file:…?immutable=1`, Apple's SQLite takes them): a plain read-only GRDB connection cannot open a WAL database with no `-shm`, and would write one beside it.
+- Compare snapshot URLs by `lastPathComponent` in tests: a listed URL and one you built can differ (`/var` against `/private/var`).
+- `LibraryStore.lastWriteAt` (a GRDB transaction observer added after the open's own writes) is what `Core.copyIfDue` reads to wait out a burst; drive it with `expiryClock` and `copyIfDue(now:)`.
+- An empty file passes `PRAGMA quick_check` (it is a valid empty database): a copy is offered only if it is a regular file (no link) with applied migrations none newer than this build.

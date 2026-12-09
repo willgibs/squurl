@@ -180,3 +180,57 @@ extension NativeCommands {
         return ShellPayload.encode(["shown": true])
     }
 }
+
+/// `shell.libraryCopies` and `shell.openLibraryCopy`: the failure screen of a damaged library
+/// offers the newest copy that passes the check. The core is not serving then, so these are the
+/// shell's. Registered only when the app opens a library (never for the sample library).
+@MainActor
+public final class LibraryCopyCommands {
+    let copies: LibraryCopies
+    /// Starts Squurl again once the copy is in place (the library is opened once per launch).
+    let relaunch: @MainActor () -> Void
+    private var opening = false
+
+    public init(copies: LibraryCopies, relaunch: @escaping @MainActor () -> Void) {
+        self.copies = copies
+        self.relaunch = relaunch
+    }
+
+    public func register(on bridge: ShellBridge) {
+        bridge.register("shell.libraryCopies") { [self] _ in try await list() }
+        bridge.register("shell.openLibraryCopy") { [self] in try await open($0) }
+    }
+
+    struct Open: Decodable { var date: String }
+
+    static func iso(_ date: Date) -> String { date.formatted(.iso8601) }
+
+    /// `{}` → `{copies: [{date, reason}]}`, newest first, only copies that pass the check; empty
+    /// unless the open failed with `integrityCheckFailed`.
+    func list() async throws -> String {
+        let offered = await copies.offered()
+        return ShellPayload.encode([
+            "copies": offered.map { ["date": Self.iso($0.date), "reason": $0.reason.rawValue] }
+        ])
+    }
+
+    /// `{date}` → `{opened: true}` once the copy is in place and the library opens again; then
+    /// the app starts again. One at a time: a second request while one runs is refused.
+    func open(_ payload: String) async throws -> String {
+        let text = try ShellPayload.decode(Open.self, payload).date
+        guard let date = try? Date(text, strategy: .iso8601) else {
+            throw BridgeError.badRequest("date is not an ISO 8601 date")
+        }
+        guard !opening else { throw BridgeError.busy("a copy is already being opened") }
+        opening = true
+        do {
+            try await copies.open(date: date)
+        } catch {
+            opening = false
+            throw BridgeError.failed("the copy did not open: \(error)")
+        }
+        // After the answer has gone back to the page.
+        Task { @MainActor [relaunch] in relaunch() }
+        return ShellPayload.encode(["opened": true])
+    }
+}

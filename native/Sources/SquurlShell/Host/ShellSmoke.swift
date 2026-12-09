@@ -277,6 +277,12 @@ public enum ShellSmoke {
                 "shell.revealApp shows the running app",
                 shown.count == 3 && bare(shown[2]) == bare(Bundle.main.bundleURL),
                 "\(shown.map(\.lastPathComponent)) \(text(commands["revealApp"]))")
+            // Offered only when the database is damaged, which this run cannot make without a
+            // second launch: the healthy library offers none, through the registered command.
+            check(
+                "shell.libraryCopies offers no copy for a library that opened",
+                commands["libraryCopies"] as? String == #"{"copies":[]}"#,
+                text(commands["libraryCopies"]))
             check(
                 "shell.reveal refuses a path for an id",
                 commands["revealRefused"] as? String == "bad_request",
@@ -441,6 +447,7 @@ public enum ShellSmoke {
         out.revealRefused = (await ask("shell.reveal", { itemId: "../../etc/hosts" })).error ?? "shown";
         out.revealLibrary = JSON.stringify(await ask("shell.revealLibrary", { path: "/etc" }));
         out.revealApp = JSON.stringify(await ask("shell.revealApp", {}));
+        out.libraryCopies = JSON.stringify(await ask("shell.libraryCopies", {}));
         // Two changes sent at once, as quick choices are: the later one is the one kept.
         const [, kept] = await Promise.all([
           ask("shell.setPreference", { key: "smoke.check", value: "first" }),

@@ -2,8 +2,15 @@
 // line under the toolbar.
 // DERIVED: the states before board R11-2 are not drawn; they use the quietest form the system
 // allows (title type, secondary text, a neutral button), centred in the grid area.
-import { Button } from "@squurl/ui";
-import { type ReactElement, type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { Button, Dialog, DialogClose, DialogContent } from "@squurl/ui";
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { TRASH_EMPTY_TEXT } from "./messages.ts";
 import type { FixedView } from "./views.ts";
 
@@ -168,25 +175,104 @@ export function ViewLine({
   );
 }
 
+/** The copy a damaged library can go back to, as the failure screen offers it. */
+export interface OfferedCopy {
+  /** When it was taken, in the person's own words for a day and time. */
+  when: string;
+  /** Puts it in place; the app then starts again. A rejection closes the question. */
+  onOpen(): Promise<void>;
+}
+
+const copyLoss = (when: string) =>
+  `Saves and changes made after ${when} will not be in the library. Their files stay in the library’s folder, and the damaged library is kept.`;
+
 export function ErrorState({
   message,
   onRetry,
+  copy,
 }: {
   message: string;
   onRetry(): void;
+  /** Only when the database is damaged and a copy passes the check (lane SN1). */
+  copy?: OfferedCopy | undefined;
 }): ReactElement {
+  const [asking, setAsking] = useState(false);
+  const retry = (
+    <Button variant="neutral" size="sm" onClick={onRetry}>
+      Try again
+    </Button>
+  );
   return (
     <Message
       title="The library could not be loaded"
       role="alert"
       action={
-        <Button variant="neutral" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
+        copy ? (
+          <>
+            <p className="sq-shell-state-text">{copyLoss(copy.when)}</p>
+            <div className="sq-shell-state-actions">
+              {retry}
+              <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
+                {`Open the Copy from ${copy.when}`}
+              </Button>
+            </div>
+            <OpenCopyQuestion copy={copy} open={asking} onClose={() => setAsking(false)} />
+          </>
+        ) : (
+          retry
+        )
       }
     >
       {message}
     </Message>
+  );
+}
+
+/** The confirmation before a copy replaces the damaged database; its action acts once. */
+export function OpenCopyQuestion({
+  copy,
+  open,
+  onClose,
+}: {
+  copy: OfferedCopy;
+  open: boolean;
+  onClose(): void;
+}): ReactElement {
+  const answered = useRef(false);
+  useEffect(() => {
+    if (open) answered.current = false;
+  }, [open]);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent
+        className="sq-shell-confirm"
+        title={`Open the copy from ${copy.when}?`}
+        description={copyLoss(copy.when)}
+        actions={
+          <>
+            <DialogClose render={<Button variant="neutral">Cancel</Button>} />
+            <Button
+              variant="ink"
+              onClick={() => {
+                if (answered.current) return;
+                answered.current = true;
+                copy.onOpen().catch(() => {
+                  answered.current = false;
+                  onClose();
+                });
+              }}
+            >
+              Open Copy
+            </Button>
+          </>
+        }
+      />
+    </Dialog>
   );
 }
 
