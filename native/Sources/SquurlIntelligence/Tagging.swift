@@ -88,3 +88,38 @@ public struct Tagger: Sendable {
         return SuggestedTags(method: method(classifier: classifier), tags: tags)
     }
 }
+
+/// What a picture shows, as words: the classifier's own labels at confidence 0.5 or more,
+/// without eleven labels too general to help, at most 12, the most confident first (equal
+/// confidences by name), each underscore read as a space (`stained_glass` is "stained glass").
+/// Pure: the same labels give the same words. They are searchable text, never tags.
+public enum PictureLabels {
+    public static let threshold: Float = 0.5
+    public static let maxCount = 12
+    /// The longest word kept, in code points (the contract's limit).
+    public static let maxLength = 64
+    /// Labels that fire on almost every picture (docs/spikes/own-tags.md, option 3).
+    public static let general: Set<String> = [
+        "art", "container", "material", "outdoor", "structure", "document", "machine", "sky",
+        "cloudy", "frame", "decoration",
+    ]
+
+    public static func words(from labels: [ClassifierLabel]) -> [String] {
+        var strongest: [String: Float] = [:]
+        for label in labels
+        where label.confidence.isFinite && label.confidence >= threshold
+            && !general.contains(label.identifier)
+        {
+            let word = String(
+                String.UnicodeScalarView(
+                    label.identifier.unicodeScalars.map { $0 == "_" ? " " : $0 }.prefix(maxLength)))
+            guard !word.isEmpty else { continue }
+            strongest[word] = max(strongest[word] ?? 0, label.confidence)
+        }
+        return
+            strongest
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+            .prefix(maxCount)
+            .map(\.key)
+    }
+}

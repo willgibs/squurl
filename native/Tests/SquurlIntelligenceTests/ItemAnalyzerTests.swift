@@ -45,6 +45,8 @@ private struct FixedLabels: ImageClassifying {
         #expect(result.vector.failure?.kind == .timedOut)
         #expect(result.tags.value?.words == ["map"])
         #expect(result.tags.value?.method == "fake-classify/vocab-2/t0.35")
+        // The labels come from the same classification.
+        #expect(result.labels.value == ["map"])
     }
 
     @Test func runsOnlyTheRequestedParts() async throws {
@@ -75,6 +77,7 @@ private struct FixedLabels: ImageClassifying {
         #expect(result.text.failure?.kind == .unreadableImage)
         #expect(result.vector.failure?.kind == .unreadableImage)
         #expect(result.tags == .skipped)
+        #expect(result.labels == .skipped)
     }
 
     @Test func analyzesARealThumbnail() async throws {

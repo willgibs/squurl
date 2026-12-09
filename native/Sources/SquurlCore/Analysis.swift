@@ -18,6 +18,13 @@ public protocol PictureAnalyzing: Sendable {
     var method: String { get }
     /// Reads the first of `pictures` that loads (best first). Throws only `CancellationError`.
     func analyze(_ pictures: [URL]) async throws -> PictureOutcome
+    /// What the first of `pictures` that loads shows, for a picture read before labels were
+    /// kept; empty when it cannot be read. Throws only `CancellationError`.
+    func labels(_ pictures: [URL]) async throws -> [String]
+}
+
+extension PictureAnalyzing {
+    public func labels(_ pictures: [URL]) async throws -> [String] { [] }
 }
 
 /// How the analysis queue behaves. Defaults suit the app; tests inject an analyser and shrink
@@ -57,16 +64,7 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
     public var method: String { analyzer.textRecognizer.method }
 
     public func analyze(_ pictures: [URL]) async throws -> PictureOutcome {
-        var image: CGImage?
-        var problem = "no picture"
-        for url in pictures {
-            do {
-                image = try ImageInput.load(url)
-                break
-            } catch {
-                problem = error.description
-            }
-        }
+        let (image, problem) = Self.load(pictures)
         guard let image else { return .failed(problem) }
         let found = try await analyzer.analyze(image: image)
         guard let text = found.text.value else {
@@ -80,14 +78,34 @@ public struct VisionPictureAnalyzer: PictureAnalyzing {
                 tags: tags.flatMap { String(data: $0, encoding: .utf8) },
                 tagsMethod: found.tags.value?.method, vector: found.vector.value?.bytes,
                 vectorMethod: found.vector.value?.method,
-                vectorDimensions: found.vector.value?.dimension ?? 0))
+                vectorDimensions: found.vector.value?.dimension ?? 0,
+                labels: found.labels.value ?? []))
+    }
+
+    public func labels(_ pictures: [URL]) async throws -> [String] {
+        guard let image = Self.load(pictures).image else { return [] }
+        return try await analyzer.analyze(image: image, parts: .tags).labels.value ?? []
+    }
+
+    private static func load(_ pictures: [URL]) -> (image: CGImage?, problem: String) {
+        var problem = "no picture"
+        for url in pictures {
+            do {
+                return (try ImageInput.load(url), problem)
+            } catch {
+                problem = error.description
+            }
+        }
+        return (nil, problem)
     }
 }
 
 /// Reads every saved picture once, newest first, one at a time, at utility priority, after
 /// ingest has finished with it. An add never waits for it. Pending is "has a picture and no
-/// stored result", so a queue stopped by quitting resumes when the library next opens. It
-/// pauses under Low Power Mode or a serious thermal state and resumes by itself.
+/// stored result", so a queue stopped by quitting resumes when the library next opens. With
+/// nothing pending it reads, one at a time, the labels of pictures read before labels were kept
+/// (their reading and `rev` stay as they are), and names each in `analysis.ready`. It pauses
+/// under Low Power Mode or a serious thermal state and resumes by itself.
 final class AnalysisWorker: Sendable {
     private let store: LibraryStore
     private let configuration: AnalysisConfiguration
@@ -151,19 +169,21 @@ final class AnalysisWorker: Sendable {
                 continue
             }
             guard let next else {
+                switch await readEarlierLabels(locator) {
+                case .some(true):
+                    announcedIdle = false
+                    continue
+                case .some(false): break
+                case .none: return
+                }
                 if !announcedIdle { finished(nil) }
                 announcedIdle = true
                 await wakeup.wait(configuration.idlePoll)
                 continue
             }
             announcedIdle = false
-            let first: MediaVariant = next.kind == .video ? .poster : .original
-            var pictures: [URL] = []
-            for variant in [first, .thumb1536, .thumb768, .thumb256] {
-                if let url = await locator.locate(next.id, variant) { pictures.append(url) }
-            }
             let analyzer = configuration.analyzer
-            let found = pictures
+            let found = await Self.pictures(of: next, locator)
             let outcome: PictureOutcome
             do {
                 outcome = try await Bounded.run(within: configuration.itemLimit) {
@@ -188,6 +208,52 @@ final class AnalysisWorker: Sendable {
                 log("analysis could not store a result: \(error)")
                 await wakeup.wait(configuration.idlePoll)
             }
+        }
+    }
+
+    /// The item's pictures, best first.
+    private static func pictures(of item: AnalysisCandidate, _ locator: MediaLocator) async
+        -> [URL]
+    {
+        let first: MediaVariant = item.kind == .video ? .poster : .original
+        var pictures: [URL] = []
+        for variant in [first, .thumb1536, .thumb768, .thumb256] {
+            if let url = await locator.locate(item.id, variant) { pictures.append(url) }
+        }
+        return pictures
+    }
+
+    /// Reads the labels of one picture read before labels were kept. True when one was handled
+    /// (stored, empty when it could not be read or ran out of time, so it is not read again),
+    /// false when none waits or the queue could not be read, nil when cancelled.
+    private func readEarlierLabels(_ locator: MediaLocator) async -> Bool? {
+        let next: AnalysisCandidate
+        do {
+            guard let found = try await store.labelCandidates(limit: 1).first else { return false }
+            next = found
+        } catch {
+            log("analysis could not read the pictures waiting for labels: \(error)")
+            return false
+        }
+        let analyzer = configuration.analyzer
+        let found = await Self.pictures(of: next, locator)
+        var labels: [String] = []
+        do {
+            labels = try await Bounded.run(within: configuration.itemLimit) {
+                try await analyzer.labels(found)
+            }
+        } catch is CancellationError {
+            return nil
+        } catch {
+            log("analysis could not read the labels of \(next.id.rawValue): \(error)")
+        }
+        if Task.isCancelled { return nil }
+        do {
+            if try await store.recordLabels(next.id, labels) { finished(next.id) }
+            return true
+        } catch {
+            log("analysis could not store labels: \(error)")
+            return false
         }
     }
 }

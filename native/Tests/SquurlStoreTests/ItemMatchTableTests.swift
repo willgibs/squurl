@@ -27,10 +27,10 @@ import Testing
         }
         #expect(try await store.textMatches("p1", ids: ids).count == 2)
         #expect(try await rows() == 0)
-        // A row already where the second item's file name goes: the next call fails part-way,
-        // after the first item's rows went in.
+        // A row already where the second item's file name goes (1 * 9 columns + 3): the next
+        // call fails part-way, after the first item's rows went in.
         try await store.pool.read { db in
-            try db.execute(sql: "INSERT INTO temp.item_match (rowid, text) VALUES (11, 'p')")
+            try db.execute(sql: "INSERT INTO temp.item_match (rowid, text) VALUES (12, 'p')")
         }
         await #expect(throws: DatabaseError.self) {
             try await store.textMatches("p1", ids: ids)

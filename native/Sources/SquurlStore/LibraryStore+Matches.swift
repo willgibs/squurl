@@ -23,10 +23,11 @@ extension LibraryStore {
         guard !raw.isEmpty else { return [:] }
         let query = Self.ftsPhrases(text)?.joined(separator: " OR ")
         let fields = API.MatchField.allCases
-        // The texts read here, in the order of `fields`; the fields after them (`label`) have no
-        // text in this core yet, so they never match. Rows are keyed by `perItem`.
+        // The texts read here, in the order of `fields` (a field with no column never matches).
+        // Rows are keyed by `perItem`.
         let columns = [
             "title", "note", "author", "original_name", "source", "url", "tags", "image_text",
+            "label",
         ]
         let perItem = columns.count
         return try await pool.read { db in
@@ -38,7 +39,9 @@ extension LibraryStore {
                            (SELECT group_concat(g.name, ' ') FROM item_tags t
                             JOIN tags g ON g.id = t.tag_id WHERE t.item_id = i.id) AS tags,
                            (SELECT text FROM item_text x WHERE x.item_id = i.id AND x.source = 'ocr')
-                               AS image_text
+                               AS image_text,
+                           (SELECT text FROM item_text x
+                            WHERE x.item_id = i.id AND x.source = '\(Self.labelsSource)') AS label
                     FROM items i
                     WHERE i.id IN (\(Array(repeating: "?", count: raw.count).joined(separator: ", ")))
                     """, arguments: StatementArguments(raw))
