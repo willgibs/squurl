@@ -329,10 +329,13 @@ test.beforeAll(async () => {
     }),
   );
 
-  web = createServer((_request, response) => {
+  web = createServer((request, response) => {
     response.setHeader("content-type", "text/html; charset=utf-8");
+    // Each address draws its own words, so two captures are never the same picture (the library
+    // would keep one item, with the first capture's source).
+    const path = (request.url ?? "/").replace(/[^a-z/-]/g, "");
     response.end(
-      `<!doctype html><title>${WEB_TITLE}</title><body style="margin:0;background:#c2582b"><h1>Specimens</h1>`,
+      `<!doctype html><title>${WEB_TITLE}</title><body style="margin:0;background:#c2582b"><h1>Specimens ${path}</h1>`,
     );
   });
   await new Promise<void>((done) => web?.listen(0, "127.0.0.1", done));
