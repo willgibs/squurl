@@ -253,12 +253,12 @@ describe("the refusals", () => {
     [
       "Sparkle's tools missing",
       () => release(repo({ tools: "dmgbuild" }), good),
-      "sign_update is not in native/.build/artifacts/sparkle/Sparkle/bin. Fetch the Swift packages first: just resolve-native.",
+      "sign_update is not in native/.build/artifacts/sparkle/Sparkle/bin. Fetch the Swift packages first: just build.",
     ],
     [
       "a Swift package not fetched",
       () => release(repo({ tools: "sign_update" }), good),
-      "Fetch the Swift packages first: just resolve-native.",
+      "Fetch the Swift packages first: just build.",
     ],
   ])("refuses %s", (_name, act, sentence) => {
     const r = act();

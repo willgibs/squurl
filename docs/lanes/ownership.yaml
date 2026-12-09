@@ -19,6 +19,8 @@ lanes:
       - .githooks/
       - .github/
       - scripts/
+      - tools/release/
+      - .claude/
       - CLAUDE.md
       - docs/adr/
       - docs/lanes/

@@ -65,8 +65,9 @@ let package = Package(
         // `HTTPHost` reads UTS 46 from the system's ICU through its public C header, and the
         // search index's tokenizer (registered with the system's SQLite, the one GRDB links)
         // reads characters there, composes them with the same ICU (`unorm2.h` is not in the SDK,
-        // so `SquurlWords.c` declares the two functions it calls) and reads full-width forms with
-        // CoreFoundation (all ship with macOS; no new dependency).
+        // so `SquurlWords.c` declares the two functions it calls), reads full-width forms with
+        // CoreFoundation, and has CoreFoundation take apart (form D) the letters of the five
+        // scripts whose marks the search ignores (all ship with macOS; no new dependency).
         .target(
             name: "SquurlICU",
             linkerSettings: [
