@@ -190,6 +190,38 @@ describe("the refusals", () => {
   });
 });
 
+describe("the secret scan", () => {
+  it("finds an update key committed in a file named like one, and only there", () => {
+    const dir = mkdtempSync(join(T, "leak-"));
+    const seed = newKey().seed;
+    writeFileSync(join(dir, "notes.txt"), `${seed}\n`);
+    const commit = () => {
+      execFileSync("git", ["add", "-Af"], { cwd: dir });
+      execFileSync(
+        "git",
+        ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "t"],
+        { cwd: dir },
+      );
+    };
+    execFileSync("git", ["init", "-q"], { cwd: dir });
+    commit();
+    const scan = () =>
+      spawnSync("gitleaks", [
+        "detect",
+        "--no-banner",
+        "--redact",
+        "--config",
+        join(HERE, "../../.gitleaks.toml"),
+        "--source",
+        dir,
+      ]).status;
+    expect(scan()).toBe(0);
+    writeFileSync(join(dir, "update.key"), seed);
+    commit();
+    expect(scan()).toBe(1);
+  });
+});
+
 describe("the files", () => {
   const signed = 'sparkle:edSignature="QUJD+/==" length="1234"';
   const feed = appcast({

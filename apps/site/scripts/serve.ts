@@ -74,7 +74,8 @@ export function startServer(dir: string, port: number): Promise<Server> {
       res.writeHead(status, headers).end("Not found");
       return;
     }
-    headers["content-type"] = TYPES[extname(file)] ?? "application/octet-stream";
+    // A Content-Type from _headers wins, as it does for /install.sh.
+    headers["content-type"] ??= TYPES[extname(file)] ?? "application/octet-stream";
     const body = readFileSync(join(root, file));
     res.writeHead(status, headers);
     res.end(req.method === "HEAD" ? undefined : body);

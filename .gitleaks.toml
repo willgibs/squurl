@@ -1,0 +1,11 @@
+# gitleaks' default rules, and one more for the update key (docs/adr/0012-…): the file sign_update
+# reads holds one 44-character base64 line, the Ed25519 seed, which no default rule finds. The
+# rule looks only at files named like a key, so other base64 never trips it.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "squurl-update-key"
+description = "An Ed25519 seed alone in a key file (SQUURL_UPDATE_KEY_FILE)"
+regex = '''\A\s*[A-Za-z0-9+/]{43}=\s*\z'''
+path = '''(?i)(\.key$|ed25519)'''
