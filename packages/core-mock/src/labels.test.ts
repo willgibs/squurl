@@ -54,15 +54,19 @@ test("the sample pictures with invented text carry hand-chosen labels; the other
   expect(await label("catalogue quiet")).toEqual(["book", "textile"]);
   expect(await label("signal noise")).toEqual(["printed page"]);
   expect(await label("last crossing")).toEqual(["printed page"]);
-  const images = await api.items.query({ filter: { kinds: ["image"], scope: "all" }, limit: 200 });
-  const { items } = await api.items.get({
-    ids: images.rows.slice(0, 50).map((row) => row[0] as ItemID),
-  });
+  // Every other seeded item: an empty array once read, absent otherwise.
+  const all = await api.items.query({ filter: { scope: "all" }, limit: 2000 });
+  expect(all.rows.length).toBe(all.total);
+  const ids = all.rows.map((row) => row[0] as ItemID);
+  const items = [];
+  for (let at = 0; at < ids.length; at += 500) {
+    items.push(...(await api.items.get({ ids: ids.slice(at, at + 500) })).items);
+  }
   for (const item of items) {
     if (item.analysis === "done") expect(item.labels).toBeInstanceOf(Array);
     else expect(item.labels).toBeUndefined();
   }
-  expect(items.filter((item) => item.labels?.length).length).toBeLessThanOrEqual(5);
+  expect(items.filter((item) => item.labels?.length)).toHaveLength(5);
   // A note is never read, so it has no labels.
   const notes = await api.items.query({ filter: { kinds: ["note"], scope: "all" } });
   const [note] = (await api.items.get({ ids: [notes.rows[0]?.[0] as ItemID] })).items;
