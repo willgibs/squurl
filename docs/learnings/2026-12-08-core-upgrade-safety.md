@@ -1,0 +1,5 @@
+- Apple's SQLite keeps `-wal` and `-shm` after a clean close (persistent WAL), and a read-only connection cannot open a WAL database whose `-shm` is missing (SQLite error 14); with no `-wal` read it as `file:…?immutable=1` (the system SQLite takes URI filenames, GRDB passes the path through).
+- Any SQLite reader writes its read marks into `-shm`, so a "nothing changed" check hashes every file of a library but judges `squurl.db-shm` by presence only.
+- `squurl rpc --stdio --library` interleaves `evt` lines with `res` lines; a script must match `res` by the envelope id, not by order. `idle <session>` waits for ingest, not for analysis.
+- Library fixtures live in `native/Tests/Fixtures/libraries/<branch>-<yyyy-mm>/`, made by `make.mjs`; a release that adds a migration adds one and adds its name to `FixtureLibraryTests`' arguments; none is removed.
+- The native host strips nothing: `extensionVersion` reaches the app inside the envelope, and the generated Swift decoders ignore unknown envelope keys.
