@@ -42,26 +42,6 @@ ordinary ones; see "Text search"; in 0.22.0 `color` in `ItemFilter`, the order `
 `library.colors`, the library's most common colors; see "Pictures of a color"; in 1.0.0 nothing
 new: from here the contract only grows (see "Versions")).
 
-```
-src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
-codegen/        the generator (main.ts), the Swift runtime template, the round-trip payload sampler
-generated/      committed output: types.gen.ts, commands.gen.ts, zod-parity.gen.ts, json-schema/
-conformance/    scenarios/*.yaml, runner.ts, adapters (in-process, stdio), run.ts
-```
-
-Swift output goes to `native/Sources/SquurlModels/Generated/` (and a test registry to
-`native/Tests/SquurlModelsTests/Generated/`).
-
-| Command | What it does |
-|---|---|
-| `just gen` | Regenerate everything (about 50 ms) |
-| `node packages/api/codegen/main.ts --check` | Drift check, Node only; runs first in `just lint` and in CI |
-| `just test` | Writes round-trip payloads, then `swift test` decodes, validates and re-encodes them; Vitest runs Zod, JSON Schema and the conformance suite against the mock |
-| `node packages/api/conformance/run.ts --stdio <squurl>` | The conformance suite against the real core |
-
-Clients import types from `@squurl/api/types`, the command table from `@squurl/api/commands`, and
-schemas from `@squurl/api`.
-
 ## Versions
 
 Within 1.x the contract only grows. Nothing is removed or renamed: no command, event, parameter,
@@ -82,6 +62,26 @@ and its `mcp` never turns off), `FrozenToolsTests` and `FrozenCommandLineTests` 
 compare the MCP tools and the command line, and each prints one line per break. Error reasons are
 held by review, not by a test. From the first release on the frozen copy is never edited, and a
 change that the test refuses waits for a 2.0 that Will decides.
+
+```
+src/            schemas, one file per noun, plus envelope.ts, events.ts and commands.ts (the table)
+codegen/        the generator (main.ts), the Swift runtime template, the round-trip payload sampler
+generated/      committed output: types.gen.ts, commands.gen.ts, zod-parity.gen.ts, json-schema/
+conformance/    scenarios/*.yaml, runner.ts, adapters (in-process, stdio), run.ts
+```
+
+Swift output goes to `native/Sources/SquurlModels/Generated/` (and a test registry to
+`native/Tests/SquurlModelsTests/Generated/`).
+
+| Command | What it does |
+|---|---|
+| `just gen` | Regenerate everything (about 50 ms) |
+| `node packages/api/codegen/main.ts --check` | Drift check, Node only; runs first in `just lint` and in CI |
+| `just test` | Writes round-trip payloads, then `swift test` decodes, validates and re-encodes them; Vitest runs Zod, JSON Schema and the conformance suite against the mock |
+| `node packages/api/conformance/run.ts --stdio <squurl>` | The conformance suite against the real core |
+
+Clients import types from `@squurl/api/types`, the command table from `@squurl/api/commands`, and
+schemas from `@squurl/api`.
 
 ## How to add a command
 
