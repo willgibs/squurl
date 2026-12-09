@@ -76,6 +76,9 @@ enum Colors {
         Int((ciede2000(picked, entry) * 10).rounded())
     }
 
+    /// Lightnesses further apart than this never match (`match`).
+    static let lightnessApart = 26.0
+
     /// COLOR_MATCH_DISTANCE in tenths: 144.
     static let maxTenths = Int((API.Limits.colorMatchDistance * 10).rounded())
 
@@ -85,7 +88,12 @@ enum Colors {
     static func match(_ palette: [API.PaletteEntry], picked: Lab) -> ColorMatch? {
         var best: ColorMatch?
         for entry in palette where entry.share >= API.Limits.colorMatchMinShare {
-            let distance = tenths(picked, lab(entry.color))
+            let entryLab = lab(entry.color)
+            // A shortcut that never changes an answer: CIEDE2000 is at least |ΔL| / SL (the
+            // rotation term takes at most 2·|ΔC/SC|·|ΔH/SH| away), and SL is at most 1.747, so
+            // a lightness 26 apart is more than 14.88 apart.
+            if abs(entryLab.l - picked.l) > lightnessApart { continue }
+            let distance = tenths(picked, entryLab)
             guard distance <= maxTenths else { continue }
             if let kept = best,
                 kept.tenths < distance || (kept.tenths == distance && kept.share >= entry.share)

@@ -36,6 +36,12 @@ public enum BenchReport {
         Budget(
             key: "searchP95", name: "search p95 of 200 through the socket, 50k", unit: "ms",
             limit: 50),
+        Budget(
+            key: "colorQueryP95", name: "color query p95 of 16 picks through the socket, 50k",
+            unit: "ms", limit: nil),
+        Budget(
+            key: "libraryColors", name: "library.colors through the socket, 50k", unit: "ms",
+            limit: nil),
         Budget(key: "memory", name: "memory after 60 idle seconds, 50k", unit: "MB", limit: 250),
         Budget(
             key: "initialJS", name: "interface first JavaScript, gzipped", unit: "KB", limit: 300),

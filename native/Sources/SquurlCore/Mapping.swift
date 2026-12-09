@@ -54,15 +54,17 @@ extension API.Item {
 /// 1000 (largest remainders), the largest first.
 enum Palette {
     static func entries(_ colors: [PaletteColor]) -> [API.PaletteEntry] {
+        entries(colors.compactMap { StoredColor(hex: $0.hex, weight: $0.weight) })
+    }
+
+    /// The same from colors already read (`StoredColor` keeps only the valid ones).
+    static func entries(_ colors: [StoredColor]) -> [API.PaletteEntry] {
         var weights: [(color: Int, weight: Double)] = []
         for color in colors {
-            guard let value = Int(color.hex.trimmingCharacters(in: ["#"]), radix: 16),
-                (0...0xFF_FFFF).contains(value), color.weight.isFinite, color.weight > 0
-            else { continue }
-            if let index = weights.firstIndex(where: { $0.color == value }) {
+            if let index = weights.firstIndex(where: { $0.color == color.color }) {
                 weights[index].weight += color.weight
             } else {
-                weights.append((value, color.weight))
+                weights.append((color.color, color.weight))
             }
         }
         // Stable: equal weights keep ingest's order.
