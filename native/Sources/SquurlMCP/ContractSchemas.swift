@@ -248,10 +248,12 @@ enum ContractSchemas {
             "type": "string"
           },
           "ItemSort": {
+            "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.",
             "enum": [
               "newest",
               "oldest",
-              "most_viewed"
+              "most_viewed",
+              "nearest_color"
             ],
             "type": "string"
           },
