@@ -39,7 +39,7 @@ function pageWords(released: boolean): string {
     ],
     [
       "Confirm, and you’re in",
-      "Use Touch ID or your password, then choose Open Anyway once more. Squurl opens, and macOS won’t ask again.",
+      "macOS asks once more. Choose Open Anyway, then use Touch ID or your password. Squurl opens, and macOS won’t ask again.",
     ],
   ];
   return [
@@ -98,7 +98,10 @@ test("the three steps are one column at 767 px and side by side above it", async
 });
 
 test("Copy copies once on a double click and reads Copied for 2 seconds", async ({ page }) => {
-  await page.clock.install();
+  // The clock is paused: an installed clock that runs also moves with real time, and under load
+  // the real time between the copy and the last runFor ate the 100 ms this test leaves.
+  const start = Date.UTC(2026, 11, 9, 9, 0, 0);
+  await page.clock.install({ time: start });
   await page.addInitScript(() => {
     const copied: string[] = [];
     Object.assign(window, { __copied: copied });
@@ -107,6 +110,7 @@ test("Copy copies once on a double click and reads Copied for 2 seconds", async 
     });
   });
   await page.goto(`${FIXTURE}/download`);
+  await page.clock.pauseAt(start + 600_000);
   const button = page.locator(".code-copy");
   await button.dblclick();
   await expect(button).toHaveText("Copied");
@@ -217,7 +221,7 @@ test("on a touch screen the released page offers to send itself to a Mac", async
   await context.close();
 });
 
-test("the saved picture of the steps is committed and matches the strip at 2x", async ({
+test("the saved picture of the steps is committed and is the strip with 24 points around it, at 2x", async ({
   page,
   request,
 }) => {
@@ -228,11 +232,46 @@ test("the saved picture of the steps is committed and matches the strip at 2x", 
   const size = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
   await page.goto("/download");
   const box = await page.locator(".fo-steps").boundingBox();
+  // scripts/stills.ts puts 24 points (48 pixels at 2x) of the page's ground on every side.
   expect(size).toEqual({
-    width: Math.round((box?.width ?? 0) * 2),
-    height: Math.round((box?.height ?? 0) * 2),
+    width: Math.round((box?.width ?? 0) * 2) + 2 * 48,
+    height: Math.round((box?.height ?? 0) * 2) + 2 * 48,
   });
 });
+
+for (const width of [1440, 390]) {
+  test(`at ${width}, the head ends as a block does and the three captions share one line`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    const space = width > 767 ? 56 : 40;
+    for (const base of ["", FIXTURE]) {
+      await page.goto(`${base}/download`);
+      const gap = await page.evaluate(() => {
+        const head = document.querySelector(".doc-head") as HTMLElement;
+        const range = document.createRange();
+        range.selectNodeContents(head);
+        const rects = [...range.getClientRects()].filter((r) => r.height > 0);
+        const next = head.nextElementSibling?.getBoundingClientRect().top ?? 0;
+        return next - Math.max(...rects.map((r) => r.bottom));
+      });
+      expect(gap, base || "before").toBeGreaterThanOrEqual(space);
+      expect(gap, base || "before").toBeLessThan(space + 24);
+    }
+    const tops = await page.locator(".fo-label").evaluateAll((labels) =>
+      labels.map((l) => {
+        const box = l.getBoundingClientRect();
+        const pic = (l.closest(".fo-pic") as HTMLElement).getBoundingClientRect();
+        return { top: Math.round(box.top - pic.top), inside: box.bottom <= pic.bottom };
+      }),
+    );
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops.map((t) => t.top)).size).toBe(1);
+    expect(tops.every((t) => t.inside)).toBe(true);
+    await context.close();
+  });
+}
 
 test("What’s new lists every version of release/changes.json, in order, each with its id", async ({
   browser,

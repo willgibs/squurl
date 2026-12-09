@@ -148,7 +148,7 @@ const ASKS = [
     "“Gather references for the Harbor festival project into a new collection called Harbor festival.”",
     "Needs Organize",
   ],
-  ["“Tag everything in my Inbox that has hand-drawn lettering with lettering.”", "Needs Organize"],
+  ["“Tag everything in my Inbox that has hand-drawn lettering as lettering.”", "Needs Organize"],
 ] as const;
 
 export function Agents(): ReactElement {
@@ -365,13 +365,10 @@ export function Privacy(): ReactElement {
         />
       </Section>
       <Section id="chrome" title="The Chrome extension">
-        {/* STOPPED (lane SW3): "It sees a page only when you use it: when you right-click and
-            choose Save to Squurl, or save from its panel." belongs first here, but the panel
-            saves nothing on main (apps/extension/src/popup-view.ts: it explains the last save).
-            It returns, as written, once lane EX2's panel saves or Fable rewords it. */}
         <p className="doc-p">
-          What you save goes to Squurl on this Mac and nowhere else. It doesn’t read your history or
-          the pages you don’t save.
+          It sees a page only when you use it: when you right-click and choose Save to Squurl, or
+          save or capture the page from its panel. What you save goes to Squurl on this Mac and
+          nowhere else. It doesn’t read your history or the pages you don’t save.
         </p>
       </Section>
       <Section id="agents" title="Agents" fragment={<AllowAgents />}>

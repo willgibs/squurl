@@ -46,10 +46,34 @@ async function webp(page: Page, png: Buffer): Promise<Buffer> {
   return Buffer.from(encoded, "base64");
 }
 
-/** The steps strip of the built /download at 1440 wide, light, 2x. */
-async function steps(page: Page): Promise<void> {
+/** Points of the page's ground around the steps strip in its saved picture, on every side. */
+const STEPS_MARGIN = 24;
+
+/** The steps strip of the built /download at 1440 wide, light, 2x, on the page's ground. */
+async function steps(page: Page, blank: Page): Promise<void> {
   await page.goto(`http://127.0.0.1:${PORT}/download`);
-  await page.locator(".fo-steps").screenshot({ path: join(site, STEPS_PICTURE_FILE) });
+  const strip = await page.locator(".fo-steps").screenshot();
+  const ground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const framed = await blank.evaluate(
+    async ([data, color, margin]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const m = margin * 2;
+      const canvas = new OffscreenCanvas(img.naturalWidth + 2 * m, img.naturalHeight + 2 * m);
+      const g = canvas.getContext("2d");
+      if (!g) throw new Error("no 2d context");
+      g.fillStyle = color;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, m, m);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+      let binary = "";
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    },
+    [strip.toString("base64"), ground, STEPS_MARGIN] as const,
+  );
+  writeFileSync(join(site, STEPS_PICTURE_FILE), Buffer.from(framed, "base64"));
   console.log(`wrote ${STEPS_PICTURE_FILE}`);
 }
 
@@ -63,7 +87,9 @@ try {
       deviceScaleFactor: 2,
       colorScheme: "light",
     });
-    await steps(await context.newPage());
+    const blank = await browser.newPage();
+    await steps(await context.newPage(), blank);
+    await blank.close();
     await context.close();
   }
   const encoder = await browser.newPage();

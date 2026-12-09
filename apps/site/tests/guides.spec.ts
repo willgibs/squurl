@@ -62,6 +62,9 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
     "Needs Organize",
     "Needs Organize",
   ]);
+  await expect(main.locator(".guide-ask").nth(2)).toHaveText(
+    "“Tag everything in my Inbox that has hand-drawn lettering as lettering.”Needs Organize",
+  );
   await expect(main.locator(".guide-mini li")).toHaveText(
     ["Claude Desktop", "Claude Code", "Cursor", "VS Code"].map((n) => `${n[0]}${n}Copy setup`),
   );
@@ -142,6 +145,37 @@ test("no byte of qrcode-generator ships", () => {
     }
   }
 });
+
+test("/privacy: the Chrome extension sees a page only when it is used", async ({ page }) => {
+  await page.goto("/privacy");
+  await expect(page.locator("[aria-labelledby=chrome] .doc-p")).toHaveText(
+    "It sees a page only when you use it: when you right-click and choose Save to Squurl, or save or capture the page from its panel. What you save goes to Squurl on this Mac and nowhere else. It doesn’t read your history or the pages you don’t save.",
+  );
+});
+
+for (const width of [1440, 390]) {
+  test(`at ${width}, a guide's last section sits as far above the footer as the home's`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    const space = (end: string) =>
+      page.evaluate((sel) => {
+        const last = document.querySelector(sel) as HTMLElement;
+        const pad = Number.parseFloat(getComputedStyle(last).paddingBottom);
+        const footer = document.querySelector(".site-footer")?.getBoundingClientRect().top ?? 0;
+        return footer - (last.getBoundingClientRect().bottom - pad);
+      }, end);
+    await page.goto("/");
+    const home = await space(".close-inner");
+    expect(home).toBe(width > 767 ? 120 : 72);
+    for (const route of ["/agents", "/iphone", "/privacy"]) {
+      await page.goto(route);
+      expect(await space(".guide > .guide-sec:last-child"), route).toBe(home);
+    }
+    await context.close();
+  });
+}
 
 test("/privacy: what this site promises holds: no cookie, no other origin, only its own scripts", async ({
   browser,

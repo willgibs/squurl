@@ -67,7 +67,7 @@ export function Download({ release }: { release: Release | null }): ReactElement
   return (
     <Layout>
       <article className="doc">
-        <div className="doc-head">
+        <div className="doc-head doc-head-download">
           <h1 className="doc-h1">Download Squurl</h1>
           <p className="doc-lede">Free, for macOS 26 or later. Your library stays on your Mac.</p>
           <Get release={release} />
