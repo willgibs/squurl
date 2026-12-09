@@ -1,6 +1,7 @@
 // The shared text-search table (text-pairs.json) as scenario steps, so any core can play it
 // (scenario 39). Both cores' unit tests read the same JSON.
 import { readFileSync } from "node:fs";
+import { crc32 } from "node:zlib";
 import type { Step } from "./runner.ts";
 
 export interface TextPairCase {
@@ -31,18 +32,33 @@ export const TEXT_PAIRS_URL = new URL("./text-pairs.json", import.meta.url);
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEElEQVR4nGM4YaMBRwzIHAB++glhzkZgJwAAAABJRU5ErkJggg==";
 
+/**
+ * The PNG with a text chunk naming case `n` before its end, so each fileName case adds bytes of
+ * its own: the same bytes again would be a duplicate of the item before it, even in the trash.
+ */
+function pngOfCase(n: number): string {
+  const png = Buffer.from(PNG, "base64");
+  const body = Buffer.from(`tEXtComment\0case ${n + 1}`, "latin1");
+  const chunk = Buffer.alloc(body.length + 8);
+  chunk.writeUInt32BE(body.length - 4, 0);
+  body.copy(chunk, 4);
+  chunk.writeUInt32BE(crc32(body), body.length + 4);
+  const end = png.length - 12; // IEND: length, type and check, no data.
+  return Buffer.concat([png.subarray(0, end), chunk, png.subarray(end)]).toString("base64");
+}
+
 export function loadTextPairs(url: URL = TEXT_PAIRS_URL): TextPairTable {
   return JSON.parse(readFileSync(url, "utf8")) as TextPairTable;
 }
 
-function input(item: TextPairCase["item"]): Record<string, unknown> {
+function input(item: TextPairCase["item"], n: number): Record<string, unknown> {
   const { url, fileName, note, ...details } = item;
   if (url !== undefined) return { kind: "url", url, ...(note ? { note } : {}), ...details };
   if (fileName !== undefined) {
     return {
       kind: "data",
       mime: "image/png",
-      base64: PNG,
+      base64: pngOfCase(n),
       fileName,
       ...(note ? { note } : {}),
       ...details,
@@ -60,7 +76,7 @@ export function textPairSteps(table: TextPairTable): Step[] {
     const tagVar = (name: string) => `tag${n}_${c.tags?.indexOf(name) ?? -1}`;
     steps.push({
       call: "items.add",
-      params: { inputs: [input(c.item)] },
+      params: { inputs: [input(c.item, n)] },
       expect: { result: { outcomes: [{ status: "added" }] } },
       save: { [id]: "result.outcomes.0.id" },
       note: `case ${n + 1}: adding its item`,
