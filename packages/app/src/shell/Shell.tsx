@@ -98,6 +98,7 @@ import {
   NoResults,
   ViewLine,
 } from "./States.tsx";
+import { showItemView } from "./show-item.ts";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
@@ -898,6 +899,41 @@ export function Shell({
   const state = useRef({ mode, view, selected, focusId });
   state.current = { mode, view, selected, focusId };
 
+  // Show in Squurl, from the browser extension (the shell's `shell.showItem`): the save selected
+  // and scrolled into view in the Inbox, or in All once it is filed; a trashed or hidden one, or
+  // one that is not there, is not shown (the window has already come forward).
+  const pendingShow = useRef<ItemID | null>(null);
+  const showFromGrid = useRef<(id: ItemID) => boolean>(() => false);
+  showFromGrid.current = (id: ItemID) => {
+    const ctl = grid.current?.controller;
+    const at = ctl ? ctl.rows.indexOf(id) : -1;
+    if (!ctl || at < 0) return false;
+    ctl.click(at, { toggle: false, shift: false });
+    ctl.setFocus(at, { scroll: true, domFocus: true });
+    return true;
+  };
+  useEffect(
+    () =>
+      host.onShowItem?.((id) => {
+        void client.call("items.get", { ids: [id] }).then(
+          (r) => {
+            const target = showItemView(r.items[0]);
+            if (target === null) return;
+            const now = state.current;
+            if (now.mode === "library" && now.view === target && showFromGrid.current(id)) return;
+            pendingShow.current = id;
+            setMode("library");
+            setView(target);
+            setSearch("");
+            setKinds([]);
+            clearChips([]);
+          },
+          () => {},
+        );
+      }),
+    [host, client, clearChips],
+  );
+
   const { startCreate } = collections;
   // The focused view steps through the view behind: J/K and the arrows, ‹ › and the edge arrows.
   const step = useCallback(
@@ -1067,6 +1103,9 @@ export function Shell({
       const pending = pendingOpen.current;
       pendingOpen.current = null;
       if (pending) openFromGrid.current(pending);
+      const shown = pendingShow.current;
+      pendingShow.current = null;
+      if (shown) showFromGrid.current(shown);
       const n = initialSelect.current;
       const ctl = grid.current?.controller;
       if (n > 0 && ctl && ctl.rows.count > 0) {

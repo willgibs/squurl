@@ -134,6 +134,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     self.host?.showWindow()
                 }
+            } showItem: { [weak self] item in
+                // Show in Squurl from the extension: the page selects the item (BRIDGE.md). The id
+                // is already checked to be `itm_` and a ULID, so it needs no escaping.
+                MainActor.assumeIsolated {
+                    self?.host?.bridge.emit("shell.showItem", payload: #"{"id":"\#(item)"}"#)
+                }
             }
         }
 

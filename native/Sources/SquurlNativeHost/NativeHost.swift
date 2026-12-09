@@ -8,6 +8,8 @@ import SquurlSpool
 final class NativeHost: Sendable {
     let config: HostConfig
     let relay: Relay
+    /// Show in Squurl and Open Squurl (`show`, `open`).
+    let app: AppLink
 
     /// The oldest extension this host serves (native-host.md, "Versions"). A request from an
     /// older one is refused INVALID `extension_too_old`; one that names no version is served.
@@ -18,10 +20,11 @@ final class NativeHost: Sendable {
 
     init(
         config: HostConfig, requestTimeout: Duration = .seconds(120),
-        oldestServed: String = NativeHost.lowestExtensionVersion
+        oldestServed: String = NativeHost.lowestExtensionVersion, app: AppLink = .standard()
     ) {
         self.config = config
         self.oldestServed = oldestServed
+        self.app = app
         relay = Relay(config: config, requestTimeout: requestTimeout)
     }
 
@@ -37,10 +40,12 @@ final class NativeHost: Sendable {
         guard let object = (try? JSONSerialization.jsonObject(with: message)) as? [String: Any]
         else { return Reply.error(nil, .invalid, "The message is not a JSON object.") }
         if let host = object["host"] {
-            guard host as? String == "status" else {
-                return Reply.error(nil, .invalid, "Unknown host message.")
+            switch host as? String {
+            case "status": return Reply.capped(await status(), id: nil)
+            case "show": return Reply.answer("show", ok: show(object["item"]))
+            case "open": return Reply.answer("open", ok: open())
+            default: return Reply.error(nil, .invalid, "Unknown host message.")
             }
-            return Reply.capped(await status(), id: nil)
         }
         guard let id = object["id"] as? String, (1...64).contains(id.unicodeScalars.count) else {
             return Reply.error(nil, .invalid, "A request needs a string id of 1 to 64 characters.")
@@ -162,6 +167,25 @@ final class NativeHost: Sendable {
                 running: error != .appNotRunning && error != .handshakeTimeout, paired: paired,
                 library: nil, spooled: spooled)
         }
+    }
+
+    /// Show in Squurl: asks the running app to come forward with the item shown. Never starts
+    /// the app: false when the id is not an item id or the app does not answer on its socket.
+    func show(_ item: Any?) -> Bool {
+        guard let item = item as? String, AppLink.isItemID(item), relay.socketAnswers() else {
+            return false
+        }
+        app.post(
+            AppLink.showWindowName(bundleID: app.bundleID), AppLink.canonical(config.supportFolder),
+            item)
+        return true
+    }
+
+    /// Open Squurl, sent only on the person's click: starts the app bundle this host lives in, in
+    /// front. A host outside an app bundle opens nothing.
+    func open() -> Bool {
+        guard let bundle = app.bundle else { return false }
+        return app.launch(bundle)
     }
 
     func close() async { await relay.close() }

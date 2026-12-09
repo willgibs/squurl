@@ -2,7 +2,7 @@
 // sample library (the mock core in a worker). Only this app touches transports and
 // window.squurlBridge.
 
-import type { Event, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
+import type { Event, ItemID, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
 import type {
   HostFiles,
   HostIntake,
@@ -72,6 +72,24 @@ export function macSettings(bridge: SquurlBridge): (controls: SettingsControls) 
 }
 
 /**
+ * Show in Squurl from the browser extension, through the shell's `shell.showItem` event
+ * (BRIDGE.md): `{ "id": "itm_…" }`. Anything that is not an item id is ignored.
+ */
+export function macShowItem(bridge: SquurlBridge): NonNullable<HostServices["onShowItem"]> {
+  return (listener) =>
+    bridge.subscribe("shell.showItem", (payload) => {
+      try {
+        const { id } = JSON.parse(payload) as { id?: unknown };
+        if (typeof id === "string" && ITEM_ID.test(id)) listener(id as ItemID);
+      } catch {
+        // Not JSON: nothing to show.
+      }
+    });
+}
+
+const ITEM_ID = /^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
+
+/**
  * Opening an address and copying text through the shell (BRIDGE.md, "Host commands"): the Mac's
  * own calls, not what the web view happens to allow. Each rejects when the shell refused.
  */
@@ -137,6 +155,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     closeQuickLook: () => void call("shell.quickLook", { items: [] }),
     intake: macIntake(bridge),
     connectSettings: macSettings(bridge),
+    onShowItem: macShowItem(bridge),
     ...macCommands(bridge),
     reveal: async (id) => {
       await bridge.request("shell.reveal", JSON.stringify({ itemId: id }));

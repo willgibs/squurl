@@ -9,6 +9,7 @@ import {
   macIntake,
   macPreferences,
   macSettings,
+  macShowItem,
   sampleRequested,
 } from "./hosts.ts";
 
@@ -99,6 +100,20 @@ test("the app menu's Settings… opens Settings through the controls the interfa
   expect(listeners.get("shell.settings")?.size ?? 0).toBe(0);
   emit("shell.settings", "null");
   expect(controls.open).toHaveBeenCalledTimes(1);
+});
+
+test("Show in Squurl's event hands the page an item id, and nothing else", () => {
+  const { bridge, emit, listeners } = fakeBridge(async () => "{}");
+  const heard = vi.fn();
+  const off = macShowItem(bridge)(heard);
+  emit("shell.showItem", '{"id":"itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"}');
+  for (const odd of ['{"id":"../x"}', '{"id":7}', "null", "not json", '{"id":"itm_01jd"}']) {
+    emit("shell.showItem", odd);
+  }
+  expect(heard.mock.calls).toEqual([["itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E"]]);
+  expect(macHost(bridge).onShowItem).toBeDefined();
+  off();
+  expect(listeners.get("shell.showItem")?.size ?? 0).toBe(0);
 });
 
 test("opening, copying and Show in Finder are shell commands that reject when refused", async () => {
