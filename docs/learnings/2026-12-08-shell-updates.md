@@ -1,0 +1,5 @@
+- Sparkle's tools (`sign_update`, `generate_keys`, `generate_appcast`, `BinaryDelta`) are in `native/.build/artifacts/sparkle/Sparkle/bin/` after `just resolve-native`, and in `native/.build/xcode/SourcePackages/artifacts/sparkle/Sparkle/bin/` after an Xcode build.
+- `just update-test` takes no argument; it prints `update-test: ok|FAIL <step>` per step, then `LEFT BEHIND (empty lines mean nothing):` and `END`; exit 0 only when every step passed, else 1. It needs no network beyond 127.0.0.1.
+- With `SUEnableAutomaticChecks` in Info.plist and no `SULastCheckTime` in the app's defaults, Sparkle checks at once on launch; the test deletes that key to force a second check.
+- An empty `Decodable` struct accepts any JSON (null, arrays): to require `{}`, open a keyed container in `init(from:)` (UpdateCommands.swift `Empty`).
+- Swift folds a short `String` literal into instructions; a `StaticString` stays in `__cstring`, so a build can grep a binary for it (`AppUpdates.changePrefix`, `DebugOverride.updateFeed`).

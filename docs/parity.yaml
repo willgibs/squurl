@@ -518,12 +518,15 @@ rows:
       - "a toast in a window of its own"
     lane: shell
     status: in-progress
-    note: "One running copy and window restore are tested (SingleInstanceTests, WindowPlacementTests), and the undo toast. Missing: the first-launch sample library (FL1), What's new (ST5), the daily update check, and a test of the menu bar and icon."
+    note: "One running copy and window restore are tested (SingleInstanceTests, WindowPlacementTests), and the undo toast. The daily update check and its install on quit are built and tested natively (UpdatesTests, just update-test); what the page shows of them is lane UP2's. Missing: the first-launch sample library (FL1), What's new (ST5), the update's note and Settings row (UP2), and a test of the icon."
     tests:
       - apps/workbench/tests/interaction/shell.spec.ts
       - native/Tests/SquurlShellTests/SingleInstanceTests.swift
       - native/Tests/SquurlShellTests/WindowPlacementTests.swift
+      - native/Tests/SquurlShellTests/UpdatesTests.swift
+      - native/Tests/SquurlShellTests/MainMenuTests.swift
       - native/App/scripts/smoke-debug.sh
+      - native/App/scripts/update-test.sh
   - id: keyboard.shortcuts
     area: keyboard
     title: "The keyboard: Cmd+K, Cmd+F, Cmd+1 and Cmd+2, Cmd+N, Cmd+comma, Cmd+V, Cmd+A, Delete, J and K, Escape and Space."
