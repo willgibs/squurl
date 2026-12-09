@@ -144,13 +144,15 @@ Both outcomes count as success: the folder is deleted and the id appended to `im
 
 ## Watch folders
 
-A watch folder has no entries. Each regular file directly in it (not in subfolders, in version 0) is a capture when:
+The folders Squurl watches are a setting of this Mac, kept by the app-level service (never in the library), and changed only by the person in the window through the `inbox.*` folder commands below; the rules are also in `packages/api/README.md`, "Folders Squurl watches". At most 16 folders, and the iPhone's folder beside them: the `Squurl` folder in iCloud Drive, made only when the person sets the iPhone up. A watch folder has no entries. Each regular file directly in it (never in a folder inside it) is a capture when:
 
+- it appeared after the folder was added, including while Squurl was closed (it is added at the next launch); what was there before is never added, and a folder moved to a new path starts again at the new place;
+- its name ends in one of `WATCHED_EXTENSIONS` (`packages/api/src/inbox.ts`): the eleven kinds a drop on the window takes, or `.webloc`, `.url`, or a `.txt` of at most 4,096 bytes of UTF-8 whose whole content, trimmed of white space, is one http or https address; these three become a link (`items.add` `url`, nothing fetched). Any other file is skipped without a word;
 - its name does not start with `.` and does not end in `.icloud`, `.download`, `.crdownload`, `.part` or `.tmp`;
 - its size and modification time are unchanged across two scans at least 3 seconds apart;
 - it is not already recorded in `watch-state.json` (in the local root) with the same path, inode, size and modification time.
 
-The importer sends `items.add` with one `file` input for it (`path` is the file's absolute path; the contract's `file` input has no `fileName`, so the core takes the name from the path) and `capturedAt` from its creation date, as that folder's client. Files are left where they are; removing one from the folder never removes the item. A file that fails is recorded in `watch-state.json` with the error and not retried until it changes.
+The importer sends `items.add` with one `file` input for it (`path` is the file's absolute path; the contract's `file` input has no `fileName`, so the core takes the name from the path) and `capturedAt` from its creation date, as that folder's client: each folder is its own client of kind `phone` (setup `watch_folder`, named with the folder's name) and the iPhone's folder one more (setup `iphone`, named "iPhone"), so the activity and `changes` name the source and undo works per capture. A file already in the library counts as added. With the folder's `after` set to `leave` (the default) the file stays where it is; with `trash` it moves to the Mac's Trash once the library holds its copy, and never when adding it failed. The iPhone's folder always behaves as `trash`. Removing a file from the folder never removes the item, and removing the folder from the list leaves what it added in the library. A file that fails is recorded in `watch-state.json` with the error and not retried until it changes. When a folder finishes a batch, the interface hears `inbox.arrived` with the batch's count and items.
 
 ## Contract commands
 
@@ -161,8 +163,13 @@ These are in the contract (API 0.4.0, `packages/api/src/inbox.ts`), settings sco
 | `inbox.failed` | `{} → { entries: InboxFailedEntry[] }`, newest first, at most 1000 |
 | `inbox.retry` | `{ id } → { status: "queued" }`; moves the entry back to `new/` |
 | `inbox.discard` | `{ id } → {}`; deletes it from `failed/` |
+| `inbox.folders` | `{} → { folders: WatchedFolder[], iCloudDrive }`, in the order added, the iPhone last (API 0.20.0) |
+| `inbox.addFolder` | `{ path, after? }` or `{ kind: "phone" }` `→ { folder }` |
+| `inbox.updateFolder` | `{ id, after?, path? } → { folder }`; the iPhone's folder cannot be changed |
+| `inbox.removeFolder` | `{ id } → { folder }`; what it added stays |
+| `inbox.restoreFolder` | `{ id } → { folder }`; a folder removed since the app started, as it was |
 
-Progress reuses `job.progress` with `kind: "inbox"`; no new event. `fileRoots` is a host-only core session option, not schema. Only the interface has the settings scope, so agents and the extension cannot see or touch failed entries.
+Progress reuses `job.progress` with `kind: "inbox"`; a watch folder's finished batch is `inbox.arrived` (the interface only). `fileRoots` is a host-only core session option, not schema. Only the interface has the settings scope, so agents and the extension cannot see or touch failed entries.
 
 ## Rejected alternatives
 
@@ -170,5 +177,5 @@ Progress reuses `job.progress` with `kind: "inbox"`; no new event. `fileRoots` i
 - **A database (SQLite) as the spool**: the Shortcut and iCloud Drive cannot write to it, and a crashed writer can leave it locked.
 - **Importing directly from iCloud Drive in place**: iCloud may evict or re-sync files mid-import; copying into `processing/` gives one recovery path.
 - **The native host passing payloads as data inputs at import**: base64 caps captures near 20 MB and triples memory; `fileRoots` keeps the file-path rule while reading only the spool.
-- **Moving watch-folder files into the library**: they are the user's files; a sync folder would also delete them on other devices.
+- **Moving watch-folder files to the Trash unasked**: they are the person's files, and a sync folder would also delete them on other devices. `trash` is the person's choice per folder (the default is `leave`), and happens only once the library holds the copy; only the iPhone's folder, which exists to hand saves over, always behaves as `trash`.
 - **Trusting `source` in an entry for scopes**: any same-user process can write an entry; scopes come from the root and the client set up for it, and the result is visible and undoable.

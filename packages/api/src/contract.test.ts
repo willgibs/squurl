@@ -30,6 +30,7 @@ import {
   requestTooDeep,
   requestTooLarge,
   requestValueTooLarge,
+  WATCHED_EXTENSIONS,
 } from "./index.ts";
 
 // ajv-formats ships CommonJS with a default export.
@@ -83,6 +84,36 @@ test("every command declares scope, mutation and MCP exposure, in a known namesp
     layerOf.set(noun, c.layer);
   }
   for (const name of crossesLayers) expect(commandTable[name].layer, name).toBe("service");
+});
+
+test("the folders Squurl watches are the app's alone: service, settings, never MCP or the activity", () => {
+  const names = [
+    "inbox.folders",
+    "inbox.addFolder",
+    "inbox.updateFolder",
+    "inbox.removeFolder",
+    "inbox.restoreFolder",
+  ] as const;
+  for (const name of names) {
+    expect(commandTable[name], name).toMatchObject({
+      layer: "service",
+      scope: "settings",
+      mutates: false,
+      mcp: false,
+    });
+  }
+  // The eleven a drop on the window takes, then the three forms of a web address, in one list.
+  expect(WATCHED_EXTENSIONS).toEqual([
+    ...["png", "jpg", "jpeg", "gif", "webp", "heic", "avif", "svg", "mp4", "mov", "webm"],
+    ...["webloc", "url", "txt"],
+  ]);
+  const swift = readFileSync(
+    join(ROOT, "native/Sources/SquurlModels/Generated/Commands.gen.swift"),
+    "utf8",
+  );
+  expect(swift).toContain(
+    `watchedExtensions: [String] = [${WATCHED_EXTENSIONS.map((e) => `"${e}"`).join(", ")}]`,
+  );
 });
 
 test("the layer of the 0.1 commands is the core; the service holds clients, inbox, app, extension and library.storage", () => {

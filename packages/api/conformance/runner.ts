@@ -116,6 +116,8 @@ export interface Session {
   advanceClock?(ms: number): Promise<void>;
   /** The home folder the core under test sees, when it is not the runner's own. */
   readonly home?: string;
+  /** The library's package as the app-level service sees it, when the adapter knows it. */
+  readonly library?: string;
   close(): Promise<void>;
 }
 
@@ -332,8 +334,11 @@ const show = (v: unknown): string => {
 export async function runScenario(scenario: Scenario, adapter: Adapter): Promise<ScenarioResult> {
   const clients: Record<string, ClientSpec> = { app: { kind: "app" }, ...(scenario.clients ?? {}) };
   const session = await adapter.open(clients);
-  // `${home}`: the home folder the core under test sees.
-  const vars: Vars = { home: session.home ?? homedir() };
+  // `${home}`: the home folder the core under test sees; `${library}`: its library's package.
+  const vars: Vars = {
+    home: session.home ?? homedir(),
+    ...(session.library ? { library: session.library } : {}),
+  };
   const failures: string[] = [];
   let n = 0;
   // Per client: how many of its events earlier `await` steps have looked past.

@@ -111,11 +111,11 @@ export class SwiftEmitter {
     for (const d of ir.defs.values()) {
       if (RESERVED.has(d.name)) fail(`${d.name}: the Swift runtime already uses this name in API`);
       if (d.kind === "id") {
+        // An id not written by hand in SquurlModels is generated inside API (emitDef).
         const prefix = HAND_WRITTEN_IDS[d.name];
-        if (!prefix) {
-          fail(`${d.name}: add the id type to SquurlModels/Identifiers.swift and HAND_WRITTEN_IDS`);
+        if (prefix && prefix !== d.prefix) {
+          fail(`${d.name}: schema prefix ${d.prefix}, Swift ${prefix}`);
         }
-        if (prefix !== d.prefix) fail(`${d.name}: schema prefix ${d.prefix}, Swift ${prefix}`);
       }
     }
   }
@@ -466,8 +466,10 @@ export class SwiftEmitter {
     switch (d.kind) {
       case "generic":
       case "json":
-      case "id": // hand-written in SquurlModels
         return undefined;
+      case "id":
+        if (HAND_WRITTEN_IDS[d.name]) return undefined; // hand-written in SquurlModels
+        return `${doc(d.description)}public struct ${d.name}: PrefixedID {\n    public static let prefix = ${str(d.prefix)}\n    public let rawValue: String\n    public init(unchecked rawValue: String) { self.rawValue = rawValue }\n}`;
       case "timestamp":
         return `${doc(d.description)}/// \`Date\` in Swift; coded only by \`APICoders\`.\npublic typealias ${d.name} = Date`;
       case "alias":
@@ -509,6 +511,7 @@ export class SwiftEmitter {
       urlFetchMaxRedirects: number;
       trashDaysBeforeDeletion: number;
       activityKeepDays: number;
+      watchedExtensions: readonly string[];
     },
     apiVersion: string,
   ): string {
@@ -543,6 +546,8 @@ export class SwiftEmitter {
       `    public static let trashDaysBeforeDeletion = ${limits.trashDaysBeforeDeletion}`,
       "    /// Days the activity log keeps an activity and the feed a deletion marker (ACTIVITY_KEEP_DAYS).",
       `    public static let activityKeepDays = ${limits.activityKeepDays}`,
+      "    /// The names a watched folder takes, lower case without the dot (WATCHED_EXTENSIONS).",
+      `    public static let watchedExtensions: [String] = [${limits.watchedExtensions.map(str).join(", ")}]`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",
@@ -587,11 +592,11 @@ ${names.map((n) => `    case ${str(n.type)}: return try body(${n.swift}.self)`).
     }
 }
 
-/// Hand-written id types and the prefix each schema expects.
+/// Id types (hand-written, or generated in API) and the prefix each schema expects.
 let apiIDPrefixes: [(swift: String, schema: String)] = [
 ${[...this.ir.defs.values()]
   .filter((d): d is Extract<Def, { kind: "id" }> => d.kind === "id")
-  .map((d) => `    (${d.name}.prefix, ${str(d.prefix)}),`)
+  .map((d) => `    (${HAND_WRITTEN_IDS[d.name] ? "" : "API."}${d.name}.prefix, ${str(d.prefix)}),`)
   .join("\n")}
 ]
 `;

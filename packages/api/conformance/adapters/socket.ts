@@ -26,6 +26,9 @@ import { API_VERSION } from "../../src/index.ts";
 import type { Adapter, ClientSpec } from "../runner.ts";
 import { Host, openPayload } from "./stdio.ts";
 
+/** The iPhone's folder in iCloud Drive's Shortcuts folder, under the home (as core-mock has it). */
+const PHONE_FOLDER = "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/Squurl";
+
 export interface SocketOptions {
   /** The executable, such as native/.build/debug/squurl. */
   command: string;
@@ -337,6 +340,14 @@ export function socketAdapter(options: SocketOptions): Adapter {
         // The browsers' data folders the host looks in are under its folder (`<folder>/browsers`):
         // Google Chrome's alone, as the mock finds it.
         mkdirSync(join(folder, "browsers", "Google", "Chrome"), { recursive: true });
+        // The places watched folders are checked against (core-mock's MOCK_WATCH_PLACES): the
+        // seventeen folders, a file that is not one, and iCloud Drive's Shortcuts folder with
+        // the iPhone's folder in it. The home, `/` and the library are there already.
+        for (let i = 1; i <= 17; i++) {
+          mkdirSync(join(dir, "Watch", String(i).padStart(2, "0")), { recursive: true });
+        }
+        writeFileSync(join(dir, "Watch", "note.txt"), "not a folder\n");
+        mkdirSync(join(dir, PHONE_FOLDER), { recursive: true });
         const on = await app("clients.setAccess", { agentAccess: true });
         if (on.status !== "ok") throw new Error(`agent access: ${JSON.stringify(on)}`);
         for (const [name, spec] of Object.entries(clients)) {
@@ -381,6 +392,7 @@ export function socketAdapter(options: SocketOptions): Adapter {
       }
       return {
         home: dir,
+        library: join(dir, "Conformance.squurllibrary"),
         send(client, request) {
           if (!(client in clients) && client !== "app") throw new Error(`no client ${client}`);
           const socket = onSocket.get(client);

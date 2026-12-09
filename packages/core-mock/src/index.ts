@@ -7,6 +7,14 @@ import {
 import { type MockClientSpec, MockLibrary, type MockOptions } from "./library.ts";
 
 export {
+  MOCK_HOME,
+  MOCK_PHONE_FOLDER,
+  MOCK_WATCH_PLACES,
+  MOCK_WATCHED_FOLDERS,
+  MockFolders,
+  type WatchedFolderFixture,
+} from "./folders.ts";
+export {
   EXTENSION_COMMANDS,
   type MockClient,
   type MockClientSpec,

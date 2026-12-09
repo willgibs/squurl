@@ -137,6 +137,7 @@ const READ_MERGE_MS = 60_000;
 const APP_ONLY_EVENTS: ReadonlySet<Event["event"]> = new Set([
   "client.pairingRequested",
   "client.pairingResolved",
+  "inbox.arrived",
 ]);
 
 /** The commands the app-level service lets the extension's sessions call (native-host.md). */
@@ -303,6 +304,16 @@ export class MockLibrary {
     this.app ??= { id: this.makeId<ClientID>("cli"), name: name ?? "Squurl", kind: "app" };
     if (name !== undefined) this.app.name = name;
     return this.app;
+  }
+
+  /** The home folder the app-level service sees: `${home}` in a scenario. */
+  get home(): string {
+    return this.service.folders.home;
+  }
+
+  /** The library's package as the app-level service sees it: `${library}` in a scenario. */
+  get libraryPath(): string {
+    return this.service.folders.libraryPath;
   }
 
   connect(spec: MockClientSpec = {}): MockConnection {

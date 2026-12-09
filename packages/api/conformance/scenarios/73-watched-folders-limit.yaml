@@ -1,0 +1,59 @@
+name: watched folders limit
+description: The list holds at most sixteen folders; the iPhone's folder is beside them. With sixteen, adding one already watched is refused as already watched before the limit is checked, another is refused as too many, the iPhone can still be set up, and a removed folder cannot be restored while the list is full.
+layer: service
+mockOnly: true
+covers: [inbox.addFolder, inbox.removeFolder, inbox.restoreFolder]
+steps:
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/17" }
+    save: { removed: result.folder.id }
+  - call: inbox.removeFolder
+    params: { id: "${removed}" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/01" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/02" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/03" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/04" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/05" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/06" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/07" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/08" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/09" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/10" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/11" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/12" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/13" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/14" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/15" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/16" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/16" }
+    note: already_watched comes before too_many_folders
+    expect: { error: { code: CONFLICT, details: { reason: already_watched } } }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/17" }
+    expect: { error: { code: INVALID, details: { reason: too_many_folders } } }
+  - call: inbox.restoreFolder
+    params: { id: "${removed}" }
+    expect: { error: { code: INVALID, details: { reason: too_many_folders } } }
+  - call: inbox.addFolder
+    params: { kind: phone }
+    note: the iPhone's folder does not count toward the sixteen
+    expect: { result: { folder: { kind: phone } } }
+  - call: inbox.folders
+    expect: { result: { folders: { $len: 17 } } }

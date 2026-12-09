@@ -48,11 +48,17 @@ import {
   HistoryUndoResult,
 } from "./history.ts";
 import {
+  InboxAddFolderParams,
   InboxDiscardResult,
   InboxEntryParams,
   InboxFailedParams,
   InboxFailedResult,
+  InboxFolderParams,
+  InboxFolderResult,
+  InboxFoldersParams,
+  InboxFoldersResult,
   InboxRetryResult,
+  InboxUpdateFolderParams,
 } from "./inbox.ts";
 import {
   ItemIDsParams,
@@ -607,6 +613,61 @@ export const commands = [
     summary: "Delete a failed Inbox entry and its payload.",
     params: InboxEntryParams,
     result: InboxDiscardResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.folders",
+    summary:
+      "The folders Squurl watches and the iPhone's folder, in the order they were added (the iPhone last), and whether iCloud Drive is on.",
+    params: InboxFoldersParams,
+    result: InboxFoldersResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.addFolder",
+    summary:
+      "Watches a folder (its top level, only what appears from now on), or with kind phone sets up the iPhone's folder in iCloud Drive. Refused INVALID not_a_folder, disk_root, home_folder, inside_library, phone_folder, too_many_folders or icloud_drive_off, CONFLICT already_watched or newer_settings.",
+    params: InboxAddFolderParams,
+    result: InboxFolderResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.updateFolder",
+    summary:
+      "Changes a watched folder's after or its path (checked as inbox.addFolder checks one; what is already at the new place is not added). The iPhone's folder is refused INVALID phone_fixed.",
+    params: InboxUpdateFolderParams,
+    result: InboxFolderResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.removeFolder",
+    summary:
+      "Stops watching a folder and answers its record; what it added stays in the library, and its files are left alone.",
+    params: InboxFolderParams,
+    result: InboxFolderResult,
+    scope: "settings",
+    mutates: false,
+    mcp: false,
+    layer: "service",
+  }),
+  command({
+    name: "inbox.restoreFolder",
+    summary:
+      "Brings back a folder removed since the app started, as it was: its id, count, client and what it had seen. Refused NOT_FOUND, CONFLICT already_watched or INVALID too_many_folders.",
+    params: InboxFolderParams,
+    result: InboxFolderResult,
     scope: "settings",
     mutates: false,
     mcp: false,

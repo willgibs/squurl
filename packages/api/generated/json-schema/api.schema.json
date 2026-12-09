@@ -738,6 +738,7 @@
       "x-id-prefix": "cli"
     },
     "ClientKind": {
+      "description": "app: the Squurl window. agent: an agent app over MCP. extension: the browser extension. cli: the command line. phone: a capture source that only adds, the iPhone or a folder Squurl watches; its record's setup (iphone or watch_folder) says which.",
       "enum": [
         "app",
         "agent",
@@ -1592,7 +1593,7 @@
       "type": "string"
     },
     "Event": {
-      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.",
+      "description": "changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.",
       "oneOf": [
         {
           "$ref": "#/$defs/ChangesEvent"
@@ -1617,6 +1618,9 @@
         },
         {
           "$ref": "#/$defs/ClientPairingResolvedEvent"
+        },
+        {
+          "$ref": "#/$defs/InboxArrivedEvent"
         }
       ]
     },
@@ -1788,6 +1792,14 @@
       "pattern": "^https?:\\/\\/[^/?#\\\\\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]+([/?#][^\\x00-\\x20\\x7f-\\x9f\\u2028\\u2029]*)?$",
       "type": "string"
     },
+    "ICloudDrive": {
+      "description": "Whether iCloud Drive's Shortcuts folder is on this Mac, which the iPhone's saves need.",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "type": "string"
+    },
     "ImageText": {
       "properties": {
         "id": {
@@ -1816,6 +1828,66 @@
         "text",
         "truncated",
         "languages"
+      ],
+      "type": "object"
+    },
+    "InboxAddFolderParams": {
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/WatchedFolderAfter"
+        },
+        "kind": {
+          "$ref": "#/$defs/WatchedFolderKind"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "InboxArrivedEvent": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "count": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "event": {
+          "const": "inbox.arrived",
+          "type": "string"
+        },
+        "folderId": {
+          "$ref": "#/$defs/WatchedFolderID"
+        },
+        "itemIds": {
+          "items": {
+            "$ref": "#/$defs/ItemID"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/$defs/WatchedFolderKind"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "event",
+        "at",
+        "folderId",
+        "name",
+        "kind",
+        "count",
+        "itemIds"
       ],
       "type": "object"
     },
@@ -1922,6 +1994,51 @@
       ],
       "type": "object"
     },
+    "InboxFolderParams": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/WatchedFolderID"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "InboxFolderResult": {
+      "properties": {
+        "folder": {
+          "$ref": "#/$defs/WatchedFolder"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "type": "object"
+    },
+    "InboxFoldersParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "InboxFoldersResult": {
+      "properties": {
+        "folders": {
+          "items": {
+            "$ref": "#/$defs/WatchedFolder"
+          },
+          "maxItems": 17,
+          "type": "array"
+        },
+        "iCloudDrive": {
+          "$ref": "#/$defs/ICloudDrive"
+        }
+      },
+      "required": [
+        "folders",
+        "iCloudDrive"
+      ],
+      "type": "object"
+    },
     "InboxRetryResult": {
       "properties": {
         "status": {
@@ -1941,6 +2058,25 @@
         "phone"
       ],
       "type": "string"
+    },
+    "InboxUpdateFolderParams": {
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/WatchedFolderAfter"
+        },
+        "id": {
+          "$ref": "#/$defs/WatchedFolderID"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
     },
     "Item": {
       "properties": {
@@ -3982,6 +4118,96 @@
         "message"
       ],
       "type": "object"
+    },
+    "WatchedFolder": {
+      "description": "A folder Squurl watches: only its top level, and only what appears after it was added (including what appeared while Squurl was closed).",
+      "properties": {
+        "added": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "after": {
+          "$ref": "#/$defs/WatchedFolderAfter"
+        },
+        "clientId": {
+          "$ref": "#/$defs/ClientID"
+        },
+        "displayPath": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/WatchedFolderID"
+        },
+        "kind": {
+          "$ref": "#/$defs/WatchedFolderKind"
+        },
+        "lastArrivedAt": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "name": {
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "screenshots": {
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/$defs/WatchedFolderState"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "displayPath",
+        "name",
+        "after",
+        "kind",
+        "state",
+        "added",
+        "screenshots",
+        "clientId"
+      ],
+      "type": "object"
+    },
+    "WatchedFolderAfter": {
+      "description": "What happens to a file once the library holds its copy: leave keeps it where it is; trash moves it to the Mac's Trash, never when adding it failed. The iPhone's folder is always trash.",
+      "enum": [
+        "leave",
+        "trash"
+      ],
+      "type": "string"
+    },
+    "WatchedFolderID": {
+      "description": "A folder Squurl watches: \"wf_\" and a 26-character ULID.",
+      "pattern": "^wf_[0-7][0-9A-HJKMNP-TV-Z]{25}$",
+      "type": "string",
+      "x-id-prefix": "wf"
+    },
+    "WatchedFolderKind": {
+      "description": "folder: a folder the person chose. phone: the iPhone's folder in iCloud Drive.",
+      "enum": [
+        "folder",
+        "phone"
+      ],
+      "type": "string"
+    },
+    "WatchedFolderState": {
+      "description": "watching: Squurl adds what appears in it. missing: the folder is not there (moved, deleted, its disk or iCloud Drive gone). denied: macOS does not let Squurl read it.",
+      "enum": [
+        "watching",
+        "missing",
+        "denied"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema"

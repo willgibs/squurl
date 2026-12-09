@@ -97,6 +97,7 @@ ${checkable.map((d) => `export type ${d.name}Ok = Assert<Same<T.${d.name}, z.inf
         urlFetchMaxRedirects: src.URL_FETCH_MAX_REDIRECTS,
         trashDaysBeforeDeletion: src.TRASH_DAYS_BEFORE_DELETION,
         activityKeepDays: src.ACTIVITY_KEEP_DAYS,
+        watchedExtensions: src.WATCHED_EXTENSIONS,
       },
       src.API_VERSION,
     ),

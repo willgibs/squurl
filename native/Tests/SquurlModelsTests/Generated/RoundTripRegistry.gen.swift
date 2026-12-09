@@ -61,13 +61,19 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "HistoryUndoParams": return try body(API.HistoryUndoParams.self)
     case "HistoryUndoResult": return try body(API.HistoryUndoResult.self)
     case "ImageText": return try body(API.ImageText.self)
+    case "InboxAddFolderParams": return try body(API.InboxAddFolderParams.self)
     case "InboxDiscardResult": return try body(API.InboxDiscardResult.self)
     case "InboxEntryParams": return try body(API.InboxEntryParams.self)
     case "InboxFailedEntry": return try body(API.InboxFailedEntry.self)
     case "InboxFailedInput": return try body(API.InboxFailedInput.self)
     case "InboxFailedParams": return try body(API.InboxFailedParams.self)
     case "InboxFailedResult": return try body(API.InboxFailedResult.self)
+    case "InboxFolderParams": return try body(API.InboxFolderParams.self)
+    case "InboxFolderResult": return try body(API.InboxFolderResult.self)
+    case "InboxFoldersParams": return try body(API.InboxFoldersParams.self)
+    case "InboxFoldersResult": return try body(API.InboxFoldersResult.self)
     case "InboxRetryResult": return try body(API.InboxRetryResult.self)
+    case "InboxUpdateFolderParams": return try body(API.InboxUpdateFolderParams.self)
     case "Item": return try body(API.Item.self)
     case "ItemFilter": return try body(API.ItemFilter.self)
     case "ItemIDsParams": return try body(API.ItemIDsParams.self)
@@ -123,6 +129,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "UpsertOutcome": return try body(API.UpsertOutcome.self)
     case "UpsertRecord": return try body(API.UpsertRecord.self)
     case "ValidationIssue": return try body(API.ValidationIssue.self)
+    case "WatchedFolder": return try body(API.WatchedFolder.self)
     case "request:library.info": return try body(API.RequestEnvelope<API.LibraryInfoParams>.self)
     case "response:library.info": return try body(API.ResponseEnvelope<API.LibraryInfoResult>.self)
     case "request:items.query": return try body(API.RequestEnvelope<API.ItemsQueryParams>.self)
@@ -213,6 +220,16 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     case "response:inbox.retry": return try body(API.ResponseEnvelope<API.InboxRetryResult>.self)
     case "request:inbox.discard": return try body(API.RequestEnvelope<API.InboxEntryParams>.self)
     case "response:inbox.discard": return try body(API.ResponseEnvelope<API.InboxDiscardResult>.self)
+    case "request:inbox.folders": return try body(API.RequestEnvelope<API.InboxFoldersParams>.self)
+    case "response:inbox.folders": return try body(API.ResponseEnvelope<API.InboxFoldersResult>.self)
+    case "request:inbox.addFolder": return try body(API.RequestEnvelope<API.InboxAddFolderParams>.self)
+    case "response:inbox.addFolder": return try body(API.ResponseEnvelope<API.InboxFolderResult>.self)
+    case "request:inbox.updateFolder": return try body(API.RequestEnvelope<API.InboxUpdateFolderParams>.self)
+    case "response:inbox.updateFolder": return try body(API.ResponseEnvelope<API.InboxFolderResult>.self)
+    case "request:inbox.removeFolder": return try body(API.RequestEnvelope<API.InboxFolderParams>.self)
+    case "response:inbox.removeFolder": return try body(API.ResponseEnvelope<API.InboxFolderResult>.self)
+    case "request:inbox.restoreFolder": return try body(API.RequestEnvelope<API.InboxFolderParams>.self)
+    case "response:inbox.restoreFolder": return try body(API.ResponseEnvelope<API.InboxFolderResult>.self)
     case "request:app.info": return try body(API.RequestEnvelope<API.AppInfoParams>.self)
     case "response:app.info": return try body(API.ResponseEnvelope<API.AppInfoResult>.self)
     case "request:library.storage": return try body(API.RequestEnvelope<API.LibraryStorageParams>.self)
@@ -225,7 +242,7 @@ func withAPIType<R>(named name: String, _ body: (any APIPayload.Type) throws -> 
     }
 }
 
-/// Hand-written id types and the prefix each schema expects.
+/// Id types (hand-written, or generated in API) and the prefix each schema expects.
 let apiIDPrefixes: [(swift: String, schema: String)] = [
     (ActivityID.prefix, "act"),
     (BatchID.prefix, "bat"),
@@ -234,4 +251,5 @@ let apiIDPrefixes: [(swift: String, schema: String)] = [
     (ItemID.prefix, "itm"),
     (LibraryID.prefix, "lib"),
     (TagID.prefix, "tag"),
+    (API.WatchedFolderID.prefix, "wf"),
 ]

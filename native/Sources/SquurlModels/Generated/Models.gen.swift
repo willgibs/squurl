@@ -951,6 +951,7 @@ extension API {
         }
     }
 
+    /// app: the Squurl window. agent: an agent app over MCP. extension: the browser extension. cli: the command line. phone: a capture source that only adds, the iPhone or a folder Squurl watches; its record's setup (iphone or watch_folder) says which.
     public enum ClientKind: String, Codable, Hashable, Sendable, CaseIterable {
         case app = "app"
         case agent = "agent"
@@ -2006,7 +2007,7 @@ extension API {
         case rateLimited = "RATE_LIMITED"
     }
 
-    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one.
+    /// changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one.
     /// Discriminated by `event`.
     public enum Event: APIPayload {
         case changes(ChangesEvent)
@@ -2017,6 +2018,7 @@ extension API {
         case clientPresence(ClientPresenceEvent)
         case clientPairingRequested(ClientPairingRequestedEvent)
         case clientPairingResolved(ClientPairingResolvedEvent)
+        case inboxArrived(InboxArrivedEvent)
 
         private enum DiscriminatorKey: String, CodingKey { case event }
 
@@ -2031,6 +2033,7 @@ extension API {
             case .clientPresence: "client.presence"
             case .clientPairingRequested: "client.pairingRequested"
             case .clientPairingResolved: "client.pairingResolved"
+            case .inboxArrived: "inbox.arrived"
             }
         }
 
@@ -2046,10 +2049,11 @@ extension API {
             case "client.presence": self = .clientPresence(try ClientPresenceEvent(from: decoder))
             case "client.pairingRequested": self = .clientPairingRequested(try ClientPairingRequestedEvent(from: decoder))
             case "client.pairingResolved": self = .clientPairingResolved(try ClientPairingResolvedEvent(from: decoder))
+            case "inbox.arrived": self = .inboxArrived(try InboxArrivedEvent(from: decoder))
             default:
                 throw DecodingError.dataCorruptedError(
                     forKey: .event, in: c,
-                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved")
+                    debugDescription: "unknown event \"\(tag)\"; expected one of changes, job.progress, agent.activity, media.ready, analysis.ready, client.presence, client.pairingRequested, client.pairingResolved, inbox.arrived")
             }
         }
 
@@ -2065,6 +2069,7 @@ extension API {
             case .clientPresence(let v): try v.encode(to: encoder)
             case .clientPairingRequested(let v): try v.encode(to: encoder)
             case .clientPairingResolved(let v): try v.encode(to: encoder)
+            case .inboxArrived(let v): try v.encode(to: encoder)
             }
         }
 
@@ -2078,6 +2083,7 @@ extension API {
             case .clientPresence(let v): v.validate(at: path, into: &issues)
             case .clientPairingRequested(let v): v.validate(at: path, into: &issues)
             case .clientPairingResolved(let v): v.validate(at: path, into: &issues)
+            case .inboxArrived(let v): v.validate(at: path, into: &issues)
             }
         }
     }
@@ -2315,6 +2321,12 @@ extension API {
     /// An http or https URL with a host.
     public typealias HttpUrl = String
 
+    /// Whether iCloud Drive's Shortcuts folder is on this Mac, which the iPhone's saves need.
+    public enum ICloudDrive: String, Codable, Hashable, Sendable, CaseIterable {
+        case on = "on"
+        case off = "off"
+    }
+
     public struct ImageText: APIPayload {
         public var id: ItemID
         public var text: String
@@ -2334,6 +2346,69 @@ extension API {
             for (i0, e0) in self.languages.enumerated() {
                 APICheck.string(e0, at: path + ".languages" + "[\(i0)]", min: 2, max: 35, into: &issues)
             }
+        }
+    }
+
+    public struct InboxAddFolderParams: APIPayload {
+        public var kind: WatchedFolderKind?
+        public var path: String?
+        public var after: WatchedFolderAfter?
+
+        public init(kind: WatchedFolderKind? = nil, path: String? = nil, after: WatchedFolderAfter? = nil) {
+            self.kind = kind
+            self.path = path
+            self.after = after
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case kind
+            case path
+            case after
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.kind = try c.decodeAbsentOrValue(WatchedFolderKind.self, forKey: .kind)
+            self.path = try c.decodeAbsentOrValue(String.self, forKey: .path)
+            self.after = try c.decodeAbsentOrValue(WatchedFolderAfter.self, forKey: .after)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(kind, forKey: .kind)
+            try c.encodeIfPresent(path, forKey: .path)
+            try c.encodeIfPresent(after, forKey: .after)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.path {
+                APICheck.string(v, at: path + ".path", min: 1, max: 1024, into: &issues)
+            }
+        }
+    }
+
+    /// A case of `Event` (event = "inbox.arrived").
+    public struct InboxArrivedEvent: APIPayload {
+        public var at: Date
+        public var folderId: WatchedFolderID
+        public var name: String
+        public var kind: WatchedFolderKind
+        public var count: Int
+        public var itemIds: [ItemID]
+
+        public init(at: Date, folderId: WatchedFolderID, name: String, kind: WatchedFolderKind, count: Int, itemIds: [ItemID]) {
+            self.at = at
+            self.folderId = folderId
+            self.name = name
+            self.kind = kind
+            self.count = count
+            self.itemIds = itemIds
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 255, into: &issues)
+            APICheck.number(Double(self.count), at: path + ".count", min: 1, max: 9007199254740991, into: &issues)
+            APICheck.count(self.itemIds.count, at: path + ".itemIds", max: 1000, into: &issues)
         }
     }
 
@@ -2472,6 +2547,55 @@ extension API {
         }
     }
 
+    public struct InboxFolderParams: APIPayload {
+        public var id: WatchedFolderID
+
+        public init(id: WatchedFolderID) {
+            self.id = id
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct InboxFolderResult: APIPayload {
+        public var folder: WatchedFolder
+
+        public init(folder: WatchedFolder) {
+            self.folder = folder
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            self.folder.validate(at: path + ".folder", into: &issues)
+        }
+    }
+
+    public struct InboxFoldersParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct InboxFoldersResult: APIPayload {
+        public var folders: [WatchedFolder]
+        public var iCloudDrive: ICloudDrive
+
+        public init(folders: [WatchedFolder], iCloudDrive: ICloudDrive) {
+            self.folders = folders
+            self.iCloudDrive = iCloudDrive
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.folders.count, at: path + ".folders", max: 17, into: &issues)
+            for (i0, e0) in self.folders.enumerated() {
+                e0.validate(at: path + ".folders" + "[\(i0)]", into: &issues)
+            }
+        }
+    }
+
     public struct InboxRetryResult: APIPayload {
         public var status: String
 
@@ -2488,6 +2612,44 @@ extension API {
     public enum InboxSource: String, Codable, Hashable, Sendable, CaseIterable {
         case `extension` = "extension"
         case phone = "phone"
+    }
+
+    public struct InboxUpdateFolderParams: APIPayload {
+        public var id: WatchedFolderID
+        public var after: WatchedFolderAfter?
+        public var path: String?
+
+        public init(id: WatchedFolderID, after: WatchedFolderAfter? = nil, path: String? = nil) {
+            self.id = id
+            self.after = after
+            self.path = path
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case after
+            case path
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(WatchedFolderID.self, forKey: .id)
+            self.after = try c.decodeAbsentOrValue(WatchedFolderAfter.self, forKey: .after)
+            self.path = try c.decodeAbsentOrValue(String.self, forKey: .path)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encodeIfPresent(after, forKey: .after)
+            try c.encodeIfPresent(path, forKey: .path)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            if let v = self.path {
+                APICheck.string(v, at: path + ".path", min: 1, max: 1024, into: &issues)
+            }
+        }
     }
 
     public struct Item: APIPayload {
@@ -4905,6 +5067,112 @@ extension API {
             APICheck.string(self.path, at: path + ".path", max: 500, into: &issues)
             APICheck.string(self.message, at: path + ".message", max: 500, into: &issues)
         }
+    }
+
+    /// A folder Squurl watches: only its top level, and only what appears after it was added (including what appeared while Squurl was closed).
+    public struct WatchedFolder: APIPayload {
+        public var id: WatchedFolderID
+        public var path: String
+        public var displayPath: String
+        public var name: String
+        public var after: WatchedFolderAfter
+        public var kind: WatchedFolderKind
+        public var state: WatchedFolderState
+        public var lastArrivedAt: Date?
+        public var added: Int
+        public var screenshots: Bool
+        public var clientId: ClientID
+
+        public init(id: WatchedFolderID, path: String, displayPath: String, name: String, after: WatchedFolderAfter, kind: WatchedFolderKind, state: WatchedFolderState, lastArrivedAt: Date? = nil, added: Int, screenshots: Bool, clientId: ClientID) {
+            self.id = id
+            self.path = path
+            self.displayPath = displayPath
+            self.name = name
+            self.after = after
+            self.kind = kind
+            self.state = state
+            self.lastArrivedAt = lastArrivedAt
+            self.added = added
+            self.screenshots = screenshots
+            self.clientId = clientId
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case id
+            case path
+            case displayPath
+            case name
+            case after
+            case kind
+            case state
+            case lastArrivedAt
+            case added
+            case screenshots
+            case clientId
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(WatchedFolderID.self, forKey: .id)
+            self.path = try c.decode(String.self, forKey: .path)
+            self.displayPath = try c.decode(String.self, forKey: .displayPath)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.after = try c.decode(WatchedFolderAfter.self, forKey: .after)
+            self.kind = try c.decode(WatchedFolderKind.self, forKey: .kind)
+            self.state = try c.decode(WatchedFolderState.self, forKey: .state)
+            self.lastArrivedAt = try c.decodeAbsentOrValue(Date.self, forKey: .lastArrivedAt)
+            self.added = try c.decode(Int.self, forKey: .added)
+            self.screenshots = try c.decode(Bool.self, forKey: .screenshots)
+            self.clientId = try c.decode(ClientID.self, forKey: .clientId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(id, forKey: .id)
+            try c.encode(path, forKey: .path)
+            try c.encode(displayPath, forKey: .displayPath)
+            try c.encode(name, forKey: .name)
+            try c.encode(after, forKey: .after)
+            try c.encode(kind, forKey: .kind)
+            try c.encode(state, forKey: .state)
+            try c.encodeIfPresent(lastArrivedAt, forKey: .lastArrivedAt)
+            try c.encode(added, forKey: .added)
+            try c.encode(screenshots, forKey: .screenshots)
+            try c.encode(clientId, forKey: .clientId)
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.string(self.path, at: path + ".path", min: 1, max: 1024, into: &issues)
+            APICheck.string(self.displayPath, at: path + ".displayPath", min: 1, max: 1024, into: &issues)
+            APICheck.string(self.name, at: path + ".name", min: 1, max: 255, into: &issues)
+            APICheck.number(Double(self.added), at: path + ".added", min: 0, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    /// What happens to a file once the library holds its copy: leave keeps it where it is; trash moves it to the Mac's Trash, never when adding it failed. The iPhone's folder is always trash.
+    public enum WatchedFolderAfter: String, Codable, Hashable, Sendable, CaseIterable {
+        case leave = "leave"
+        case trash = "trash"
+    }
+
+    /// A folder Squurl watches: "wf_" and a 26-character ULID.
+    public struct WatchedFolderID: PrefixedID {
+        public static let prefix = "wf"
+        public let rawValue: String
+        public init(unchecked rawValue: String) { self.rawValue = rawValue }
+    }
+
+    /// folder: a folder the person chose. phone: the iPhone's folder in iCloud Drive.
+    public enum WatchedFolderKind: String, Codable, Hashable, Sendable, CaseIterable {
+        case folder = "folder"
+        case phone = "phone"
+    }
+
+    /// watching: Squurl adds what appears in it. missing: the folder is not there (moved, deleted, its disk or iCloud Drive gone). denied: macOS does not let Squurl read it.
+    public enum WatchedFolderState: String, Codable, Hashable, Sendable, CaseIterable {
+        case watching = "watching"
+        case missing = "missing"
+        case denied = "denied"
     }
 
     /// Compiled once; patterns come from the Zod schemas (as written, and in ICU's spelling).

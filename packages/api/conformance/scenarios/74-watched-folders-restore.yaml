@@ -1,0 +1,39 @@
+name: watched folders restore
+description: A folder removed since the app started comes back as it was, with its id, after, count and client; restoring twice, or an id never removed, is NOT_FOUND, and a folder whose place was added again cannot be restored.
+layer: service
+mockOnly: true
+covers: [inbox.removeFolder, inbox.restoreFolder, inbox.folders]
+steps:
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/01", after: trash }
+    save: { first: result.folder }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/02" }
+    save: { second: result.folder.id }
+  - call: inbox.removeFolder
+    params: { id: "${first.id}" }
+    expect: { result: { folder: { $eq: "${first}" } } }
+  - call: inbox.folders
+    expect: { result: { folders: [{ id: "${second}" }] } }
+  - call: inbox.restoreFolder
+    params: { id: wf_01JD3R5V8Q2W6Y9Z0A1B2C3D4E }
+    note: never removed
+    expect: { error: { code: NOT_FOUND } }
+  - call: inbox.restoreFolder
+    params: { id: "${first.id}" }
+    expect: { result: { folder: { $eq: "${first}" } } }
+  - call: inbox.restoreFolder
+    params: { id: "${first.id}" }
+    note: it is on the list again, no longer removed
+    expect: { error: { code: NOT_FOUND } }
+  - call: inbox.folders
+    note: back at the end of the list, in the order of its return
+    expect: { result: { folders: [{ id: "${second}" }, { $eq: "${first}" }] } }
+  - call: inbox.removeFolder
+    params: { id: "${first.id}" }
+  - call: inbox.addFolder
+    params: { path: "${home}/Watch/01" }
+    expect: { result: { folder: { id: { $not: "${first.id}" }, after: leave } } }
+  - call: inbox.restoreFolder
+    params: { id: "${first.id}" }
+    expect: { error: { code: CONFLICT, details: { reason: already_watched } } }

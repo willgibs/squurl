@@ -204,6 +204,7 @@ export interface ChangesEvent {
 /** A client of the core: "cli_" and a 26-character ULID. */
 export type ClientID = string & z.$brand<"ClientID">;
 
+/** app: the Squurl window. agent: an agent app over MCP. extension: the browser extension. cli: the command line. phone: a capture source that only adds, the iPhone or a folder Squurl watches; its record's setup (iphone or watch_folder) says which. */
 export type ClientKind = "app" | "agent" | "extension" | "cli" | "phone";
 export const ClientKindValues = ["app", "agent", "extension", "cli", "phone"] as const;
 
@@ -450,8 +451,8 @@ export type Cursor = string;
 export type ErrorCode = "INVALID" | "UNKNOWN_COMMAND" | "NOT_FOUND" | "CONFLICT" | "SCOPE_DENIED" | "CURSOR_EXPIRED" | "LIBRARY_LOCKED" | "APP_NOT_RUNNING" | "INTERNAL" | "ACCESS_DENIED" | "FETCH_FAILED" | "RATE_LIMITED";
 export const ErrorCodeValues = ["INVALID", "UNKNOWN_COMMAND", "NOT_FOUND", "CONFLICT", "SCOPE_DENIED", "CURSOR_EXPIRED", "LIBRARY_LOCKED", "APP_NOT_RUNNING", "INTERNAL", "ACCESS_DENIED", "FETCH_FAILED", "RATE_LIMITED"] as const;
 
-/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). Events are hints: a client must stay correct if it misses one. */
-export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent;
+/** changes: the change feed moved. job.progress: background work advanced. agent.activity: an agent ran a command. media.ready: derived media for items became available. analysis.ready: items' palette, picture text and labels were read. client.presence: a client other than the app connected or disconnected (the interface only). client.pairingRequested and client.pairingResolved: a pairing request arrived or left pending (the interface only, never agents). inbox.arrived: a watched folder or the iPhone's folder finished a batch of arrivals (the interface only, never agents; no replay: what arrived while the window was closed is read from inbox.folders' added). Events are hints: a client must stay correct if it misses one. */
+export type Event = ChangesEvent | JobProgressEvent | AgentActivityEvent | MediaReadyEvent | AnalysisReadyEvent | ClientPresenceEvent | ClientPairingRequestedEvent | ClientPairingResolvedEvent | InboxArrivedEvent;
 
 /** Why no browser can be turned on or off: transient_place, the app runs from a place that will vanish. */
 export type ExtensionBlocked = "transient_place";
@@ -510,11 +511,31 @@ export interface HistoryUndoResult {
 /** An http or https URL with a host. */
 export type HttpUrl = string;
 
+/** Whether iCloud Drive's Shortcuts folder is on this Mac, which the iPhone's saves need. */
+export type ICloudDrive = "on" | "off";
+export const ICloudDriveValues = ["on", "off"] as const;
+
 export interface ImageText {
   id: ItemID;
   text: string;
   truncated: boolean;
   languages: string[];
+}
+
+export interface InboxAddFolderParams {
+  kind?: WatchedFolderKind | undefined;
+  path?: string | undefined;
+  after?: WatchedFolderAfter | undefined;
+}
+
+export interface InboxArrivedEvent {
+  event: "inbox.arrived";
+  at: Timestamp;
+  folderId: WatchedFolderID;
+  name: string;
+  kind: WatchedFolderKind;
+  count: number;
+  itemIds: ItemID[];
 }
 
 export type InboxDiscardResult = Record<string, never>;
@@ -550,6 +571,21 @@ export interface InboxFailedResult {
   entries: InboxFailedEntry[];
 }
 
+export interface InboxFolderParams {
+  id: WatchedFolderID;
+}
+
+export interface InboxFolderResult {
+  folder: WatchedFolder;
+}
+
+export type InboxFoldersParams = Record<string, never>;
+
+export interface InboxFoldersResult {
+  folders: WatchedFolder[];
+  iCloudDrive: ICloudDrive;
+}
+
 export interface InboxRetryResult {
   status: "queued";
 }
@@ -557,6 +593,12 @@ export interface InboxRetryResult {
 /** Who wrote the entry: the browser extension (local root) or the phone (iCloud root). */
 export type InboxSource = "extension" | "phone";
 export const InboxSourceValues = ["extension", "phone"] as const;
+
+export interface InboxUpdateFolderParams {
+  id: WatchedFolderID;
+  after?: WatchedFolderAfter | undefined;
+  path?: string | undefined;
+}
 
 export interface Item {
   id: ItemID;
@@ -1071,3 +1113,33 @@ export interface ValidationIssue {
   path: string;
   message: string;
 }
+
+/** A folder Squurl watches: only its top level, and only what appears after it was added (including what appeared while Squurl was closed). */
+export interface WatchedFolder {
+  id: WatchedFolderID;
+  path: string;
+  displayPath: string;
+  name: string;
+  after: WatchedFolderAfter;
+  kind: WatchedFolderKind;
+  state: WatchedFolderState;
+  lastArrivedAt?: Timestamp | undefined;
+  added: number;
+  screenshots: boolean;
+  clientId: ClientID;
+}
+
+/** What happens to a file once the library holds its copy: leave keeps it where it is; trash moves it to the Mac's Trash, never when adding it failed. The iPhone's folder is always trash. */
+export type WatchedFolderAfter = "leave" | "trash";
+export const WatchedFolderAfterValues = ["leave", "trash"] as const;
+
+/** A folder Squurl watches: "wf_" and a 26-character ULID. */
+export type WatchedFolderID = string & z.$brand<"WatchedFolderID">;
+
+/** folder: a folder the person chose. phone: the iPhone's folder in iCloud Drive. */
+export type WatchedFolderKind = "folder" | "phone";
+export const WatchedFolderKindValues = ["folder", "phone"] as const;
+
+/** watching: Squurl adds what appears in it. missing: the folder is not there (moved, deleted, its disk or iCloud Drive gone). denied: macOS does not let Squurl read it. */
+export type WatchedFolderState = "watching" | "missing" | "denied";
+export const WatchedFolderStateValues = ["watching", "missing", "denied"] as const;
