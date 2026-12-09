@@ -41,6 +41,8 @@ import Testing
         #expect(
             entries(menu.items[0].submenu) == [
                 Entry("About Squurl", "orderFrontStandardAboutPanel:"),
+                Entry("Check for Updates…", "checkForUpdates:"),
+                Entry("Restart to Update", "restartToUpdate:"),
                 Entry("Settings…", "showSettings:", ",", .command),
                 Entry("Hide Squurl", "hide:", "h", .command),
                 Entry("Hide Others", "hideOtherApplications:", "h", [.command, .option]),
@@ -67,9 +69,11 @@ import Testing
                 Entry("Zoom", "performZoom:"),
                 Entry("Bring All to Front", "arrangeInFront:"),
             ])
-        // No targets except Settings…: every item goes to the first responder.
+        // No targets except Settings… and the two update items: every item goes to the first
+        // responder.
+        let targeted = ["Settings…", "Check for Updates…", "Restart to Update"]
         for item in menu.items.flatMap({ $0.submenu?.items ?? [] })
-        where item.title != "Settings…" {
+        where !targeted.contains(item.title) {
             #expect(item.target == nil)
         }
     }
@@ -78,7 +82,8 @@ import Testing
         let app = try #require(MainMenu.make().items[0].submenu)
         #expect(
             app.items.map { $0.isSeparatorItem ? "-" : $0.title } == [
-                "About Squurl", "-", "Settings\u{2026}", "-", "Hide Squurl", "Hide Others",
+                "About Squurl", "Check for Updates\u{2026}", "Restart to Update", "-",
+                "Settings\u{2026}", "-", "Hide Squurl", "Hide Others",
                 "Show All", "-", "Quit Squurl",
             ])
     }

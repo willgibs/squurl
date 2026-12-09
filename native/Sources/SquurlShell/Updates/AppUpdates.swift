@@ -104,7 +104,7 @@ public final class AppUpdates {
     public func dismissNote(_ version: String) {
         record.noteDismissed = version
         file?.save(record)
-        change { $0.noteDismissed = $0.available != nil && $0.available == version }
+        change { _ in }
     }
 
     /// `shell.acknowledgeUpdated`: the page has said that Squurl was updated.
@@ -227,6 +227,7 @@ public final class AppUpdates {
     private func change(_ body: (inout UpdateState) -> Void) {
         var next = state
         body(&next)
+        next.noteDismissed = next.available != nil && record.noteDismissed == next.available
         guard next != state else { return }
         state = next
         #if DEBUG

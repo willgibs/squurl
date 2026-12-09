@@ -84,7 +84,7 @@ extension SparkleEngine: SPUUpdaterDelegate {
     }
 }
 
-/// Answers the framework without a window. `SPUStandardUserDriver` is never made.
+/// Answers the framework without a window: the framework's own user driver is never made.
 @MainActor
 final class QuietDriver: NSObject, SPUUserDriver {
     weak var engine: SparkleEngine?

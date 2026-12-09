@@ -1,7 +1,17 @@
 import Foundation
 
 extension AppUpdates {
-    struct Empty: Decodable {}
+    /// `{}`: an object, whatever it holds; `null`, an array or a number is refused.
+    struct Empty: Decodable {
+        private struct Key: CodingKey {
+            var stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        init(from decoder: any Decoder) throws { _ = try decoder.container(keyedBy: Key.self) }
+    }
     struct Automatic: Decodable { var on: Bool }
     struct Note: Decodable { var version: String }
 
