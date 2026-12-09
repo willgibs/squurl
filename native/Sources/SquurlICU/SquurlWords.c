@@ -7,8 +7,9 @@
 // character of the Halfwidth and Fullwidth Forms block as its compatibility form (NFKC, with the
 // voicing marks that follow it); any other character composed (NFC) with the marks that follow
 // it, and then a Hangul syllable as its jamo, a letter of the five scripts whose marks are
-// ignored as its canonical decomposition; and every character with its case folded. The second splits what that gives into words, each with the place (in bytes) of
-// the characters it came from.
+// ignored as its canonical decomposition; and every character with its case folded. The second
+// splits what that gives into words, each with the place (in bytes) of the characters it came
+// from.
 
 #include "SquurlICU.h"
 
@@ -142,7 +143,7 @@ static int is_mark(UChar32 c) {
         || type == U_ENCLOSING_MARK;
 }
 
-// A character and the marks after it, composed (NFC) through CoreFoundation, each character of
+// A character and the marks after it, composed (NFC) through ICU, each character of
 // that read by `push_character`. When composition changes nothing, each keeps its own place;
 // otherwise each is placed at the whole run. `ends[k]` is the byte after `run[k]`.
 static int push_composed(
@@ -199,8 +200,10 @@ static int read_points(const char *text, int32_t length, Placed *p) {
             if (!push_composed(p, run, ends, n, start)) return 0;
             continue;
         }
-        // A full-width or half-width form, with the voicing marks after it (at most eight),
-        // read as its compatibility form: `ｶﾞ` and `ｶ` followed by U+3099 are `ガ`.
+        // A full-width or half-width form, with the half-width voicing marks after it (at most
+        // eight; after a half-width kana, U+FF65 to U+FF9F, the combining ones too), read as its
+        // compatibility form: `ｶﾞ` and `ｶ` followed by U+3099 are `ガ`.
+        int kana = c >= 0xFF65 && c <= 0xFF9F;
         UChar units[2 * 9];
         int32_t count = 0;
         U16_APPEND_UNSAFE(units, count, c);
@@ -208,7 +211,8 @@ static int read_points(const char *text, int32_t length, Placed *p) {
             int32_t next = i;
             UChar32 mark;
             U8_NEXT(text, next, length, mark);
-            if (mark != 0xFF9E && mark != 0xFF9F && mark != 0x3099 && mark != 0x309A) break;
+            if (mark != 0xFF9E && mark != 0xFF9F && !(kana && (mark == 0x3099 || mark == 0x309A)))
+                break;
             U16_APPEND_UNSAFE(units, count, mark);
             i = next;
         }

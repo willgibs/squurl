@@ -16,7 +16,9 @@ const UNSPACED =
 /** Arabic tatweel only stretches a word. */
 const TATWEEL = "\u0640";
 const WIDTH_FORM = /[\uff00-\uffef]/u;
-/** The voicing marks, half-width and combining, that a width form takes with it. */
+const HALF_WIDTH_VOICING = /[\uff9e\uff9f]/u;
+/** A half-width kana (U+FF65 to U+FF9F) also takes the combining voicing marks with it. */
+const HALF_WIDTH_KANA = /[\uff65-\uff9f]/u;
 const VOICING = /[\uff9e\uff9f\u3099\u309a]/u;
 /** The most marks composed with one character: Unicode's stream-safe bound. */
 const MOST_MARKS = 30;
@@ -51,8 +53,8 @@ function readCharacter(c: string, start: number, end: number, out: Placed[]): vo
 }
 
 /**
- * The first pass: a full-width or half-width form (with the voicing marks after it) as its
- * compatibility form, with its case folded; any other character is composed (NFC) with the marks
+ * The first pass: a full-width or half-width form (with the half-width voicing marks after it,
+ * and after a half-width kana the combining ones too) as its compatibility form, case folded; any other character is composed (NFC) with the marks
  * after it (at most 30), and each character of that is read by `readCharacter`. What composition
  * changes is placed at the whole run.
  */
@@ -64,8 +66,9 @@ function readPoints(text: string): Placed[] {
     const start = i;
     if (WIDTH_FORM.test(c)) {
       let read = c;
+      const voicing = HALF_WIDTH_KANA.test(c) ? VOICING : HALF_WIDTH_VOICING;
       let marks = 0;
-      while (marks < 8 && VOICING.test(points[i + 1] ?? "")) {
+      while (marks < 8 && voicing.test(points[i + 1] ?? "")) {
         read += points[++i];
         marks++;
       }
