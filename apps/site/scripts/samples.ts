@@ -23,6 +23,11 @@ export interface SamplePicture {
   read: string;
   width: number;
   height: number;
+  /**
+   * Where the committed files were trimmed from the original to the object's edge, in the
+   * original's pixels. Only the encoder reads it: the record that lets the trim be made again.
+   */
+  crop?: { x: number; y: number; width: number; height: number };
   theme: string;
   medium?: string | null;
   classification?: string | null;
@@ -56,7 +61,14 @@ const COLLECTIONS: { name: string; theme: string; parent?: string }[] = [
  * Pictures kept off the demo's first frame and its collections' covers, where a scan's edge or a
  * mark would show: each is dated as the oldest of its collection, or of the Inbox when unfiled.
  */
-export const KEPT_BACK: readonly string[] = ["met-813076", "met-267087", "met-824488"];
+export const KEPT_BACK: readonly string[] = [
+  "met-813076",
+  "met-267087",
+  "met-824488",
+  "cma-445581",
+  "met-854659",
+  "met-448906",
+];
 
 /** Words in a medium or classification, and the tag each gives; the first three distinct win. */
 const TAGS: [words: string[], tag: string][] = [
@@ -184,7 +196,8 @@ export function provenanceLines(pictures: SamplePicture[]): string[] {
   return pictures.map((p) => {
     const who = [p.title, p.maker, p.date].filter(Boolean).join(", ");
     const where = [p.museum, p.credit].filter(Boolean).join(", ");
-    return `- \`${dir}${p.files.grid}\`, \`${dir}${p.files.full}\`: ${who}. ${where}. Public domain (${p.licence.field}: ${p.licence.value}, read ${p.read}): ${p.page}`;
+    const trimmed = p.crop ? " Trimmed to the object's edge." : "";
+    return `- \`${dir}${p.files.grid}\`, \`${dir}${p.files.full}\`: ${who}. ${where}.${trimmed} Public domain (${p.licence.field}: ${p.licence.value}, read ${p.read}): ${p.page}`;
   });
 }
 

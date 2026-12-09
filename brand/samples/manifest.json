@@ -1217,30 +1217,36 @@
       },
       "read": "2026-12-08",
       "width": 1400,
-      "height": 934,
+      "height": 924,
+      "crop": {
+        "x": 50,
+        "y": 40,
+        "width": 3316,
+        "height": 2189
+      },
       "theme": "woodblock",
       "medium": "color woodblock print",
       "classification": "Print",
       "palette": [
         {
-          "color": "#b5a68c",
-          "share": 316
+          "color": "#b3a38a",
+          "share": 312
         },
         {
-          "color": "#8c8070",
-          "share": 221
+          "color": "#897e6e",
+          "share": 249
         },
         {
-          "color": "#dfcdb1",
-          "share": 191
+          "color": "#68635b",
+          "share": 180
         },
         {
-          "color": "#6b665d",
-          "share": 181
+          "color": "#d6c3a4",
+          "share": 173
         },
         {
-          "color": "#494846",
-          "share": 91
+          "color": "#484644",
+          "share": 86
         }
       ]
     },
@@ -6892,30 +6898,36 @@
       },
       "read": "2026-12-08",
       "width": 1400,
-      "height": 1267,
+      "height": 1213,
+      "crop": {
+        "x": 118,
+        "y": 236,
+        "width": 3762,
+        "height": 3259
+      },
       "theme": "pattern",
       "medium": "Silk damask weave",
       "classification": "Textiles-Woven",
       "palette": [
         {
-          "color": "#697b5a",
-          "share": 363
+          "color": "#6d7e5d",
+          "share": 306
         },
         {
-          "color": "#7a8967",
-          "share": 351
+          "color": "#788866",
+          "share": 261
         },
         {
-          "color": "#959d7b",
-          "share": 173
+          "color": "#889471",
+          "share": 176
         },
         {
-          "color": "#e4e4e4",
-          "share": 80
+          "color": "#637454",
+          "share": 156
         },
         {
-          "color": "#babdb1",
-          "share": 33
+          "color": "#9fa683",
+          "share": 101
         }
       ]
     },
@@ -7196,31 +7208,37 @@
         "value": true
       },
       "read": "2026-12-08",
-      "width": 1400,
-      "height": 1176,
+      "width": 1397,
+      "height": 1400,
+      "crop": {
+        "x": 490,
+        "y": 88,
+        "width": 3115,
+        "height": 3120
+      },
       "theme": "geometry",
       "medium": "Stonepaste; polychrome painted under a transparent glaze",
       "classification": "Ceramics-Tiles",
       "palette": [
         {
-          "color": "#8d908f",
-          "share": 387
+          "color": "#52747f",
+          "share": 310
         },
         {
-          "color": "#6a7b7f",
-          "share": 198
+          "color": "#828e8d",
+          "share": 245
         },
         {
-          "color": "#456a7a",
-          "share": 192
+          "color": "#325569",
+          "share": 237
         },
         {
-          "color": "#354f60",
-          "share": 112
+          "color": "#a8b5b2",
+          "share": 165
         },
         {
-          "color": "#a3b2b0",
-          "share": 111
+          "color": "#73635d",
+          "share": 43
         }
       ]
     },
