@@ -106,6 +106,18 @@ final class Sent: @unchecked Sendable {
         #expect(json.err.isEmpty)
     }
 
+    @Test func showPrintsLabelsAfterTheTextLengthInTheContractsOrder() {
+        let item: [String: Any] = [
+            "addedAt": "2026-12-08T10:00:00.000Z", "labels": ["polka dots", "textile"],
+            "imageTextLength": 0, "analysis": "done", "id": Self.a,
+        ]
+        #expect(
+            CLI.recordLines(item) == [
+                "id: \(Self.a)", "analysis: done", "imageTextLength: 0",
+                "labels: polka dots, textile", "addedAt: 2026-12-08T10:00:00.000Z",
+            ])
+    }
+
     @Test func showOfOnlyMissingIdsIsNotFound() async throws {
         let app = try app(["items.get": Self.ok(#"{"items":[],"missing":["\#(Self.a)"]}"#)])
         defer { app.stop() }

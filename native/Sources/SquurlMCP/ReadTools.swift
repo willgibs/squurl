@@ -53,7 +53,7 @@ enum ReadTools {
     static let conditions: [String: JSON] = [
         "text": Schema.described(
             Schema.string(max: 500),
-            "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names or the text read in its picture. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
+            "Words to find, in any order: each must start a word of an item's title, note, author, file name, source, address, tag names, the text read in its picture or what its picture shows. Case is ignored, and so are accents on Latin letters. Only white space is no filter; only punctuation finds nothing. Nothing is query syntax."
         ),
         "tag": Schema.described(
             Schema.string(min: 1, max: 100), "Only items with the tag of this name."),
@@ -154,7 +154,7 @@ enum ReadTools {
     static let getItems = Tool(
         name: "get_items", title: "Get items",
         description:
-            "Fetch full records (title, note, a link's own url, the source it was found on, author, tags, collections, size, dates, the picture's palette and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. \(dataNotice)",
+            "Fetch full records (title, note, a link's own url, the source it was found on, author, tags, collections, size, dates, the picture's palette, labels and analysis state) for up to 100 items by id. Set withImageText to also get the text Squurl read in each picture on this Mac. \(dataNotice)",
         inputSchema: Schema.object(
             [
                 "ids": Schema.array(Schema.contract("ItemID"), min: 1, max: 100),

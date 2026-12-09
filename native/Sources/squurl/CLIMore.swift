@@ -68,8 +68,8 @@ extension CLI {
     static let recordKeys = [
         "id", "kind", "title", "note", "url", "sourceUrl", "sourceTitle", "author", "fileName",
         "mime", "byteSize", "width", "height", "duration", "color", "palette", "analysis",
-        "imageTextLength", "capturedAt", "addedAt", "updatedAt", "viewCount", "hiddenAt",
-        "trashedAt", "trashedBy", "rev", "tags", "collectionIds",
+        "imageTextLength", "labels", "capturedAt", "addedAt", "updatedAt", "viewCount",
+        "hiddenAt", "trashedAt", "trashedBy", "rev", "tags", "collectionIds",
     ]
 
     /// One `key: value` line per field the record has: the known fields in the contract's
