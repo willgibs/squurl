@@ -208,9 +208,10 @@ public final class LibraryStore: Sendable {
         configuration.readonly = true
         configuration.busyMode = .timeout(5)
         configuration.label = "squurl.ledger"
-        // A read-only connection needs SQLite's `-shm` beside the database and cannot make one.
-        // With no `-wal` there is nothing but the database file to read, so it is read as
-        // immutable (a URI filename; Apple's SQLite takes them), which needs neither.
+        // A read-only connection still writes SQLite's `-shm` beside the database (and makes it
+        // when it is missing). With no `-wal` there is nothing but the database file to read, so
+        // it is read as immutable (a URI filename; Apple's SQLite takes them), which touches
+        // neither. The lock this open holds keeps every other writer out meanwhile.
         let wal = package.databaseURL.path + "-wal"
         let hasWAL = FileManager.default.fileExists(atPath: wal)
         let path =
@@ -222,7 +223,7 @@ public final class LibraryStore: Sendable {
             let migrator = Schema.migrator(extra: options.extraMigrations)
             superseded = try queue.read { db in try migrator.hasBeenSuperseded(db) }
         } catch let error as DatabaseError where hasWAL && error.resultCode == .SQLITE_CANTOPEN {
-            // A `-wal` without its `-shm`: left to the check after the open (`hasBeenSuperseded`).
+            // A `-shm` that cannot be opened or made: left to the check after the open.
             return
         } catch let error as DatabaseError {
             throw damaged(error) ?? error

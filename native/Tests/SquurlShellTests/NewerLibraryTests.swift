@@ -15,7 +15,8 @@ import Testing
 /// `derived` and `snapshots` folders with what is in them. One file is judged by its presence
 /// alone: `squurl.db-shm`, SQLite's shared-memory index, which any reader (the read-only look at
 /// the migration ledger too) writes its read marks into. It holds no library data: SQLite
-/// rebuilds it from the database and the `-wal`. A refused open makes no new file.
+/// rebuilds it from the database and the `-wal`. A refused open makes no new file, except that
+/// `-shm` (beside a `-wal` without it) and an empty `squurl.lock` are made when missing.
 @Suite(.serialized) struct NewerLibraryTests {
     static let sentence =
         "This library was last opened by a newer version of Squurl. Update Squurl to open it. Nothing in it was changed."
