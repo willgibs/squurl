@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import GRDB
 import Testing
 
 @testable import SquurlShell
@@ -91,6 +92,17 @@ import Testing
         var options = LibraryStore.OpenOptions(dailySnapshot: false)
         options.extraMigrations = [("v999_future", { db in try db.execute(sql: "SELECT 1") })]
         try LibraryStore.open(at: url, options: options).close()
+        try await Self.expectRefusedUntouched(url)
+
+        // And with no `-wal` or `-shm` beside it (checkpointed first, so nothing is lost).
+        let queue = try DatabaseQueue(path: url.appending(path: "squurl.db").path)
+        try await queue.writeWithoutTransaction { db in
+            try db.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+        }
+        try queue.close()
+        for name in ["squurl.db-wal", "squurl.db-shm"] {
+            try FileManager.default.removeItem(at: url.appending(path: name))
+        }
         try await Self.expectRefusedUntouched(url)
     }
 }

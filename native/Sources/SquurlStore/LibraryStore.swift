@@ -147,8 +147,16 @@ public final class LibraryStore: Sendable {
             }
 
             let migrator = Schema.migrator(extra: options.extraMigrations)
-            let (applied, complete) = try pool.read { db in
-                (try migrator.appliedIdentifiers(db), try migrator.hasCompletedMigrations(db))
+            let (superseded, applied, complete) = try pool.read { db in
+                (
+                    try migrator.hasBeenSuperseded(db), try migrator.appliedIdentifiers(db),
+                    try migrator.hasCompletedMigrations(db)
+                )
+            }
+            // Refused before the open already, unless the read-only look could not be made.
+            guard !superseded else {
+                throw StoreError.newerFormat(
+                    found: Schema.formatVersion + 1, supported: Schema.formatVersion)
             }
             if !complete {
                 if !applied.isEmpty {
@@ -199,13 +207,22 @@ public final class LibraryStore: Sendable {
         configuration.readonly = true
         configuration.busyMode = .timeout(5)
         configuration.label = "squurl.ledger"
+        // A read-only connection needs SQLite's `-shm` beside the database and cannot make one.
+        // With no `-wal` there is nothing but the database file to read, so it is read as
+        // immutable (a URI filename; Apple's SQLite takes them), which needs neither.
+        let wal = package.databaseURL.path + "-wal"
+        let hasWAL = FileManager.default.fileExists(atPath: wal)
+        let path =
+            hasWAL ? package.databaseURL.path : package.databaseURL.absoluteString + "?immutable=1"
         let superseded: Bool
         do {
-            let queue = try DatabaseQueue(
-                path: package.databaseURL.path, configuration: configuration)
+            let queue = try DatabaseQueue(path: path, configuration: configuration)
             defer { try? queue.close() }
             let migrator = Schema.migrator(extra: options.extraMigrations)
             superseded = try queue.read { db in try migrator.hasBeenSuperseded(db) }
+        } catch let error as DatabaseError where hasWAL && error.resultCode == .SQLITE_CANTOPEN {
+            // A `-wal` without its `-shm`: left to the check after the open (`hasBeenSuperseded`).
+            return
         } catch let error as DatabaseError {
             throw damaged(error) ?? error
         }
