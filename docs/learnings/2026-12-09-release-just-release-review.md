@@ -1,0 +1,3 @@
+- A just recipe that passes `{{ args }}` to a script hands the shell the raw text: `just release '1.0; cmd'` runs `cmd`. Use `[positional-arguments]` and `"$@"`; `just -n` shows what would run.
+- pnpm 9 asks the registry for a newer pnpm on most commands; a step that must stay offline runs it with `npm_config_update_notifier=false`.
+- install.sh decides "already installed" before "Squurl is open": telling someone to quit an app only to then change nothing is a dead end.
