@@ -40,13 +40,13 @@ build-ui:
 # Fetch Swift packages into this checkout only, without the shared cache (see xcode_packages).
 # A fresh checkout clones them once (about a minute); after that this does nothing.
 resolve-native:
-    scripts/retry.sh 6 swift package resolve --package-path native --disable-dependency-cache
+    scripts/retry.sh 6 swift package resolve --package-path native --disable-dependency-cache --disable-keychain
 
 # Xcode's package cache is seeded from the clone SwiftPM just made, so Xcode does not fetch again.
 build-native: resolve-native
-    @! grep -rn --include='*.swift' -e '"SQUURL_SUPPORT' -e '"SQUURL_SOCKET' native/Sources native/App/Sources | grep -v ': StaticString = "' || { echo "error: name a debug-only override only through SocketLocation's DebugOverride, so the release check below can see it"; exit 1; }
-    swift build -c release --package-path native
-    @s=0; grep -rqa -e SQUURL_SUPPORT -e SQUURL_SOCKET native/.build/release/squurl native/.build/release/SquurlNativeHost || s=$?; [ "$s" -eq 1 ] || { echo "error: a release helper contains a debug-only override, or is missing (grep status $s)"; exit 1; }
+    @! grep -rn --include='*.swift' -e '"SQUURL_SUPPORT' -e '"SQUURL_SOCKET' -e '"SQUURL_UPDATE_FEED' native/Sources native/App/Sources | grep -v ': StaticString = "' || { echo "error: name a debug-only override only through SocketLocation's DebugOverride, so the release check below can see it"; exit 1; }
+    swift build -c release --disable-keychain --package-path native
+    @s=0; grep -rqa -e SQUURL_SUPPORT -e SQUURL_SOCKET -e SQUURL_UPDATE_FEED native/.build/release/squurl native/.build/release/SquurlNativeHost || s=$?; [ "$s" -eq 1 ] || { echo "error: a release helper contains a debug-only override, or is missing (grep status $s)"; exit 1; }
     xcodegen generate --spec native/App/project.yml --project native/App --quiet
     [ -d "{{ xcode_packages }}/repositories" ] || { mkdir -p "{{ xcode_packages }}" && cp -Rc native/.build/repositories "{{ xcode_packages }}/repositories"; }
     scripts/retry.sh 6 xcodebuild -resolvePackageDependencies -project native/App/Squurl.xcodeproj -scheme Squurl \
@@ -54,12 +54,13 @@ build-native: resolve-native
     xcodebuild -project native/App/Squurl.xcodeproj -scheme Squurl -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath {{ xcode_derived }} -packageCachePath "{{ xcode_packages }}" -quiet build
     @echo "built {{ xcode_derived }}/Build/Products/Release/Squurl.app"
-    @s=0; grep -rqa -e SQUURL_SUPPORT -e SQUURL_SOCKET "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents/MacOS/Squurl" "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents" || s=$?; [ "$s" -eq 1 ] || { echo "error: the release app contains a debug-only override, or is missing (grep status $s)"; exit 1; }
+    @s=0; grep -rqa -e SQUURL_SUPPORT -e SQUURL_SOCKET -e SQUURL_UPDATE_FEED "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents/MacOS/Squurl" "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents" || s=$?; [ "$s" -eq 1 ] || { echo "error: the release app contains a debug-only override, or is missing (grep status $s)"; exit 1; }
+    @python3 -I -c 'import pathlib, sys; sys.exit(1 if any(b"\0update: \0" in p.read_bytes() for p in pathlib.Path(sys.argv[1]).iterdir() if p.is_file()) else 0)' "{{ xcode_derived }}/Build/Products/Release/Squurl.app/Contents/MacOS" || { echo "error: the release app prints the debug build's update lines"; exit 1; }
 
 # A Debug app and debug helpers for a whole session on a temporary folder (docs/dev/debug-session.md).
 build-debug: build-ui resolve-native
-    swift build --package-path native --product squurl
-    swift build --package-path native --product SquurlNativeHost
+    swift build --disable-keychain --package-path native --product squurl
+    swift build --disable-keychain --package-path native --product SquurlNativeHost
     xcodegen generate --spec native/App/project.yml --project native/App --quiet
     [ -d "{{ xcode_packages }}/repositories" ] || { mkdir -p "{{ xcode_packages }}" && cp -Rc native/.build/repositories "{{ xcode_packages }}/repositories"; }
     scripts/retry.sh 6 xcodebuild -resolvePackageDependencies -project native/App/Squurl.xcodeproj -scheme Squurl \
@@ -71,8 +72,8 @@ build-debug: build-ui resolve-native
 # Swift and TypeScript unit tests, and the conformance suite against the real core.
 test: resolve-native
     node packages/api/codegen/payloads.ts native/.build/api-roundtrip/payloads.jsonl
-    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --package-path native
-    swift build --package-path native --product squurl
+    SQUURL_API_PAYLOADS="$PWD/native/.build/api-roundtrip/payloads.jsonl" swift test --disable-keychain --package-path native
+    swift build --disable-keychain --package-path native --product squurl
     node packages/api/conformance/run.ts --stdio native/.build/debug/squurl
     pnpm test
 
@@ -133,8 +134,8 @@ site-test: site-build
 
 # The extension against the real debug SquurlNativeHost and service, on a temporary support folder and browser profile.
 extension-real: resolve-native
-    swift build --package-path native --product squurl
-    swift build --package-path native --product SquurlNativeHost
+    swift build --disable-keychain --package-path native --product squurl
+    swift build --disable-keychain --package-path native --product SquurlNativeHost
     pnpm exec playwright install chromium
     pnpm --filter @squurl/extension build:e2e
     # The stub-host tests and the popup's pictures first: no other gate runs them.
@@ -145,6 +146,10 @@ extension-real: resolve-native
 # Not part of verify. `report` never fails; `window` shows a window and is run by hand only.
 bench mode="judge":
     @native/App/scripts/bench.sh {{ mode }}
+
+# One whole update of the Debug app on 127.0.0.1, unseen (native/App/scripts/update-test.sh). Not part of verify.
+update-test: build-debug
+    native/App/scripts/update-test.sh
 
 # Launch the built app headless: scheme, bridge both ways, media range, 120 Hz override; then the
 # Debug app on a temporary folder: its name, one copy per folder, a signal during launch, the window.

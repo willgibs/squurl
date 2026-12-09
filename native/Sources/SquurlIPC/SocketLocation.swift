@@ -30,6 +30,8 @@ public enum SocketSetupError: Error, Hashable, Sendable, CustomStringConvertible
     public enum DebugOverride {
         public static let support: StaticString = "SQUURL_SUPPORT"
         public static let socket: StaticString = "SQUURL_SOCKET"
+        /// The update feed a debug app checks instead of squurl.com (`just update-test`).
+        public static let updateFeed: StaticString = "SQUURL_UPDATE_FEED"
         /// A debug build's own support folder when `SQUURL_SUPPORT` is not set.
         public static let ownFolder = "Squurl Debug"
     }

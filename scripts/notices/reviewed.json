@@ -1,4 +1,10 @@
 {
   "note": "Packages whose license is not on the allowed list, or whose license file holds a second license, reviewed by hand. Each entry: name, license (as declared), reason. A package's license changing makes the entry stale.",
-  "reviewed": []
+  "reviewed": [
+    {
+      "name": "Sparkle",
+      "license": "MIT",
+      "reason": "Sparkle itself is MIT. Its license file also carries the notices of code it includes: a portable Ed25519 implementation (zlib license), bsdiff and bspatch (BSD-style) and sais-lite (MIT-style); the whole file ships as its text."
+    }
+  ]
 }

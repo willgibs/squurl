@@ -8,13 +8,18 @@ import AppKit
 /// shortcuts win. More of File, and View and Help, come later with designed commands.
 @MainActor
 public enum MainMenu {
-    /// The target of "Settings…": the one item that is not for the first responder. Its handler
-    /// is set by the app; the item is disabled until then, and while a sheet is up (the page gets
-    /// no keys under a sheet, so its own Cmd+, does nothing there either).
+    /// The target of "Settings…", "Check for Updates…" and "Restart to Update": the items that
+    /// are not for the first responder. Their handlers are set by the app; each item is disabled
+    /// until then. Settings… is also disabled while a sheet is up (the page gets no keys under a
+    /// sheet, so its own Cmd+, does nothing there either). "Check for Updates…" is disabled while
+    /// updates are off; "Restart to Update" is shown only while an update is ready.
     @MainActor
-    final class Actions: NSObject, NSMenuItemValidation {
+    final class Actions: NSObject, NSMenuItemValidation, NSMenuDelegate {
         static let shared = Actions()
         var openSettings: (@MainActor () -> Void)?
+        var checkForUpdates: (@MainActor () -> Void)?
+        var restartToUpdate: (@MainActor () -> Void)?
+        var updatePhase: @MainActor () -> UpdateState.Phase = { .off }
         var sheetUp: @MainActor () -> Bool = Actions.anySheetUp
 
         static func anySheetUp() -> Bool {
@@ -23,6 +28,9 @@ public enum MainMenu {
 
         func reset() {
             openSettings = nil
+            checkForUpdates = nil
+            restartToUpdate = nil
+            updatePhase = { .off }
             sheetUp = Actions.anySheetUp
         }
 
@@ -31,7 +39,36 @@ public enum MainMenu {
             openSettings?()
         }
 
-        func validateMenuItem(_ item: NSMenuItem) -> Bool { openSettings != nil && !sheetUp() }
+        @objc func checkForUpdates(_ sender: Any?) {
+            guard updatePhase() != .off else { return }
+            checkForUpdates?()
+        }
+
+        @objc func restartToUpdate(_ sender: Any?) {
+            guard updatePhase() == .ready else { return }
+            restartToUpdate?()
+        }
+
+        /// The app menu, before it opens: "Restart to Update" is there only while one is ready
+        /// (set here because a hidden item is not reliably validated).
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            for item in menu.items where item.action == #selector(restartToUpdate(_:)) {
+                item.isHidden = updatePhase() != .ready
+            }
+        }
+
+        func validateMenuItem(_ item: NSMenuItem) -> Bool {
+            switch item.action {
+            case #selector(checkForUpdates(_:)):
+                return checkForUpdates != nil && updatePhase() != .off
+            case #selector(restartToUpdate(_:)):
+                let ready = updatePhase() == .ready
+                item.isHidden = !ready
+                return ready && restartToUpdate != nil
+            default:
+                return openSettings != nil && !sheetUp()
+            }
+        }
     }
 
     /// Keys the focused view takes in the page (zoom to fit, actual size, zoom in and out). No
@@ -43,8 +80,16 @@ public enum MainMenu {
         let main = NSMenu()
 
         let app = NSMenu(title: appName)
+        app.delegate = Actions.shared
         app.addItem(
             item("About \(appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        let check = item("Check for Updates…", #selector(Actions.checkForUpdates(_:)))
+        check.target = Actions.shared
+        app.addItem(check)
+        let restart = item("Restart to Update", #selector(Actions.restartToUpdate(_:)))
+        restart.target = Actions.shared
+        restart.isHidden = Actions.shared.updatePhase() != .ready
+        app.addItem(restart)
         app.addItem(.separator())
         let settings = item("Settings…", #selector(Actions.showSettings(_:)), ",")
         settings.target = Actions.shared
@@ -98,6 +143,16 @@ public enum MainMenu {
     /// when the page did not have the key (the window closed, say): never twice.
     public static func onSettings(_ handler: @escaping @MainActor () -> Void) {
         Actions.shared.openSettings = handler
+    }
+
+    /// What "Check for Updates…" and "Restart to Update" do, and the phase that enables them.
+    public static func onUpdates(
+        check: @escaping @MainActor () -> Void, restart: @escaping @MainActor () -> Void,
+        phase: @escaping @MainActor () -> UpdateState.Phase
+    ) {
+        Actions.shared.checkForUpdates = check
+        Actions.shared.restartToUpdate = restart
+        Actions.shared.updatePhase = phase
     }
 
     /// Items have no target, so they go to the first responder (the web view, a text field).

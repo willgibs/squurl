@@ -7,6 +7,7 @@ import Synchronization
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let smoke: Bool
     private var host: ShellHost?
+    private var updates: AppUpdates?
     /// The one library and its core, opening in the background while the window loads.
     private var library: Task<LibraryHost, any Error>?
     /// The app-level service on the same core: the socket, pairing and the Inbox importer.
@@ -194,6 +195,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             host?.showWindow()
             host?.bridge.emit("shell.settings")
         }
+        // Updates: off (and never online) without the bundle's key, from a vanishing place, or in
+        // the checks' runs. "Check for Updates…" starts a check and opens Settings at General.
+        let updates = AppUpdates.forApp(
+            bundle: .main, supportFolder: paths.supportFolder, checksRun: temporary)
+        updates.printsChanges = Self.isDebugBuild
+        updates.register(on: host.bridge)
+        self.updates = updates
+        MainMenu.onUpdates(
+            check: { [weak host, weak updates] in
+                updates?.check()
+                host?.showWindow()
+                host?.bridge.emit("shell.settings", payload: #"{"page":"general"}"#)
+            },
+            restart: { [weak updates] in updates?.restartToUpdate() },
+            phase: { [weak updates] in updates?.state.phase ?? .off })
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
         opened.register(on: host.bridge)

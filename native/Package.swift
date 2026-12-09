@@ -2,8 +2,8 @@
 import PackageDescription
 
 // Only SquurlShell and the executables may import AppKit; `just lint` enforces it.
-// Third-party dependencies are added by the lanes that need them (Sparkle and
-// swift-collections still to come).
+// Third-party dependencies are added by the lanes that need them (swift-collections
+// still to come).
 let package = Package(
     name: "SquurlKit",
     platforms: [.macOS(.v26)],
@@ -28,6 +28,9 @@ let package = Package(
         .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.0"),
         // Command-line parsing for the `squurl` executable. Apache-2.0. Pinned exactly.
         .package(url: "https://github.com/apple/swift-argument-parser", exact: "1.8.2"),
+        // The update check and install (the app's one automatic network call). MIT, with
+        // zlib-, BSD- and MIT-style notices for code it carries. Pinned exactly.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
     targets: [
         .target(name: "SquurlModels", dependencies: []),
@@ -82,7 +85,11 @@ let package = Package(
                 "SquurlStore",
             ]),
         .target(
-            name: "SquurlShell", dependencies: ["SquurlCore", "SquurlIPC"], exclude: ["BRIDGE.md"]),
+            name: "SquurlShell",
+            dependencies: [
+                "SquurlCore", "SquurlIPC", .product(name: "Sparkle", package: "Sparkle"),
+            ],
+            exclude: ["BRIDGE.md"]),
         .testTarget(name: "SquurlShellTests", dependencies: ["SquurlShell"]),
         .executableTarget(
             name: "squurl",
