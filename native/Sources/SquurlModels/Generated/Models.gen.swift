@@ -2408,7 +2408,7 @@ extension API {
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
             APICheck.string(self.folderId, at: path + ".folderId", pattern: APIPatterns.p5, into: &issues)
             APICheck.string(self.name, at: path + ".name", min: 1, max: 255, into: &issues)
-            APICheck.number(Double(self.count), at: path + ".count", max: 9007199254740991, exclusiveMin: 0, into: &issues)
+            APICheck.number(Double(self.count), at: path + ".count", min: 1, max: 9007199254740991, into: &issues)
             APICheck.count(self.itemIds.count, at: path + ".itemIds", max: 1000, into: &issues)
         }
     }

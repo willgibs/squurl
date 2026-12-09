@@ -139,7 +139,7 @@ export const Event = named(
         /** phone: the batch came from the iPhone's folder. */
         kind: WatchedFolderKind,
         /** This batch's count: files added or found already in the library; refused files are not counted. */
-        count: z.int().positive(),
+        count: z.int().min(1),
         /** The items, up to 1000. */
         itemIds: z.array(ItemID).max(1000),
       }),
