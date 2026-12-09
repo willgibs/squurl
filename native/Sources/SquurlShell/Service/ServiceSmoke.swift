@@ -175,8 +175,8 @@ import SquurlSpool
         setStep("waiting for the watched folder")
         let watched = app.paths.supportFolder.appending(
             path: "watched", directoryHint: .isDirectory)
-        let added = await call(client, "items.query", [:])?["total"] as? Int ?? -1
-        var grown = added
+        let unwatched = await call(client, "items.query", [:])?["total"] as? Int ?? -1
+        var grown = unwatched
         do {
             try FileManager.default.createDirectory(at: watched, withIntermediateDirectories: true)
             let folder = await app.appCall(
@@ -184,14 +184,16 @@ import SquurlSpool
             guard folder != nil else { throw CocoaError(.fileWriteUnknown) }
             try drawingData("watched").write(to: watched.appending(path: "drawing.svg"))
             let deadline = ContinuousClock.now + .seconds(importSeconds)
-            while grown <= added, ContinuousClock.now < deadline {
+            while grown <= unwatched, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(250))
                 grown = await call(client, "items.query", [:])?["total"] as? Int ?? grown
             }
         } catch {
-            grown = added
+            grown = unwatched
         }
-        check("watched folder adds a file", grown == added + 1, "items \(added) -> \(grown)")
+        check(
+            "watched folder adds a file", grown == unwatched + 1,
+            "items \(unwatched) -> \(grown)")
 
         setStep("changing while the window cannot be seen")
         checks += await whileUnseen(client, page: page)
