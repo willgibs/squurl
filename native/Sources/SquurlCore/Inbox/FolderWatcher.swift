@@ -342,6 +342,15 @@ public final class FolderWatcher: Sendable {
         return API.Limits.watchedExtensions.contains(String(lower[lower.index(after: dot)...]))
     }
 
+    /// When the file was made, which the item keeps as when it was captured.
+    static func created(_ path: String) -> Date? {
+        var info = Darwin.stat()
+        guard lstat(path, &info) == 0, info.st_birthtimespec.tv_sec > 0 else { return nil }
+        return Date(
+            timeIntervalSince1970: TimeInterval(info.st_birthtimespec.tv_sec)
+                + TimeInterval(info.st_birthtimespec.tv_nsec) / 1e9)
+    }
+
     /// A file iCloud Drive has not downloaded yet (its data is not on disk).
     static func isPlaceholder(_ path: String) -> Bool {
         var info = Darwin.stat()
@@ -365,7 +374,7 @@ public final class FolderWatcher: Sendable {
                 }
                 inputs.append(.url(API.AddUrlInput(url: url, expect: .link)))
             } else {
-                inputs.append(.file(API.AddFileInput(path: path)))
+                inputs.append(.file(API.AddFileInput(path: path, capturedAt: Self.created(path))))
             }
             sent.append((name, file))
         }

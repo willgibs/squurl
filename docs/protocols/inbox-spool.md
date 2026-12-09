@@ -2,17 +2,16 @@
 
 Status: accepted (2026-11-13). Contract: the Core API (`packages/api`; its version is `API_VERSION` there). Depends on `socket.md`. Decision record: `docs/adr/0009`.
 
-Anything that arrives while Squurl is closed, or from outside the app, goes through one intake: the spool. It has one entry format, one importer inside the app, and one working folder the app owns. Three kinds of writer feed it:
+Anything that arrives while Squurl is closed, or from outside the app, goes through one intake: the spool. It has one entry format, one importer inside the app, and one working folder the app owns. Two kinds of writer feed it:
 
 | Root | Folder | Written by | Format |
 |---|---|---|---|
 | Local | `~/Library/Application Support/Squurl/Inbox/` | `SquurlNativeHost` when the app is closed | entries, written atomically |
-| iCloud | iCloud Drive `Squurl/Inbox/` (on the Mac: `~/Library/Mobile Documents/com~apple~CloudDocs/Squurl/Inbox/`) | the iPhone Shortcut | entries, not atomic (synced file by file) |
-| Watch folders | folders the user picks in Settings | anything (Finder, Dropbox, Drive) | plain files, no metadata |
+| Watch folders | folders the user picks in Settings, and the iPhone's folder | anything (Finder, Dropbox, Drive, the iPhone Shortcut) | plain files, no metadata |
 
 Everything the importer claims passes through the local root's `processing/` folder, so recovery after a crash looks in one place. Watch-folder files are the exception: they are the user's files and are read in place, never moved.
 
-The iCloud Drive path and the Shortcut's ability to save files into a named iCloud Drive folder are assumed (no iCloud container entitlement exists on the free route); the lane that builds phone capture verifies the Shortcut flow and whether macOS asks for permission to read iCloud Drive, before the format freezes.
+The iPhone has no root of its own: its Shortcut saves plain files into the `Squurl` folder inside iCloud Drive's Shortcuts folder (on the Mac: `~/Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents/Squurl`), the one place a Shortcut that saves without asking where can write, and Squurl watches that folder as it watches any other ("Watch folders" below). One real save from an iPhone with the real Shortcut is still owed before 1.0; if it lands elsewhere, only the service's one constant for this place changes.
 
 **Trust.** Any same-user process can write to these folders. An entry it plants imports as that root's client, shown and undoable like any other capture; it gains nothing it could not do through the socket. The checks below stop crashes, accidents and runaway sizes, not same-user code.
 
@@ -27,7 +26,7 @@ Inbox/
   imported.log          ids of the last 10,000 imported entries, one per line
 ```
 
-The iCloud root has only `new/`. Folders are `0700`, files `0600`. Whoever creates a folder (the app, or the native host when the app is closed) uses `mkdir(0700)`; before each use, writers and the importer `lstat` the root and each subfolder: it must be a real directory owned by the user, never a symbolic link, or nothing is written or read there.
+Folders are `0700`, files `0600`. Whoever creates a folder (the app, or the native host when the app is closed) uses `mkdir(0700)`; before each use, writers and the importer `lstat` the root and each subfolder: it must be a real directory owned by the user, never a symbolic link, or nothing is written or read there.
 
 ## An entry
 
@@ -63,20 +62,18 @@ new/01JD3T6W2K8M4N6P8Q0R2S4T6V/
 | `spool` | Format version. Only `1`. An entry with a higher number is left where it is and reported as needing a newer Squurl. |
 | `id` | `^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$`, equal to the folder name. Writers use a ULID; the Shortcut uses `yyyyMMdd-HHmmss-` plus six random digits. |
 | `createdAt` | Contract timestamp. Becomes `capturedAt` for inputs that have none. |
-| `source.kind` | `extension` in the local root, `phone` in the iCloud root. Any other pairing of source and root is rejected (`wrong_root`). |
+| `source.kind` | `extension`, the only source that writes entries. Any other source is rejected (`wrong_root`). |
 | `source.app` | Optional, up to 120 characters, for display only. |
-| `source.browser` | Extension entries only, optional: the browser the extension queued the entry in, one of the ids in `native-host.md` ("Host manifest"); absent when the host cannot tell. An id not on that list counts as absent, and a phone entry's is ignored. It only dates the browser's last save in Settings (contract 0.13.0). |
+| `source.browser` | Extension entries only, optional: the browser the extension queued the entry in, one of the ids in `native-host.md` ("Host manifest"); absent when the host cannot tell. An id not on that list counts as absent. It only dates the browser's last save in Settings (contract 0.13.0). |
 | `command` | `items.add` or `sync.upsert`. Nothing else. |
-| `params` | That command's params, with one spool-only input kind `{ kind: "spoolFile", file, mime, ...details }` in place of `data` (the bytes are a file in the entry, not base64), in `inputs` for `items.add` and in each record's `input` for `sync.upsert`. `file` inputs (absolute paths) make the entry `bad_entry`. At import a `spoolFile` input becomes the `data` input it stands for (its `mime`, `fileName` and details kept; a `phone` input without `fileName` is given the payload's name). A payload the `data` input cannot carry (over 21,000,000 bytes, the contract's `base64` limit, or past what fits in one request) becomes a `file` input instead: it still imports, but its `mime` and `fileName` are dropped and the core takes the name and type from the payload's name, whose extension the writer picks the way the core's `data` path does (the MIME type's extension first, then the file name's, else `bin`). `force` is dropped. `collectionId` is dropped, with a note in the import log, if the open library has no such collection. |
-| `files` | Every payload file and its size in bytes. Required for local entries; optional for iCloud entries (a Shortcut may not know sizes). |
+| `params` | That command's params, with one spool-only input kind `{ kind: "spoolFile", file, mime, ...details }` in place of `data` (the bytes are a file in the entry, not base64), in `inputs` for `items.add` and in each record's `input` for `sync.upsert`. `file` inputs (absolute paths) make the entry `bad_entry`. At import a `spoolFile` input becomes the `data` input it stands for (its `mime`, `fileName` and details kept). A payload the `data` input cannot carry (over 21,000,000 bytes, the contract's `base64` limit, or past what fits in one request) becomes a `file` input instead: it still imports, but its `mime` and `fileName` are dropped and the core takes the name and type from the payload's name, whose extension the writer picks the way the core's `data` path does (the MIME type's extension first, then the file name's, else `bin`). `force` is dropped. `collectionId` is dropped, with a note in the import log, if the open library has no such collection. |
+| `files` | Every payload file and its size in bytes. Required. |
 
 Payload file names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`. The entry folder must be a real directory owned by the user (`lstat`). `entry.json` and each payload must be a regular file with one link, owned by the user, opened with `O_NOFOLLOW` and checked with `fstat` on the descriptor: no symbolic links, hard links, folders, or files not named in `files` or `params`. The id and name patterns cannot express `..` or `/`, so no path built from them leaves the entry.
 
 ## Writing an entry
 
 **Local writers (the native host)** build the whole entry in `tmp/<id>/`, write `entry.json` last, `fsync` the files and the folder, then `rename` the folder into `new/`. A rename within one volume is atomic, so an entry in `new/` is always complete. Before writing, the host checks the limits below and refuses with `spool_full` rather than writing a partial entry.
-
-**The Shortcut** writes payload files into `new/<id>/` in iCloud Drive and `entry.json` last. Because iCloud syncs file by file, the importer treats an iCloud entry as ready only when `entry.json` parses, every file it names is present and fully downloaded (not an `.icloud` placeholder), sizes match `files` when given, and the sizes have not changed across two scans at least 5 seconds apart.
 
 ## Limits
 
@@ -87,7 +84,6 @@ Payload file names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`. The entry folder m
 | Inputs per entry | 200 (the API's limit) | `bad_entry` |
 | Payload files per entry | 64 | `bad_entry` |
 | One payload file, local root | 32 MiB (the envelope limit) | host refuses to write it |
-| One payload file, iCloud root or watch folder | 2 GiB | `too_large` |
 | One entry | 4 GiB | `too_large` |
 | Local root, all of `new/` and `processing/` | 2 GiB, or less than 1 GiB free on the volume | host refuses new entries (`spool_full`) |
 
@@ -95,7 +91,7 @@ Payload file names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`. The entry folder m
 
 The importer runs inside the app, only while a library is open. It scans at launch, on a kqueue watch of the local `new/` (moved to the new folder when `new/` is removed and made again), and every 60 seconds. Names in `new/` that cannot be an entry id (dot names aside) are moved, never followed, to `failed/bad-<ulid>/entry` with a `failure.json`. An entry folder of the user's that another process made read-only gets mode `0700` back before it is moved or deleted, so it cannot stick.
 
-1. **Claim.** Local: `rename` `new/<id>` to `processing/<id>`. iCloud: when ready, and only if the local volume keeps at least 1 GiB free afterwards, copy the entry to local `processing/<id>`, then delete it from iCloud Drive (so the phone sees it go and iCloud storage does not fill). An id already in `imported.log` is deleted unread (`duplicate_entry`, logged). A replay older than the log's 10,000 ids imports again and de-duplicates by content or external id.
+1. **Claim.** `rename` `new/<id>` to `processing/<id>`. An id already in `imported.log` is deleted unread (`duplicate_entry`, logged). A replay older than the log's 10,000 ids imports again and de-duplicates by content or external id.
 2. **Check.** Parse `entry.json`, check every rule above, check the source's client is set up.
 3. **Run.** Open a core session as the source's client (below) and send the command, with each `spoolFile` input turned back into a `data` input (the payload read from `processing/<id>/`, without following a link), or into a contract `file` input naming the payload's absolute path there when it cannot be one (`params` above). The entry is not changed.
 4. **Finish.** If no input failed, append the id to `imported.log` (flushed to disk) and then delete `processing/<id>`: a crash in between finds the id in the log at the next start and deletes the folder unread, so an entry is never imported twice and never lost. `duplicate` outcomes count as success. If any input `failed`, the whole entry moves to `failed/<id>/` with a `failure.json` listing the failed indexes and errors, and its id is not logged; a retry runs every input again and the ones already added come back `duplicate` (files by content hash, URLs and notes by content key), so nothing is lost silently and nothing is added twice. A new failure with the same id replaces the older one.
@@ -113,7 +109,7 @@ These sessions are opened in process by the app-level service, not over the sock
 
 The contract refuses `file` inputs from `extension` and `phone` clients. The importer opens these sessions with the host-only session option `fileRoots` (being added by the core lane now), listing the one folder it may read from: `processing/<id>/`, or the watch folder. In a session with `fileRoots`, whatever its kind, the core accepts a `file` input only if the path, after resolving symbolic links, lies inside a root and is a regular file; any other `file` input fails with SCOPE_DENIED in its outcome. Without `fileRoots` the contract's kind rule applies unchanged. No client can set `fileRoots` (or `allowedCommands`) over the wire: they are parameters of the host's in-process session call and appear in no message. The importer checks link counts before the call; a same-user process that swaps a file, or the entry folder itself, between that check and the core's read gains nothing it could not do itself (the core resolves the root again when it checks, so a folder swapped for a link moves the root with it; this is within the trust rule above, not a boundary).
 
-If the source's client is revoked or not set up: an `extension` entry moves to `failed/` with `not_paired`; the iCloud root and watch folders are simply not scanned unless set up, so their files wait.
+If the source's client is revoked or not set up: an `extension` entry moves to `failed/` with `not_paired`; a watch folder whose client is revoked is not scanned, so its files wait.
 
 **Worked example.** The entry above, claimed into `processing/01JD3T6W2K8M4N6P8Q0R2S4T6V/`, runs as the `extension` client with `fileRoots: [<that folder>]` (an in-process call, shown here as an envelope; the payload's base64 is cut short):
 
@@ -131,7 +127,6 @@ Both outcomes count as success: the folder is deleted and the id appended to `im
 | Case | Reason | What happens |
 |---|---|---|
 | A folder in local `tmp/` older than 24 hours | (a writer crashed) | Deleted. |
-| An iCloud entry still incomplete after 7 days | `incomplete` | Moved to `failed/`. |
 | `entry.json` missing (local) or not valid JSON, or a rule above broken | `bad_entry` | Moved to `failed/`. |
 | Source and root do not match | `wrong_root` | Moved to `failed/`. |
 | The source's client is revoked or not set up | `not_paired` | Moved to `failed/`. |
@@ -144,15 +139,15 @@ Both outcomes count as success: the folder is deleted and the id appended to `im
 
 ## Watch folders
 
-The folders Squurl watches are a setting of this Mac, kept by the app-level service (never in the library), and changed only by the person in the window through the `inbox.*` folder commands below; the rules are also in `packages/api/README.md`, "Folders Squurl watches". At most 16 folders, and the iPhone's folder beside them: the `Squurl` folder in iCloud Drive, made only when the person sets the iPhone up. A watch folder has no entries. Each regular file directly in it (never in a folder inside it) is a capture when:
+The folders Squurl watches are a setting of this Mac, kept by the app-level service (never in the library), and changed only by the person in the window through the `inbox.*` folder commands below; the rules are also in `packages/api/README.md`, "Folders Squurl watches". At most 16 folders, and the iPhone's folder beside them: the `Squurl` folder in iCloud Drive's Shortcuts folder, made only when the person sets the iPhone up. A watch folder has no entries. Each regular file directly in it (never in a folder inside it) is a capture when:
 
 - it appeared after the folder was added, including while Squurl was closed (it is added at the next launch); what was there before is never added, and a folder moved to a new path starts again at the new place;
 - its name ends in one of `WATCHED_EXTENSIONS` (`packages/api/src/inbox.ts`): the eleven kinds a drop on the window takes, or `.webloc`, `.url`, or a `.txt` of at most 4,096 bytes of UTF-8 whose whole content, trimmed of white space, is one http or https address; these three become a link (`items.add` `url`, nothing fetched). Any other file is skipped without a word;
 - its name does not start with `.` and does not end in `.icloud`, `.download`, `.crdownload`, `.part` or `.tmp`;
-- its size and modification time are unchanged across two scans at least 3 seconds apart;
-- it is not already recorded in `watch-state.json` (in the local root) with the same path, inode, size and modification time.
+- its size and modification time have been unchanged for two seconds; a file iCloud Drive has not downloaded yet (a placeholder) is asked to download and read once it is there;
+- it is not already recorded in `watch-state.json` (in the local root: `{"v": 1, "folders": {<folder id>: {"path", "files": {<name>: {"inode", "size", "modified", "failed"?}}}}}`) with the same inode, size and modification time. A file of a newer `v` is left untouched and nothing is watched. The list itself is `watched-folders.json` in the support folder (`{"v": 1, "folders": [...]}`, written as `credentials/browsers.json` is); a newer `v` is never rewritten, and every change to the list is then refused `newer_settings`.
 
-The importer sends `items.add` with one `file` input for it (`path` is the file's absolute path; the contract's `file` input has no `fileName`, so the core takes the name from the path) and `capturedAt` from its creation date, as that folder's client: each folder is its own client of kind `phone` (setup `watch_folder`, named with the folder's name) and the iPhone's folder one more (setup `iphone`, named "iPhone"), so the activity and `changes` name the source and undo works per capture. A file already in the library counts as added. With the folder's `after` set to `leave` (the default) the file stays where it is; with `trash` it moves to the Mac's Trash once the library holds its copy, and never when adding it failed. The iPhone's folder always behaves as `trash`. Removing a file from the folder never removes the item, and removing the folder from the list leaves what it added in the library. A file that fails is recorded in `watch-state.json` with the error and not retried until it changes. When a folder finishes a batch, the interface hears `inbox.arrived` with the batch's count and items.
+The importer sends `items.add` with one `file` input for it (`path` is the file's absolute path; the contract's `file` input has no `fileName`, so the core takes the name from the path) and `capturedAt` from its creation date, as that folder's client: each folder is its own client of kind `phone` (setup `watch_folder`, named with the folder's name) and the iPhone's folder one more (setup `iphone`, named "iPhone"), so the activity and `changes` name the source and undo works per capture. A file already in the library counts as added. With the folder's `after` set to `leave` (the default) the file stays where it is; with `trash` it moves to the Mac's Trash once the library holds its copy, and never when adding it failed. The iPhone's folder always behaves as `trash`. Removing a file from the folder never removes the item, and removing the folder from the list leaves what it added in the library. A file that fails, or that vanishes or changes while it is read, is recorded in `watch-state.json` as failed and not retried until it changes or comes back. When a folder finishes a batch, the interface hears `inbox.arrived` with the batch's count and items.
 
 ## Contract commands
 
@@ -175,7 +170,7 @@ Progress reuses `job.progress` with `kind: "inbox"`; a watch folder's finished b
 
 - **One JSON file per capture with base64 payloads**: a 2 GiB phone video would be 2.7 GB of base64 in one file, and the file could be half-written.
 - **A database (SQLite) as the spool**: the Shortcut and iCloud Drive cannot write to it, and a crashed writer can leave it locked.
-- **Importing directly from iCloud Drive in place**: iCloud may evict or re-sync files mid-import; copying into `processing/` gives one recovery path.
+- **Copying the iPhone's files into `processing/` before importing them**: the iPhone saves plain files, read in place like any watch folder's once still for two seconds; the add copies the bytes into the library before anything else, a file that vanishes or changes while it is read is a failed add tried again when it changes or reappears, and nothing goes to the Trash until the library holds its copy.
 - **The native host passing payloads as data inputs at import**: base64 caps captures near 20 MB and triples memory; `fileRoots` keeps the file-path rule while reading only the spool.
 - **Moving watch-folder files to the Trash unasked**: they are the person's files, and a sync folder would also delete them on other devices. `trash` is the person's choice per folder (the default is `leave`), and happens only once the library holds the copy; only the iPhone's folder, which exists to hand saves over, always behaves as `trash`.
 - **Trusting `source` in an entry for scopes**: any same-user process can write an entry; scopes come from the root and the client set up for it, and the result is visible and undoable.
