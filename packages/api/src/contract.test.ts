@@ -17,11 +17,15 @@ import { icuPattern } from "../codegen/swift.ts";
 import { commandTable } from "../generated/commands.gen.ts";
 import {
   API_VERSION,
+  COLOR_MATCH_DISTANCE,
+  COLOR_MATCH_MIN_SHARE,
   commands,
   encodedLength,
   GRANTABLE_SCOPES,
   HttpUrl,
+  ItemSort,
   ItemsUpdateParams,
+  LIBRARY_COLORS_MAX,
   MAX_JSON_DEPTH,
   MAX_REQUEST_BYTES,
   NAMESPACES,
@@ -116,12 +120,30 @@ test("the folders Squurl watches are the app's alone: service, settings, never M
   );
 });
 
+test("pictures of a color: library.colors is a core read agents may call; the constants reach Swift", () => {
+  expect(commandTable["library.colors"]).toMatchObject({
+    layer: "core",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+  });
+  expect(ItemSort.options).toEqual(["newest", "oldest", "most_viewed", "nearest_color"]);
+  expect([COLOR_MATCH_MIN_SHARE, COLOR_MATCH_DISTANCE, LIBRARY_COLORS_MAX]).toEqual([50, 14.4, 12]);
+  const swift = readFileSync(
+    join(ROOT, "native/Sources/SquurlModels/Generated/Commands.gen.swift"),
+    "utf8",
+  );
+  expect(swift).toContain("public static let colorMatchMinShare = 50\n");
+  expect(swift).toContain("public static let colorMatchDistance: Double = 14.4\n");
+  expect(swift).toContain("public static let libraryColorsMax = 12\n");
+});
+
 test("the layer of the 0.1 commands is the core; the service holds clients, inbox, app, extension and library.storage", () => {
   const service = commands.filter((c) => c.layer === "service").map((c) => c.name);
   const ofService = (n: string) =>
     ["clients.", "inbox.", "app.", "extension."].some((noun) => n.startsWith(noun));
   expect(service.every((n) => ofService(n) || n === "library.storage")).toBe(true);
-  expect(commands.filter((c) => c.layer === "core")).toHaveLength(32);
+  expect(commands.filter((c) => c.layer === "core")).toHaveLength(33);
 });
 
 describe("the generated JSON Schema agrees with Zod", () => {
@@ -321,7 +343,8 @@ describe("the depth limit", () => {
 
 test("the commands open to MCP are exactly the ones its tools use", () => {
   // The flag only declares it; native/Sources/SquurlMCP/Catalog.swift builds the tools. A
-  // command joins this list with the tool that uses it, never by itself.
+  // command joins this list with the tool that uses it, never by itself. The one exception is
+  // library.colors (0.22.0): Fable opened it to agents before its tool, which lane CN3 adds.
   expect(
     commands
       .filter((c) => c.mcp)
@@ -330,6 +353,7 @@ test("the commands open to MCP are exactly the ones its tools use", () => {
   ).toEqual(
     [
       "library.info",
+      "library.colors",
       "items.query",
       "items.get",
       "items.media",

@@ -2235,6 +2235,9 @@
           "maxItems": 20,
           "type": "array"
         },
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
         "kinds": {
           "items": {
             "$ref": "#/$defs/ItemKind"
@@ -2332,10 +2335,12 @@
       "type": "string"
     },
     "ItemSort": {
+      "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.",
       "enum": [
         "newest",
         "oldest",
-        "most_viewed"
+        "most_viewed",
+        "nearest_color"
       ],
       "type": "string"
     },
@@ -3026,6 +3031,42 @@
         "height",
         "color"
       ]
+    },
+    "LibraryColor": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
+        "items": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "color",
+        "items"
+      ],
+      "type": "object"
+    },
+    "LibraryColorsParams": {
+      "properties": {},
+      "type": "object"
+    },
+    "LibraryColorsResult": {
+      "properties": {
+        "colors": {
+          "items": {
+            "$ref": "#/$defs/LibraryColor"
+          },
+          "maxItems": 12,
+          "type": "array"
+        }
+      },
+      "required": [
+        "colors"
+      ],
+      "type": "object"
     },
     "LibraryID": {
       "description": "A library: \"lib_\" and a 26-character ULID.",

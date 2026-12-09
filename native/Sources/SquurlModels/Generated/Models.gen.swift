@@ -2885,8 +2885,9 @@ extension API {
         public var untagged: Bool?
         public var addedAfter: Date?
         public var addedBefore: Date?
+        public var color: RGB24?
 
-        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil) {
+        public init(scope: ItemScope? = nil, collectionIds: [CollectionID]? = nil, tagIds: [TagID]? = nil, batchId: BatchID? = nil, kinds: [ItemKind]? = nil, text: String? = nil, untagged: Bool? = nil, addedAfter: Date? = nil, addedBefore: Date? = nil, color: RGB24? = nil) {
             self.scope = scope
             self.collectionIds = collectionIds
             self.tagIds = tagIds
@@ -2896,6 +2897,7 @@ extension API {
             self.untagged = untagged
             self.addedAfter = addedAfter
             self.addedBefore = addedBefore
+            self.color = color
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -2908,6 +2910,7 @@ extension API {
             case untagged
             case addedAfter
             case addedBefore
+            case color
         }
 
         public init(from decoder: any Decoder) throws {
@@ -2921,6 +2924,7 @@ extension API {
             self.untagged = try c.decodeAbsentOrValue(Bool.self, forKey: .untagged)
             self.addedAfter = try c.decodeAbsentOrValue(Date.self, forKey: .addedAfter)
             self.addedBefore = try c.decodeAbsentOrValue(Date.self, forKey: .addedBefore)
+            self.color = try c.decodeAbsentOrValue(RGB24.self, forKey: .color)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -2934,6 +2938,7 @@ extension API {
             try c.encodeIfPresent(untagged, forKey: .untagged)
             try c.encodeIfPresent(addedAfter, forKey: .addedAfter)
             try c.encodeIfPresent(addedBefore, forKey: .addedBefore)
+            try c.encodeIfPresent(color, forKey: .color)
         }
 
         public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
@@ -2948,6 +2953,9 @@ extension API {
             }
             if let v = self.text {
                 APICheck.string(v, at: path + ".text", max: 500, into: &issues)
+            }
+            if let v = self.color {
+                APICheck.number(Double(v), at: path + ".color", min: 0, max: 16777215, into: &issues)
             }
         }
     }
@@ -3022,10 +3030,12 @@ extension API {
         case all = "all"
     }
 
+    /// nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.
     public enum ItemSort: String, Codable, Hashable, Sendable, CaseIterable {
         case newest = "newest"
         case oldest = "oldest"
         case mostViewed = "most_viewed"
+        case nearestColor = "nearest_color"
     }
 
     public struct ItemTag: APIPayload {
@@ -3770,6 +3780,45 @@ extension API {
             APICheck.number(Double(self.height), at: path + "[2]", min: 0, max: 9007199254740991, into: &issues)
             if let n0 = self.color {
                 APICheck.number(Double(n0), at: path + "[3]", min: 0, max: 16777215, into: &issues)
+            }
+        }
+    }
+
+    public struct LibraryColor: APIPayload {
+        public var color: RGB24
+        public var items: Int
+
+        public init(color: RGB24, items: Int) {
+            self.color = color
+            self.items = items
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.number(Double(self.color), at: path + ".color", min: 0, max: 16777215, into: &issues)
+            APICheck.number(Double(self.items), at: path + ".items", min: 1, max: 9007199254740991, into: &issues)
+        }
+    }
+
+    public struct LibraryColorsParams: APIPayload {
+
+        public init() {
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+        }
+    }
+
+    public struct LibraryColorsResult: APIPayload {
+        public var colors: [LibraryColor]
+
+        public init(colors: [LibraryColor]) {
+            self.colors = colors
+        }
+
+        public func validate(at path: String, into issues: inout [API.ValidationIssue]) {
+            APICheck.count(self.colors.count, at: path + ".colors", max: 12, into: &issues)
+            for (i0, e0) in self.colors.enumerated() {
+                e0.validate(at: path + ".colors" + "[\(i0)]", into: &issues)
             }
         }
     }

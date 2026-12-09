@@ -642,6 +642,7 @@ export interface ItemFilter {
   untagged?: boolean | undefined;
   addedAfter?: Timestamp | undefined;
   addedBefore?: Timestamp | undefined;
+  color?: RGB24 | undefined;
 }
 
 /** A saved item: "itm_" and a 26-character ULID. */
@@ -664,8 +665,9 @@ export interface ItemMatch {
 export type ItemScope = "library" | "unsorted" | "hidden" | "trash" | "all";
 export const ItemScopeValues = ["library", "unsorted", "hidden", "trash", "all"] as const;
 
-export type ItemSort = "newest" | "oldest" | "most_viewed";
-export const ItemSortValues = ["newest", "oldest", "most_viewed"] as const;
+/** nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out. */
+export type ItemSort = "newest" | "oldest" | "most_viewed" | "nearest_color";
+export const ItemSortValues = ["newest", "oldest", "most_viewed", "nearest_color"] as const;
 
 export interface ItemTag {
   id: TagID;
@@ -813,6 +815,17 @@ export type JsonValue =
 
 /** [id, width, height, color]: color is the dominant color as 0xRRGGBB, or null until known. */
 export type LayoutRow = [id: ItemID, width: number, height: number, color: RGB24 | null];
+
+export interface LibraryColor {
+  color: RGB24;
+  items: number;
+}
+
+export type LibraryColorsParams = Record<string, never>;
+
+export interface LibraryColorsResult {
+  colors: LibraryColor[];
+}
 
 /** A library: "lib_" and a 26-character ULID. */
 export type LibraryID = string & z.$brand<"LibraryID">;

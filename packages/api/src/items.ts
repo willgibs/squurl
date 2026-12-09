@@ -2,6 +2,9 @@ import { z } from "zod";
 import { ApiError } from "./envelope.ts";
 import { ClientStamp } from "./history.ts";
 import { IMAGE_TEXT_MAX, SIMILAR_LIMIT_MAX } from "./limits.ts";
+
+export { COLOR_MATCH_DISTANCE, COLOR_MATCH_MIN_SHARE } from "./limits.ts";
+
 import {
   ActivityID,
   BatchID,
@@ -136,7 +139,14 @@ export const ItemScope = named(
   },
 );
 
-export const ItemSort = named("ItemSort", z.enum(["newest", "oldest", "most_viewed"]));
+export const ItemSort = named(
+  "ItemSort",
+  z.enum(["newest", "oldest", "most_viewed", "nearest_color"]),
+  {
+    description:
+      "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.",
+  },
+);
 
 export const ItemFilter = named(
   "ItemFilter",
@@ -175,6 +185,11 @@ export const ItemFilter = named(
     addedAfter: Timestamp.optional(),
     /** Strictly before: an item added at exactly this time is left out. */
     addedBefore: Timestamp.optional(),
+    /**
+     * Only items whose picture has this color: one of its main colors, covering at least a
+     * twentieth of the picture, is close to it. How close is fixed and cannot be set.
+     */
+    color: RGB24.optional(),
   }),
 );
 

@@ -512,6 +512,9 @@ export class SwiftEmitter {
       trashDaysBeforeDeletion: number;
       activityKeepDays: number;
       watchedExtensions: readonly string[];
+      colorMatchMinShare: number;
+      colorMatchDistance: number;
+      libraryColorsMax: number;
     },
     apiVersion: string,
   ): string {
@@ -548,6 +551,12 @@ export class SwiftEmitter {
       `    public static let activityKeepDays = ${limits.activityKeepDays}`,
       "    /// The names a watched folder takes, lower case without the dot (WATCHED_EXTENSIONS).",
       `    public static let watchedExtensions: [String] = [${limits.watchedExtensions.map(str).join(", ")}]`,
+      "    /// The least share, in thousandths, a palette entry needs to match a color (COLOR_MATCH_MIN_SHARE).",
+      `    public static let colorMatchMinShare = ${limits.colorMatchMinShare}`,
+      "    /// The largest CIEDE2000 distance, rounded to one decimal, that matches a color (COLOR_MATCH_DISTANCE).",
+      `    public static let colorMatchDistance: Double = ${limits.colorMatchDistance}`,
+      "    /// The most colors library.colors returns (LIBRARY_COLORS_MAX).",
+      `    public static let libraryColorsMax = ${limits.libraryColorsMax}`,
       "}",
       "",
       "/// The command table. Routing, scope checks and the MCP shim derive from it.",

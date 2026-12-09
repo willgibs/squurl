@@ -24,6 +24,14 @@ export const commandTable = {
     mcp: true,
     layer: "core",
   },
+  "library.colors": {
+    name: "library.colors",
+    summary: "The library's most common colors, at most 12, the most common first.",
+    scope: "read",
+    mutates: false,
+    mcp: true,
+    layer: "core",
+  },
   "items.query": {
     name: "items.query",
     summary: "Run a filtered, sorted query: the total, the first page of [id, width, height, color] rows and a cursor for the next page.",
@@ -455,6 +463,7 @@ export type CommandName = keyof typeof commandTable;
 /** Params and result types per command. */
 export interface CommandMap {
   "library.info": { params: T.LibraryInfoParams; result: T.LibraryInfoResult };
+  "library.colors": { params: T.LibraryColorsParams; result: T.LibraryColorsResult };
   "items.query": { params: T.ItemsQueryParams; result: T.ItemsQueryResult };
   "items.get": { params: T.ItemsGetParams; result: T.ItemsGetResult };
   "items.media": { params: T.ItemsMediaParams; result: T.ItemsMediaResult };

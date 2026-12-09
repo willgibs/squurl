@@ -36,6 +36,9 @@
           "maxItems": 20,
           "type": "array"
         },
+        "color": {
+          "$ref": "#/$defs/RGB24"
+        },
         "kinds": {
           "items": {
             "$ref": "#/$defs/ItemKind"
@@ -87,12 +90,20 @@
       "type": "string"
     },
     "ItemSort": {
+      "description": "nearest_color: the closest match to filter.color first. Only with filter.color, where it is the order when sort is left out.",
       "enum": [
         "newest",
         "oldest",
-        "most_viewed"
+        "most_viewed",
+        "nearest_color"
       ],
       "type": "string"
+    },
+    "RGB24": {
+      "description": "A color as a 24-bit integer, 0xRRGGBB.",
+      "maximum": 16777215,
+      "minimum": 0,
+      "type": "integer"
     },
     "TagID": {
       "description": "A tag: \"tag_\" and a 26-character ULID.",
