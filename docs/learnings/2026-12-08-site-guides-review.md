@@ -1,0 +1,4 @@
+- A site address read from the environment (`SQUURL_*_URL`) is drawn and linked as given: check it at build (plain https, printable ASCII) or a typo ships; React only defangs `javascript:`.
+- Page titles and meta descriptions are words no board gives: the site's existing ones stay while they are true (REVIEW.md section 4).
+- A WAITING marker for the same missing lane reads the same everywhere it appears (grep `WAITING: UP1`), so the lane that lands it finds every place.
+- The QR code is pinned twice: the test compares the drawn path with the library's matrix, and the fixture baseline decodes with Vision (`VNDetectBarcodesRequest`) to the fixture address.
