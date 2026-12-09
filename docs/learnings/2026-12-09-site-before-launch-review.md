@@ -1,0 +1,3 @@
+- `playwright test --update-snapshots` rewrites only the pictures that fail; a change under `maxDiffPixelRatio` (a cover tile, a heading's wrap: 0.13 to 0.16% of a full home page) leaves a stale baseline that still passes. Use `--update-snapshots=all` with `-g` on the pictures the brief allows, then diff old and new.
+- The demo takes a request a client would send without any UI: in headless Chromium, `page.waitForEvent("worker")` then `worker.evaluate` calling `self.onmessage({ data: { type: "req", json } })` runs an `items.add` in the demo's own core (no screen, no clipboard).
+- A `url` input with `expect: "media"` fails in the mock (`FETCH_FAILED`); the default `link` is added and, with `noArt`, shows the empty card.
