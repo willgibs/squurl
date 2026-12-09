@@ -23,7 +23,7 @@ import type {
 } from "@squurl/api/types";
 import type { CoreHandler } from "@squurl/core-client";
 import { MockAnalysis } from "./analysis.ts";
-import { seedLibrary } from "./fixtures.ts";
+import { type GivenLibrary, seedGiven, seedLibrary } from "./fixtures.ts";
 import { handlers } from "./handlers.ts";
 import { rng, UlidFactory } from "./ids.ts";
 import { sentence, touchedBy } from "./sentences.ts";
@@ -61,6 +61,12 @@ export interface MockOptions {
    * on a timer right after its add. "manual": it stays pending until `finishAnalysis()`.
    */
   analysis?: "auto" | "manual";
+  /**
+   * A library given whole (the site's sample library): its items with their dates, collections
+   * (one level of nesting), tags, palettes and texts, in place of the seeded one; `items` is then
+   * not read. Absent: the seeded library, exactly as without this option.
+   */
+  library?: GivenLibrary;
 }
 
 export interface MockClientSpec {
@@ -214,7 +220,11 @@ export class MockLibrary {
     this.epoch = this.ids.make("ep", this.createdAt).slice(3, 15).toLowerCase();
     this.root = `/mock/${this.id}.squurllibrary`;
     this.service = new MockService(this, { agentAccess: options.agentAccess ?? false });
-    seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
+    const given = options.library
+      ? seedGiven(this.tables, this.ids, options.library, this.clock)
+      : undefined;
+    if (!given)
+      seedLibrary(this.tables, this.ids, { seed, items: options.items ?? 200, now: this.clock });
     this.analysis = new MockAnalysis(this.tables, options.analysis === "manual", (itemIds) =>
       this.emit({
         event: "analysis.ready",
@@ -223,7 +233,7 @@ export class MockLibrary {
         truncated: itemIds.length > 1000,
       }),
     );
-    this.analysis.seed();
+    this.analysis.seed(given);
     // Opening the library runs the thirty-day rules.
     this.expire();
   }
