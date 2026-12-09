@@ -1,0 +1,5 @@
+- The guides (`src/content/guides.tsx`) share one `Guide` and `Section` template; new site pages in this language need only `.guide-sec` (two columns, one at 767 px) on top of SW2's `doc-*` classes.
+- The Shortcut's QR code is a single SVG `<path>` made at build time (`src/content/qr.ts`, qrcode-generator, devDependency); `SQUURL_SHORTCUT_URL` turns it on in the fixture build, and macOS Vision (`VNDetectBarcodesRequest`) decodes a baseline PNG in a five-line Swift script if a decode is needed again.
+- The home's pairing panel is `PairingPlate` in fragments.tsx, reused on /agents; the home's markup did not change.
+- `native/.build/debug/squurl` in the main checkout answers `--help`, and with `SQUURL_SUPPORT`/`SQUURL_SOCKET` set to a temporary folder a command parses and stops at APP_NOT_RUNNING without touching the real socket.
+- The extension's popup saves nothing on main (it explains the last save): any copy that says "save from its panel" waits for EX2.
