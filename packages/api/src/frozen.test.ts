@@ -31,8 +31,6 @@ interface Surface {
 }
 type Side = "params" | "result";
 
-/** Scopes from the weakest to the strongest, as the contract's `Scope` lists them. */
-const SCOPE_ORDER = ["read", "add", "organize", "canvas", "settings", "destroy"];
 const UPPER_LIMITS = ["maxLength", "maxItems", "maximum", "exclusiveMaximum"];
 const LOWER_LIMITS = ["minLength", "minItems", "minimum", "exclusiveMinimum"];
 
@@ -310,7 +308,7 @@ export function breaksBetween(was: Surface, now: Surface): string[] {
       breaks.push(`${row.name}: command is gone`);
       continue;
     }
-    if (SCOPE_ORDER.indexOf(current.scope) > SCOPE_ORDER.indexOf(row.scope)) {
+    if (current.scope !== row.scope) {
       breaks.push(`${row.name}: scope ${row.scope} -> ${current.scope}`);
     }
     if (row.mcp && !current.mcp) breaks.push(`${row.name}: no longer offered over MCP`);
@@ -446,11 +444,18 @@ describe("the Core API of 1.0.0 is frozen and only grows within 1.x", () => {
       "tags.list: command is gone",
     ],
     [
-      "a scope made stronger",
+      "a scope changed",
       (s: Surface) => {
         (s.commands.find((row) => row.name === "items.query") as CommandRow).scope = "organize";
       },
       "items.query: scope read -> organize",
+    ],
+    [
+      "a scope changed, add to read",
+      (s: Surface) => {
+        (s.commands.find((row) => row.name === "items.add") as CommandRow).scope = "read";
+      },
+      "items.add: scope add -> read",
     ],
     [
       "a command taken out of MCP",
