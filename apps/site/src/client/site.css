@@ -702,6 +702,8 @@ summary:focus-visible {
 
 .mini-end {
   margin-left: auto;
+  flex: none;
+  white-space: nowrap;
 }
 
 .mini-row-parent {
@@ -779,6 +781,7 @@ summary:focus-visible {
   gap: 8px;
   height: 44px;
   padding: 0 8px 0 14px;
+  overflow: hidden;
   border-radius: 22px;
   background: var(--sq-glass-tint);
   -webkit-backdrop-filter: var(--sq-blur-glass);
@@ -794,6 +797,8 @@ summary:focus-visible {
 
 .color-token {
   display: flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   height: 28px;
@@ -816,6 +821,7 @@ summary:focus-visible {
 }
 
 .search-text {
+  white-space: nowrap;
   font: 400 15px / 20px var(--sq-font-ui);
 }
 
