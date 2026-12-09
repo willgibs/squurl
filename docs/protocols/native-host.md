@@ -88,6 +88,8 @@ Extension to host: either a Core API request envelope, or a host control message
 ```json
 {"v":1,"id":"x-41","command":"items.add","params":{"inputs":[{"kind":"url","url":"https://example.com/work"}]},"extensionVersion":"1.0.0"}
 {"host":"status","extensionVersion":"1.0.0"}
+{"host":"show","item":"itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E","extensionVersion":"1.0.0"}
+{"host":"open","extensionVersion":"1.0.0"}
 ```
 
 Host to extension: Core API response envelopes, unchanged, and host messages:
@@ -96,12 +98,22 @@ Host to extension: Core API response envelopes, unchanged, and host messages:
 {"host":"status","app":"running","appVersion":"1.0","paired":true,"library":{"id":"lib_01JD3R...","name":"Main"},"spooled":0}
 {"host":"status","app":"closed","appVersion":"1.0","paired":true,"spooled":3}
 {"host":"queued","id":"x-41","entry":"01JD3T6W2K8M4N6P8Q0R2S4T6V"}
+{"host":"show","ok":true}
+{"host":"open","ok":false}
 ```
 
 - `status` answers `{"host":"status"}`. `app` is `running` when a socket answers (whether or not it accepts this client) and `closed` when none does or the app has no library open; `library` is sent only when the host is connected. `paired` is whether a readable token file exists and the app, if running, accepts it; `spooled` counts this source's entries in `new/` that the app has not imported yet. With no token the host checks the socket with a bare connect and sends no `hello`.
 - The host sends nothing unasked: under `sendNativeMessage` only its first message counts, and an unasked `status` would be taken as the answer to a save. Every message gets exactly one reply.
 - `queued` replaces a response when a capture went to the spool. Its `id` is the request's id, and it always carries `entry`, the spool entry's id (settled 2026-11-26; the extension refuses a `queued` without one).
 - The host forwards no core events; the extension polls `status` when its panel opens.
+
+### Show and open (settled 2026-12-08, design round 17)
+
+The popup's "Show in Squurl" and "Open Squurl", each sent only on the person's click.
+
+- `show` brings the running app forward with an item shown. The host checks the id's form (`itm_` and a ULID) and that the app's socket answers, then posts the notification a second copy of the app posts (`<bundle id>.show-window`, the canonical support folder as its object) with `{"item": "<id>"}` as its `userInfo`. The app checks the id again; the page shows the item in the Inbox, in All once filed, or nowhere when it is trashed, hidden or gone (`shell.showItem`, native/Sources/SquurlShell/BRIDGE.md). `ok: false` when the id is malformed or Squurl is closed; a show never starts the app, and the extension then asks `status` again.
+- `open` starts the app bundle the host lives in (`Squurl.app/Contents/Helpers/SquurlNativeHost`), in front, with `/usr/bin/open`. A host outside an app bundle (a test, a development build) answers `ok: false` and opens nothing.
+- Both answers are a few bytes.
 
 ### Versions
 
@@ -172,12 +184,12 @@ A web page is the hostile party here: it can script the DOM the user captures, c
 
 - Use `connectNative` from the service worker while the capture panel is open, and `sendNativeMessage` for a one-off right-click save. Both reach the same host.
 - Ids are the extension's own (1 to 64 characters), unique per port.
-- Keep a single `data` input under about 20 MB raw, as the contract says; a full-page capture larger than that should be scaled or split by the extension.
+- Keep a single `data` input under about 20 MB raw, as the contract says; a full-page capture larger than that should be scaled or split by the extension. "Capture visible page" sends a PNG, or a JPEG at quality 0.92 when the PNG's base64 is over 28,000,000 characters, and refuses beyond that.
 - Show `queued` as saved; the wording and any indication that it waits for Squurl to open are the owner's call.
 
 ## Rejected alternatives
 
-- **Launching the app from the host**: breaks "nothing launches the app hidden"; the spool covers the closed case.
+- **Launching the app from the host**: breaks "nothing launches the app hidden"; the spool covers the closed case, except on the person's click on Open Squurl in the popup (`open`, in plain sight).
 - **A host-side command allowlist**: not a boundary (the token works on the socket directly); the core enforces it once.
 - **Chunking large responses to the browser**: no allowed command needs it.
 - **One client per browser**: more pairing state for the same scopes, and the browser could not be verified anyway.

@@ -153,6 +153,12 @@ As the window narrows, the search gives way first, down to 200 px; then the app'
 - Chosen dates are local calendar days, To included; only the two bounds sent to the core are instants, worked out again at every run.
 - A recent search is forgotten by its × or ⌘⌫, all of them by "Clear": no confirmation and no undo, because they are only shortcuts kept on this Mac.
 
+## The extension's small panel, round 17 (2026-12-08)
+
+- Two rows like a menu, "Save this page" and "Capture visible page", sit under the header and never move; the result is drawn under them, and the foot says the right-click does the rest.
+- A capture shows its own small picture; a right-click save keeps its glyph, because the popup never fetches anything.
+- "Show in Squurl" brings the window forward with the save selected; while Squurl is closed the button reads "Open Squurl", and nothing else ever starts the app.
+
 ## Where the mockups live
 
 The Claude Design canvas "Squurl brand directions". Page 1 holds round 1 (directions A, B and C). Page 2, "Round 2 · C refined", holds C1, C2 and the deep dive of C1.
