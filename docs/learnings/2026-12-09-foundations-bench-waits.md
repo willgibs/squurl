@@ -1,0 +1,4 @@
+- `scripts/slot --try` exits 75 with no free slot; bench.sh cannot tell that from its own disk 75, so a marker file the slotted child writes says it began.
+- A signal sent to `slot` alone is not enough in a test: sh runs its trap only after the foreground command ends; send it to the process group (detached spawn), as Control-C does.
+- A git hook inherits GIT_DIR and friends; `.githooks/pre-push` unsets `git rev-parse --local-env-vars` so SwiftPM's git on Sparkle works (scripts/hooks.test.ts).
+- `.githooks/pre-commit` runs only biome, swift format and gitleaks on the staged files, all meant to see this repository, so it keeps its variables.

@@ -2,4 +2,8 @@
 # The merge gate runs before anything leaves the machine.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# Git exports its repository variables (GIT_DIR and others) to a hook; the git commands SwiftPM
+# runs on another repository (Sparkle's clone) would inherit them and fail. Keep them to the hook.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 exec just verify
