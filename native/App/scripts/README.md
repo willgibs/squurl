@@ -14,8 +14,9 @@ finding. It is not part of `just verify`, and it runs under `scripts/slot`.
   temporary support folder, and quits it. It measures the app zipped, the launch to the grid
   laid out (not painted; printed, not judged), the 95th percentile of 200 fixed searches through
   the socket, the memory after 60 idle seconds (read from outside the app: the app and the
-  WebKit processes `lsappinfo` names after it and that started after it, each named; "window not
-  shown"; "not measured" with the reason when a kind is missing or there are two), the
+  WebKit processes `lsappinfo` names after it whose parent entry is the app's or one of its
+  helpers, or, with no parent given, that started after it, each named; "window not shown"; "not
+  measured" with the reason when a kind is missing or there are two), the
   interface's first JavaScript gzipped, and the site's LCP (`apps/site/scripts/measure.ts`,
   called as it is). It exits 1 when a budget is missed, 2 when a
   figure could not be measured, and 0 when the one-minute load is above the number of cores

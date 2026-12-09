@@ -88,38 +88,17 @@ fi
 
 # The memory after 60 idle seconds, read from outside the app while it waits to be quit: the app
 # and the three WebKit processes the system's app list names after it ("<its name> Web Content",
-# "<its name> Networking", "<its name> Graphics and Media"). The list ties only Web Content to
-# Networking, never a helper to the app, so a helper is the app's when it started after the bench
-# started the app; none or more than one of a kind is "not measured", with the reason.
+# "<its name> Networking", "<its name> Graphics and Media"), its name taken from its own entry in
+# the list. A helper is the app's when the list gives it a parent entry that is the app's or one
+# of its helpers, or, with no parent given, when it started after the bench started the app; none
+# or more than one of a kind is "not measured", with the reason (squurl-bench parses the list).
 memory() {
-  local name entries kind entry p at found reason="" out note=""
-  name="$(lsappinfo info -only name "$(lsappinfo find pid="$pid")" | sed -nE 's/^"LSDisplayName"="(.*)"$/\1/p')"
-  local args=("$name=$pid")
-  if [ -z "$name" ]; then
-    reason="the system's app list has no name for the bench's app (pid $pid)"
-  else
-    entries="$(lsappinfo list | awk '/^ *[0-9]+\) "/ { n = $0; sub(/^ *[0-9]+\) "/, "", n); sub(/" ASN:.*/, "", n) }
-      /^ *pid = [0-9]+/ { print n "\t" $3 }')"
-    for kind in "Web Content" "Networking" "Graphics and Media"; do
-      found=()
-      while IFS=$'\t' read -r entry p; do
-        [ "$entry" = "$name $kind" ] || continue
-        at="$(ps -o lstart= -p "$p" | tr -s ' ' | sed 's/ $//')"
-        [ -n "$at" ] || continue
-        [ "$(LC_ALL=C date -j -f '%a %b %d %T %Y' "$at" +%s)" -ge "$launched" ] && found+=("$p")
-      done <<< "$entries"
-      case ${#found[@]} in
-        1) args+=("$name $kind=${found[0]}") ;;
-        0) reason="${reason:+$reason; }no \"$name $kind\" process started after the bench started its app" ;;
-        *) reason="${reason:+$reason; }${#found[@]} \"$name $kind\" processes started after the bench started its app (pids ${found[*]}), so which one is its own is not known" ;;
-      esac
-    done
-  fi
-  if [ -z "$reason" ] && out="$("$helper" memory "${args[@]}" 2>&1)"; then
+  local out note=""
+  if out="$(lsappinfo list | "$helper" memory "$pid" "$launched" 2>&1)"; then
     [ "$mode" = window ] || note="; window not shown"
     figure memory "${out%%$'\t'*}" "${out#*$'\t'}$note"
   else
-    figure memory "" "${reason:-${out#squurl-bench: }}"
+    figure memory "" "${out#squurl-bench: }"
   fi
 }
 

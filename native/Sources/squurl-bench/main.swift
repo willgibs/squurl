@@ -5,8 +5,10 @@ import SquurlBench
 //   squurl-bench art <folder> <count>              the first <count> pictures as JPEG files
 //   squurl-bench fill <library> <count>            fill a library to <count> items (BenchWriter)
 //   squurl-bench report <mode> <lines> <json>      the table, the JSON, and the exit code
-//   squurl-bench memory <name=pid>...              the processes' footprint in MB, summed, and
-//                                                  each named (the memory Activity Monitor shows)
+//   squurl-bench memory <app pid> <launched>       with `lsappinfo list` on stdin: the footprint
+//                                                  in MB of the app and its WebKit processes,
+//                                                  summed and each named (what Activity Monitor
+//                                                  shows), or why it is not measured
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 func fail(_ message: String) -> Never {
@@ -43,13 +45,19 @@ case ("report", 4):
     print(BenchReport.table(result))
     try BenchReport.json(result).write(to: URL(fileURLWithPath: arguments[3]))
     exit(result.exitCode)
-case ("memory", 2...):
+case ("memory", 3):
+    guard let app = Int32(arguments[1]), let launched = Double(arguments[2]) else {
+        fail("memory <app pid> <launched, seconds since 1970>")
+    }
+    let list = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+    let found: [(name: String, pid: Int32)]
+    switch BenchHelpers.find(list: list, app: app, launched: launched, started: startTime) {
+    case .success(let processes): found = processes
+    case .failure(let reasons): fail(reasons.sentence)
+    }
     var total = 0.0
     var parts: [String] = []
-    for argument in arguments.dropFirst() {
-        guard let equals = argument.lastIndex(of: "="),
-            let pid = pid_t(argument[equals...].dropFirst())
-        else { fail("not name=pid: \(argument)") }
+    for (name, pid) in found {
         var info = rusage_info_v4()
         let read = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
@@ -57,14 +65,24 @@ case ("memory", 2...):
             }
         }
         // One process that cannot be read makes the whole figure unmeasured: never a part.
-        guard read == 0 else { fail("\(argument[..<equals]) (pid \(pid)) could not be read") }
+        guard read == 0 else { fail("\(name) (pid \(pid)) could not be read") }
         let megabytes = Double(info.ri_phys_footprint) / 1_048_576
         total += megabytes
-        parts.append("\(argument[..<equals]) \(String(format: "%.1f", megabytes))")
+        parts.append("\(name) \(String(format: "%.1f", megabytes))")
     }
     print("\(String(format: "%.1f", total))\t\(parts.joined(separator: ", "))")
 default:
     fail(
-        "usage: squurl-bench art <folder> <count> | fill <library> <count> | report <mode> <lines> <json> | memory <name=pid>..."
+        "usage: squurl-bench art <folder> <count> | fill <library> <count> | report <mode> <lines> <json> | memory <app pid> <launched>"
     )
+}
+
+/// When a process started, in seconds since 1970; nil when it cannot be read.
+func startTime(_ pid: Int32) -> Double? {
+    var info = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.stride
+    var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&name, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+    let start = info.kp_proc.p_un.__p_starttime
+    return Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
 }
