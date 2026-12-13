@@ -133,7 +133,7 @@ test("Stop Watching asks nothing; Undo brings the same folder back", async ({ pa
   await page.getByRole("menuitem", { name: "Stop Watching" }).click();
   await expect(rows(page)).toHaveCount(1);
   const toast = page.locator(".sq-toast");
-  await expect(toast).toContainText("Stopped watching “01”. What it added stays in your library.");
+  await expect(toast).toContainText("Stopped watching “⁨01⁩”. What it added stays in your library.");
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(rows(page)).toHaveCount(2);
   expect(await sent(page, "inbox.restoreFolder")).toBe(1);
@@ -225,4 +225,136 @@ test("in a browser there is no folder panel or Finder: those controls are hidden
   await expect(settings(page).getByRole("button", { name: "Locate…" })).toHaveCount(0);
   await settings(page).getByRole("button", { name: "More for 01" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Stop Watching"]);
+});
+
+test("each control that sends a command acts once on a double click and on a held Return", async ({
+  page,
+}) => {
+  await open(page, (p) => folders(p, [{ name: "01" }, { name: "Gone", state: "missing" }]));
+  // Add Folder…: one panel.
+  await answerPanel(page, null);
+  await add(page).dblclick();
+  await add(page).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => hostCalls(page)).toHaveLength(2);
+  // Locate…: one panel each way.
+  const locate = settings(page).getByRole("button", { name: "Locate…" });
+  await locate.dblclick();
+  await locate.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect.poll(() => hostCalls(page)).toHaveLength(4);
+  // I’ve Added It: one command.
+  await settings(page).getByRole("button", { name: "I’ve Added It" }).dblclick();
+  await expect(settings(page).getByText("Waiting for your first save")).toBeVisible();
+  expect(await sent(page, "inbox.addFolder")).toBe(1);
+  // Undo: one restore.
+  await settings(page).getByRole("button", { name: "More for 01" }).click();
+  await page.getByRole("menuitem", { name: "Stop Watching" }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await page.locator(".sq-toast").getByRole("button", { name: "Undo" }).dblclick();
+  await expect(rows(page)).toHaveCount(2);
+  expect(await sent(page, "inbox.removeFolder")).toBe(1);
+  expect(await sent(page, "inbox.restoreFolder")).toBe(1);
+  expect(await hostCalls(page)).toHaveLength(4);
+});
+
+test("I’ve Added It held down sends one command", async ({ page }) => {
+  await open(page);
+  await settings(page).getByRole("button", { name: "I’ve Added It" }).focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(settings(page).getByText("Waiting for your first save")).toBeVisible();
+  expect(await sent(page, "inbox.addFolder")).toBe(1);
+});
+
+const lost = (page: Page) =>
+  page.evaluate(() => document.activeElement === null || document.activeElement === document.body);
+
+test("focus stays in Settings when its control goes: the code folding, a row stopped", async ({
+  page,
+}) => {
+  await open(page, (p) => folders(p, [{ name: "01" }, { name: "02" }]));
+  await settings(page).getByRole("button", { name: "I’ve Added It" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(settings(page).getByText("Waiting for your first save")).toBeVisible();
+  expect(await lost(page)).toBe(false);
+  await settings(page).getByRole("button", { name: "More for 01" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Stop Watching" }).press("Enter");
+  await expect(rows(page)).toHaveCount(1);
+  await expect.poll(() => lost(page)).toBe(false);
+  await page.locator(".sq-toast").getByRole("button", { name: "Undo" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await expect.poll(() => lost(page)).toBe(false);
+});
+
+test("the dimmed Add Folder… says why on hover", async ({ page }) => {
+  await open(page, (p) =>
+    folders(
+      p,
+      Array.from({ length: 16 }, (_, i) => ({ name: String(i + 1).padStart(2, "0") })),
+    ),
+  );
+  await add(page).hover();
+  await expect(page.locator(".sq-tooltip")).toHaveText("Squurl can watch at most 16 folders.");
+});
+
+test("hostile names and paths keep the row's shape and the sentence's order", async ({ page }) => {
+  const long = `${"Ω".repeat(5000)}`;
+  const hostile = `‮evil\u0007​${"а".repeat(3)}${long}`;
+  await open(page, (p) =>
+    p.evaluate(
+      ({ hostile, long }) => {
+        const base = {
+          after: "leave",
+          kind: "folder",
+          state: "watching",
+          added: 3,
+          screenshots: false,
+        };
+        window.__settingsMock?.library.service.folders.set([
+          {
+            ...base,
+            id: "wf_01JEZ00000000000000000T000",
+            path: "/Users/you/Watch/01",
+            displayPath: `~/${long}/${long}/${hostile}`,
+            name: hostile,
+          },
+          {
+            ...base,
+            id: "wf_01JEZ00000000000000000T001",
+            path: "/Users/you/Watch/02",
+            displayPath: "",
+            name: "",
+          },
+        ] as never);
+      },
+      { hostile, long },
+    ),
+  );
+  await expect(rows(page)).toHaveCount(2);
+  const panel = settings(page).locator(".sq-capture .sq-agents-list");
+  const fit = await panel.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(fit).toBe(true);
+  const name = rows(page).first().locator(".sq-capture-name");
+  // Cut by its width (the CSS ellipsis), whole on hover; the override, bell and zero-width
+  // space around "evil" are gone.
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  const title = (await name.getAttribute("title")) ?? "";
+  expect(title.startsWith("evilааа")).toBe(true);
+  const path = rows(page).first().locator(".sq-settings-path");
+  expect((await path.locator("[aria-hidden]").textContent()) ?? "").toContain("…");
+  expect(((await path.getAttribute("title")) ?? "").length).toBeGreaterThan(200);
+  const box = await rows(page).first().boundingBox();
+  const second = await rows(page).nth(1).boundingBox();
+  expect(box && box.height < 120).toBe(true);
+  expect(second && second.height < 120).toBe(true);
+  await expect(rows(page).first()).toContainText("3 added");
+  // The toast: shortened as the app's dialogs shorten a name and isolated.
+  await rows(page).first().getByRole("button").last().click();
+  await page.getByRole("menuitem", { name: "Stop Watching" }).click();
+  const toast = page.locator(".sq-toast");
+  await expect(toast).toContainText(/^Stopped watching “⁨evilааа.{32}…⁩”\. What it added/);
 });

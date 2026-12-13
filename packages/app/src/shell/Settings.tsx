@@ -608,12 +608,20 @@ export function Settings({
             const f = folders.snap?.folders.find((x) => x.id === id);
             if (!f || !folders.store) return;
             const store = folders.store;
+            // Undo acts once: a double click or a held Return sends one restore.
+            let undone = false;
             store.remove(f.id).then(() => {
+              // The name shortened as the built dialogs shorten one, and isolated (FSI ... PDI)
+              // so its letters cannot reorder the sentence (as `deleteForeverTitle`).
               toasts.add({
-                title: `Stopped watching “${cleanUntrustedText(f.name, 255)}”. What it added stays in your library.`,
+                title: `Stopped watching “⁨${cleanUntrustedText(f.name)}⁩”. What it added stays in your library.`,
                 actionProps: {
                   children: "Undo",
-                  onClick: () => void store.restore(f.id).catch(refused),
+                  onClick: () => {
+                    if (undone) return;
+                    undone = true;
+                    store.restore(f.id).catch(refused);
+                  },
                 },
               });
             }, refused);
