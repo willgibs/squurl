@@ -54,7 +54,15 @@ test("the rail opens Capture right after General; nothing watched yet", async ({
   await openStory(page, "app-settings-in-app--from-general");
   await page.keyboard.press("ControlOrMeta+,");
   const links = settings(page).locator("nav").getByRole("link");
-  await expect(links).toHaveText(["General", "Capture", "Browser", "Agents", "Activity", "About"]);
+  await expect(links).toHaveText([
+    "General",
+    "Capture",
+    "Browser",
+    "Tags",
+    "Agents",
+    "Activity",
+    "About",
+  ]);
   await settings(page).getByRole("link", { name: "Capture" }).click();
   await expect(heading(page)).toBeFocused();
   await expect(settings(page).getByText("No folders yet")).toBeVisible();

@@ -42,6 +42,7 @@ test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async (
     "post-war7",
     "postcard3",
     "New tag “pos”",
+    "Manage tags…",
   ]);
   await expect(list.getByRole("option", { name: /^poster/ })).toHaveCount(0);
   // Return takes the highlighted one.
@@ -54,7 +55,13 @@ test("a tag is added by typing, by picking, and made new; Cmd+Z undoes", async (
   await expect(field).toBeFocused();
   // A new tag.
   await field.pressSequentially("harbor");
+  // ArrowDown reaches "Manage tags…", last (R16-2); ArrowUp comes back to the new tag.
   await field.press("ArrowDown");
+  await expect(list.getByRole("option", { name: "Manage tags…" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await field.press("ArrowUp");
   await expect(list.getByRole("option", { name: "New tag “harbor”" })).toHaveAttribute(
     "aria-selected",
     "true",

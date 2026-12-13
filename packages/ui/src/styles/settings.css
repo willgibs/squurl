@@ -747,6 +747,10 @@
   .sq-settings-page.sq-tags {
     height: 100%;
   }
+  /* The board's lede runs the box's width on one line. */
+  .sq-tags .sq-agents-lede {
+    max-width: none;
+  }
   .sq-tags-bar {
     display: flex;
     flex: none;

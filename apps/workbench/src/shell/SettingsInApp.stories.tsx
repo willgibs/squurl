@@ -4,7 +4,12 @@
 import type { ClientRecord, PairingRequest } from "@squurl/api/types";
 import { App, type HostServices, type SettingsControls } from "@squurl/app";
 import "@squurl/app/styles.css";
-import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
+import {
+  type CoreClient,
+  CoreError,
+  createCoreClient,
+  inProcessTransport,
+} from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useState } from "react";
@@ -38,6 +43,14 @@ declare global {
       history(): Promise<{ command: string; client: string; undone: boolean }[]>;
       /** The person renames a collection in the app (an edit made after an agent's change). */
       rename(from: string, to: string): Promise<void>;
+      /** Tags the first `count` saves with `name`, as another client would (Tags, R16-2). */
+      tag(name: string, count: number): Promise<void>;
+      /** Deletes every tag, as another client would: the library starts with none. */
+      untagAll(): Promise<void>;
+      /** Every tag, by name: its name and the ids of the saves that carry it. */
+      tags(): Promise<{ name: string; itemCount: number; saves: string[] }[]>;
+      /** The next call of a command is refused as the core refuses it. */
+      refuse(command: string, error: { code: string; message: string; details?: object }): void;
     };
   }
 }
@@ -66,6 +79,8 @@ function SettingsInAppStory({
     for (const name of apps) library.connect({ kind: "agent", name, scopes: ["read"] }).close();
     library.service.agentAccess = access;
     const real = createCoreClient(inProcessTransport(library.connect()));
+    // Another app on the same library: its changes reach the page only through change events.
+    const other = createCoreClient(inProcessTransport(library.connect()));
     if (activity) {
       const agent = (name: string) =>
         createCoreClient(
@@ -101,6 +116,7 @@ function SettingsInAppStory({
     const failing = new Set<string>();
     const holding = new Map<string, (() => void)[]>();
     const sent = new Map<string, number>();
+    const refusing = new Map<string, ConstructorParameters<typeof CoreError>[0]>();
     const client: CoreClient = {
       subscribe: real.subscribe,
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
@@ -109,6 +125,11 @@ function SettingsInAppStory({
         const waiting = holding.get(command);
         if (waiting) await new Promise<void>((resolve) => waiting.push(resolve));
         if (failing.has(command)) throw new Error("The service did not answer");
+        const refusal = refusing.get(command);
+        if (refusal) {
+          refusing.delete(command);
+          throw new CoreError(refusal);
+        }
         const result = await (real.call as (c: string, ...a: unknown[]) => Promise<unknown>)(
           command,
           ...args,
@@ -173,6 +194,27 @@ function SettingsInAppStory({
           (x) => x.name === from,
         );
         if (c) await real.call("collections.update", { id: c.id, name: to });
+      },
+      tag: async (name, count) => {
+        const ids = (await real.call("items.query", {})).rows.map((r) => r[0]);
+        await other.call("tags.add", { name, itemIds: ids.slice(0, count) });
+      },
+      untagAll: async () => {
+        for (const t of (await real.call("tags.list", {})).tags) {
+          await other.call("tags.delete", { id: t.id });
+        }
+      },
+      tags: async () => {
+        const { tags } = await real.call("tags.list", {});
+        return Promise.all(
+          tags.map(async (t) => {
+            const q = await real.call("items.query", { filter: { tagIds: [t.id] } });
+            return { name: t.name, itemCount: t.itemCount, saves: q.rows.map((r) => r[0]).sort() };
+          }),
+        );
+      },
+      refuse: (command, error) => {
+        refusing.set(command, error as ConstructorParameters<typeof CoreError>[0]);
       },
       setupText: async (setup) => (await real.call("clients.setupText", { setup })).text,
       release: (command) => {
