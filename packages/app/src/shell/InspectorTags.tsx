@@ -22,6 +22,8 @@ export interface InspectorTagsProps {
   /** Tags the item by name (an existing tag's exact stored name, or a new one). */
   onAdd(name: string): Promise<void>;
   onRemove(tag: ItemTag): Promise<void>;
+  /** "Manage tags…", last in the list: closes it and opens Settings at Tags. */
+  onManage?: (() => void) | undefined;
 }
 
 /** The most tags the list offers at once, as the selection bar's picker. */
@@ -33,6 +35,7 @@ export function InspectorTags({
   all,
   onAdd,
   onRemove,
+  onManage,
 }: InspectorTagsProps): ReactElement {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -127,6 +130,19 @@ export function InspectorTags({
     list.setActive(0);
     if (refocusAdd) requestAnimationFrame(() => addButton.current?.focus());
   };
+  // Round 16 (R16-2): the way to the Tags page, last, under a rule. Focus goes back to the + first,
+  // so Settings returns it there when it closes.
+  if (onManage && options.length > 0) {
+    options.push({
+      key: "manage",
+      label: "Manage tags…",
+      rule: true,
+      choose: () => {
+        close(true);
+        requestAnimationFrame(() => onManage());
+      },
+    });
+  }
 
   return (
     <section className="sq-sheet-section sq-shell-picker-section">

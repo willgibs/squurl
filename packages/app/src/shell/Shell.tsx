@@ -556,6 +556,12 @@ export function Shell({
     });
     void updates.acknowledgeUpdated().catch(() => {});
   }, [toastTitle, updates, toasts]);
+  // "Manage tags…" at the foot of the Inspector's and the search's lists of tags (R16-2).
+  const manageTags = useCallback(() => settings.current?.open("tags"), []);
+  const searchConditions = useMemo(
+    () => ({ ...conditions.props, onManageTags: manageTags }),
+    [conditions.props, manageTags],
+  );
   const setAgentsOpen = agents.setOpen;
   const openAgentsPage = useCallback(() => {
     setAgentsOpen(false);
@@ -1433,8 +1439,9 @@ export function Shell({
       newCollection: () => {
         if (focusId) setNewFor([focusId]);
       },
+      manageTags,
     };
-  }, [act, client, focusId, takeFocusItem, toast]);
+  }, [act, client, focusId, takeFocusItem, toast, manageTags]);
 
   const imageOf = useCallback((r: Item) => mediaOf(r, "card"), [mediaOf]);
   // The item's size as stated (0 by 0 when unknown; the zoom model sizes that itself, where the
@@ -1660,7 +1667,7 @@ export function Shell({
             onClearTag={clearTag}
             agents={agents}
             onOpenAgentsPage={openAgentsPage}
-            conditions={conditions.props}
+            conditions={searchConditions}
             closed={!!libraryError}
           />
         </div>
@@ -1812,6 +1819,7 @@ export function Shell({
           host={settingsHost}
           pairing={pairing}
           onUndone={recordUndo}
+          library={store}
           itemCount={snap?.info?.itemCount ?? null}
           inboxCount={snap?.inboxCount ?? null}
           {...(initial?.settings ? { initialPage: initial.settings } : {})}

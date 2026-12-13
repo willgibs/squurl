@@ -42,6 +42,8 @@ export interface InspectorEdits {
   removeFromCollection(c: Collection): Promise<void>;
   /** Names a new collection for the item. */
   newCollection(): void;
+  /** "Manage tags…" at the foot of the tag list: opens Settings at Tags. */
+  manageTags?(): void;
 }
 
 export interface InspectorProps {
@@ -350,6 +352,7 @@ export function Inspector({
               all={tags}
               onAdd={edits.addTag}
               onRemove={edits.removeTag}
+              onManage={edits.manageTags}
             />
             <InspectorCollections
               itemId={item.id}

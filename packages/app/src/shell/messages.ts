@@ -260,3 +260,41 @@ export function shownVersion(version: string): string {
 /** The card at the foot of the rail while the app runs from a temporary place (R11-4, w4). */
 export const PLACE_TITLE = "Move Squurl to Applications";
 export const PLACE_TEXT = "It is running from a temporary place, so browsers can’t reach it.";
+
+// Settings → Tags (round 16, R16-2). A tag's name inside a sentence is cleaned and isolated
+// (FSI ... PDI), as `deleteForeverTitle`, so its letters cannot reorder the sentence.
+const quoted = (name: string) => `“⁨${cleanUntrustedText(name)}⁩”`;
+
+/** The bar's count: "412 tags"; while finding, "4 of 412". */
+export function tagsCount(total: number, found?: number): string {
+  if (found === undefined) return plural(total, "tag");
+  return `${found.toLocaleString()} of ${total.toLocaleString()}`;
+}
+
+/** A row's count: "212 saves", "1 save". */
+export const tagSaves = (n: number): string => plural(n, "save");
+
+/** The trash can's tip: "Delete “blue” · 164 saves lose it". */
+export function tagDeleteTip(name: string, saves: number): string {
+  const lose = saves === 1 ? `${tagSaves(saves)} loses it` : `${tagSaves(saves)} lose it`;
+  return `Delete ${quoted(name)} · ${lose}`;
+}
+
+/** The toast after a delete, with Undo: "Deleted “blue” from 164 saves". */
+export const tagDeleted = (name: string, saves: number): string =>
+  `Deleted ${quoted(name)} from ${tagSaves(saves)}`;
+
+/** Under the rename field: another tag has the name (or one that looks the same). */
+export const tagNameTaken = (taken: string, was: string): string =>
+  `There’s already a tag named ${quoted(taken)}. Choose another name, or press Escape to keep ${quoted(was)}.`;
+
+/** Under the rename field: nothing typed. */
+export const tagNameEmpty = (was: string): string =>
+  `A tag needs a name. Press Escape to keep ${quoted(was)}.`;
+
+/** In place of the list when finding matches nothing. */
+export const tagsNoMatch = (query: string): string => `No tag matches ${quoted(query)}.`;
+
+/** The page's notice for a refusal other than a name in use, as "Could not undo: <message>". */
+export const tagRefused = (verb: "rename" | "delete", name: string, why: string): string =>
+  `Could not ${verb} ${quoted(name)}: ${cleanUntrustedText(why, 200)}`;
