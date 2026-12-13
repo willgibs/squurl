@@ -61,6 +61,6 @@ test("a second Space closes it, and a change of view closes it too", async ({ pa
   // Open again, then leave the view: the panel is closed once more.
   await page.keyboard.press("Space");
   await expect.poll(() => calls(page, "quickLook")).toHaveLength(2);
-  await page.keyboard.press("ControlOrMeta+2");
+  await page.getByRole("link", { name: /^Inbox/ }).click();
   await expect.poll(() => calls(page, "closeQuickLook")).toHaveLength(2);
 });
