@@ -10,7 +10,6 @@ import { PreferencesProvider } from "./preferences.ts";
 import { type AppProps, Shell } from "./shell/Shell.tsx";
 
 export {
-  APPEARANCES,
   type Appearance,
   browserHost,
   type HostFiles,
