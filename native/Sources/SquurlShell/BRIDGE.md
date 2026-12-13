@@ -83,6 +83,7 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.takeDrop` | `{}` | `{paths: string[], release: null}`: the files of the drop that just reached the page (once, within 10 s) |
 | `shell.takeOpened` | `{}` | `{paths: string[], release: string \| null}`: the files opened with the app, once (at most 10,000 paths; nothing while the library opens, nothing when none is open). Picture data from the Services item comes one file at a time with a `release` token, as a paste does; more to take is said by `shell.filesOpened` again |
 | `shell.chooseFiles` | `{}` | `{paths: string[], release: null}`: the open panel as a sheet (images and movies); empty when cancelled |
+| `shell.chooseFolder` | `{}` | `{path: string \| null}`: the open panel for one folder, as a sheet (Settings → Capture); null when canceled |
 | `shell.pasteFiles` | `{}` | `{paths: string[], release: string \| null}`: files on the clipboard, or pasted image data written to a temporary file |
 | `shell.releasePasted` | `{release: string}` | `null`: removes that temporary file (by token; never a path) |
 | `shell.setDragRegions` | `{drag: [[x,y,w,h]…], noDrag: [[x,y,w,h]…]}` (≤ 512 each) | `null` |
@@ -100,6 +101,7 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.libraryFailure` | `{}` (not read) | `{reason, folder?}` when the library did not open, `{}` when it is open. `reason` is one of `locked`, `newer`, `damaged`, `linked-folder`, `not-a-library`, `not-allowed`, `not-created`, `other`; `folder` (`snapshots`, `originals` or `derived`) only with `linked-folder`. The person's sentence for it is the message every core request answers (`LibraryOpenFailure`) |
 | `shell.relaunch` | `{}` (not read) | `{relaunching: true}`, answered just before the app quits and starts again ("Try again" on the failure screen; the library is opened once per launch). A second request while it quits starts nothing more. Never in a smoke or bench run; command-line arguments are not carried over |
 | `shell.revealApp` | `{}` (not read) | `{shown: true}`: the running app selected in Finder |
+| `shell.revealFolder` | `{id}` (a watched folder's id) | `{shown: true}`: the folder selected in Finder; the path is the core's own (`inbox.folders`), so an id it does not list, or a folder that is not there, is refused `unavailable` |
 | `shell.loadPreferences` | `{}` | `{values: {[key]: string}}`: every stored preference |
 | `shell.setPreference` | `{key: string, value: string \| null}` | `{}` once kept; a `null` value removes the key |
 | `shell.updateState` | `{}` | the update state (see "Updates"); it only answers |

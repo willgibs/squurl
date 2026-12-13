@@ -75,6 +75,7 @@ public final class ShellHost: NSObject {
         bridge.attach(to: webView)
         let native = NativeCommands(
             webView: webView, resolver: configuration.mediaResolver, effects: hostEffects)
+        native.core = configuration.commandHandler
         native.register(on: bridge)
         native.onSamplingEnded = { [weak self] in self?.samplingEnded() }
         self.native = native

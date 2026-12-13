@@ -74,6 +74,7 @@ export {
   updateCollection,
   withChildren,
 } from "./collections.ts";
+export { type FoldersSnapshot, FoldersStore } from "./folders.ts";
 export {
   IMAGE_TEXTS_KEPT,
   type ImageTextState,

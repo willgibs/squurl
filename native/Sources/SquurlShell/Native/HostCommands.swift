@@ -40,6 +40,7 @@ enum HostInput {
     struct Open: Decodable { var url: String }
     struct Copy: Decodable { var text: String }
     struct Reveal: Decodable { var itemId: String }
+    struct RevealFolder: Decodable { var id: String }
 
     /// An http or https address with a host, as the contract's `HttpUrl` has it, and stricter
     /// where a person could be misled: no user name or password, nothing invisible in the host.
@@ -100,6 +101,28 @@ enum HostInput {
         return id
     }
 
+    /// A watched folder's id is a token, never a path.
+    static func folderID(_ id: String) throws -> String {
+        guard MediaRef.isValidToken(id) else {
+            throw BridgeError.badRequest("a folder id is a short token, not a path")
+        }
+        return id
+    }
+
+    /// The path of the watched folder `id` in an `inbox.folders` response envelope; nil when the
+    /// response is not a list or does not hold that id.
+    static func watchedPath(_ response: String, id: String) -> String? {
+        guard
+            let object = try? JSONSerialization.jsonObject(with: Data(response.utf8)),
+            let envelope = object as? [String: Any], envelope["status"] as? String == "ok",
+            let result = envelope["result"] as? [String: Any],
+            let folders = result["folders"] as? [[String: Any]],
+            let folder = folders.first(where: { $0["id"] as? String == id }),
+            let path = folder["path"] as? String, path.hasPrefix("/")
+        else { return nil }
+        return path
+    }
+
     /// The file only when it is a regular file inside `library` once links are resolved.
     static func fileInside(_ file: URL, library: URL) -> URL? {
         let resolved = file.standardizedFileURL.resolvingSymlinksInPath()
@@ -123,6 +146,9 @@ extension NativeCommands {
             try await self?.revealLibrary() ?? "null"
         }
         bridge.register("shell.revealApp") { [weak self] _ in try self?.revealApp() ?? "null" }
+        bridge.register("shell.revealFolder") { [weak self] in
+            try await self?.revealFolder($0) ?? "null"
+        }
     }
 
     // MARK: shell.openExternal
@@ -166,6 +192,30 @@ extension NativeCommands {
             FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
         else { throw BridgeError.unavailable("no library folder to show") }
         effects.reveal(folder)
+        return ShellPayload.encode(["shown": true])
+    }
+
+    // MARK: shell.revealFolder
+
+    /// Shows a watched folder in Finder. The page names the folder's id, never a path: the path
+    /// is the one the core's own list (`inbox.folders`) gives for it.
+    func revealFolder(_ payload: String) async throws -> String {
+        let id = try HostInput.folderID(
+            ShellPayload.decode(HostInput.RevealFolder.self, payload).id)
+        guard let core else { throw BridgeError.unavailable("no core to ask for its folders") }
+        let request = ShellPayload.encode([
+            "v": 1, "id": "shell-reveal-folder", "command": "inbox.folders",
+            "params": [String: Any](),
+        ])
+        guard
+            let path = HostInput.watchedPath(
+                try await core(CoreConnection.requestCommand, request), id: id)
+        else { throw BridgeError.unavailable("Squurl does not watch a folder \(id)") }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
+            isFolder.boolValue
+        else { throw BridgeError.unavailable("the folder \(id) is not there") }
+        effects.reveal(URL(filePath: path, directoryHint: .isDirectory))
         return ShellPayload.encode(["shown": true])
     }
 

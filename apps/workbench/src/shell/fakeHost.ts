@@ -10,6 +10,8 @@ type Command =
   | "reveal"
   | "revealLibrary"
   | "revealApp"
+  | "chooseFolder"
+  | "revealFolder"
   | "checkForUpdates"
   | "setAutomaticUpdateChecks"
   | "restartToUpdate"
@@ -32,6 +34,8 @@ declare global {
       /** A command whose calls wait until `release()`. */
       hold: Command | null;
       release(): void;
+      /** What the folder panel answers ("Add Folder…", "Locate…"): a path, or null (canceled). */
+      folder: string | null;
     };
     /** The fake host's update state: read it, or set it (as `shell.updateChanged` would). */
     __updateMock?: { state: UpdateState; set(state: UpdateState): void };
@@ -45,6 +49,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     calls: [],
     refuse: null,
     hold: null,
+    folder: null,
     release() {
       mock.hold = null;
       for (const go of held.splice(0)) go();
@@ -66,6 +71,8 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     reveal: (id) => run("reveal", id),
     revealLibrary: () => run("revealLibrary", ""),
     revealApp: () => run("revealApp", ""),
+    chooseFolder: () => run("chooseFolder", "").then(() => mock.folder),
+    revealFolder: (id) => run("revealFolder", id),
   };
 }
 

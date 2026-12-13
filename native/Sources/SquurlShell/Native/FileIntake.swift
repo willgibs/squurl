@@ -73,6 +73,9 @@ final class FileIntake {
         bridge.register("shell.chooseFiles") { [weak self] _ in
             try await self?.chooseFiles() ?? Self.paths([])
         }
+        bridge.register("shell.chooseFolder") { [weak self] _ in
+            try await self?.chooseFolder() ?? Self.folder(nil)
+        }
         bridge.register("shell.pasteFiles") { [weak self] _ in
             try self?.pasteFiles() ?? Self.paths([])
         }
@@ -118,6 +121,32 @@ final class FileIntake {
         panel.prompt = "Add"
         let response = await panel.beginSheetModal(for: window)
         return Self.paths(response == .OK ? panel.urls : [])
+    }
+
+    // MARK: shell.chooseFolder
+
+    /// The open panel for one folder, as a sheet (Settings → Capture's "Add Folder…" and
+    /// "Locate…"): `{path}`, null when canceled. The page then asks the core to watch it.
+    func chooseFolder() async throws -> String {
+        guard let window = webView?.window else {
+            throw BridgeError.unavailable("the interface has no window")
+        }
+        guard !panelOpen, window.attachedSheet == nil else {
+            throw BridgeError.busy("a panel is already open")
+        }
+        panelOpen = true
+        defer { panelOpen = false }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        let response = await panel.beginSheetModal(for: window)
+        return Self.folder(response == .OK ? panel.url : nil)
+    }
+
+    static func folder(_ url: URL?) -> String {
+        let path: Any = url.map { $0.path(percentEncoded: false) } ?? NSNull()
+        return ShellPayload.encode(["path": path])
     }
 
     // MARK: shell.pasteFiles

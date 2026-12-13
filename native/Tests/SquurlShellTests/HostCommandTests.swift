@@ -298,3 +298,71 @@ func json(_ object: [String: Any]) -> String {
         #expect(effects.revealed == [app])
     }
 }
+
+@MainActor @Suite struct RevealFolderTests {
+    /// A core that answers `inbox.folders` with `folders` and records what it was asked.
+    final class Core: @unchecked Sendable {
+        var asked: [String] = []
+        let folders: [[String: Any]]
+        init(_ folders: [[String: Any]]) { self.folders = folders }
+        var handler: BridgeCommandHandler {
+            { [self] command, payload in
+                asked.append(command + " " + payload)
+                return json([
+                    "v": 1, "id": "shell-reveal-folder", "status": "ok",
+                    "result": ["folders": folders, "iCloudDrive": "on"],
+                ])
+            }
+        }
+    }
+
+    @Test func showsTheFolderTheCoreListsForTheId() async throws {
+        let dir = try TempDir()
+        try dir.write("Shots/a.png", Data([1]))
+        let shots = dir.url.appending(path: "Shots").path(percentEncoded: false)
+        let core = Core([["id": "wf_1", "path": shots], ["id": "wf_2", "path": "/etc"]])
+        let (native, effects) = hostCommands()
+        native.core = core.handler
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        native.register(on: bridge)
+        let reply = await bridge.handle([
+            "v": 1, "cmd": "shell.revealFolder", "payload": json(["id": "wf_1", "path": "/etc"]),
+        ])
+        #expect(reply.0 as? String == #"{"shown":true}"#)
+        #expect(effects.revealed.map { $0.path(percentEncoded: false) } == [shots + "/"])
+        #expect(core.asked.count == 1)
+        #expect(core.asked.first?.hasPrefix("core.request ") == true)
+        #expect(core.asked.first?.contains(#""command":"inbox.folders""#) == true)
+    }
+
+    @Test(arguments: [#"{"id":"wf_9"}"#, #"{"id":"../etc"}"#, #"{"id":"/etc"}"#, #"{}"#, "nope"])
+    func anIdTheCoreDoesNotListIsRefused(payload: String) async throws {
+        let core = Core([["id": "wf_1", "path": "/etc"]])
+        let (native, effects) = hostCommands()
+        native.core = core.handler
+        await #expect(throws: BridgeError.self) { _ = try await native.revealFolder(payload) }
+        #expect(effects.revealed.isEmpty)
+    }
+
+    @Test func aFolderThatIsNotThereOrNoCoreIsRefused() async throws {
+        let dir = try TempDir()
+        let gone = dir.url.appending(path: "Gone").path(percentEncoded: false)
+        let (native, effects) = hostCommands()
+        await #expect(throws: BridgeError.self) {
+            _ = try await native.revealFolder(#"{"id":"wf_1"}"#)
+        }
+        native.core = Core([["id": "wf_1", "path": gone]]).handler
+        await #expect(throws: BridgeError.self) {
+            _ = try await native.revealFolder(#"{"id":"wf_1"}"#)
+        }
+        #expect(effects.revealed.isEmpty)
+    }
+
+    @Test func aRefusedListIsNoPath() {
+        #expect(HostInput.watchedPath(#"{"status":"error","error":{}}"#, id: "wf_1") == nil)
+        #expect(
+            HostInput.watchedPath(
+                #"{"status":"ok","result":{"folders":[{"id":"wf_1","path":"rel"}]}}"#, id: "wf_1")
+                == nil)
+    }
+}

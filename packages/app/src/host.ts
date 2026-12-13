@@ -84,6 +84,18 @@ export interface HostServices {
   /** Shows the app itself in Finder (the Mac app; absent in a browser). */
   revealApp?(): Promise<void>;
   /**
+   * The Mac's open panel for one folder (Settings → Capture's "Add Folder…" and "Locate…"): its
+   * path, or `null` when the person canceled. For the app's own interface only, never a Core API
+   * command. Absent in a browser, where the page hides both controls.
+   */
+  chooseFolder?(): Promise<string | null>;
+  /**
+   * Shows a watched folder in Finder by its id: the host finds the path in the core's own list
+   * (`inbox.folders`) and rejects an id it does not know, so the page never names a path.
+   * Absent in a browser.
+   */
+  revealFolder?(id: string): Promise<void>;
+  /**
    * The copies of the library's database that pass the check, newest first (the Mac app). Empty
    * unless the library could not be opened because its database is damaged.
    */
