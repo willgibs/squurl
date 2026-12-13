@@ -41,6 +41,12 @@ export {
   type IconButtonProps,
   type LinkButtonProps,
 } from "./components/Button.tsx";
+export {
+  type CaptureFolderView,
+  CapturePage,
+  type CapturePageProps,
+  type CapturePhoneView,
+} from "./components/CapturePage.tsx";
 export { Card, CardMedia, type CardMediaProps, type CardProps } from "./components/Card.tsx";
 export {
   CommandPalette,

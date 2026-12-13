@@ -11,6 +11,7 @@ import type {
   ClientRecord,
   LibraryStorageResult,
   PairingRequestID,
+  WatchedFolderID,
 } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import {
@@ -20,6 +21,8 @@ import {
   BrowsersStore,
   type ClientsSnapshot,
   ClientsStore,
+  type FoldersSnapshot,
+  FoldersStore,
   isAgentClient,
   levelOf,
   type PairingStore,
@@ -36,6 +39,8 @@ import {
   AgentsPage,
   type AgentsPageProps,
   BrowserPage,
+  CapturePage,
+  type CapturePhoneView,
   cleanUntrustedText,
   GeneralPage,
   modalOpen,
@@ -58,6 +63,7 @@ import {
 } from "react";
 import type { HostServices, SettingsControls } from "../host.ts";
 import { openAddress } from "./address.ts";
+import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { byteWords } from "./details.ts";
 import {
@@ -133,6 +139,33 @@ function useBrowsers(
   useEffect(() => {
     if (!active) return;
     const s = new BrowsersStore(client);
+    setStore(s);
+    void s.start();
+    return () => {
+      s.dispose();
+      setStore(null);
+    };
+  }, [client, active]);
+  const snap = useSyncExternalStore(
+    store ? store.subscribe : noop,
+    () => store?.getSnapshot() ?? null,
+    () => store?.getSnapshot() ?? null,
+  );
+  return { store, snap };
+}
+
+/**
+ * The watched folders while the Capture page is open: read when it opens, after each of its own
+ * commands and on `inbox.arrived`, never on a timer (R16-1).
+ */
+function useFolders(
+  client: CoreClient,
+  active: boolean,
+): { store: FoldersStore | null; snap: FoldersSnapshot | null } {
+  const [store, setStore] = useState<FoldersStore | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const s = new FoldersStore(client);
     setStore(s);
     void s.start();
     return () => {
@@ -363,6 +396,14 @@ export function Settings({
   const facts = useSettingsFacts(client, mounted, page === "general");
   const update = useUpdateState(host);
   const browsers = useBrowsers(client, mounted && page === "browser");
+  const folders = useFolders(client, mounted && page === "capture");
+  // The iPhone's code shown again (Show Code); it folds by itself at each arrival (R16-1, 6).
+  const [phoneCode, setPhoneCode] = useState(false);
+  const phoneArrived = folders.snap?.phone?.lastArrivedAt;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: folds when a save arrives.
+  useEffect(() => setPhoneCode(false), [phoneArrived]);
+  // The folder panel is open: a second press opens no second one.
+  const choosing = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the page changes.
   useEffect(() => {
     if (turned.current) heading.current?.focus();
@@ -479,6 +520,30 @@ export function Settings({
     };
   })();
   const dismiss = (id: string) => setNotices((list) => list.filter((n) => n.id !== id));
+  // Capture: a refusal shows the contract's sentence as it is, in the page's notice.
+  const refused = (e: unknown) => {
+    const text = cleanUntrustedText(message(e), 200);
+    setNotices((list) => [...list, { id: String(noticeId.current++), text }]);
+  };
+  const chooseFolder = host.chooseFolder;
+  const revealFolder = host.revealFolder;
+  const choose = async (
+    choose: () => Promise<string | null>,
+    then: (path: string) => Promise<void>,
+  ) => {
+    if (choosing.current) return;
+    choosing.current = true;
+    try {
+      const path = await choose().catch(() => null);
+      if (path) await then(path).catch(refused);
+    } finally {
+      choosing.current = false;
+    }
+  };
+  const addFolder = (pick: () => Promise<string | null>) =>
+    choose(pick, (path) => folders.store?.add(path) ?? Promise.resolve());
+  const locateFolder = (pick: () => Promise<string | null>, id: string) =>
+    choose(pick, (path) => folders.store?.locate(id as WatchedFolderID, path) ?? Promise.resolve());
   const requests: AgentRequestView[] = (pairingSnap?.pending ?? snap?.pending ?? []).map((r) => ({
     id: r.requestId,
     name: r.name,
@@ -501,7 +566,8 @@ export function Settings({
         (page === "general" && facts.storage === undefined) ||
         (page === "general" && !!host.updates && update === undefined) ||
         (page === "about" && facts.info === undefined) ||
-        (page === "browser" && (!browsers.snap || browsers.snap.status === "loading"))
+        (page === "browser" && (!browsers.snap || browsers.snap.status === "loading")) ||
+        (page === "capture" && (!folders.snap || folders.snap.status === "loading"))
       }
       page={page}
       onPage={turn}
@@ -516,6 +582,48 @@ export function Settings({
           trashAfter={TRASH_KEPT_FOR}
           activityFor={ACTIVITY_KEPT_FOR}
           updates={updatesGroup}
+        />
+      ) : page === "capture" ? (
+        <CapturePage
+          headingRef={heading}
+          status={folders.snap?.status ?? "loading"}
+          folders={(folders.snap?.folders ?? []).map((f) => ({
+            id: f.id,
+            name: cleanUntrustedText(f.name),
+            path: f.displayPath,
+            line: folderLine(f, now ?? Date.now(), timeZone),
+            state: f.state,
+            after: f.after,
+          }))}
+          limit={(folders.snap?.folders.length ?? 0) >= MAX_FOLDERS ? LIMIT_TIP : undefined}
+          phone={phoneView(folders.snap, phoneCode, now ?? Date.now(), timeZone)}
+          onAdd={chooseFolder ? () => void addFolder(chooseFolder) : undefined}
+          onLocate={chooseFolder ? (id) => void locateFolder(chooseFolder, id) : undefined}
+          onShowFolder={revealFolder ? (id) => void revealFolder(id).catch(() => {}) : undefined}
+          onAfter={(id, after) => {
+            folders.store?.setAfter(id as WatchedFolderID, after).catch(refused);
+          }}
+          onStop={(id) => {
+            const f = folders.snap?.folders.find((x) => x.id === id);
+            if (!f || !folders.store) return;
+            const store = folders.store;
+            store.remove(f.id).then(() => {
+              toasts.add({
+                title: `Stopped watching “${cleanUntrustedText(f.name)}”. What it added stays in your library.`,
+                actionProps: {
+                  children: "Undo",
+                  onClick: () => void store.restore(f.id).catch(refused),
+                },
+              });
+            }, refused);
+          }}
+          onPhoneAdded={() => {
+            if (folders.snap?.phone) return setPhoneCode(false);
+            folders.store?.addPhone().catch(refused);
+          }}
+          onShowCode={() => setPhoneCode(true)}
+          notices={notices}
+          onDismissNotice={dismiss}
         />
       ) : page === "browser" ? (
         <BrowserPage
@@ -630,4 +738,18 @@ export function Settings({
       )}
     </SettingsSurface>
   );
+}
+
+/** The iPhone's section from the list: iCloud Drive off, not set up, waiting, or arrived. */
+function phoneView(
+  snap: FoldersSnapshot | null,
+  code: boolean,
+  now: number,
+  timeZone: string | undefined,
+): CapturePhoneView {
+  const phone = snap?.phone;
+  if (snap?.iCloudDrive === "off") return { state: "off" };
+  if (!phone) return { state: "new" };
+  if (!phone.lastArrivedAt) return { state: "wait", code };
+  return { state: "got", id: phone.id, code, ...phoneLines(phone, now, timeZone) };
 }

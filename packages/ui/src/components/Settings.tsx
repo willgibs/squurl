@@ -1,5 +1,5 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Clock, Globe, Info, Sun, X } from "lucide-react";
+import { Clock, Download, Globe, Info, Sun, X } from "lucide-react";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import { RailLink, RailNav, SidebarRail } from "../compositions/SidebarRail.tsx";
 import { modalOpen, PopupLayer } from "../modal.ts";
@@ -8,7 +8,7 @@ import { IconButton } from "./Button.tsx";
 import { holdTabInside } from "./Dialog.tsx";
 import { Icon } from "./util.tsx";
 
-export type SettingsPage = "general" | "browser" | "agents" | "activity" | "about";
+export type SettingsPage = "general" | "capture" | "browser" | "agents" | "activity" | "about";
 
 export interface SettingsSurfaceProps {
   open: boolean;
@@ -31,6 +31,7 @@ export interface SettingsSurfaceProps {
 /** The rail's pages in order (board R11-4): the board's icons, Agents with the app's acorn. */
 const PAGES: readonly [SettingsPage, string, ReactNode][] = [
   ["general", "General", <Icon key="general" icon={Sun} />],
+  ["capture", "Capture", <Icon key="capture" icon={Download} />],
   ["browser", "Browser", <Icon key="browser" icon={Globe} />],
   ["agents", "Agents", <AgentMark key="agents" />],
   ["activity", "Activity", <Icon key="activity" icon={Clock} />],

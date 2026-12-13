@@ -174,7 +174,7 @@ function SettingsRow({
  * isolated from the line's direction, shortened in the middle to the width it has, and whole in
  * its tooltip and for a screen reader.
  */
-function PathText({ path }: { path: string }): ReactElement {
+export function PathText({ path }: { path: string }): ReactElement {
   const full = libraryPath(path);
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(full);

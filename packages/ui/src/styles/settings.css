@@ -632,4 +632,103 @@
     font: var(--sq-type-ui);
     font-weight: var(--sq-weight-semibold);
   }
+
+  /* Capture (round 16, R16-1, B and A): a folder's row is its 32 px tile, the name, the path in
+     code, its line and "After adding"; the iPhone's code is 132 px, #161616 on white in both
+     schemes. Sizes from the board (r16.py). */
+  .sq-capture-row {
+    align-items: center;
+    min-height: 60px;
+  }
+  .sq-capture-tile {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--sq-fill-control);
+    color: var(--sq-icon-default);
+  }
+  .sq-capture-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sq-capture-row[data-state="missing"] .sq-capture-name,
+  .sq-capture-row[data-state="denied"] .sq-capture-name {
+    color: var(--sq-text-secondary);
+  }
+  .sq-capture-text .sq-settings-path {
+    font: 400 11px / 16px var(--sq-font-mono);
+    color: var(--sq-text-secondary);
+  }
+  .sq-capture-after {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .sq-capture-after-label {
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+    white-space: nowrap;
+  }
+  .sq-button.sq-capture-popup {
+    gap: 4px;
+    height: 24px;
+    padding: 0 6px 0 10px;
+    border-radius: 6px;
+  }
+  .sq-capture-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 24px 24px;
+    text-align: center;
+  }
+  .sq-capture-empty > .sq-icon {
+    margin-bottom: 8px;
+    color: var(--sq-icon-default);
+  }
+  .sq-capture-empty-title {
+    margin: 0 0 6px;
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: var(--sq-weight-semibold);
+  }
+  .sq-capture-empty p {
+    max-width: 380px;
+    margin: 0 0 14px;
+  }
+  .sq-capture-code {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    padding: 16px;
+  }
+  .sq-capture-qr {
+    display: block;
+    flex: none;
+    border-radius: 6px;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16);
+  }
+  .sq-capture-steps {
+    flex: 1;
+    min-width: 0;
+  }
+  .sq-capture-steps ol {
+    margin: 2px 0 10px;
+    padding: 0 0 0 18px;
+    font: var(--sq-type-ui);
+    line-height: 20px;
+  }
+  .sq-capture-steps li {
+    margin-bottom: 4px;
+    padding-left: 2px;
+  }
+  .sq-capture-steps p {
+    margin: 0 0 12px;
+  }
 }

@@ -77,4 +77,15 @@ describe("FoldersStore", () => {
     expect(store.getSnapshot().phone?.added).toBe(0);
     expect(reads.n).toBe(7);
   });
+
+  it("a seventeenth folder is refused with the sentence the page's tip says", async () => {
+    const { lib, store } = setup();
+    await store.start();
+    for (let i = 1; i <= 16; i++) {
+      await store.add(`${lib.service.folders.home}/Watch/${String(i).padStart(2, "0")}`);
+    }
+    await expect(store.add(`${lib.service.folders.home}/Watch/17`)).rejects.toThrow(
+      "Squurl can watch at most 16 folders.",
+    );
+  });
 });

@@ -5,7 +5,14 @@ import type { ClientID, Event } from "@squurl/api/types";
 import { Settings, type UpdateState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
-import { MOCK_BROWSERS_EACH_STATE, MOCK_LONG_LIBRARY_PATH, MockLibrary } from "@squurl/core-mock";
+import {
+  MOCK_BROWSERS_EACH_STATE,
+  MOCK_LONG_LIBRARY_PATH,
+  MOCK_PHONE_FOLDER,
+  MOCK_WATCHED_FOLDERS,
+  MockLibrary,
+  type WatchedFolderFixture,
+} from "@squurl/core-mock";
 import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
@@ -60,6 +67,82 @@ interface Setup {
   update?: Partial<UpdateState>;
   /** About's list of what changed, open. */
   whatsNew?: boolean;
+  /** Capture (R16-1): the folders watched, the iPhone's state and iCloud Drive. */
+  capture?: Capture;
+  /** Pressed in order once the page shows (accessible names); the picture waits for `until`. */
+  press?: string[];
+  /** What the folder panel answers for the presses (a path under the mock's home, or `/`). */
+  folder?: string;
+  /** A selector the picture waits for after the presses. */
+  until?: string;
+  /** The window's clock instead of NOW (Capture's times). */
+  clock?: number;
+}
+
+interface Capture {
+  folders?: "two" | "three" | "missing-and-refused" | "sixteen";
+  phone?: "waiting" | "set";
+  iCloudDrive?: "off";
+}
+
+/** Tuesday 8 December 2026, 9:14 AM UTC: two minutes after the board's last arrival. */
+const CAPTURE_NOW = Date.UTC(2026, 11, 8, 9, 14);
+const [SHOTS, LONG, MISSING] = MOCK_WATCHED_FOLDERS as [
+  WatchedFolderFixture,
+  WatchedFolderFixture,
+  WatchedFolderFixture,
+];
+/** A folder macOS does not let Squurl read (NOT DRAWN: the missing row's form, its own sentence). */
+const REFUSED: WatchedFolderFixture = {
+  id: "wf_01JEZ0000000000000000000D5" as WatchedFolderFixture["id"],
+  path: "~/Downloads/Inspiration",
+  displayPath: "~/Downloads/Inspiration",
+  name: "Inspiration",
+  after: "leave",
+  kind: "folder",
+  state: "denied",
+  lastArrivedAt: "2026-12-02T15:20:00.000Z",
+  added: 9,
+  screenshots: false,
+};
+const CAPTURE_FOLDERS: Record<NonNullable<Capture["folders"]>, WatchedFolderFixture[]> = {
+  // One set to Move it to the Trash, one the screenshot folder with its line.
+  two: [
+    { ...SHOTS, after: "leave" },
+    { ...LONG, after: "trash" },
+  ],
+  three: [SHOTS, LONG, MISSING],
+  "missing-and-refused": [SHOTS, MISSING, REFUSED],
+  sixteen: Array.from({ length: 16 }, (_, i) => {
+    const n = String(i + 1).padStart(2, "0");
+    return {
+      ...LONG,
+      id: `wf_01JEZ00000000000000000W0${n}` as WatchedFolderFixture["id"],
+      path: `~/Watch/${n}`,
+      displayPath: `~/Watch/${n}`,
+      name: n,
+      added: 0,
+      lastArrivedAt: undefined,
+    } as WatchedFolderFixture;
+  }),
+};
+
+/** The iPhone set up: waiting for a first save, or "Last arrived 2 minutes ago · 14 saves". */
+function phoneFixture(state: Capture["phone"]): WatchedFolderFixture[] {
+  if (state === "waiting") {
+    const { lastArrivedAt: _, ...rest } = MOCK_PHONE_FOLDER;
+    return [{ ...rest, added: 0 }];
+  }
+  if (state === "set") {
+    return [
+      {
+        ...MOCK_PHONE_FOLDER,
+        added: 14,
+        lastArrivedAt: new Date(CAPTURE_NOW - 2 * MINUTE).toISOString(),
+      },
+    ];
+  }
+  return [];
 }
 
 /** Up to date, checked at 9:12 this morning (the board's time). */
@@ -101,10 +184,22 @@ function SettingsStory({
   turn,
   update,
   whatsNew = false,
+  capture,
+  press,
+  folder,
+  until,
+  clock,
 }: Setup) {
   const [host] = useState(() => {
     const base = { mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal };
-    return update ? withFakeHost(base, { ...UPDATE_IDLE, ...update }) : base;
+    if (update) return withFakeHost(base, { ...UPDATE_IDLE, ...update });
+    if (page !== "capture") return base;
+    // Capture's folder panel and Show in Finder: the recording host, never the Mac's.
+    const fake = withFakeHost(base);
+    if (window.__hostMock && folder) {
+      window.__hostMock.folder = folder.startsWith("~") ? `/Users/you${folder.slice(1)}` : folder;
+    }
+    return fake;
   });
   const [client] = useState(() => {
     // Requests are made "a moment ago": the mock clock starts just before NOW.
@@ -147,6 +242,13 @@ function SettingsStory({
       );
     }
     if (blocked) lib.service.browsersBlocked = "transient_place";
+    if (capture) {
+      lib.service.folders.set([
+        ...(capture.folders ? CAPTURE_FOLDERS[capture.folders] : []),
+        ...phoneFixture(capture.phone),
+      ]);
+      if (capture.iCloudDrive) lib.service.folders.iCloudDrive = capture.iCloudDrive;
+    }
     const real = createCoreClient(inProcessTransport(lib.connect()));
     // A working app: the activity event it sent a moment ago, replayed to the page's store.
     const c: CoreClient = {
@@ -211,6 +313,32 @@ function SettingsStory({
       live = false;
     };
   }, [turn]);
+  // Presses the named controls in order once each shows; the picture waits for `until`.
+  const [pressing, setPressing] = useState(press !== undefined);
+  useEffect(() => {
+    if (!press) return;
+    let live = true;
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    const find = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>("button, [role='menuitem']")].find(
+        (el) => (el.getAttribute("aria-label") ?? el.textContent?.trim()) === name,
+      );
+    void (async () => {
+      for (const step of press) {
+        // "focus:<name>" moves focus there (a tip shows on keyboard focus) instead of clicking.
+        const name = step.replace(/^focus:/, "");
+        while (live && !find(name)) await frame();
+        if (step.startsWith("focus:")) find(name)?.focus({ focusVisible: true } as FocusOptions);
+        else find(name)?.click();
+      }
+      while (live && until && !document.querySelector(until)) await frame();
+      for (let i = 0; i < 3; i++) await frame();
+      if (live) setPressing(false);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [press, until]);
   return (
     <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
       {/* In the app Settings sits inside the shell's toasts ("Removed <app>"). */}
@@ -223,14 +351,14 @@ function SettingsStory({
           initialWhatsNew={whatsNew}
           itemCount={1284}
           inboxCount={38}
-          now={NOW}
+          now={clock ?? NOW}
           timeZone="UTC"
           workingMs={DAY}
           copyText={noCopy}
           {...(connect ? { initialPanel: { connect } } : {})}
         />
       </ToastProvider>
-      {driving ? <span data-settling="" hidden /> : null}
+      {driving || pressing ? <span data-settling="" hidden /> : null}
     </div>
   );
 }
@@ -420,3 +548,108 @@ export const BrowserRefused: Story = {
 export const BrowserBlocked: Story = { args: { page: "browser", browsers: "each", blocked: true } };
 /** No browser found on this Mac (not drawn): the list is absent and the lede stays. */
 export const BrowserNone: Story = { args: { page: "browser", browsers: "none" } };
+
+/** R16-1: Capture with nothing watched and the iPhone never set up. */
+export const CaptureEmpty: Story = { args: { page: "capture", capture: {}, clock: CAPTURE_NOW } };
+
+/** Two folders: one set to Move it to the Trash, the screenshot folder with its line (SHOW WILL). */
+export const CaptureTwoFolders: Story = {
+  args: { page: "capture", capture: { folders: "two", phone: "set" }, clock: CAPTURE_NOW },
+};
+
+/** A row's menu open on the long folder. */
+export const CaptureRowMenu: Story = {
+  args: {
+    page: "capture",
+    capture: { folders: "three", phone: "set" },
+    clock: CAPTURE_NOW,
+    press: ["More for Inbound from the team, spring campaign references"],
+    until: "[role='menu']",
+  },
+};
+
+/** "After adding" open on the screenshot folder. */
+export const CaptureAfterMenu: Story = {
+  args: {
+    page: "capture",
+    capture: { folders: "two", phone: "set" },
+    clock: CAPTURE_NOW,
+    press: ["Leave it"],
+    until: "[role='menu']",
+  },
+};
+
+/** The missing folder with Locate…, and a folder Squurl may not read (NOT DRAWN; SHOW WILL). */
+export const CaptureMissingAndRefused: Story = {
+  args: {
+    page: "capture",
+    capture: { folders: "missing-and-refused", phone: "set" },
+    clock: CAPTURE_NOW,
+  },
+};
+
+/** Sixteen folders: "Add Folder…" dimmed, its tip shown on focus (NOT DRAWN). */
+export const CaptureSixteen: Story = {
+  args: {
+    page: "capture",
+    capture: { folders: "sixteen", phone: "set" },
+    clock: CAPTURE_NOW,
+    press: ["focus:Add Folder…"],
+    until: "[role='tooltip'], .sq-tooltip",
+  },
+};
+
+/** Each refusal when adding, in the page's notice (the contract's sentence). */
+export const CaptureRefusedHome: Story = {
+  args: {
+    page: "capture",
+    capture: { folders: "two", phone: "set" },
+    clock: CAPTURE_NOW,
+    folder: "~",
+    press: ["Add Folder…"],
+    until: "[role='alert']",
+  },
+};
+export const CaptureRefusedDisk: Story = {
+  args: { ...CaptureRefusedHome.args, folder: "/" },
+};
+export const CaptureRefusedLibrary: Story = {
+  args: { ...CaptureRefusedHome.args, folder: "~/Pictures/Squurl/Main.squurllibrary/originals" },
+};
+
+/** Stop Watching asks nothing; its toast offers Undo. */
+export const CaptureStopped: Story = {
+  args: {
+    page: "capture",
+    capture: { folders: "three", phone: "set" },
+    clock: CAPTURE_NOW,
+    press: ["More for Field trip", "Stop Watching"],
+    until: ".sq-toast",
+  },
+};
+
+/** The iPhone before set-up: the code and its three steps (SHOW WILL, dark). */
+export const CaptureIphoneNew: Story = {
+  args: { page: "capture", capture: { folders: "two" }, clock: CAPTURE_NOW },
+};
+
+/** Set up, waiting for a first save. */
+export const CaptureIphoneWaiting: Story = {
+  args: { page: "capture", capture: { folders: "two", phone: "waiting" }, clock: CAPTURE_NOW },
+};
+
+/** After set-up, the code folded: "Last arrived 2 minutes ago · 14 saves" (SHOW WILL, dark). */
+export const CaptureIphoneSet: Story = {
+  args: { page: "capture", capture: { phone: "set" }, clock: CAPTURE_NOW },
+};
+
+/** iCloud Drive is off on this Mac. */
+export const CaptureICloudOff: Story = {
+  args: { page: "capture", capture: { folders: "two", iCloudDrive: "off" }, clock: CAPTURE_NOW },
+};
+
+/** The narrow window (720 wide): a long name ends in “…”, a long path loses its middle. */
+export const CaptureNarrow: Story = {
+  args: { page: "capture", capture: { folders: "three", phone: "set" }, clock: CAPTURE_NOW },
+  tags: ["snap-width-720"],
+};
