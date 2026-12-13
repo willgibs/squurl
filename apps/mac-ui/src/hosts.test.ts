@@ -1,3 +1,4 @@
+import type { ItemID } from "@squurl/api/types";
 import { sampleHost } from "@squurl/app/sample";
 import type { SquurlBridge } from "@squurl/core-client";
 import { createMockCore } from "@squurl/core-mock";
@@ -390,7 +391,7 @@ test("updates: the event hands on each readable state; a refused command rejects
 test("Quick Look: the ids go to the shell as originals with the index, and closing sends none", () => {
   const { bridge, seen } = fakeBridge(async () => "{}");
   const host = macHost(bridge);
-  host.quickLook?.(["a", "b"], 1);
+  host.quickLook?.(["a" as ItemID, "b" as ItemID], 1);
   host.closeQuickLook?.();
   expect(seen).toEqual([
     [
