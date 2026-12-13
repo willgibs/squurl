@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { byteWords } from "./details.ts";
 import {
   ACTIVITY_KEPT,
-  ACTIVITY_KEPT_FOR,
+  ACTIVITY_KEPT_LINE,
   AGENTS_PAUSED,
   aboutVersion,
   addedAgo,
@@ -28,7 +28,7 @@ import {
   readingDone,
   readingTitle,
   TRASH_EMPTY_TEXT,
-  TRASH_KEPT_FOR,
+  TRASH_KEPT_LINE,
   TRASH_LINE,
 } from "./messages.ts";
 
@@ -286,8 +286,12 @@ describe("Settings' General and About words", () => {
   });
 
   it("keeps the contract's days, typed nowhere else", () => {
-    expect(TRASH_KEPT_FOR).toBe(`${TRASH_DAYS_BEFORE_DELETION} days`);
-    expect(ACTIVITY_KEPT_FOR).toBe(`${ACTIVITY_KEEP_DAYS} days`);
+    expect(TRASH_KEPT_LINE).toBe(
+      `Deleted ${TRASH_DAYS_BEFORE_DELETION} days after they were moved there.`,
+    );
+    expect(ACTIVITY_KEPT_LINE).toBe(
+      `Kept for ${ACTIVITY_KEEP_DAYS} days on the Agents and Activity pages, for review and undo.`,
+    );
   });
 
   it("gives the version with its build, and without one when the app has none", () => {

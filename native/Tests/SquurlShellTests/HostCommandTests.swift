@@ -366,3 +366,54 @@ func json(_ object: [String: Any]) -> String {
                 == nil)
     }
 }
+
+/// Light, dark or the system's again for the whole app; anything else is refused and changes
+/// nothing. A stand-in records the choice: no test sets the running app's appearance.
+@MainActor @Suite struct SetAppearanceTests {
+    func body(_ payload: String) -> [String: Any] {
+        ["v": 1, "cmd": "shell.setAppearance", "payload": payload]
+    }
+
+    func commands() -> (NativeCommands, ShellBridge, Box) {
+        let (native, _) = hostCommands()
+        let chosen = Box()
+        native.applyAppearance = { chosen.values.append($0) }
+        let bridge = ShellBridge(commandHandler: { _, _ in "null" }, isAllowedOrigin: { _ in true })
+        native.register(on: bridge)
+        return (native, bridge, chosen)
+    }
+
+    @MainActor final class Box { var values: [AppAppearance] = [] }
+
+    @Test func takesTheThreeValues() async {
+        let (native, bridge, chosen) = commands()
+        defer { withExtendedLifetime(native) {} }
+        for value in ["dark", "light", "system"] {
+            let reply = await bridge.handle(body(json(["appearance": value])))
+            #expect(reply.0 as? String == "{}", "\(value)")
+        }
+        #expect(chosen.values == [.dark, .light, .system])
+        #expect(AppAppearance.dark.appearance?.name == .darkAqua)
+        #expect(AppAppearance.light.appearance?.name == .aqua)
+        #expect(AppAppearance.system.appearance == nil)
+    }
+
+    @Test(arguments: [
+        #"{"appearance":""}"#, #"{"appearance":"Dark"}"#, #"{"appearance":1}"#,
+        #"{"appearance":"sepia"}"#, #"{"appearance":null}"#, "{}", "[]", "not json",
+        #"{"appearance":"dark "}"#, #"{"appearance":{}}"#, #"{"appearance":[]}"#,
+        #"{"appearance":"dark\u0000"}"#, #"{"appearance":"\u202edark"}"#,
+        #"{"appearance":"dark\n"}"#,
+        #"{"appearance":""# + String(repeating: "d", count: 100_000) + #""}"#,
+    ])
+    func refusesAnyOtherAndChangesNothing(_ payload: String) async throws {
+        let (native, bridge, chosen) = commands()
+        defer { withExtendedLifetime(native) {} }
+        let reply = await bridge.handle(body(payload))
+        #expect(reply.0 == nil)
+        let error = try JSONDecoder().decode(
+            BridgeError.self, from: Data(try #require(reply.1).utf8))
+        #expect(error.code == "bad_request")
+        #expect(chosen.values.isEmpty)
+    }
+}

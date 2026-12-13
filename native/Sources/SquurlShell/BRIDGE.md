@@ -102,6 +102,7 @@ Coordinates are CSS pixels in the viewport, origin top-left (the web view's magn
 | `shell.relaunch` | `{}` (not read) | `{relaunching: true}`, answered just before the app quits and starts again ("Try again" on the failure screen; the library is opened once per launch). A second request while it quits starts nothing more. Never in a smoke or bench run; command-line arguments are not carried over |
 | `shell.revealApp` | `{}` (not read) | `{shown: true}`: the running app selected in Finder |
 | `shell.revealFolder` | `{id}` (a watched folder's id) | `{shown: true}`: the folder selected in Finder; the path is the core's own (`inbox.folders`), so an id it does not list, or a folder that is not there, is refused `unavailable` |
+| `shell.setAppearance` | `{appearance: "light" \| "dark" \| "system"}` | `{}` once the whole app (every window, menu and panel) takes it; `"system"` gives the choice back to macOS. The web view's `prefers-color-scheme` follows, so the page sets no `data-scheme`. Any other value is refused `bad_request` and changes nothing. Settings → General calls it at start with the stored `window.appearance` and on each choice |
 | `shell.loadPreferences` | `{}` | `{values: {[key]: string}}`: every stored preference |
 | `shell.setPreference` | `{key: string, value: string \| null}` | `{}` once kept; a `null` value removes the key |
 | `shell.updateState` | `{}` | the update state (see "Updates"); it only answers |

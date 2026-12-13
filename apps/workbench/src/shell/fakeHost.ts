@@ -12,6 +12,7 @@ type Command =
   | "revealApp"
   | "chooseFolder"
   | "revealFolder"
+  | "setAppearance"
   | "checkForUpdates"
   | "setAutomaticUpdateChecks"
   | "restartToUpdate"
@@ -27,6 +28,8 @@ declare global {
      * the page loads (an init script), e.g. `{ "grid.cardSize": '"large"' }`.
      */
     __storyPreferences?: Record<string, string>;
+    /** The story's preferences as they are now: what the interface has kept. */
+    __storyPreferencesKept?: HostPreferences;
     __hostMock?: {
       calls: [Command, string][];
       /** A command whose calls are refused. */
@@ -73,6 +76,8 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     revealApp: () => run("revealApp", ""),
     chooseFolder: () => run("chooseFolder", "").then(() => mock.folder),
     revealFolder: (id) => run("revealFolder", id),
+    // Recorded only: the story's scheme stays the workbench's.
+    setAppearance: (appearance) => run("setAppearance", appearance),
   };
 }
 
@@ -114,7 +119,9 @@ function fakeUpdates(
  * (`window.__storyPreferences`) hands in starting values.
  */
 export function storyPreferences(start: Readonly<Record<string, string>> = {}): HostPreferences {
-  return memoryPreferences({ ...start, ...window.__storyPreferences });
+  const kept = memoryPreferences({ ...start, ...window.__storyPreferences });
+  window.__storyPreferencesKept = kept;
+  return kept;
 }
 
 /**

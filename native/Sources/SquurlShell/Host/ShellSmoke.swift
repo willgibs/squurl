@@ -245,6 +245,8 @@ public enum ShellSmoke {
             check("no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
 
             begin("running the host commands")
+            // The appearance goes back to the system's however the commands end, even on a throw.
+            defer { NSApplication.shared.appearance = nil }
             let copied = "Squurl smoke \(UUID().uuidString)"
             let commands = try await evaluate(webView, hostChecks, ["copied": copied])
             check(
@@ -287,6 +289,17 @@ public enum ShellSmoke {
                 "shell.reveal refuses a path for an id",
                 commands["revealRefused"] as? String == "bad_request",
                 text(commands["revealRefused"]))
+            check(
+                "shell.setAppearance: the page's color scheme follows light, then dark",
+                commands["appearanceLight"] as? String == "{} followed"
+                    && commands["appearanceDark"] as? String == "{} followed",
+                "\(text(commands["appearanceLight"])) \(text(commands["appearanceDark"]))")
+            check(
+                "shell.setAppearance refuses another value and gives the choice back to the system",
+                commands["appearanceRefused"] as? String == "bad_request"
+                    && commands["appearanceSystem"] as? String == "{}"
+                    && NSApplication.shared.appearance == nil,
+                "\(text(commands["appearanceRefused"])) \(text(commands["appearanceSystem"]))")
             // Kept in the run's own support folder, a temporary one, never the person's.
             let file = host.configuration.preferencesFile?.resolvingSymlinksInPath()
             let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
@@ -427,7 +440,7 @@ public enum ShellSmoke {
         return JSON.stringify(out);
         """#
 
-    /// The five host commands and the two preference commands through the bridge, as the page
+    /// The five host commands, the two preference commands and the appearance through the bridge, as the page
     /// sends them.
     private static let hostChecks = #"""
         const bridge = window.squurlBridge;
@@ -455,6 +468,21 @@ public enum ShellSmoke {
         ]);
         out.preferenceSet = JSON.stringify(kept);
         out.preference = (await ask("shell.loadPreferences", {})).values?.["smoke.check"] ?? "missing";
+        // The window's appearance: the page's color scheme follows the app's, light then dark,
+        // and the choice goes back to the system before the run goes on.
+        const dark = window.matchMedia("(prefers-color-scheme: dark)");
+        const follows = async (appearance, want) => {
+          const answer = JSON.stringify(await ask("shell.setAppearance", { appearance }));
+          const bound = Date.now() + 5000;
+          while (dark.matches !== want && Date.now() < bound) {
+            await new Promise((r) => setTimeout(r, 20));
+          }
+          return `${answer} ${dark.matches === want ? "followed" : "stayed"}`;
+        };
+        out.appearanceLight = await follows("light", false);
+        out.appearanceDark = await follows("dark", true);
+        out.appearanceRefused = (await ask("shell.setAppearance", { appearance: "Dark" })).error ?? "set";
+        out.appearanceSystem = JSON.stringify(await ask("shell.setAppearance", { appearance: "system" }));
         return JSON.stringify(out);
         """#
 

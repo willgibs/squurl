@@ -3,14 +3,16 @@
 // window.squurlBridge.
 
 import type { Event, ItemID, RequestEnvelope, ResponseEnvelope } from "@squurl/api/types";
-import type {
-  HostFiles,
-  HostIntake,
-  HostPreferences,
-  HostServices,
-  HostUpdates,
-  SettingsControls,
-  UpdateState,
+import {
+  type Appearance,
+  type HostFiles,
+  type HostIntake,
+  type HostPreferences,
+  type HostServices,
+  type HostUpdates,
+  type SettingsControls,
+  storedAppearance,
+  type UpdateState,
 } from "@squurl/app";
 import { browserPreferences, sampleHost } from "@squurl/app/sample";
 import {
@@ -171,19 +173,41 @@ export function macShowItem(bridge: SquurlBridge): NonNullable<HostServices["onS
 const ITEM_ID = /^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 
 /**
- * Opening an address and copying text through the shell (BRIDGE.md, "Host commands"): the Mac's
- * own calls, not what the web view happens to allow. Each rejects when the shell refused.
+ * Opening an address, copying text and the app's appearance through the shell (BRIDGE.md, "Host
+ * commands"): the Mac's own calls, not what the web view happens to allow. Each rejects when the
+ * shell refused.
  */
 export function macCommands(
   bridge: SquurlBridge,
-): Required<Pick<HostServices, "openExternal" | "copyText">> {
+): Required<Pick<HostServices, "openExternal" | "copyText" | "setAppearance">> {
   const send = async (command: string, payload: unknown) => {
     await bridge.request(command, JSON.stringify(payload));
   };
   return {
     openExternal: (url) => send("shell.openExternal", { url }),
     copyText: (text) => send("shell.copyText", { text }),
+    // The page sets no scheme: the web view's prefers-color-scheme follows the app's.
+    setAppearance: (appearance) => send("shell.setAppearance", { appearance }),
   };
+}
+
+/** In a browser, the page's own scheme: `data-scheme` on the root, none for "system". */
+export function browserAppearance(
+  root: HTMLElement = document.documentElement,
+): (appearance: Appearance) => Promise<void> {
+  return async (appearance) => {
+    if (appearance === "system") delete root.dataset.scheme;
+    else root.dataset.scheme = appearance;
+  };
+}
+
+/** Gives the host the stored appearance before the first render; a refusal is not retried. */
+export function applyStoredAppearance(host: HostServices): void {
+  try {
+    host.setAppearance?.(storedAppearance(host.preferences)).catch(() => {});
+  } catch {
+    // The bridge is gone: the app keeps the system's appearance.
+  }
 }
 
 /**
@@ -345,7 +369,12 @@ function sampleBoot(bridge?: SquurlBridge, preferences?: HostPreferences): Boot 
           ...macCommands(bridge),
           ...(preferences ? { preferences } : {}),
         }
-      : { ...host, windowControls: false, preferences: browserPreferences() },
+      : {
+          ...host,
+          windowControls: false,
+          preferences: browserPreferences(),
+          setAppearance: browserAppearance(),
+        },
     items,
     agentAdd: (text) => worker.postMessage({ type: "agent-add", text } satisfies ToWorker),
   };
@@ -369,6 +398,12 @@ export async function sampleRequested(bridge: SquurlBridge): Promise<boolean> {
  * errors reach the interface, which shows its error state. In a browser, the sample library.
  */
 export async function boot(): Promise<Boot> {
+  const booted = await bootHost();
+  applyStoredAppearance(booted.host);
+  return booted;
+}
+
+async function bootHost(): Promise<Boot> {
   const bridge = window.squurlBridge;
   if (!bridge) return sampleBoot();
   // The stored preferences are read beside the switch, so the first render already shows them.

@@ -149,6 +149,7 @@ extension NativeCommands {
         bridge.register("shell.revealFolder") { [weak self] in
             try await self?.revealFolder($0) ?? "null"
         }
+        registerAppearanceCommand(on: bridge)
     }
 
     // MARK: shell.openExternal

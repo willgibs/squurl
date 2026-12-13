@@ -69,6 +69,10 @@ final class NativeCommands {
     var core: BridgeCommandHandler?
     /// The app `shell.revealApp` shows; a made-up one in tests.
     var appBundle = Bundle.main.bundleURL
+    /// What `shell.setAppearance` does: the whole app's appearance; a stand-in in tests.
+    var applyAppearance: @MainActor (AppAppearance) -> Void = {
+        NSApplication.shared.appearance = $0.appearance
+    }
     private let log = Logger(subsystem: "com.squurl.app", category: "native")
 
     private var menuOpen = false
