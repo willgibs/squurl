@@ -589,7 +589,8 @@ export function Settings({
           status={folders.snap?.status ?? "loading"}
           folders={(folders.snap?.folders ?? []).map((f) => ({
             id: f.id,
-            name: cleanUntrustedText(f.name),
+            // A folder's own name, up to the Mac's 255: a long one ends in “…” by its width.
+            name: cleanUntrustedText(f.name, 255),
             path: f.displayPath,
             line: folderLine(f, now ?? Date.now(), timeZone),
             state: f.state,
@@ -609,7 +610,7 @@ export function Settings({
             const store = folders.store;
             store.remove(f.id).then(() => {
               toasts.add({
-                title: `Stopped watching “${cleanUntrustedText(f.name)}”. What it added stays in your library.`,
+                title: `Stopped watching “${cleanUntrustedText(f.name, 255)}”. What it added stays in your library.`,
                 actionProps: {
                   children: "Undo",
                   onClick: () => void store.restore(f.id).catch(refused),
