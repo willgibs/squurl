@@ -1,0 +1,4 @@
+- `.sq-button[aria-disabled="true"]` has `pointer-events: none` (button.css): a dimmed control that must show a tip on hover needs `pointer-events: auto` back, scoped to its page.
+- A toast's action (Undo) stays clickable until the toast fades: guard it once per toast, or a double click sends the command twice.
+- A name inside a toast or question follows `deleteForeverTitle`: `cleanUntrustedText` at its default length, between FSI and PDI; the 255 limit is for a row whose width cuts it.
+- To check that a rail change moved nothing else, diff each old and new baseline and print the box of changed pixels (a 60-line CoreGraphics script); blurred text behind a translucent dialog shows up too.
