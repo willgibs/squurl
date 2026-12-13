@@ -95,16 +95,15 @@ test("/agents: Copy copies the command line once and reads Copied for 2 seconds"
   });
   await page.goto("/agents");
   const copied = () => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
-  for (const [index, line] of [
-    "squurl search poster --json",
-    "squurl search --color 1f6feb",
-  ].entries()) {
+  const lines = ["squurl search poster --json", "squurl search --color 1f6feb"];
+  for (const index of lines.keys()) {
     const button = page.locator(".code-copy").nth(index);
     await button.dblclick();
     await expect(button).toHaveText("Copied");
     await page.clock.runFor(2100);
     await expect(button).toHaveText("Copy");
-    expect((await copied()).filter((t) => t === line)).toEqual([line]);
+    // Each button adds its own line, once, and nothing else.
+    expect(await copied()).toEqual(lines.slice(0, index + 1));
   }
 });
 
