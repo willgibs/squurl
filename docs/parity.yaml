@@ -394,6 +394,7 @@ rows:
       - native/Tests/SquurlIntelligenceTests/TextRecognitionTests.swift
       - native/Tests/SquurlCoreTests/AnalysisVisionTests.swift
       - native/Tests/SquurlStoreTests/SearchScriptsTests.swift
+      - packages/core-mock/src/text-search.test.ts
   - id: search.color
     area: search
     title: "Pick a color and find the saves that hold it, those with most of it first."
@@ -497,7 +498,7 @@ rows:
       - "export and wipe"
     lane: ui
     status: in-progress
-    note: "General, Browser, Agents, Activity, About and Capture pages exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-browser.spec.ts, settings-capture.spec.ts), and General's 30 days for the Trash and for agent activity (settings-kept.spec.ts). Missing: a Tags page and appearance."
+    note: "General (appearance, the library's place and size, what is kept for how long, updates), Capture, Browser, Agents, Activity and About exist and are tested (settings.spec.ts, settings-general.spec.ts, settings-appearance.spec.ts, updates.spec.ts, settings-capture.spec.ts, settings-browser.spec.ts), General's 30 days for the Trash and for agent activity in settings-kept.spec.ts. Missing: the Tags page (TG1)."
     tests:
       - apps/workbench/tests/interaction/settings.spec.ts
       - packages/api/conformance/scenarios/63-app-info.yaml
