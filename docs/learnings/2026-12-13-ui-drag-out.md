@@ -1,0 +1,5 @@
+- 2026-12-13 (ui drag out): a page drag can be driven with dispatched `PointerEvent`s on a card (pointerId 1, `buttons: 0`) in both engines, including points outside the viewport; `setPointerCapture` accepts that id.
+- A story host can take a test's stand-in through a `window` global set by `page.addInitScript` before `openStory`: no new story, no new baseline (Dragging.stories.tsx `__dragOutHost`).
+- After a test adds hundreds of saves through the core, card `data-idx='0'` may not be mounted: take the first `[data-idx]` the grid shows.
+- `shell.beginFileDrag` sits behind `DragOutSource` (DragOut.swift); Swift tests set `native.dragSource` to a fake and synthesize an `NSEvent` object (never posted), so no session begins.
+- Drawing into an `NSBitmapImageRep` with a flipped CTM and `NSGraphicsContext(cgContext:flipped: true)` gives CSS coordinates; CG shadow offsets stay in the bitmap's y-up space (use -12 for "12px down").
