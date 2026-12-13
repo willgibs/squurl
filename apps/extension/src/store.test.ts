@@ -34,6 +34,11 @@ describe("the extension's version", () => {
       );
     }
     expect(() => extensionVersion("public enum AppVersion {}")).toThrow("it holds no such line.");
+    const two = `${swift("0.9")}    public static let current = "1.0"\n`;
+    expect(() => extensionVersion(two)).toThrow("it holds 2 such lines.");
+    expect(extensionVersion(`// public static let current = "0.8"\n${swift("0.9")}`)).toBe("0.9.0");
+    expect(() => extensionVersion(swift("0.9\n1.0"))).toThrow("it holds no such line.");
+    expect(() => extensionVersion(swift("1.0".repeat(5000)))).toThrow(/^AppVersion[^\n]*\.$/);
   });
 
   test("the real AppVersion.swift gives a version Chrome takes", () => {
@@ -56,6 +61,13 @@ describe("the listing", () => {
       "Save images, links and pages to Squurl, the free design library on your Mac.",
     );
     expect(short?.length).toBeLessThanOrEqual(132);
+  });
+
+  test("a listing with CRLF line ends or a heading with trailing spaces is not read", () => {
+    expect(listingShortDescription(listing.replaceAll("\n", "\r\n"))).toBeUndefined();
+    expect(listingPermissions(listing.replaceAll("\n", "\r\n"))).toEqual([]);
+    const spaced = listing.replace("### Short description", "### Short description  ");
+    expect(listingShortDescription(spaced)).toBeUndefined();
   });
 
   test("its permission headings are the build's four, in the manifest's order", () => {
@@ -96,6 +108,15 @@ describe("the release manifest", () => {
         listing: listing.replace(good.description ?? "", long),
       }),
     ).toEqual(["description must be at most 132 characters"]);
+    for (const hidden of ["\u202e", "\u200b", "\u0007"]) {
+      const odd = `${good.description}${hidden}`;
+      expect(
+        checkProductionBuild({ ...good, description: odd }, files, {
+          ...release,
+          listing: listing.replace(good.description ?? "", odd),
+        }),
+      ).toEqual(["description must be plain text"]);
+    }
     expect(refused({ ...good, version: "0.0.0" })).toEqual([
       "version must be 0.9.0, the app's version as three numbers",
     ]);

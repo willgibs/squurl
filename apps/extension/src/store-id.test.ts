@@ -7,8 +7,10 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 
 /** The string literals of the first line that holds `marker`. */
 function literals(source: string, marker: string): string[] {
-  const line = source.split("\n").find((l) => l.includes(marker)) ?? "";
-  return [...line.matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? "");
+  const line = source.split("\n").find((l) => l.includes(marker));
+  // A place that moved must be found again here, never read as holding no id.
+  expect(line, marker).toBeDefined();
+  return [...(line ?? "").matchAll(/"([^"]*)"/g)].map((m) => m[1] ?? "");
 }
 
 /** The last part of an address's path: where the store's address carries the id. */

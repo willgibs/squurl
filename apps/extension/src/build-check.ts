@@ -48,14 +48,18 @@ export function isChromeVersion(version: string): boolean {
  * "0.9" is "0.9.0" and "1.0.1" stays. The native host's floor reads three numbers only.
  */
 export function extensionVersion(appVersionSwift: string): string {
-  const found = /public static let current = "([^"]*)"/.exec(appVersionSwift)?.[1];
+  // Exactly one such line, whole (not in a comment); a second one is never guessed between.
+  const lines = [
+    ...appVersionSwift.matchAll(/^\s*public static let current = "([^"\r\n]*)"\s*$/gm),
+  ];
+  const found = lines.length === 1 ? lines[0]?.[1] : undefined;
   const version =
     found !== undefined && APP_VERSION_PATTERN.test(found)
       ? [...found.split("."), "0"].slice(0, 3).join(".")
       : undefined;
   if (version === undefined || !isChromeVersion(version)) {
     throw new Error(
-      `AppVersion.swift must hold public static let current = "<version>" with two or three numbers, such as "0.9" or "1.0.1"; it holds ${found === undefined ? "no such line" : `"${found}"`}.`,
+      `AppVersion.swift must hold public static let current = "<version>" with two or three numbers, such as "0.9" or "1.0.1"; it holds ${found !== undefined ? `"${found}"` : lines.length === 0 ? "no such line" : `${lines.length} such lines`}.`,
     );
   }
   return version;
@@ -98,6 +102,10 @@ function checkRelease(manifest: Record<string, unknown>, release: Release): stri
   }
   if (typeof description !== "string" || description.length > DESCRIPTION_MAX) {
     problems.push(`description must be at most ${DESCRIPTION_MAX} characters`);
+  }
+  // The store's rule: "A plain text string". No control, invisible or direction character.
+  if (typeof description === "string" && /[\p{Cc}\p{Cf}]/u.test(description)) {
+    problems.push("description must be plain text");
   }
   if (manifest["version"] !== release.version) {
     problems.push(`version must be ${release.version}, the app's version as three numbers`);
