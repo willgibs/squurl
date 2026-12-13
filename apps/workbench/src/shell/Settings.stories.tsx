@@ -2,7 +2,7 @@
 // long and hostile names; General, Browser and About (R11-4). The page is rendered on its own (it fills the window), with the clock
 // and time zone pinned so "last used" never drifts. The interaction tests use App/Settings in app.
 import type { ClientID, Event } from "@squurl/api/types";
-import { Settings, type UpdateState } from "@squurl/app";
+import { type HostServices, PreferencesProvider, Settings, type UpdateState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
 import {
@@ -16,7 +16,7 @@ import {
 import { type ConnectApp, type SettingsPage, ToastProvider } from "@squurl/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
-import { withFakeHost } from "./fakeHost.ts";
+import { storyPreferences, withFakeHost } from "./fakeHost.ts";
 
 /** Friday 13 November 2026, 21:45 UTC. */
 const NOW = Date.UTC(2026, 10, 13, 21, 45);
@@ -190,8 +190,13 @@ function SettingsStory({
   until,
   clock,
 }: Setup) {
-  const [host] = useState(() => {
+  const [host] = useState<HostServices>(() => {
     const base = { mediaUrl: () => undefined, revealLibrary: noReveal, revealApp: noReveal };
+    // General's Appearance: recorded, never applied, and kept in memory for the story only.
+    if (page === "general") {
+      const fake = withFakeHost(base, update ? { ...UPDATE_IDLE, ...update } : undefined);
+      return { ...fake, preferences: storyPreferences() };
+    }
     if (update) return withFakeHost(base, { ...UPDATE_IDLE, ...update });
     if (page !== "capture") return base;
     // Capture's folder panel and Show in Finder: the recording host, never the Mac's.
@@ -343,20 +348,22 @@ function SettingsStory({
     <div style={{ height: "100vh", background: "var(--sq-ground)" }}>
       {/* In the app Settings sits inside the shell's toasts ("Removed <app>"). */}
       <ToastProvider>
-        <Settings
-          client={client}
-          host={host}
-          initialOpen
-          initialPage={page}
-          initialWhatsNew={whatsNew}
-          itemCount={1284}
-          inboxCount={38}
-          now={clock ?? NOW}
-          timeZone="UTC"
-          workingMs={DAY}
-          copyText={noCopy}
-          {...(connect ? { initialPanel: { connect } } : {})}
-        />
+        <PreferencesProvider host={host.preferences}>
+          <Settings
+            client={client}
+            host={host}
+            initialOpen
+            initialPage={page}
+            initialWhatsNew={whatsNew}
+            itemCount={1284}
+            inboxCount={38}
+            now={clock ?? NOW}
+            timeZone="UTC"
+            workingMs={DAY}
+            copyText={noCopy}
+            {...(connect ? { initialPanel: { connect } } : {})}
+          />
+        </PreferencesProvider>
       </ToastProvider>
       {driving || pressing ? <span data-settling="" hidden /> : null}
     </div>
@@ -488,8 +495,14 @@ export const ConnectHostileText: Story = {
   tags: ["no-snap"],
 };
 
-/** R11-4 w1: General, with the board's library. */
+/** R16-3: General, with the board's library; Appearance as the Mac is set (SHOW WILL). */
 export const General: Story = { args: { page: "general" } };
+/** Light chosen. */
+export const GeneralLight: Story = { args: { page: "general", press: ["Light"] } };
+/** Dark chosen: under a light story the control's state is plain (SHOW WILL, light). */
+export const GeneralDark: Story = { args: { page: "general", press: ["Dark"] } };
+/** The window at its smallest width today (640): the control keeps its width (SHOW WILL, dark). */
+export const GeneralNarrow: Story = { args: { page: "general" }, tags: ["snap-width-640"] };
 /** General before the first walk of the library has ended: no size yet. */
 export const GeneralNotMeasured: Story = { args: { page: "general", storage: "not-measured" } };
 /** General with the longest path library.storage gives (1,024 characters). */
