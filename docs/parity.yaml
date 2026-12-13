@@ -321,12 +321,16 @@ rows:
       - native/Tests/SquurlShellTests/HostCommandTests.swift
   - id: view.drag-out
     area: view
-    title: "Drag saves out of the window into Finder or another app as their original files."
+    title: "Drag saves out of the window into Finder or another app: pictures and files as their originals, links as addresses, notes as text."
     reference: "Drag out of the app as a native file"
     lane: shell
-    status: in-progress
-    note: "shell.beginFileDrag exists but the page never calls it, and no test covers it. The spike (docs/spikes) measured it; the lane has not landed."
-    tests: []
+    status: done
+    note: "Handed to the system 24 px past the window's edge (lane DO1). No script begins a drag session: the drop in Finder, a design tool and a browser, a return over the window, Escape and the look of the hand-off are a hand check for Will (docs/spikes/drag-out.md)."
+    tests:
+      - apps/workbench/tests/interaction/drag-out.spec.ts
+      - packages/app/src/grid/drop.test.ts
+      - native/Tests/SquurlShellTests/DragOutTests.swift
+      - native/Tests/SquurlShellTests/DragPictureTests.swift
   - id: search.view-chips
     area: search
     title: "Search with conditions as chips: tags, a collection, kinds, when a save was added (a preset or chosen dates), untagged, a color; recent searches; the view filters in place."
