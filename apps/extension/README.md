@@ -29,7 +29,7 @@ Development and end-to-end builds (`wxt`, `wxt build --mode e2e`) set the manife
 
 - `just extension-package` builds the extension for release and writes `.output/squurl-<version>-chrome.zip`, the file the store takes. Its version is the app's (`AppVersion.current` in `native/Sources/SquurlModels/AppVersion.swift`) as three numbers, so "0.9" is `0.9.0`; `scripts/check-build.ts` holds the manifest to `store/listing.md` and `scripts/check-zip.ts` holds the zip to the build.
 - `store/listing.md` holds every field of the store's listing and privacy practices, and the steps only Will can take.
-- `pnpm --filter @squurl/extension store-pictures`, after `pnpm --filter @squurl/site build`, makes the three screenshots and the small tile in `.output/store/`. Nothing it makes is committed; make them again before each upload.
+- `pnpm --filter @squurl/extension store-pictures`, after `pnpm --filter @squurl/site build` and `pnpm --filter @squurl/extension build:e2e`, makes the three screenshots and the small tile in `.output/store/`. Nothing it makes is committed; make them again before each upload.
 
 ### When the store has given the id
 
