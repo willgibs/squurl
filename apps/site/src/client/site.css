@@ -1890,6 +1890,11 @@ summary:focus-visible {
   margin: 0;
 }
 
+.guide-mini-title {
+  font: 600 13px / 16px var(--sq-font-ui);
+  color: var(--sq-text-primary);
+}
+
 .guide-row-flat {
   background: transparent;
   box-shadow: none;
