@@ -216,9 +216,9 @@ export const readingDone = (done: number): string =>
 /** Heard once when the reading note goes. */
 export const READ_ALL = "Squurl has read your pictures";
 
-/** Settings → General, "Keeping" (board R11-4, w1): fixed by the contract, so plain values. */
-export const TRASH_KEPT_FOR = `${TRASH_DAYS} days`;
-export const ACTIVITY_KEPT_FOR = `${ACTIVITY_KEEP_DAYS} days`;
+/** Settings → General, "Keeping" (round 16, R16-3): the days are the contract's, not settings. */
+export const TRASH_KEPT_LINE = `Deleted ${TRASH_DAYS} days after they were moved there.`;
+export const ACTIVITY_KEPT_LINE = `Kept for ${ACTIVITY_KEEP_DAYS} days on the Agents and Activity pages, for review and undo.`;
 
 /**
  * Settings → General, the line under "Size": what the library holds, then where the bytes are.

@@ -15,7 +15,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import * as z from "zod/mini";
-import type { HostPreferences } from "./host.ts";
+import { APPEARANCES, type Appearance, type HostPreferences } from "./host.ts";
 import { CARD_SIZES, type CardSize, ORDERS } from "./shell/views.ts";
 
 /** One known preference: its key, what a stored value must be, and what shows without one. */
@@ -67,7 +67,23 @@ export const PREFERENCES = {
    * under one key per library: read and write it through `perLibrary`.
    */
   recentSearches: entry<Search[]>("search.recent", RECENT_SCHEMA, []),
+  /**
+   * Settings → General's Appearance: the whole app's (`HostServices.setAppearance`). A value a
+   * newer build wrote shows "System" and is kept until the person chooses again.
+   */
+  appearance: entry<Appearance>("window.appearance", z.enum(APPEARANCES), "system"),
 } as const;
+
+/** The stored appearance as the host keeps it at the start (boot's call, before the first render). */
+export function storedAppearance(host: HostPreferences | undefined): Appearance {
+  let stored: unknown;
+  try {
+    stored = host?.initial[PREFERENCES.appearance.key];
+  } catch {
+    stored = undefined;
+  }
+  return readPreference(PREFERENCES.appearance, typeof stored === "string" ? stored : undefined);
+}
 
 /** An entry kept once for each library: its key, a colon and the library's id, unchanged. */
 export function perLibrary<T>(preference: Preference<T>, libraryId: string): Preference<T> {

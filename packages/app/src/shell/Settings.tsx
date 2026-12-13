@@ -61,19 +61,20 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { HostServices, SettingsControls } from "../host.ts";
+import type { Appearance, HostServices, SettingsControls } from "../host.ts";
+import { PREFERENCES, usePreference } from "../preferences.ts";
 import { openAddress } from "./address.ts";
 import { folderLine, LIMIT_TIP, MAX_FOLDERS, phoneLines } from "./capture.ts";
 import { copyText as copyToClipboard } from "./clipboard.ts";
 import { byteWords } from "./details.ts";
 import {
   ACTIVITY_KEPT,
-  ACTIVITY_KEPT_FOR,
+  ACTIVITY_KEPT_LINE,
   aboutVersion,
   libraryContents,
   PLACE_TEXT,
   PLACE_TITLE,
-  TRASH_KEPT_FOR,
+  TRASH_KEPT_LINE,
 } from "./messages.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
@@ -395,6 +396,7 @@ export function Settings({
   const activity = useActivity(client, mounted);
   const facts = useSettingsFacts(client, mounted, page === "general");
   const update = useUpdateState(host);
+  const [appearance, keepAppearance] = usePreference(PREFERENCES.appearance);
   const browsers = useBrowsers(client, mounted && page === "browser");
   const folders = useFolders(client, mounted && page === "capture");
   // The iPhone's code shown again (Show Code); it folds by itself at each arrival (R16-1, 6).
@@ -487,6 +489,16 @@ export function Settings({
   const revealLibrary = host.revealLibrary;
   // The note's "Show in Finder", as the rail card's; a refused reveal says nothing there either.
   const revealApp = host.revealApp;
+  // The whole app's appearance: kept once the host has taken it; a refusal changes nothing and
+  // is not retried. Boot gave the host the stored one before the first render.
+  const chooseAppearance = (next: Appearance) => {
+    const apply = host.setAppearance;
+    if (!apply) return keepAppearance(next);
+    apply(next).then(
+      () => keepAppearance(next),
+      () => {},
+    );
+  };
   const turn = (next: SettingsPage) => {
     turned.current = true;
     setPage(next);
@@ -579,8 +591,9 @@ export function Settings({
           onShowLocation={revealLibrary ? () => void revealLibrary().catch(() => {}) : undefined}
           contents={itemCount === null ? null : libraryContents(itemCount, inboxCount)}
           size={facts.storage?.bytes === undefined ? null : byteWords(facts.storage.bytes)}
-          trashAfter={TRASH_KEPT_FOR}
-          activityFor={ACTIVITY_KEPT_FOR}
+          appearance={{ value: appearance, onChange: chooseAppearance }}
+          trashLine={TRASH_KEPT_LINE}
+          activityLine={ACTIVITY_KEPT_LINE}
           updates={updatesGroup}
         />
       ) : page === "capture" ? (

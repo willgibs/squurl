@@ -105,6 +105,13 @@ export interface HostServices {
   /** Shows the app itself in Finder (the Mac app; absent in a browser). */
   revealApp?(): Promise<void>;
   /**
+   * The appearance of the whole app, every window, menu and panel (Settings → General): the Mac
+   * app's `shell.setAppearance`, after which the page follows through `prefers-color-scheme`;
+   * in a browser, the page's own scheme. For the app's own interface only, never a Core API
+   * command. Rejects when the host refused, and then nothing changed.
+   */
+  setAppearance?(appearance: Appearance): Promise<void>;
+  /**
    * The Mac's open panel for one folder (Settings → Capture's "Add Folder…" and "Locate…"): its
    * path, or `null` when the person canceled. For the app's own interface only, never a Core API
    * command. Absent in a browser, where the page hides both controls.
@@ -170,6 +177,10 @@ export interface HostUpdates {
   dismissNote(version: string): Promise<void>;
   acknowledgeUpdated(): Promise<void>;
 }
+
+/** How the app looks: light, dark, or as the Mac is set ("system"). */
+export const APPEARANCES = ["system", "light", "dark"] as const;
+export type Appearance = (typeof APPEARANCES)[number];
 
 /** A host's store of preferences: a flat table of text keys and text values (JSON, here). */
 export interface HostPreferences {

@@ -10,6 +10,8 @@ import { PreferencesProvider } from "./preferences.ts";
 import { type AppProps, Shell } from "./shell/Shell.tsx";
 
 export {
+  APPEARANCES,
+  type Appearance,
   browserHost,
   type HostFiles,
   type HostIntake,
@@ -21,6 +23,7 @@ export {
   type UpdateState,
 } from "./host.ts";
 export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./palette/index.tsx";
+export { storedAppearance } from "./preferences.ts";
 export { Settings, type SettingsProps } from "./shell/Settings.tsx";
 export type { AppProps, InitialState, ShellProbe } from "./shell/Shell.tsx";
 export type { CardSize, Mode, ViewId } from "./shell/views.ts";

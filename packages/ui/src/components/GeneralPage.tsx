@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Button } from "./Button.tsx";
 import { libraryPath, middleTruncatePath } from "./path.ts";
+import { SegmentedControl, type SegmentOption } from "./SegmentedControl.tsx";
 
 export interface GeneralPageProps {
   /** The page heading, where focus starts. */
@@ -22,13 +23,24 @@ export interface GeneralPageProps {
   contents: string | null;
   /** How large the library folder is ("4.2 GB"); null until it is measured. */
   size: string | null;
-  /** How long the Trash keeps an item ("30 days"). */
-  trashAfter: string;
-  /** How long agent activity is kept ("30 days"). */
-  activityFor: string;
+  /** The line under "Items in the Trash" ("Deleted 30 days after they were moved there."). */
+  trashLine: string;
+  /** The line under "Agent activity", its days the contract's. */
+  activityLine: string;
+  /** The Appearance row (round 16, R16-3): the choice and what a new one does. */
+  appearance: { value: AppearanceChoice; onChange: (value: AppearanceChoice) => void };
   /** The Updates group (round 16, A); absent, the group is left out. */
   updates?: UpdatesGroupView | undefined;
 }
+
+/** How the app looks: as the Mac is set, light or dark. */
+export type AppearanceChoice = "system" | "light" | "dark";
+
+const APPEARANCE_OPTIONS: SegmentOption[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
 /** A button of an update row. */
 export interface UpdateActionView {
@@ -209,9 +221,9 @@ export function PathText({ path }: { path: string }): ReactElement {
 }
 
 /**
- * Settings → General (board R11-4, w1): where the library lives and how large it is, and how long
- * Squurl keeps what is removed. The thirty days are fixed, so they are plain values, not menus.
- * Then Updates (round 16, A; the ready row first while an update waits, round 18).
+ * Settings → General (round 16, R16-3): Appearance in a box with no heading, where the library
+ * lives and how large it is, how long Squurl keeps what is removed (the contract's days, so plain
+ * lines, not menus), then Updates (the ready row first while an update waits, round 18).
  */
 export function GeneralPage(props: GeneralPageProps): ReactElement {
   const id = useId();
@@ -222,9 +234,22 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
           General
         </h1>
         <p className="sq-agents-lede">
-          Where your library lives and how long Squurl keeps what you remove.
+          How Squurl looks, where your library lives, and how Squurl stays up to date.
         </p>
       </header>
+      <div className="sq-agents-panel">
+        <SettingsRow
+          title="Appearance"
+          end={
+            <SegmentedControl
+              label="Appearance"
+              options={APPEARANCE_OPTIONS}
+              value={props.appearance.value}
+              onValueChange={(v) => props.appearance.onChange(v as AppearanceChoice)}
+            />
+          }
+        />
+      </div>
       <h2 className="sq-agents-h2">Library</h2>
       <div className="sq-agents-panel">
         <SettingsRow
@@ -256,16 +281,8 @@ export function GeneralPage(props: GeneralPageProps): ReactElement {
       </div>
       <h2 className="sq-agents-h2">Keeping</h2>
       <div className="sq-agents-panel">
-        <SettingsRow
-          title="Delete items in the Trash after"
-          detail="Counted from the day each item was moved there."
-          end={<span className="sq-settings-value">{props.trashAfter}</span>}
-        />
-        <SettingsRow
-          title="Keep agent activity for"
-          detail="What apps did, on the Agents page, for undo and review."
-          end={<span className="sq-settings-value">{props.activityFor}</span>}
-        />
+        <SettingsRow title="Items in the Trash" detail={props.trashLine} />
+        <SettingsRow title="Agent activity" detail={props.activityLine} />
       </div>
       {props.updates ? <UpdatesGroup view={props.updates} /> : null}
     </section>

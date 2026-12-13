@@ -10,6 +10,7 @@ import {
   PreferencesProvider,
   perLibrary,
   readPreference,
+  storedAppearance,
   usePreference,
 } from "./preferences.ts";
 import { CARD_SIZES } from "./shell/views.ts";
@@ -26,12 +27,13 @@ function shown(host: HostPreferences | undefined): string {
 }
 
 describe("the table", () => {
-  it("holds the card size, the library's order and the line said once, whose fallbacks are the defaults", () => {
+  it("holds the card size, the library's order, the line said once, the recent searches and the appearance, whose fallbacks are the defaults", () => {
     expect(Object.values(PREFERENCES).map((p) => p.key)).toEqual([
       "grid.cardSize",
       "library.order",
       "notes.imageTextSeen",
       "search.recent",
+      "window.appearance",
     ]);
     // Decision 5: the key is `search.recent:` and the library's id from library.info, unchanged.
     const key = perLibrary(PREFERENCES.recentSearches, "lib_01JD7Z0000000000000000000A").key;
@@ -219,5 +221,35 @@ describe("the browser's store", () => {
     expect(prefs.initial).toEqual({ a: "1" });
     expect(() => prefs.set("a", "2")).not.toThrow();
     expect(items.get(PREFERENCES_ITEM)).toBe('{"a":"1"}');
+  });
+});
+
+describe("the appearance", () => {
+  const APPEARANCE = PREFERENCES.appearance;
+
+  it("is kept under window.appearance and shows System without one", () => {
+    expect(APPEARANCE.key).toBe("window.appearance");
+    expect(readPreference(APPEARANCE, undefined)).toBe("system");
+    expect(storedAppearance(undefined)).toBe("system");
+    expect(storedAppearance(memoryPreferences({}))).toBe("system");
+  });
+
+  it.each(["system", "light", "dark"] as const)("%s, stored, is read back", (value) => {
+    const stored = JSON.stringify(value);
+    expect(readPreference(APPEARANCE, stored)).toBe(value);
+    expect(storedAppearance(memoryPreferences({ [APPEARANCE.key]: stored }))).toBe(value);
+  });
+
+  it.each([
+    ["a newer build's choice", '"sepia"'],
+    ["another case", '"Dark"'],
+    ["not JSON", "dark"],
+    ["of another type", "1"],
+  ])("%s counts as absent: System shows, and the value is kept", (_, stored) => {
+    const host = memoryPreferences({ [APPEARANCE.key]: stored });
+    expect(storedAppearance(host)).toBe("system");
+    // Reading never writes: the newer build's value stays until the person chooses again.
+    createPreferenceStore(host).get(APPEARANCE.key);
+    expect(host.initial[APPEARANCE.key]).toBe(stored);
   });
 });

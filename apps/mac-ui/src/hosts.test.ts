@@ -3,7 +3,9 @@ import type { SquurlBridge } from "@squurl/core-client";
 import { createMockCore } from "@squurl/core-mock";
 import { expect, test, vi } from "vitest";
 import {
+  applyStoredAppearance,
   boot,
+  browserAppearance,
   loadPreferences,
   macHost,
   macIntake,
@@ -241,9 +243,69 @@ test("boot: the stored preferences are there when it resolves, none when the she
     expect(host.preferences?.initial).toEqual(want);
     expect(typeof host.revealLibrary).toBe("function");
     expect(typeof host.revealApp).toBe("function");
-    expect(seen.map(([command]) => command)).toEqual(["shell.info", "shell.loadPreferences"]);
+    // And the stored appearance (none here: the system's) before the first render.
+    expect(seen).toEqual([
+      ["shell.info", "{}"],
+      ["shell.loadPreferences", "{}"],
+      ["shell.setAppearance", '{"appearance":"system"}'],
+    ]);
   }
   vi.unstubAllGlobals();
+});
+
+test("boot: the stored appearance goes to the shell at start; one this build does not know is the system's", async () => {
+  for (const [stored, want] of [
+    ['"dark"', "dark"],
+    ['"light"', "light"],
+    ['"sepia"', "system"],
+    ["dark", "system"],
+  ] as const) {
+    const { bridge, seen } = fakeBridge(async (command) => {
+      if (command === "shell.info") return '{"sampleLibrary":false}';
+      if (command === "shell.loadPreferences") {
+        return JSON.stringify({ values: { "window.appearance": stored } });
+      }
+      if (command === "shell.setAppearance") throw new Error("bad_request");
+      return "{}";
+    });
+    vi.stubGlobal("window", { squurlBridge: bridge });
+    const { host } = await boot();
+    const asked = seen.filter(([command]) => command === "shell.setAppearance");
+    expect(asked).toEqual([["shell.setAppearance", JSON.stringify({ appearance: want })]]);
+    // Read, never written: a newer build's value stays until the person chooses again.
+    expect(host.preferences?.initial["window.appearance"]).toBe(stored);
+    expect(seen.some(([command]) => command === "shell.setPreference")).toBe(false);
+  }
+  vi.unstubAllGlobals();
+});
+
+test("the appearance at start: a host without it, or one that throws, changes nothing", () => {
+  const base = macHost(fakeBridge(async () => "{}").bridge);
+  const { setAppearance: _, ...without } = base;
+  expect(() => applyStoredAppearance(without)).not.toThrow();
+  const throwing = () => {
+    throw new Error("gone");
+  };
+  expect(() => applyStoredAppearance({ ...base, setAppearance: throwing })).not.toThrow();
+});
+
+test("in a browser the appearance is the root's data-scheme, none for System", async () => {
+  const root = { dataset: {} as DOMStringMap } as HTMLElement;
+  const set = browserAppearance(root);
+  await set("dark");
+  expect(root.dataset.scheme).toBe("dark");
+  await set("light");
+  expect(root.dataset.scheme).toBe("light");
+  await set("system");
+  expect("scheme" in root.dataset).toBe(false);
+});
+
+test("in the Mac app the appearance is the shell's, and the page sets no scheme", async () => {
+  const { bridge, seen } = fakeBridge(async () => "{}");
+  await macHost(bridge).setAppearance?.("dark");
+  expect(seen).toEqual([["shell.setAppearance", '{"appearance":"dark"}']]);
+  const refused = fakeBridge(() => Promise.reject(new Error("bad_request")));
+  await expect(macHost(refused.bridge).setAppearance?.("light")).rejects.toThrow();
 });
 
 test("Check for Updates… opens Settings at General; Settings… on the page open last", () => {
