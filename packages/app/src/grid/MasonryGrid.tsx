@@ -18,6 +18,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { GridController, type GridOptions } from "./controller.ts";
+import { pastViewport } from "./drop.ts";
 import { type LayoutRow, naturalSize } from "./layout.ts";
 import type { MorphHost } from "./morph.ts";
 import { cssColor } from "./rows.ts";
@@ -51,6 +52,11 @@ export interface ItemDragStart<Id> {
 /** Returned from `onItemDragStart` to follow the rest of the gesture. */
 export interface ItemDragSession {
   move?(e: PointerEvent): void;
+  /**
+   * The pointer went `DRAG_OUT_MARGIN` past the viewport (drop.ts). A function returned takes the
+   * drag out of the page: the grid releases the pointer, ends the drag as canceled, then calls it.
+   */
+  handOff?(e: PointerEvent): (() => void) | undefined;
   end?(e: PointerEvent, canceled: boolean): void;
 }
 
@@ -453,7 +459,16 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
           down.dragging = true;
           el.setPointerCapture(e.pointerId);
           startDrag(down, e);
-        } else if (down.dragging) drag?.move?.(e);
+        } else if (down.dragging) {
+          const out = pastViewport(e.clientX, e.clientY, win.innerWidth, win.innerHeight)
+            ? drag?.handOff?.(e)
+            : undefined;
+          if (!out) drag?.move?.(e);
+          else {
+            finish(e, true);
+            out();
+          }
+        }
         return;
       }
       if (!down.lasso && moved) {

@@ -3,8 +3,11 @@
 // themselves with `data-drop`; the one under the pointer carries `data-drop-target`. A list that
 // marks itself with `data-drop-scroll` scrolls while the pointer rests within 24 px of its top or
 // bottom edge. Nothing here knows what a target is, and nothing is sent anywhere: the drop is
-// reported, once, to whoever started the drag.
+// reported, once, to whoever started the drag. A drag that goes DRAG_OUT_MARGIN past the window's
+// edge may be handed to the host, which carries the saves out to another app.
 
+import type { Item, ItemID } from "@squurl/api/types";
+import type { DragOutSaves } from "../host.ts";
 import type { ItemDragSession } from "./MasonryGrid.tsx";
 import { autoscrollVelocity } from "./window.ts";
 
@@ -12,6 +15,47 @@ import { autoscrollVelocity } from "./window.ts";
 export const SCROLL_EDGE = 24;
 /** px per ms at the very edge. */
 const SCROLL_MAX = 0.8;
+/**
+ * How far past the viewport's edge, in CSS px, a drag is handed to the system: the rail lies
+ * along the left edge, and overshooting a row a little must not lose the page's drag.
+ */
+export const DRAG_OUT_MARGIN = 24;
+/** Most saves one drag out carries (`shell.beginFileDrag`), of every kind together. */
+export const DRAG_OUT_MAX = 500;
+
+/**
+ * The pointer is at least `margin` past one of the viewport's edges (0 and `width` across, 0 and
+ * `height` down).
+ */
+export function pastViewport(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  margin = DRAG_OUT_MARGIN,
+): boolean {
+  return Math.max(-x, -y, x - width, y - height) >= margin;
+}
+
+/**
+ * What a drag out carries for some saves: a picture, a video or a file as its original, a saved
+ * page or link as its address (with its title), a note as its text. A save whose record the page
+ * does not hold goes as its original.
+ */
+export function dragOutSaves(
+  ids: readonly ItemID[],
+  recordOf: (id: ItemID) => Item | undefined,
+): DragOutSaves {
+  const out: DragOutSaves = { items: [], links: [], notes: [] };
+  for (const id of ids) {
+    const r = recordOf(id);
+    if ((r?.kind === "url" || r?.kind === "post") && r.url) {
+      out.links.push(r.title ? { url: r.url, title: r.title } : { url: r.url });
+    } else if (r?.kind === "note") out.notes.push(r.note ?? "");
+    else out.items.push(id);
+  }
+  return out;
+}
 
 export interface DropHandlers {
   /** Each move, and each time a list scrolls under a resting pointer; null over no target. */
@@ -20,6 +64,12 @@ export interface DropHandlers {
   drop(target: HTMLElement): void;
   /** Escape, a release over no target, or a lost pointer: nothing happens. */
   cancel(): void;
+  /**
+   * The pointer went DRAG_OUT_MARGIN past the viewport. A function returned takes the drag out
+   * of the window: the page's drag ends as canceled (`cancel`), then it is called. Undefined
+   * keeps the page's drag. Asked again at each such move until it hands off.
+   */
+  out?(): (() => void) | undefined;
 }
 
 /** The drop target at a point: the nearest element marked `data-drop`. */
@@ -75,6 +125,9 @@ export function followDrop(doc: Document, on: DropHandlers): ItemDragSession {
   };
 
   return {
+    handOff() {
+      return done ? undefined : on.out?.();
+    },
     move(e) {
       if (done) return;
       at = { x: e.clientX, y: e.clientY };
