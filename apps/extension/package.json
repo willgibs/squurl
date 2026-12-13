@@ -7,7 +7,9 @@
     "build": "wxt build --mode production && node scripts/check-build.ts",
     "build:e2e": "wxt build --mode e2e",
     "dev": "wxt",
+    "package": "wxt zip --mode production && node scripts/check-build.ts && node scripts/check-zip.ts",
     "postinstall": "wxt prepare",
+    "store-pictures": "node scripts/store-pictures.ts",
     "test:e2e": "pnpm build:e2e && playwright test"
   },
   "dependencies": {

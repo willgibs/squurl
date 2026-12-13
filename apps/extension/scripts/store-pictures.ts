@@ -1,0 +1,279 @@
+// Makes the Chrome Web Store's pictures in headless Chromium, from built things only: the site's
+// /demo (the sample library) and the extension's e2e build (its popup, from a fixture, as
+// e2e/popup.e2e.ts draws it). Writes PNG without alpha into .output/store/:
+//
+//   1-save-from-the-menu.png, 2-the-panel.png, 3-in-squurl.png (1280 x 800), small-tile.png (440 x 280)
+//
+// Run after both builds; nothing it makes is committed (make them again before each upload):
+//
+//   pnpm --filter @squurl/site build && pnpm --filter @squurl/extension build:e2e
+//   pnpm --filter @squurl/extension store-pictures
+//
+// Only the sample library's public-domain works appear (brand/PROVENANCE.md), on pages of our own
+// markup served at the site's own address; the saved picture's address is an example one.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deflateSync, inflateSync } from "node:zlib";
+import { type BrowserContext, chromium, type Page } from "@playwright/test";
+import { startServer } from "../../site/scripts/serve.ts";
+import { extensionIdFromKey, pemBody } from "../src/build-check.ts";
+import type { LastSave } from "../src/last-save.ts";
+
+const here = (path: string) => new URL(path, import.meta.url).pathname;
+const out = here("../.output/store/");
+const extensionDir = here("../.output/chrome-mv3-e2e");
+const DEV_ID = extensionIdFromKey(pemBody(readFileSync(here("../dev-public-key.txt"), "utf8")));
+const WIDTH = 1280;
+const HEIGHT = 800;
+
+/** A PNG as RGB, without its alpha channel (every picture here is opaque). */
+export function withoutAlpha(png: Buffer): Buffer {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  if (png[24] !== 8 || png[25] !== 6 || png[28] !== 0) {
+    if (png[25] === 2) return png;
+    throw new Error("store-pictures: expected an 8-bit RGBA PNG");
+  }
+  const idat: Buffer[] = [];
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT")
+      idat.push(png.subarray(at + 8, at + 8 + length));
+    at += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * 4;
+  const rgba = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    for (let x = 0; x < stride; x++) {
+      const a = x >= 4 ? (rgba[y * stride + x - 4] ?? 0) : 0;
+      const b = y > 0 ? (rgba[(y - 1) * stride + x] ?? 0) : 0;
+      const c = x >= 4 && y > 0 ? (rgba[(y - 1) * stride + x - 4] ?? 0) : 0;
+      const p = a + b - c;
+      const [pa, pb, pc] = [Math.abs(p - a), Math.abs(p - b), Math.abs(p - c)];
+      const paeth = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      const value = line[x] ?? 0;
+      const predicted = [0, a, b, (a + b) >> 1, paeth][filter ?? 0] ?? 0;
+      rgba[y * stride + x] = (value + predicted) & 255;
+    }
+  }
+  const rgb = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      rgba.copy(rgb, y * (width * 3 + 1) + 1 + x * 3, y * stride + x * 4, y * stride + x * 4 + 3);
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, "latin1");
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.from(png.subarray(16, 29));
+  ihdr[9] = 2;
+  return Buffer.concat([
+    png.subarray(0, 8),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(rgb, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function crc32(data: Buffer): number {
+  let crc = ~0;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let k = 0; k < 8; k++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  return ~crc >>> 0;
+}
+
+/** Serves `html` at a path of the site's own address, so its sample pictures and type load. */
+async function ourPage(page: Page, origin: string, html: string, width: number, height: number) {
+  const url = `${origin}/__store-picture-${Math.random().toString(36).slice(2)}`;
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+  );
+  await page.setViewportSize({ width, height });
+  await page.goto(url);
+  await page.waitForFunction(() =>
+    [...document.images].every((i) => i.complete && i.naturalWidth > 0),
+  );
+}
+
+/** The demo in its Inbox, the newest item selected; returns its sample's file and the next five. */
+async function inSquurl(page: Page, origin: string): Promise<string[]> {
+  await page.setViewportSize({ width: WIDTH, height: HEIGHT });
+  await page.goto(`${origin}/demo?scheme=light`);
+  const ready = () =>
+    document.querySelector(".sq-shell:not([data-settling])") &&
+    document.querySelectorAll("[role='option']").length > 0;
+  await page.waitForFunction(ready, undefined, { timeout: 60_000 });
+  await page.locator('a[aria-label^="Inbox"]').click();
+  const first = page.locator("[role='option'][aria-posinset='1']");
+  await page.waitForFunction(
+    () => {
+      const total = document.querySelector('a[aria-label^="Inbox"]')?.getAttribute("aria-label");
+      const set = document.querySelector("[role='option']")?.getAttribute("aria-setsize");
+      return total !== null && set !== null && total?.endsWith(`, ${set}`);
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
+  await first.click();
+  await page.waitForFunction(() =>
+    document.querySelector("[role='option'][aria-posinset='1'][aria-selected='true']"),
+  );
+  await page.waitForFunction(() => {
+    const inView = [...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight);
+    return inView.every((i) => i.complete && (!i.currentSrc || i.naturalWidth > 0));
+  });
+  // Let the image fades and the selection's motion finish.
+  await page.waitForTimeout(1500);
+  return page.evaluate(() =>
+    [...document.querySelectorAll("[role='option']")]
+      .sort(
+        (a, b) => Number(a.getAttribute("aria-posinset")) - Number(b.getAttribute("aria-posinset")),
+      )
+      .map((o) => o.querySelector("img")?.getAttribute("src") ?? "")
+      .filter((src) => src.startsWith("/samples/grid/"))
+      .slice(0, 6),
+  );
+}
+
+/** Six sample pictures in a plain grid; `menu` draws the right-click menu at the first one. */
+function grid(samples: string[], over: string): string {
+  const cells = samples.map((src) => `<figure><img src="${src}" alt=""></figure>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+    html, body { margin: 0; background: #fff; }
+    body { width: ${WIDTH}px; height: ${HEIGHT}px; overflow: hidden; position: relative;
+      font: 13px -apple-system, system-ui, sans-serif; }
+    main { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr);
+      gap: 16px; padding: 40px; height: ${HEIGHT - 80}px; box-sizing: content-box; width: ${WIDTH - 80}px; }
+    figure { margin: 0; overflow: hidden; border-radius: 4px; background: #eee; }
+    figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .menu { position: absolute; left: 250px; top: 230px; padding: 5px; border-radius: 7px;
+      background: rgba(242, 242, 242, 0.98); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18),
+      0 10px 30px rgba(0, 0, 0, 0.22); }
+    .menu div { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 12px 0 8px;
+      border-radius: 4px; color: #fff; background: #3b82f6; white-space: nowrap; }
+    .menu img { width: 16px; height: 16px; }
+    .panel { position: absolute; top: 8px; right: 12px; border-radius: 10px; overflow: hidden;
+      box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.2), 0 12px 36px rgba(0, 0, 0, 0.24); }
+    .panel img { display: block; }
+  </style></head><body><main>${cells}</main>${over}</body></html>`;
+}
+
+/** The popup in its saved state for `name`, drawn from its own page at its real size. */
+async function panel(context: BrowserContext, name: string): Promise<Buffer> {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  const address = `https://journal.example.org/media/${name}`;
+  const last: LastSave = {
+    id: "store-picture",
+    phase: "saved",
+    kind: "image",
+    name,
+    site: "journal.example.org",
+    address,
+    at: 0,
+    retry: { info: { srcUrl: address, pageUrl: "https://journal.example.org/references" } },
+    item: "itm_01JD3R5V8Q2W6Y9Z0A1B2C3D4E",
+  };
+  await worker.evaluate(
+    async (items: Record<string, unknown>) => {
+      await chrome.storage.session.clear();
+      await chrome.storage.session.set(items);
+    },
+    { connection: "connected", lastSave: last },
+  );
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 320, height: 400 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`chrome-extension://${DEV_ID}/popup.html?__squurlTestStill`);
+  await page.locator("#body p, #body h1").first().waitFor();
+  const shot = await page.locator("body").screenshot();
+  await page.close();
+  return shot;
+}
+
+const server = await startServer(here("../../site/dist"), 0);
+const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+const root = mkdtempSync(join(tmpdir(), "squurl-store-pictures-"));
+try {
+  mkdirSync(out, { recursive: true });
+  const context = await chromium.launchPersistentContext(join(root, "profile"), {
+    channel: "chromium",
+    colorScheme: "light",
+    deviceScaleFactor: 1,
+    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
+  });
+  const write = (name: string, png: Buffer) => {
+    writeFileSync(join(out, name), withoutAlpha(png));
+    console.log(`store-pictures: wrote .output/store/${name}`);
+  };
+  const page = await context.newPage();
+  await page.emulateMedia({ colorScheme: "light" });
+
+  const samples = await inSquurl(page, origin);
+  if (samples.length < 6)
+    throw new Error("store-pictures: the demo's Inbox shows fewer than six pictures");
+  write("3-in-squurl.png", await page.screenshot());
+
+  const icon = `/__store-icon-16.png`;
+  await context.route(`${origin}${icon}`, (route) =>
+    route.fulfill({ contentType: "image/png", body: readFileSync(here("../public/icon/16.png")) }),
+  );
+  const menu = `<div class="menu"><div><img src="${icon}" alt="">Save image to Squurl</div></div>`;
+  await ourPage(page, origin, grid(samples, menu), WIDTH, HEIGHT);
+  write("1-save-from-the-menu.png", await page.screenshot());
+
+  const name = samples[0]?.split("/").pop() ?? "";
+  const popup = `/__store-panel.png`;
+  const shot = await panel(context, name);
+  await context.route(`${origin}${popup}`, (route) =>
+    route.fulfill({ contentType: "image/png", body: shot }),
+  );
+  await ourPage(
+    page,
+    origin,
+    grid(samples, `<div class="panel"><img src="${popup}" alt=""></div>`),
+    WIDTH,
+    HEIGHT,
+  );
+  write("2-the-panel.png", await page.screenshot());
+
+  await page.goto(`${origin}/`);
+  const look = await page.evaluate(() => {
+    const h1 = getComputedStyle(document.querySelector("h1") ?? document.body);
+    return {
+      ground: getComputedStyle(document.body).backgroundColor,
+      ink: h1.color,
+      font: h1.fontFamily,
+      weight: h1.fontWeight,
+      tracking: h1.letterSpacing,
+    };
+  });
+  const store = `/__store-icon-128.png`;
+  await context.route(`${origin}${store}`, (route) =>
+    route.fulfill({ contentType: "image/png", body: readFileSync(here("../public/icon/128.png")) }),
+  );
+  const tile = `<!doctype html><html><head><meta charset="utf-8"><style>
+    html, body { margin: 0; }
+    body { width: 440px; height: 280px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 8px; background: ${look.ground}; color: ${look.ink};
+      font-family: ${look.font}; font-weight: ${look.weight}; letter-spacing: ${look.tracking}; }
+    img { width: 128px; height: 128px; display: block; }
+    p { margin: 0; font-size: 32px; line-height: 1; }
+  </style></head><body><img src="${store}" alt=""><p>Squurl</p></body></html>`;
+  await ourPage(page, origin, tile, 440, 280);
+  write("small-tile.png", await page.screenshot());
+  await context.close();
+} finally {
+  server.close();
+  rmSync(root, { recursive: true, force: true });
+}
