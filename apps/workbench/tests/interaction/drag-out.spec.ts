@@ -136,7 +136,7 @@ test.describe("with a host that drags out", () => {
       await fire(page, 0, "pointermove", ...at(24));
       await expect(stack(page), side).toHaveCount(0);
       await expect(held(page), side).toHaveCount(0);
-      expect(await outCalls(page), side).toBe(n + 1);
+      await expect.poll(() => outCalls(page), { message: side }).toBe(n + 1);
       // Moves after the hand-off belong to the system's drag, not the page's.
       await fire(page, 0, "pointermove", ...at(60));
       await fire(page, 0, "pointerup", ...at(60));
@@ -151,6 +151,7 @@ test.describe("with a host that drags out", () => {
       items: { id: string }[];
       links: unknown[];
       notes: string[];
+      pressed?: { kind: string; index: number };
     };
     expect(
       [...first.items, ...first.links.map(() => "link"), ...first.notes.map(() => "note")].length,
@@ -158,6 +159,7 @@ test.describe("with a host that drags out", () => {
     for (const it of first.items) expect(ids).toContain(it.id);
     // The pressed card goes last: the system's picture keeps it on top.
     expect(first.items.at(-1)?.id).toBe(ids[0]);
+    expect(first.pressed).toEqual({ kind: "items", index: first.items.length - 1 });
     // Nothing in the library changed, and the selection stays.
     expect(await writes(page)).toEqual([]);
     expect(await selectedCount(page)).toBe(3);
@@ -189,6 +191,63 @@ test.describe("with a host that drags out", () => {
     await fire(page, 3, "pointerup", 640, 400);
     await dropFile(page, true);
     await expect.poll(async () => (await writes(page)).length).toBeGreaterThan(0);
+  });
+
+  test("a link whose record is not loaded yet goes as a link when everything is dragged out", async ({
+    page,
+  }) => {
+    const url = "https://example.com/far-down";
+    // One link, then three hundred notes over it: the link lies far below the first page.
+    const linkId = await page.evaluate(async (url) => {
+      const client = window.__dragMock?.client;
+      const r = await client?.call("items.add", {
+        inputs: [{ kind: "url" as const, url, title: "Far down" }],
+      });
+      for (let b = 0; b < 2; b++) {
+        const inputs = Array.from({ length: 150 }, (_, i) => ({
+          kind: "note" as const,
+          text: `far down ${b * 150 + i}`,
+        }));
+        await client?.call("items.add", { inputs });
+      }
+      const o = r?.outcomes[0];
+      return o && "id" in o ? o.id : "";
+    }, url);
+    expect(linkId).not.toBe("");
+    await expect
+      .poll(() => page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? 0))
+      .toBeGreaterThan(300);
+    const first = page.locator(".sq-shell-grid [role='option'][data-idx]").first();
+    await expect(first).toBeVisible();
+    await card(page, Number(await first.getAttribute("data-idx"))).click();
+    // To the top: the link now lies some three hundred cards below.
+    await page.keyboard.press("Home");
+    const idx = 0;
+    await expect(card(page, idx)).toBeVisible();
+    await page.keyboard.press("ControlOrMeta+a");
+    // The grid showed the link before the notes covered it: forget its record, as for a library
+    // opened with the link far below, so the page does not hold it.
+    await page.evaluate(
+      (id) => window.__squurlShell?.grid?.controller.records?.invalidate([id as never]),
+      linkId,
+    );
+    const loaded = (id: string) =>
+      page.evaluate((id) => !!window.__squurlShell?.grid?.controller.records?.get(id as never), id);
+    expect(await loaded(linkId)).toBe(false);
+    await lift(page, idx);
+    expect(await loaded(linkId)).toBe(false);
+    await fire(page, idx, "pointermove", -30, 300);
+    await expect.poll(() => outCalls(page)).toBe(1);
+    const call = (await page.evaluate(() => window.__dragOut?.calls[0])) as {
+      items: { id: string }[];
+      links: { url: string; title?: string }[];
+      notes: string[];
+    };
+    expect(call.links).toContainEqual({ url, title: "Far down" });
+    expect(call.items.map((it) => it.id)).not.toContain(linkId);
+    expect(call.items.length + call.links.length + call.notes.length).toBeGreaterThan(300);
+    await page.evaluate(() => window.__dragOut?.answer?.("copy"));
+    expect(await writes(page)).toEqual([]);
   });
 
   test("more than 500 saves are not handed off, and the toast says so once", async ({ page }) => {

@@ -40,24 +40,33 @@ export function pastViewport(
 /**
  * What a drag out carries for some saves: a picture, a video or a file as its original, a saved
  * page or link as its address (with its title), a note as its text. A save whose record the page
- * does not hold goes as its original. The last save of each list is drawn on top outside.
+ * does not hold goes as its original. The pressed save, when given, is drawn on top outside
+ * (`pressed`); without it the last save of each list is.
  */
 export function dragOutSaves(
   ids: readonly ItemID[],
   recordOf: (id: ItemID) => Item | undefined,
+  pressedId?: ItemID,
 ): DragOutSaves {
   const out: DragOutSaves = { items: [], links: [], notes: [] };
+  const mark = (kind: "items" | "links" | "notes", id: ItemID) => {
+    if (id === pressedId) out.pressed = { kind, index: out[kind].length - 1 };
+  };
   for (const id of ids) {
     const r = recordOf(id);
     if ((r?.kind === "url" || r?.kind === "post") && r.url) {
       out.links.push(r.title ? { url: r.url, title: r.title } : { url: r.url });
-    } else if (r?.kind === "note") out.notes.push(r.note ?? "");
-    else {
+      mark("links", id);
+    } else if (r?.kind === "note") {
+      out.notes.push(r.note ?? "");
+      mark("notes", id);
+    } else {
       out.items.push({
         id,
         ...(r?.fileName ? { fileName: r.fileName } : {}),
         ...(r?.title ? { title: r.title } : {}),
       });
+      mark("items", id);
     }
   }
   return out;

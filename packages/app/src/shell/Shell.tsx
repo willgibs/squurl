@@ -728,6 +728,26 @@ export function Shell({
     window.addEventListener("pointerdown", clear, { capture: true });
     return () => window.removeEventListener("pointerdown", clear, { capture: true });
   }, []);
+  // The records of some saves: the grid's, and the rest read from the core (`items.get`, at most
+  // DRAG_OUT_MAX ids, its own limit). A save that cannot be read is left out of the map.
+  const recordsFor = useCallback(
+    async (ids: readonly ItemID[]): Promise<ReadonlyMap<ItemID, Item>> => {
+      const cached = grid.current?.controller.records;
+      const out = new Map<ItemID, Item>();
+      const missing: ItemID[] = [];
+      for (const id of ids) {
+        const r = cached?.get(id);
+        if (r) out.set(id, r);
+        else missing.push(id);
+      }
+      if (missing.length) {
+        const r = await client.call("items.get", { ids: missing }).catch(() => null);
+        for (const item of r?.items ?? []) out.set(item.id, item);
+      }
+      return out;
+    },
+    [client],
+  );
   const onItemDragStart = useCallback(
     (info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined => {
       const total = grid.current?.controller.total ?? 0;
@@ -740,6 +760,12 @@ export function Shell({
         !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
       const { pictures, grab } = info;
       let saidTooMany = false;
+      // What a drag out would carry is read now, while the pointer is still in the window: a
+      // save whose record the grid has not loaded (off screen) is fetched, so a link goes as a
+      // link and a note as its text, never as a missing original.
+      let known: Promise<ReadonlyMap<ItemID, Item>> | undefined;
+      const ids = () => [...idsIn(info.selection).filter((id) => id !== info.id), info.id];
+      if (host.dragOut && count <= DRAG_OUT_MAX) known = recordsFor(ids());
       stack.current?.start({
         pictures,
         count,
@@ -768,21 +794,22 @@ export function Shell({
             saidTooMany = true;
             return undefined;
           }
-          const records = grid.current?.controller.records;
-          // The pressed save goes last, so it stays on top of the system's picture too.
-          const ids = [...idsIn(info.selection).filter((id) => id !== info.id), info.id];
-          const saves = { ...dragOutSaves(ids, (id) => records?.get(id)), grab };
+          // The pressed save goes last and is named, so it stays on top of the system's picture.
+          const order = ids();
+          const records = known ?? recordsFor(order);
           return () => {
             draggedOut.current = true;
             const clear = () => {
               draggedOut.current = false;
             };
-            dragOut(saves).then(clear, clear);
+            records
+              .then((r) => dragOut({ ...dragOutSaves(order, (id) => r.get(id), info.id), grab }))
+              .then(clear, clear);
           };
         },
       });
     },
-    [act, idsIn, host.dragOut, toast],
+    [act, idsIn, host.dragOut, toast, recordsFor],
   );
 
   // ------------------------------------------------------------ getting in

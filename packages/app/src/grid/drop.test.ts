@@ -56,4 +56,16 @@ describe("dragOutSaves", () => {
       notes: ["Notes on poster type"],
     });
   });
+
+  it("says which entry was pressed, a link in a mixed drag too", () => {
+    const ids = ["a", "b", "d", "e", "c"] as ItemID[];
+    const of = (pressed?: string) =>
+      dragOutSaves(ids, (id) => records.get(id), pressed as ItemID | undefined).pressed;
+    expect(of("c")).toEqual({ kind: "links", index: 1 });
+    expect(of("b")).toEqual({ kind: "links", index: 0 });
+    expect(of("e")).toEqual({ kind: "items", index: 1 });
+    expect(of("d")).toEqual({ kind: "notes", index: 0 });
+    expect(of()).toBeUndefined();
+    expect(of("missing")).toBeUndefined();
+  });
 });

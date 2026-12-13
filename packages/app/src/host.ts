@@ -41,6 +41,8 @@ export interface DragOutSaves {
   notes: string[];
   /** Where the pointer holds the top picture, as fractions of its width and height. */
   grab?: { x: number; y: number };
+  /** The save under the pointer, drawn on top outside: its list and its index there. */
+  pressed?: { kind: "items" | "links" | "notes"; index: number };
 }
 
 export interface HostServices {
