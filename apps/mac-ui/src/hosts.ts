@@ -235,6 +235,21 @@ export function macHost(bridge: SquurlBridge): HostServices {
       }),
     closeQuickLook: () => void call("shell.quickLook", { items: [] }),
     intake: macIntake(bridge),
+    dragOut: async ({ items, links, notes, grab, pressed }) => {
+      const answer = JSON.parse(
+        await bridge.request(
+          "shell.beginFileDrag",
+          JSON.stringify({
+            items: items.map((it) => ({ ...it, variant: "original" })),
+            links,
+            notes,
+            grab,
+            pressed,
+          }),
+        ),
+      ) as { operation?: string };
+      return answer.operation === "copy" ? "copy" : "none";
+    },
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),
     updates: macUpdates(bridge),

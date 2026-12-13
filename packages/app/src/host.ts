@@ -31,6 +31,20 @@ export interface LibraryFailure {
   folder?: string;
 }
 
+/** What a drag out of the window carries (`shell.beginFileDrag`); drop.ts `dragOutSaves`. */
+export interface DragOutSaves {
+  /** Saves that go as their original files, named by their file name, else their title. */
+  items: { id: ItemID; fileName?: string; title?: string }[];
+  /** Saved pages and links, as their addresses. */
+  links: { url: string; title?: string }[];
+  /** Notes, as their text. */
+  notes: string[];
+  /** Where the pointer holds the top picture, as fractions of its width and height. */
+  grab?: { x: number; y: number };
+  /** The save under the pointer, drawn on top outside: its list and its index there. */
+  pressed?: { kind: "items" | "links" | "notes"; index: number };
+}
+
 export interface HostServices {
   /**
    * URL of an image for an item, for a use. The host owns media addresses and decides which
@@ -74,6 +88,13 @@ export interface HostServices {
   openExternal?(url: string): Promise<void>;
   /** Makes plain text the one entry on the system clipboard. Absent: the page's clipboard. */
   copyText?(text: string): Promise<void>;
+  /**
+   * Hands a drag that left the window to the system (the Mac app's `shell.beginFileDrag`), so the
+   * saves land in another app. Resolves when that drag ends: "copy" when something took them,
+   * "none" when nothing did; rejects when the drag could not begin. Absent in a browser: the
+   * page's drag stops at the window's edge.
+   */
+  dragOut?(saves: DragOutSaves): Promise<"copy" | "none">;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
   /**

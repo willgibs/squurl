@@ -48,6 +48,7 @@ import {
   useCollections,
 } from "../collections/index.ts";
 import { displayName, fullName } from "../collections/names.ts";
+import { DRAG_OUT_MAX, dragOutSaves } from "../grid/drop.ts";
 import {
   DragStack,
   type DragStackHandle,
@@ -717,6 +718,36 @@ export function Shell({
   const stack = useRef<DragStackHandle>(null);
   const railCollections = useRef(snap?.collections);
   railCollections.current = snap?.collections;
+  // A drag of our own went out of the window (`host.dragOut`): until the host answers, or the
+  // next press in the page, the window takes no drop, so a drag that comes back adds nothing.
+  const draggedOut = useRef(false);
+  useEffect(() => {
+    const clear = () => {
+      draggedOut.current = false;
+    };
+    window.addEventListener("pointerdown", clear, { capture: true });
+    return () => window.removeEventListener("pointerdown", clear, { capture: true });
+  }, []);
+  // The records of some saves: the grid's, and the rest read from the core (`items.get`, at most
+  // DRAG_OUT_MAX ids, its own limit). A save that cannot be read is left out of the map.
+  const recordsFor = useCallback(
+    async (ids: readonly ItemID[]): Promise<ReadonlyMap<ItemID, Item>> => {
+      const cached = grid.current?.controller.records;
+      const out = new Map<ItemID, Item>();
+      const missing: ItemID[] = [];
+      for (const id of ids) {
+        const r = cached?.get(id);
+        if (r) out.set(id, r);
+        else missing.push(id);
+      }
+      if (missing.length) {
+        const r = await client.call("items.get", { ids: missing }).catch(() => null);
+        for (const item of r?.items ?? []) out.set(item.id, item);
+      }
+      return out;
+    },
+    [client],
+  );
   const onItemDragStart = useCallback(
     (info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined => {
       const total = grid.current?.controller.total ?? 0;
@@ -728,6 +759,13 @@ export function Shell({
       const inRail = (x: number, y: number) =>
         !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
       const { pictures, grab } = info;
+      let saidTooMany = false;
+      // What a drag out would carry is read now, while the pointer is still in the window: a
+      // save whose record the grid has not loaded (off screen) is fetched, so a link goes as a
+      // link and a note as its text, never as a missing original.
+      let known: Promise<ReadonlyMap<ItemID, Item>> | undefined;
+      const ids = () => [...idsIn(info.selection).filter((id) => id !== info.id), info.id];
+      if (host.dragOut && count <= DRAG_OUT_MAX) known = recordsFor(ids());
       stack.current?.start({
         pictures,
         count,
@@ -748,9 +786,30 @@ export function Shell({
           if (d && !modalOpen()) void act(d, idsIn(info.selection));
         },
         cancel: () => stack.current?.end(),
+        out() {
+          const dragOut = host.dragOut;
+          if (!dragOut) return undefined;
+          if (count > DRAG_OUT_MAX) {
+            if (!saidTooMany) toast(`Drag out up to ${DRAG_OUT_MAX} items at a time.`);
+            saidTooMany = true;
+            return undefined;
+          }
+          // The pressed save goes last and is named, so it stays on top of the system's picture.
+          const order = ids();
+          const records = known ?? recordsFor(order);
+          return () => {
+            draggedOut.current = true;
+            const clear = () => {
+              draggedOut.current = false;
+            };
+            records
+              .then((r) => dragOut({ ...dragOutSaves(order, (id) => r.get(id), info.id), grab }))
+              .then(clear, clear);
+          };
+        },
       });
     },
-    [act, idsIn],
+    [act, idsIn, host.dragOut, toast, recordsFor],
   );
 
   // ------------------------------------------------------------ getting in
@@ -796,7 +855,7 @@ export function Shell({
     let depth = 0;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e) || modalOpen() || closed.current) return;
+      if (!hasFiles(e) || modalOpen() || closed.current || draggedOut.current) return;
       depth++;
       setDropping(true);
     };
@@ -804,7 +863,8 @@ export function Shell({
       if (!hasFiles(e)) return;
       e.preventDefault();
       if (e.dataTransfer) {
-        e.dataTransfer.dropEffect = modalOpen() || closed.current ? "none" : "copy";
+        e.dataTransfer.dropEffect =
+          modalOpen() || closed.current || draggedOut.current ? "none" : "copy";
       }
     };
     const onLeave = (e: DragEvent) => {
@@ -817,7 +877,7 @@ export function Shell({
       e.preventDefault();
       depth = 0;
       setDropping(false);
-      if (modalOpen() || closed.current) return;
+      if (modalOpen() || closed.current || draggedOut.current) return;
       void ingest([...(e.dataTransfer?.files ?? [])], host.intake?.drop);
     };
     const onPaste = (e: ClipboardEvent) => {
