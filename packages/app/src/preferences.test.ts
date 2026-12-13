@@ -245,6 +245,14 @@ describe("the appearance", () => {
     ["another case", '"Dark"'],
     ["not JSON", "dark"],
     ["of another type", "1"],
+    ["empty", '""'],
+    ["padded", '" dark"'],
+    ["null", "null"],
+    ["an object", '{"appearance":"dark"}'],
+    ["an array", '["dark"]'],
+    ["with a control character", '"dark\\u0000"'],
+    ["with a direction override", '"\\u202edark"'],
+    ["very long", JSON.stringify("d".repeat(100_000))],
   ])("%s counts as absent: System shows, and the value is kept", (_, stored) => {
     const host = memoryPreferences({ [APPEARANCE.key]: stored });
     expect(storedAppearance(host)).toBe("system");

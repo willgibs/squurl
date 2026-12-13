@@ -401,7 +401,10 @@ func json(_ object: [String: Any]) -> String {
     @Test(arguments: [
         #"{"appearance":""}"#, #"{"appearance":"Dark"}"#, #"{"appearance":1}"#,
         #"{"appearance":"sepia"}"#, #"{"appearance":null}"#, "{}", "[]", "not json",
-        #"{"appearance":"dark "}"#,
+        #"{"appearance":"dark "}"#, #"{"appearance":{}}"#, #"{"appearance":[]}"#,
+        #"{"appearance":"dark\u0000"}"#, #"{"appearance":"\u202edark"}"#,
+        #"{"appearance":"dark\n"}"#,
+        #"{"appearance":""# + String(repeating: "d", count: 100_000) + #""}"#,
     ])
     func refusesAnyOtherAndChangesNothing(_ payload: String) async throws {
         let (native, bridge, chosen) = commands()

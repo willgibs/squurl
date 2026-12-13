@@ -245,6 +245,8 @@ public enum ShellSmoke {
             check("no CSP violations", violations.isEmpty, violations.joined(separator: ", "))
 
             begin("running the host commands")
+            // The appearance goes back to the system's however the commands end, even on a throw.
+            defer { NSApplication.shared.appearance = nil }
             let copied = "Squurl smoke \(UUID().uuidString)"
             let commands = try await evaluate(webView, hostChecks, ["copied": copied])
             check(
