@@ -646,7 +646,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
                   i={offered.length}
                 >
                   {/* No icon (the Inspector's list draws none); the slot keeps the names aligned. */}
-                  <span className="sq-shell-suggest-icon" />
+                  <span className="sq-shell-suggest-icon" style={{ width: 14 }} />
                   <span className="sq-menu-label">Manage tags…</span>
                 </Option>
               </>
