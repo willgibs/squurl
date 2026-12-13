@@ -273,6 +273,39 @@ final class FakeDragSource: DragOutSource {
         #expect(name.hasSuffix("é.png"))
     }
 
+    @Test func directionOverridesAndInvisibleCharactersGo() {
+        // A right-to-left override would show "evil.exe.png" as "evilgnp.exe.png" in Finder.
+        #expect(
+            DragOutFiles.name(fileName: "evil\u{202E}gnp.exe", title: nil, stored: stored)
+                == "evilgnp.png")
+        #expect(
+            DragOutFiles.name(
+                fileName: nil, title: "\u{200B}\u{FEFF}Grid\u{2066} study\u{200D}", stored: stored)
+                == "Grid study.png")
+        #expect(
+            DragOutFiles.name(fileName: "\u{200B}\u{202E}", title: nil, stored: stored)
+                == stored.lastPathComponent)
+    }
+
+    @Test func aNameOfOnlyDotsFallsBackToTheStoredOne() {
+        #expect(
+            DragOutFiles.name(fileName: "...", title: ". .", stored: stored)
+                == stored.lastPathComponent)
+    }
+
+    @Test func aLongMultibyteNameIsCutOnACharacterBoundary() {
+        // Four bytes a character, and a character of two scalars: no cut lands inside either.
+        for unit in ["𝔸", "e\u{301}", "👍🏽"] {
+            let name = DragOutFiles.name(
+                fileName: nil, title: String(repeating: unit, count: 100), stored: stored)
+            #expect(name.utf8.count <= 255)
+            #expect(name.hasSuffix(".png"))
+            let base = String(name.dropLast(4))
+            #expect(base.allSatisfy { String($0) == unit })
+            #expect(String(decoding: Array(name.utf8), as: UTF8.self) == name)
+        }
+    }
+
     @Test func clashesTakeTwoThenThree() throws {
         let dir = try TempDir()
         try dir.write("lib/a--1.jpg", Data([1]))

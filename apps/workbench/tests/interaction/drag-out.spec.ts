@@ -16,7 +16,11 @@ const PLAYGROUND = "app-dragging--playground";
 
 declare global {
   interface Window {
-    __dragOut?: { calls: unknown[]; answer?: (op: "copy" | "none") => void };
+    __dragOut?: {
+      calls: unknown[];
+      answer?: (op: "copy" | "none") => void;
+      fail?: (why: Error) => void;
+    };
   }
 }
 
@@ -36,6 +40,12 @@ const writes = (page: Page) =>
       ) ?? ["no mock"],
   );
 
+/** The library's activity, which is also what Undo walks back. */
+const history = (page: Page) =>
+  page.evaluate(async () =>
+    JSON.stringify(await window.__dragMock?.client.call("history.list", { limit: 500 })),
+  );
+
 /** Installs the stand-in host before the story builds its host. */
 async function withHost(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -43,8 +53,9 @@ async function withHost(page: Page): Promise<void> {
     window.__dragOut = state;
     window.__dragOutHost = (saves) => {
       state.calls.push(saves);
-      return new Promise((resolve) => {
+      return new Promise((resolve, reject) => {
         state.answer = resolve;
+        state.fail = reject;
       });
     };
   });
@@ -128,6 +139,7 @@ test.describe("with a host that drags out", () => {
     page,
   }) => {
     await select(page, [0, 1, 2]);
+    const activity = await history(page);
     for (const [n, [side, at]] of SIDES.entries()) {
       await lift(page, 0);
       await fire(page, 0, "pointermove", ...at(23));
@@ -160,8 +172,9 @@ test.describe("with a host that drags out", () => {
     // The pressed card goes last: the system's picture keeps it on top.
     expect(first.items.at(-1)?.id).toBe(ids[0]);
     expect(first.pressed).toEqual({ kind: "items", index: first.items.length - 1 });
-    // Nothing in the library changed, and the selection stays.
+    // Nothing in the library changed: no activity, so no undo step; and the selection stays.
     expect(await writes(page)).toEqual([]);
+    expect(await history(page)).toBe(activity);
     expect(await selectedCount(page)).toBe(3);
     await expect(page.locator(".sq-toast")).toHaveCount(0);
   });
@@ -248,6 +261,52 @@ test.describe("with a host that drags out", () => {
     expect(call.items.length + call.links.length + call.notes.length).toBeGreaterThan(300);
     await page.evaluate(() => window.__dragOut?.answer?.("copy"));
     expect(await writes(page)).toEqual([]);
+  });
+
+  test("when the records cannot be read, nothing is carried as a link it is not, and nothing sticks", async ({
+    page,
+  }) => {
+    await select(page, [0, 1]);
+    const ids = await page.evaluate(() => {
+      const ctl = window.__squurlShell?.grid?.controller;
+      return [0, 1].map((i) => String(ctl?.rows.idAt(i)));
+    });
+    // Neither record is held, and the core refuses to read them.
+    await page.evaluate((ids) => {
+      window.__squurlShell?.grid?.controller.records?.invalidate(ids as never[]);
+      const real = window.__dragMock?.client;
+      if (!real) return;
+      const call = real.call.bind(real);
+      real.call = ((command: string, ...args: unknown[]) =>
+        command === "items.get"
+          ? Promise.reject(new Error("refused"))
+          : (call as (c: string, ...a: unknown[]) => Promise<unknown>)(
+              command,
+              ...args,
+            )) as typeof real.call;
+    }, ids);
+    await lift(page, 0);
+    await fire(page, 0, "pointermove", -30, 300);
+    await expect.poll(() => outCalls(page)).toBe(1);
+    // Each goes by its id alone, as an original: the shell, which reads files, refuses what has none.
+    const call = (await page.evaluate(() => window.__dragOut?.calls[0])) as {
+      items: { id: string; fileName?: string; title?: string }[];
+      links: unknown[];
+      notes: unknown[];
+    };
+    expect(call.items).toEqual([{ id: ids[1] }, { id: ids[0] }]);
+    expect(call.links).toEqual([]);
+    expect(call.notes).toEqual([]);
+    await expect(stack(page)).toHaveCount(0);
+    await expect(held(page)).toHaveCount(0);
+    // The drag could not begin: the window takes drops again, and the next drag works.
+    await page.evaluate(() => window.__dragOut?.fail?.(new Error("badRequest")));
+    await dropFile(page, true);
+    await expect.poll(async () => (await writes(page)).length).toBeGreaterThan(0);
+    await lift(page, 2);
+    await expect(stack(page).last()).toBeVisible();
+    await fire(page, 2, "pointerup", 640, 400);
+    await expect(stack(page)).toHaveCount(0);
   });
 
   test("more than 500 saves are not handed off, and the toast says so once", async ({ page }) => {
