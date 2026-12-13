@@ -93,3 +93,20 @@ test("by keyboard: the arrows move between the three, Space chooses", async ({ p
   expect(await calls(page)).toEqual(["dark", "light"]);
   expect(await kept(page)).toBe('"light"');
 });
+
+test("a double click, or a choice made again while the host answers, asks it once", async ({
+  page,
+}) => {
+  await openStory(page, STORY);
+  await expect(segment(page, "System")).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => {
+    if (window.__hostMock) window.__hostMock.hold = "setAppearance";
+  });
+  await segment(page, "Dark").dblclick();
+  await segment(page, "Dark").click();
+  await expect.poll(() => calls(page)).toEqual(["dark"]);
+  await page.evaluate(() => window.__hostMock?.release());
+  await expect(segment(page, "Dark")).toHaveAttribute("aria-pressed", "true");
+  expect(await calls(page)).toEqual(["dark"]);
+  expect(await kept(page)).toBe('"dark"');
+});

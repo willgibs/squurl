@@ -397,6 +397,7 @@ export function Settings({
   const facts = useSettingsFacts(client, mounted, page === "general");
   const update = useUpdateState(host);
   const [appearance, keepAppearance] = usePreference(PREFERENCES.appearance);
+  const askingAppearance = useRef<Appearance | null>(null);
   const browsers = useBrowsers(client, mounted && page === "browser");
   const folders = useFolders(client, mounted && page === "capture");
   // The iPhone's code shown again (Show Code); it folds by itself at each arrival (R16-1, 6).
@@ -490,14 +491,20 @@ export function Settings({
   // The note's "Show in Finder", as the rail card's; a refused reveal says nothing there either.
   const revealApp = host.revealApp;
   // The whole app's appearance: kept once the host has taken it; a refusal changes nothing and
-  // is not retried. Boot gave the host the stored one before the first render.
+  // is not retried. Boot gave the host the stored one before the first render. The same choice
+  // made again while the host answers (a double click, a held key) asks it only once.
   const chooseAppearance = (next: Appearance) => {
     const apply = host.setAppearance;
     if (!apply) return keepAppearance(next);
-    apply(next).then(
-      () => keepAppearance(next),
-      () => {},
-    );
+    if (askingAppearance.current === next) return;
+    askingAppearance.current = next;
+    const settle = () => {
+      if (askingAppearance.current === next) askingAppearance.current = null;
+    };
+    apply(next).then(() => {
+      settle();
+      keepAppearance(next);
+    }, settle);
   };
   const turn = (next: SettingsPage) => {
     turned.current = true;
