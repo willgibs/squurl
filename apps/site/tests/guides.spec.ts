@@ -73,7 +73,13 @@ test("/agents: the steps, the requests with their scopes, and every fragment's w
     "Allow agentsOff disconnects every app at once",
   );
   await expect(main.locator(".guide-toast")).toHaveText("Undo session");
-  await expect(main.locator(".code-line code")).toHaveText("squurl search poster --json");
+  await expect(main.locator(".code-line code")).toHaveText([
+    "squurl search poster --json",
+    "squurl search --color 1f6feb",
+  ]);
+  await expect(page.getByText("Squurl also has a command line,")).toHaveText(
+    "Squurl also has a command line, squurl, for Terminal and scripts: search, add, tag, find similar, find by color and undo. It pairs like any other app, and its changes appear in Activity too.",
+  );
 });
 
 test("/agents: Copy copies the command line once and reads Copied for 2 seconds", async ({
@@ -88,14 +94,18 @@ test("/agents: Copy copies the command line once and reads Copied for 2 seconds"
     });
   });
   await page.goto("/agents");
-  const button = page.locator(".code-copy");
-  await button.dblclick();
-  await expect(button).toHaveText("Copied");
-  await page.clock.runFor(2100);
-  await expect(button).toHaveText("Copy");
-  expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual(
-    ["squurl search poster --json"],
-  );
+  const copied = () => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
+  for (const [index, line] of [
+    "squurl search poster --json",
+    "squurl search --color 1f6feb",
+  ].entries()) {
+    const button = page.locator(".code-copy").nth(index);
+    await button.dblclick();
+    await expect(button).toHaveText("Copied");
+    await page.clock.runFor(2100);
+    await expect(button).toHaveText("Copy");
+    expect((await copied()).filter((t) => t === line)).toEqual([line]);
+  }
 });
 
 test("/iphone without the Shortcut's address: no QR code and no Add the Shortcut", async ({
@@ -113,12 +123,32 @@ test("/iphone without the Shortcut's address: no QR code and no Add the Shortcut
   }
 });
 
+test("/iphone: the Capture page's iPhone section after set-up, each line in order", async ({
+  page,
+}) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/iphone");
+    await expect(page.locator("main .guide-mini")).toHaveText(
+      "From your iPhoneLast arrived 2 minutes ago · 14 savesEach one leaves iCloud Drive › Shortcuts › Squurl once it’s added.",
+    );
+    await expect(page.locator("main .guide-mini strong")).toHaveText([
+      "From your iPhone",
+      "Last arrived 2 minutes ago · 14 saves",
+    ]);
+    await expect(page.locator("main .guide-steps li").first()).toHaveText(
+      "1Add the shortcut, then tap Add Shortcut.",
+    );
+    await expect(page.locator("main .doc-lede")).toContainText("A shortcut on your iPhone");
+  }
+});
+
 test("/iphone with an address: the QR code wide, the button on a phone", async ({ page }) => {
   await page.goto(`${FIXTURE}/iphone`);
   const qr = page.locator("main svg[aria-label='QR code']");
   await expect(qr).toBeVisible();
   await expect(
-    page.getByText("Point your iPhone’s camera here to add the Shortcut."),
+    page.getByText("Point your iPhone’s camera here to add the shortcut."),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Add the Shortcut" })).toBeHidden();
   // The drawn modules are exactly qrcode-generator's code for the address (decoded once by

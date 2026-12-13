@@ -141,6 +141,7 @@ function ActivitySession(): ReactElement {
 }
 
 const CLI_LINE = "squurl search poster --json";
+const CLI_COLOR_LINE = "squurl search --color 1f6feb";
 
 const ASKS = [
   ["“Find the posters I saved last month with a lot of orange in them.”", "Needs Read"],
@@ -215,21 +216,60 @@ export function Agents(): ReactElement {
         id="cli"
         title="The command line"
         fragment={
-          <div className="code-line">
-            <code>{CLI_LINE}</code>
-            <button className="code-copy" type="button" data-copy={CLI_LINE}>
-              Copy
-            </button>
+          <div className="guide-frag">
+            {[CLI_LINE, CLI_COLOR_LINE].map((line) => (
+              <div key={line} className="code-line">
+                <code>{line}</code>
+                <button className="code-copy" type="button" data-copy={line}>
+                  Copy
+                </button>
+              </div>
+            ))}
           </div>
         }
       >
         <p className="doc-p">
           Squurl also has a command line, <code>squurl</code>, for Terminal and scripts: search,
-          add, tag, find similar and undo. It pairs like any other app, and its changes appear in
-          Activity too.
+          add, tag, find similar, find by color and undo. It pairs like any other app, and its
+          changes appear in Activity too.
         </p>
       </Section>
     </Guide>
+  );
+}
+
+/** Settings › Capture's iPhone section once something has arrived (CapturePage in @squurl/ui). */
+function CapturePhone(): ReactElement {
+  return (
+    <div className="guide-mini">
+      <strong className="guide-mini-title">From your iPhone</strong>
+      <div className="guide-row guide-row-tall">
+        <span className="guide-tile guide-tile-icon" aria-hidden="true">
+          <svg
+            role="img"
+            aria-label="iPhone"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="5" y="2" width="14" height="20" rx="2" />
+            <path d="M12 18h.01" />
+          </svg>
+        </span>
+        <span>
+          <strong>Last arrived 2 minutes ago · 14 saves</strong>
+          <br />
+          <span className="small">
+            Each one leaves iCloud Drive › Shortcuts › Squurl once it’s added.
+          </span>
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -260,7 +300,7 @@ function AddShortcut({ url }: { url: string }): ReactElement {
     <>
       <div className="guide-wide">
         <QRCode text={url} />
-        <p className="doc-p">Point your iPhone’s camera here to add the Shortcut.</p>
+        <p className="doc-p">Point your iPhone’s camera here to add the shortcut.</p>
       </div>
       <div className="guide-phone">
         <a className="button-primary send" href={url}>
@@ -281,28 +321,13 @@ export function IPhone({
     <Guide
       eyebrow="iPhone"
       title="Save from your iPhone"
-      lede="A Shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved."
+      lede="A shortcut on your iPhone saves pictures and links to your iCloud Drive. Squurl on your Mac picks them up and puts them in your Inbox. No Squurl server is involved."
       after={shortcutUrl ? <AddShortcut url={shortcutUrl} /> : null}
     >
-      {/* STAND-IN (round 19, R19-3): these steps and the row beside them hold until the real
-          Shortcut and Settings › Capture exist (Will's launch checklist; the page is lane WF3's).
-          The folder, wherever it is named, is "iCloud Drive › Shortcuts › Squurl". */}
-      <Section
-        id="set-up"
-        title="Set it up"
-        fragment={
-          <div className="guide-row guide-row-tall">
-            <span>
-              <strong>From your iPhone</strong>
-              <br />
-              <span className="small">Last arrived 2 minutes ago · 14 saves</span>
-            </span>
-          </div>
-        }
-      >
+      <Section id="set-up" title="Set it up" fragment={<CapturePhone />}>
         <Steps
           steps={[
-            "Add the Shortcut, then tap Add Shortcut.",
+            "Add the shortcut, then tap Add Shortcut.",
             "On your Mac, open Squurl’s Settings, then Capture, and under From your iPhone choose I’ve Added It.",
             "On your iPhone, share a picture or a link and choose Save to Squurl. It arrives in your Inbox.",
           ]}
@@ -351,7 +376,6 @@ export function Privacy(): ReactElement {
       <Section id="fetches" title="The two things Squurl fetches">
         <List
           items={[
-            // WAITING: UP1 (the update check, and the setting that turns it off).
             <>
               <strong>An update check, once a day.</strong> It asks whether a newer Squurl exists.
               You can turn it off in Settings.

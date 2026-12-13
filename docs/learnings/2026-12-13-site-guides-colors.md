@@ -1,0 +1,3 @@
+- Guide pictures in guides.spec use a pixel-ratio tolerance: a small addition to a full-page 1440 shot passes against the old baseline. Delete the PNG and run `--update-snapshots=missing` to force it; `--update-snapshots=changed` only rewrites the ones that fail.
+- A guide's `Section` id is on the h2, not a wrapper: test a fragment by its class (`main .guide-mini`), not `#id .class`.
+- The site writes "the shortcut" lowercase in sentences; "Add the Shortcut" (button), "Shortcuts" (the app) keep capitals. Privacy guide (guides.tsx) and home fragments.tsx still say "the Shortcut" in sentences.
