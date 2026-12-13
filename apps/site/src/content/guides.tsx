@@ -244,10 +244,9 @@ function CapturePhone(): ReactElement {
     <div className="guide-mini">
       <strong className="guide-mini-title">From your iPhone</strong>
       <div className="guide-row guide-row-tall">
-        <span className="guide-tile guide-tile-icon" aria-hidden="true">
+        <span className="guide-tile" aria-hidden="true">
           <svg
-            role="img"
-            aria-label="iPhone"
+            aria-hidden="true"
             width="14"
             height="14"
             viewBox="0 0 24 24"

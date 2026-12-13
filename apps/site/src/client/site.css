@@ -1895,10 +1895,6 @@ summary:focus-visible {
   color: var(--sq-text-primary);
 }
 
-.guide-row-tall > span:last-child {
-  min-width: 0;
-}
-
 .guide-row-flat {
   background: transparent;
   box-shadow: none;
