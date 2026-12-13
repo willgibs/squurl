@@ -22,11 +22,11 @@ async function open(page: Page, setup?: () => void) {
   await expect(heading(page)).toBeFocused();
 }
 
-test("the rail opens Browser between General and Agents", async ({ page }) => {
+test("the rail opens Browser between Capture and Agents", async ({ page }) => {
   await openStory(page, "app-settings-in-app--from-general");
   await page.keyboard.press("ControlOrMeta+,");
   const links = settings(page).locator("nav").getByRole("link");
-  await expect(links).toHaveText(["General", "Browser", "Agents", "Activity", "About"]);
+  await expect(links).toHaveText(["General", "Capture", "Browser", "Agents", "Activity", "About"]);
   await settings(page).getByRole("link", { name: "Browser" }).click();
   await expect(heading(page)).toBeFocused();
   await expect(chrome(page)).not.toBeChecked();
