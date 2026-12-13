@@ -175,6 +175,37 @@ final class FakeDragSource: DragOutSource {
         _ = try await native.beginFileDrag(payload(items: [], notes: #"["\#(fits)"]"#))
         #expect(source.begun.count == 1)
     }
+
+    @Test func thePressedEntryIsDrawnOnTopInAMixedDrag() {
+        // Two files, two links, a note; the first link was under the pointer.
+        #expect(
+            DragOutEntry.shown(items: 2, links: 2, notes: 1, pressed: .link(0)) == [
+                .item(0), .item(1), .link(0),
+            ])
+        // Without the field: notes under links under files, as built.
+        #expect(
+            DragOutEntry.shown(items: 2, links: 2, notes: 1, pressed: nil) == [
+                .link(1), .item(0), .item(1),
+            ])
+        #expect(
+            DragOutEntry.shown(items: 0, links: 1, notes: 2, pressed: .note(0)) == [
+                .note(1), .link(0), .note(0),
+            ])
+    }
+
+    @Test func aPressedLinkInAMixedDragIsCarriedAndAPressedOutOfRangeIsRefused() async throws {
+        let links = #"[{"url":"https://example.com/a"},{"url":"https://example.com/b"}]"#
+        let mixed = payload(items: [("a1", nil, nil), ("b2", nil, nil)], links: links)
+        let pressed = { (p: String) in String(mixed.dropLast()) + #","pressed":\#(p)}"# }
+        _ = try await native.beginFileDrag(pressed(#"{"kind":"links","index":0}"#))
+        #expect(source.begun.first?.count == 4)
+        for bad in [#"{"kind":"links","index":2}"#, #"{"kind":"pages","index":0}"#] {
+            await #expect(throws: BridgeError.badRequest("pressed names no entry of the drag")) {
+                _ = try await native.beginFileDrag(pressed(bad))
+            }
+        }
+        #expect(source.begun.count == 1)
+    }
 }
 
 @MainActor @Suite struct DragOutFileTests {
@@ -182,29 +213,64 @@ final class FakeDragSource: DragOutSource {
 
     @Test func aFileIsNamedByItsFileNameElseItsTitleElseAsStored() {
         #expect(
-            DragOutFiles.name(fileName: "Poster.PNG", title: "T", stored: stored) == "Poster.PNG")
+            DragOutFiles.name(fileName: "Poster.png", title: "T", stored: stored) == "Poster.png")
         #expect(
             DragOutFiles.name(fileName: nil, title: "Harbor Festival poster", stored: stored)
                 == "Harbor Festival poster.png")
         #expect(
             DragOutFiles.name(fileName: " ", title: nil, stored: stored) == stored.lastPathComponent
         )
+    }
+
+    @Test func separatorsColonsAndControlCharactersGo() {
+        #expect(
+            DragOutFiles.name(fileName: "a/b:c\u{0}d\nе.png", title: nil, stored: stored)
+                == "abcdе.png")
+        #expect(
+            DragOutFiles.name(fileName: nil, title: "../../etc/passwd", stored: stored)
+                == "etcpasswd.png")
+    }
+
+    @Test func dotsCannotLeaveTheFolderOrHideTheFile() {
         #expect(
             DragOutFiles.name(fileName: "..", title: "", stored: stored) == stored.lastPathComponent
         )
-    }
-
-    @Test func slashesColonsAndControlCharactersGo() {
         #expect(
-            DragOutFiles.name(fileName: "a/b:c\u{0}d\nе.jpg", title: nil, stored: stored)
-                == "abcdе.jpg")
+            DragOutFiles.name(fileName: "../..", title: "..", stored: stored)
+                == stored.lastPathComponent)
+        #expect(
+            DragOutFiles.name(fileName: ".hidden.png", title: nil, stored: stored) == "hidden.png")
+        #expect(
+            DragOutFiles.name(fileName: nil, title: ". . .profile", stored: stored)
+                == "profile.png")
     }
 
-    @Test func aNameIsCutTo255BytesKeepingItsExtension() {
+    @Test func anEmptyNameFallsBackToTheStoredOne() {
+        #expect(
+            DragOutFiles.name(fileName: "", title: "", stored: stored) == stored.lastPathComponent)
+        #expect(
+            DragOutFiles.name(fileName: "\u{1}\u{7f}", title: " \n", stored: stored)
+                == stored.lastPathComponent)
+    }
+
+    @Test func theExtensionIsTheStoredFilesOwnNeverThePages() {
+        #expect(
+            DragOutFiles.name(fileName: "Poster.exe", title: nil, stored: stored) == "Poster.png")
+        #expect(
+            DragOutFiles.name(fileName: "Poster.PNG", title: nil, stored: stored) == "Poster.png")
+        #expect(DragOutFiles.name(fileName: "Poster", title: nil, stored: stored) == "Poster.png")
+        #expect(
+            DragOutFiles.name(fileName: nil, title: "Report.app", stored: stored)
+                == "Report.app.png")
+        let bare = URL(filePath: "/library/originals/2026/12/readme--01JX")
+        #expect(DragOutFiles.name(fileName: "readme.sh", title: nil, stored: bare) == "readme")
+    }
+
+    @Test func aNameIsCutTo255BytesKeepingTheStoredExtension() {
         let name = DragOutFiles.name(
             fileName: String(repeating: "é", count: 200) + ".jpeg", title: nil, stored: stored)
         #expect(name.utf8.count <= 255)
-        #expect(name.hasSuffix("é.jpeg"))
+        #expect(name.hasSuffix("é.png"))
     }
 
     @Test func clashesTakeTwoThenThree() throws {
@@ -232,6 +298,23 @@ final class FakeDragSource: DragOutSource {
         #expect(
             !FileManager.default.fileExists(
                 atPath: dir.url.appending(path: "out").path(percentEncoded: false)))
+    }
+
+    @Test func noNameFromThePagePlacesAFileOutsideTheDragsFolder() throws {
+        let dir = try TempDir()
+        try dir.write("lib/a--1.jpg", Data([1]))
+        try dir.write("lib/b--2.jpg", Data([2]))
+        let lib = dir.url.appending(path: "lib")
+        let out = dir.url.appending(path: "out")
+        let copies = DragOutFiles(root: out).copies([
+            (lib.appending(path: "a--1.jpg"), "../../escape.sh", nil),
+            (lib.appending(path: "b--2.jpg"), "..", "/tmp/../x"),
+        ])
+        #expect(copies.map(\.lastPathComponent) == ["escape.jpg", "tmp..x.jpg"])
+        for copy in copies {
+            let parent = copy.deletingLastPathComponent().deletingLastPathComponent()
+            #expect(parent.standardizedFileURL.path == out.standardizedFileURL.path)
+        }
     }
 
     @Test func aFileThatCannotBeClonedGoesAsStored() throws {

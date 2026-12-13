@@ -185,36 +185,44 @@ final class NativeCommands {
         guard notes.allSatisfy({ $0.utf16.count <= HostInput.maxText }) else {
             throw BridgeError.badRequest("a note is at most \(HostInput.maxText) characters")
         }
+        let shown = DragOutEntry.shown(
+            items: request.items.count, links: links.count, notes: notes.count,
+            pressed: try DragOutEntry.pressed(request))
         // Claim the drag before the first await: a second request arriving while files resolve
         // would otherwise pass the busy check too and leave the first request's promise unsettled.
         dragActive = true
         defer { dragActive = false }
         let stored = try await resolveFiles(request.items.map(\.ref))
+        // A link or a note shows the system's icon for its type; a file its thumbnail, else its icon.
         var pieces: [DragPicture.Piece] = []
-        let shown = max(0, request.items.count - 3)
-        for (i, item) in request.items.enumerated() where i >= shown {
-            let thumb = await resolver.resolve(MediaRef(id: item.id, variant: "thumb768"))
-            let picture = thumb.flatMap { $0.isFileURL ? NSImage(contentsOf: $0) : nil }
-            pieces.append(
-                DragPicture.Piece(
-                    thumbnail: picture,
-                    icon: picture == nil
-                        ? NSWorkspace.shared.icon(forFile: stored[i].path(percentEncoded: false))
-                        : nil))
+        for entry in shown {
+            switch entry {
+            case .note:
+                pieces.append(DragPicture.Piece(icon: NSWorkspace.shared.icon(for: .plainText)))
+            case .link:
+                pieces.append(
+                    DragPicture.Piece(icon: NSWorkspace.shared.icon(for: .internetLocation)))
+            case .item(let i):
+                let thumb = await resolver.resolve(
+                    MediaRef(id: request.items[i].id, variant: "thumb768"))
+                let picture = thumb.flatMap { $0.isFileURL ? NSImage(contentsOf: $0) : nil }
+                pieces.append(
+                    DragPicture.Piece(
+                        thumbnail: picture,
+                        icon: picture == nil
+                            ? NSWorkspace.shared.icon(
+                                forFile: stored[i].path(percentEncoded: false))
+                            : nil))
+            }
         }
         // The drag must begin while this mouse event is current: bail if the button came up.
         guard source.buttonHeld else { return ShellPayload.encode(["operation": "none"]) }
         let files = dragFiles.copies(
             zip(request.items, stored).map { ($1, $0.fileName, $0.title) })
 
-        // Links and notes lie under the files; the top of the stack is the last file.
-        let icon = { (type: UTType) in DragPicture.Piece(icon: NSWorkspace.shared.icon(for: type)) }
-        let under =
-            notes.suffix(3).map { _ in icon(.plainText) }
-            + links.suffix(3).map { _ in icon(.internetLocation) }
         let dark = source.appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let grab = CGPoint(x: request.grab?.x ?? 0.5, y: request.grab?.y ?? 0.5)
-        let drawn = DragPicture.draw(under + pieces, count: count, grab: grab, dark: dark)
+        let drawn = DragPicture.draw(pieces, count: count, grab: grab, dark: dark)
 
         let writers: [NSPasteboardWriting] =
             files.map { $0 as NSURL }

@@ -20,10 +20,51 @@ extension ShellPayload {
             var x: Double
             var y: Double
         }
+        /// The entry under the pointer: a list (`items`, `links` or `notes`) and an index into it.
+        struct Pressed: Decodable {
+            var kind: String
+            var index: Int
+        }
         var items: [Item]
         var links: [Link]?
         var notes: [String]?
         var grab: Grab?
+        var pressed: Pressed?
+    }
+}
+
+/// One entry of a drag out, by its list and its index there.
+enum DragOutEntry: Equatable {
+    case item(Int)
+    case link(Int)
+    case note(Int)
+
+    /// The entries the picture shows, bottom to top: at most three, notes under links under
+    /// files, the last of each list higher, and the pressed entry, when given, on top.
+    static func shown(items: Int, links: Int, notes: Int, pressed: DragOutEntry?) -> [DragOutEntry]
+    {
+        var all =
+            (0..<notes).map(DragOutEntry.note) + (0..<links).map(DragOutEntry.link)
+            + (0..<items).map(DragOutEntry.item)
+        if let pressed, let at = all.firstIndex(of: pressed) { all.append(all.remove(at: at)) }
+        return Array(all.suffix(3))
+    }
+
+    /// The pressed entry of a payload; nil without one, `badRequest` when it names no entry.
+    static func pressed(_ request: ShellPayload.DragOut) throws -> DragOutEntry? {
+        guard let p = request.pressed else { return nil }
+        let entry: DragOutEntry?
+        let count: Int
+        switch p.kind {
+        case "items": (entry, count) = (.item(p.index), request.items.count)
+        case "links": (entry, count) = (.link(p.index), request.links?.count ?? 0)
+        case "notes": (entry, count) = (.note(p.index), request.notes?.count ?? 0)
+        default: (entry, count) = (nil, 0)
+        }
+        guard let entry, (0..<count).contains(p.index) else {
+            throw BridgeError.badRequest("pressed names no entry of the drag")
+        }
+        return entry
     }
 }
 
@@ -127,28 +168,42 @@ final class DragOutFiles {
     /// Removes every copy (quit).
     func removeAll() { try? FileManager.default.removeItem(at: root) }
 
-    /// The save's file name, else its title with the original's extension, else the stored name.
+    /// The save's file name without its own extension, else its title, then the stored file's
+    /// extension (never the page's); else the stored name. Both names are the page's text, so
+    /// neither is trusted: `clean` leaves a single component that cannot leave the drag's folder.
     static func name(fileName: String?, title: String?, stored: URL) -> String {
-        if let name = clean(fileName ?? ""), !name.isEmpty { return name }
         let ext = stored.pathExtension
-        if let base = clean(title ?? ""), !base.isEmpty {
-            return cut(ext.isEmpty ? base : "\(base).\(ext)")
+        if let name = clean(fileName ?? "") {
+            let stem = (name as NSString).deletingPathExtension
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return named(stem.isEmpty ? name : stem, ext)
         }
+        if let base = clean(title ?? "") { return named(base, ext) }
         return stored.lastPathComponent
     }
 
-    /// Without `/`, `:` and control characters, trimmed, cut to 255 bytes; nil when nothing is
-    /// left or only dots are.
+    /// The base cut so that it and the extension fit in 255 bytes.
+    private static func named(_ base: String, _ ext: String) -> String {
+        guard !ext.isEmpty else { return cut(base) }
+        var base = base
+        while base.utf8.count + ext.utf8.count + 1 > 255, !base.isEmpty { base.removeLast() }
+        return "\(base).\(ext)"
+    }
+
+    /// Without path separators (`/`, `:`), control characters and leading dots, trimmed, cut to
+    /// 255 bytes; nil when nothing is left.
     static func clean(_ text: String) -> String? {
-        let kept = String(
+        var kept = String(
             String.UnicodeScalarView(
                 text.unicodeScalars.filter { scalar in
                     scalar != "/" && scalar != ":"
                         && !CharacterSet.controlCharacters.contains(scalar)
                 })
         ).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !kept.isEmpty, kept.contains(where: { $0 != "." }) else { return nil }
-        return cut(kept)
+        while kept.first == "." {
+            kept = String(kept.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return kept.isEmpty ? nil : cut(kept)
     }
 
     /// At most 255 UTF-8 bytes, whole characters, keeping a short extension.
