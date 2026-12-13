@@ -12,6 +12,15 @@ import WebKit
         return (FileIntake(webView: webView, temporaryRoot: root), webView, root)
     }
 
+    /// The real panel is a hand check (it would reach the screen): without a window there is none.
+    @Test func choosingAFolderNeedsAWindowAndAnswersAPathOrNull() async throws {
+        let (intake, _, _) = makeIntake()
+        await #expect(throws: BridgeError.self) { _ = try await intake.chooseFolder() }
+        #expect(FileIntake.folder(nil) == #"{"path":null}"#)
+        let folder = URL(filePath: "/Users/you/Shots", directoryHint: .isDirectory)
+        #expect(FileIntake.folder(folder).contains(#""path":"\/Users\/you\/Shots"#))
+    }
+
     @Test func aDropIsTakenOnceAndOnlyWhileFresh() throws {
         let (intake, webView, _) = makeIntake()
         let file = URL(filePath: "/tmp/a picture.png")

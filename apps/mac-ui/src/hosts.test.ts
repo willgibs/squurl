@@ -140,6 +140,26 @@ test("opening, copying and Show in Finder are shell commands that reject when re
   await expect(host.copyText?.("refuse")).rejects.toThrow();
 });
 
+test("choosing a folder and showing a watched one are shell commands; the page names an id", async () => {
+  let answer = '{"path":"/Users/you/Shots"}';
+  const { bridge, seen } = fakeBridge(async (command) =>
+    command === "shell.chooseFolder" ? answer : '{"shown":true}',
+  );
+  const host = macHost(bridge);
+  expect(await host.chooseFolder?.()).toBe("/Users/you/Shots");
+  answer = '{"path":null}';
+  expect(await host.chooseFolder?.()).toBeNull();
+  await host.revealFolder?.("wf_1");
+  expect(seen).toEqual([
+    ["shell.chooseFolder", "{}"],
+    ["shell.chooseFolder", "{}"],
+    ["shell.revealFolder", '{"id":"wf_1"}'],
+  ]);
+  const { host: sample } = sampleHost(createMockCore({ items: 0 }));
+  expect(sample.chooseFolder).toBeUndefined();
+  expect(sample.revealFolder).toBeUndefined();
+});
+
 test("why the library did not open, and Try again, are shell commands", async () => {
   const answers: Record<string, string> = {
     "shell.libraryFailure": '{"reason":"linked-folder","folder":"snapshots"}',
