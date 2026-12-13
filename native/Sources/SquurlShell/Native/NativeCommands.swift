@@ -2,6 +2,7 @@ import AppKit
 import OSLog
 import Quartz
 import SquurlModels
+import UniformTypeIdentifiers
 import WebKit
 
 /// Payload shapes for the `shell.*` commands. BRIDGE.md documents them for the page.
@@ -72,6 +73,10 @@ final class NativeCommands {
 
     private var menuOpen = false
     private var dragActive = false
+    /// Where a drag out begins; a stand-in in every test, so none begins a session.
+    var dragSource: (any DragOutSource)?
+    /// The named copies a drag out hands over.
+    var dragFiles = DragOutFiles(root: DragOutFiles.defaultRoot())
     private(set) var isSampling = false
     /// Called once the colour sampler has closed, so a deferred quit can go ahead.
     var onSamplingEnded: (() -> Void)?
@@ -80,6 +85,7 @@ final class NativeCommands {
         self.webView = webView
         self.resolver = resolver
         self.effects = effects
+        dragSource = WebViewDragSource(webView)
     }
 
     func register(on bridge: ShellBridge) {
@@ -157,49 +163,80 @@ final class NativeCommands {
 
     // MARK: shell.beginFileDrag
 
-    /// Starts an AppKit file drag from the mouse event the web view last saw. The page calls this
-    /// from a `mousedown` plus a few pixels of movement (or a cancelled `dragstart`). Replies when
-    /// the session ends with the operation, `copy` or `none`.
+    /// Hands saves dragged out of the window to the system (BRIDGE.md): files as clones of their
+    /// originals under the saves' names, links as addresses, notes as text, under a picture drawn
+    /// as the page's stack. Begins from the mouse event the web view last saw, with the button
+    /// still down; replies when the session ends with the operation, `copy` or `none`.
     func beginFileDrag(_ payload: String) async throws -> String {
-        let request = try ShellPayload.decode(ShellPayload.Items.self, payload)
-        let webView = try requireWebView()
+        let request = try ShellPayload.decode(ShellPayload.DragOut.self, payload)
+        guard let source = dragSource else {
+            throw BridgeError.unavailable("the interface has no window")
+        }
         guard !dragActive else { throw BridgeError.busy("a drag is already in progress") }
-        guard let event = webView.lastMouseDragged ?? webView.lastMouseDown,
-            ProcessInfo.processInfo.systemUptime - event.timestamp < Self.dragEventMaxAge,
-            NSEvent.pressedMouseButtons & 1 == 1
+        guard let event = try source.recentEvent(maxAge: Self.dragEventMaxAge), source.buttonHeld
         else { throw BridgeError.unavailable("a drag needs the mouse button held down") }
-        guard !request.items.isEmpty, request.items.count <= 500 else {
-            throw BridgeError.badRequest("drag 1 to 500 items")
+        let links = request.links ?? []
+        let notes = request.notes ?? []
+        let count = request.items.count + links.count + notes.count
+        guard (1...Self.maxItems).contains(count) else {
+            throw BridgeError.badRequest("drag 1 to \(Self.maxItems) items")
+        }
+        let addresses = try links.map { try HostInput.address($0.url) }
+        guard notes.allSatisfy({ $0.utf16.count <= HostInput.maxText }) else {
+            throw BridgeError.badRequest("a note is at most \(HostInput.maxText) characters")
         }
         // Claim the drag before the first await: a second request arriving while files resolve
-        // would otherwise pass the busy check too, replace `dragEnded` and leave the first
-        // request's promise unsettled forever.
+        // would otherwise pass the busy check too and leave the first request's promise unsettled.
         dragActive = true
         defer { dragActive = false }
-        let files = try await resolveFiles(request.items)
-        // The drag must start while this mouse event is current; bail if the button came up
-        // while the files were resolved.
-        guard NSEvent.pressedMouseButtons & 1 == 1, self.webView === webView else {
-            return ShellPayload.encode(["operation": "none"])
+        let stored = try await resolveFiles(request.items.map(\.ref))
+        var pieces: [DragPicture.Piece] = []
+        let shown = max(0, request.items.count - 3)
+        for (i, item) in request.items.enumerated() where i >= shown {
+            let thumb = await resolver.resolve(MediaRef(id: item.id, variant: "thumb768"))
+            let picture = thumb.flatMap { $0.isFileURL ? NSImage(contentsOf: $0) : nil }
+            pieces.append(
+                DragPicture.Piece(
+                    thumbnail: picture,
+                    icon: picture == nil
+                        ? NSWorkspace.shared.icon(forFile: stored[i].path(percentEncoded: false))
+                        : nil))
         }
-        let start = webView.convert(event.locationInWindow, from: nil)
-        let items = files.enumerated().map { index, url in
-            // Pasteboard writers need absolute file URLs, or AppKit throws "0 items".
-            let item = NSDraggingItem(pasteboardWriter: url.absoluteURL as NSURL)
-            let icon = NSWorkspace.shared.icon(forFile: url.path(percentEncoded: false))
-            icon.size = NSSize(width: 64, height: 64)
-            let offset = CGFloat(min(index, 5) * 6)
-            item.setDraggingFrame(
-                NSRect(x: start.x - 32 + offset, y: start.y - 32 - offset, width: 64, height: 64),
-                contents: icon)
+        // The drag must begin while this mouse event is current: bail if the button came up.
+        guard source.buttonHeld else { return ShellPayload.encode(["operation": "none"]) }
+        let files = dragFiles.copies(
+            zip(request.items, stored).map { ($1, $0.fileName, $0.title) })
+
+        // Links and notes lie under the files; the top of the stack is the last file.
+        let icon = { (type: UTType) in DragPicture.Piece(icon: NSWorkspace.shared.icon(for: type)) }
+        let under =
+            notes.suffix(3).map { _ in icon(.plainText) }
+            + links.suffix(3).map { _ in icon(.internetLocation) }
+        let dark = source.appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let grab = CGPoint(x: request.grab?.x ?? 0.5, y: request.grab?.y ?? 0.5)
+        let drawn = DragPicture.draw(under + pieces, count: count, grab: grab, dark: dark)
+
+        let writers: [NSPasteboardWriting] =
+            files.map { $0 as NSURL }
+            + zip(addresses, links).map { DragOutWriter.link($0, title: $1.title) }
+            + notes.map { $0 as NSString }
+        let at = source.viewPoint(event)
+        let size = drawn.image.size
+        let frame = NSRect(
+            x: at.x + drawn.origin.x,
+            y: source.isFlipped ? at.y + drawn.origin.y : at.y - drawn.origin.y - size.height,
+            width: size.width, height: size.height)
+        let items = writers.enumerated().map { index, writer in
+            let item = NSDraggingItem(pasteboardWriter: writer)
+            // The first item carries the whole stack; the others draw nothing of their own.
+            if index == 0 {
+                item.setDraggingFrame(frame, contents: drawn.image)
+            } else {
+                item.setDraggingFrame(NSRect(x: at.x, y: at.y, width: 1, height: 1), contents: nil)
+            }
             return item
         }
-        let operation = await withCheckedContinuation { continuation in
-            webView.dragEnded = { continuation.resume(returning: $0) }
-            let session = webView.beginDraggingSession(with: items, event: event, source: webView)
-            session.animatesToStartingPositionsOnCancelOrFail = true
-            session.draggingFormation = .pile
-        }
+        let operation = await source.begin(items, event: event)
         return ShellPayload.encode(["operation": operation.isEmpty ? "none" : "copy"])
     }
 
