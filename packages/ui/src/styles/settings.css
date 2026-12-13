@@ -675,6 +675,15 @@
     color: var(--sq-text-secondary);
     white-space: nowrap;
   }
+  /* The dimmed "Add Folder…" (sixteen folders) still takes the pointer, so its tip shows on
+     hover; it looks the same hovered or not (decision 9). */
+  .sq-capture .sq-button[aria-disabled="true"] {
+    pointer-events: auto;
+    cursor: default;
+  }
+  .sq-capture .sq-button[data-variant="neutral"][aria-disabled="true"]:hover {
+    background: var(--sq-fill-control);
+  }
   .sq-button.sq-capture-popup {
     gap: 4px;
     height: 24px;
