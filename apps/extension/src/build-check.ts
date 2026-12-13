@@ -1,6 +1,7 @@
 // Checks a built extension before it can ship. Run on every production build by
 // scripts/check-build.ts (part of `just build`); the checks themselves are unit-tested.
 import { createHash } from "node:crypto";
+import { APP_VERSION_PATTERN } from "./state.ts";
 
 /** Exactly the permissions right-click save needs, sorted. */
 export const PERMISSIONS = ["activeTab", "contextMenus", "nativeMessaging", "storage"];
@@ -22,12 +23,102 @@ const FORBIDDEN_KEYS = [
   "key",
 ];
 
-/** Problems with a production build: its manifest and the text of every file in it. */
+/** The store's limit on the manifest's `description` (and so on the store's short line). */
+export const DESCRIPTION_MAX = 132;
+
+/** What the release manifest is held to beyond the code: the app's version and the listing. */
+export interface Release {
+  /** The extension's version, from `extensionVersion` of AppVersion.swift. */
+  version: string;
+  /** The text of apps/extension/store/listing.md. */
+  listing: string;
+}
+
+/** Chrome's rule for `version`: one to four integers, 0 to 65535, no leading zero, not all zero. */
+export function isChromeVersion(version: string): boolean {
+  const parts = version.split(".");
+  if (parts.length > 4) return false;
+  if (!parts.every((p) => /^(0|[1-9]\d{0,4})$/.test(p) && Number(p) <= 65535)) return false;
+  return parts.some((p) => p !== "0");
+}
+
+/**
+ * The extension's version from the text of native/Sources/SquurlModels/AppVersion.swift: the
+ * app's version (`public static let current = "<x>"`, VS1's form) written as three numbers, so
+ * "0.9" is "0.9.0" and "1.0.1" stays. The native host's floor reads three numbers only.
+ */
+export function extensionVersion(appVersionSwift: string): string {
+  const found = /public static let current = "([^"]*)"/.exec(appVersionSwift)?.[1];
+  const version =
+    found !== undefined && APP_VERSION_PATTERN.test(found)
+      ? [...found.split("."), "0"].slice(0, 3).join(".")
+      : undefined;
+  if (version === undefined || !isChromeVersion(version)) {
+    throw new Error(
+      `AppVersion.swift must hold public static let current = "<version>" with two or three numbers, such as "0.9" or "1.0.1"; it holds ${found === undefined ? "no such line" : `"${found}"`}.`,
+    );
+  }
+  return version;
+}
+
+/** The lines of one section of listing.md: under `heading`, up to the next heading of its level. */
+function section(listing: string, heading: string): string[] {
+  const lines = listing.split("\n");
+  const level = heading.split(" ")[0] ?? "";
+  const start = lines.indexOf(heading);
+  if (start < 0) return [];
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(
+    (l) => /^#+ /.test(l) && (l.split(" ")[0] ?? "").length <= level.length,
+  );
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/** The listing's short description: the first line under "### Short description". */
+export function listingShortDescription(listing: string): string | undefined {
+  return section(listing, "### Short description").find((l) => l.trim() !== "");
+}
+
+/** The listing's permission headings, in order, under "### Permission justifications". */
+export function listingPermissions(listing: string): string[] {
+  return section(listing, "### Permission justifications")
+    .filter((l) => l.startsWith("#### "))
+    .map((l) => l.slice(5).trim());
+}
+
+/** Problems of the release manifest against the store's rules, the app's version and listing.md. */
+function checkRelease(manifest: Record<string, unknown>, release: Release): string[] {
+  const problems: string[] = [];
+  if (manifest["manifest_version"] !== 3) problems.push("manifest_version must be 3");
+  if (manifest["name"] !== "Squurl") problems.push('name must be "Squurl"');
+  const description = manifest["description"];
+  const short = listingShortDescription(release.listing);
+  if (description !== short) {
+    problems.push("description must be the short description in store/listing.md");
+  }
+  if (typeof description !== "string" || description.length > DESCRIPTION_MAX) {
+    problems.push(`description must be at most ${DESCRIPTION_MAX} characters`);
+  }
+  if (manifest["version"] !== release.version) {
+    problems.push(`version must be ${release.version}, the app's version as three numbers`);
+  }
+  const permissions = JSON.stringify(manifest["permissions"] ?? []);
+  if (permissions !== JSON.stringify(listingPermissions(release.listing))) {
+    problems.push("permissions must be the headings of store/listing.md's permissions, in order");
+  }
+  return problems;
+}
+
+/**
+ * Problems with a production build: its manifest and the text of every file in it. With `release`,
+ * also the store's rules (scripts/check-build.ts always passes it).
+ */
 export function checkProductionBuild(
   manifest: Record<string, unknown>,
   files: Record<string, string>,
+  release?: Release,
 ): string[] {
-  const problems: string[] = [];
+  const problems: string[] = release === undefined ? [] : checkRelease(manifest, release);
   const permissions = Array.isArray(manifest["permissions"]) ? manifest["permissions"] : [];
   if (JSON.stringify([...permissions].sort()) !== JSON.stringify(PERMISSIONS)) {
     problems.push(`permissions must be exactly ${PERMISSIONS.join(", ")}`);
@@ -52,6 +143,10 @@ export function checkProductionBuild(
     // The last save is kept in session storage only, which the browser empties when it closes.
     for (const area of ["storage.local", "storage.sync", "storage.managed"]) {
       if (text.includes(area)) problems.push(`${path} uses ${area}`);
+    }
+    // The extension talks only to the app, through native messaging: no local server either.
+    for (const local of ["localhost", "127.0.0.1"]) {
+      if (text.includes(local)) problems.push(`${path} contains ${local}`);
     }
     for (const name of TEST_ONLY_NAMES) {
       if (text.includes(name)) problems.push(`${path} contains the test-only name ${name}`);

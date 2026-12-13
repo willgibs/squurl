@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "wxt";
 import { noticesModules } from "../../scripts/notices-modules-plugin.mjs";
-import { ICON_SIZES, pemBody } from "./src/build-check.ts";
+import { extensionVersion, ICON_SIZES, pemBody } from "./src/build-check.ts";
 
 /**
  * Development and end-to-end builds pin the unpacked extension's id with this public key, so the
@@ -13,6 +13,18 @@ const DEV_KEY_MODES = new Set(["development", "e2e"]);
 const devKey = () =>
   pemBody(readFileSync(new URL("./dev-public-key.txt", import.meta.url), "utf8"));
 
+/**
+ * The extension's version is the app's (AppVersion.swift, the one place it is kept) as three
+ * numbers, in every mode, so every upload to the store is higher than the last and the native
+ * host's floor can read it. package.json's `version` is unused.
+ */
+const VERSION = extensionVersion(
+  readFileSync(
+    new URL("../../native/Sources/SquurlModels/AppVersion.swift", import.meta.url),
+    "utf8",
+  ),
+);
+
 const ICONS = Object.fromEntries(ICON_SIZES.map((size) => [size, `icon/${size}.png`]));
 
 export default defineConfig({
@@ -22,9 +34,13 @@ export default defineConfig({
     plugins: [noticesModules("extension")],
   }),
   srcDir: "src",
+  // `just extension-package`: the zip the Chrome Web Store takes, squurl-<version>-chrome.zip.
+  zip: { artifactTemplate: "squurl-{{version}}-{{browser}}.zip" },
   manifest: ({ mode }) => ({
     name: "Squurl",
-    description: "Save images, links and pages to Squurl.",
+    // The store's short line too: held equal to store/listing.md by scripts/check-build.ts.
+    description: "Save images, links and pages to Squurl, the free design library on your Mac.",
+    version: VERSION,
     // The acorn on its tile, made from brand/icon/ by `just icons` (public/icon/).
     icons: ICONS,
     action: { default_title: "Squurl", default_icon: ICONS },

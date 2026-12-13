@@ -25,6 +25,25 @@ Nothing else: no `tabs`, `scripting` or host permissions, no content scripts, no
 
 Development and end-to-end builds (`wxt`, `wxt build --mode e2e`) set the manifest `key` from `dev-public-key.txt`, which pins the unpacked extension's id to `kgeiakilgojlhohfecjofdodmhpgbmaf`. The id is the first 128 bits of the SHA-256 of the DER public key, each hex digit `0`-`f` written as `a`-`p` (`extensionIdFromKey` in `src/build-check.ts`; a unit test checks it). Only the public key is committed; the private key was discarded, as it is not needed to load an unpacked extension. The production build has no `key`: the Web Store assigns the id.
 
+## The Chrome Web Store
+
+- `just extension-package` builds the extension for release and writes `.output/squurl-<version>-chrome.zip`, the file the store takes. Its version is the app's (`AppVersion.current` in `native/Sources/SquurlModels/AppVersion.swift`) as three numbers, so "0.9" is `0.9.0`; `scripts/check-build.ts` holds the manifest to `store/listing.md` and `scripts/check-zip.ts` holds the zip to the build.
+- `store/listing.md` holds every field of the store's listing and privacy practices, and the steps only Will can take.
+- `pnpm --filter @squurl/extension store-pictures`, after `pnpm --filter @squurl/site build`, makes the three screenshots and the small tile in `.output/store/`. Nothing it makes is committed; make them again before each upload.
+
+### When the store has given the id
+
+The store gives the id at the first upload of a draft (its dashboard shows it as the Item ID). Nothing in the repo holds it yet. The lane that writes it (CW2) changes these places together, and `src/store-id.test.ts` fails until (1), (2) and (4) agree:
+
+1. `native/Sources/SquurlShell/Service/BrowserExtension.swift`: `public static let releaseIDs: [String] = []`.
+2. `native/Sources/SquurlNativeHost/HostConfig.swift`: `static let releaseIDs: [String] = []`.
+3. The native host's manifest in each browser: the app writes it from `BrowserExtension.origins()`, so it follows (1) by itself, with no edit of its own.
+4. `apps/site/src/site.config.ts`: `export const CHROME_STORE_URL: string | null = process.env.SQUURL_CHROME_STORE_URL || null;` (the store's address ends in the id); `apps/site/tests/site.spec.ts` expects it null today, and the Chrome and download pages follow it.
+5. `docs/protocols/native-host.md`: "(the Web Store ids; none yet)".
+6. The app's Browser page, `packages/ui/src/components/BrowserPage.tsx`: "How to install" is not built (its comment: `NOT BUILT: "How to install" (there is no page to send a person to yet).`); CW2 adds it with the store's address.
+
+The development id `kgeiakilgojlhohfecjofdodmhpgbmaf` is not a release id and stays.
+
 ## Checks
 
 - Unit tests: `pnpm test` at the root.
