@@ -386,3 +386,23 @@ test("updates: the event hands on each readable state; a refused command rejects
   await expect(updates.restart()).rejects.toThrow("no update is ready");
   await expect(updates.state()).rejects.toThrow();
 });
+
+test("Quick Look: the ids go to the shell as originals with the index, and closing sends none", () => {
+  const { bridge, seen } = fakeBridge(async () => "{}");
+  const host = macHost(bridge);
+  host.quickLook?.(["a", "b"], 1);
+  host.closeQuickLook?.();
+  expect(seen).toEqual([
+    [
+      "shell.quickLook",
+      JSON.stringify({
+        items: [
+          { id: "a", variant: "original" },
+          { id: "b", variant: "original" },
+        ],
+        index: 1,
+      }),
+    ],
+    ["shell.quickLook", JSON.stringify({ items: [] })],
+  ]);
+});
