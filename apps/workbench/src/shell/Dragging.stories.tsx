@@ -14,6 +14,8 @@ declare global {
   interface Window {
     /** Test hooks: the story's core and the name of every command the page sent. */
     __dragMock?: { library: MockLibrary; client: CoreClient; calls: string[] };
+    /** A test's stand-in for the Mac app's drag out, set before the story loads. */
+    __dragOutHost?: HostServices["dragOut"];
   }
 }
 
@@ -106,7 +108,11 @@ function DragStory({ initial, prepare, drive }: Setup): ReactElement {
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
     };
     window.__dragMock = { library, client: real, calls };
-    const host: HostServices = { mediaUrl: () => undefined, preferences: storyPreferences() };
+    const host: HostServices = {
+      mediaUrl: () => undefined,
+      preferences: storyPreferences(),
+      ...(window.__dragOutHost ? { dragOut: window.__dragOutHost } : {}),
+    };
     return { real, client, host, calls };
   });
   const [ready, setReady] = useState(!prepare);

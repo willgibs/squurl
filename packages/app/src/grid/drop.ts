@@ -40,7 +40,7 @@ export function pastViewport(
 /**
  * What a drag out carries for some saves: a picture, a video or a file as its original, a saved
  * page or link as its address (with its title), a note as its text. A save whose record the page
- * does not hold goes as its original.
+ * does not hold goes as its original. The last save of each list is drawn on top outside.
  */
 export function dragOutSaves(
   ids: readonly ItemID[],
@@ -52,7 +52,13 @@ export function dragOutSaves(
     if ((r?.kind === "url" || r?.kind === "post") && r.url) {
       out.links.push(r.title ? { url: r.url, title: r.title } : { url: r.url });
     } else if (r?.kind === "note") out.notes.push(r.note ?? "");
-    else out.items.push(id);
+    else {
+      out.items.push({
+        id,
+        ...(r?.fileName ? { fileName: r.fileName } : {}),
+        ...(r?.title ? { title: r.title } : {}),
+      });
+    }
   }
   return out;
 }

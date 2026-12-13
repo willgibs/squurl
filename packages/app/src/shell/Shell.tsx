@@ -769,7 +769,9 @@ export function Shell({
             return undefined;
           }
           const records = grid.current?.controller.records;
-          const saves = dragOutSaves(idsIn(info.selection), (id) => records?.get(id));
+          // The pressed save goes last, so it stays on top of the system's picture too.
+          const ids = [...idsIn(info.selection).filter((id) => id !== info.id), info.id];
+          const saves = { ...dragOutSaves(ids, (id) => records?.get(id)), grab };
           return () => {
             draggedOut.current = true;
             const clear = () => {

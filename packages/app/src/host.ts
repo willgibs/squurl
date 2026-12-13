@@ -33,12 +33,14 @@ export interface LibraryFailure {
 
 /** What a drag out of the window carries (`shell.beginFileDrag`); drop.ts `dragOutSaves`. */
 export interface DragOutSaves {
-  /** Saves that go as their original files. */
-  items: ItemID[];
+  /** Saves that go as their original files, named by their file name, else their title. */
+  items: { id: ItemID; fileName?: string; title?: string }[];
   /** Saved pages and links, as their addresses. */
   links: { url: string; title?: string }[];
   /** Notes, as their text. */
   notes: string[];
+  /** Where the pointer holds the top picture, as fractions of its width and height. */
+  grab?: { x: number; y: number };
 }
 
 export interface HostServices {

@@ -35,7 +35,7 @@ describe("pastViewport", () => {
 describe("dragOutSaves", () => {
   const rec = (id: string, fields: Partial<Item>) => ({ id, ...fields }) as Item;
   const records = new Map<string, Item>([
-    ["a", rec("a", { kind: "image" })],
+    ["a", rec("a", { kind: "image", fileName: "Grid study.jpg", title: "Grid" })],
     ["b", rec("b", { kind: "url", url: "https://example.com/", title: "Example" })],
     ["c", rec("c", { kind: "post", url: "https://example.com/p" })],
     ["d", rec("d", { kind: "note", note: "Notes on poster type" })],
@@ -46,7 +46,12 @@ describe("dragOutSaves", () => {
   it("carries each save as its own kind, in order", () => {
     const ids = ["a", "b", "c", "d", "e", "f", "unloaded"] as ItemID[];
     expect(dragOutSaves(ids, (id) => records.get(id))).toEqual({
-      items: ["a", "e", "f", "unloaded"],
+      items: [
+        { id: "a", fileName: "Grid study.jpg", title: "Grid" },
+        { id: "e" },
+        { id: "f" },
+        { id: "unloaded" },
+      ],
       links: [{ url: "https://example.com/", title: "Example" }, { url: "https://example.com/p" }],
       notes: ["Notes on poster type"],
     });
