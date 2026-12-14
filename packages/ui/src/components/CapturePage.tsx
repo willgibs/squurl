@@ -174,6 +174,14 @@ function AddFolder({ onAdd, limit }: { onAdd: () => void; limit: string | undefi
   );
 }
 
+/**
+ * A folder's name is text from outside: cleaned, at the contract's own 255; a name that nothing is
+ * left of reads "Unnamed folder".
+ */
+export function folderName(name: string): string {
+  return cleanUntrustedText(name, 255) || "Unnamed folder";
+}
+
 function FolderRow({
   folder,
   onLocate,
@@ -183,8 +191,7 @@ function FolderRow({
 }: { folder: CaptureFolderView } & CapturePageProps): ReactElement {
   const id = useId();
   const off = folder.state !== "watching";
-  // The folder's name is text from outside: cleaned, at the contract's own 255.
-  const name = cleanUntrustedText(folder.name, 255);
+  const name = folderName(folder.name);
   return (
     <li className="sq-settings-row sq-capture-row" data-state={folder.state}>
       <span className="sq-capture-tile" aria-hidden="true">

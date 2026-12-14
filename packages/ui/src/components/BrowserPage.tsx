@@ -40,9 +40,12 @@ export interface BrowserPageProps {
   timeZone?: string | undefined;
 }
 
-/** A browser's name from outside as a row shows it: cleaned, at the contract's own 64. */
-function browserName(name: string): string {
-  return cleanUntrustedText(name, 64);
+/**
+ * A browser's name from outside as a row shows it: cleaned, at the contract's own 64; a name that
+ * nothing is left of reads "Unnamed browser".
+ */
+export function browserName(name: string): string {
+  return cleanUntrustedText(name, 64) || "Unnamed browser";
 }
 
 /**
