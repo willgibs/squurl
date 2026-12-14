@@ -73,15 +73,12 @@ public final class ShellWebView: WKWebView {
 
     // MARK: File drop-in
 
-    /// File URLs of the last drop on the window, read from the drag pasteboard before WebKit
-    /// hands the drop to the page. The page asks for them with `shell.takeDrop`.
-    var lastDrop: (files: [URL], uptime: TimeInterval)?
+    /// Called with the drag pasteboard of each drop on the window before WebKit hands the drop
+    /// to the page (`FileIntake.received`); the page asks for what it carried with `shell.takeDrop`.
+    var dropped: ((NSPasteboard) -> Void)?
 
     public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let files =
-            sender.draggingPasteboard.readObjects(
-                forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
-        lastDrop = files.isEmpty ? nil : (files, ProcessInfo.processInfo.systemUptime)
+        dropped?(sender.draggingPasteboard)
         return super.performDragOperation(sender)
     }
 }

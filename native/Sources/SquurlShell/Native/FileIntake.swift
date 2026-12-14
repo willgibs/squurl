@@ -6,7 +6,9 @@ import UniformTypeIdentifiers
 /// path), so nothing large is read into JavaScript. The shell only says which paths the person
 /// dropped, chose or pasted; it never adds anything itself.
 ///
-/// - `shell.takeDrop`: the files of the drop that just reached the page, once.
+/// - `shell.takeDrop`: what the drop that just reached the page carried, once: its files (or a
+///   browser's promised files or picture data, kept in a temporary file), the address beside a
+///   picture, or the addresses alone (`DropContent`).
 /// - `shell.chooseFiles`: the open panel, as a sheet; the chosen files.
 /// - `shell.pasteFiles`: the files on the general pasteboard, or pasted image data written to a
 ///   temporary file, which `shell.releasePasted` removes once the add is done.
@@ -18,13 +20,19 @@ final class FileIntake {
     /// A drop older than this is not the one the page is asking about.
     static let dropMaxAge: TimeInterval = 10
     /// Most paths one call returns (the page splits adds into requests of 200 inputs).
-    static let maxFiles = 10_000
+    nonisolated static let maxFiles = 10_000
     /// Pasted data larger than this is refused rather than written out.
     static let maxPastedBytes = 512 * 1024 * 1024
+    /// How long a drop waits for a browser's promised files before it answers with what came.
+    static let promiseWait: Duration = .seconds(15)
 
     private weak var webView: ShellWebView?
     private let pasted: PastedFiles
     private var panelOpen = false
+    /// The last drop on the window, being made ready for `shell.takeDrop`.
+    private var pendingDrop: (taken: Task<TakenDrop, Never>, uptime: TimeInterval)?
+    /// The system's uptime; tests move it.
+    var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     /// The general pasteboard; tests use a private one.
     var pasteboard = NSPasteboard.general
     private let log = Logger(subsystem: "com.squurl.app", category: "intake")
@@ -32,6 +40,7 @@ final class FileIntake {
     init(webView: ShellWebView, temporaryRoot: URL) {
         self.webView = webView
         pasted = PastedFiles.at(temporaryRoot)
+        webView.dropped = { [weak self] board in self?.received(board) }
     }
 
     /// Where every running copy keeps its pasted data, one folder per process, inside the user's
@@ -69,7 +78,9 @@ final class FileIntake {
     }
 
     func register(on bridge: ShellBridge) {
-        bridge.register("shell.takeDrop") { [weak self] _ in self?.takeDrop() ?? Self.paths([]) }
+        bridge.register("shell.takeDrop") { [weak self] _ in
+            await self?.takeDrop() ?? Self.paths([])
+        }
         bridge.register("shell.chooseFiles") { [weak self] _ in
             try await self?.chooseFiles() ?? Self.paths([])
         }
@@ -86,20 +97,115 @@ final class FileIntake {
     }
 
     static func paths(_ files: [URL], release: String? = nil) -> String {
-        var reply: [String: Any] = [
-            "paths": files.prefix(maxFiles).map { $0.path(percentEncoded: false) }
+        ShellPayload.encode(reply(files, release: release))
+    }
+
+    nonisolated static func reply(_ files: [URL], release: String?) -> [String: Any] {
+        [
+            "paths": files.prefix(maxFiles).map { $0.path(percentEncoded: false) },
+            "release": release ?? NSNull(),
         ]
-        reply["release"] = release ?? NSNull()
-        return ShellPayload.encode(reply)
     }
 
     // MARK: shell.takeDrop
 
-    func takeDrop() -> String {
-        guard let webView, let drop = webView.lastDrop else { return Self.paths([]) }
-        webView.lastDrop = nil
-        let age = ProcessInfo.processInfo.systemUptime - drop.uptime
-        return Self.paths(age <= Self.dropMaxAge ? drop.files : [])
+    /// A drop made ready: its files, the token that releases what was kept for it, and its
+    /// addresses (`DropContent`).
+    struct TakenDrop {
+        var files: [URL] = []
+        var release: String?
+        var source: DropLink?
+        var links: [DropLink] = []
+
+        var json: String {
+            var reply = FileIntake.reply(files, release: release)
+            reply["source"] = source?.json ?? NSNull()
+            reply["links"] = links.map(\.json)
+            return ShellPayload.encode(reply)
+        }
+    }
+
+    /// The drag pasteboard of a drop on the window, before WebKit hands the drop to the page.
+    /// Promised files are asked for at once, while the browser still holds them; an earlier drop
+    /// the page never took is released.
+    func received(_ board: NSPasteboard) {
+        discardPendingDrop()
+        let content = DropContent.read(board)
+        var ready = Kept()
+        var waiting: Task<Kept, Never>?
+        switch content.body {
+        case .nothing: guard !content.links.isEmpty else { return }
+        case .files(let files): ready.files = files
+        case .promises(let promises): waiting = receive(promises)
+        case .picture(let data, let ext):
+            if let kept = try? pasted.keep(data, ext: ext) {
+                ready = Kept(files: [kept.file], release: kept.token)
+            }
+        }
+        let (source, links, done) = (content.source, content.links, ready)
+        let taken = Task { () -> TakenDrop in
+            let kept = await waiting?.value ?? done
+            return TakenDrop(
+                files: kept.files, release: kept.release, source: source, links: links)
+        }
+        pendingDrop = (taken, now())
+    }
+
+    /// Files made ready for a drop, and the token that removes what was kept for them.
+    struct Kept: Sendable {
+        var files: [URL] = []
+        var release: String?
+    }
+
+    /// Asks each promise for its files, into one private folder kept as a paste is; answers what
+    /// arrived within `promiseWait`.
+    private func receive(_ promises: [NSFilePromiseReceiver]) -> Task<Kept, Never> {
+        guard let (folder, token) = try? pasted.folder() else { return Task { Kept() } }
+        let expected = promises.reduce(0) { $0 + max(1, $1.fileNames.count) }
+        let arrived = AsyncStream<URL?>.makeStream()
+        let queue = OperationQueue()
+        for promise in promises {
+            promise.receivePromisedFiles(atDestination: folder, operationQueue: queue) {
+                file, error in
+                arrived.continuation.yield(error == nil ? file : nil)
+            }
+        }
+        let wait = Self.promiseWait
+        let timer = Task {
+            try? await Task.sleep(for: wait)
+            arrived.continuation.finish()
+        }
+        let log = log
+        return Task {
+            var files: [URL] = []
+            var answered = 0
+            for await file in arrived.stream {
+                if let file { files.append(file) }
+                answered += 1
+                if answered >= expected { break }
+            }
+            timer.cancel()
+            if answered < expected { log.info("a drop's promised files did not all arrive") }
+            return Kept(files: files, release: token)
+        }
+    }
+
+    private func discardPendingDrop() {
+        guard let old = pendingDrop else { return }
+        pendingDrop = nil
+        Task { if let token = await old.taken.value.release { pasted.release(token) } }
+    }
+
+    /// What the last drop carried, once, and only within `dropMaxAge` of the drop.
+    func takeDrop() async -> String {
+        guard let drop = pendingDrop else { return Self.paths([]) }
+        pendingDrop = nil
+        let taken = await drop.taken.value
+        guard now() - drop.uptime <= Self.dropMaxAge else {
+            if let token = taken.release { pasted.release(token) }
+            return Self.paths([])
+        }
+        return taken.json
     }
 
     // MARK: shell.chooseFiles
@@ -182,20 +288,100 @@ enum PasteboardContent {
     case nothing
 
     static func read(_ board: NSPasteboard) -> Self {
-        if let files = board.readObjects(
-            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-            !files.isEmpty
-        {
-            return .files(files)
-        }
+        if let files = fileURLs(board) { return .files(files) }
+        if let (data, ext) = picture(board) { return .picture(data, ext: ext) }
+        return .nothing
+    }
+
+    static func fileURLs(_ board: NSPasteboard) -> [URL]? {
+        let files =
+            board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            as? [URL] ?? []
+        return files.isEmpty ? nil : files
+    }
+
+    /// PNG, JPEG or TIFF data, in that order, and the extension its file takes.
+    static func picture(_ board: NSPasteboard) -> (Data, String)? {
         let candidates: [(NSPasteboard.PasteboardType, String)] = [
             (.png, "png"), (NSPasteboard.PasteboardType(UTType.jpeg.identifier), "jpg"),
             (.tiff, "tiff"),
         ]
         for (type, ext) in candidates {
-            if let data = board.data(forType: type) { return .picture(data, ext: ext) }
+            if let data = board.data(forType: type) { return (data, ext) }
         }
-        return .nothing
+        return nil
+    }
+}
+
+/// An http or https address a drag carried, with its name (`public.url-name`) when it had one.
+struct DropLink: Equatable {
+    /// The contract's limit on `title` and `sourceTitle`, in UTF-16 code units.
+    static let maxTitle = 500
+
+    var url: String
+    var title: String?
+
+    var json: [String: Any] {
+        var out: [String: Any] = ["url": url]
+        if let title { out["title"] = title }
+        return out
+    }
+}
+
+/// What a drop on the window carried (round 17, R17-2), in this order: file URLs, else a
+/// browser's promised files, else PNG, JPEG or TIFF data. The http or https address beside a
+/// picture is its `source`; with no picture, every address is a link to save. Each address is
+/// checked as an address the page asks the shell to open is (`HostInput.address`).
+struct DropContent {
+    enum Body {
+        case files([URL])
+        case promises([NSFilePromiseReceiver])
+        case picture(Data, ext: String)
+        case nothing
+    }
+
+    var body: Body
+    var source: DropLink?
+    var links: [DropLink]
+
+    static func read(_ board: NSPasteboard) -> DropContent {
+        let addresses = addresses(board)
+        let body: Body
+        if let files = PasteboardContent.fileURLs(board) {
+            body = .files(files)
+        } else if let promises = board.readObjects(forClasses: [NSFilePromiseReceiver.self])
+            as? [NSFilePromiseReceiver], !promises.isEmpty
+        {
+            body = .promises(promises)
+        } else if let (data, ext) = PasteboardContent.picture(board) {
+            body = .picture(data, ext: ext)
+        } else {
+            return DropContent(body: .nothing, source: nil, links: addresses)
+        }
+        return DropContent(body: body, source: addresses.first, links: [])
+    }
+
+    /// The http or https addresses on the pasteboard, each once, with their names.
+    static func addresses(_ board: NSPasteboard) -> [DropLink] {
+        let name = NSPasteboard.PasteboardType("public.url-name")
+        var out: [DropLink] = []
+        for item in board.pasteboardItems ?? [] {
+            guard let text = item.string(forType: .URL),
+                let url = try? HostInput.address(text).absoluteString,
+                !out.contains(where: { $0.url == url })
+            else { continue }
+            let title = item.string(forType: name).map(cutTitle).flatMap { $0.isEmpty ? nil : $0 }
+            out.append(DropLink(url: url, title: title))
+            if out.count >= FileIntake.maxFiles { break }
+        }
+        return out
+    }
+
+    /// A name trimmed and cut to the contract's 500 UTF-16 code units, on a character boundary.
+    static func cutTitle(_ text: String) -> String {
+        var title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while title.utf16.count > DropLink.maxTitle { title.removeLast() }
+        return title
     }
 }
 
@@ -214,7 +400,7 @@ final class PastedFiles {
     }
 
     let root: URL
-    private var files: [String: URL] = [:]
+    private var folders: [String: URL] = [:]
 
     private init(root: URL) { self.root = root }
 
@@ -223,32 +409,42 @@ final class PastedFiles {
         guard data.count <= FileIntake.maxPastedBytes else {
             throw BridgeError.failed("the pasted image is too large")
         }
+        let (folder, token) = try self.folder()
+        do {
+            let file = folder.appending(path: "Pasted image.\(ext)")
+            try data.write(to: file, options: [.withoutOverwriting])
+            return (file, token)
+        } catch {
+            release(token)
+            throw BridgeError.failed(
+                "could not keep the pasted image: \(error.localizedDescription)")
+        }
+    }
+
+    /// A new private (0700) folder for kept files, and the token that removes it.
+    func folder() throws -> (folder: URL, token: String) {
         let token = UUID().uuidString
         let folder = root.appending(path: token, directoryHint: .isDirectory)
         do {
             try FileManager.default.createDirectory(
                 at: folder, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])
-            let file = folder.appending(path: "Pasted image.\(ext)")
-            try data.write(to: file, options: [.withoutOverwriting])
-            files[token] = file
-            return (file, token)
         } catch {
-            try? FileManager.default.removeItem(at: folder)
-            throw BridgeError.failed(
-                "could not keep the pasted image: \(error.localizedDescription)")
+            throw BridgeError.failed("could not make a folder: \(error.localizedDescription)")
         }
+        folders[token] = folder
+        return (folder, token)
     }
 
-    /// Removes a kept file by its token. Unknown tokens are ignored; a path is never accepted.
+    /// Removes a kept folder by its token. Unknown tokens are ignored; a path is never accepted.
     func release(_ token: String) {
-        guard let file = files.removeValue(forKey: token) else { return }
-        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        guard let folder = folders.removeValue(forKey: token) else { return }
+        try? FileManager.default.removeItem(at: folder)
     }
 
     /// Removes every kept file, released or not (launch and quit).
     func removeAll() {
-        files.removeAll()
+        folders.removeAll()
         try? FileManager.default.removeItem(at: root)
     }
 }
