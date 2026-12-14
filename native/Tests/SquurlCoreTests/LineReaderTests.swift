@@ -102,15 +102,16 @@ private func line(_ text: String) -> LineReader.Piece { .line(Array(text.utf8)) 
     }
 }
 
-/// Whether `stream` ends within five seconds.
-private func arrives(_ stream: AsyncStream<Void>) async -> Bool {
+/// Whether `stream` ends. The 60-second limit only guards against a hang (a stranded thread
+/// never ends); how soon the stream ends is not what is proved.
+private func ends(_ stream: AsyncStream<Void>) async -> Bool {
     await withTaskGroup(of: Bool.self) { group in
         group.addTask {
             for await _ in stream {}
             return true
         }
         group.addTask {
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(60))
             return false
         }
         let first = await group.next() ?? false
@@ -150,14 +151,31 @@ private func arrives(_ stream: AsyncStream<Void>) async -> Bool {
                 .line(Array("one".utf8)), .tooLong(head: Array("01234567".utf8), bytes: 12),
                 .line(Array("last".utf8)),
             ])
-        #expect(await arrives(ended))
+        #expect(await ends(ended))
     }
 
     /// A consumer that stops without calling `done` must not leave the thread waiting forever:
-    /// it ends at its next read, here at end of input.
+    /// it ends at its next hand-over, here the second piece.
     @Test func aConsumerThatStopsEarlyDoesNotStrandTheThread() async throws {
+        #expect(try await stopEarly() == .line(Array("a".utf8)))
+    }
+
+    /// The stream's end wakes the thread a moment before the stream refuses pieces, so a piece
+    /// handed over in that moment is taken; the thread must still end, every time.
+    @Test func everyEarlyStopEndsTheThread() async throws {
+        for _ in 0..<5000 {
+            _ = try await stopEarly()
+        }
+    }
+
+    /// Reads "a", "b" and "c" in one chunk, stops after the first piece without calling `done`,
+    /// and requires the thread to end.
+    private func stopEarly() async throws -> LineReader.Piece? {
         let (r, w) = try pipePair()
-        defer { close(r) }
+        defer {
+            close(r)
+            close(w)
+        }
         let (ended, signal) = AsyncStream<Void>.makeStream()
         send(w, "a\nb\nc\n")
         let first = await Task { () -> LineReader.Piece? in
@@ -166,8 +184,7 @@ private func arrives(_ stream: AsyncStream<Void>) async -> Bool {
             for await (piece, _) in stream { return piece }
             return nil
         }.value
-        #expect(first == .line(Array("a".utf8)))
-        close(w)
-        #expect(await arrives(ended))
+        try #require(await ends(ended), "the thread never ended")
+        return first
     }
 }

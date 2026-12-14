@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Splits a byte stream into lines on LF alone (a JSON string may hold a raw NEL, LS or PS, which
 /// a Unicode line reader would take for the end of a line), dropping one CR before the LF.
@@ -90,9 +91,14 @@ extension LineReader {
     ) -> AsyncStream<(Piece, @Sendable () -> Void)> {
         AsyncStream { continuation in
             let handled = DispatchSemaphore(value: 0)
-            // Also wakes a thread waiting on a piece the consumer dropped; the next yield then
-            // reports the stream terminated.
-            continuation.onTermination = { _ in handled.signal() }
+            let stopped = Stopped()
+            // Also wakes a thread waiting on a piece the consumer dropped. It runs before the
+            // stream refuses pieces, so a yield in that moment is still taken: the thread checks
+            // the mark after every wait instead of trusting the next yield's answer.
+            continuation.onTermination = { _ in
+                stopped.mark.store(true, ordering: .sequentiallyConsistent)
+                handled.signal()
+            }
             Thread.detachNewThread {
                 defer { ended() }
                 let done: @Sendable () -> Void = { handled.signal() }
@@ -104,6 +110,7 @@ extension LineReader {
                             return false
                         }
                         handled.wait()
+                        if stopped.mark.load(ordering: .sequentiallyConsistent) { return false }
                     }
                     return true
                 }
@@ -124,4 +131,9 @@ extension LineReader {
             }
         }
     }
+}
+
+/// Set once the stream of `LineReader.pieces` has ended.
+private final class Stopped: Sendable {
+    let mark = Atomic<Bool>(false)
 }
