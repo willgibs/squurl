@@ -433,3 +433,40 @@ test("Quick Look: the ids go to the shell as originals with the index, and closi
     ["shell.quickLook", JSON.stringify({ items: [] })],
   ]);
 });
+
+test("boot: the shell's macOS version is a host fact, once, from the same shell.info", async () => {
+  for (const [info, want] of [
+    ['{"sampleLibrary":false,"macOS":"26.7"}', "26.7"],
+    ['{"sampleLibrary":false}', undefined],
+    ['{"sampleLibrary":false,"macOS":7}', undefined],
+    ['{"sampleLibrary":false,"macOS":""}', undefined],
+  ] as const) {
+    const { bridge, seen } = fakeBridge(async (command) => {
+      if (command === "shell.info") return info;
+      return "{}";
+    });
+    vi.stubGlobal("window", { squurlBridge: bridge });
+    const { host } = await boot();
+    expect(host.macOS).toBe(want);
+    expect(seen.filter(([command]) => command === "shell.info")).toHaveLength(1);
+  }
+  vi.unstubAllGlobals();
+});
+
+test("licenses: the shell's packages as they are; anything else is a refusal", async () => {
+  const pkg = { name: "a", version: "1", license: "MIT", text: "T" };
+  for (const [answer, ok] of [
+    [JSON.stringify({ packages: [pkg] }), true],
+    [JSON.stringify({ packages: [] }), true],
+    [JSON.stringify({ packages: [{ ...pkg, text: 7 }] }), false],
+    [JSON.stringify({ packages: {} }), false],
+    ["not json", false],
+  ] as const) {
+    const { bridge, seen } = fakeBridge(async () => answer);
+    const licenses = macHost(bridge).licenses;
+    expect(licenses).toBeDefined();
+    if (ok) expect(await licenses?.()).toEqual(JSON.parse(answer).packages);
+    else await expect(licenses?.()).rejects.toThrow();
+    expect(seen).toEqual([["shell.licenses", "{}"]]);
+  }
+});

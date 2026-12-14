@@ -154,6 +154,7 @@ public final class ShellHost: NSObject {
             "vibrancy": configuration.vibrancy,
             "devServer": configuration.devServerURL != nil,
             "sampleLibrary": configuration.sampleLibrary,
+            "macOS": macOSVersionText(ProcessInfo.processInfo.operatingSystemVersion),
         ])
     }
 

@@ -286,6 +286,9 @@ public enum ShellSmoke {
                 commands["libraryCopies"] as? String == #"{"copies":[]}"#,
                 text(commands["libraryCopies"]))
             check(
+                "shell.licenses answers at least one package from the app's own Resources",
+                (Int(text(commands["licenses"])) ?? 0) >= 1, text(commands["licenses"]))
+            check(
                 "shell.reveal refuses a path for an id",
                 commands["revealRefused"] as? String == "bad_request",
                 text(commands["revealRefused"]))
@@ -461,6 +464,8 @@ public enum ShellSmoke {
         out.revealLibrary = JSON.stringify(await ask("shell.revealLibrary", { path: "/etc" }));
         out.revealApp = JSON.stringify(await ask("shell.revealApp", {}));
         out.libraryCopies = JSON.stringify(await ask("shell.libraryCopies", {}));
+        const licenses = await ask("shell.licenses", {});
+        out.licenses = licenses.error ?? String(licenses.packages?.length ?? "none");
         // Two changes sent at once, as quick choices are: the later one is the one kept.
         const [, kept] = await Promise.all([
           ask("shell.setPreference", { key: "smoke.check", value: "first" }),
