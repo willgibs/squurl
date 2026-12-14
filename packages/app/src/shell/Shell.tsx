@@ -45,7 +45,9 @@ import {
 } from "react";
 import {
   CollectionsView,
+  hasFile,
   ItemMenu,
+  type ItemMenuActions,
   NewCollectionDialog,
   useCollections,
 } from "../collections/index.ts";
@@ -80,6 +82,7 @@ import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { arrivedWhileClosed, createArrivalRun, seenCounts } from "./arrivals.ts";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
+import { copyPictures } from "./clipboard.ts";
 import { addedWords } from "./details.ts";
 import {
   addedToasts,
@@ -304,6 +307,8 @@ export function Shell({
   const shellRoot = useRef<HTMLDivElement>(null);
   // Set when the focused view opens; focus moves into it once it has rendered.
   const focusDialog = useRef(false);
+  // Set by Rename… in the card's menu: the focused view opens with focus in the title field.
+  const renameNext = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLElement>(null);
   const toasts = useMemo(() => createToastManager(), []);
@@ -815,6 +820,15 @@ export function Shell({
     },
     [client],
   );
+  // Cmd+C and Edit > Copy: the selected saves that have a file (at most 500), as the card's
+  // menu's Copy. The time of the last Cmd+C keeps the copy event it may cause from copying twice.
+  const copiedByKey = useRef(0);
+  const copySelection = useCallback(async () => {
+    const ids = selectedIds().slice(0, 500);
+    const records = await recordsFor(ids);
+    const files = ids.filter((id) => hasFile(records.get(id)));
+    if (files.length > 0) await copyPictures(files);
+  }, [recordsFor, selectedIds]);
   const onItemDragStart = useCallback(
     (info: ItemDragStart<ItemID>, e: PointerEvent): ItemDragSession | undefined => {
       const total = grid.current?.controller.total ?? 0;
@@ -1054,7 +1068,15 @@ export function Shell({
   useLayoutEffect(() => {
     if (focusId && focusDialog.current) {
       focusDialog.current = false;
-      morph.current?.focus();
+      // Rename… in the card's menu: the Inspector's title, its text selected.
+      const title = renameNext.current
+        ? shellRoot.current?.querySelector<HTMLTextAreaElement>(".sq-shell-inspector-title")
+        : null;
+      renameNext.current = false;
+      if (title) {
+        title.focus();
+        title.select();
+      } else morph.current?.focus();
     }
     const root = shellRoot.current;
     if (!root) return;
@@ -1083,6 +1105,67 @@ export function Shell({
   const onOpen = useCallback((id: ItemID) => showFocus(id, "open"), [showFocus]);
 
   const quickLook = useRef(false);
+  // Quick Look of the selection (several), else of the focused card: Space and the card's menu.
+  const openQuickLook = useCallback(() => {
+    const ctl = grid.current?.controller;
+    if (!ctl || !host.quickLook) return;
+    const ids = selectedIds();
+    const focused = ctl.focusIdx >= 0 ? ctl.rows.idAt(ctl.focusIdx) : null;
+    const list = ids.length > 1 ? ids : focused ? [focused] : ids;
+    if (list.length === 0) return;
+    quickLook.current = true;
+    host.quickLook(list.slice(0, 500), Math.max(0, focused ? list.indexOf(focused) : 0));
+  }, [host, selectedIds]);
+
+  // The card's menu's rows that are not collection actions (R17-3 A); each host command is
+  // absent where the host has none.
+  const { copyPicture: hostCopy, share, revealItems, openFile, defaultApp } = host;
+  const menuActions = useMemo<ItemMenuActions>(
+    () => ({
+      open: onOpen,
+      rename: (id) => {
+        renameNext.current = true;
+        onOpen(id);
+      },
+      selectedIds: () => selectedIds().slice(0, 500),
+      records: recordsFor,
+      ...(host.quickLook ? { quickLook: openQuickLook } : {}),
+      ...(hostCopy ? { copy: (ids: readonly ItemID[]) => void copyPictures(ids) } : {}),
+      ...(share ? { share: (what, at) => void share(what, at).catch(() => {}) } : {}),
+      ...(revealItems || reveal
+        ? {
+            reveal: (ids: readonly ItemID[]) => {
+              const shown =
+                ids.length === 1 && reveal ? reveal(ids[0] as ItemID) : revealItems?.(ids);
+              void shown?.catch(
+                () => void toasts.add({ title: "Could not show the file in Finder." }),
+              );
+            },
+          }
+        : {}),
+      ...(openFile
+        ? {
+            openFile: (id: ItemID) =>
+              void openFile(id).catch(() => void toasts.add({ title: "Could not open the file." })),
+          }
+        : {}),
+      ...(defaultApp ? { defaultApp } : {}),
+    }),
+    [
+      onOpen,
+      selectedIds,
+      recordsFor,
+      host.quickLook,
+      openQuickLook,
+      hostCopy,
+      share,
+      revealItems,
+      reveal,
+      openFile,
+      defaultApp,
+      toasts,
+    ],
+  );
 
   // A save chosen in the command palette opens in the focused view from its card. When it is not
   // in this view, the library's All view loads first and it opens once laid out.
@@ -1292,14 +1375,7 @@ export function Shell({
           host.closeQuickLook?.();
           return;
         }
-        const ctl = grid.current?.controller;
-        if (!ctl) return;
-        const ids = selectedIds();
-        const focused = ctl.focusIdx >= 0 ? ctl.rows.idAt(ctl.focusIdx) : null;
-        const list = ids.length > 1 ? ids : focused ? [focused] : ids;
-        if (list.length === 0) return;
-        quickLook.current = true;
-        host.quickLook(list.slice(0, 500), Math.max(0, focused ? list.indexOf(focused) : 0));
+        openQuickLook();
       }
     };
 
@@ -1343,6 +1419,21 @@ export function Shell({
         ctl?.selectAll();
         e.preventDefault();
       } else if (
+        meta &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === "c" &&
+        host.copyPicture &&
+        state.current.selected > 0 &&
+        !state.current.focusId &&
+        (document.getSelection()?.toString() ?? "") === ""
+      ) {
+        // Cmd+C copies the selection's files as the card's menu does; taken, so the menu bar's
+        // Copy is not sent too. A selection with no file copies nothing and says nothing.
+        e.preventDefault();
+        copiedByKey.current = Date.now();
+        void copySelection();
+      } else if (
         (e.key === "Backspace" || e.key === "Delete") &&
         state.current.selected > 0 &&
         state.current.view !== "trash"
@@ -1368,7 +1459,23 @@ export function Shell({
       window.removeEventListener("keydown", onCapture, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
-  }, [closeFocus, host, runAction, selectedIds, step, undoLatest, startCreate]);
+  }, [closeFocus, host, runAction, step, undoLatest, startCreate, openQuickLook, copySelection]);
+
+  // Edit > Copy chosen with the pointer: the window's copy event outside a text field.
+  useEffect(() => {
+    if (!host.copyPicture) return;
+    const onCopy = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (modalOpen() || state.current.mode !== "library" || state.current.selected === 0) return;
+      if (t && (isTextField(t) || t.closest?.("[role='dialog']"))) return;
+      if (state.current.focusId || Date.now() - copiedByKey.current < 500) return;
+      if ((document.getSelection()?.toString() ?? "") !== "") return;
+      e.preventDefault();
+      void copySelection();
+    };
+    window.addEventListener("copy", onCopy);
+    return () => window.removeEventListener("copy", onCopy);
+  }, [host, copySelection]);
 
   // Close Quick Look when the view or mode changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on view and mode changes.
@@ -1869,8 +1976,10 @@ export function Shell({
             collections={snap?.collections ?? []}
             inCollection={inCollection}
             selected={selected}
+            hidden={view === "hidden"}
             onAction={runAction}
             onNewCollection={onNewCollectionFor}
+            actions={menuActions}
           />
         ) : null}
         <TrashQuestion

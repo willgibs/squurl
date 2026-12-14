@@ -99,6 +99,8 @@ export {
   MenuGroupLabel,
   MenuItem,
   MenuSeparator,
+  MenuSubmenu,
+  type MenuSubmenuProps,
   MenuTrigger,
 } from "./components/Menu.tsx";
 export { type ModeItem, ModeSwitcher } from "./components/ModeSwitcher.tsx";

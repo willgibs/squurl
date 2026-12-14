@@ -24,6 +24,25 @@ final class FakeHostEffects: HostEffects {
     }
 
     func reveal(_ file: URL) { revealed.append(file) }
+
+    var copiedFiles: [[URL]] = []
+    var openedFiles: [URL] = []
+    var revealedTogether: [[URL]] = []
+    var appName: String? = "Preview"
+
+    func copy(files: [URL]) -> Bool {
+        copiedFiles.append(files)
+        return !refuse
+    }
+
+    func openFile(_ file: URL) -> Bool {
+        openedFiles.append(file)
+        return !refuse
+    }
+
+    func defaultApp(for file: URL) -> String? { appName }
+
+    func reveal(files: [URL]) { revealedTogether.append(files) }
 }
 
 /// Answers every item with one fixed file, inside a fixed library folder.

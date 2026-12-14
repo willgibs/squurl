@@ -109,6 +109,16 @@
     font-variant-numeric: var(--sq-numeric);
     color: var(--sq-text-secondary);
   }
+  /* A submenu's row: the chevron at the right edge, open while its menu shows. */
+  .sq-menu-chevron {
+    display: inline-flex;
+    margin-left: auto;
+    padding-left: var(--sq-space-4);
+    color: var(--sq-text-secondary);
+  }
+  .sq-menu-item[data-popup-open] {
+    background: var(--sq-fill-current);
+  }
   .sq-menu-check {
     width: 16px;
     display: inline-flex;

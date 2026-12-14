@@ -169,6 +169,26 @@ test("opening, copying and Show in Finder are shell commands that reject when re
   await expect(host.copyText?.("refuse")).rejects.toThrow();
 });
 
+test("the card menu's file commands name items by id, never a path", async () => {
+  const { bridge, seen } = fakeBridge(async (c) =>
+    c === "shell.defaultApp" ? '{"name":"Preview"}' : "{}",
+  );
+  const host = macHost(bridge);
+  const a = "itm_1" as Parameters<NonNullable<typeof host.openFile>>[0];
+  await host.copyPicture?.([a, a]);
+  await host.openFile?.(a);
+  expect(await host.defaultApp?.(a)).toBe("Preview");
+  await host.revealItems?.([a]);
+  await host.share?.({ items: [a], urls: ["https://example.com/"] }, { x: 3, y: 4 });
+  expect(seen.map(([c, p]) => `${c} ${p}`)).toEqual([
+    'shell.copyPicture {"itemIds":["itm_1","itm_1"]}',
+    'shell.openFile {"itemId":"itm_1"}',
+    'shell.defaultApp {"itemId":"itm_1"}',
+    'shell.reveal {"itemIds":["itm_1"]}',
+    'shell.share {"items":[{"id":"itm_1","variant":"original"}],"urls":["https://example.com/"],"x":3,"y":4}',
+  ]);
+});
+
 test("choosing a folder and showing a watched one are shell commands; the page names an id", async () => {
   let answer = '{"path":"/Users/you/Shots"}';
   const { bridge, seen } = fakeBridge(async (command) =>

@@ -105,6 +105,25 @@ export interface HostServices {
   dragOut?(saves: DragOutSaves): Promise<"copy" | "none">;
   /** Shows an item's original file in Finder. Rejects when there is no file to show. */
   reveal?(id: ItemID): Promise<void>;
+  /** Shows the originals of several items in one Finder window. Rejects when one has no file. */
+  revealItems?(ids: readonly ItemID[]): Promise<void>;
+  /**
+   * Puts the originals' files on the system clipboard (1 to 500; one picture: its image data
+   * too). The Mac app's `shell.copyPicture`; absent in a browser. Rejects when one has no file.
+   */
+  copyPicture?(ids: readonly ItemID[]): Promise<void>;
+  /** Opens an item's original in the Mac's default app for it. Rejects when there is no file. */
+  openFile?(id: ItemID): Promise<void>;
+  /** The display name of the app the Mac opens an item's original with; null when none. */
+  defaultApp?(id: ItemID): Promise<string | null>;
+  /**
+   * Shows the system's share picker at a page point, for originals, links and a note's text
+   * (`shell.share`). Resolves once the picker is up; absent in a browser.
+   */
+  share?(
+    what: { items?: readonly ItemID[]; urls?: readonly string[]; text?: string },
+    at: { x: number; y: number },
+  ): Promise<void>;
   /**
    * Shows the library folder in Finder (the Mac app; absent in a browser), or, when the library
    * did not open, whatever is at its place. Rejects when nothing is there.

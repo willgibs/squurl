@@ -22,6 +22,11 @@ type Command =
   | "setAppearance"
   | "licenses"
   | "quickLook"
+  | "copyPicture"
+  | "openFile"
+  | "defaultApp"
+  | "revealItems"
+  | "share"
   | "closeQuickLook"
   | "checkForUpdates"
   | "setAutomaticUpdateChecks"
@@ -51,6 +56,8 @@ declare global {
       folder: string | null;
       /** What `shell.licenses` answers. */
       licenses: LicensePackage[];
+      /** What `defaultApp` answers (the card's menu's "Open in …"); null: no app. */
+      appName: string | null;
     };
     /** The fake host's update state: read it, or set it (as `shell.updateChanged` would). */
     __updateMock?: { state: UpdateState; set(state: UpdateState): void };
@@ -66,6 +73,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     hold: null,
     folder: null,
     licenses: LICENSES,
+    appName: "Preview",
     release() {
       mock.hold = null;
       for (const go of held.splice(0)) go();
@@ -96,6 +104,15 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     // Quick Look never opens: the call is recorded as "<ids joined by a comma>@<index>".
     quickLook: (ids, index) => void run("quickLook", `${ids.join(",")}@${index}`),
     closeQuickLook: () => void run("closeQuickLook", ""),
+    copyPicture: (ids) => run("copyPicture", ids.join(",")),
+    openFile: (id) => run("openFile", id),
+    defaultApp: (id) => run("defaultApp", id).then(() => mock.appName),
+    revealItems: (ids) => run("revealItems", ids.join(",")),
+    share: (what, at) =>
+      run(
+        "share",
+        `${(what.items ?? []).join(",")}|${(what.urls ?? []).join(",")}|${what.text ?? ""}@${Math.round(at.x)},${Math.round(at.y)}`,
+      ),
   };
 }
 

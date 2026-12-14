@@ -114,6 +114,7 @@ test("New collection", async ({ page }) => {
   await openStory(page, "app-collections--playground");
   await page.getByRole("option").nth(0).click();
   await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Add to collection" }).click();
   await page.getByRole("menuitem", { name: "New collection…" }).click();
   const ask = page.getByRole("dialog", { name: "New collection" });
   await expect(ask.getByRole("textbox", { name: "Collection name" })).toBeFocused();

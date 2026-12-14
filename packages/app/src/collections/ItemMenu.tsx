@@ -8,16 +8,20 @@ import {
   DialogClose,
   DialogContent,
   Glass,
+  Icon,
   Menu,
   MenuContent,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
   MenuSeparator,
+  MenuSubmenu,
   modalOpen,
 } from "@squurl/ui";
+import { Check } from "lucide-react";
 import {
   type FormEvent,
+  Fragment,
   type ReactElement,
   type RefObject,
   useCallback,
@@ -29,6 +33,7 @@ import type { GridHandle, ItemDragSession, ItemDragStart } from "../grid/index.t
 import { foundOnPage, linkAddress, openAddress } from "../shell/address.ts";
 import { copyText } from "../shell/clipboard.ts";
 import { plural } from "../shell/messages.ts";
+import { hasFile, menuRows, type RowId } from "./itemMenuRows.ts";
 import { displayName, typedName } from "./names.ts";
 
 /** What the menu and a drop ask the shell to do with the selection. */
@@ -36,6 +41,13 @@ export type CollectionAction =
   | { kind: "collection"; id: CollectionID; name: string }
   | { kind: "uncollect"; id: CollectionID; name: string }
   | { kind: "cover"; id: CollectionID; name: string };
+
+/** What the card's menu asks the shell to do with the selection: the built actions. */
+export type ItemAction =
+  | CollectionAction
+  | { kind: "hide" }
+  | { kind: "unhide" }
+  | { kind: "trash" };
 
 type Grid = RefObject<GridHandle<ItemID, Item> | null>;
 
@@ -53,29 +65,119 @@ function selectFor(grid: Grid, card: HTMLElement): Item | undefined {
   return ctl.record(idx);
 }
 
+/** What the menu's rows do that is not a collection action; the Shell gives them. */
+export interface ItemMenuActions {
+  /** The focused view on this item. */
+  open(id: ItemID): void;
+  /** The Inspector's title field, its text selected, for this item. */
+  rename(id: ItemID): void;
+  /** The selection's ids (at most 500) and their records, read where the grid has none. */
+  selectedIds(): ItemID[];
+  records(ids: readonly ItemID[]): Promise<ReadonlyMap<ItemID, Item>>;
+  /** Each absent where the host has no command for it (a browser). */
+  quickLook?(): void;
+  copy?(ids: readonly ItemID[]): void;
+  share?(
+    what: { items?: readonly ItemID[]; urls?: readonly string[]; text?: string },
+    at: { x: number; y: number },
+  ): void;
+  reveal?(ids: readonly ItemID[]): void;
+  openFile?(id: ItemID): void;
+  defaultApp?(id: ItemID): Promise<string | null>;
+}
+
 export interface ItemMenuProps {
   grid: Grid;
   collections: readonly Collection[];
   /** The collection the grid is showing, if it is showing one. */
   inCollection: Collection | null;
+  /** The Hidden view: Unhide instead of Hide. */
+  hidden?: boolean;
   /** How many items are selected (the menu reads it once open). */
   selected: number;
-  onAction(action: CollectionAction): void;
+  onAction(action: ItemAction): void;
   onNewCollection(): void;
+  actions?: ItemMenuActions;
+}
+
+/** The default app's name per file kind, kept for the session (R17-3 d7). */
+const appNames = new Map<string, string | null>();
+
+/** Several selected: how many have a file, and how many have a file or an address. */
+interface Counts {
+  files: ItemID[];
+  links: string[];
+}
+
+function countsOf(records: ReadonlyMap<ItemID, Item>, ids: readonly ItemID[]): Counts {
+  const files: ItemID[] = [];
+  const links: string[] = [];
+  for (const id of ids) {
+    const r = records.get(id);
+    if (hasFile(r)) files.push(id);
+    else {
+      const link = linkAddress(r);
+      if (link) links.push(link);
+    }
+  }
+  return { files, links };
+}
+
+/** The highlighted row's right edge, where the share picker shows. */
+function rowPoint(): { x: number; y: number } {
+  const row = document.querySelector(".sq-menu-item[data-highlighted]");
+  const r = row?.getBoundingClientRect();
+  return r ? { x: r.right, y: r.top + r.height / 2 } : { x: 0, y: 0 };
 }
 
 export function ItemMenu(p: ItemMenuProps): ReactElement {
   const [anchor, setAnchor] = useState<Element | { getBoundingClientRect(): DOMRect } | null>(null);
   // The item the menu opened on: a link or post among one selected item gets the link's actions.
   const [target, setTarget] = useState<Item | undefined>(undefined);
-  const { grid } = p;
+  const [counts, setCounts] = useState<Counts | null>(null);
+  const [appName, setAppName] = useState<string | null>(null);
+  // A row that moves focus elsewhere (Open, Rename…) keeps the menu from giving it to the grid.
+  const keepFocus = useRef(false);
+  // Each opening's number: an answer for an earlier opening does not reach this one's rows.
+  const openings = useRef(0);
+  const { grid, actions } = p;
+
+  // Each opening reads what the rows need: the selection's records, the default app's name.
+  const opened = useCallback(
+    (item: Item | undefined) => {
+      const opening = ++openings.current;
+      const current = () => opening === openings.current;
+      setTarget(item);
+      setCounts(null);
+      const mime = item?.mime;
+      setAppName(mime ? (appNames.get(mime) ?? null) : null);
+      if (!actions) return;
+      const ids = actions.selectedIds();
+      if (ids.length > 1) {
+        void actions.records(ids).then((records) => {
+          if (current()) setCounts(countsOf(records, ids));
+        });
+      } else if (item && hasFile(item) && actions.defaultApp && actions.openFile) {
+        const key = item.mime ?? "";
+        if (mime && appNames.has(mime)) return;
+        void actions
+          .defaultApp(item.id)
+          .then((name) => {
+            if (key) appNames.set(key, name);
+            if (current()) setAppName(name);
+          })
+          .catch(() => {});
+      }
+    },
+    [actions],
+  );
 
   useEffect(() => {
     const onContext = (e: MouseEvent) => {
       const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(CARD);
       if (!card) return;
       e.preventDefault();
-      setTarget(selectFor(grid, card));
+      opened(selectFor(grid, card));
       const { clientX: x, clientY: y } = e;
       setAnchor({ getBoundingClientRect: () => new DOMRect(x, y, 0, 0) });
     };
@@ -84,7 +186,7 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(CARD);
       if (!card) return;
       e.preventDefault();
-      setTarget(selectFor(grid, card));
+      opened(selectFor(grid, card));
       setAnchor(card);
     };
     document.addEventListener("contextmenu", onContext);
@@ -93,17 +195,162 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       document.removeEventListener("contextmenu", onContext);
       document.removeEventListener("keydown", onKey);
     };
-  }, [grid]);
+  }, [grid, opened]);
 
-  const others = p.collections.filter((c) => c.id !== p.inCollection?.id);
   const close = useCallback(() => setAnchor(null), []);
-  const act = (a: CollectionAction) => {
+  const act = (a: ItemAction) => {
     close();
     p.onAction(a);
   };
   const here = p.inCollection;
-  const link = p.selected === 1 ? linkAddress(target) : undefined;
-  const page = link ? foundOnPage(target) : undefined;
+  const one = p.selected === 1 ? target : undefined;
+  const link = linkAddress(one);
+  const { label, groups } = menuRows({
+    count: p.selected,
+    item: one,
+    here,
+    hidden: p.hidden ?? false,
+    host: {
+      quickLook: !!actions?.quickLook,
+      copy: !!actions?.copy,
+      share: !!actions?.share,
+      reveal: !!actions?.reveal,
+      openFile: !!actions?.openFile,
+    },
+    files: counts ? counts.files.length : null,
+    shareable: counts ? counts.files.length + counts.links.length : null,
+    appName,
+  });
+  const run = (id: RowId) => {
+    const item = one;
+    const at = id === "share" ? rowPoint() : { x: 0, y: 0 };
+    if (id === "open" || id === "rename") keepFocus.current = true;
+    close();
+    switch (id) {
+      case "open":
+        if (item) actions?.open(item.id);
+        else {
+          const first = actions?.selectedIds()[0];
+          if (first) actions?.open(first);
+        }
+        return;
+      case "rename":
+        if (item) actions?.rename(item.id);
+        return;
+      case "openLink":
+        if (link) openAddress(link);
+        return;
+      case "openPage": {
+        const page = foundOnPage(item);
+        if (page) openAddress(page);
+        return;
+      }
+      case "quickLook":
+        actions?.quickLook?.();
+        return;
+      case "copy":
+        actions?.copy?.(item ? [item.id] : (counts?.files ?? []));
+        return;
+      case "copyLink":
+        if (link) void copyText(link);
+        return;
+      case "share":
+        if (item) {
+          actions?.share?.(
+            hasFile(item)
+              ? { items: [item.id] }
+              : link
+                ? { urls: [link] }
+                : { text: item.note ?? "" },
+            at,
+          );
+        } else if (counts) {
+          actions?.share?.(
+            {
+              ...(counts.files.length ? { items: counts.files } : {}),
+              ...(counts.links.length ? { urls: counts.links } : {}),
+            },
+            at,
+          );
+        }
+        return;
+      case "reveal":
+        actions?.reveal?.(item ? [item.id] : (counts?.files ?? []));
+        return;
+      case "openIn":
+        if (item) actions?.openFile?.(item.id);
+        return;
+      case "hide":
+      case "unhide":
+      case "trash":
+        p.onAction({ kind: id });
+        return;
+      case "uncollect":
+        if (here) p.onAction({ kind: "uncollect", id: here.id, name: displayName(here) });
+        return;
+      case "cover":
+        if (here) p.onAction({ kind: "cover", id: here.id, name: displayName(here) });
+        return;
+      case "add":
+        return;
+    }
+  };
+  // One item: a check on each collection it is in; choosing a checked one takes it out.
+  const inIds = p.selected === 1 && one ? new Set(one.collectionIds) : null;
+  const tick = (on: boolean) => (
+    <span className="sq-menu-check" aria-hidden="true">
+      {on ? <Icon icon={Check} size={14} /> : null}
+    </span>
+  );
+  const addMenu = (
+    <MenuSubmenu key="add" label="Add to collection">
+      {p.collections.map((c) => {
+        const on = inIds?.has(c.id) ?? false;
+        const name = displayName(c);
+        return (
+          <MenuItem
+            key={c.id}
+            icon={tick(on)}
+            label={name}
+            {...(inIds ? { checked: on, checkbox: true } : {})}
+            onClick={() => act({ kind: on ? "uncollect" : "collection", id: c.id, name })}
+          >
+            {name}
+          </MenuItem>
+        );
+      })}
+      {p.collections.length > 0 ? <MenuSeparator /> : null}
+      <MenuItem
+        icon={tick(false)}
+        onClick={() => {
+          // The dialog takes focus; the menu must not give it to the grid after.
+          keepFocus.current = true;
+          close();
+          p.onNewCollection();
+        }}
+      >
+        New collection…
+      </MenuItem>
+    </MenuSubmenu>
+  );
+  const rowsShown = groups.map((rows, i) => (
+    <Fragment key={rows[0]?.id}>
+      {i > 0 ? <MenuSeparator /> : null}
+      {rows.map((row) =>
+        row.id === "add" ? (
+          addMenu
+        ) : (
+          <MenuItem
+            key={row.id}
+            {...(row.shortcut ? { shortcut: row.shortcut } : {})}
+            onClick={() => run(row.id)}
+          >
+            {row.text}
+          </MenuItem>
+        ),
+      )}
+    </Fragment>
+  ));
   return (
     <Menu
       open={anchor !== null}
@@ -116,56 +363,19 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
           anchor={anchor}
           label={plural(p.selected, "selected item")}
           finalFocus={() => {
-            grid.current?.focus();
+            if (keepFocus.current) keepFocus.current = false;
+            else grid.current?.focus();
             return false;
           }}
         >
-          {link ? (
-            <>
-              <MenuItem onClick={() => openAddress(link)}>Open link</MenuItem>
-              {page ? (
-                <MenuItem onClick={() => openAddress(page)}>Open page it was found on</MenuItem>
-              ) : null}
-              <MenuItem onClick={() => void copyText(link)}>Copy link address</MenuItem>
-              <MenuSeparator />
-            </>
-          ) : null}
-          <MenuGroup>
-            <MenuGroupLabel>Add to collection</MenuGroupLabel>
-            {others.map((c) => (
-              <MenuItem
-                key={c.id}
-                onClick={() => act({ kind: "collection", id: c.id, name: displayName(c) })}
-              >
-                {displayName(c)}
-              </MenuItem>
-            ))}
-            <MenuItem
-              onClick={() => {
-                close();
-                p.onNewCollection();
-              }}
-            >
-              New collection…
-            </MenuItem>
-          </MenuGroup>
-          {here ? (
-            <>
-              <MenuSeparator />
-              <MenuItem
-                onClick={() => act({ kind: "uncollect", id: here.id, name: displayName(here) })}
-              >
-                Remove from {displayName(here)}
-              </MenuItem>
-              {p.selected === 1 ? (
-                <MenuItem
-                  onClick={() => act({ kind: "cover", id: here.id, name: displayName(here) })}
-                >
-                  Use as cover
-                </MenuItem>
-              ) : null}
-            </>
-          ) : null}
+          {label ? (
+            <MenuGroup>
+              <MenuGroupLabel>{label}</MenuGroupLabel>
+              {rowsShown}
+            </MenuGroup>
+          ) : (
+            rowsShown
+          )}
         </MenuContent>
       ) : null}
     </Menu>
