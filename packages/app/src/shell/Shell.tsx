@@ -231,6 +231,9 @@ const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
 
 /** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
+/** The window buttons' centers, from the window's top: on the toolbar's line, or the counter's. */
+const TOOLBAR_LINE = 32;
+const FOCUS_COUNTER_LINE = 32;
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
 /** Board R13-2 w1: over the days, the agent that moved it there, after the 12 px acorn. */
 const trashedByOf = (item: Item): string | null => trashedByLine(item.trashedBy);
@@ -548,13 +551,9 @@ export function Shell({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleRail]);
   // The menu bar: a chosen item runs the registry's command of its id, if available now (its
-  // titles and states: `useMenuBar` below). The window buttons sit on the toolbar's line while
-  // the rail is hidden (the board's 32: the toolbar's top plus half its height).
+  // titles and states: `useMenuBar` below).
   const { onMenuCommand, setMenuItems, setWindowButtons } = host;
   useEffect(() => onMenuCommand?.((id) => void paletteCommands.run(id)), [onMenuCommand]);
-  useEffect(() => {
-    setWindowButtons?.(railHidden ? 32 : null);
-  }, [setWindowButtons, railHidden]);
   const revealApp = host.revealApp;
   const onShowApp = useMemo(
     () => (revealApp ? () => void revealApp().catch(() => {}) : undefined),
@@ -580,6 +579,13 @@ export function Shell({
   const closed = useRef(false);
   closed.current = snap?.status === "error";
   const [focusId, setFocusId] = useState<ItemID | null>(null);
+  // The window buttons sit on the toolbar's line while the rail is hidden (the board's 32: the
+  // toolbar's top plus half its height), and on the focused view's counter line while it is open
+  // (FX4 decision 12: its top, 12, plus half its 40); back to what was asked before as it closes.
+  const focusOpen = focusId !== null;
+  useEffect(() => {
+    setWindowButtons?.(focusOpen ? FOCUS_COUNTER_LINE : railHidden ? TOOLBAR_LINE : null);
+  }, [setWindowButtons, railHidden, focusOpen]);
   const [focusItem, setFocusItem] = useState<Item | null>(null);
   // Under 832 the Inspector is aside and the picture takes the focused view (round 15, B).
   const inspector = useInspectorPlace(shellRoot, focusId !== null);

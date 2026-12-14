@@ -4,6 +4,10 @@
  */
 
 .sq-shell {
+  /* Where the first control after the window's own buttons starts (the Mac app): the hidden
+     rail's toggle, and the focused view's counter under `data-window-controls`. */
+  --sq-window-controls-end: 84px;
+
   position: fixed;
   inset: 0;
   overflow: hidden;
@@ -44,7 +48,7 @@
 .sq-shell-rail-show {
   position: absolute;
   top: var(--sq-toolbar-top);
-  left: 84px;
+  left: var(--sq-window-controls-end);
   z-index: 3;
   display: inline-flex;
   align-items: center;
@@ -1476,6 +1480,11 @@
 }
 .sq-focus-counter {
   left: 12px;
+}
+/* The Mac app draws its window buttons over the focused view's top left: the counter starts after
+   them, where the hidden rail's toggle does (FX4 decision 12). */
+.sq-shell[data-window-controls] .sq-focus-counter {
+  left: var(--sq-window-controls-end);
 }
 .sq-focus-zoom {
   right: 12px;

@@ -9,6 +9,13 @@ import { MockLibrary } from "@squurl/core-mock";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
 
+declare global {
+  interface Window {
+    /** Test hook: each place the window buttons' centers were asked for (`setWindowButtons`). */
+    __windowButtons?: (number | null)[];
+  }
+}
+
 const svg = (w: number, h: number, body: string) =>
   `data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`,
@@ -189,6 +196,8 @@ interface Setup {
   over?: boolean;
   /** The picture saved under a long title, with twelve tags. */
   long?: boolean;
+  /** The Mac app's host: it draws its window buttons at the top left and moves them on asking. */
+  windowControls?: boolean;
 }
 
 // Invented for Squurl: a title that wraps in the Inspector's head, and twelve tags.
@@ -250,7 +259,12 @@ function FocusStory(setup: Setup): ReactElement {
   const [{ client, host }] = useState(() => {
     const library = new MockLibrary({ items: 0, seed: 5 });
     const urls = new Map<string, string>();
+    const buttons: (number | null)[] = [];
+    if (setup.windowControls) window.__windowButtons = buttons;
     const host: HostServices = {
+      ...(setup.windowControls
+        ? { windowControls: true, setWindowButtons: (y: number | null) => void buttons.push(y) }
+        : {}),
       mediaUrl: (it: Item) => {
         const title = (it.title === LONG_TITLE ? "Stripes and squares" : (it.title ?? "")) as Title;
         if (!(title in PICTURES) && !(title in UNSIZED)) return undefined;
@@ -312,6 +326,10 @@ export default {
 } satisfies Meta<typeof FocusStory>;
 type Story = StoryObj<typeof FocusStory>;
 
+/** In the Mac app (its window buttons not drawn here): the counter starts after the buttons. */
+export const FocusedWithWindowControls: Story = {
+  args: { item: "Harbor poster", show: "fit", windowControls: true },
+};
 /** At Fit, with the counter and the zoom capsule (R10-1 w1). */
 export const AtFit: Story = { args: { item: "Harbor poster", show: "fit" } };
 /** Two seconds after the pointer stops: only the item and the Inspector (R10-1 w3). */
