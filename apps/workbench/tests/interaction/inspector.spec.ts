@@ -378,6 +378,23 @@ test("the title by the rename rule: leaving saves a change, Escape puts back, em
   await expect(title).toHaveAttribute("placeholder", "Untitled");
 });
 
+test("the title stops at 500, and leaving it untouched keeps the stored title", async ({
+  page,
+}) => {
+  const title = panel(page).getByRole("textbox", { name: "Title" });
+  const details = panel(page).getByRole("heading", { name: "Details" });
+  const before = (await stored(page)).title;
+  await title.click();
+  await details.click();
+  await expect(title).not.toBeFocused();
+  expect((await stored(page)).title).toBe(before);
+  await title.click();
+  await title.fill("t".repeat(600));
+  await expect(title).toHaveValue("t".repeat(500));
+  await details.click();
+  await expect.poll(async () => (await stored(page)).title).toBe("t".repeat(500));
+});
+
 test("the panel scrolls as one, the title row stays and takes a hairline", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 520 });
   const head = panel(page).locator(".sq-shell-inspector-head");

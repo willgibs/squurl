@@ -197,6 +197,35 @@ test("a held Return in the field sends once", async ({ page }) => {
   expect(await sent(page, "tags.rename")).toBe(1);
 });
 
+test("after a held Return is let go, the next Return keeps", async ({ page }) => {
+  await open(page);
+  await pencil(page, "blue").click();
+  await field(page, "blue").fill("grid");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(settings(page).getByRole("alert")).toContainText("There’s already a tag named");
+  await field(page, "blue").fill("navy");
+  await page.keyboard.press("Enter");
+  await expect(row(page, "navy")).toBeVisible();
+  expect(await sent(page, "tags.rename")).toBe(1);
+});
+
+test("a name over 100 is cut when the field is left, and focus stays where Tab took it", async ({
+  page,
+}) => {
+  await open(page);
+  await pencil(page, "blue").click();
+  await field(page, "blue").fill("n".repeat(140));
+  await page.keyboard.press("Tab");
+  await expect(settings(page).locator(".sq-tags-field")).toHaveCount(0);
+  await expect
+    .poll(async () => (await tags(page)).some((t) => t.name === "n".repeat(100)))
+    .toBe(true);
+  expect(await sent(page, "tags.rename")).toBe(1);
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? "BODY")).not.toBe("BODY");
+});
+
 test("the core's name_taken refusal shows the same sentence; another refusal a notice", async ({
   page,
 }) => {
