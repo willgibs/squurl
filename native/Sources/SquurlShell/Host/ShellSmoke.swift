@@ -154,16 +154,20 @@ public enum ShellSmoke {
             NSApplication.shared.sendAction(action, to: item.target, from: item)
         }
         run("mode.collections")
+        // Go checks the page that shows and dims neither (FX3 decision 8).
         let switched = await settle {
-            actions.pageStates["mode.collections"]?.enabled == false
+            actions.pageStates["mode.collections"]?.checked == true
+                && actions.pageStates["mode.library"]?.checked == false
+                && actions.pageStates["mode.collections"]?.enabled == true
                 && actions.pageStates["mode.library"]?.enabled == true
         }
         check(
-            "Go › Collections by its action: Collections disabled, Library enabled", switched,
-            "collections \(actions.pageStates["mode.collections"]?.enabled.description ?? "?"), "
-                + "library \(actions.pageStates["mode.library"]?.enabled.description ?? "?")")
+            "Go › Collections by its action: Collections checked, Library not, both enabled",
+            switched,
+            "collections \(actions.pageStates["mode.collections"].map(\.checked).description), "
+                + "library \(actions.pageStates["mode.library"].map(\.checked).description)")
         run("mode.library")
-        _ = await settle { actions.pageStates["mode.library"]?.enabled == false }
+        _ = await settle { actions.pageStates["mode.library"]?.checked == true }
     }
 
     nonisolated public static func begin(_ name: String) { step.withLock { $0 = name } }
