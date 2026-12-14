@@ -10,12 +10,13 @@ import {
   SidebarRail,
 } from "@squurl/ui";
 import { EyeOff, Inbox, LayoutGrid, type LucideIcon, Trash2 } from "lucide-react";
-import { memo, type ReactElement } from "react";
+import { memo, type ReactElement, useRef } from "react";
 import { displayName, fullName } from "../collections/names.ts";
 import { collectionDot, plural } from "./messages.ts";
 import { PlaceNote } from "./PlaceNote.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
+import { useFoldedReading, useFootEdge } from "./railFoot.ts";
 import type { BarAction } from "./SelectionBar.tsx";
 import { UpdateNote } from "./UpdateNote.tsx";
 import type { UpdateNoteView } from "./updates.ts";
@@ -103,6 +104,10 @@ function ordered(collections: readonly Collection[]): Collection[] {
 
 export const Rail = memo(function Rail(props: RailProps): ReactElement {
   const { view, onView } = props;
+  const listRef = useRef<HTMLDivElement>(null);
+  const footRef = useRef<HTMLDivElement>(null);
+  const folded = useFoldedReading(listRef, footRef, Boolean(props.reading));
+  useFootEdge(listRef, footRef, props.collections.length);
   const row = (v: { id: FixedView; label: string }) => (
     <RailLink
       key={v.id}
@@ -128,7 +133,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
       </RailHeader>
       <RailNav label="Library views">
         {/* Board R11-2: the list scrolls when collections are many; the two bins stay at the foot. */}
-        <div className="sq-shell-rail-list" data-drop-scroll="">
+        <div className="sq-shell-rail-list" data-drop-scroll="" ref={listRef}>
           <div className="sq-shell-rail-views">{FIXED_VIEWS.map(row)}</div>
           {props.collections.length > 0 ? (
             <>
@@ -171,9 +176,11 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
             </>
           ) : null}
         </div>
-        <div className="sq-shell-rail-foot">
+        <div className="sq-shell-rail-foot" ref={footRef}>
+          {/* The note that passes sits above the one that stays (the update, or the place; the
+              two never show together): a note that appears never moves one already there. */}
+          {props.reading ? <ReadingNote reading={props.reading} folded={folded} /> : null}
           {props.temporaryPlace ? <PlaceNote onShow={props.onShowApp} /> : null}
-          {props.reading ? <ReadingNote reading={props.reading} /> : null}
           {props.update ? <UpdateNote key={props.update.key} note={props.update} /> : null}
           {FOOT_VIEWS.map(row)}
         </div>
