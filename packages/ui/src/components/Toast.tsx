@@ -63,16 +63,32 @@ const cleanRun = (run: string): string => {
  * run between them, and inside them, is cleaned, so a stray isolate or override is still removed.
  */
 export function cleanToastText(text: string): string {
-  return text
+  const kept = text
     .split(/(\u2068[^\u2068\u2069]*\u2069)/u)
-    .map((part) =>
-      part.length >= 2 && part.startsWith("\u2068") && part.endsWith("\u2069")
-        ? `\u2068${cleanRun(part.slice(1, -1)).trim()}\u2069`
-        : cleanRun(part),
-    )
-    .join("")
-    .replace(/ {2,}/gu, " ")
-    .trim();
+    .map((part) => {
+      if (!(part.length >= 2 && part.startsWith("\u2068") && part.endsWith("\u2069"))) {
+        return cleanRun(part);
+      }
+      // An isolate around nothing is itself nothing anyone sees: it goes.
+      const name = cleanRun(part.slice(1, -1)).trim();
+      return name ? `\u2068${name}\u2069` : "";
+    })
+    .join("");
+  // The one rule cuts a run of combining marks after three, as if the isolates were not there,
+  // so marks split across a pair's edges cannot stack higher than they could without one.
+  let marks = 0;
+  let out = "";
+  for (const ch of kept) {
+    if (ch === "\u2068" || ch === "\u2069") out += ch;
+    else if (/\p{M}/u.test(ch)) {
+      marks += 1;
+      if (marks <= 3) out += ch;
+    } else {
+      marks = 0;
+      out += ch;
+    }
+  }
+  return out.replaceAll("⁨⁩", "").replace(/ {2,}/gu, " ").trim();
 }
 
 const clean = (node: ReactNode): ReactNode =>

@@ -67,4 +67,23 @@ describe("ToastItem", () => {
     // A stray isolate, with no pair, goes as the one rule says.
     expect(cleanToastText(`one ${PDI}two${FSI} three`)).toBe("one two three");
   });
+
+  it("keeps nothing of hostile isolates but balanced pairs around something", () => {
+    const FSI = String.fromCharCode(0x2068);
+    const PDI = String.fromCharCode(0x2069);
+    const LRO = String.fromCharCode(0x202d);
+    // Nested: the inner pair stays, the outer marks go. Reversed and unpaired marks go.
+    expect(cleanToastText(`x${FSI}a${FSI}b${PDI}c${PDI}y`)).toBe(`xa${FSI}b${PDI}cy`);
+    expect(cleanToastText(`x${PDI}a${FSI}y`)).toBe("xay");
+    expect(cleanToastText(`${FSI.repeat(200)}n${PDI.repeat(200)}`)).toBe(`${FSI}n${PDI}`);
+    // Other isolates and overrides, inside a pair or out, go.
+    expect(cleanToastText(`a⁦b⁧c${LRO}${FSI}d${RLO}e${PDI}`)).toBe(`abc${FSI}de${PDI}`);
+    // A pair around nothing goes, and leaves one space.
+    expect(cleanToastText(`a ${FSI}${PDI} ${FSI} ${RLO}${PDI} b`)).toBe("a b");
+    // Marks split across a pair's edges are cut after three, as without the pair.
+    const M = "́";
+    expect(cleanToastText(`x${M}${M}${FSI}${M}${M}${PDI}${M}${M}`)).toBe(
+      `x${M}${M}${FSI}${M}${PDI}`,
+    );
+  });
 });
