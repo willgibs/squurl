@@ -1,25 +1,39 @@
 // The app shell: the rail, the floating toolbar, the grid, the selection bar, the focused view
 // and every state around them, wired to the Core API through @squurl/data.
-import type { ActivityID, Collection, Item, ItemID, ItemKind, Tag } from "@squurl/api/types";
-import type { CoreClient } from "@squurl/core-client";
+import type {
+  ActivityID,
+  Collection,
+  Item,
+  ItemID,
+  ItemKind,
+  ItemSort,
+  SimilarState,
+  Tag,
+} from "@squurl/api/types";
+import { type CoreClient, CoreError } from "@squurl/core-client";
 import {
   type AddReport,
+  addCondition,
   addFiles,
   addLinks,
   addPaths,
   addTag,
   addToCollection,
-  affectsQuery,
   type Condition,
   changeState,
   deleteForever,
   emptyTrash,
   type IngestFile,
   type IngestLink,
+  LIKE_FIRST,
   type LibraryStoreOptions,
+  likeEnd,
+  likeOf,
   PartialChangeError,
+  removeCondition,
   removeFromCollection,
   removeTag,
+  SimilarQuery,
   searchWords,
   undo,
   updateCollection,
@@ -98,7 +112,9 @@ import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
-import { tagName as cleanTagName, itemLabel } from "./labels.ts";
+import type { SimilarSource } from "./InspectorSimilar.tsx";
+import { LikeEndLine } from "./LikeEnd.tsx";
+import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { daysLeft, deletedForever, plural, TRASH_LINE } from "./messages.ts";
 import { takeOpenedFiles } from "./opened.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
@@ -133,6 +149,7 @@ import {
   tagOf,
   tagView,
   type ViewId,
+  type ViewOrder,
   viewedCaption,
   viewLine,
 } from "./views.ts";
@@ -298,7 +315,73 @@ export function Shell({
     () => (mode === "library" ? queryFor(view, text, order, kinds, chipFilter) : null),
     [mode, view, text, order, kinds, chipFilter],
   );
-  const query = useItemQuery(client, viewQuery);
+  // More like this (round 14, R14-1 A): a "Like" chip makes the grid the pictures nearest to
+  // one, the other conditions narrowing them. "Show 50 more" and another order are this chip's
+  // own: a new chip starts at the 50 nearest, most alike first.
+  const like = likeOf(conditions.chips);
+  const [likeAsk, setLikeAsk] = useState<{ id: ItemID; limit: number; sort: ItemSort | null }>();
+  const likeQ = useMemo(
+    () =>
+      like === null
+        ? null
+        : likeAsk?.id === like
+          ? likeAsk
+          : { id: like, limit: LIKE_FIRST, sort: null },
+    [like, likeAsk],
+  );
+  // The limit is not part of the query's key: Show 50 more asks again in place (below).
+  const query = useItemQuery(client, viewQuery, likeQ);
+  const shownOrder = likeQ ? likeQ.sort : order;
+  const [likeAnswer, setLikeAnswer] = useState<{
+    state: SimilarState;
+    got: number;
+    asked: number;
+  } | null>(null);
+  useEffect(() => {
+    setLikeAnswer(null);
+    if (!(query instanceof SimilarQuery)) return;
+    return query.subscribeState(() => {
+      if (query.state)
+        setLikeAnswer({ state: query.state, got: query.got, asked: query.like.limit });
+    });
+  }, [query]);
+  useEffect(() => {
+    if (query instanceof SimilarQuery && likeQ) void query.more(likeQ.limit).catch(() => {});
+  }, [query, likeQ]);
+  // The picture the chip stands for: its title and image for the chip. Trashed or deleted
+  // meanwhile, the chip goes and the search goes on with what is left (decision 8).
+  const [likeItem, setLikeItem] = useState<Item | null>(null);
+  const chipsNow = useRef(conditions.chips);
+  chipsNow.current = conditions.chips;
+  const clearLike = conditions.setChips;
+  useEffect(() => {
+    setLikeItem(null);
+    if (like === null) return;
+    let live = true;
+    const gone = () => {
+      if (live) clearLike(removeCondition(chipsNow.current, { type: "like", id: like }));
+    };
+    const read = () =>
+      void client.call("items.get", { ids: [like] }).then(
+        (r) => {
+          const item = r.items[0];
+          if (!live) return;
+          if (!item || item.trashedAt) gone();
+          else setLikeItem(item);
+        },
+        (e) => {
+          if (e instanceof CoreError && e.code === "NOT_FOUND") gone();
+        },
+      );
+    read();
+    const off = store?.onItemsChanged((c) => {
+      if (c.truncated || c.itemIds.includes(like)) read();
+    });
+    return () => {
+      live = false;
+      off?.();
+    };
+  }, [client, store, like, clearLike]);
   const pictureNotes = usePictureCaptions(client, viewQuery?.filter.text ?? "");
 
   const grid = useRef<GridHandle<ItemID, Item>>(null);
@@ -400,7 +483,7 @@ export function Shell({
   useEffect(() => {
     if (!store || !query) return;
     return store.onItemsChanged((change) => {
-      if (affectsQuery(query.query.filter, change.entities)) void query.refresh().catch(() => {});
+      if (query.affectedBy(change.entities)) void query.refresh().catch(() => {});
       // A truncated change lists only some of the items it touched: any record may be stale.
       grid.current?.controller.invalidateRecords(change.truncated ? "all" : change.itemIds);
       if (focusId && (change.truncated || change.itemIds.includes(focusId))) {
@@ -624,9 +707,36 @@ export function Shell({
   }, [toastTitle, updates, toasts]);
   // "Manage tags…" at the foot of the Inspector's and the search's lists of tags (R16-2).
   const manageTags = useCallback(() => settings.current?.open("tags"), []);
+  const likeChip = useMemo(
+    () =>
+      likeItem
+        ? {
+            // Titles are untrusted (pages and agents write them): cleaned as every name is.
+            title: cleanName(likeItem.title) || null,
+            src: withVersion(
+              host.mediaUrl(likeItem, "card"),
+              store?.mediaVersion(likeItem.id) ?? 0,
+            ),
+            color:
+              likeItem.color == null
+                ? "var(--sq-fill-control)"
+                : `#${likeItem.color.toString(16).padStart(6, "0")}`,
+          }
+        : null,
+    [likeItem, host, store],
+  );
   const searchConditions = useMemo(
-    () => ({ ...conditions.props, onManageTags: manageTags }),
-    [conditions.props, manageTags],
+    () => ({ ...conditions.props, onManageTags: manageTags, like: likeChip }),
+    [conditions.props, manageTags, likeChip],
+  );
+  // Under a "Like" chip the View menu's Order holds "Most alike" first; another order re-sorts
+  // the same set and leaves the window's stored order as it was (decision 7).
+  const onOrder = useCallback(
+    (o: ViewOrder) => {
+      if (likeQ) setLikeAsk({ ...likeQ, sort: o === "alike" ? null : o });
+      else if (o !== "alike") setOrder(o);
+    },
+    [likeQ, setOrder],
   );
   const setAgentsOpen = agents.setOpen;
   const openAgentsPage = useCallback(() => {
@@ -1038,8 +1148,8 @@ export function Shell({
   );
 
   const showFocus = useCallback(
-    (id: ItemID, how: "open" | "go") => {
-      const rec = recordOf(id);
+    (id: ItemID, how: "open" | "go", known?: Item) => {
+      const rec = known ?? recordOf(id);
       // The card's image stands in if the focus image cannot be shown.
       const card = rec ? mediaOf(rec, "card") : undefined;
       const src = rec ? (mediaOf(rec, "focus") ?? card ?? "") : "";
@@ -1104,6 +1214,33 @@ export function Shell({
 
   const onOpen = useCallback((id: ItemID) => showFocus(id, "open"), [showFocus]);
 
+  // More like this, from the card's menu or the Inspector: the grid shows the pictures nearest
+  // to this one as a search, with a "Like" chip (one at a time; asking again replaces it).
+  const moreLike = useCallback(
+    (id: ItemID) => {
+      if (focusShown.current) closeFocus();
+      setLikeAsk({ id, limit: LIKE_FIRST, sort: null });
+      clearChips(addCondition(chipsNow.current, { type: "like", id }));
+    },
+    [closeFocus, clearChips],
+  );
+  // The Inspector's four nearest (decision 3): the library, not the window's search.
+  const similarSection = useMemo<SimilarSource>(
+    () => ({
+      load: async (id) => {
+        const near = await client.call("items.similar", { id, limit: 4 });
+        if (near.rows.length === 0) return [];
+        const got = await client.call("items.get", { ids: near.rows.map((r) => r[0]) });
+        const byId = new Map(got.items.map((i) => [i.id, i]));
+        return near.rows.flatMap((r) => byId.get(r[0]) ?? []);
+      },
+      srcOf: (item) => mediaOf(item, "card"),
+      onOpen: (item) => showFocus(item.id, "go", item),
+      onMore: moreLike,
+    }),
+    [client, mediaOf, showFocus, moreLike],
+  );
+
   const quickLook = useRef(false);
   // Quick Look of the selection (several), else of the focused card: Space and the card's menu.
   const openQuickLook = useCallback(() => {
@@ -1150,8 +1287,10 @@ export function Shell({
           }
         : {}),
       ...(defaultApp ? { defaultApp } : {}),
+      moreLike,
     }),
     [
+      moreLike,
       onOpen,
       selectedIds,
       recordsFor,
@@ -1840,6 +1979,13 @@ export function Shell({
   const lineShown =
     !inTrash || (status.state === "ready" && !error && (status.total > 0 || narrowed));
 
+  // The end of a "More like this" grid (decisions 6 and 8); the reading note's count, if any.
+  const reading = snap?.reading ? snap.reading.total - snap.reading.done : null;
+  const likeLine =
+    mode === "library" && likeQ && likeAnswer && status.state === "ready" && !error
+      ? likeEnd(likeAnswer.asked, likeAnswer.got, likeAnswer.state, reading)
+      : null;
+
   return (
     <ToastProvider toastManager={toasts} aboveSelectionBar={selected > 0}>
       <div
@@ -1892,7 +2038,7 @@ export function Shell({
               // NOT DRAWN: the Trash ordered by Most viewed keeps the Trash's own caption.
               {...(inTrash
                 ? { captionOf: trashCaption, captionIcon: CLOCK }
-                : viewQuery?.sort === "most_viewed"
+                : shownOrder === "most_viewed"
                   ? { captionOf: viewedOf, captionIcon: VIEWED }
                   : {})}
               noteOf={pictureNotes.noteOf}
@@ -1904,6 +2050,13 @@ export function Shell({
               onOpen={onOpen}
               // Dragging is offered in every view but the Trash (an item is restored first).
               {...(inTrash ? {} : { onItemDragStart })}
+            />
+          ) : null}
+          {likeLine ? (
+            <LikeEndLine
+              end={likeLine}
+              area={area}
+              onMore={(limit) => likeQ && setLikeAsk({ ...likeQ, limit })}
             />
           ) : null}
           {overlay}
@@ -1930,8 +2083,9 @@ export function Shell({
             searchRef={searchRef}
             size={size}
             onSize={setSize}
-            order={order}
-            onOrder={setOrder}
+            order={likeQ ? (likeQ.sort ?? "alike") : order}
+            onOrder={onOrder}
+            alike={likeQ !== null}
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}
@@ -2035,6 +2189,7 @@ export function Shell({
               edits={inspectorEdits}
               onReveal={onReveal}
               imageTexts={store?.imageTexts}
+              similar={similarSection}
               onClose={closeFocus}
             />
           ) : null}

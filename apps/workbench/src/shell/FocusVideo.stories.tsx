@@ -116,6 +116,19 @@ function move(x: number, y: number): void {
 }
 
 /** A poster for the grid and the morph: the clip's first frame, drawn once. */
+/** A GIF's first frame as a still: a moving thumbnail (the Inspector's Similar) never settles. */
+async function firstFrameOf(src: string): Promise<string> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  c.getContext("2d")?.drawImage(img, 0, 0);
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+  return blob ? URL.createObjectURL(blob) : src;
+}
+
 async function posterOf(src: string): Promise<string> {
   const v = document.createElement("video");
   v.muted = true;
@@ -296,7 +309,8 @@ function VideoStory(setup: Setup): ReactElement {
       for (const title of titles) {
         const s: Sample = SAMPLES[title];
         const blob = URL.createObjectURL(await (await fetch(s.url)).blob());
-        const still = s.kind === "video" ? await posterOf(blob) : blob;
+        const still =
+          s.kind === "video" ? await posterOf(blob) : s.broken ? blob : await firstFrameOf(blob);
         // A few bytes no engine plays, made here: no damaged file is kept in git.
         const play =
           s.broken === "bytes"

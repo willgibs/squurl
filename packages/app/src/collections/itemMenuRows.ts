@@ -1,6 +1,7 @@
 // Which rows the card's menu holds, and in which groups (design round 17, R17-3 A). Kept apart
 // from the component so each case (a picture, a link, several, a browser) is a plain test.
 import type { Collection, Item } from "@squurl/api/types";
+import { hasPicture } from "@squurl/data";
 import { foundOnPage, linkAddress } from "../shell/address.ts";
 import { plural } from "../shell/messages.ts";
 import { displayName } from "./names.ts";
@@ -10,6 +11,7 @@ export type RowId =
   | "openLink"
   | "openPage"
   | "quickLook"
+  | "moreLike"
   | "copy"
   | "copyLink"
   | "share"
@@ -36,6 +38,8 @@ export interface MenuHost {
   share: boolean;
   reveal: boolean;
   openFile: boolean;
+  /** The window can show the pictures nearest to one (More like this). */
+  similar: boolean;
 }
 
 export interface MenuCase {
@@ -98,9 +102,12 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
   const rename = when(item !== undefined, { id: "rename", text: "Rename…" });
   const copyLink = when(link !== undefined, { id: "copyLink", text: "Copy link address" });
   const open: Row = { id: "open", text: "Open" };
+  // Round 14 (R14-1) and round 17 (R17-3): its own group after Open and Quick Look.
+  const like = when(c.host.similar && hasPicture(item), { id: "moreLike", text: "More like this" });
   if (file || item === undefined) {
     groups = [
       [open, ...when(c.host.quickLook, QUICK_LOOK)],
+      like,
       [...when(c.host.copy && file, COPY), ...copyLink, ...when(c.host.share && file, SHARE)],
       [
         ...when(c.host.reveal && file, REVEAL),
@@ -120,6 +127,7 @@ export function menuRows(c: MenuCase): { label?: string; groups: Row[][] } {
         ...when(page !== undefined, { id: "openPage", text: "Open page it was found on" }),
         ...when(c.host.quickLook, QUICK_LOOK),
       ],
+      like,
       [...copyLink, ...when(c.host.share && shareable, SHARE)],
       [ADD, ...here, ...rename],
       [hide, TRASH],

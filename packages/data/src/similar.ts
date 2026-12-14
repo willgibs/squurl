@@ -1,0 +1,156 @@
+// More like this (design round 14, R14-1 A): the pictures nearest to one, as the grid's list.
+// `items.similar` answers at most 200 rows in one call, nearest first, with no cursor, so the
+// list is one call; "Show 50 more" asks again with a larger limit. The other conditions are the
+// call's filter. Another order re-sorts the same set by the records' fields.
+import { SIMILAR_LIMIT_DEFAULT, SIMILAR_LIMIT_MAX } from "@squurl/api/limits";
+import type {
+  ChangeEntity,
+  Item,
+  ItemID,
+  ItemSort,
+  ItemsQueryResult,
+  LayoutRow,
+  SimilarState,
+} from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
+import { chunk, LIMITS } from "./limits.ts";
+import { ItemQuery, type ViewQuery } from "./query.ts";
+
+/** The first ask, each step of "Show 50 more", and the most the core answers. */
+export const LIKE_FIRST = SIMILAR_LIMIT_DEFAULT;
+export const LIKE_STEP = 50;
+export const LIKE_MOST = SIMILAR_LIMIT_MAX;
+
+const PICTURE_KINDS: readonly Item["kind"][] = ["image", "gif", "video"];
+
+/**
+ * Whether an item has a picture to compare: it has media (an item with no `mime` is a note or a
+ * link without a preview; a picture, GIF or video always has one, though the mock's sample
+ * saves leave `mime` out) and its picture could be read (`analysis` is not `failed`).
+ */
+export function hasPicture(item: Item | undefined): boolean {
+  if (!item || item.analysis === "failed") return false;
+  return !!item.mime || PICTURE_KINDS.includes(item.kind);
+}
+
+/** What the list asks for: the picture, how many, and the order (null: most alike first). */
+export interface LikeAsk {
+  id: ItemID;
+  limit: number;
+  sort: ItemSort | null;
+}
+
+/** The line at the grid's end and the limit "Show 50 more" asks for (null: no button). */
+export interface LikeEnd {
+  text: string;
+  more: number | null;
+}
+
+/**
+ * The end line for `got` rows of `asked`, by the answer's state; `reading` is the count of
+ * pictures still being read (the reading note's), null when unknown. Null with no rows: the grid
+ * shows the built "No results" instead.
+ */
+export function likeEnd(
+  asked: number,
+  got: number,
+  state: SimilarState,
+  reading: number | null,
+): LikeEnd | null {
+  if (got === 0) return null;
+  const full = got >= asked;
+  const more = full && asked < LIKE_MOST ? Math.min(asked + LIKE_STEP, LIKE_MOST) : null;
+  let text: string;
+  if (state === "pending") {
+    text =
+      reading !== null && reading > 0
+        ? `Squurl is still reading ${reading.toLocaleString("en-US")} ${reading === 1 ? "picture" : "pictures"}. More may appear.`
+        : "Squurl is still reading pictures. More may appear.";
+  } else if (full && asked >= LIKE_MOST) text = "That’s as far as it goes.";
+  else if (got === 1) text = "This is the 1 picture that looks most like it.";
+  else text = `These are the ${got} pictures that look most like it.`;
+  return { text, more };
+}
+
+/** The rows in another order: newest or oldest added, or most viewed; ties keep the nearest first. */
+export function sortRows(
+  rows: readonly LayoutRow[],
+  records: ReadonlyMap<ItemID, Item>,
+  sort: ItemSort,
+): LayoutRow[] {
+  const key = (r: LayoutRow): number => {
+    const item = records.get(r[0]);
+    if (!item) return Number.NEGATIVE_INFINITY;
+    if (sort === "most_viewed") return item.viewCount;
+    const t = Date.parse(item.addedAt);
+    return sort === "oldest" ? -t : t;
+  };
+  return [...rows].sort((a, b) => key(b) - key(a));
+}
+
+/** One "More like this" list, shaped as the grid's live query. */
+export class SimilarQuery extends ItemQuery {
+  /** The core's last answer: `ready`, `pending` or `none`; null until it has answered. */
+  state: SimilarState | null = null;
+  /** How many rows the last answer held. */
+  got = 0;
+  private readonly stateListeners = new Set<() => void>();
+
+  constructor(
+    client: CoreClient,
+    query: ViewQuery,
+    /** What it asks; "Show 50 more" raises the limit in place (`more`). */
+    public like: LikeAsk,
+  ) {
+    super(client, query);
+  }
+
+  /** Asks again with a larger limit; the new rows replace the old, the grid kept where it is. */
+  more(limit: number): Promise<void> {
+    if (limit === this.like.limit) return Promise.resolve();
+    this.like = { ...this.like, limit };
+    return this.refresh();
+  }
+
+  protected override async fetchPage(): Promise<ItemsQueryResult> {
+    const res = await this.client.call("items.similar", {
+      id: this.like.id,
+      limit: this.like.limit,
+      filter: this.query.filter,
+    });
+    const rows = this.like.sort ? await this.sorted(res.rows, this.like.sort) : res.rows;
+    this.state = res.state;
+    this.got = rows.length;
+    for (const l of this.stateListeners) l();
+    return { rows, total: rows.length, cursor: null };
+  }
+
+  private async sorted(rows: readonly LayoutRow[], sort: ItemSort): Promise<LayoutRow[]> {
+    const records = new Map<ItemID, Item>();
+    const ids = rows.map((r) => r[0]);
+    const parts = chunk(ids, LIMITS.getIds).filter((p) => p.length > 0);
+    for (const res of await Promise.all(
+      parts.map((part) => this.client.call("items.get", { ids: part })),
+    )) {
+      for (const item of res.items) records.set(item.id, item);
+    }
+    return sortRows(rows, records, sort);
+  }
+
+  /** While pictures are still being read, `analysis.ready` (text in the feed) asks again. */
+  override affectedBy(entities: readonly ChangeEntity[]): boolean {
+    if (this.state === "pending" && entities.includes("item_text")) return true;
+    return super.affectedBy(entities);
+  }
+
+  /** Called after each answer of the core (the end line follows its state and rows). */
+  subscribeState(listener: () => void): () => void {
+    this.stateListeners.add(listener);
+    return () => this.stateListeners.delete(listener);
+  }
+
+  override dispose(): void {
+    this.stateListeners.clear();
+    super.dispose();
+  }
+}

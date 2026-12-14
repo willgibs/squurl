@@ -136,6 +136,17 @@ export {
   type ReadingProgress,
   systemClock,
 } from "./reading.ts";
+export {
+  hasPicture,
+  LIKE_FIRST,
+  LIKE_MOST,
+  LIKE_STEP,
+  type LikeAsk,
+  type LikeEnd,
+  likeEnd,
+  SimilarQuery,
+  sortRows,
+} from "./similar.ts";
 export { type AgentClock, markWorking, WORKING_MS } from "./working.ts";
 
 /** Stable query keys, one per Core API command and input. */

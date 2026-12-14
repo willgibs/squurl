@@ -4,13 +4,21 @@ import { type MenuCase, type MenuHost, menuRows } from "./itemMenuRows.ts";
 
 const item = (extra: Partial<Item>): Item =>
   ({ id: "itm_1", kind: "image", mime: "image/png", collectionIds: [], ...extra }) as Item;
-const mac: MenuHost = { quickLook: true, copy: true, share: true, reveal: true, openFile: true };
+const mac: MenuHost = {
+  quickLook: true,
+  copy: true,
+  share: true,
+  reveal: true,
+  openFile: true,
+  similar: false,
+};
 const browser: MenuHost = {
   quickLook: false,
   copy: false,
   share: false,
   reveal: false,
   openFile: false,
+  similar: false,
 };
 const interiors = { id: "col_1", name: "Interiors" } as Collection;
 
@@ -172,5 +180,36 @@ describe("the card's menu", () => {
       "Hide",
       "Move to Trash (⌘⌫)",
     ]);
+  });
+});
+
+describe("More like this", () => {
+  const like = { ...mac, similar: true };
+  test("its own group after Open and Quick Look, for one picture", () => {
+    expect(shown({ host: like }).slice(0, 6)).toEqual([
+      "Open",
+      "Quick Look (Space)",
+      "—",
+      "More like this",
+      "—",
+      "Copy (⌘C)",
+    ]);
+  });
+  test("a link with a preview has it; a note, a link without one and a failed picture do not", () => {
+    const link = item({ kind: "url", url: "https://example.com", mime: "image/jpeg" });
+    expect(shown({ host: like, item: link })).toContain("More like this");
+    expect(shown({ host: like, item: item({ kind: "note", mime: undefined }) })).not.toContain(
+      "More like this",
+    );
+    expect(shown({ host: like, item: item({ kind: "url", mime: undefined }) })).not.toContain(
+      "More like this",
+    );
+    expect(shown({ host: like, item: item({ analysis: "failed" }) })).not.toContain(
+      "More like this",
+    );
+  });
+  test("absent when several are selected, or while the record has not arrived", () => {
+    expect(shown({ host: like, count: 3, files: 3, shareable: 3 })).not.toContain("More like this");
+    expect(shown({ host: like, item: undefined })).not.toContain("More like this");
   });
 });

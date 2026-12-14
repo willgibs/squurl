@@ -444,6 +444,24 @@
   /* Above the grid's scroller, which covers the area, so the line's action takes clicks. */
   z-index: 1;
 }
+/* Round 14 (R14-1 w4): the end of a "More like this" grid, 32 px under the last cards, inside
+   the grid's scroller; its padding is the room under it. */
+.sq-shell-like-end {
+  position: absolute;
+  left: var(--sq-grid-gutter);
+  right: var(--sq-grid-gutter);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 32px;
+  font: var(--sq-type-ui);
+  color: var(--sq-text-secondary);
+  text-align: center;
+}
+.sq-shell-like-end > p {
+  margin: 0;
+}
 /* Board R11-1 w1: the view's action (Empty Trash…) at the right, inset as the words are. */
 .sq-shell-view-line > .sq-button {
   margin-left: auto;
@@ -1769,6 +1787,26 @@
 .sq-shell-search-chip > .sq-rail-mosaic {
   flex: none;
 }
+/* The "Like" chip's picture (round 14, w3): 18 px, shown whole on its own color; the img class
+   also serves the Inspector's Similar pictures. */
+.sq-shell-search-chip:has(.sq-shell-search-chip-thumb) {
+  padding-left: 4px;
+}
+.sq-shell-search-chip-thumb {
+  flex: none;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-shell-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .sq-search > .sq-shell-kind-chip {
   flex: none;
 }
@@ -2156,4 +2194,34 @@
     font: var(--sq-type-body);
     color: var(--sq-text-secondary);
   }
+}
+
+/* The Inspector's "Similar" (round 14, w2; recipes §6 .similar): four columns, 8 px apart, each
+   picture shown whole at 64 px on its own color, "More like this" at the title's right. */
+.sq-shell-similar > h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sq-space-2);
+}
+.sq-shell-similar > h3 > .sq-shell-link {
+  font: var(--sq-type-caption);
+}
+.sq-shell-similar-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.sq-shell-similar-grid > button {
+  display: block;
+  min-width: 0;
+  height: 64px;
+  border-radius: var(--sq-radius-row);
+  overflow: hidden;
+  background: var(--sq-fill-control);
+  box-shadow: inset 0 0 0 0.5px var(--sq-line-divider);
+}
+.sq-shell-similar-grid > button:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring);
 }
