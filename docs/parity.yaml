@@ -30,7 +30,7 @@ rows:
       - "a preview of the page behind a link"
     lane: ui
     status: done
-    note: "A pasted picture, a file or one web address (round 17, R17-2 b: saved as a link, \"Added a link\") is tested. The real pasteboard from a browser is a hand check for Will, NOT PROVEN BY A SCRIPT."
+    note: 'A pasted picture, a file or one web address (round 17, R17-2 b: saved as a link, "Added a link") is tested. The real pasteboard from a browser is a hand check for Will, NOT PROVEN BY A SCRIPT.'
     tests:
       - native/Tests/SquurlShellTests/FileIntakeTests.swift
       - apps/mac-ui/src/hosts.test.ts
