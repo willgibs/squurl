@@ -90,6 +90,12 @@ export interface MasonryGridProps<Id, R> {
   noteOf?(id: Id): GridNote | null;
   /** The ids of the mounted cards, after each change: what the core is asked about. */
   onVisibleIds?(ids: readonly Id[]): void;
+  /**
+   * The save's file is missing (lane MF1, board R14-3): the card's picture fades and goes gray,
+   * and `missingIcon` rests in a round glass mark at its bottom left.
+   */
+  missingOf?(id: Id): boolean;
+  missingIcon?: ReactNode;
   options?: Partial<Omit<GridOptions, "columns" | "reducedMotion">>;
   /** Defaults to the `prefers-reduced-motion` media query. */
   reducedMotion?: boolean;
@@ -166,6 +172,8 @@ interface CardProps<Id, R> {
   setSize: number;
   /** Being dragged: the card stays as a faded place. */
   held: boolean;
+  missing: boolean;
+  missingIcon: ReactNode;
 }
 
 function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
@@ -191,12 +199,14 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
       tabIndex={p.tabStop ? 0 : -1}
       data-idx={idx}
       data-held={p.held ? "" : undefined}
+      data-missing={p.missing ? "" : undefined}
       className="sq-grid-card"
       style={{
         transform: `translate(${p.x}px, ${p.y}px)`,
         width: p.w,
         height: p.h,
-        backgroundColor: p.color || undefined,
+        // A missing file's faded picture shows the window behind it, not the placeholder color.
+        backgroundColor: (!p.missing && p.color) || undefined,
         visibility: p.hidden ? "hidden" : undefined,
       }}
     >
@@ -244,6 +254,12 @@ function CardImpl<Id, R>(p: CardProps<Id, R>): ReactElement {
               <span>{p.caption}</span>
             </>
           )}
+        </span>
+      ) : null}
+      {p.missing ? (
+        // After the caption, which hides it while shown (grid.css).
+        <span className="sq-glass sq-grid-missing" data-material="chip" aria-hidden="true">
+          {p.missingIcon}
         </span>
       ) : null}
       {p.selected ? (
@@ -616,6 +632,7 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
   const captionLeadOf = props.captionLeadOf;
   const noteOf = props.noteOf;
   const imageOf = props.imageOf;
+  const missingOf = props.missingOf;
   const lasso = ctl.lassoBox();
   const empty = ctl.visible.length === 0;
 
@@ -694,6 +711,8 @@ export function MasonryGrid<Id, R>(props: MasonryGridProps<Id, R>): ReactElement
                 note={noteOf?.(id) ?? null}
                 setSize={ctl.total}
                 held={held?.has(id) ?? false}
+                missing={missingOf?.(id) ?? false}
+                missingIcon={props.missingIcon}
               />
             );
           })}

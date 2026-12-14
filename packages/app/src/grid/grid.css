@@ -80,6 +80,35 @@
   filter: none;
 }
 
+/* A save whose file is missing (lane MF1, board R14-3): its thumbnail faded and gray over the
+ * window, not over the placeholder color, and the missing glyph in a round glass mark at rest. */
+.sq-grid-card[data-missing] {
+  background-color: transparent;
+}
+.sq-grid-card[data-missing] > img[data-loaded] {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.sq-grid-missing {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  pointer-events: none;
+}
+/* A caption in the mark's place covers it: at rest (a note), or while shown on hover or focus. */
+.sq-card-source:not(.sq-grid-caption) + .sq-grid-missing,
+.sq-grid-card:is(:hover, :focus-visible, [data-preview~="hover"])
+  > .sq-grid-caption
+  + .sq-grid-missing {
+  opacity: 0;
+}
+
 /* Screen-reader only: the polite selection announcement. */
 .sq-grid-live {
   position: absolute;
