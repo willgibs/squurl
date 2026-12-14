@@ -295,6 +295,9 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
   } else if (show === "swatchMenu") {
     // A swatch's menu, as by a right-click: Copy and "Show items of this color" (round 14).
     const swatch = await until(() => panel.querySelector<HTMLElement>(".sq-shell-palette button"));
+    // The panel has finished coming in, so the menu opens at the same place every time.
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+    await new Promise((r) => requestAnimationFrame(r));
     const r = swatch.getBoundingClientRect();
     swatch.dispatchEvent(
       new MouseEvent("contextmenu", {
