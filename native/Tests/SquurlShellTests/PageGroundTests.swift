@@ -58,6 +58,7 @@ import WebKit
             configuration: WKWebViewConfiguration(), title: "t", vibrancy: false,
             placementFile: nil)
         #expect(controller.window.backgroundColor == PageGround.color)
+        #expect(controller.webView.underPageBackgroundColor == PageGround.color)
         #expect((controller.webView.value(forKey: "drawsBackground") as? Bool) == false)
         #expect(controller.window.contentView === controller.webView)
     }
