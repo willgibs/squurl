@@ -156,7 +156,9 @@ test("the page reads again when the extension connects", async ({ page }) => {
 });
 
 test("rows follow the core's order and show its names as text", async ({ page }) => {
-  const long = `Browser ${"with a very long name ".repeat(8)}end`;
+  // Past the contract's 64 characters (the mock does not hold it) the helper cuts with an ellipsis,
+  // and the direction override is cleaned away.
+  const cut = "Browser with a very long name with a very long name with a very…";
   await open(page, () => {
     const lib = window.__settingsMock?.library;
     if (!lib) return;
@@ -168,12 +170,7 @@ test("rows follow the core's order and show its names as text", async ({ page })
     ];
   });
   const names = settings(page).locator(".sq-browser-row .sq-settings-row-title");
-  await expect(names).toHaveText([
-    "Google Chrome",
-    `<img src=x>${String.fromCharCode(0x202e)}evil`,
-    "Brave",
-    long,
-  ]);
+  await expect(names).toHaveText(["Google Chrome", "<img src=x>evil", "Brave", cut]);
   await expect(settings(page).locator(".sq-browser-row img")).toHaveCount(0);
   // What a screen reader says for a switch: its role, its name and whether it is on.
   await expect(chrome(page)).toMatchAriaSnapshot(`- switch "Google Chrome, extension" [checked]`);

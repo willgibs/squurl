@@ -210,9 +210,11 @@ test("in the narrowest About the version line breaks only between its two facts"
   expect(second.height).toBeLessThan(24);
   const sameLine = Math.abs(second.top - first.top) < 4;
   expect(sameLine || Math.abs(second.left - left) < 1).toBe(true);
-  await expect(settings(page).locator(".sq-settings-about-version")).toContainText(
-    "Version 1.0.0 (214) · free, and stays on this Mac",
-  );
+  // The version and the build are isolated (U+2068 ... U+2069); the words are as built.
+  const words = await settings(page)
+    .locator(".sq-settings-about-version")
+    .evaluate((el) => (el.textContent ?? "").replace(/[\u2066-\u2069]/g, ""));
+  expect(words).toBe("Version 1.0.0 (214) · free, and stays on this Mac");
 });
 
 test("a license reads in paragraphs: no line of the text begins with an indent", async ({
