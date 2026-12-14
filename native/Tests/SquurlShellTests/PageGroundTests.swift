@@ -14,7 +14,8 @@ import WebKit
             contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
                 .appending(path: "../../../packages/tokens/src/tokens.css"), encoding: .utf8)
         let block = try #require(css.range(of: marker))
-        let rest = css[block.upperBound...]
+        // Only this block: a block without its own ground never reads the next block's.
+        let rest = css[block.upperBound...].prefix(while: { $0 != "}" })
         let line = try #require(rest.range(of: "--sq-ground:"))
         var text = rest[line.upperBound...].prefix(while: { $0 != ";" })
             .trimmingCharacters(in: .whitespaces)
