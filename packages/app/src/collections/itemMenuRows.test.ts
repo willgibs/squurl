@@ -1,0 +1,176 @@
+import type { Collection, Item } from "@squurl/api/types";
+import { describe, expect, test } from "vitest";
+import { type MenuCase, type MenuHost, menuRows } from "./itemMenuRows.ts";
+
+const item = (extra: Partial<Item>): Item =>
+  ({ id: "itm_1", kind: "image", mime: "image/png", collectionIds: [], ...extra }) as Item;
+const mac: MenuHost = { quickLook: true, copy: true, share: true, reveal: true, openFile: true };
+const browser: MenuHost = {
+  quickLook: false,
+  copy: false,
+  share: false,
+  reveal: false,
+  openFile: false,
+};
+const interiors = { id: "col_1", name: "Interiors" } as Collection;
+
+const base: MenuCase = {
+  count: 1,
+  item: item({}),
+  here: null,
+  hidden: false,
+  host: mac,
+  files: null,
+  shareable: null,
+  appName: "Preview",
+};
+
+/** The menu as text: rows by name with their shortcut, "—" for a separator, "#" a label. */
+function shown(c: Partial<MenuCase>): string[] {
+  const { label, groups } = menuRows({ ...base, ...c });
+  const out: string[] = label ? [`# ${label}`] : [];
+  groups.forEach((rows, i) => {
+    if (i > 0) out.push("—");
+    for (const r of rows) out.push(r.shortcut ? `${r.text} (${r.shortcut})` : r.text);
+  });
+  return out;
+}
+
+describe("the card's menu", () => {
+  test("one picture: the board's rows, in its order and groups", () => {
+    expect(shown({})).toEqual([
+      "Open",
+      "Quick Look (Space)",
+      "—",
+      "Copy (⌘C)",
+      "Share…",
+      "—",
+      "Show in Finder",
+      "Open in Preview",
+      "—",
+      "Add to collection",
+      "Rename…",
+      "—",
+      "Hide",
+      "Move to Trash (⌘⌫)",
+    ]);
+  });
+
+  test("one video names its own app, and an unknown app reads Open in default app", () => {
+    expect(shown({ item: item({ kind: "video" }), appName: "QuickTime Player" })).toContain(
+      "Open in QuickTime Player",
+    );
+    expect(shown({ appName: null })).toContain("Open in default app");
+  });
+
+  test("one link with the page it was found on, and without", () => {
+    const link = item({
+      kind: "url",
+      url: "https://example.com/a",
+      sourceUrl: "https://example.com/blog",
+    });
+    expect(shown({ item: link })).toEqual([
+      "Open",
+      "Open link",
+      "Open page it was found on",
+      "Quick Look (Space)",
+      "—",
+      "Copy link address",
+      "Share…",
+      "—",
+      "Add to collection",
+      "Rename…",
+      "—",
+      "Hide",
+      "Move to Trash (⌘⌫)",
+    ]);
+    const bare = item({ kind: "post", url: "https://example.com/a" });
+    expect(shown({ item: bare })).not.toContain("Open page it was found on");
+    expect(shown({ item: bare })).toContain("Open link");
+  });
+
+  test("one note: no address rows and no file rows", () => {
+    expect(shown({ item: item({ kind: "note", note: "Look at the margins" }) })).toEqual([
+      "Open",
+      "Quick Look (Space)",
+      "—",
+      "Share…",
+      "—",
+      "Add to collection",
+      "Rename…",
+      "—",
+      "Hide",
+      "Move to Trash (⌘⌫)",
+    ]);
+  });
+
+  test("inside a collection: Remove from and Use as cover after Add to collection", () => {
+    const rows = shown({ here: interiors });
+    const at = rows.indexOf("Add to collection");
+    expect(rows.slice(at, at + 4)).toEqual([
+      "Add to collection",
+      "Remove from Interiors",
+      "Use as cover",
+      "Rename…",
+    ]);
+  });
+
+  test("in Hidden: Unhide instead of Hide", () => {
+    const rows = shown({ hidden: true });
+    expect(rows).toContain("Unhide");
+    expect(rows).not.toContain("Hide");
+  });
+
+  test("three selected: the label, and no row that means one item", () => {
+    expect(shown({ count: 3, item: undefined, here: interiors, files: 2, shareable: 3 })).toEqual([
+      "# 3 items",
+      "Quick Look (Space)",
+      "—",
+      "Copy (⌘C)",
+      "Share…",
+      "—",
+      "Show in Finder",
+      "—",
+      "Add to collection",
+      "Remove from Interiors",
+      "—",
+      "Hide",
+      "Move to Trash (⌘⌫)",
+    ]);
+  });
+
+  test("three with no file among them: no Copy and no Show in Finder", () => {
+    const rows = shown({ count: 3, item: undefined, files: 0, shareable: 2 });
+    expect(rows).not.toContain("Copy (⌘C)");
+    expect(rows).not.toContain("Show in Finder");
+    expect(rows).toContain("Share…");
+    // Until the records are read, neither shows.
+    expect(shown({ count: 3, item: undefined })).not.toContain("Copy (⌘C)");
+  });
+
+  test("in a browser: the rows a host command does are absent", () => {
+    expect(shown({ host: browser })).toEqual([
+      "Open",
+      "—",
+      "Add to collection",
+      "Rename…",
+      "—",
+      "Hide",
+      "Move to Trash (⌘⌫)",
+    ]);
+  });
+
+  test("while the record has not arrived: only the rows that need none", () => {
+    expect(shown({ item: undefined, here: interiors })).toEqual([
+      "Open",
+      "Quick Look (Space)",
+      "—",
+      "Add to collection",
+      "Remove from Interiors",
+      "Use as cover",
+      "—",
+      "Hide",
+      "Move to Trash (⌘⌫)",
+    ]);
+  });
+});

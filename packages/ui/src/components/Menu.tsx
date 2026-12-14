@@ -86,6 +86,11 @@ export interface MenuItemProps {
    * item becomes a menuitemcheckbox, picking it leaves the menu open, and a double click acts once.
    */
   multiple?: boolean;
+  /**
+   * With `checked` and not `multiple`: a menuitemcheckbox that still closes the menu when picked
+   * (a collection the item is in, in "Add to collection").
+   */
+  checkbox?: boolean;
 }
 
 export function MenuItem({
@@ -97,6 +102,7 @@ export function MenuItem({
   label,
   checked,
   multiple = false,
+  checkbox = false,
 }: MenuItemProps): ReactElement {
   // The second click of a double click on an item that stays open would undo the first.
   const once =
@@ -122,7 +128,10 @@ export function MenuItem({
       {...(label ? { label } : {})}
       {...(checked === undefined
         ? {}
-        : { role: multiple ? "menuitemcheckbox" : "menuitemradio", "aria-checked": checked })}
+        : {
+            role: multiple || checkbox ? "menuitemcheckbox" : "menuitemradio",
+            "aria-checked": checked,
+          })}
     >
       {icon}
       <span className="sq-menu-label">{children}</span>
