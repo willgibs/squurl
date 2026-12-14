@@ -242,11 +242,11 @@ public enum MainMenu {
         [page("palette.open", "Command Palette…", "k")],
     ]
 
-    /// Go: the window's two screens (Library has no key: "1" is the focused view's), then the
-    /// rail's places in the rail's order.
     /// Help's page items, after What's New: the sample library, tried and left (round 14).
     static let helpItems: [PageItem] = [page("library.sample", "Sample Library")]
 
+    /// Go: the window's two screens (Library has no key: "1" is the focused view's), then the
+    /// rail's places in the rail's order.
     static let goItems: [[PageItem]] = [
         [page("mode.library", "Library"), page("mode.collections", "Collections", "2")],
         [
