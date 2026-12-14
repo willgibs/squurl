@@ -1,0 +1,4 @@
+- AsyncStream's cancel runs `onTermination` before it marks the stream finished: a thread woken by that handler can still `yield` and get `.enqueued`. Never take the next yield's answer as "the consumer is gone"; set your own mark in the handler and check it after every wait.
+- A late-ending stream test may hide a thread that never ends at all: probe with a copy of the code and record each yield's answer before blaming the machine's load.
+- Cancelling a task runs its cancellation handlers while the runtime holds that task's status, so that task cannot get past its handler until they return; a resume-before-cleanup fault shows only on a path that finishes from another task (a timer).
+- To force an order without a product hook, block inside the work's `onCancel` until the caller has looked (with a short bound); before the fix the caller looks first every time.
