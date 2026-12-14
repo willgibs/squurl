@@ -41,8 +41,9 @@ extension LibraryStore {
         else { return nil }
         var info = stat()
         guard lstat(destination.path, &info) != 0, errno == ENOENT else { return nil }
+        if let hook = putBackWillRename.withLock({ $0 }) { await hook() }
         do {
-            return try await Self.fileWork { () throws -> PutBack? in
+            let placed = try await Self.fileWork { () throws -> PutBack? in
                 let folder = destination.deletingLastPathComponent()
                 try FileManager.default.createDirectory(
                     at: folder, withIntermediateDirectories: true)
@@ -59,6 +60,19 @@ extension LibraryStore {
                 }
                 return try Self.renameExclusively(temporary, to: destination) ? .restored : nil
             }
+            guard placed == .restored, let path else { return placed }
+            // Delete forever may have committed, and its pass found nothing, between the read
+            // and the rename. Under the one writer its commit takes: a row still there means
+            // its commit comes after and its own pass removes the file; a row gone means the
+            // file placed here is removed now.
+            let kept = try await pool.write { db in
+                try Bool.fetchOne(
+                    db, sql: "SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)",
+                    arguments: [id.rawValue]) ?? false
+            }
+            if kept { return .restored }
+            _ = Self.removeInsideLibrary(path, package, accepts: .original(id: id.rawValue))
+            return nil
         } catch {
             let error = error as NSError
             return .failed(

@@ -17,6 +17,21 @@ extension LibraryStore {
         force: Bool = false, tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
         context: MutationContext? = nil
     ) async throws -> (outcomes: [UpsertOutcome], activity: ActivityID?) {
+        let (outcomes, activity, _) = try await upsertReportingPutBacks(
+            system: system, records, collection: collection, force: force,
+            tagOrigin: tagOrigin, measure: measure, context: context)
+        return (outcomes, activity)
+    }
+
+    /// `upsert`, also answering the lost originals its records put back (or failed to), so the
+    /// host treats them as it treats an add's: one rule for a put-back, whoever makes it.
+    public func upsertReportingPutBacks(
+        system: String, _ records: [UpsertInput], collection: CollectionID? = nil,
+        force: Bool = false, tagOrigin: TagOrigin = .user, measure: MediaMeasure? = nil,
+        context: MutationContext? = nil
+    ) async throws -> (
+        outcomes: [UpsertOutcome], activity: ActivityID?, putBacks: [(id: ItemID, result: PutBack)]
+    ) {
         var prepared: [Result<PreparedItem, StoreError>] = []
         for record in records { prepared.append(await prepare(record.item, measure: measure)) }
         let ready = prepared
@@ -58,7 +73,8 @@ extension LibraryStore {
             for case .success(let item) in ready where !inserted.contains(item.id) {
                 if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }
             }
-            return (outcomes, activity)
+            let putBacks = ready.compactMap { try? $0.get().putBack }
+            return (outcomes, activity, putBacks)
         } catch {
             for case .success(let item) in ready {
                 if let copied = item.copied { try? FileManager.default.removeItem(at: copied) }

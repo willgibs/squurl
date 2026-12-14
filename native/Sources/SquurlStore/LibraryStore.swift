@@ -36,6 +36,8 @@ public final class LibraryStore: Sendable {
     let pool: DatabasePool
     /// What the pass at open did, kept until the host reads it once.
     let openingExpiry = Mutex<ExpiryOutcome?>(nil)
+    /// Test seam: run by a put-back between its read of the row and its rename. Internal only.
+    let putBackWillRename = Mutex<(@Sendable () async -> Void)?>(nil)
     let clock: @Sendable () -> Date
     let lock: LibraryLock
     /// When the last write was committed, so the periodic daily snapshot can wait out a burst.
