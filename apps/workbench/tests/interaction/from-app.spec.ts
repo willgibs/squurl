@@ -53,17 +53,25 @@ async function adds(page: Page, app: string, counts: number[]): Promise<void> {
   );
 }
 
+/** The app's five quiet seconds pass on the page's clock: its capsule goes. */
+async function idle(page: Page): Promise<void> {
+  await page.clock.runFor(5100);
+  await expect(page.locator(".sq-agent-capsule")).toHaveCount(0);
+}
+
 async function opened(page: Page, counts: number[]): Promise<void> {
   // Wide enough that the chips beside the words do not fold behind "+N".
   await page.setViewportSize({ width: 1600, height: 900 });
+  await page.clock.install();
   await openStory(page, LIVE);
   await page.evaluate(() => void window.__agentsMock?.app("Claude Desktop"));
   await adds(page, "Claude Desktop", counts);
-  // While the app works its capsule keeps the search narrow and the chip folds behind "+1".
+  // While the app works its capsule keeps the search narrow and the chip folds behind "+1":
+  // the five seconds after its last command pass on the page's clock, not the test's.
+  await idle(page);
   await expect(row(page, "Interiors").locator(".sq-shell-rail-dot")).not.toHaveAttribute(
     "data-working",
     "",
-    { timeout: 15_000 },
   );
   await row(page, "Interiors").click();
   await expect(row(page, "Interiors")).toHaveAttribute("aria-current", "page");
@@ -110,6 +118,34 @@ test("one session of one item words the line in the singular; a double click add
   await expect.poll(async () => (await shown(page)).length).toBe(1);
 });
 
+test("by keyboard: the button comes before Undo, a held Return adds one chip and focus goes to the grid; × by keyboard keeps focus", async ({
+  page,
+  browserName,
+}) => {
+  await opened(page, [2, 3]);
+  await line(page).getByRole("button", { name: "Undo" }).focus();
+  // WebKit, as Safari, reaches buttons with Option+Tab.
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
+  await expect(only(page)).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(fromChip(page)).toHaveCount(1);
+  await expect(only(page)).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-shell-grid")))
+    .toBe(true);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await remove(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(fromChip(page)).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.tagName ?? "BODY"))
+    .not.toBe("BODY");
+  await expect(only(page)).toBeVisible();
+});
+
 test("a tag chip narrows the batch", async ({ page }) => {
   await opened(page, [2, 3]);
   await only(page).click();
@@ -122,7 +158,7 @@ test("a tag chip narrows the batch", async ({ page }) => {
     });
   }, some);
   // The app's capsule narrows the search while it works: let it stop first.
-  await page.waitForTimeout(6000);
+  await idle(page);
   await input(page).fill("tag:pair");
   await page.locator(".sq-shell-suggest").getByRole("option", { name: /pair/ }).waitFor();
   await input(page).press("Enter");
