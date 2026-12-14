@@ -1,8 +1,8 @@
 name: macos
 
-# macOS minutes cost 10x on a private repo: manual runs, plus a nightly run that
-# is decided on a cheap Linux runner and only starts macOS when native code or
-# the API contract changed since the last successful run.
+# macOS minutes cost ten times as much on a private repository: a run started by hand always
+# runs; the nightly run starts macOS only while the repository is public, and only when native
+# code or the API contract changed since the last successful run (decided on a Linux runner).
 on:
   workflow_dispatch:
   schedule:
@@ -34,6 +34,11 @@ jobs:
         run: |
           echo "run=true" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" != "schedule" ]; then exit 0; fi
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" != "public" ]; then
+            echo "The repository is not public; the nightly macOS run waits for a manual one."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           last=$(gh run list --workflow macos.yml --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
           if [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null; then
             if [ -z "$(git diff --name-only "$last" HEAD -- 'native/**' 'packages/api/**')" ]; then

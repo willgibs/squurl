@@ -120,7 +120,8 @@ describe("scripts/slot", () => {
   }, 60_000);
 });
 
-describe("just bench window", () => {
+// Skipped off macOS: bench.sh measures the Mac app and reads macOS sysctl names.
+describe.skipIf(process.platform !== "darwin")("just bench window", () => {
   // Stand-ins first on PATH: sysctl reports an idle Mac, so the load rule does not answer first;
   // just records that it ran and fails, so nothing is ever built. Its own temporary folder.
   const bench = () => {

@@ -1,0 +1,35 @@
+name: interaction
+
+# The interaction tests on Linux, started by hand only. Linux WebKit and Linux fonts are not the
+# Mac's, and Squurl ships on the Mac: these tests gate every landing there, in WebKit and
+# Chromium, through `just ui-test`. Known to fail here (14 December): rail-foot.spec.ts 159, 180
+# and 203 (row counts in the Mac's system font, both engines); in WebKit focus-closer.spec.ts 273,
+# palette.spec.ts 460, views.spec.ts 225, resize.spec.ts 7 and canvas.spec.ts 141 (some only on
+# some runs). Screenshot baselines are macOS-only and skip on Linux.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  interaction:
+    # About 1,450 tests take some 45 minutes on one runner, so they run in shards side by side.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    name: interaction (${{ matrix.shard }}/8)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm --filter @squurl/workbench build
+      - run: pnpm --filter @squurl/workbench test:ui --shard=${{ matrix.shard }}/8

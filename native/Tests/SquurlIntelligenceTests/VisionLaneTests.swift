@@ -5,11 +5,21 @@ import Testing
 
 @testable import SquurlIntelligence
 
+/// A mutex the test's tasks hold by reference. A noncopyable `let` captured by a `sending`
+/// closure is refused as a data race by the Swift on GitHub's macOS runner (not by newer ones).
+private final class Shared<Value: Sendable>: Sendable {
+    private let mutex: Mutex<Value>
+    init(_ value: Value) { mutex = Mutex(value) }
+    func withLock<Result: Sendable>(_ body: (inout Value) -> Result) -> Result {
+        mutex.withLock { body(&$0) }
+    }
+}
+
 /// Every Vision request in the process runs alone (pull request 80's crash investigation).
 @Suite struct VisionLaneTests {
     @Test func theLaneRunsOneAtATimeInOrder() async throws {
         let lane = SerialLane()
-        let running = Mutex((now: 0, peak: 0, order: [Int]()))
+        let running = Shared((now: 0, peak: 0, order: [Int]()))
         try await withThrowingTaskGroup(of: Void.self) { group in
             for n in 0..<16 {
                 group.addTask {
@@ -36,8 +46,8 @@ import Testing
     /// the lane is free again only when the hung request really returns.
     @Test func aHungRequestKeepsTheLaneUntilItReturns() async throws {
         let lane = SerialLane()
-        let hung = Mutex<CheckedContinuation<Void, Never>?>(nil)
-        let started = Mutex(0)
+        let hung = Shared<CheckedContinuation<Void, Never>?>(nil)
+        let started = Shared(0)
         let first = Task {
             try await Bounded.run(within: 0.1) {
                 try await lane.run {

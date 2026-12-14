@@ -77,7 +77,8 @@ test("a shell reads Claude Code's command as the same six arguments, nothing exp
   for (const helper of paths) {
     const text = setupText("claude_code", helper);
     expect(text).not.toContain("\n");
-    for (const shell of ["/bin/sh", "/bin/zsh"]) {
+    // zsh is the Mac's login shell; the Linux CI runner has none, so there only sh is read.
+    for (const shell of process.platform === "darwin" ? ["/bin/sh", "/bin/zsh"] : ["/bin/sh"]) {
       // `claude` stands in as a function that prints each argument it gets, NUL-terminated.
       const out = execFileSync(shell, ["-c", `claude() { printf '%s\\0' "$@"; }; ${text}`], {
         encoding: "utf8",

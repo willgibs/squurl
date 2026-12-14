@@ -526,9 +526,9 @@ test("options carry their position in the whole query as the window moves", asyn
     const el = document.querySelector<HTMLElement>(".sq-grid");
     if (el) el.scrollTop = 500_000;
   });
-  await page.waitForTimeout(100);
-  expect(await check()).toBe(true);
-  expect(await page.locator('.sq-grid [aria-posinset="1"]').count()).toBe(0);
+  // The window moves on the next frames; a slow machine takes longer than a fixed wait.
+  await expect(page.locator('.sq-grid [aria-posinset="1"]')).toHaveCount(0);
+  await expect.poll(check).toBe(true);
 });
 
 test("selection changes are announced politely, once they settle", async ({ page }) => {

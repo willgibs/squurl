@@ -374,7 +374,8 @@ describe("the files", () => {
   });
 });
 
-describe("install.sh", () => {
+// Skipped off macOS: install.sh is tested against apps signed and verified with codesign.
+describe.skipIf(process.platform !== "darwin")("install.sh", () => {
   let server: Server;
   let base = "";
   const files = new Map<string, Buffer>();
