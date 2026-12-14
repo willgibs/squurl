@@ -305,6 +305,9 @@ async function drive({ show, scroll, text, pending }: Setup): Promise<void> {
       }),
     );
     await until(() => document.querySelector("[role='menu']"));
+    // The menu's opening transition ends before the picture is taken.
+    await new Promise((r) => requestAnimationFrame(r));
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
   }
   if (scroll) {
     const body = panel.querySelector<HTMLElement>(".sq-shell-inspector-body");
