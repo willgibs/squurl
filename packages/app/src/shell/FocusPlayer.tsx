@@ -269,7 +269,7 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
     if (!failed || kind !== "video") return;
     let gone = false;
     void (async () => {
-      while (latest.current.busy()) await frame();
+      while (!gone && latest.current.busy()) await frame();
       if (gone) return;
       setSaid(true);
       latest.current.file
