@@ -1,0 +1,4 @@
+- WKWebView paints a document WHITE until a stylesheet (or `<meta name="color-scheme">`) declares `color-scheme`, even under a dark app appearance. `underPageBackgroundColor` changes neither that canvas nor the web view's own layer; only `drawsBackground` false (the shell's choice with vibrancy off) or the page's own declaration do.
+- With a transparent web view WebKit stops deriving `underPageBackgroundColor` from the page, and it resolves a dynamic color once, when set: the shell sets it to the page ground at set time and in `viewDidChangeEffectiveAppearance`.
+- `takeSnapshot` with `afterScreenUpdates = false` works in a window that is never shown, so page pixels can be probed off screen; the colors come back converted (#0f0f10 reads #121214).
+- The off-screen Debug copy writes `appearance before the window: <light|dark|system>`; smoke-debug.sh's appearance check reads it.
