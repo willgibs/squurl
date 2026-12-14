@@ -1,9 +1,10 @@
-import type { CollectionID, ItemID, TagID } from "@squurl/api/types";
+import type { BatchID, CollectionID, ItemID, TagID } from "@squurl/api/types";
 import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
 import { describe, expect, it } from "vitest";
 import {
   addCondition,
+  batchOf,
   type Catalog,
   type Condition,
   choices,
@@ -19,6 +20,7 @@ import {
   rangeBounds,
   remember,
   rememberColor,
+  removeCondition,
   removeLabel,
   type Search,
   searchWords,
@@ -319,5 +321,35 @@ describe("a color (round 14, R14-1 A)", () => {
     expect(RECENT_COLORS_MAX).toBe(3);
     expect(list).toEqual([4, 3, 2]);
     expect(rememberColor(list, 2)).toEqual([2, 4, 3]);
+  });
+
+  it('the "From" chip: one at a time, in the filter as batchId, never kept, named and removed', () => {
+    const a = {
+      type: "batch",
+      batchId: "b1" as BatchID,
+      clientName: "Claude Desktop",
+      items: 12,
+      at: 0,
+    } as const;
+    const b = { ...a, batchId: "b2" as BatchID } as const;
+    const tag = { type: "tag", id: "t1" as TagID } as const;
+    const scope = { type: "collection", id: "c1" as CollectionID } as const;
+    let list = addCondition([tag, scope], a);
+    expect(list.map((c) => c.type)).toEqual(["tag", "collection", "batch"]);
+    list = addCondition(list, b);
+    expect(list.filter((c) => c.type === "batch")).toEqual([b]);
+    expect(batchOf(list)).toBe("b2");
+    expect(conditionsFilter(list, { now: new Date(0) })).toMatchObject({
+      batchId: "b2",
+      tagIds: ["t1"],
+      collectionIds: ["c1"],
+    });
+    expect(remember([], { words: "", conditions: list })).toEqual([]);
+    expect(conditionName(a, { tags: [], collections: [], kinds: [] } as never)).toBe(
+      "Claude Desktop",
+    );
+    expect(removeLabel(a, "Claude Desktop")).toBe("From: Claude Desktop. Remove");
+    expect(removeCondition(list, b).map((c) => c.type)).toEqual(["tag", "collection"]);
+    expect(batchOf([tag])).toBeNull();
   });
 });

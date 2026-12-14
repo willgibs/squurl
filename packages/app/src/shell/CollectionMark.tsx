@@ -14,6 +14,7 @@ import {
   type CollectionMark,
   CollectionMarks,
   type CollectionMarksSnapshot,
+  type Condition,
   undoRefusal,
 } from "@squurl/data";
 import { AgentMark, Button, cleanUntrustedText } from "@squurl/ui";
@@ -27,13 +28,17 @@ import {
   useSyncExternalStore,
 } from "react";
 import { fullName } from "../collections/names.ts";
-import { addedAgo, collectionAdded, collectionChanged } from "./messages.ts";
+import { addedAgo, collectionAdded, collectionAddedThese, collectionChanged } from "./messages.ts";
 import { useActivity } from "./Settings.tsx";
 import { onlyFirstReturn } from "./Trash.tsx";
 
 /** The line, ready to show. */
 export interface CollectionLineView {
   text: string;
+  /** The words while the "From" chip shows this session (w11). */
+  textThese: string;
+  /** What the "From" chip holds; absent when the session's events named no batch. */
+  batch?: Extract<Condition, { type: "batch" }>;
   undoing: boolean;
   undo(): void;
 }
@@ -157,6 +162,18 @@ export function useCollectionMarks(
     line: line
       ? {
           text: collectionAdded(line.clientName, line.items, addedAgo(now - line.at)),
+          textThese: collectionAddedThese(line.clientName, line.items, addedAgo(now - line.at)),
+          ...(line.batchId
+            ? {
+                batch: {
+                  type: "batch" as const,
+                  batchId: line.batchId,
+                  clientName: line.clientName,
+                  items: line.items,
+                  at: line.at,
+                },
+              }
+            : {}),
           undoing,
           undo,
         }
@@ -165,13 +182,37 @@ export function useCollectionMarks(
 }
 
 /** The line's words and Undo (w9), for the view's line under the toolbar. */
-export function CollectionLineContent({ line }: { line: CollectionLineView }): ReactElement {
+export function CollectionLineContent({
+  line,
+  only,
+  onShowOnly,
+}: {
+  line: CollectionLineView;
+  /** The "From" chip shows this session: the words say so and the button is not offered. */
+  only: boolean;
+  onShowOnly(batch: Extract<Condition, { type: "batch" }>): void;
+}): ReactElement {
+  const batch = line.batch;
   return (
     <>
       <span className="sq-shell-collection-line">
         <AgentMark />
-        <span>{line.text}</span>
+        <span>{only ? line.textThese : line.text}</span>
       </span>
+      {batch && !only ? (
+        <Button
+          variant="neutral"
+          size="sm"
+          onKeyDown={onlyFirstReturn}
+          onClick={(e) => {
+            // One chip per click, also on a double click.
+            if (e.detail > 1) return;
+            onShowOnly(batch);
+          }}
+        >
+          Show only these
+        </Button>
+      ) : null}
       <Button
         variant="neutral"
         size="sm"

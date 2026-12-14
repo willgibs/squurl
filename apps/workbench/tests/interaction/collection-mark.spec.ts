@@ -86,7 +86,7 @@ test("the dot is Ember while the app works, neutral after, and goes when the col
   await expect(row(page, "Interiors")).toHaveAttribute("aria-current", "page");
   await expect(dot).toHaveCount(0);
   await expect(line(page)).toHaveText(
-    `${named("Claude Desktop")} added 3 items here just now.Undo`,
+    `${named("Claude Desktop")} added 3 items here just now.Show only theseUndo`,
   );
   await row(page, "Motion").click();
   await expect(line(page)).toHaveCount(0);
@@ -112,7 +112,7 @@ test("a collection opened from the command palette loses its dot and shows the l
   await expect(row(page, "Interiors")).toHaveAttribute("aria-current", "page");
   await expect(row(page, "Interiors").locator(".sq-shell-rail-dot")).toHaveCount(0);
   await expect(line(page)).toHaveText(
-    `${named("Claude Desktop")} added 2 items here just now.Undo`,
+    `${named("Claude Desktop")} added 2 items here just now.Show only theseUndo`,
   );
 });
 

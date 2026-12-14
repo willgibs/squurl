@@ -105,6 +105,40 @@ describe("CollectionMarks", () => {
     const line = marks.lineFor(picks);
     expect(line?.items).toBe(12);
     expect(line?.activityIds).toEqual([a.activityId, b.activityId]);
+    // The session the events named is what "Show only these" filters by.
+    expect(line?.batchId).toBe(batchId);
+  });
+
+  it("has no batch to filter by when the events named none", () => {
+    let send: (e: Event) => void = () => {};
+    const client = {
+      subscribe: (fn: (e: Event) => void) => {
+        send = fn;
+        return () => {};
+      },
+    } as unknown as CoreClient;
+    const watch = new AgentWatch(client, { clock: manualClock() });
+    const marks = new CollectionMarks(client, watch);
+    marks.start();
+    const id = "c1" as CollectionID;
+    const activity = (over: object): Event =>
+      ({
+        event: "agent.activity",
+        clientId: "k1",
+        clientName: "Claude Desktop",
+        clientKind: "agent",
+        command: "collections.addItems",
+        activityId: "a1",
+        touched: { items: 2, collectionIds: [id], tagIds: [] },
+        at: "2026-12-08T00:00:00Z",
+        ...over,
+      }) as unknown as Event;
+    send(activity({}));
+    marks.open(id);
+    expect(marks.lineFor(id)?.items).toBe(2);
+    expect(marks.lineFor(id)).not.toHaveProperty("batchId");
+    send(activity({ activityId: "a2", batchId: "b1" }));
+    expect(marks.lineFor(id)?.batchId).toBe("b1");
   });
 
   it("names the app whose addition is newest when several changed it", async () => {

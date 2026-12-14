@@ -29,6 +29,7 @@ import {
   typedForm,
 } from "@squurl/data";
 import {
+  AgentMark,
   Icon,
   Kbd,
   Menu,
@@ -64,6 +65,7 @@ import {
 } from "react";
 import { ColorPopover } from "./ColorPopover.tsx";
 import { DatePicker } from "./DatePicker.tsx";
+import { agentName, batchChipTip } from "./messages.ts";
 import { marked, usePickList } from "./PickList.tsx";
 import { searchButtonName, searchCount } from "./toolbarFold.ts";
 import { kindsChip } from "./views.ts";
@@ -143,7 +145,8 @@ const CHOOSE = "Choose dates…";
 const CHOOSE_COLOR = "Choose a color…";
 const hexOf = (c: RGB24) => `#${colorHex(c)}`;
 /** A chip's words: "Color F05A28" for a color (round 14), else its name. */
-const chipText = (c: Condition, name: string) => (c.type === "color" ? `Color ${name}` : name);
+const chipText = (c: Condition, name: string) =>
+  c.type === "color" ? `Color ${name}` : c.type === "batch" ? `From ${name}` : name;
 const items = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
 
 function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactNode {
@@ -157,6 +160,12 @@ function iconOf(c: Condition, p: SearchConditions, kindIcon: LucideIcon): ReactN
       </span>
     );
   if (c.type === "kinds") return <Icon icon={kindIcon} size={14} />;
+  if (c.type === "batch")
+    return (
+      <span className="sq-shell-search-chip-mark">
+        <AgentMark />
+      </span>
+    );
   if (c.type === "color")
     return <span className="sq-shell-search-chip-swatch" style={{ background: hexOf(c.color) }} />;
   const form: Form = c.type === "tag" ? "tag" : c.type === "added" ? "added" : "untagged";
@@ -248,7 +257,7 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   const ordered: Shown[] = [];
   // The "Like" chip leads (round 14, w5: the tag chip after it).
   const lead: Condition[] = p.chips.filter(
-    (c) => c.type === "like" || c.type === "tag" || c.type === "collection",
+    (c) => c.type === "like" || c.type === "tag" || c.type === "collection" || c.type === "batch",
   );
   for (const c of lead
     .concat(kindsCondition ? [kindsCondition] : [])
@@ -260,7 +269,9 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         ? kindsChip(p.kinds)
         : c.type === "like"
           ? `Like ${p.like?.title || LIKE_UNTITLED}`
-          : conditionName(c, p.catalog, p.clock);
+          : c.type === "batch"
+            ? agentName(c.clientName)
+            : conditionName(c, p.catalog, p.clock);
     if (name !== null) ordered.push({ condition: c, name });
   }
   const all = (): Search => ({
@@ -631,7 +642,19 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
         icon={iconOf(s.condition, p, p.kindIcon)}
         name={chipText(s.condition, s.name)}
         label={removeLabel(s.condition, s.name)}
-        tip={span ? spanTip(span, p.clock) : chipText(s.condition, s.name)}
+        tip={
+          span
+            ? spanTip(span, p.clock)
+            : s.condition.type === "batch"
+              ? batchChipTip(
+                  s.condition.clientName,
+                  s.condition.items,
+                  s.condition.at,
+                  p.clock.timeZone,
+                  p.clock.locale,
+                )
+              : chipText(s.condition, s.name)
+        }
         collapsed={collapsed}
         {...(span ? { onOpen: () => setDates({ span }) } : {})}
         {...(s.condition.type === "color" ? { onOpen: () => setColors({}) } : {})}

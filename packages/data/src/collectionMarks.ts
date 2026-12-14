@@ -7,7 +7,7 @@
 // mark is Ember; afterwards it is neutral until the person opens the collection. A read never
 // marks anything. Inside a collection, one line says what the newest session (batch) of an app
 // added there (`collections.addItems`, or `items.add` into it); other changes give no line.
-import type { ActivityID, ClientID, CollectionID, Event } from "@squurl/api/types";
+import type { ActivityID, BatchID, ClientID, CollectionID, Event } from "@squurl/api/types";
 import type { CoreClient } from "@squurl/core-client";
 import type { AgentWatch } from "./agentWatch.ts";
 
@@ -22,6 +22,8 @@ interface Touch {
   clientId: ClientID;
   clientName: string;
   batch: string;
+  /** The session as the events named it; absent when they named none (`batch` is a stand-in). */
+  batchId?: BatchID;
   activityId: ActivityID;
   items: number;
   added: boolean;
@@ -45,6 +47,8 @@ export interface CollectionLine {
   items: number;
   /** When this window received the newest of them (the store's clock). */
   at: number;
+  /** The session the events named, which `ItemFilter.batchId` takes; absent when they named none. */
+  batchId?: BatchID;
   /** The activities counted: Undo undoes exactly these. */
   activityIds: readonly ActivityID[];
 }
@@ -115,6 +119,7 @@ export class CollectionMarks {
       clientName: newest.clientName,
       items: counted.reduce((n, t) => n + t.items, 0),
       at: newest.at,
+      ...(newest.batchId ? { batchId: newest.batchId } : {}),
       activityIds: counted.map((t) => t.activityId),
     };
   }
@@ -127,6 +132,7 @@ export class CollectionMarks {
       clientId: e.clientId,
       clientName: e.clientName,
       batch: e.batchId ?? `activity:${e.activityId}`,
+      ...(e.batchId ? { batchId: e.batchId } : {}),
       activityId: e.activityId,
       items: e.touched.items,
       added: ADDS.has(e.command),
