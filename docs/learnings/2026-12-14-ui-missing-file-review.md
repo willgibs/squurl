@@ -1,0 +1,5 @@
+- 2026-12-14 (ui missing file, review): a scroll through 50,000 saves makes one `items.media` call per `records()` batch (about one a frame while scrolling), each id once a session; scrolling back makes none (probe on `RecordCache` + `checkedSource` + `MissingFiles`).
+- In WebKit, Tab skips buttons: a test that tabs to one presses Alt+Tab there (as focus-video.spec does).
+- A story that wants DO1's drag-out stand-in reads `window.__dragOutHost` into its host (Dragging.stories does; MissingFile.stories now too); the hand-off is tested with synthetic pointer events, never a real drag.
+- The fake host's `__hostMock.refuse = "<command>"` makes one host command refuse: the way to prove "a host command that refuses asks again".
+- FocusStage hands focus to the capsule when a control with focus leaves (its `lastFocus` effect): a panel inside `.sq-focus-controls` gets that for free.
