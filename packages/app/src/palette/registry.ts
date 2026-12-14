@@ -52,6 +52,17 @@ class CommandRegistry {
       .sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
   }
 
+  /**
+   * Runs the command of this id if it is registered and available now (a menu bar item chose
+   * it); else nothing. True when it ran.
+   */
+  run(id: string): boolean {
+    const command = this.entries.get(id)?.command;
+    if (!command || !(command.available?.() ?? true)) return false;
+    command.run();
+    return true;
+  }
+
   subscribe = (fn: Listener): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -69,13 +80,14 @@ export const paletteCommands = new CommandRegistry();
 
 /**
  * Registers commands while the calling component is mounted. The list may be rebuilt on every
- * render: commands are registered once per set of ids, and always run the latest closures.
+ * render: commands are registered once per set of ids and labels (a label that turns with state,
+ * "Hide sidebar" to "Show sidebar", registers again), and always run the latest closures.
  */
 export function usePaletteCommands(commands: readonly PaletteCommand[]): void {
   const latest = useRef(commands);
   latest.current = commands;
-  const ids = commands.map((c) => c.id).join("\n");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the ids; closures read through `latest`.
+  const ids = commands.map((c) => `${c.id}\t${c.label}`).join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the ids and labels; closures read through `latest`.
   useEffect(() => {
     const offs = latest.current.map((c) =>
       paletteCommands.register({

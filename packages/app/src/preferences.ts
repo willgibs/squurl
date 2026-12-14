@@ -58,6 +58,11 @@ const RECENT_SCHEMA = z
 export const PREFERENCES = {
   /** The card size, as the View menu and the command palette offer it. */
   cardSize: entry<CardSize>("grid.cardSize", z.enum(CARD_SIZES), "medium"),
+  /**
+   * The rail hidden by hand (round 15, R15-1: the toggle, ⌃⌘S, View › Hide Sidebar). A value a
+   * newer build wrote shows the rail and is kept until the person toggles.
+   */
+  railHidden: entry<boolean>("rail.hidden", z.boolean(), false),
   /** The library's order, one choice for every view (the View menu): the contract's `ItemSort`. */
   order: entry<ItemSort>("library.order", z.enum(ORDERS), "newest"),
   /** The line said once over a picture's text (round 12, board 2): true once it was closed. */

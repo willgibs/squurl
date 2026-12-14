@@ -180,6 +180,40 @@ export function macShowItem(bridge: SquurlBridge): NonNullable<HostServices["onS
 const ITEM_ID = /^itm_[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 
 /**
+ * The menu bar's page items (BRIDGE.md, "Main menu"): `shell.menuCommand` names the registry
+ * command a chosen item runs (`{ "command": "rail.toggle" }`); anything else is ignored.
+ * `shell.setMenuItems` and `shell.setWindowButtons` are sent and forgotten: one the shell refuses
+ * changes nothing there.
+ */
+export function macMenuBar(
+  bridge: SquurlBridge,
+): Required<Pick<HostServices, "onMenuCommand" | "setMenuItems" | "setWindowButtons">> {
+  const send = (command: string, payload: unknown) => {
+    try {
+      bridge.request(command, JSON.stringify(payload)).catch(() => {});
+    } catch {
+      // The bridge is gone: nothing to tell.
+    }
+  };
+  return {
+    onMenuCommand: (listener) =>
+      bridge.subscribe("shell.menuCommand", (payload) => {
+        try {
+          const { command } = JSON.parse(payload) as { command?: unknown };
+          if (typeof command === "string" && command !== "") listener(command);
+        } catch {
+          // Not JSON: nothing to run.
+        }
+      }),
+    setMenuItems: (items) =>
+      send("shell.setMenuItems", {
+        items: items.map(({ command, title, enabled }) => ({ command, title, enabled })),
+      }),
+    setWindowButtons: (centerY) => send("shell.setWindowButtons", { centerY }),
+  };
+}
+
+/**
  * Opening an address, copying text and the app's appearance through the shell (BRIDGE.md, "Host
  * commands"): the Mac's own calls, not what the web view happens to allow. Each rejects when the
  * shell refused.
@@ -309,6 +343,7 @@ export function macHost(bridge: SquurlBridge): HostServices {
     },
     connectSettings: macSettings(bridge),
     onShowItem: macShowItem(bridge),
+    ...macMenuBar(bridge),
     updates: macUpdates(bridge),
     ...macCommands(bridge),
     reveal: async (id) => {
@@ -430,6 +465,7 @@ function sampleBoot(
           ...host,
           windowControls: true,
           connectSettings: macSettings(bridge),
+          ...macMenuBar(bridge),
           licenses: macLicenses(bridge),
           ...facts,
           ...macCommands(bridge),
