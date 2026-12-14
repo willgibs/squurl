@@ -807,7 +807,7 @@
   flex-direction: column;
   align-items: center;
 }
-.sq-shell-start-ways[data-stacked] > .sq-button {
+.sq-shell-start-ways[data-stacked] > * {
   width: 200px;
 }
 /* No library is open: what needs one takes no click and no focus (inert) and is drawn in the
