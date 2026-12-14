@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const made: string[] = [];
@@ -102,23 +102,21 @@ describe("scripts/slot", () => {
       { env: env(), detached: true },
     );
     const done = new Promise<number | null>((ok) => child.on("close", ok));
-    const stop = () => {
+    // Runs however the test ends, its 60 s guard included: nothing it started
+    // is left running.
+    let finished = false;
+    onTestFinished(() => {
+      finished = true;
       try {
         process.kill(-(child.pid as number), "SIGKILL");
       } catch {}
-    };
-    try {
-      for (let i = 0; i < 1200 && !existsSync(started); i++)
-        await new Promise((ok) => setTimeout(ok, 50));
-      expect(existsSync(started)).toBe(true);
-      expect(readdirSync(slots)).toEqual(["slot-1"]);
-      // Control-C reaches the whole foreground group, not only the wrapper.
-      process.kill(-(child.pid as number), "SIGINT");
-      await done;
-      expect(readdirSync(slots)).toEqual([]);
-    } finally {
-      stop();
-    }
+    });
+    while (!finished && !existsSync(started)) await new Promise((ok) => setTimeout(ok, 50));
+    expect(readdirSync(slots)).toEqual(["slot-1"]);
+    // Control-C reaches the whole foreground group, not only the wrapper.
+    process.kill(-(child.pid as number), "SIGINT");
+    await done;
+    expect(readdirSync(slots)).toEqual([]);
   }, 60_000);
 });
 
