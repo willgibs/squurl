@@ -1,9 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const made: string[] = [];
@@ -92,19 +92,32 @@ describe("scripts/slot", () => {
   });
 
   it("frees the slot when stopped while its command runs", async () => {
-    const child = spawn(join(ROOT, "scripts/slot"), ["sleep", "30"], {
-      env: env(),
-      detached: true,
-    });
+    // The command says when it runs, then waits longer than the guard: it can
+    // only end by the signal. The slot folder appears before the command is
+    // forked, so the folder is not the moment to signal.
+    const started = join(temp("started"), "started");
+    const child = spawn(
+      join(ROOT, "scripts/slot"),
+      ["sh", "-c", `echo up > "${started}"; exec sleep 120`],
+      { env: env(), detached: true },
+    );
     const done = new Promise<number | null>((ok) => child.on("close", ok));
-    for (let i = 0; i < 100 && !readdirSync(slots).includes("slot-1"); i++)
-      await new Promise((ok) => setTimeout(ok, 50));
+    // Runs however the test ends, its 60 s guard included: nothing it started
+    // is left running.
+    let finished = false;
+    onTestFinished(() => {
+      finished = true;
+      try {
+        process.kill(-(child.pid as number), "SIGKILL");
+      } catch {}
+    });
+    while (!finished && !existsSync(started)) await new Promise((ok) => setTimeout(ok, 50));
     expect(readdirSync(slots)).toEqual(["slot-1"]);
     // Control-C reaches the whole foreground group, not only the wrapper.
     process.kill(-(child.pid as number), "SIGINT");
     await done;
     expect(readdirSync(slots)).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe("just bench window", () => {
