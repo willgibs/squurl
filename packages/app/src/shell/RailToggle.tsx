@@ -3,7 +3,7 @@
 // line. Both run the same toggle (⌃⌘S, View › Hide Sidebar, the palette's row).
 import { Icon, IconButton, Tooltip } from "@squurl/ui";
 import { PanelLeft } from "lucide-react";
-import type { MouseEvent, ReactElement } from "react";
+import type { KeyboardEvent, MouseEvent, ReactElement } from "react";
 import { menuTitle } from "../menuBar.ts";
 
 /** The rail's toggle: in the rail's top row while it shows, after the window buttons while hidden. */
@@ -20,6 +20,11 @@ export function RailToggle({
   const click = (e: MouseEvent) => {
     if (e.detail <= 1) onToggle();
   };
+  // A held Return or Space repeats its key, and the other toggle has the focus by then: only the
+  // first press turns the rail.
+  const key = (e: KeyboardEvent) => {
+    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+  };
   return (
     <Tooltip content={label}>
       {hidden ? (
@@ -31,6 +36,7 @@ export function RailToggle({
           aria-label={label}
           aria-expanded={false}
           onClick={click}
+          onKeyDown={key}
         >
           <Icon icon={PanelLeft} />
         </button>
@@ -43,6 +49,7 @@ export function RailToggle({
           className="sq-shell-rail-hide"
           aria-expanded={true}
           onClick={click}
+          onKeyDown={key}
         >
           <Icon icon={PanelLeft} />
         </IconButton>
