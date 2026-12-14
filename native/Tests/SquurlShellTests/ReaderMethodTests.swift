@@ -3,9 +3,9 @@ import Testing
 
 /// Each kind of reading names the method that made it, and the store keeps that name with the
 /// item (`item_analysis.text_method`, `tags_method`, `vector_method`; AnalysisVisionTests checks
-/// they are stored). A build that reads better raises its method here, and only after the queue
-/// reads older items again (docs/compatibility.md, "What a reading was made with"). Changing one
-/// of these strings without that lane leaves every item read the old way, with nothing to say so.
+/// they are stored). A build that reads better names a new method here (docs/compatibility.md,
+/// "What a reading was made with"); reading older items again is a later lane's, and until it
+/// lands, changing one of these strings leaves every item read the old way.
 @Suite struct ReaderMethodTests {
     @Test func theThreeReadersNameTheirMethods() {
         #expect(VisionTextRecognizer.method == "vision-text/r3/accurate/auto/lc/v1")

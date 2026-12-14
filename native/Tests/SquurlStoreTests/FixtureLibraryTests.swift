@@ -41,6 +41,16 @@ import Testing
         // today's main wrote, so one throwaway later migration proves the path.
         let shipped = Schema.migrator().migrations
         #expect(Set(expected.migrations).isSubset(of: shipped))
+        // Migrations only go forward: the fixture's ledger, in the order it was applied, is the
+        // beginning of the shipped list in its order (none removed, none reordered, new ones
+        // only after).
+        let ledgerQueue = try DatabaseQueue(path: url.appending(path: "squurl.db").path)
+        let ledger = try await ledgerQueue.read { db in
+            try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
+        }
+        try ledgerQueue.close()
+        #expect(ledger == expected.migrations)
+        #expect(Array(shipped.prefix(ledger.count)) == ledger)
         var options = LibraryStore.OpenOptions(dailySnapshot: false)
         if Set(shipped) == Set(expected.migrations) {
             options.extraMigrations = [

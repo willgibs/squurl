@@ -139,6 +139,35 @@ private final class Signal: Sendable {
         await h.core.stop()
     }
 
+    /// The importer leaves an entry written in a newer format where it is: in `new/`, not in
+    /// `failed/`, logged once, and still there after a second pass.
+    @Test func anEntryInANewerFormatIsLeftWhereItIs() async throws {
+        let h = try Harness()
+        let lines = Mutex<[String]>([])
+        var configuration = InboxImporter.Configuration()
+        configuration.watch = false
+        configuration.rescanInterval = .seconds(3600)
+        let inbox = InboxImporter(
+            core: h.core, spool: Spool(root: h.dir.url.appending(path: "Inbox"), limits: limits()),
+            configuration: configuration, clients: { _ in extensionClient },
+            log: { line in lines.withLock { $0.append(line) } })
+        let id = try inbox.spool.write(noteDraft("from a newer Squurl"))
+        let file = inbox.spool.root.appending(path: "new/\(id)/entry.json")
+        let json = try String(contentsOf: file, encoding: .utf8)
+        #expect(json.contains(#""spool":1"#))
+        try json.replacingOccurrences(of: #""spool":1"#, with: #""spool":2"#)
+            .write(to: file, atomically: true, encoding: .utf8)
+        try await inbox.start()
+        await inbox.scan()
+        await inbox.scan()
+        #expect(names(inbox.spool, "new") == [id])
+        #expect(names(inbox.spool, "failed").isEmpty && names(inbox.spool, "processing").isEmpty)
+        #expect(lines.withLock { $0 }.filter { $0.contains("needs a newer Squurl") }.count == 1)
+        let app = try await h.session()
+        #expect(try await itemCount(app) == 0)
+        await h.core.stop()
+    }
+
     @Test func aFailureLandsInFailedAndARetrySucceeds() async throws {
         let h = try Harness()
         let paired = Flag(false)

@@ -106,4 +106,38 @@ import Testing
         }
         try await Self.expectRefusedUntouched(url)
     }
+
+    /// A newer library with neither a lock file nor a shared-memory index: a refused open adds
+    /// at most those two, the lock empty, and changes nothing else.
+    @Test func aRefusedOpenAddsOnlyAnEmptyLockAndTheSharedMemoryIndex() async throws {
+        let root = try AppServiceTests.folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = try await Self.library(in: root)
+        let package = LibraryPackage(root: url)
+        var manifest = try package.readManifest()
+        manifest.formatVersion = 2
+        try package.writeManifest(manifest)
+        for name in ["squurl.lock", "squurl.db-shm"] {
+            try? FileManager.default.removeItem(at: url.appending(path: name))
+        }
+        let before = try Self.fingerprint(url)
+        #expect(before["squurl.db"] != nil)
+        #expect(before["squurl.lock"] == nil && before["squurl.db-shm"] == nil)
+        do {
+            _ = try await LibraryHost.open(at: url)
+            Issue.record("a newer library opened")
+        } catch {
+            #expect(error as? StoreError == .newerFormat(found: 2, supported: 1))
+        }
+        let after = try Self.fingerprint(url)
+        let changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
+        #expect(
+            changed.isSubset(of: ["squurl.lock", "squurl.db-shm"]), "changed: \(changed.sorted())")
+        #expect(Set(before.keys).isSubset(of: Set(after.keys)))
+        if after["squurl.lock"] != nil {
+            let lock = try FileManager.default.attributesOfItem(
+                atPath: url.appending(path: "squurl.lock").path)
+            #expect((lock[.size] as? Int) == 0)
+        }
+    }
 }
