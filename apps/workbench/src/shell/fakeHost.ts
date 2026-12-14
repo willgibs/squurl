@@ -1,8 +1,15 @@
 // A stand-in for the Mac app's host commands (opening an address, copying, "Show in Finder"):
 // each call is recorded, and can be refused or held, so the stories and the interaction tests
 // see what the interface asks the host for without a browser, a clipboard or Finder.
-import type { HostPreferences, HostServices, HostUpdates, UpdateState } from "@squurl/app";
+import type {
+  HostPreferences,
+  HostServices,
+  HostUpdates,
+  LicensePackage,
+  UpdateState,
+} from "@squurl/app";
 import { memoryPreferences } from "@squurl/app/sample";
+import { LICENSES } from "./licensesFixture.ts";
 
 type Command =
   | "openExternal"
@@ -13,6 +20,7 @@ type Command =
   | "chooseFolder"
   | "revealFolder"
   | "setAppearance"
+  | "licenses"
   | "quickLook"
   | "closeQuickLook"
   | "checkForUpdates"
@@ -41,6 +49,8 @@ declare global {
       release(): void;
       /** What the folder panel answers ("Add Folder…", "Locate…"): a path, or null (canceled). */
       folder: string | null;
+      /** What `shell.licenses` answers. */
+      licenses: LicensePackage[];
     };
     /** The fake host's update state: read it, or set it (as `shell.updateChanged` would). */
     __updateMock?: { state: UpdateState; set(state: UpdateState): void };
@@ -55,6 +65,7 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     refuse: null,
     hold: null,
     folder: null,
+    licenses: LICENSES,
     release() {
       mock.hold = null;
       for (const go of held.splice(0)) go();
@@ -78,6 +89,8 @@ export function withFakeHost(base: HostServices, update?: UpdateState): HostServ
     revealApp: () => run("revealApp", ""),
     chooseFolder: () => run("chooseFolder", "").then(() => mock.folder),
     revealFolder: (id) => run("revealFolder", id),
+    licenses: () => run("licenses", "").then(() => mock.licenses),
+    macOS: "26.7",
     // Recorded only: the story's scheme stays the workbench's.
     setAppearance: (appearance) => run("setAppearance", appearance),
     // Quick Look never opens: the call is recorded as "<ids joined by a comma>@<index>".

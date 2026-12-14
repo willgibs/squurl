@@ -1978,4 +1978,42 @@
     border-radius: var(--sq-radius-row);
     color: var(--sq-text-primary);
   }
+  /* Open-source licenses (round 13, R13-3 A, w3): a library's name with its version beside it; the
+     unfolded text in a monospace block that wraps inside the page. */
+  .sq-licenses-name {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .sq-licenses-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sq-licenses-version {
+    flex: none;
+    font: var(--sq-type-caption);
+    font-variant-numeric: var(--sq-numeric);
+    color: var(--sq-text-secondary);
+  }
+  .sq-licenses-text {
+    margin: 0;
+    padding: 0;
+    font: 400 12px / 16px var(--sq-font-mono);
+    color: var(--sq-text-secondary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .sq-licenses-foot {
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
+  .sq-licenses-refused {
+    margin: 0;
+    font: var(--sq-type-body);
+    color: var(--sq-text-secondary);
+  }
 }

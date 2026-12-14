@@ -9,6 +9,7 @@ import type {
   ActivityID,
   AppInfoResult,
   ClientRecord,
+  LibraryInfoResult,
   LibraryStorageResult,
   PairingRequestID,
   WatchedFolderID,
@@ -45,6 +46,8 @@ import {
   type CapturePhoneView,
   cleanUntrustedText,
   GeneralPage,
+  LicensesPage,
+  type LicenseView,
   modalOpen,
   RecentActivity,
   type SettingsPage,
@@ -76,7 +79,12 @@ import {
   ACTIVITY_KEPT,
   ACTIVITY_KEPT_LINE,
   aboutVersion,
+  detailsText,
+  LICENSES_REFUSED,
   libraryContents,
+  licenseName,
+  licensesCount,
+  licenseText,
   PLACE_TEXT,
   PLACE_TITLE,
   TRASH_KEPT_LINE,
@@ -234,8 +242,14 @@ function useSettingsFacts(
   client: CoreClient,
   active: boolean,
   general: boolean,
-): { info: Fact<AppInfoResult>; storage: Fact<LibraryStorageResult> } {
+  about: boolean,
+): {
+  info: Fact<AppInfoResult>;
+  storage: Fact<LibraryStorageResult>;
+  library: Fact<LibraryInfoResult>;
+} {
   const [info, setInfo] = useState<Fact<AppInfoResult>>(undefined);
+  const [library, setLibrary] = useState<Fact<LibraryInfoResult>>(undefined);
   const [storage, setStorage] = useState<Fact<LibraryStorageResult>>(undefined);
   useEffect(() => {
     if (!active) return;
@@ -248,21 +262,34 @@ function useSettingsFacts(
       live = false;
     };
   }, [client, active]);
+  // About's Copy details reads the library's counts once when About opens (never on a timer).
   useEffect(() => {
-    if (!active || !general) return;
+    if (!active || !about) return;
+    let live = true;
+    client.call("library.info").then(
+      (r) => live && setLibrary(r),
+      () => live && setLibrary((was) => was ?? null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, active, about]);
+  useEffect(() => {
+    if (!active || !(general || about)) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Only General asks again while the size is unknown; About asks once.
     const ask = () =>
       client.call("library.storage").then(
         (r) => {
           if (!live) return;
           setStorage(r);
-          if (r.bytes === undefined) timer = setTimeout(ask, STORAGE_AGAIN_MS);
+          if (r.bytes === undefined && general) timer = setTimeout(ask, STORAGE_AGAIN_MS);
         },
         () => {
           if (!live) return;
           setStorage((was) => was ?? null);
-          timer = setTimeout(ask, STORAGE_AGAIN_MS);
+          if (general) timer = setTimeout(ask, STORAGE_AGAIN_MS);
         },
       );
     void ask();
@@ -270,8 +297,8 @@ function useSettingsFacts(
       live = false;
       clearTimeout(timer);
     };
-  }, [client, active, general]);
-  return { info, storage };
+  }, [client, active, general, about]);
+  return { info, storage, library };
 }
 
 function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
@@ -313,6 +340,12 @@ export interface SettingsProps {
   initialPage?: SettingsPage;
   /** About's list of what changed open from the start (stories). */
   initialWhatsNew?: boolean;
+  /** About's open-source licenses, open from the start (stories and tests). */
+  initialLicenses?: boolean;
+  /** Copy details puts text on the clipboard (stories pass one that records or refuses). */
+  copyDetails?: (text: string) => Promise<boolean>;
+  /** Copy details reads "Copied" from the start and keeps it (stories). */
+  initialDetailsCopied?: boolean;
   /** Items in the library (`library.info`) and in the Inbox, as the rail counts them. */
   itemCount?: number | null;
   inboxCount?: number | null;
@@ -340,6 +373,9 @@ export function Settings({
   initialPanel,
   initialPage = "general",
   initialWhatsNew = false,
+  initialLicenses = false,
+  copyDetails = copyToClipboard,
+  initialDetailsCopied = false,
   itemCount = null,
   inboxCount = null,
   onUndone,
@@ -352,6 +388,10 @@ export function Settings({
   // About's list of what changed, open in place (round 13, R13-3 A).
   const [whatsNew, setWhatsNew] = useState(initialWhatsNew);
   const whatsNewRow = useRef<HTMLButtonElement>(null);
+  // About's open-source licenses, open in place (R13-3 A); read through the host when opened.
+  const [licensesOpen, setLicensesOpen] = useState(initialLicenses);
+  const licensesRow = useRef<HTMLButtonElement>(null);
+  const [licenses, setLicenses] = useState<readonly LicenseView[] | "refused" | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const openRef = useRef(open);
@@ -373,6 +413,7 @@ export function Settings({
     setMounted(true);
     if (asked) setPage(asked);
     setWhatsNew(false);
+    setLicensesOpen(false);
     setOpen(true);
     setNotices([]);
   }, []);
@@ -388,6 +429,7 @@ export function Settings({
         if (openRef.current) turned.current = true;
         else show("about");
         setPage("about");
+        setLicensesOpen(false);
         setWhatsNew(true);
       },
       close: hide,
@@ -414,7 +456,7 @@ export function Settings({
 
   const { store, snap } = useClients(client, mounted, workingMs);
   const activity = useActivity(client, mounted);
-  const facts = useSettingsFacts(client, mounted, page === "general");
+  const facts = useSettingsFacts(client, mounted, page === "general", page === "about");
   const update = useUpdateState(host);
   const [appearance, keepAppearance] = usePreference(PREFERENCES.appearance);
   const askingAppearance = useRef<Appearance | null>(null);
@@ -438,14 +480,40 @@ export function Settings({
     if (turned.current) heading.current?.focus();
   }, [page]);
   // Into the list, focus starts at its heading; back in About, at the row that opened it.
-  const listed = useRef(whatsNew);
+  const sub = whatsNew ? "news" : licensesOpen ? "licenses" : null;
+  const listed = useRef<typeof sub>(sub);
   useEffect(() => {
-    if (listed.current === whatsNew) return;
-    listed.current = whatsNew;
+    const was = listed.current;
+    if (was === sub) return;
+    listed.current = sub;
     if (!openRef.current) return;
-    if (whatsNew) heading.current?.focus();
-    else whatsNewRow.current?.focus();
-  }, [whatsNew]);
+    if (sub) heading.current?.focus();
+    else (was === "licenses" ? licensesRow : whatsNewRow).current?.focus();
+  }, [sub]);
+  // The licenses are read through the host each time the page opens; nothing shows until it
+  // answers.
+  const readLicenses = host.licenses;
+  useEffect(() => {
+    if (!licensesOpen || !readLicenses) return;
+    let live = true;
+    setLicenses(null);
+    readLicenses().then(
+      (list) =>
+        live &&
+        setLicenses(
+          list.map((p) => ({
+            name: cleanUntrustedText(p.name, 200),
+            version: cleanUntrustedText(p.version, 32),
+            license: licenseName(p.license),
+            text: licenseText(p.text),
+          })),
+        ),
+      () => live && setLicenses("refused"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [licensesOpen, readLicenses]);
   // Connect an app (R8-3 B): the core's text, shown and copied as it is.
   const connect = useMemo(
     () => ({
@@ -536,6 +604,7 @@ export function Settings({
     turned.current = true;
     setPage(next);
     setWhatsNew(false);
+    setLicensesOpen(false);
   };
   // Updates (round 16, A): the host's state; with no host for updates, this build does not check.
   const updatesGroup = ((): UpdatesGroupView | undefined => {
@@ -802,6 +871,14 @@ export function Settings({
           allVersionsUrl={allVersionsUrl(facts.info?.version)}
           onOpenAllVersions={() => openAddress(allVersionsUrl(facts.info?.version))}
         />
+      ) : page === "about" && licensesOpen ? (
+        <LicensesPage
+          headingRef={heading}
+          libraries={licenses === "refused" ? null : licenses}
+          refused={licenses === "refused" ? LICENSES_REFUSED : undefined}
+          countLine={licensesCount(licenses === "refused" || !licenses ? 0 : licenses.length)}
+          onBack={() => setLicensesOpen(false)}
+        />
       ) : page === "about" ? (
         <AboutPage
           headingRef={heading}
@@ -809,6 +886,19 @@ export function Settings({
           onOpenSite={() => openAddress(SITE_URL)}
           onWhatsNew={() => setWhatsNew(true)}
           whatsNewRef={whatsNewRow}
+          onLicenses={host.licenses ? () => setLicensesOpen(true) : undefined}
+          licensesRef={licensesRow}
+          onCopyDetails={() =>
+            copyDetails(
+              detailsText({
+                app: facts.info,
+                macOS: host.macOS,
+                library: facts.library,
+                storage: facts.storage,
+              }),
+            )
+          }
+          initialCopied={initialDetailsCopied}
         />
       ) : page === "activity" ? (
         <ActivityPage
