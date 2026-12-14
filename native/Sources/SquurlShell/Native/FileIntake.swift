@@ -116,11 +116,14 @@ final class FileIntake {
         var release: String?
         var source: DropLink?
         var links: [DropLink] = []
+        /// Promised files that did not arrive; in the answer only when above zero.
+        var missing = 0
 
         var json: String {
             var reply = FileIntake.reply(files, release: release)
             reply["source"] = source?.json ?? NSNull()
             reply["links"] = links.map(\.json)
+            if missing > 0 { reply["missing"] = missing }
             return ShellPayload.encode(reply)
         }
     }
@@ -146,7 +149,8 @@ final class FileIntake {
         let taken = Task { () -> TakenDrop in
             let kept = await waiting?.value ?? done
             return TakenDrop(
-                files: kept.files, release: kept.release, source: source, links: links)
+                files: kept.files, release: kept.release, source: source, links: links,
+                missing: kept.missing)
         }
         pendingDrop = (taken, now())
     }
@@ -155,6 +159,8 @@ final class FileIntake {
     struct Kept: Sendable {
         var files: [URL] = []
         var release: String?
+        /// Promised files that did not arrive.
+        var missing = 0
     }
 
     /// Asks each promise for its files, into one private folder kept as a paste is; answers what
@@ -177,17 +183,27 @@ final class FileIntake {
         }
         let log = log
         return Task {
-            var files: [URL] = []
-            var answered = 0
-            for await file in arrived.stream {
-                if let file, Self.inside(file, folder) { files.append(file) }
-                answered += 1
-                if answered >= expected { break }
-            }
+            let (files, missing) = await Self.gather(arrived.stream, expected: expected, in: folder)
             timer.cancel()
-            if answered < expected { log.info("a drop's promised files did not all arrive") }
-            return Kept(files: files, release: token)
+            if missing > 0 { log.info("a drop's promised files did not all arrive") }
+            return Kept(files: files, release: token, missing: missing)
         }
+    }
+
+    /// What the promises answered (a file, or nil for an error), until `expected` answered or
+    /// the stream ends (the wait ran out): the files kept, those inside `folder`, and how many
+    /// of the expected did not arrive (unanswered, answered with an error, or outside).
+    nonisolated static func gather(_ answers: AsyncStream<URL?>, expected: Int, in folder: URL)
+        async -> (files: [URL], missing: Int)
+    {
+        var files: [URL] = []
+        var answered = 0
+        for await file in answers {
+            if let file, inside(file, folder) { files.append(file) }
+            answered += 1
+            if answered >= expected { break }
+        }
+        return (files, max(0, expected - files.count))
     }
 
     /// Whether a received file lies inside the drop's private folder (a promise's name is the
