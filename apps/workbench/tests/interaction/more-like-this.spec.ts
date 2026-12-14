@@ -177,6 +177,64 @@ test("while pictures are read the end line says so, and the rows grow after anal
   await expect(endLine(page)).not.toContainText("More may appear.");
 });
 
+test("a picture not yet read gives the pending line alone, no No results; its rows come after analysis.ready", async ({
+  page,
+}) => {
+  await open(page, "pending-no-rows");
+  await expect(likeChip(page)).toBeVisible();
+  await expect(endLine(page)).toContainText("More may appear.");
+  await expect(endLine(page).getByRole("button")).toHaveCount(0);
+  // The grid area holds no "No results" state and its "Clear search" (the capsule's own clear stays).
+  const area = page.locator(".sq-shell-grid-area");
+  await expect(area.getByText("No results")).toHaveCount(0);
+  await expect(area.getByRole("button", { name: "Clear search" })).toHaveCount(0);
+  expect(await shown(page)).toEqual([]);
+  await page.evaluate(() => window.__likeMock?.library.finishAnalysis());
+  await expect.poll(async () => (await shown(page)).length).toBeGreaterThan(0);
+  await expect(endLine(page)).not.toContainText("More may appear.");
+});
+
+test("More like this inside a collection: the chip beside In Interiors, the call filtered by it", async ({
+  page,
+}) => {
+  await openStory(page, "app-collections--opened");
+  await page.waitForFunction(() => !document.querySelector("[data-settling]"));
+  // The first card that is a picture (More like this is offered for pictures).
+  let idx = "";
+  await expect
+    .poll(async () => {
+      idx = await page.evaluate(() => {
+        const ctl = window.__squurlShell?.grid?.controller;
+        for (const c of document.querySelectorAll<HTMLElement>(".sq-grid [role='option']")) {
+          if (ctl?.record(Number(c.dataset.idx))?.kind === "image") return c.dataset.idx ?? "";
+        }
+        return "";
+      });
+      return idx;
+    })
+    .not.toBe("");
+  const card = page.locator(`.sq-grid [role='option'][data-idx='${idx}']`);
+  await card.click();
+  await card.click({ button: "right" });
+  await page.getByRole("menu").getByRole("menuitem", { name: "More like this" }).click();
+  await expect(likeChip(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "In Interiors. Remove" })).toBeVisible();
+  const interiors = await page.evaluate(async () => {
+    const r = await window.__collectionsMock?.client.call("collections.list");
+    return r?.collections.find((c) => c.name === "Interiors")?.id ?? null;
+  });
+  expect(interiors).not.toBeNull();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window.__collectionsMock?.lastArgs("items.similar") as { filter?: ItemFilter })?.filter
+            ?.collectionIds ?? null,
+      ),
+    )
+    .toEqual([interiors]);
+});
+
 test("a hostile title is shown in the chip as cleaned text, never markup", async ({ page }) => {
   await open(page, "like-chip");
   const title = "Poster\u0000\u202Egnp.exe\u200B <img src=x onerror=alert(1)>";

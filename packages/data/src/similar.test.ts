@@ -72,6 +72,17 @@ describe("the end line", () => {
       "Squurl is still reading pictures. More may appear.",
     );
   });
+
+  it("with no rows yet while reading, gives the pending line alone (no button)", () => {
+    expect(likeEnd(50, 0, "pending", null)).toEqual({
+      text: "Squurl is still reading pictures. More may appear.",
+      more: null,
+    });
+    expect(likeEnd(50, 0, "pending", 3)).toEqual({
+      text: "Squurl is still reading 3 pictures. More may appear.",
+      more: null,
+    });
+  });
 });
 
 describe("hasPicture", () => {

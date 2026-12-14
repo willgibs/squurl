@@ -27,6 +27,8 @@ interface Setup {
   items?: number;
   /** Pictures still being read: added after the start, with analysis by hand. */
   pending?: boolean;
+  /** The chip's own picture is still being read: the core answers pending with no rows yet. */
+  unread?: boolean;
   /** Narrows the search to a tag only the source has: no rows. */
   alone?: boolean;
   title?: string;
@@ -99,7 +101,7 @@ function LikeStory(s: Setup): ReactElement {
     const library = new MockLibrary({
       items: s.items ?? 60,
       seed: 3,
-      ...(s.pending ? { analysis: "manual" as const } : {}),
+      ...(s.pending || s.unread ? { analysis: "manual" as const } : {}),
     });
     const client = createCoreClient(inProcessTransport(library.connect()));
     void (async () => {
@@ -108,13 +110,20 @@ function LikeStory(s: Setup): ReactElement {
         sort: "newest",
         limit: 1,
       });
-      const source = first.rows[0]?.[0] as ItemID;
+      let source = first.rows[0]?.[0] as ItemID;
       if (s.pending) {
         library.finishAnalysis();
         const inputs = [STRIPES, CHECK].map(
           (base64) => ({ kind: "data", mime: "image/png", base64 }) as AddInput,
         );
         await client.call("items.add", { inputs });
+      }
+      if (s.unread) {
+        library.finishAnalysis();
+        const input = { kind: "data", mime: "image/png", base64: STRIPES } as AddInput;
+        const { outcomes } = await client.call("items.add", { inputs: [input] });
+        const added = outcomes[0];
+        if (added?.status === "added") source = added.id;
       }
       if (s.title !== undefined) await client.call("items.update", { id: source, title: s.title });
       const conditions: NonNullable<InitialState["conditions"]> = [{ type: "like", id: source }];
@@ -162,6 +171,9 @@ export const AsFarAsItGoes: Story = { args: { items: 360, drive: "far" } };
 
 /** Pictures still being read: the pending line. */
 export const Pending: Story = { args: { items: 20, pending: true, drive: "end" } };
+
+/** The chip's own picture not yet read: the pending line alone, no "No results". */
+export const PendingNoRows: Story = { args: { unread: true } };
 
 /** Nothing alike passes the other chips: the built "No results". */
 export const NoResults: Story = { args: { alone: true } };

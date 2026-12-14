@@ -2323,7 +2323,11 @@ export function Shell({
       setSearch("");
       clearChips([]);
     };
-    if (text || conditions.chips.length > 0) {
+    if (likeQ && likeAnswer?.state === "pending") {
+      // The picture is still being read: no rows yet is not "No results". The pending end line
+      // stands alone, and the rows are asked again on analysis.ready (lane FX1, point E).
+      overlay = null;
+    } else if (text || conditions.chips.length > 0) {
       overlay = <NoResults text={text} onClear={clearAll} onShowAllKinds={showAll} />;
     } else if (showAll) {
       const place = placeName(view, fullName(inCollection ?? { name: "" }));
