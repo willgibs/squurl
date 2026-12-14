@@ -864,7 +864,6 @@ for (const width of [1440, 1024, 768, 390]) {
       await expect(page).toHaveScreenshot(`home-${width}-${scheme}.png`, {
         fullPage: true,
         mask: [page.locator(".poster")],
-        maxDiffPixelRatio: 0.002,
       });
       await context.close();
     });

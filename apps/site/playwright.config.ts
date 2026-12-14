@@ -14,7 +14,8 @@ const port = sitePort();
 export default defineConfig({
   testDir: "./tests",
   timeout: 120_000,
-  expect: { timeout: 30_000 },
+  // Pictures take the workbench's rule: no differing pixel, at a 0.1 color threshold.
+  expect: { timeout: 30_000, toHaveScreenshot: { maxDiffPixelRatio: 0, threshold: 0.1 } },
   fullyParallel: false,
   workers: 1,
   retries: 0,

@@ -380,7 +380,7 @@ async function picture(
   await page.evaluate((s) => {
     document.documentElement.dataset.scheme = s;
   }, scheme);
-  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true, maxDiffPixelRatio: 0.002 });
+  await expect(page).toHaveScreenshot(`${name}.png`, { fullPage: true });
   await context.close();
 }
 
