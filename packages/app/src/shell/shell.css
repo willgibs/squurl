@@ -97,7 +97,10 @@
 }
 /* Board R11-4 (w4): the card while the app runs from a temporary place, above the reading note,
    Hidden and Trash. Neutral, as the reading note; its button sits on the raised surface. */
-.sq-shell-place {
+/* Round 14, R14-2 w7: the sample library's note takes the same box; its Leave is the plain
+   neutral button the board draws (not the place card's raised one). */
+.sq-shell-place,
+.sq-shell-sample-note {
   margin-bottom: 8px;
   padding: 10px;
   border-radius: var(--sq-radius-card);

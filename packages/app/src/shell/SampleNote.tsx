@@ -9,7 +9,7 @@ export function SampleNote({ onLeave }: { onLeave(): void }): ReactElement {
   const id = useId();
   const { card, focused } = useFootFocus();
   return (
-    <div ref={card} className="sq-shell-place" role="note" aria-labelledby={`${id}-title`}>
+    <div ref={card} className="sq-shell-sample-note" role="note" aria-labelledby={`${id}-title`}>
       <p id={`${id}-title`} className="sq-shell-place-title">
         {SAMPLE_TITLE}
       </p>
