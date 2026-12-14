@@ -121,6 +121,8 @@ final class ShellWindowController: NSObject, NSWindowDelegate {
             // until the page paints the same color: no system grey, no white before the stylesheet.
             webView.setValue(false, forKey: "drawsBackground")
             window.backgroundColor = PageGround.color
+            // Not left to WebKit: over a clear web view it stays the system's grey, not the page's.
+            webView.underPageBackgroundColor = PageGround.color
             window.contentView = webView
         }
         restorePlacement()

@@ -1,5 +1,5 @@
 - WKWebView paints a document WHITE until a stylesheet (or `<meta name="color-scheme">`) declares `color-scheme`, even under a dark app appearance. `underPageBackgroundColor` changes neither that canvas nor the web view's own layer (#1e1e1e under dark, the system's control background): only `drawsBackground` false or the page's own declaration do.
 - `takeSnapshot` with `afterScreenUpdates = false` works in a window that is never shown (the web process paints), so page pixels can be probed without the screen; the colors come back converted (#0f0f10 reads #121214).
-- `underPageBackgroundColor`'s default is resolved once, under the app's appearance when the web view is made, then follows the page's background.
+- `underPageBackgroundColor`'s default is resolved once, under the app's appearance when the web view is made; it follows the page's background only while the web view draws its own, so with `drawsBackground` false the shell sets it (`PageGround.color`).
 - The off-screen Debug copy writes `appearance before the window: <light|dark|system>` (the app's own appearance once `appearance.json` is applied); smoke-debug.sh's appearance check reads it.
 - smoke-debug.sh runs under `set -euo pipefail`: a `x="$(…)"` whose last substitution fails ends the whole smoke, and `… | grep -q` can fail on SIGPIPE; add `|| true` or grep into /dev/null.
