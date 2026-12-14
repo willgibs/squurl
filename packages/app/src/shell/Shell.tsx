@@ -145,8 +145,10 @@ import { focusViewWidth, useInspectorPlace } from "./useInspectorPlace.ts";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
 import {
+  type ColorSort,
   collectionOf,
   collectionView,
+  colorOrder,
   columnsFor,
   type FixedView,
   type Mode,
@@ -321,10 +323,11 @@ export function Shell({
   // order chosen under it re-sorts the same set and leaves the stored order as it was. A new
   // color starts nearest first again; under a "Like" chip "Most alike" rules.
   const chipColor = likeOf(conditions.chips) === null ? colorOf(conditions.chips) : null;
-  const [colorSort, setColorSort] = useState<{ color: RGB24; sort: ItemSort } | null>(null);
-  const colorOrder: ItemSort | null =
-    chipColor === null ? null : colorSort?.color === chipColor ? colorSort.sort : "nearest_color";
-  const sentOrder = colorOrder ?? order;
+  const [colorSort, setColorSort] = useState<ColorSort | null>(null);
+  // Removing the chip forgets the order chosen under it: the same color again starts nearest.
+  if (colorOf(conditions.chips) === null && colorSort !== null) setColorSort(null);
+  const chipOrder = colorOrder(conditions.chips, colorSort);
+  const sentOrder = chipOrder ?? order;
   const viewQuery = useMemo(
     () => (mode === "library" ? queryFor(view, text, sentOrder, kinds, chipFilter) : null),
     [mode, view, text, sentOrder, kinds, chipFilter],
@@ -2247,7 +2250,7 @@ export function Shell({
             order={likeQ ? (likeQ.sort ?? "alike") : sentOrder}
             onOrder={onOrder}
             alike={likeQ !== null}
-            closest={colorOrder !== null}
+            closest={chipOrder !== null}
             kinds={kinds}
             onKinds={setKinds}
             onClearKinds={clearKinds}

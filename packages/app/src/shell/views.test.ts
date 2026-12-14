@@ -1,8 +1,9 @@
 import { ItemKind, ItemSort } from "@squurl/api";
-import type { CollectionID, ItemKind as Kind, TagID } from "@squurl/api/types";
+import type { CollectionID, ItemID, ItemKind as Kind, TagID } from "@squurl/api/types";
 import { describe, expect, it } from "vitest";
 import {
   collectionView,
+  colorOrder,
   FIXED_VIEWS,
   FOOT_VIEWS,
   KINDS,
@@ -117,5 +118,22 @@ describe("what the window says", () => {
     expect(viewedCaption(1)).toBe("Viewed once");
     expect(viewedCaption(2)).toBe("Viewed 2 times");
     expect(viewedCaption(11)).toBe("Viewed 11 times");
+  });
+});
+
+describe("the order under a Color chip", () => {
+  const color = { type: "color", color: 0xf05a28 } as const;
+  const like = { type: "like", id: "it_1" as ItemID } as const;
+  it("sends nearest_color with a Color chip and nothing without one", () => {
+    expect(colorOrder([color], null)).toBe("nearest_color");
+    expect(colorOrder([{ type: "untagged" }], null)).toBeNull();
+    expect(colorOrder([], { color: 0xf05a28, sort: "oldest" })).toBeNull();
+  });
+  it("keeps another order chosen under that color, and only that color", () => {
+    expect(colorOrder([color], { color: 0xf05a28, sort: "oldest" })).toBe("oldest");
+    expect(colorOrder([color], { color: 0x2e3fa8, sort: "oldest" })).toBe("nearest_color");
+  });
+  it("leaves the order to Most alike under a Like chip", () => {
+    expect(colorOrder([like, color], null)).toBeNull();
   });
 });

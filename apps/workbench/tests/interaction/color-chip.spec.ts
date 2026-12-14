@@ -205,6 +205,18 @@ test("Closest color leads the Order; another order re-sorts the same set, not th
     "aria-checked",
     "true",
   );
+  await page.keyboard.press("Escape");
+
+  // The same color again starts nearest first: the order chosen under the old chip is gone.
+  await input(page).fill(`color:${color.toString(16).padStart(6, "0")}`);
+  await input(page).press("Enter");
+  await expect(chip(page)).toHaveCount(1);
+  await expect.poll(() => shown(page)).toEqual(nearest);
+  await view.click();
+  await expect(menu.getByRole("menuitemradio", { name: "Closest color" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
 });
 
 test("with a Like chip too, Most alike rules the Order and the color narrows it", async ({
