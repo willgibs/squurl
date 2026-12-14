@@ -429,6 +429,8 @@ function CollectionCard(p: CardProps): ReactElement {
       className="sq-collection"
       data-index={p.index}
       data-id={c.id}
+      // A target for files dropped from outside the window (round 17, R17-2 a3).
+      data-drop={`collection:${c.id}`}
       data-dragging={p.dragging ? "" : undefined}
     >
       <a

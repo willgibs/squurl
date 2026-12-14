@@ -1137,9 +1137,10 @@
 /* ------------------------------------------------------------------ drop */
 
 /* DERIVED: a drop shows the scrim and one glass capsule; nothing in the grid moves. */
+/* Round 17, R17-2 a: the scrim covers the grid area only, so the rail stays lit as targets. */
 .sq-shell-drop {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 calc(var(--sq-grid-left) - var(--sq-grid-gutter));
   z-index: var(--sq-layer-modal);
   display: flex;
   align-items: center;
@@ -1154,6 +1155,24 @@
   display: flex;
   align-items: center;
   font-weight: var(--sq-weight-medium);
+  max-width: calc(100% - 48px);
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sq-shell-drop-pointer .sq-drag-label {
+  max-width: min(360px, calc(100vw - 16px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A collection's card under a drop from outside rises above the scrim with DR1's ink edge. */
+.sq-shell .sq-collection[data-drop-target] {
+  z-index: calc(var(--sq-layer-modal) + 1);
+}
+.sq-shell .sq-collection[data-drop-target] .sq-collection-cover {
+  outline: 1.5px solid var(--sq-text-primary);
+  outline-offset: 1px;
 }
 
 /* ------------------------------------------------------------------ drag */

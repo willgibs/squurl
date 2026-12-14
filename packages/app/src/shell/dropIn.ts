@@ -1,0 +1,118 @@
+// Saves that come in by hand (round 17, R17-2 a and b): what a paste or a drop from outside the
+// window carries, which collection it goes into, and what the toasts then say. Kept apart from
+// the shell so the rules and the words are tested without a window.
+import type { ActivityID, Collection, CollectionID } from "@squurl/api/types";
+import type { AddReport, IngestLink } from "@squurl/data";
+import {
+  ADDRESS_REFUSED,
+  addedTitle,
+  addressIn,
+  duplicateTitle,
+  failureMessage,
+  plural,
+} from "./messages.ts";
+import { railDrop } from "./Rail.tsx";
+
+/** The collection a drop goes into. */
+export interface DropInto {
+  readonly id: CollectionID;
+  readonly name: string;
+}
+
+/** A drag the window takes: files, or addresses ("text/uri-list"). */
+export function carriesSaves(data: DataTransfer | null | undefined): boolean {
+  const types = data?.types;
+  return !!types && (types.includes("Files") || types.includes("text/uri-list"));
+}
+
+/** The lines of "text/uri-list" that are addresses (comments start with "#"). */
+const uriLines = (data: DataTransfer | null | undefined): string[] =>
+  (data?.getData("text/uri-list") ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !l.startsWith("#"));
+
+/** The one address a paste is: its "text/uri-list", else its plain text; null for anything else. */
+export function pastedAddress(data: DataTransfer | null | undefined): string | null {
+  const lines = uriLines(data);
+  if (lines.length > 0) return lines.length === 1 ? addressIn(lines[0]) : null;
+  return addressIn(data?.getData("text/plain"));
+}
+
+/** A drop's addresses, each once, read in the page (a browser, with no host to ask). */
+export function droppedLinks(data: DataTransfer | null | undefined): IngestLink[] {
+  const out: IngestLink[] = [];
+  for (const line of uriLines(data)) {
+    const url = addressIn(line);
+    if (url && !out.some((l) => l.url === url)) out.push({ url });
+  }
+  return out;
+}
+
+/**
+ * Where a drop under `target` goes: a collection's row in the rail or its card on the Collections
+ * screen (the element that lights), else the open collection's grid, else the library. Hidden,
+ * Trash, All and the Inbox never light; a drop over them adds to the library.
+ */
+export function dropTarget(
+  target: EventTarget | null,
+  collections: readonly Collection[],
+  open: DropInto | null,
+): { el: HTMLElement | null; into: DropInto | null } {
+  const at = target instanceof Element ? target : null;
+  const el = at?.closest<HTMLElement>("[data-drop]") ?? null;
+  const drop = el ? railDrop(el.dataset.drop, collections) : null;
+  if (el && drop?.kind === "collection") return { el, into: { id: drop.id, name: drop.name } };
+  if (open && !at?.closest(".sq-shell-rail")) return { el: null, into: open };
+  return { el: null, into: null };
+}
+
+/** The words by the pointer over a collection: "Add 3 items to Interiors", or with no count given. */
+export function dropWords(into: DropInto, count: number): string {
+  return count > 0 ? `Add ${plural(count, "item")} to ${into.name}` : `Add to ${into.name}`;
+}
+
+/** The toasts for one paste or drop: what was added (with every activity), then the rest. */
+export function addedToasts(
+  files: AddReport | null,
+  links: AddReport | null,
+  into: DropInto | null,
+): { title: string; activityIds?: ActivityID[] }[] {
+  const out: { title: string; activityIds?: ActivityID[] }[] = [];
+  const count = (r: AddReport | null) => (r ? r.added.length + (r.filed ?? 0) : 0);
+  const fileCount = count(files);
+  const linkCount = count(links);
+  if (fileCount + linkCount > 0) {
+    out.push({
+      title: addedTitle(fileCount, linkCount, into?.name),
+      activityIds: [...(files?.activityIds ?? []), ...(links?.activityIds ?? [])],
+    });
+  }
+  // Into a collection, the duplicates were filed there; only those in the Trash are said.
+  const said = (r: AddReport | null) =>
+    (r?.duplicates ?? []).filter((d) => !into || d.trashed || r?.filed === undefined);
+  const fileDuplicates = said(files);
+  const linkDuplicates = said(links);
+  const duplicates = [...fileDuplicates, ...linkDuplicates];
+  if (duplicates.length > 0) {
+    out.push({ title: duplicateTitle(duplicates, fileDuplicates.length === 0) });
+  }
+  if (files && files.failed.length > 0) out.push({ title: failureMessage(files.failed) });
+  if (links && links.failed.length > 0) out.push({ title: ADDRESS_REFUSED });
+  return out;
+}
+
+/**
+ * Puts the words beside the pointer (DR1's label): clear of the rail, and kept inside the window
+ * however long the collection's name.
+ */
+export function placeDropLabel(el: HTMLElement | null, x: number, y: number): void {
+  if (!el) return;
+  const rail = document.querySelector(".sq-shell-rail")?.getBoundingClientRect();
+  const words = el.firstElementChild as HTMLElement | null;
+  const width = words?.offsetWidth ?? 0;
+  const margin = 8;
+  const from = Math.max(x + 16, (rail?.right ?? 0) + 10);
+  const left = Math.max(margin, Math.min(from, window.innerWidth - margin - width));
+  el.style.transform = `translate(${left}px, ${Math.max(16, Math.min(y, window.innerHeight - 16))}px)`;
+}

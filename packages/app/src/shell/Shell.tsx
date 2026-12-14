@@ -5,6 +5,7 @@ import type { CoreClient } from "@squurl/core-client";
 import {
   type AddReport,
   addFiles,
+  addLinks,
   addPaths,
   addTag,
   addToCollection,
@@ -14,6 +15,7 @@ import {
   deleteForever,
   emptyTrash,
   type IngestFile,
+  type IngestLink,
   type LibraryStoreOptions,
   PartialChangeError,
   removeFromCollection,
@@ -78,12 +80,22 @@ import { type AgentsAtWorkOptions, useAgentsAtWork } from "./AgentsPopover.tsx";
 import { useAnnouncer } from "./Announcer.tsx";
 import { CollectionLineContent, useCollectionMarks } from "./CollectionMark.tsx";
 import { addedWords } from "./details.ts";
+import {
+  addedToasts,
+  carriesSaves,
+  type DropInto,
+  droppedLinks,
+  dropTarget,
+  dropWords,
+  pastedAddress,
+  placeDropLabel,
+} from "./dropIn.ts";
 import { playerOf } from "./FocusPlayer.tsx";
 import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import { tagName as cleanTagName, itemLabel } from "./labels.ts";
-import { daysLeft, deletedForever, failureMessage, plural, TRASH_LINE } from "./messages.ts";
+import { daysLeft, deletedForever, plural, TRASH_LINE } from "./messages.ts";
 import { takeOpenedFiles } from "./opened.ts";
 import { PairingPrompt, usePairingStore } from "./Pairing.tsx";
 import { useAppPlace } from "./PlaceNote.tsx";
@@ -321,7 +333,12 @@ export function Shell({
   const [gridError, setGridError] = useState<unknown>(null);
   const [selected, setSelected] = useState(0);
   const [columns, setColumns] = useState(4);
-  const [dropping, setDropping] = useState(false);
+  // A drop from outside on its way: where it goes, the words by the pointer over a collection.
+  const [dropping, setDropping] = useState<{
+    into: DropInto | null;
+    label: string | null;
+    over: boolean;
+  } | null>(null);
   // No library is open: the window takes no drop, no paste and no library key.
   const closed = useRef(false);
   closed.current = snap?.status === "error";
@@ -821,79 +838,107 @@ export function Shell({
   // ------------------------------------------------------------ getting in
 
   // `native` asks the host for paths (added by path); with none, the event's files are read.
+  // `into` is the collection a drop went to; `links` are addresses the page read itself (a paste,
+  // or a drop in a browser), used when the host gave nothing.
   const ingest = useCallback(
-    async (files: readonly IngestFile[], native?: () => Promise<HostFiles>) => {
-      let report: AddReport;
+    async (
+      files: readonly IngestFile[],
+      native?: () => Promise<HostFiles>,
+      into: DropInto | null = null,
+      pageLinks: readonly IngestLink[] = [],
+    ) => {
+      let fromFiles: AddReport | null = null;
+      let fromLinks: AddReport | null = null;
+      const collectionId = into?.id;
       try {
         const named = native ? await native() : null;
         if (named && named.paths.length > 0) {
           try {
-            report = await addPaths(client, named.paths);
+            fromFiles = await addPaths(client, named.paths, { collectionId, source: named.source });
           } finally {
             named.done?.();
           }
-        } else {
-          if (files.length === 0) return;
-          report = await addFiles(client, files);
+        } else if (files.length > 0) {
+          fromFiles = await addFiles(client, files, { collectionId });
         }
+        const links = named ? (named.links ?? []) : fromFiles ? [] : pageLinks;
+        if (links.length > 0 && !fromFiles)
+          fromLinks = await addLinks(client, links, { collectionId });
       } catch (e) {
         toast(`Could not add: ${message(e)}`);
         return;
       }
-      const { added, duplicates, failed } = report;
-      if (added.length > 0) toast(`Added ${plural(added.length, "item")}`, report.activityIds);
-      if (duplicates.length > 0) {
-        const d = duplicates[0];
-        const where = d?.trashed ? "in the Trash" : d?.hidden ? "hidden" : "in your library";
-        toast(
-          duplicates.length === 1
-            ? `${d?.name || "This item"} is already ${where}`
-            : `${plural(duplicates.length, "item")} already in your library`,
-        );
-      }
-      if (failed.length > 0) toast(failureMessage(failed));
+      for (const t of addedToasts(fromFiles, fromLinks, into)) toast(t.title, t.activityIds);
     },
     [client, toast],
   );
 
-  // Drop anywhere on the window; paste an image anywhere but a text field.
+  // A drop from outside the window (files, a link, a picture from a browser) anywhere on it, or
+  // on a collection; a paste of files, a picture or one address anywhere but a text field.
+  const dropLabelEl = useRef<HTMLDivElement | null>(null);
+  const dropPoint = useRef({ x: 0, y: 0 });
+  const dropOpen = useRef<DropInto | null>(null);
   useEffect(() => {
     let depth = 0;
-    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    let lit: HTMLElement | null = null;
+    const light = (el: HTMLElement | null) => {
+      if (lit === el) return;
+      lit?.removeAttribute("data-drop-target");
+      el?.setAttribute("data-drop-target", "");
+      lit = el;
+    };
+    const blocked = () => modalOpen() || closed.current || draggedOut.current;
+    const end = () => {
+      depth = 0;
+      light(null);
+      setDropping(null);
+    };
     const onEnter = (e: DragEvent) => {
-      if (!hasFiles(e) || modalOpen() || closed.current || draggedOut.current) return;
+      if (!carriesSaves(e.dataTransfer) || blocked()) return;
       depth++;
-      setDropping(true);
     };
     const onOver = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!carriesSaves(e.dataTransfer)) return;
       e.preventDefault();
-      if (e.dataTransfer) {
-        e.dataTransfer.dropEffect =
-          modalOpen() || closed.current || draggedOut.current ? "none" : "copy";
-      }
+      if (e.dataTransfer) e.dataTransfer.dropEffect = blocked() ? "none" : "copy";
+      if (blocked()) return;
+      const { el, into } = dropTarget(e.target, railCollections.current ?? [], dropOpen.current);
+      light(el);
+      const label = el && into ? dropWords(into, e.dataTransfer?.items.length ?? 0) : null;
+      setDropping((d) =>
+        d?.label === label && d?.into?.id === into?.id ? d : { into, label, over: !!el },
+      );
+      dropPoint.current = { x: e.clientX, y: e.clientY };
+      placeDropLabel(dropLabelEl.current, e.clientX, e.clientY);
     };
     const onLeave = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!carriesSaves(e.dataTransfer)) return;
       depth = Math.max(0, depth - 1);
-      if (depth === 0) setDropping(false);
+      if (depth === 0) end();
     };
     const onDrop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!carriesSaves(e.dataTransfer)) return;
       e.preventDefault();
-      depth = 0;
-      setDropping(false);
-      if (modalOpen() || closed.current || draggedOut.current) return;
-      void ingest([...(e.dataTransfer?.files ?? [])], host.intake?.drop);
+      end();
+      if (blocked()) return;
+      const { into } = dropTarget(e.target, railCollections.current ?? [], dropOpen.current);
+      const files = [...(e.dataTransfer?.files ?? [])];
+      void ingest(files, host.intake?.drop, into, droppedLinks(e.dataTransfer));
     };
     const onPaste = (e: ClipboardEvent) => {
       // A paste into a text field belongs to the field, even when the clipboard also has files
-      // (Finder puts the file and its name there); elsewhere only files are taken.
+      // (Finder puts the file and its name there); elsewhere files come first, then one address.
       if (isTextField(e.target) || modalOpen() || closed.current) return;
       const files = [...(e.clipboardData?.files ?? [])];
-      if (files.length === 0) return;
+      if (files.length > 0) {
+        e.preventDefault();
+        void ingest(files, host.intake?.paste);
+        return;
+      }
+      const url = pastedAddress(e.clipboardData);
+      if (!url) return;
       e.preventDefault();
-      void ingest(files, host.intake?.paste);
+      void ingest([], undefined, null, [{ url }]);
     };
     window.addEventListener("dragenter", onEnter);
     window.addEventListener("dragover", onOver);
@@ -901,6 +946,7 @@ export function Shell({
     window.addEventListener("drop", onDrop);
     window.addEventListener("paste", onPaste);
     return () => {
+      light(null);
       window.removeEventListener("dragenter", onEnter);
       window.removeEventListener("dragover", onOver);
       window.removeEventListener("dragleave", onLeave);
@@ -1473,6 +1519,11 @@ export function Shell({
   const libraryError = snap?.status === "error" ? snap.error : null;
   const error = libraryError ?? gridError;
   const collection = collectionOf(view);
+  const openC =
+    mode === "library" && collection
+      ? snap?.collections.find((c) => c.id === collection)
+      : undefined;
+  dropOpen.current = openC ? { id: openC.id, name: displayName(openC) } : null;
   const inCollection = (collection && snap?.collections.find((c) => c.id === collection)) || null;
   const tagId = tagOf(view);
   const emptyKind: FixedView | "collection" | "tag" = collection
@@ -1762,9 +1813,23 @@ export function Shell({
         </FocusMorphLayer>
         {dropping ? (
           <div className="sq-shell-drop" aria-hidden="true">
-            <div className="sq-glass sq-shell-drop-label" data-shape="capsule">
-              Drop to add to your library
-            </div>
+            {dropping.over ? null : (
+              <div className="sq-glass sq-shell-drop-label" data-shape="capsule">
+                Drop to add to {dropping.into?.name ?? "your library"}
+              </div>
+            )}
+          </div>
+        ) : null}
+        {dropping?.label ? (
+          <div
+            ref={(el) => {
+              dropLabelEl.current = el;
+              placeDropLabel(el, dropPoint.current.x, dropPoint.current.y);
+            }}
+            className="sq-drag sq-shell-drop-pointer"
+            aria-hidden="true"
+          >
+            <span className="sq-drag-label">{dropping.label}</span>
           </div>
         ) : null}
         <input
