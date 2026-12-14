@@ -157,9 +157,16 @@ test.describe("at the window's smallest size", () => {
   test.use({ viewport: { width: 720, height: 500 } });
 
   test("each pair of notes leaves the list three rows, folded or not", async ({ page }) => {
-    for (const id of ["update-and-reading", "place-and-reading"]) {
+    // With the update the list would keep under three rows, so the note folds; with the place
+    // it keeps them unfolded, so it does not.
+    for (const [id, folds] of [
+      ["update-and-reading", true],
+      ["place-and-reading", false],
+    ] as const) {
       await openStory(page, `app-rail-foot--${id}`);
       await expect(reading(page)).toBeVisible();
+      if (folds) await expect(reading(page)).toHaveAttribute("data-folded", "");
+      else await expect(reading(page)).not.toHaveAttribute("data-folded");
       const rows = await rowsInView(page);
       test.info().annotations.push({ type: "rows in view", description: `${id}: ${rows}` });
       expect(rows).toBeGreaterThanOrEqual(3);
