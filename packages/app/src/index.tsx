@@ -19,6 +19,7 @@ export {
   type HostUpdates,
   type LicensePackage,
   type MediaUse,
+  type SampleSession,
   type SettingsControls,
   type UpdateState,
 } from "./host.ts";

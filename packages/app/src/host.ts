@@ -1,6 +1,7 @@
 // What the host offers the interface besides the core. The Mac app fills it from the bridge's
 // shell commands; a browser gets the safe fallbacks. The app never touches window.squurlBridge.
 import type { Item, ItemID, RGB24 } from "@squurl/api/types";
+import type { CoreClient } from "@squurl/core-client";
 import type { SettingsPage } from "@squurl/ui";
 /** What an image is for: a card in the grid, the focused view, or what plays there (a video's
  * or an animated picture's file, served so the web view can seek it by byte ranges). */
@@ -218,6 +219,20 @@ export interface HostServices {
    * Absent in a browser: Settings then says this build does not check for updates.
    */
   updates?: HostUpdates;
+  /**
+   * Opens the bundled sample library beside the person's own (the Mac app with the real core):
+   * a fresh in-window core each time, thrown away by `close()`. Absent where the samples cannot
+   * open at run time (a browser, the site's demo, `--sample-library`).
+   */
+  sampleLibrary?(): SampleSession;
+}
+
+/** The sample library opened at run time: its own client and pictures, until `close()`. */
+export interface SampleSession {
+  client: CoreClient;
+  mediaUrl: HostServices["mediaUrl"];
+  /** Ends the samples' core; nothing of it is kept. */
+  close(): void;
 }
 
 /** The update state as the shell gives it (BRIDGE.md, "Updates"); every key always present. */

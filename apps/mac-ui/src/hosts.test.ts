@@ -574,3 +574,55 @@ test("a refused menu description or window buttons' place is forgotten, never th
   expect(() => menu.setWindowButtons(32)).not.toThrow();
   await Promise.resolve();
 });
+
+/** A stand-in for the samples' worker: what it was told, and whether it was ended. */
+class FakeWorker {
+  static made: FakeWorker[] = [];
+  posted: unknown[] = [];
+  ended = false;
+  onmessage: ((e: MessageEvent) => void) | null = null;
+  onerror: ((e: unknown) => void) | null = null;
+  constructor() {
+    FakeWorker.made.push(this);
+  }
+  postMessage(m: unknown) {
+    this.posted.push(m);
+  }
+  terminate() {
+    this.ended = true;
+  }
+}
+
+test("the run-time sample library is offered with the real core only; close() ends its worker", async () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  vi.stubGlobal("location", { search: "" });
+  const shell = (sampleLibrary: boolean) =>
+    fakeBridge(async (command) =>
+      command === "shell.info" ? JSON.stringify({ sampleLibrary }) : "{}",
+    ).bridge;
+  vi.stubGlobal("window", { squurlBridge: shell(false) });
+  const real = await boot();
+  expect(typeof real.host.sampleLibrary).toBe("function");
+  vi.stubGlobal("window", { squurlBridge: shell(true) });
+  expect((await boot()).host.sampleLibrary).toBeUndefined();
+  vi.stubGlobal("window", { localStorage: undefined });
+  vi.stubGlobal("document", { documentElement: { dataset: {} } });
+  expect((await boot()).host.sampleLibrary).toBeUndefined();
+
+  // Each Try starts a fresh core; Leave ends it.
+  FakeWorker.made = [];
+  const first = real.host.sampleLibrary?.();
+  const second = real.host.sampleLibrary?.();
+  expect(FakeWorker.made).toHaveLength(2);
+  expect(FakeWorker.made[0]?.posted[0]).toEqual({ type: "init", items: 200, latency: 0 });
+  first?.close();
+  expect(FakeWorker.made.map((w) => w.ended)).toEqual([true, false]);
+  expect(second?.mediaUrl({ id: "a" } as never, "card")).toMatch(/^\.\/sample-art\/\d+\.png$/);
+
+  // A worker that fails refuses what waits and what follows, so the window can say so.
+  const asking = second?.client.call("library.info");
+  FakeWorker.made[1]?.onerror?.(new Error("load"));
+  await expect(asking).rejects.toThrow();
+  await expect(second?.client.call("library.info")).rejects.toThrow();
+  vi.unstubAllGlobals();
+});

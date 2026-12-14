@@ -10,6 +10,7 @@ import {
   type HostPreferences,
   type HostServices,
   type HostUpdates,
+  type SampleSession,
   type SettingsControls,
   storedAppearance,
   type UpdateState,
@@ -436,7 +437,16 @@ export function macHost(bridge: SquurlBridge): HostServices {
 
 function workerTransport(worker: Worker): Transport {
   const pending = new Map<string, (res: ResponseEnvelope) => void>();
+  const refused = new Map<string, (error: Error) => void>();
   const handlers = new Set<(event: Event) => void>();
+  // A worker that fails to load or dies answers nothing: what waits and what follows is refused.
+  let failed: Error | null = null;
+  worker.onerror = () => {
+    failed = new Error("The sample library stopped.");
+    for (const reject of refused.values()) reject(failed);
+    pending.clear();
+    refused.clear();
+  };
   worker.onmessage = (e: MessageEvent<FromWorker>) => {
     const parsed = JSON.parse(e.data.json);
     if (e.data.type === "event") {
@@ -447,11 +457,14 @@ function workerTransport(worker: Worker): Transport {
     const id = res.id ?? "";
     pending.get(id)?.(res);
     pending.delete(id);
+    refused.delete(id);
   };
   return {
     send: (request: RequestEnvelope) =>
-      new Promise((resolve) => {
+      new Promise((resolve, reject) => {
+        if (failed) return reject(failed);
         pending.set(request.id, resolve);
+        refused.set(request.id, reject);
         worker.postMessage({ type: "req", json: JSON.stringify(request) } satisfies ToWorker);
       }),
     subscribe: (handler) => {
@@ -459,6 +472,22 @@ function workerTransport(worker: Worker): Transport {
       return () => handlers.delete(handler);
     },
   };
+}
+
+/** A fresh sample core in its own worker, wrapped so its pictures come from the bundled art. */
+function sampleCore(items: number, latency: number) {
+  const worker = new Worker(new URL("./mock-worker.ts", import.meta.url), { type: "module" });
+  worker.postMessage({ type: "init", items, latency } satisfies ToWorker);
+  return { worker, ...sampleHost(createCoreClient(workerTransport(worker))) };
+}
+
+/**
+ * The sample library opened at run time beside the person's own (the Mac app with the real
+ * core): a fresh core each time; `close()` ends its worker, so nothing of it is kept.
+ */
+export function sampleSession(): SampleSession {
+  const { worker, client, host } = sampleCore(200, 0);
+  return { client, mediaUrl: host.mediaUrl, close: () => worker.terminate() };
 }
 
 /**
@@ -473,9 +502,7 @@ function sampleBoot(
   const params = new URLSearchParams(location.search);
   const items = Number(params.get("items") ?? "") || 200;
   const latency = Number(params.get("latency") ?? "") || 0;
-  const worker = new Worker(new URL("./mock-worker.ts", import.meta.url), { type: "module" });
-  worker.postMessage({ type: "init", items, latency } satisfies ToWorker);
-  const { client, host } = sampleHost(createCoreClient(workerTransport(worker)));
+  const { worker, client, host } = sampleCore(items, latency);
   return {
     client,
     host: bridge
@@ -541,5 +568,8 @@ async function bootHost(): Promise<Boot> {
   const facts = typeof info.macOS === "string" && info.macOS ? { macOS: info.macOS } : {};
   if (sample) return sampleBoot(bridge, preferences, facts);
   const client = createCoreClient(bridgeTransport(bridge));
-  return { client, host: { ...macHost(bridge), preferences, ...facts } };
+  return {
+    client,
+    host: { ...macHost(bridge), preferences, ...facts, sampleLibrary: sampleSession },
+  };
 }
