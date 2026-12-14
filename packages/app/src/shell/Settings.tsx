@@ -311,6 +311,8 @@ function view(c: ClientRecord, snap: ClientsSnapshot | null): AgentAppView {
     level: levelOf(c.scopes),
     state: c.state,
     paused: c.paused === true,
+    pairedAt: c.createdAt,
+    nameShared: c.nameShared === true,
     presence: working.has(c.id) ? "working" : c.sessions > 0 ? "connected" : "idle",
     lastUsedAt: c.lastSeenAt,
   };
@@ -949,6 +951,14 @@ export function Settings({
           onRevoke={(id) => {
             const name = nameOf(id);
             store?.revoke(id as ClientRecord["id"]).catch(fail(`revoke ${name}`));
+          }}
+          onRename={(id, name) => {
+            const was = nameOf(id);
+            store?.rename(id as ClientRecord["id"], name).then(
+              // A session's header drops the pairing date once the names differ.
+              () => void activity.store?.refresh(),
+              fail(`rename ${was}`),
+            );
           }}
           onResetRegistry={() => {
             store?.resetRegistry().catch(fail("reset paired apps"));

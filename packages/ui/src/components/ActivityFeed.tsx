@@ -1,6 +1,6 @@
-import { History, Terminal } from "lucide-react";
+import { History, Terminal, Undo2 } from "lucide-react";
 import { type ReactElement, type RefObject, useEffect, useId, useRef } from "react";
-import { lastUsed, timeOfDay } from "./AgentsPage.tsx";
+import { lastUsed, shortDate, timeOfDay } from "./AgentsPage.tsx";
 import { Button } from "./Button.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { cleanUntrustedText, tileLetter } from "./untrusted.ts";
@@ -25,6 +25,12 @@ export interface ActivityChangeView {
   at: string;
   /** Undone by the person, or by the app or a tool itself. */
   undone?: "you" | "app" | undefined;
+  /** Who undid it when another client did, by the name it had then (untrusted). */
+  undoneByName?: string | undefined;
+  /** When it was undone (absent on records written before contract 0.16.0). */
+  undoneAt?: string | undefined;
+  /** An app's own undo: what it reversed (board R13-2 A). It has no Undo of its own. */
+  undid?: { command?: string | undefined; summary?: string | undefined } | undefined;
   /** A read: it changed nothing, so it has no Undo. */
   read?: { calls: number; items: number } | undefined;
 }
@@ -38,6 +44,8 @@ export interface ActivitySessionView {
   clientKind: "agent" | "cli";
   startedAt: string;
   changes: readonly ActivityChangeView[];
+  /** Its app's pairing time, while another app's name reads the same: the header adds the date. */
+  pairedAt?: string | undefined;
 }
 
 export type ActivityUndo = { kind: "activity"; id: string } | { kind: "batch"; id: string };
@@ -97,8 +105,36 @@ const time = (iso: string, timeZone?: string, locale?: string) =>
   timeOfDay(Date.parse(iso), timeZone, locale);
 
 /**
+ * An app's own undo in words (board R13-2 A): "Undid “<the change>”", the change as the undo
+ * recorded it (cleaned and cut as `changeWords` cuts a summary), else its command's words, else
+ * "Undid a change". The core's own sentence for an undo is not shown: it would hide the change.
+ */
+export function undidWords(undid: NonNullable<ActivityChangeView["undid"]>): string {
+  const said = undid.summary ? cleanUntrustedText(undid.summary, 120) : "";
+  const what = said || (undid.command ? WORDS[undid.command] : undefined);
+  return what ? `Undid “${what}”` : "Undid a change";
+}
+
+/**
+ * Who undid a change and when (board R13-2 A), as the words before the name, the name (untrusted,
+ * null when none is shown) and the words after it: "Undone by you at 9:50 PM", "Undone by Cursor
+ * at 2:09 PM". Without a stamp, the built "Undone by you" or "Undone"; without a time, no " at …".
+ */
+export function undoneWords(
+  c: Pick<ActivityChangeView, "undone" | "undoneByName" | "undoneAt">,
+  timeZone?: string,
+  locale?: string,
+): [string, string | null, string] {
+  const at = c.undoneAt ? ` at ${time(c.undoneAt, timeZone, locale)}` : "";
+  if (c.undone === "you") return [`Undone by you${at}`, null, ""];
+  if (c.undoneByName !== undefined) return ["Undone by ", shown(c.undoneByName), at];
+  return [`Undone${at}`, null, ""];
+}
+
+/**
  * "Today, 9:38 PM · 3 changes", "Tuesday, 2:05 PM · read only", "Nov 2, 9:12 AM · 2 changes" (in
- * the person's locale): a session counts its changes, never its reads.
+ * the person's locale): a session counts its changes, never its reads. While its app's name reads
+ * the same as another's, the pairing date follows: "· paired Nov 12" (board R13-2 A).
  */
 export function sessionWhen(
   s: ActivitySessionView,
@@ -110,10 +146,13 @@ export function sessionWhen(
   const at = time(s.startedAt, timeZone, locale);
   const n = s.changes.filter((c) => !c.read).length;
   const count = n === 0 ? "read only" : `${n} ${n === 1 ? "change" : "changes"}`;
-  return `${day === at ? "Today" : day}, ${at} · ${count}`;
+  const paired = s.pairedAt ? shortDate(s.pairedAt, timeZone, locale) : "";
+  return `${day === at ? "Today" : day}, ${at} · ${count}${paired ? ` · paired ${paired}` : ""}`;
 }
 
-const shown = (name: string) => cleanUntrustedText(name) || "Unnamed app";
+function shown(name: string): string {
+  return cleanUntrustedText(name) || "Unnamed app";
+}
 
 function Tile({ s }: { s: ActivitySessionView }): ReactElement {
   return (
@@ -193,7 +232,8 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
       </div>
       <ul className="sq-activity-changes">
         {s.changes.map((c) => {
-          const words = changeWords(c);
+          const words = c.undid ? undidWords(c.undid) : changeWords(c);
+          const undone = c.undone ? undoneWords(c, props.timeZone, props.locale) : null;
           const pending = !c.read && (sessionPending || props.undoing.has(`activity:${c.id}`));
           return (
             <li
@@ -205,16 +245,30 @@ function Session({ s, props }: { s: ActivitySessionView; props: ActivityFeedProp
             >
               <span className="sq-activity-time">{time(c.at, props.timeZone, props.locale)}</span>
               <span className="sq-activity-text">
-                <span className="sq-activity-words">{words}</span>
+                <span className="sq-activity-words">
+                  {c.undid ? (
+                    <Undo2
+                      className="sq-activity-undid"
+                      size={14}
+                      absoluteStrokeWidth
+                      aria-hidden="true"
+                      focusable="false"
+                    />
+                  ) : null}
+                  {words}
+                </span>
                 {c.read ? (
                   <span className="sq-agents-sub">Reading changes nothing</span>
-                ) : c.undone ? (
+                ) : undone ? (
                   <span className="sq-agents-sub">
-                    {c.undone === "you" ? "Undone by you" : "Undone"}
+                    {undone[0]}
+                    {undone[1] === null ? null : <bdi>{undone[1]}</bdi>}
+                    {undone[2]}
                   </span>
                 ) : null}
               </span>
-              {c.read || c.undone || sessionPending ? null : (
+              {/* An app's own undo has no Undo (board R13-2 A): undoing it would redo the change. */}
+              {c.read || c.undone || c.undid || sessionPending ? null : (
                 <UndoButton
                   className="sq-activity-undo"
                   pending={pending}

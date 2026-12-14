@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type ActivitySessionView, changeWords, sessionWhen } from "./ActivityFeed.tsx";
+import {
+  type ActivitySessionView,
+  changeWords,
+  sessionWhen,
+  undidWords,
+  undoneWords,
+} from "./ActivityFeed.tsx";
 import { lastUsed } from "./AgentsPage.tsx";
 
 /** Friday 13 November 2026, 21:45 UTC. */
@@ -27,6 +33,17 @@ describe("a session's header", () => {
     expect(sessionWhen(mixed, NOW, "UTC", "en-GB")).toBe("Today, 21:38 · 2 changes");
     expect(sessionWhen(session([row("a1"), row("a0", true)]), NOW, "UTC", "en-GB")).toBe(
       "Today, 21:38 · 1 change",
+    );
+  });
+
+  it("adds its app's pairing date while another app's name reads the same (board R13-2 A)", () => {
+    const twin = { ...session([row("a2"), row("a1")]), pairedAt: at(12, 9, 0) };
+    expect(sessionWhen(twin, NOW, "UTC", "en-US")).toBe(
+      "Today, 9:38 PM · 2 changes · paired Nov 12",
+    );
+    expect(sessionWhen(twin, NOW, "UTC", "en-GB")).toBe("Today, 21:38 · 2 changes · paired 12 Nov");
+    expect(sessionWhen(session([row("a1")]), NOW, "UTC", "en-US")).toBe(
+      "Today, 9:38 PM · 1 change",
     );
   });
 
@@ -59,5 +76,47 @@ describe("a row's words", () => {
     );
     expect(changeWords({ command: "tags.add" })).toBe("Tagged items");
     expect(changeWords({ command: "items.query", read: { calls: 1, items: 24 } })).toBe("");
+  });
+});
+
+describe("an undo in the feed (board R13-2 A)", () => {
+  it("an app's undo quotes the change it reversed, its command's words, or none", () => {
+    expect(undidWords({ command: "items.trash", summary: "Moved 2 items to the Trash" })).toBe(
+      "Undid “Moved 2 items to the Trash”",
+    );
+    expect(undidWords({ command: "items.trash" })).toBe("Undid “Moved items to Trash”");
+    expect(undidWords({ command: "plugins.unknown" })).toBe("Undid a change");
+    expect(undidWords({})).toBe("Undid a change");
+    // Cleaned and cut as a summary is: no controls, at most 120 characters.
+    expect(undidWords({ summary: "Tagged\u202E 2\nitems" })).toBe("Undid “Tagged 2 items”");
+    const long = undidWords({ summary: "x".repeat(500) });
+    expect(long.length).toBeLessThanOrEqual("Undid “”".length + 120);
+    expect(long.endsWith("…”")).toBe(true);
+  });
+
+  it("an undone change says who undid it and when; without a stamp the built words", () => {
+    const words = (c: Parameters<typeof undoneWords>[0]) =>
+      undoneWords(c, "UTC", "en-US")
+        .filter((w) => w !== null)
+        .join("");
+    const AT = at(13, 21, 50);
+    expect(words({ undone: "you", undoneAt: AT })).toBe("Undone by you at 9:50 PM");
+    expect(words({ undone: "app", undoneByName: "Cursor", undoneAt: AT })).toBe(
+      "Undone by Cursor at 9:50 PM",
+    );
+    expect(undoneWords({ undone: "app", undoneByName: "Cursor" }, "UTC", "en-US")).toEqual([
+      "Undone by ",
+      "Cursor",
+      "",
+    ]);
+    expect(words({ undone: "app", undoneByName: "", undoneAt: AT })).toBe(
+      "Undone by Unnamed app at 9:50 PM",
+    );
+    // Written before contract 0.16.0: no stamp and no time.
+    expect(words({ undone: "you" })).toBe("Undone by you");
+    expect(words({ undone: "app" })).toBe("Undone");
+    expect(undoneWords({ undone: "you", undoneAt: AT }, "UTC", "en-GB")[0]).toBe(
+      "Undone by you at 21:50",
+    );
   });
 });

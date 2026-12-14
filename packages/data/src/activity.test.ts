@@ -147,6 +147,10 @@ describe("ActivityStore", () => {
     expect(s.sessions[0]?.changes.map((c) => c.undone)).toEqual(["you", undefined]);
     await store.undo({ kind: "batch", id: batchId });
     expect(store.getSnapshot().sessions[0]?.changes.map((c) => c.undone)).toEqual(["you", "you"]);
+    // The person's window undid them: no name, and the time it did.
+    const undone = store.getSnapshot().sessions[0]?.changes[0];
+    expect(undone?.undoneByName).toBeUndefined();
+    expect(Number.isNaN(Date.parse(undone?.undoneAt ?? ""))).toBe(false);
   });
 
   it("an app's own undo is a row of its own, and marks what it undid as undone by the app", async () => {
@@ -163,6 +167,13 @@ describe("ActivityStore", () => {
       ["history.undo", undefined],
       ["collections.create", "app"],
     ]);
+    // The undo row carries what it reversed; the change names who undid it, and when.
+    expect(changes[0]?.undid).toEqual({
+      command: "collections.create",
+      summary: "Created collection Posters",
+    });
+    expect(changes[1]?.undoneByName).toBe("Claude Desktop");
+    expect(changes[1]?.undoneAt).toBe(changes[0]?.at);
   });
 
   it("a refused undo leaves the old state and says why: changed since", async () => {
@@ -394,6 +405,98 @@ describe("the core's order and times", () => {
       ["act_3", "2026-11-13T21:45:00Z"],
       ["act_2", "2026-11-13T21:50:00Z"],
       ["act_1", "2026-11-13T21:40:00Z"],
+    ]);
+  });
+});
+
+describe("who undid what, and twins (board R13-2 A)", () => {
+  const change = (id: string, extra: object = {}) => ({
+    id,
+    batchId: "bat_1",
+    clientId: "cli_1",
+    clientName: "Claude Code",
+    clientKind: "agent",
+    command: "items.trash",
+    summary: "Moved 2 items to the Trash",
+    at: "2026-11-13T21:40:00Z",
+    ...extra,
+  });
+  async function read(activities: object[], clients: object[] = []) {
+    const client = {
+      subscribe: () => () => {},
+      onReconnect: () => () => {},
+      call: async (command: string) =>
+        command === "history.list" ? { activities, hasMore: false } : { clients },
+    } as unknown as CoreClient;
+    const store = new ActivityStore(client);
+    stores.push(store);
+    await store.start();
+    return store.getSnapshot().sessions;
+  }
+  const UNDONE = { undoneBy: "act_9", undoneAt: "2026-11-13T21:50:00Z" };
+
+  it("an undone change says who undid it and when, by the stamp the core kept", async () => {
+    const [s] = await read([
+      change("act_4", { ...UNDONE, undoneByClient: { clientId: "cli_0", clientKind: "app" } }),
+      change("act_3", {
+        ...UNDONE,
+        undoneByClient: { clientId: "cli_2", clientName: "Cursor", clientKind: "agent" },
+      }),
+      // A stamp with no name or kind: another client, named as the page names one without.
+      change("act_2", { ...UNDONE, undoneByClient: { clientId: "cli_3" } }),
+      // Written before contract 0.16.0: no stamp and no time; the undoer is not in the page.
+      change("act_1", { undoneBy: "act_9" }),
+    ]);
+    expect(
+      s?.changes.map((c) => [c.id, c.undone, c.undoneByName ?? null, c.undoneAt ?? null]),
+    ).toEqual([
+      ["act_4", "you", null, "2026-11-13T21:50:00Z"],
+      ["act_3", "app", "Cursor", "2026-11-13T21:50:00Z"],
+      ["act_2", "app", "", "2026-11-13T21:50:00Z"],
+      ["act_1", "you", null, null],
+    ]);
+  });
+
+  it("an app's undo carries what it reversed; one written before 0.16.0 carries nothing", async () => {
+    const [s] = await read([
+      change("act_3", {
+        command: "history.undo",
+        summary: "Undid 1 activity.",
+        undoes: "act_1",
+        undoesCommand: "items.trash",
+        undoesSummary: "Moved 2 items to the Trash",
+      }),
+      change("act_2", { command: "history.undo", summary: "Undid 1 activity." }),
+      change("act_1"),
+    ]);
+    expect(s?.changes.map((c) => c.undid ?? null)).toEqual([
+      { command: "items.trash", summary: "Moved 2 items to the Trash" },
+      {},
+      null,
+    ]);
+  });
+
+  it("a session's header carries its app's pairing time only while its name is shared", async () => {
+    const app = (id: string, nameShared?: boolean) => ({
+      id,
+      name: "Claude Code",
+      kind: "agent",
+      state: "active",
+      createdAt: `2026-11-1${id.slice(-1)}T09:00:00Z`,
+      ...(nameShared === undefined ? {} : { nameShared }),
+    });
+    const sessions = await read(
+      [
+        change("act_3", { batchId: "bat_3", clientId: "cli_3" }),
+        change("act_2", { batchId: "bat_2", clientId: "cli_2" }),
+        change("act_1", { batchId: "bat_1", clientId: "cli_1" }),
+      ],
+      [app("cli_1", true), app("cli_2", true), app("cli_3")],
+    );
+    expect(sessions.map((s) => [s.batchId, s.pairedAt ?? null])).toEqual([
+      ["bat_3", null],
+      ["bat_2", "2026-11-12T09:00:00Z"],
+      ["bat_1", "2026-11-11T09:00:00Z"],
     ]);
   });
 });

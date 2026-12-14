@@ -41,6 +41,15 @@ export interface ActivityChange {
   at: string;
   /** Undone by the person ("you"), or by the app or a tool itself ("app"). */
   undone?: "you" | "app";
+  /** Who undid it, when another client did (not the person): its name then (untrusted). */
+  undoneByName?: string;
+  /** When it was undone (absent on records written before contract 0.16.0). */
+  undoneAt?: string;
+  /**
+   * This change is an app's own undo (board R13-2 A): what it reversed, as recorded with the undo.
+   * Both parts are absent on records written before contract 0.16.0.
+   */
+  undid?: { command?: string; summary?: string };
   /** A read (how many calls and items): it changed nothing and has no undo. */
   read?: ActivityRead;
 }
@@ -55,6 +64,11 @@ export interface ActivitySession {
   changes: readonly ActivityChange[];
   /** When it began: its oldest change. */
   startedAt: string;
+  /**
+   * When its app was paired, while another active app's name reads the same (`nameShared`): the
+   * header adds the date so the two can be told apart (board R13-2 A).
+   */
+  pairedAt?: string;
 }
 
 /** An app that appears in the history, for the filter: a removed app has the name it carried. */
@@ -224,7 +238,7 @@ export class ActivityStore {
 
   private compute(): ActivitySnapshot {
     const listed = this.clients.filter(isAgentClient);
-    const names = new Map(listed.map((c) => [c.id, c.name]));
+    const records = new Map(listed.map((c) => [c.id, c]));
     const kind = activityKind(this.clients);
     const byId = new Map(this.raw.map((a) => [a.id, a]));
     const sessions = new Map<BatchID, ActivitySession & { changes: ActivityChange[] }>();
@@ -236,21 +250,29 @@ export class ActivityStore {
         s = {
           batchId: a.batchId,
           clientId: a.clientId,
-          clientName: a.clientName ?? names.get(a.clientId) ?? "",
+          clientName: a.clientName ?? records.get(a.clientId)?.name ?? "",
           clientKind,
           changes: [],
           startedAt: a.at,
         };
+        const paired = records.get(a.clientId);
+        if (paired?.nameShared) s.pairedAt = paired.createdAt;
         sessions.set(a.batchId, s);
       }
-      const undoer = a.undoneBy ? byId.get(a.undoneBy) : undefined;
       s.changes.push({
         id: a.id,
         command: a.command,
         ...(a.summary ? { summary: a.summary } : {}),
         at: a.at,
-        // Undone by an agent or a tool itself ("app"); otherwise by the person, the app's client.
-        ...(a.undoneBy ? { undone: undoer && kind(undoer) ? "app" : "you" } : {}),
+        ...(a.undoneBy ? undoneOf(a, byId, kind) : {}),
+        ...(a.command === "history.undo"
+          ? {
+              undid: {
+                ...(a.undoesCommand ? { command: a.undoesCommand } : {}),
+                ...(a.undoesSummary ? { summary: a.undoesSummary } : {}),
+              },
+            }
+          : {}),
         ...(a.read ? { read: a.read } : {}),
       });
       s.startedAt = a.at;
@@ -292,6 +314,27 @@ export class ActivityStore {
     this.off = [];
     this.listeners.clear();
   }
+}
+
+/**
+ * Who undid a change and when (board R13-2 A). The stamp decides: the person's own window ("you")
+ * or any other client, by the name it had then. Without one (records written before contract
+ * 0.16.0) an agent or a tool found in the page read so far undid it itself, else the person.
+ */
+function undoneOf(
+  a: Activity,
+  byId: ReadonlyMap<ActivityID, Activity>,
+  kind: (a: Activity) => "agent" | "cli" | undefined,
+): Pick<ActivityChange, "undone" | "undoneByName" | "undoneAt"> {
+  const at = a.undoneAt ? { undoneAt: a.undoneAt } : {};
+  const by = a.undoneByClient;
+  if (by) {
+    return by.clientKind === "app"
+      ? { undone: "you", ...at }
+      : { undone: "app", undoneByName: by.clientName ?? "", ...at };
+  }
+  const undoer = a.undoneBy ? byId.get(a.undoneBy) : undefined;
+  return { undone: undoer && kind(undoer) ? "app" : "you", ...at };
 }
 
 /**

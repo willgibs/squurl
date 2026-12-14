@@ -99,6 +99,13 @@
   .sq-activity-row[data-undone] .sq-activity-words {
     color: var(--sq-text-secondary);
   }
+  /* An app's own undo (board R13-2 A): the undo glyph before "Undid “…”". */
+  .sq-activity-undid {
+    display: inline-block;
+    margin-right: 6px;
+    vertical-align: -3px;
+    color: var(--sq-icon-default);
+  }
   /* Undo on a change shows while its row is hovered or holds focus, or while it is on its way. */
   .sq-activity-undo {
     opacity: 0;

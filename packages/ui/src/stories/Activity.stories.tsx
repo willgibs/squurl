@@ -30,6 +30,7 @@ const claude = (undone?: "you"): ActivitySessionView => ({
       summary: "Added 3 items to Posters",
       at: at(13, 21, 42),
       undone,
+      ...(undone ? { undoneAt: at(13, 21, 50) } : {}),
     },
     {
       id: "a2",
@@ -37,6 +38,7 @@ const claude = (undone?: "you"): ActivitySessionView => ({
       summary: "Edited Swiss poster, 1962",
       at: at(13, 21, 40),
       undone,
+      ...(undone ? { undoneAt: at(13, 21, 50) } : {}),
     },
     {
       id: "a1",
@@ -44,6 +46,7 @@ const claude = (undone?: "you"): ActivitySessionView => ({
       summary: "Created collection Posters",
       at: at(13, 21, 38),
       undone,
+      ...(undone ? { undoneAt: at(13, 21, 50) } : {}),
     },
   ],
 });
@@ -98,11 +101,49 @@ const cursorUndidItself: ActivitySessionView = {
     {
       id: "b3",
       command: "history.undo",
-      summary: "Undid Moved 2 items to Trash",
+      summary: "Undid 1 activity.",
       at: at(10, 14, 9),
+      undid: { command: "items.trash", summary: "Moved 2 items to the Trash" },
     },
     { id: "b2", command: "tags.add", summary: "Tagged 9 items wayfinding", at: at(10, 14, 7) },
-    { id: "b1", command: "items.trash", at: at(10, 14, 5), undone: "app" },
+    {
+      id: "b1",
+      command: "items.trash",
+      summary: "Moved 2 items to the Trash",
+      at: at(10, 14, 5),
+      undone: "app",
+      undoneByName: "Cursor",
+      undoneAt: at(10, 14, 9),
+    },
+  ],
+};
+
+/** Board R13-2 A (w4): the person undid one change of Claude Desktop's, at 9:50 PM. */
+const claudeOneUndone: ActivitySessionView = {
+  ...claude(),
+  changes: claude().changes.map((c, i) =>
+    i === 0 ? { ...c, undone: "you", undoneAt: at(13, 21, 50) } : c,
+  ),
+};
+
+/** NOT DRAWN: an app's undos by what they carry: the change, its command only, nothing. */
+const cursorUndidWords: ActivitySessionView = {
+  ...cursor,
+  changes: [
+    {
+      id: "c3",
+      command: "history.undo",
+      at: at(10, 14, 11),
+      undid: { command: "tags.add", summary: "Tagged 9 items wayfinding" },
+    },
+    { id: "c2", command: "history.undo", at: at(10, 14, 10), undid: { command: "tags.add" } },
+    {
+      id: "c1",
+      command: "history.undo",
+      summary: "Undid 1 activity.",
+      at: at(10, 14, 9),
+      undid: {},
+    },
   ],
 };
 
@@ -170,6 +211,44 @@ const apps: AgentAppView[] = [
 ];
 const noop = () => {};
 
+/** Board R13-2 A (w6): Claude Code connected twice, each row with its pairing date. */
+const twinApps = (name = "Claude Code", count = 2): AgentAppView[] => [
+  apps[0] as AgentAppView,
+  ...[
+    { id: "cli_3", level: "organize" as const, pairedAt: at(12, 9, 0), lastUsedAt: at(13, 21, 41) },
+    { id: "cli_4", level: "read" as const, pairedAt: at(3, 10, 0), lastUsedAt: at(12, 16, 20) },
+    { id: "cli_5", level: "add" as const, pairedAt: at(1, 8, 0) },
+  ]
+    .slice(0, count)
+    .map((t) => ({
+      ...t,
+      name,
+      kind: "agent",
+      state: "active" as const,
+      presence: "idle" as const,
+      nameShared: true,
+    })),
+];
+const twinSession = (name = "Claude Code"): ActivitySessionView => ({
+  batchId: "bat_3",
+  clientId: "cli_3",
+  clientName: name,
+  clientKind: "agent",
+  startedAt: at(13, 21, 40),
+  pairedAt: at(12, 9, 0),
+  changes: [
+    { id: "d2", command: "tags.add", summary: "Tagged 4 items grid", at: at(13, 21, 41) },
+    {
+      id: "d1",
+      command: "collections.addItems",
+      summary: "Added 4 items to Typography",
+      at: at(13, 21, 40),
+    },
+  ],
+});
+/** A name of 120 characters, the longest `clients.update` takes. */
+const LONG_NAME = `Claude Code ${"for the garden site and the shop ".repeat(4)}`.slice(0, 120);
+
 interface Args {
   sessions: ActivitySessionView[];
   undoing?: string[];
@@ -180,6 +259,10 @@ interface Args {
   filterApps?: { id: string; name: string }[];
   /** Board R13-2 A: the history cannot be read. */
   unreadable?: boolean;
+  /** The paired apps, when not the two every story has. */
+  paired?: AgentAppView[];
+  /** A row's menu or the Rename dialog, open. */
+  open?: { menu?: string; rename?: string };
 }
 
 function Story({
@@ -190,6 +273,8 @@ function Story({
   filter,
   filterApps,
   unreadable = false,
+  paired = apps,
+  open,
 }: Args): ReactElement {
   const heading = useRef<HTMLHeadingElement>(null);
   const feed = {
@@ -235,13 +320,15 @@ function Story({
             status="ready"
             agentAccess
             agentsPaused={false}
-            apps={apps}
+            apps={paired}
             revoked={[]}
             requests={[]}
             onAccessChange={noop}
             onResumeAll={noop}
             onLevelChange={noop}
             onRevoke={noop}
+            onRename={noop}
+            initialOpen={open}
             onReview={noop}
             headingRef={heading}
             now={NOW}
@@ -284,6 +371,53 @@ export const Refused: S = {
 export const HostileSummary: S = { args: { sessions: [hostile, blank, claude()] } };
 /** An app undid one of its own changes: "Undone", not "Undone by you", and no Undo on it. */
 export const UndoneByApp: S = { args: { sessions: [cursorUndidItself, claude()] } };
+
+/** Board R13-2 A (w4): the person's undo on its change, an app's own undo as its own row. */
+export const UndoByAppAndYou: S = { args: { sessions: [claudeOneUndone, cursorUndidItself] } };
+
+/** Board R13-2 A (w6): one app connected twice; the line under the rows, the menu with Rename…. */
+export const Twins: S = {
+  args: {
+    sessions: [twinSession(), claudeOneUndone],
+    paired: twinApps(),
+    open: { menu: "cli_4" },
+  },
+};
+
+/** Board R13-2 A (w7): Rename… opens holding the current name, with its pairing date and access. */
+export const TwinsRename: S = {
+  args: {
+    sessions: [twinSession(), claudeOneUndone],
+    paired: twinApps(),
+    open: { rename: "cli_4" },
+  },
+};
+
+/** NOT DRAWN: three apps with one name. */
+export const Triplets: S = {
+  args: { sessions: [twinSession(), claudeOneUndone], paired: twinApps("Claude Code", 3) },
+};
+
+/** NOT DRAWN: twins named with 120 characters: the rows, the line, the header and the dialog cut it. */
+export const TwinsLongName: S = {
+  args: {
+    sessions: [twinSession(LONG_NAME)],
+    paired: twinApps(LONG_NAME),
+    open: { rename: "cli_3" },
+  },
+};
+
+/** NOT DRAWN: a refused rename leaves the page's notice, as a refused level change does. */
+export const RenameRefused: S = {
+  args: {
+    sessions: [twinSession(), claudeOneUndone],
+    paired: twinApps(),
+    notice: "Could not rename Claude Code. The service did not answer.",
+  },
+};
+
+/** NOT DRAWN: an app's undo without the change's words, and without its command. */
+export const UndidWords: S = { args: { sessions: [cursorUndidWords] } };
 /** R8-6 B: every session, all apps. */
 export const Page: S = { args: { page: true, sessions: [claude(), cursor, tool] } };
 /** R8-6 B filtered to one app. */

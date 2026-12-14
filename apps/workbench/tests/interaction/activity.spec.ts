@@ -11,7 +11,10 @@ const history = (page: Page) => page.evaluate(() => window.__settingsMock?.histo
 const undone = async (page: Page) =>
   ((await history(page)) ?? []).filter((a) => a.undone).map((a) => a.command);
 
-async function open(page: Page, story: "worked" | "paired" | "reads-and-removed"): Promise<void> {
+async function open(
+  page: Page,
+  story: "worked" | "paired" | "reads-and-removed" | "worked-and-undid",
+): Promise<void> {
   await page.clock.install();
   await openStory(page, `app-settings-in-app--${story}`);
   await page.keyboard.press("ControlOrMeta+,");
@@ -130,6 +133,29 @@ test("a double click and a held Return send one undo; nothing shows undone befor
   await expect(recent(page).getByText("Undone by you")).toHaveCount(3);
   expect(await sent()).toBe(2);
   await expect(settings(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("an app's own undo is its own row with no Undo, and the change says who undid it and when", async ({
+  page,
+}) => {
+  await open(page, "worked-and-undid");
+  const rows = recent(page).getByRole("listitem");
+  const undid = rows.filter({ hasText: "Undid “Tagged 3 items with wayfinding”" }).last();
+  await expect(undid).toBeVisible();
+  await expect(undid.locator(".sq-activity-undid")).toHaveCount(1);
+  await undid.hover();
+  await expect(undid.getByRole("button")).toHaveCount(0);
+  const tagged = rows.filter({ hasText: "Tagged 3 items with wayfinding", hasNotText: "Undid" });
+  const time = /\d{1,2}:\d{2}(\s?[AP]M)?$/;
+  await expect(tagged.locator(".sq-agents-sub")).toHaveText(/^Undone by Cursor at /);
+  await expect(tagged.locator(".sq-agents-sub")).toHaveText(time);
+  await expect(tagged.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  // The person's own undo names "you", with its time.
+  const added = rows.filter({ hasText: "Added 2 items to Picks" }).last();
+  await added.hover();
+  await added.getByRole("button", { name: "Undo: Added 2 items to Picks" }).click();
+  await expect(added.locator(".sq-agents-sub")).toHaveText(/^Undone by you at /);
+  await expect(added.locator(".sq-agents-sub")).toHaveText(time);
 });
 
 test("a history that cannot be read shows its panel on both surfaces, and Try again brings the list", async ({

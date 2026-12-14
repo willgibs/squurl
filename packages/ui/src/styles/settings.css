@@ -264,6 +264,57 @@
   .sq-agents-confirm .sq-dialog-description {
     overflow-wrap: anywhere;
   }
+  /*
+   * Board R13-2 A: while names are shared, one line under the paired apps for each name, and
+   * Rename… (w7): its title on one line, cut as a row's name is, the field and its hint.
+   */
+  .sq-agents-twins {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 12px 16px;
+    box-shadow: inset 0 0.5px 0 var(--sq-line-divider);
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+    overflow-wrap: anywhere;
+  }
+  .sq-agents-twins > svg {
+    flex: none;
+    color: var(--sq-icon-default);
+  }
+  .sq-agents-rename .sq-dialog-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sq-agents-rename-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .sq-agents-rename-field {
+    height: var(--sq-control-md);
+    padding: 0 10px;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: var(--sq-radius-row);
+    background: var(--sq-fill-control);
+    color: var(--sq-text-primary);
+    font: var(--sq-type-ui);
+    font-variant-numeric: var(--sq-numeric);
+    outline: none;
+    caret-color: var(--sq-accent);
+  }
+  .sq-agents-rename-field:focus-visible {
+    box-shadow: var(--sq-focus-ring);
+  }
+  .sq-agents-rename-hint {
+    margin: 0;
+    font: var(--sq-type-caption);
+    color: var(--sq-text-secondary);
+  }
   .sq-agents-confirm-note {
     margin: 0;
     font: var(--sq-type-body);
