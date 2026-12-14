@@ -347,3 +347,23 @@ test("hostile words and twelve tags in the brought-over Inspector at 720 by 500 
     ]),
   ).toEqual([720, 500]);
 });
+
+test("the Similar section shows in the brought-over Inspector at 720 by 500 and scrolls with the rest", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 500 });
+  await openStory(page, "app-focused-view--narrow-over-long");
+  await expect(inspector(page)).toHaveAttribute("data-material", "overlay");
+  const body = page.locator(".sq-shell-inspector-body");
+  const similar = body.locator(".sq-shell-similar");
+  await expect(similar).toHaveCount(1);
+  await expect(similar.getByText("Similar", { exact: true })).toBeAttached();
+  await body.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(similar).toBeInViewport();
+  const s = await box(page, similar);
+  const p = await box(page, inspector(page));
+  expect(s.x).toBeGreaterThanOrEqual(p.x);
+  expect(Math.round(s.x + s.width)).toBeLessThanOrEqual(Math.round(p.x + p.width));
+});
