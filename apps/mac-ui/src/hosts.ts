@@ -314,6 +314,33 @@ export function macHost(bridge: SquurlBridge): HostServices {
     reveal: async (id) => {
       await bridge.request("shell.reveal", JSON.stringify({ itemId: id }));
     },
+    revealItems: async (ids) => {
+      await bridge.request("shell.reveal", JSON.stringify({ itemIds: ids }));
+    },
+    copyPicture: async (ids) => {
+      await bridge.request("shell.copyPicture", JSON.stringify({ itemIds: ids }));
+    },
+    openFile: async (id) => {
+      await bridge.request("shell.openFile", JSON.stringify({ itemId: id }));
+    },
+    defaultApp: async (id) => {
+      const answer = JSON.parse(
+        await bridge.request("shell.defaultApp", JSON.stringify({ itemId: id })),
+      ) as { name?: unknown };
+      return typeof answer.name === "string" && answer.name !== "" ? answer.name : null;
+    },
+    share: async ({ items, urls, text }, { x, y }) => {
+      await bridge.request(
+        "shell.share",
+        JSON.stringify({
+          items: items?.map((id) => ({ id, variant: "original" })),
+          urls,
+          text,
+          x,
+          y,
+        }),
+      );
+    },
     revealLibrary: async () => {
       await bridge.request("shell.revealLibrary", "{}");
     },

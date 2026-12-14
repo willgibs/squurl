@@ -1,6 +1,6 @@
 import AppKit
 
-/// The three effects on the Mac the page may ask for. The app uses `SystemHostEffects`; every
+/// The effects on the Mac the page may ask for. The app uses `SystemHostEffects`; every
 /// test and the smoke run hand `NativeCommands` a fake instead, so no gate opens a browser,
 /// writes the general pasteboard or opens a Finder window.
 @MainActor
@@ -11,6 +11,14 @@ public protocol HostEffects: AnyObject {
     func copy(_ text: String) -> Bool
     /// Selects `file` (an original, the library folder or the app) in a Finder window.
     func reveal(_ file: URL)
+    /// Makes the files (one picture: its data too) the pasteboard's entries (FileCommands.swift).
+    func copy(files: [URL]) -> Bool
+    /// Opens a file in the app the Mac opens it with. False when the system refused.
+    func openFile(_ file: URL) -> Bool
+    /// The display name of the app the Mac opens `file` with; nil when there is none.
+    func defaultApp(for file: URL) -> String?
+    /// Selects every file in one Finder window.
+    func reveal(files: [URL])
 }
 
 /// The real effects, through the system's own calls.
@@ -39,7 +47,6 @@ enum HostInput {
 
     struct Open: Decodable { var url: String }
     struct Copy: Decodable { var text: String }
-    struct Reveal: Decodable { var itemId: String }
     struct RevealFolder: Decodable { var id: String }
 
     /// An http or https address with a host, as the contract's `HttpUrl` has it, and stricter
@@ -151,6 +158,7 @@ extension NativeCommands {
         }
         registerAppearanceCommand(on: bridge)
         registerLicensesCommand(on: bridge)
+        registerFileCommands(on: bridge)
     }
 
     // MARK: shell.openExternal
@@ -174,14 +182,19 @@ extension NativeCommands {
     // MARK: shell.reveal
 
     /// Shows an item's original file in Finder. The page names the item, never a path.
+    /// `itemIds` (1 to 500) selects every original in one Finder window.
     func reveal(_ payload: String) async throws -> String {
-        let id = try HostInput.itemID(ShellPayload.decode(HostInput.Reveal.self, payload).itemId)
-        guard let library = await resolver.libraryFolder(),
-            let found = await resolver.resolve(MediaRef(id: id, variant: "original")),
-            found.isFileURL,
-            let file = HostInput.fileInside(found, library: library)
-        else { throw BridgeError.unavailable("no file to show for \(id)") }
-        effects.reveal(file)
+        let request = try ShellPayload.decode(HostInput.RevealAny.self, payload)
+        switch (request.itemId, request.itemIds) {
+        case (let id?, nil):
+            effects.reveal(try await original(try HostInput.itemID(id), "show"))
+        case (nil, let ids?):
+            var files: [URL] = []
+            for id in try HostInput.itemIDs(ids) { files.append(try await original(id, "show")) }
+            effects.reveal(files: files)
+        default:
+            throw BridgeError.badRequest("name one itemId or itemIds")
+        }
         return ShellPayload.encode(["shown": true])
     }
 
