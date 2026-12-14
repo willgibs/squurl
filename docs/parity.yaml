@@ -260,10 +260,11 @@ rows:
       - "a peek at a save that holds several pictures"
       - "a toolbar that rolls away on scroll"
     lane: ui
-    status: in-progress
-    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested. Missing: no test that a card shows its own color until its picture loads (MasonryGrid sets it; grid.spec.ts only checks the loaded mark)."
+    status: done
+    note: "Layout at 50,000, windowing, keyboard focus, selection and the lasso are tested; a card shows its record's color while its picture is held, then the picture over it (held-thumbs.spec.ts)."
     tests:
       - packages/app/demo/e2e/grid.spec.ts
+      - apps/workbench/tests/interaction/held-thumbs.spec.ts
       - packages/app/src/grid/layout.test.ts
       - packages/app/src/grid/window.test.ts
       - packages/app/src/grid/controller.test.ts

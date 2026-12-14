@@ -45,7 +45,7 @@ async function open(page: Page, which: "Capture" | "Agents"): Promise<void> {
   else
     await page.evaluate(
       (p) => window.__settingsMock?.controls()?.open(p),
-      which === "Capture" ? "capture" : "agents",
+      which === "Capture" ? ("capture" as const) : ("agents" as const),
     );
   await expect(settings(page).getByRole("heading", { name: which, level: 1 })).toBeVisible();
 }
