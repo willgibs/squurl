@@ -605,6 +605,8 @@ test("the run-time sample library is offered with the real core only; close() en
   expect(typeof real.host.sampleLibrary).toBe("function");
   vi.stubGlobal("window", { squurlBridge: shell(true) });
   expect((await boot()).host.sampleLibrary).toBeUndefined();
+  // `--sample-library`'s own worker stays as built: nothing listens for its errors.
+  expect(FakeWorker.made.at(-1)?.onerror).toBeNull();
   vi.stubGlobal("window", { localStorage: undefined });
   vi.stubGlobal("document", { documentElement: { dataset: {} } });
   expect((await boot()).host.sampleLibrary).toBeUndefined();
@@ -624,5 +626,22 @@ test("the run-time sample library is offered with the real core only; close() en
   FakeWorker.made[1]?.onerror?.(new Error("load"));
   await expect(asking).rejects.toThrow();
   await expect(second?.client.call("library.info")).rejects.toThrow();
+
+  // One that has answered is as `--sample-library`'s: a later error refuses nothing.
+  const third = real.host.sampleLibrary?.();
+  const worker = FakeWorker.made[2] as FakeWorker;
+  const first3 = third?.client.call("library.info");
+  const req = JSON.parse((worker.posted[1] as { json: string }).json) as { id: string };
+  worker.onmessage?.({
+    data: { type: "res", json: JSON.stringify({ id: req.id, result: {} }) },
+  } as MessageEvent);
+  await first3?.catch(() => {});
+  worker.onerror?.(new Error("later"));
+  const later = third?.client.call("library.info").then(
+    () => "answered",
+    () => "refused",
+  );
+  await new Promise((r) => setTimeout(r, 10));
+  expect(await Promise.race([later, "waiting"])).toBe("waiting");
   vi.unstubAllGlobals();
 });

@@ -435,18 +435,24 @@ export function macHost(bridge: SquurlBridge): HostServices {
   };
 }
 
-function workerTransport(worker: Worker): Transport {
+function workerTransport(worker: Worker, refuseAtStart = false): Transport {
   const pending = new Map<string, (res: ResponseEnvelope) => void>();
   const refused = new Map<string, (error: Error) => void>();
   const handlers = new Set<(event: Event) => void>();
-  // A worker that fails to load or dies answers nothing: what waits and what follows is refused.
+  // A run-time sample core that fails to load answers nothing: until it has answered once, what
+  // waits and what follows is refused, so the window can say it could not open (the error has no
+  // words of its own: the window says them). Under `--sample-library` the worker is as built.
+  let answered = false;
   let failed: Error | null = null;
-  worker.onerror = () => {
-    failed = new Error("The sample library stopped.");
-    for (const reject of refused.values()) reject(failed);
-    pending.clear();
-    refused.clear();
-  };
+  if (refuseAtStart) {
+    worker.onerror = () => {
+      if (answered) return;
+      failed = new Error();
+      for (const reject of refused.values()) reject(failed);
+      pending.clear();
+      refused.clear();
+    };
+  }
   worker.onmessage = (e: MessageEvent<FromWorker>) => {
     const parsed = JSON.parse(e.data.json);
     if (e.data.type === "event") {
@@ -455,6 +461,7 @@ function workerTransport(worker: Worker): Transport {
     }
     const res = parsed as ResponseEnvelope;
     const id = res.id ?? "";
+    answered = true;
     pending.get(id)?.(res);
     pending.delete(id);
     refused.delete(id);
@@ -475,10 +482,10 @@ function workerTransport(worker: Worker): Transport {
 }
 
 /** A fresh sample core in its own worker, wrapped so its pictures come from the bundled art. */
-function sampleCore(items: number, latency: number) {
+function sampleCore(items: number, latency: number, refuseAtStart = false) {
   const worker = new Worker(new URL("./mock-worker.ts", import.meta.url), { type: "module" });
   worker.postMessage({ type: "init", items, latency } satisfies ToWorker);
-  return { worker, ...sampleHost(createCoreClient(workerTransport(worker))) };
+  return { worker, ...sampleHost(createCoreClient(workerTransport(worker, refuseAtStart))) };
 }
 
 /**
@@ -486,7 +493,7 @@ function sampleCore(items: number, latency: number) {
  * core): a fresh core each time; `close()` ends its worker, so nothing of it is kept.
  */
 export function sampleSession(): SampleSession {
-  const { worker, client, host } = sampleCore(200, 0);
+  const { worker, client, host } = sampleCore(200, 0, true);
   return { client, mediaUrl: host.mediaUrl, close: () => worker.terminate() };
 }
 
