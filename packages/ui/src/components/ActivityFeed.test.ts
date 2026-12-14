@@ -115,6 +115,8 @@ describe("an undo in the feed (board R13-2 A)", () => {
     // Written before contract 0.16.0: no stamp and no time.
     expect(words({ undone: "you" })).toBe("Undone by you");
     expect(words({ undone: "app" })).toBe("Undone");
+    // A time with no name: the built words alone (the data layer gives none without a stamp).
+    expect(words({ undone: "app", undoneAt: AT })).toBe("Undone");
     expect(undoneWords({ undone: "you", undoneAt: AT }, "UTC", "en-GB")[0]).toBe(
       "Undone by you at 21:50",
     );

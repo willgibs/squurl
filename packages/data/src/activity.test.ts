@@ -446,6 +446,8 @@ describe("who undid what, and twins (board R13-2 A)", () => {
       change("act_2", { ...UNDONE, undoneByClient: { clientId: "cli_3" } }),
       // Written before contract 0.16.0: no stamp and no time; the undoer is not in the page.
       change("act_1", { undoneBy: "act_9" }),
+      // A time without a stamp: the built words, and no time with them.
+      change("act_0", UNDONE),
     ]);
     expect(
       s?.changes.map((c) => [c.id, c.undone, c.undoneByName ?? null, c.undoneAt ?? null]),
@@ -454,6 +456,7 @@ describe("who undid what, and twins (board R13-2 A)", () => {
       ["act_3", "app", "Cursor", "2026-11-13T21:50:00Z"],
       ["act_2", "app", "", "2026-11-13T21:50:00Z"],
       ["act_1", "you", null, null],
+      ["act_0", "you", null, null],
     ]);
   });
 

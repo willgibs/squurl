@@ -43,7 +43,7 @@ export interface ActivityChange {
   undone?: "you" | "app";
   /** Who undid it, when another client did (not the person): its name then (untrusted). */
   undoneByName?: string;
-  /** When it was undone (absent on records written before contract 0.16.0). */
+  /** When it was undone, with the stamp of who did (both absent before contract 0.16.0). */
   undoneAt?: string;
   /**
    * This change is an app's own undo (board R13-2 A): what it reversed, as recorded with the undo.
@@ -318,23 +318,24 @@ export class ActivityStore {
 
 /**
  * Who undid a change and when (board R13-2 A). The stamp decides: the person's own window ("you")
- * or any other client, by the name it had then. Without one (records written before contract
- * 0.16.0) an agent or a tool found in the page read so far undid it itself, else the person.
+ * or any other client, by the name it had then, each with its time. Without one (records written
+ * before contract 0.16.0) the built words and no time: an agent or a tool found in the page read
+ * so far undid it itself, else the person.
  */
 function undoneOf(
   a: Activity,
   byId: ReadonlyMap<ActivityID, Activity>,
   kind: (a: Activity) => "agent" | "cli" | undefined,
 ): Pick<ActivityChange, "undone" | "undoneByName" | "undoneAt"> {
-  const at = a.undoneAt ? { undoneAt: a.undoneAt } : {};
   const by = a.undoneByClient;
   if (by) {
+    const at = a.undoneAt ? { undoneAt: a.undoneAt } : {};
     return by.clientKind === "app"
       ? { undone: "you", ...at }
       : { undone: "app", undoneByName: by.clientName ?? "", ...at };
   }
   const undoer = a.undoneBy ? byId.get(a.undoneBy) : undefined;
-  return { undone: undoer && kind(undoer) ? "app" : "you", ...at };
+  return { undone: undoer && kind(undoer) ? "app" : "you" };
 }
 
 /**

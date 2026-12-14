@@ -35,7 +35,7 @@ export interface ActivityChangeView {
   undone?: "you" | "app" | undefined;
   /** Who undid it when another client did, by the name it had then (untrusted). */
   undoneByName?: string | undefined;
-  /** When it was undone (absent on records written before contract 0.16.0). */
+  /** When it was undone, given with the stamp of who did (absent before contract 0.16.0). */
   undoneAt?: string | undefined;
   /** An app's own undo: what it reversed (board R13-2 A). It has no Undo of its own. */
   undid?: { command?: string | undefined; summary?: string | undefined } | undefined;
@@ -136,7 +136,7 @@ export function undoneWords(
   const at = c.undoneAt ? ` at ${time(c.undoneAt, timeZone, locale)}` : "";
   if (c.undone === "you") return [`Undone by you${at}`, null, ""];
   if (c.undoneByName !== undefined) return ["Undone by ", shown(c.undoneByName), at];
-  return [`Undone${at}`, null, ""];
+  return ["Undone", null, ""];
 }
 
 /**
