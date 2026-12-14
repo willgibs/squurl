@@ -323,12 +323,16 @@ rows:
     after_1_0:
       - "save a copy elsewhere"
     lane: shell
-    status: in-progress
-    note: "Open link, Copy link address, Add to collection, Use as cover and, in the Trash, Open, Restore and Delete Forever are tested. Missing: outside the Trash the card menu has no Open, and no Quick Look, copy the picture, share, show in Finder, open in the default app, more like this, rename, hide or move to the Trash."
+    status: done
+    note: "Round 17, R17-3 A: Open, Quick Look, Copy (the original; one picture with its image data), Copy link address, Share…, Show in Finder (several in one window), Open in <the default app>, Add to collection as a submenu with checks, Remove from, Use as cover, Rename…, Hide or Unhide and Move to Trash, for one picture or video, one link, post or note, and several; in the Trash, Open, Restore and Delete Forever. Cmd+C copies the selection's files. More like this comes with lane ML1. Pasting into another app, the share picker, Finder and the default app opening are hand checks for Will, NOT PROVEN BY A SCRIPT."
     tests:
+      - apps/workbench/tests/interaction/card-menu.spec.ts
       - apps/workbench/tests/interaction/collections.spec.ts
       - apps/workbench/tests/interaction/host-commands.spec.ts
+      - packages/app/src/collections/itemMenuRows.test.ts
+      - apps/mac-ui/src/hosts.test.ts
       - native/Tests/SquurlShellTests/HostCommandTests.swift
+      - native/Tests/SquurlShellTests/FileCommandTests.swift
   - id: view.drag-out
     area: view
     title: "Drag saves out of the window into Finder or another app: pictures and files as their originals, links as addresses, notes as text."

@@ -135,7 +135,12 @@ export function MenuItem({
     >
       {icon}
       <span className="sq-menu-label">{children}</span>
-      {shortcut ? <span className="sq-menu-shortcut">{shortcut}</span> : null}
+      {/* The row's visible name is its accessible name; the shortcut is shown, not read. */}
+      {shortcut ? (
+        <span className="sq-menu-shortcut" aria-hidden="true">
+          {shortcut}
+        </span>
+      ) : null}
     </BaseMenu.Item>
   );
 }

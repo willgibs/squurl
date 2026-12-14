@@ -11,6 +11,7 @@ import {
   Icon,
   Menu,
   MenuContent,
+  MenuGroup,
   MenuGroupLabel,
   MenuItem,
   MenuSeparator,
@@ -324,6 +325,24 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
       </MenuItem>
     </MenuSubmenu>
   );
+  const rowsShown = groups.map((rows, i) => (
+    <Fragment key={rows[0]?.id}>
+      {i > 0 ? <MenuSeparator /> : null}
+      {rows.map((row) =>
+        row.id === "add" ? (
+          addMenu
+        ) : (
+          <MenuItem
+            key={row.id}
+            {...(row.shortcut ? { shortcut: row.shortcut } : {})}
+            onClick={() => run(row.id)}
+          >
+            {row.text}
+          </MenuItem>
+        ),
+      )}
+    </Fragment>
+  ));
   return (
     <Menu
       open={anchor !== null}
@@ -341,25 +360,14 @@ export function ItemMenu(p: ItemMenuProps): ReactElement {
             return false;
           }}
         >
-          {label ? <MenuGroupLabel>{label}</MenuGroupLabel> : null}
-          {groups.map((rows, i) => (
-            <Fragment key={rows[0]?.id}>
-              {i > 0 ? <MenuSeparator /> : null}
-              {rows.map((row) =>
-                row.id === "add" ? (
-                  addMenu
-                ) : (
-                  <MenuItem
-                    key={row.id}
-                    {...(row.shortcut ? { shortcut: row.shortcut } : {})}
-                    onClick={() => run(row.id)}
-                  >
-                    {row.text}
-                  </MenuItem>
-                ),
-              )}
-            </Fragment>
-          ))}
+          {label ? (
+            <MenuGroup>
+              <MenuGroupLabel>{label}</MenuGroupLabel>
+              {rowsShown}
+            </MenuGroup>
+          ) : (
+            rowsShown
+          )}
         </MenuContent>
       ) : null}
     </Menu>

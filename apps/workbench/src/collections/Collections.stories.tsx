@@ -1,7 +1,7 @@
 // The Collections mode in the app shell, on the in-browser mock core: the board's states, the
 // pieces the board does not draw (each its own story, so it can be judged from a screenshot),
 // and a playground for the interaction tests.
-import type { CollectionID, HexColor } from "@squurl/api/types";
+import type { CollectionID, HexColor, Item } from "@squurl/api/types";
 import { App, type HostServices, type InitialState } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { type CoreClient, createCoreClient, inProcessTransport } from "@squurl/core-client";
@@ -9,6 +9,7 @@ import { MockLibrary } from "@squurl/core-mock";
 import { LIMITS } from "@squurl/data";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactElement, useEffect, useState } from "react";
+import { withFakeHost } from "../shell/fakeHost.ts";
 import { storyAgent } from "../shell/storyAgent.ts";
 
 declare global {
@@ -51,6 +52,8 @@ interface Setup {
    * a partial failure without thousands of items.
    */
   failAdd?: { call: number; runSize: number };
+  /** The Mac app's host commands as a recording stand-in (the card's menu's file rows). */
+  mac?: boolean;
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -74,7 +77,7 @@ function key(target: Element, init: KeyboardEventInit): void {
 
 function menuItem(text: string): HTMLElement | null {
   return (
-    [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find(
+    [...document.querySelectorAll<HTMLElement>("[role^='menuitem']")].find(
       (el) => el.querySelector(".sq-menu-label")?.textContent?.trim() === text,
     ) ?? null
   );
@@ -88,7 +91,11 @@ function CollectionsStory({
   drive,
   core = "ok",
   failAdd,
+  mac = false,
 }: Setup): ReactElement {
+  const [host] = useState(() =>
+    mac || window.__useFakeHost ? withFakeHost(plainHost) : plainHost,
+  );
   const [env] = useState(() => {
     const library = new MockLibrary({ items, seed: 3, agentAccess: true }); // the story agent writes
     const real = createCoreClient(inProcessTransport(library.connect()));
@@ -163,7 +170,7 @@ function CollectionsStory({
   }, [initial, drive]);
 
   if (!initial) return <div data-settling="" />;
-  const app = <App client={env.client} host={plainHost} initial={initial} />;
+  const app = <App client={env.client} host={host} initial={initial} />;
   return (
     <div
       style={{ display: "contents" }}
@@ -284,27 +291,117 @@ export const Opened: Story = {
   },
 };
 
-/** The context menu on a selected save, in an open collection. */
+/** Right-clicks the first selected card and waits for the card's menu. */
+async function openCardMenu(): Promise<void> {
+  const card = await until(() =>
+    document.querySelector<HTMLElement>(".sq-grid [role='option'][aria-selected='true']"),
+  );
+  // The menu reads the card's record when it opens: wait until the grid has it.
+  const idx = Number(card.dataset.idx);
+  await until(() => window.__squurlShell?.grid?.controller.record(idx));
+  const r = card.getBoundingClientRect();
+  card.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: r.left + r.width / 2,
+      clientY: r.top + 24,
+    }),
+  );
+  await until(() => menuItem("Move to Trash"));
+}
+
+/** The first `n` items of some kinds selected in All. */
+const firstOf =
+  (kinds: Item["kind"][], n = 1): Prepare =>
+  async () => ({ mode: "library", view: "all", kinds, select: n });
+
+/** The card's menu on a selected save, in an open collection, with Add to collection open. */
 export const ItemMenu: Story = {
   args: {
+    mac: true,
     prepare: async (client) => ({
       view: `collection:${await byName(client, "Interiors")}`,
       select: 1,
     }),
     drive: async () => {
+      await openCardMenu();
+      (await until(() => menuItem("Add to collection"))).click();
+      await until(() => menuItem("New collection…"));
+    },
+  },
+};
+
+/** The card's menu on one picture (R17-3 A). */
+export const ItemMenuPicture: Story = {
+  args: { mac: true, prepare: firstOf(["image"]), drive: openCardMenu },
+};
+
+/** The card's menu on one video: its own app's name. */
+export const ItemMenuVideo: Story = {
+  args: {
+    mac: true,
+    prepare: firstOf(["video"]),
+    drive: async () => {
+      if (window.__hostMock) window.__hostMock.appName = "QuickTime Player";
+      await openCardMenu();
+      await until(() => menuItem("Open in QuickTime Player"));
+    },
+  },
+};
+
+/** The card's menu on one link: its address rows, no file rows. */
+export const ItemMenuLink: Story = {
+  args: {
+    mac: true,
+    prepare: firstOf(["url"]),
+    drive: async () => {
+      await openCardMenu();
+      await until(() => menuItem("Copy link address"));
+    },
+  },
+};
+
+/** The card's menu with three selected: the label, and the rows for several. */
+export const ItemMenuThree: Story = {
+  args: {
+    mac: true,
+    prepare: firstOf(["image"], 3),
+    drive: async () => {
+      await openCardMenu();
+      await until(() => menuItem("Show in Finder"));
+    },
+  },
+};
+
+/** The card's menu in Hidden: Unhide. */
+export const ItemMenuHidden: Story = {
+  args: {
+    mac: true,
+    prepare: async (client) => {
+      const { rows } = await client.call("items.query", { limit: 4 });
+      await client.call("items.hide", { ids: rows.map((r) => r[0]) });
+      return { mode: "library", view: "hidden", select: 1 };
+    },
+    drive: async () => {
+      await openCardMenu();
+      await until(() => menuItem("Unhide"));
+    },
+  },
+};
+
+/** A collection's menu with Move into open. */
+export const MoveInto: Story = {
+  args: {
+    prepare: withColors,
+    drive: async () => {
       const card = await until(() =>
-        document.querySelector<HTMLElement>(".sq-grid [role='option'][aria-selected='true']"),
+        document.querySelector<HTMLElement>(".sq-collection-link[aria-label^='Swiss']"),
       );
-      const r = card.getBoundingClientRect();
-      card.dispatchEvent(
-        new MouseEvent("contextmenu", {
-          bubbles: true,
-          cancelable: true,
-          clientX: r.left + r.width / 2,
-          clientY: r.top + 24,
-        }),
-      );
-      await until(() => menuItem("Use as cover"));
+      card.focus();
+      key(card, { key: "F10", shiftKey: true });
+      (await until(() => menuItem("Move into"))).click();
+      await until(() => menuItem("Top level"));
     },
   },
 };

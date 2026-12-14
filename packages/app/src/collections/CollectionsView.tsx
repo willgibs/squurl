@@ -680,7 +680,8 @@ function CollectionMenu({
   onNest(parent: Collection | null): void;
   onDelete(): void;
 }): ReactElement {
-  const c = state.collection;
+  // The collection as the list has it now (a move into another may have changed it).
+  const c = all.find((x) => x.id === state.collection.id) ?? state.collection;
   // Move into: the collections at the top level (one level of nesting: a collection inside
   // another cannot take one), without this one, its own parent checked. Dimmed for a parent.
   const holdsOthers = all.some((x) => x.parentId === c.id);

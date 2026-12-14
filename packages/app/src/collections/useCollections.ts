@@ -204,7 +204,12 @@ export function useCollections({
     (c: Collection, parent: Collection | null) =>
       change(
         "Could not move the collection",
-        null,
+        (list) =>
+          list.map((x) => {
+            if (x.id !== c.id) return x;
+            const { parentId: _, ...rest } = x;
+            return parent ? { ...rest, parentId: parent.id } : rest;
+          }),
         () => updateCollection(client, c.id, { parentId: parent?.id ?? null }),
         parent
           ? `Moved ${displayName(c)} into ${displayName(parent)}`

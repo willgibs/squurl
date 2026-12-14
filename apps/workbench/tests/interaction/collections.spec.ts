@@ -180,7 +180,11 @@ test("add the selection from the selection bar and from the context menu", async
   await expect(page.getByRole("option").nth(5)).toHaveAttribute("aria-selected", "true");
   await page
     .getByRole("menu", { name: "1 selected item" })
-    .getByRole("menuitem", { name: "Swiss" })
+    .getByRole("menuitem", { name: "Add to collection" })
+    .click();
+  await page
+    .getByRole("menu", { name: "Add to collection" })
+    .getByRole("menuitemcheckbox", { name: "Swiss" })
     .click();
   await expect(page.getByText("Added 1 item to Swiss")).toHaveCount(2);
   await expect.poll(() => countOf(page, "Swiss")).toBeGreaterThan(before);
@@ -249,6 +253,7 @@ test("a new collection for the selection, from the context menu's dialog", async
   await page.getByRole("option").nth(0).click();
   await page.getByRole("option").nth(0).focus();
   await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Add to collection" }).click();
   await page.getByRole("menuitem", { name: "New collection…" }).click();
   const dialog = page.getByRole("dialog", { name: "New collection" });
   await expect(dialog).toBeVisible();

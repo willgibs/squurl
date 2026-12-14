@@ -1,0 +1,5 @@
+- 2026-12-13 (ui card menu): Base UI's `Menu.GroupLabel` throws error #31 outside a `Menu.Group`: a label row at the top of a menu needs a `MenuGroup` around it.
+- `MenuSubmenu` (packages/ui Menu.tsx) is Base UI's submenu; its popup is named by its row (`getByRole("menu", { name: "Add to collection" })`), and checked rows there are `menuitemcheckbox` (`MenuItem checkbox`), so story helpers must match `[role^='menuitem']`.
+- New `HostEffects` requirements need a witness in every fake: FileCommands.swift gives no-op defaults in a protocol extension, so the smoke run's fake stays safe without being edited; a member only in an extension (not the protocol) would dispatch statically to the no-op.
+- A Swift test helper that returns a `TempDir` it made must have the caller hold it: `let (_, …) = helper()` frees it at once and its `deinit` deletes the folder.
+- Collections stories take `mac: true` (or `window.__useFakeHost`) for the recording host, so the card's menu shows its file rows; `window.__hostMock.appName` sets what "Open in …" names.

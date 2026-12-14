@@ -1,0 +1,215 @@
+import { expect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+// The card's menu, complete (R17-3 A), and Move into, on the mock core with a recording stand-in
+// for the Mac app's host: nothing reaches the pasteboard, Finder, an app or a share picker.
+
+const PICTURE = "app-collections--item-menu-picture";
+const toast = (page: Page, text: string | RegExp) =>
+  page.locator(".sq-toast:not([data-limited]):not([data-ending-style])").filter({ hasText: text });
+const row = (page: Page, name: string | RegExp) =>
+  page.getByRole("menu").getByRole("menuitem", { name, exact: typeof name === "string" });
+const calls = (page: Page, command: string) =>
+  page.evaluate(
+    (c) => (window.__hostMock?.calls ?? []).filter(([k]) => k === c).map(([, v]) => v),
+    command,
+  );
+const selectedId = (page: Page) =>
+  page.evaluate(() => {
+    const ctl = window.__squurlShell?.grid?.controller;
+    const card = document.querySelector<HTMLElement>(
+      ".sq-grid [role='option'][aria-selected='true']",
+    );
+    return ctl && card ? String(ctl.rows.idAt(Number(card.dataset.idx))) : "";
+  });
+
+async function picture(page: Page): Promise<string> {
+  await openStory(page, PICTURE);
+  await expect(row(page, "Move to Trash")).toBeVisible();
+  return selectedId(page);
+}
+
+test("one picture: each row asks the host once, for that save", async ({ page }) => {
+  for (const [name, command] of [
+    ["Quick Look", "quickLook"],
+    ["Copy", "copyPicture"],
+    ["Show in Finder", "reveal"],
+    ["Open in Preview", "openFile"],
+  ] as const) {
+    const id = await picture(page);
+    await row(page, name).click();
+    await expect(page.getByRole("menu")).toBeHidden();
+    await expect
+      .poll(() => calls(page, command))
+      .toEqual([command === "quickLook" ? `${id}@0` : id]);
+  }
+  const id = await picture(page);
+  await row(page, "Share…").click();
+  const [shared] = await calls(page, "share");
+  expect(shared?.startsWith(`${id}||@`)).toBe(true);
+});
+
+test("Open, Rename…, Hide and Move to Trash do what the window already does", async ({ page }) => {
+  await picture(page);
+  await row(page, "Open").click();
+  await expect(page.locator(".sq-shell-inspector")).toBeVisible();
+
+  await picture(page);
+  await row(page, "Rename…").click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeFocused();
+  const whole = await title.evaluate((t: HTMLTextAreaElement) => [
+    t.selectionStart,
+    t.selectionEnd,
+    t.value.length,
+  ]);
+  expect(whole[0]).toBe(0);
+  expect(whole[1]).toBe(whole[2]);
+
+  await picture(page);
+  await row(page, "Hide").click();
+  await expect(toast(page, "Hid 1 item")).toBeVisible();
+
+  await picture(page);
+  await row(page, "Move to Trash").click();
+  await expect(toast(page, "Moved 1 item to Trash")).toBeVisible();
+});
+
+test("refusals say so in a toast", async ({ page }) => {
+  await picture(page);
+  await page.evaluate(() => {
+    if (window.__hostMock) window.__hostMock.refuse = "copyPicture";
+  });
+  await row(page, "Copy").click();
+  await expect(toast(page, "Could not copy.")).toBeVisible();
+  await picture(page);
+  await page.evaluate(() => {
+    if (window.__hostMock) window.__hostMock.refuse = "openFile";
+  });
+  await row(page, "Open in Preview").click();
+  await expect(toast(page, "Could not open the file.")).toBeVisible();
+  await picture(page);
+  await page.evaluate(() => {
+    if (window.__hostMock) window.__hostMock.refuse = "reveal";
+  });
+  await row(page, "Show in Finder").click();
+  await expect(toast(page, "Could not show the file in Finder.")).toBeVisible();
+});
+
+test("Add to collection opens by pointer and by keyboard, and closes with ←", async ({ page }) => {
+  await picture(page);
+  await row(page, "Add to collection").hover();
+  const sub = page.getByRole("menu", { name: "Add to collection" });
+  await expect(sub.getByRole("menuitem", { name: "New collection…" })).toBeVisible();
+  await sub.getByRole("menuitemcheckbox", { name: "Swiss" }).click();
+  await expect(toast(page, "Added 1 item to Swiss")).toBeVisible();
+
+  await picture(page);
+  const trigger = row(page, "Add to collection");
+  await trigger.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(sub).toBeVisible();
+  await expect(sub.getByRole("menuitemcheckbox").first()).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(sub).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("inside a collection its row is checked, and choosing it takes the save out", async ({
+  page,
+}) => {
+  await openStory(page, "app-collections--item-menu");
+  const here = page
+    .getByRole("menu", { name: "Add to collection" })
+    .getByRole("menuitemcheckbox", { name: "Interiors" });
+  await expect(here).toHaveAttribute("aria-checked", "true");
+  await here.click();
+  await expect(toast(page, "Removed 1 item from Interiors")).toBeVisible();
+});
+
+test("three selected: the label, Copy and Show in Finder for the three", async ({ page }) => {
+  await openStory(page, "app-collections--item-menu-three");
+  await expect(page.getByRole("menu").getByText("3 items")).toBeVisible();
+  await expect(row(page, "Open")).toHaveCount(0);
+  await expect(row(page, "Rename…")).toHaveCount(0);
+  await row(page, "Show in Finder").click();
+  await expect.poll(async () => (await calls(page, "revealItems"))[0]?.split(",").length).toBe(3);
+});
+
+test("Cmd+C copies the selection's files; links alone copy nothing", async ({ page }) => {
+  await picture(page);
+  const id = await selectedId(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect.poll(() => calls(page, "copyPicture")).toEqual([id]);
+
+  await openStory(page, "app-collections--item-menu-link");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.waitForTimeout(100);
+  expect(await calls(page, "copyPicture")).toEqual([]);
+});
+
+test("Move into nests a collection and Top level takes it out, each with Undo", async ({
+  page,
+}) => {
+  await openStory(page, "app-collections--move-into");
+  const sub = page.getByRole("menu", { name: "Move into" });
+  await expect(sub.getByRole("menuitemcheckbox", { name: "Top level" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await sub.getByRole("menuitemcheckbox", { name: "Interiors" }).click();
+  await expect(toast(page, "Moved Swiss into Interiors")).toBeVisible();
+  const parentOf = () =>
+    page.evaluate(async () => {
+      const client = window.__collectionsMock?.client;
+      const list = (await client?.call("collections.list"))?.collections ?? [];
+      const swiss = list.find((c) => c.name === "Swiss");
+      return list.find((c) => c.id === swiss?.parentId)?.name ?? null;
+    });
+  await expect.poll(parentOf).toBe("Interiors");
+  await toast(page, "Moved Swiss into Interiors").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(parentOf).toBe(null);
+
+  // Nested again, then back to the top level from the menu.
+  await openStory(page, "app-collections--move-into");
+  await page
+    .getByRole("menu", { name: "Move into" })
+    .getByRole("menuitemcheckbox", { name: "Posters" })
+    .click();
+  await expect.poll(parentOf).toBe("Posters");
+  const swiss = page
+    .getByRole("list", { name: "Collections" })
+    .getByRole("link", { name: /^Swiss,/ });
+  await swiss.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Move into" }).click();
+  const top = page
+    .getByRole("menu", { name: "Move into" })
+    .getByRole("menuitemcheckbox", { name: "Top level" });
+  await expect(
+    page
+      .getByRole("menu", { name: "Move into" })
+      .getByRole("menuitemcheckbox", { name: "Posters" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await top.click();
+  await expect(toast(page, "Moved Swiss to the top level")).toBeVisible();
+  await expect.poll(parentOf).toBe(null);
+});
+
+test("a collection that holds others has Move into dimmed", async ({ page }) => {
+  await openStory(page, "app-collections--board");
+  // The sample library nests Motion inside Typography.
+  const typography = page
+    .getByRole("list", { name: "Collections" })
+    .getByRole("link", { name: /^Typography,/ });
+  await typography.focus();
+  await page.keyboard.press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: "Move into" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+});
