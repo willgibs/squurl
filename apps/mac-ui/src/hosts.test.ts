@@ -210,6 +210,24 @@ test("choosing a folder and showing a watched one are shell commands; the page n
   expect(sample.revealFolder).toBeUndefined();
 });
 
+test("Pick a color on screen… is the existing shell.sampleColor: a cancel is null", async () => {
+  let answer = '{"cancelled":false,"r":0.94,"g":0.35,"b":0.16,"a":1,"hex":"#f05a28"}';
+  const { bridge, seen } = fakeBridge(async () => answer);
+  const host = macHost(bridge);
+  expect(await host.sampleColor?.()).toBe(0xf05a28);
+  answer = '{"cancelled":true}';
+  expect(await host.sampleColor?.()).toBeNull();
+  answer = '{"cancelled":false,"hex":"red"}';
+  expect(await host.sampleColor?.()).toBeNull();
+  expect(seen).toEqual([
+    ["shell.sampleColor", "{}"],
+    ["shell.sampleColor", "{}"],
+    ["shell.sampleColor", "{}"],
+  ]);
+  const { host: sample } = sampleHost(createMockCore({ items: 0 }));
+  expect(sample.sampleColor).toBeUndefined();
+});
+
 test("why the library did not open, and Try again, are shell commands", async () => {
   const answers: Record<string, string> = {
     "shell.libraryFailure": '{"reason":"linked-folder","folder":"snapshots"}',

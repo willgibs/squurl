@@ -388,6 +388,14 @@ export function macHost(bridge: SquurlBridge): HostServices {
       };
       return typeof answer.path === "string" ? answer.path : null;
     },
+    sampleColor: async () => {
+      const answer = JSON.parse(await bridge.request("shell.sampleColor", "{}")) as {
+        cancelled?: unknown;
+        hex?: unknown;
+      };
+      const hex = typeof answer.hex === "string" ? /^#([0-9a-f]{6})$/i.exec(answer.hex) : null;
+      return answer.cancelled === true || !hex ? null : Number.parseInt(hex[1] as string, 16);
+    },
     revealFolder: async (id) => {
       await bridge.request("shell.revealFolder", JSON.stringify({ id }));
     },
