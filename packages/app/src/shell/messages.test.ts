@@ -4,6 +4,7 @@ import type { ClientKind, ClientStamp } from "@squurl/api/types";
 import { changeWords } from "@squurl/ui";
 import { describe, expect, it, vi } from "vitest";
 import { byteWords } from "./details.ts";
+import * as m from "./messages.ts";
 import {
   ACTIVITY_KEPT,
   ACTIVITY_KEPT_LINE,
@@ -507,5 +508,21 @@ describe("a video that cannot be played", () => {
     const words = openFileWords(true, "B".repeat(200)) ?? "";
     expect(words.length).toBeLessThanOrEqual("Open in ".length + 120);
     expect(words.endsWith("\u2026")).toBe(true);
+  });
+});
+
+describe("a missing file (lane MF1)", () => {
+  it("says one save and several in the brief's words, curly apostrophes and all", () => {
+    expect(m.missingWords(1)).toBe("The file for this save is missing.");
+    expect(m.missingWords(2)).toBe("The files for these saves are missing.");
+    expect(m.missingWords(40)).toBe("The files for these saves are missing.");
+    expect(m.FILE_MISSING_PANEL).toBe(
+      "The file for this save is missing. Add the same file again to put it back.",
+    );
+    expect(m.FILE_FOUND).toBe("Found. Squurl copied it back into its library.");
+  });
+  it("names the card and the File row", () => {
+    expect(m.missingLabel("Harbor poster")).toBe("Harbor poster, file missing");
+    expect(m.missingFileRow("harbor-poster-final.png")).toBe("harbor-poster-final.png · missing");
   });
 });
