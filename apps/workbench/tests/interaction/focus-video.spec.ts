@@ -526,6 +526,8 @@ test("an animated picture that cannot be opened keeps its still picture and show
   await expect(panel(page)).toHaveCount(0);
   await expect(page.getByText(CANNOT)).toHaveCount(0);
   await expect(page.locator(".sq-focus-loop")).toHaveCount(0);
+  // Its still picture stays shown.
+  await expect(page.locator(".sq-morph-image")).toBeVisible();
 });
 
 test("with reduced motion a video card stays its poster, and the view opens paused with its controls", async ({
@@ -544,4 +546,44 @@ test("with reduced motion a video card stays its poster, and the view opens paus
   await open(page, "loop-playground");
   await page.waitForTimeout(300);
   await expect(page.locator(".sq-focus-loop").getByRole("button")).toHaveAccessibleName("Play");
+});
+
+test("the panel's button acts once on a double click and on a held Return", async ({ page }) => {
+  await openFailing(page, "cannot-play-playground");
+  const open = panel(page).getByRole("button", { name: "Open in QuickTime Player" });
+  await open.dblclick();
+  expect(await page.evaluate(() => window.__openedFiles?.length)).toBe(1);
+  await open.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await page.evaluate(() => window.__openedFiles?.length)).toBe(2);
+});
+
+test("Tab reaches the panel's button; Escape and the arrows keep the view's meanings", async ({
+  page,
+  browserName,
+}) => {
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await openFailing(page, "cannot-play-playground");
+  const open = panel(page).getByRole("button", { name: "Open in QuickTime Player" });
+  await expect(open).toBeVisible();
+  for (let i = 0; i < 12 && !(await open.evaluate((b) => b === document.activeElement)); i++)
+    await page.keyboard.press(tab);
+  await expect(open).toBeFocused();
+  const from = await count(page).textContent();
+  await page.keyboard.press(from?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
+  await expect(count(page)).not.toHaveText(from ?? "");
+  await expect(panel(page)).toHaveCount(0);
+  // Focus is not lost with the panel: it stays in the focused view.
+  expect(await page.evaluate(() => !!document.activeElement?.closest(".sq-morph"))).toBe(true);
+  await page.keyboard.press(from?.startsWith("1 ") ? "ArrowLeft" : "ArrowRight");
+  await expect(panel(page)).toBeVisible();
+  for (let i = 0; i < 12 && !(await open.evaluate((b) => b === document.activeElement)); i++)
+    await page.keyboard.press(tab);
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__openedFiles?.length ?? 0)).toBe(0);
 });
