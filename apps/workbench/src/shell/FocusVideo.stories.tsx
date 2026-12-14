@@ -21,6 +21,9 @@ interface Sample {
   height: number;
   duration?: number;
   fileName: string;
+  /** Cannot be played: its bytes are damaged, or its type is one the engine refuses. Shown only
+   * in the stories that open it, so the other stories' grids are as they were. */
+  broken?: "bytes" | "type";
 }
 const SAMPLES = {
   "Dusk over the bay": {
@@ -48,6 +51,33 @@ const SAMPLES = {
     width: 160,
     height: 120,
     fileName: "bounce.gif",
+  },
+  "A damaged reel": {
+    url: clipUrl,
+    kind: "video",
+    mime: "video/mp4",
+    width: 1920,
+    height: 1080,
+    fileName: "a-damaged-reel.mp4",
+    broken: "bytes",
+  },
+  "A reel in an odd format": {
+    url: clipUrl,
+    kind: "video",
+    mime: "video/x-squurl-unplayable",
+    width: 1920,
+    height: 1080,
+    fileName: "a-reel-in-an-odd-format.vid",
+    broken: "type",
+  },
+  "A damaged loop": {
+    url: loopUrl,
+    kind: "gif",
+    mime: "image/gif",
+    width: 160,
+    height: 120,
+    fileName: "a-damaged-loop.gif",
+    broken: "bytes",
   },
 } satisfies Record<string, Sample>;
 type Title = keyof typeof SAMPLES;
@@ -95,7 +125,14 @@ async function posterOf(src: string): Promise<string> {
   const c = document.createElement("canvas");
   c.width = v.videoWidth;
   c.height = v.videoHeight;
-  c.getContext("2d")?.drawImage(v, 0, 0);
+  const g = c.getContext("2d", { willReadFrequently: true });
+  // WebKit can answer loadeddata before the first frame can be drawn: an empty poster would show
+  // nothing where the still frame stands, so it is drawn again until the frame is there.
+  for (let tries = 0; g && tries < 120; tries++) {
+    g.drawImage(v, 0, 0);
+    if ((g.getImageData(c.width >> 1, c.height >> 1, 1, 1).data[3] ?? 0) > 0) break;
+    await frame();
+  }
   v.removeAttribute("src");
   v.load();
   return c.toDataURL("image/png");
@@ -112,7 +149,23 @@ function holdLoops(): void {
   (D.prototype as { held?: boolean }).held = true;
 }
 
-export type Show = "playing" | "rest" | "paused" | "track" | "sound" | "loop" | "plain";
+export type Show = "playing" | "rest" | "paused" | "track" | "sound" | "loop" | "plain" | "failed";
+
+/** What the stand-in host does, set by an interaction test before the story loads. */
+interface StandIn {
+  /** The default app's name (null: none); a test may hold the answer back with "never". */
+  app?: string | null | "never";
+  /** A browser: no openFile and no defaultApp. */
+  browser?: boolean;
+  /** openFile refuses. */
+  refuse?: boolean;
+}
+declare global {
+  interface Window {
+    __videoHost?: StandIn;
+    __openedFiles?: string[];
+  }
+}
 
 interface Setup {
   item: Title;
@@ -121,14 +174,17 @@ interface Setup {
   at?: number;
   /** Where along the track the pointer hovers, from 0 to 1. */
   hover?: number;
+  /** The item has no still frame: its color stands in. */
+  noFrame?: boolean;
 }
 
 const realPlay = HTMLMediaElement.prototype.play;
 let keepAwake: ReturnType<typeof setInterval> | undefined;
 
-async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void> {
+async function drive(setup: Setup): Promise<void> {
+  const { item, show, at = 1.5, hover = 0.6 } = setup;
   // The view's own start is held until the video stands at its time (released below).
-  if (show !== "plain" && show !== "loop")
+  if (show !== "plain" && show !== "loop" && show !== "failed")
     HTMLMediaElement.prototype.play = () => Promise.resolve();
   await until(settled);
   const c = await until(() => card(item));
@@ -138,6 +194,28 @@ async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void
   await until(() => document.querySelector(".sq-focus-controls"));
   await animationsDone();
   if (show === "plain") return;
+  if (show === "failed") {
+    // The panel, with the app named, and the controls shown by a pointer as on the board.
+    await until(() =>
+      document
+        .querySelector(".sq-focus-failed .sq-button:not(:empty)")
+        ?.textContent?.match(/^Open in (?!default app)/),
+    );
+    // The still frame stands decoded before the picture (the panel can come first).
+    const still = document.querySelector<HTMLImageElement>(".sq-morph-image");
+    if (still && !setup.noFrame) {
+      await until(() => still.complete && still.naturalWidth > 0);
+      await still.decode().catch(() => {});
+    }
+    const box = document.querySelector(".sq-focus-stage")?.getBoundingClientRect();
+    if (box) {
+      move(box.x + box.width / 2, box.y + 40);
+      keepAwake = setInterval(() => move(box.x + box.width / 2, box.y + 40), 500);
+    }
+    await frame();
+    await animationsDone();
+    return;
+  }
   const media = await until(() =>
     document.querySelector<HTMLElement>(".sq-focus-media[data-shown]"),
   );
@@ -183,13 +261,26 @@ async function drive({ item, show, at = 1.5, hover = 0.6 }: Setup): Promise<void
 function VideoStory(setup: Setup): ReactElement {
   const [{ client, host, library, urls }] = useState(() => {
     const library = new MockLibrary({ items: 0, seed: 5 });
-    const urls = new Map<string, { play: string; still: string }>();
+    const urls = new Map<string, { play: string; still: string | undefined }>();
+    const standIn = window.__videoHost ?? {};
     const host: HostServices = {
       mediaUrl: (it: Item, use) => {
         const u = urls.get(it.title ?? "");
         if (!u) return undefined;
         return (use as string) === "play" ? u.play : u.still;
       },
+      ...(standIn.browser
+        ? {}
+        : {
+            openFile: async (id) => {
+              window.__openedFiles = [...(window.__openedFiles ?? []), id];
+              if (standIn.refuse) throw new Error("refused");
+            },
+            defaultApp: (_id) =>
+              standIn.app === "never"
+                ? new Promise<string | null>(() => {})
+                : Promise.resolve(standIn.app === undefined ? "QuickTime Player" : standIn.app),
+          }),
     };
     return { host, library, urls, client: createCoreClient(inProcessTransport(library.connect())) };
   });
@@ -199,12 +290,19 @@ function VideoStory(setup: Setup): ReactElement {
   useEffect(() => {
     if (setup.show === "loop") holdLoops();
     void (async () => {
-      const titles = Object.keys(SAMPLES) as Title[];
+      const titles = (Object.keys(SAMPLES) as Title[]).filter(
+        (t) => !(SAMPLES[t] as Sample).broken || t === setup.item,
+      );
       for (const title of titles) {
         const s: Sample = SAMPLES[title];
         const blob = URL.createObjectURL(await (await fetch(s.url)).blob());
         const still = s.kind === "video" ? await posterOf(blob) : blob;
-        urls.set(title, { play: blob, still });
+        // A few bytes no engine plays, made here: no damaged file is kept in git.
+        const play =
+          s.broken === "bytes"
+            ? URL.createObjectURL(new Blob([new Uint8Array(64).fill(7)], { type: s.mime }))
+            : blob;
+        urls.set(title, { play, still: setup.noFrame ? undefined : still });
       }
       await client.call("items.add", {
         inputs: titles.map((title, i) => ({
@@ -265,6 +363,32 @@ export const OverAnHour: Story = {
 };
 /** An animated picture: one pause button in its corner (R10-2 w5). */
 export const Loop: Story = { args: { item: "Bounce", show: "loop" } };
+/** A video that cannot be played: its still frame and one panel (lane FV1). */
+export const CannotPlay: Story = { args: { item: "A damaged reel", show: "failed" } };
+/** The same with no still frame: the item's color stands in. */
+export const CannotPlayNoFrame: Story = {
+  args: { item: "A damaged reel", show: "failed", noFrame: true },
+};
+/** The same in the window at its smallest, beside the Inspector. */
+export const CannotPlaySmall: Story = {
+  args: { item: "A damaged reel", show: "failed" },
+  tags: ["snap-width-640", "snap-height-420"],
+};
+/** For interaction tests: a video whose bytes fail, open. */
+export const CannotPlayPlayground: Story = {
+  args: { item: "A damaged reel", show: "plain" },
+  tags: ["no-snap"],
+};
+/** For interaction tests: a video of a type the engine refuses, open. */
+export const RefusedTypePlayground: Story = {
+  args: { item: "A reel in an odd format", show: "plain" },
+  tags: ["no-snap"],
+};
+/** For interaction tests: an animated picture that cannot be opened. */
+export const DamagedLoopPlayground: Story = {
+  args: { item: "A damaged loop", show: "plain" },
+  tags: ["no-snap"],
+};
 /** For interaction tests: open, nothing else. */
 export const Playground: Story = {
   args: { item: "Dusk over the bay", show: "plain" },

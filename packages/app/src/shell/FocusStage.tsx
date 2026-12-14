@@ -25,7 +25,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { FocusPlayer, type PlayerHandle, type PlayerKind } from "./FocusPlayer.tsx";
+import { FocusPlayer, type Player, type PlayerHandle } from "./FocusPlayer.tsx";
 import {
   clampView,
   fitScale,
@@ -88,7 +88,7 @@ export interface FocusStageProps {
   /** A click on the ground beside the picture closes, as the backdrop's did. */
   onDismiss(): void;
   /** A video or an animated picture: what plays over the poster, and from where. */
-  player?: { kind: PlayerKind; src: string; mime: string } | undefined;
+  player?: Player | undefined;
   announce(text: string): void;
   ref?: Ref<FocusStageHandle>;
 }
@@ -578,6 +578,7 @@ export function FocusStage(props: FocusStageProps): ReactElement {
           }}
           wake={wake}
           announce={props.announce}
+          file={props.player.file}
         />
       ) : null}
       <div

@@ -6,8 +6,8 @@
 // never loaded whole. An animated picture is decoded by the platform (ImageDecoder, off the
 // main thread) and its frames drawn to a canvas, so pausing keeps the frame it stopped on.
 import type { Item } from "@squurl/api/types";
-import { Glass, Icon, IconButton, Tooltip } from "@squurl/ui";
-import { Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Button, Glass, Icon, IconButton, Tooltip } from "@squurl/ui";
+import { FileVideo, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import {
   type HTMLAttributes,
   type ReactElement,
@@ -20,21 +20,44 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { CANNOT_PLAY, openFileWords } from "./messages.ts";
 import { clock, clockOf, playbackKey, SEEK_STEP, seekTo } from "./playback.ts";
 import type { Rect } from "./zoom.ts";
 
 export type PlayerKind = "video" | "animated";
 
+/** Opening the item's original where it plays: the host's `openFile`, and its `defaultApp`. */
+export interface PlayerFile {
+  open(): void;
+  app?: (() => Promise<string | null>) | undefined;
+}
+
+export interface Player {
+  kind: PlayerKind;
+  src: string;
+  mime: string;
+  /** Absent where the host cannot open a file (a browser). */
+  file?: PlayerFile | undefined;
+}
+
 /** What plays for an item, if anything: a video, or an animated picture (kind gif). The address is
- * the one the host gives for the focused view. */
+ * the one the host gives for the focused view; `host` opens the original (the card's menu's). */
 export function playerOf(
   item: Item,
   url: string | undefined,
-): { kind: PlayerKind; src: string; mime: string } | undefined {
+  host?: {
+    openFile?: ((id: Item["id"]) => void) | undefined;
+    defaultApp?: ((id: Item["id"]) => Promise<string | null>) | undefined;
+  },
+): Player | undefined {
   if (!url) return undefined;
-  if (item.kind === "video") return { kind: "video", src: url, mime: item.mime ?? "video/mp4" };
   if (item.kind === "gif") return { kind: "animated", src: url, mime: item.mime ?? "image/gif" };
-  return undefined;
+  if (item.kind !== "video") return undefined;
+  const { openFile, defaultApp } = host ?? {};
+  const file = openFile
+    ? { open: () => openFile(item.id), app: defaultApp && (() => defaultApp(item.id)) }
+    : undefined;
+  return { kind: "video", src: url, mime: item.mime ?? "video/mp4", file };
 }
 
 export interface PlayerHandle {
@@ -62,6 +85,8 @@ export interface FocusPlayerProps {
   onHold(paused: boolean): void;
   wake(): void;
   announce(text: string): void;
+  /** A video that cannot be played offers to open its file here. */
+  file?: PlayerFile | undefined;
   ref?: Ref<PlayerHandle>;
 }
 
@@ -234,6 +259,28 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
   // ---------------------------------------------------------------- actions
 
   const active = s.shown && !failed;
+
+  // A video that cannot be played says so once the morph has landed (an animated picture keeps
+  // its still picture and says nothing); the host names the app that opens it.
+  const [said, setSaid] = useState(false);
+  const [app, setApp] = useState<string | null | undefined>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per failure; props read late.
+  useEffect(() => {
+    if (!failed || kind !== "video") return;
+    let gone = false;
+    void (async () => {
+      while (!gone && latest.current.busy()) await frame();
+      if (gone) return;
+      setSaid(true);
+      latest.current.file
+        ?.app?.()
+        .then((name) => !gone && setApp(name))
+        .catch(() => {});
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [failed]);
   useEffect(() => {
     latest.current.onHold(active && !s.playing);
     return () => latest.current.onHold(false);
@@ -358,12 +405,28 @@ export function FocusPlayer(props: FocusPlayerProps): ReactElement | null {
       </Glass>
     );
 
+  const words = openFileWords(!!props.file, app);
+  const panel = said ? (
+    <Glass material="overlay" shape="float" className="sq-focus-failed">
+      <div className="sq-focus-failed-said" role="status">
+        <Icon icon={FileVideo} size={24} />
+        <p className="sq-focus-failed-title">{CANNOT_PLAY}</p>
+      </div>
+      {words ? (
+        <Button variant="neutral" size="sm" {...once(() => latest.current.file?.open())}>
+          {words}
+        </Button>
+      ) : null}
+    </Glass>
+  ) : null;
+
   return (
     <>
       <div className="sq-focus-media-layer" aria-hidden="true">
         {element}
       </div>
       {controls && props.controls ? createPortal(controls, props.controls) : null}
+      {panel && props.controls ? createPortal(panel, props.controls) : null}
     </>
   );
 }

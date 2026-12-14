@@ -88,8 +88,8 @@ rows:
       - "optional image optimization"
       - "videos that play in the grid under the pointer"
     lane: core
-    status: in-progress
-    note: "Thumbnails, posters and playing a video in the focused view are tested. Missing: FocusPlayer has a failed state, but no test shows that a video that cannot be played says so."
+    status: done
+    note: "Thumbnails, posters and playing a video in the focused view are tested. A video that cannot be played (damaged bytes, or a type the web view refuses) keeps its still frame and says so in one panel with Open in <app> (lane FV1, focus-video.spec.ts and messages.test.ts). Opening a real .avi or .mkv in the built app is a hand check for Will, NOT PROVEN BY A SCRIPT."
     tests:
       - native/Tests/SquurlIngestTests/PipelineTests.swift
       - native/Tests/SquurlIngestTests/ProbeTests.swift
@@ -97,6 +97,8 @@ rows:
       - packages/api/conformance/scenarios/21-items-media.yaml
       - packages/api/conformance/scenarios/25-media-ready.yaml
       - apps/mac-ui/src/media.test.ts
+      - apps/workbench/tests/interaction/focus-video.spec.ts
+      - packages/app/src/shell/messages.test.ts
   - id: capture.text-tweets
     area: capture
     title: "Text-only tweets stored with metadata and rendered as live cards"
