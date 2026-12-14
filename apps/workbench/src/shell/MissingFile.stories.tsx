@@ -167,7 +167,11 @@ function MissingStory({ show }: Setup): ReactElement {
     const row = ids[0] ? library.tables.item.get(ids[0]) : undefined;
     if (row && show !== "every") row.fileName = "harbor-poster-final.png";
     const client = standIn(createCoreClient(inProcessTransport(library.connect())), new Set(ids));
-    const base: HostServices = { mediaUrl: art };
+    // A drag out is handed to a recording stand-in when a test installs one (drag-out.spec.ts).
+    const base: HostServices = {
+      mediaUrl: art,
+      ...(window.__dragOutHost ? { dragOut: window.__dragOutHost } : {}),
+    };
     return { client, ids, host: storyHost(base, true) };
   });
   const [driving, setDriving] = useState(true);

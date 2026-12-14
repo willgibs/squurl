@@ -168,3 +168,112 @@ test("put back by adding it again: media.ready asks again, the card unfades and 
   await expect(page.locator(".sq-morph-image")).not.toHaveAttribute("data-missing", "");
   await expect(page.locator(".sq-grid-card[data-missing]")).toHaveCount(0);
 });
+
+/** Presses Tab until `target` has focus (at most `n` times); WebKit reaches buttons with Alt+Tab. */
+async function tabTo(
+  page: Page,
+  browserName: string,
+  target: ReturnType<Page["locator"]>,
+  n = 12,
+): Promise<void> {
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  for (let i = 0; i < n; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press(tab);
+  }
+  await expect(target).toBeFocused();
+}
+
+test("Move to Trash takes focus only by Tab, acts once on a held Return, and hands focus to the grid", async ({
+  page,
+  browserName,
+}) => {
+  await openStory(page, "app-missing-file--focused-picture");
+  const button = page.locator(".sq-focus-failed").getByRole("button", { name: "Move to Trash" });
+  await expect(button).toBeVisible();
+  await expect(button).not.toBeFocused();
+  await tabTo(page, browserName, button);
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(toast(page, "Moved 1 item to Trash")).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(page.locator(".sq-toast", { hasText: "to Trash" })).toHaveCount(1);
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-grid")))
+    .toBe(true);
+});
+
+test("a double click on Move to Trash moves the save once", async ({ page }) => {
+  await openStory(page, "app-missing-file--focused-picture");
+  await page.locator(".sq-focus-failed").getByRole("button", { name: "Move to Trash" }).dblclick();
+  await expect(toast(page, "Moved 1 item to Trash")).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await expect(page.locator(".sq-toast", { hasText: "to Trash" })).toHaveCount(1);
+});
+
+test("when the file comes back with focus on Move to Trash, focus stays in the focused view", async ({
+  page,
+  browserName,
+}) => {
+  await openStory(page, "app-missing-file--focused-picture");
+  const [id] = await missingIds(page);
+  const button = page.locator(".sq-focus-failed").getByRole("button", { name: "Move to Trash" });
+  await tabTo(page, browserName, button);
+  await page.evaluate((i) => {
+    window.__missingFiles?.ids.delete(i as never);
+    window.__missingFiles?.ready([i as never]);
+  }, id);
+  await expect(page.locator(".sq-focus-failed")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => !!document.activeElement?.closest(".sq-focus-controls")))
+    .toBe(true);
+});
+
+test("a drag out of one missing save says why and hands nothing to the system", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __outCalls: unknown[] } & Window;
+    w.__outCalls = [];
+    w.__dragOutHost = (saves) => {
+      w.__outCalls.push(saves);
+      return new Promise(() => {});
+    };
+  });
+  await openStory(page, "app-missing-file--three-missing");
+  const card = page.locator(".sq-grid-card[data-missing]").first();
+  const b = await card.boundingBox();
+  if (!b) throw new Error("no card");
+  const fire = (type: string, x: number, y: number) =>
+    card.evaluate(
+      (el, a) =>
+        el.dispatchEvent(
+          new PointerEvent(a.type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            clientX: a.x,
+            clientY: a.y,
+            button: 0,
+            buttons: 0,
+            pointerId: 1,
+            pointerType: "mouse",
+            isPrimary: true,
+          }),
+        ),
+      { type, x, y },
+    );
+  const x = Math.round(b.x + b.width / 2);
+  const y = Math.round(b.y + b.height / 2);
+  await fire("pointerdown", x, y);
+  await fire("pointermove", x + 12, y + 8);
+  await expect(page.locator(".sq-drag-picture").last()).toBeVisible();
+  await fire("pointermove", x, -40);
+  await expect(toast(page, ONE)).toBeVisible();
+  await fire("pointerup", x, -40);
+  expect(
+    await page.evaluate(() => (window as unknown as { __outCalls: unknown[] }).__outCalls),
+  ).toEqual([]);
+});

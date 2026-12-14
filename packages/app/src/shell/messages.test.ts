@@ -3,7 +3,7 @@ import { ACTIVITY_KEEP_DAYS, TRASH_DAYS_BEFORE_DELETION } from "@squurl/api/limi
 import type { ClientKind, ClientStamp } from "@squurl/api/types";
 import { changeWords } from "@squurl/ui";
 import { describe, expect, it, vi } from "vitest";
-import { byteWords } from "./details.ts";
+import { byteWords, fileWords } from "./details.ts";
 import * as m from "./messages.ts";
 import {
   ACTIVITY_KEPT,
@@ -524,5 +524,24 @@ describe("a missing file (lane MF1)", () => {
   it("names the card and the File row", () => {
     expect(m.missingLabel("Harbor poster")).toBe("Harbor poster, file missing");
     expect(m.missingFileRow("harbor-poster-final.png")).toBe("harbor-poster-final.png · missing");
+  });
+  it("cleans and cuts a hostile file name as the built File row does, then says missing", () => {
+    const row = (fileName: string) => m.missingFileRow(fileWords({ fileName }));
+    for (const fileName of [
+      "a\u0000b\u0007c\nd.png",
+      "\u202Egnp.exe\u202C",
+      "in\u200Bvis\u2060ible\uFEFF.png",
+      "\u0440\u0430ypal.png",
+      "x".repeat(255),
+      "y".repeat(5000),
+    ]) {
+      const said = row(fileName);
+      expect(said).toBe(`${fileWords({ fileName })} · missing`);
+      expect(said.endsWith(" · missing")).toBe(true);
+      expect(/[\p{Cc}\u202a-\u202e\u2066-\u2069\u200b]/u.test(said)).toBe(false);
+      expect([...said].length).toBeLessThanOrEqual(255 + " · missing".length);
+    }
+    // No name, no File row (as built): nothing to say "missing" after.
+    expect(fileWords({ fileName: "" })).toBe("");
   });
 });
