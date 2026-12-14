@@ -57,11 +57,7 @@ extension LibraryStore {
                 guard try Self.sha256(of: temporary) == digest else {
                     throw CocoaError(.fileWriteUnknown)
                 }
-                guard renamex_np(temporary.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
-                    if errno == EEXIST { return nil }
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
-                return .restored
+                return try Self.renameExclusively(temporary, to: destination) ? .restored : nil
             }
         } catch {
             let error = error as NSError
@@ -69,5 +65,15 @@ extension LibraryStore {
                 "Putting back the original of \(id.rawValue) failed: \(error.domain) \(error.code)."
             )
         }
+    }
+
+    /// Renames `source` to `destination` only when nothing is there (`RENAME_EXCL`): false,
+    /// with both left as they were, when something is.
+    static func renameExclusively(_ source: URL, to destination: URL) throws -> Bool {
+        guard renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            if errno == EEXIST { return false }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return true
     }
 }

@@ -92,15 +92,25 @@ import Testing
             }
             #expect(b == .duplicate(id, trashed: false, hidden: false))
         }
-        // Even a row given a path where no file is: the kind rules it out.
-        guard case .added(let note) = first[1] else { return }
-        try await store.pool.write { db in
-            try db.execute(
-                sql: "UPDATE items SET original_path = 'originals/2000/01/x.txt' WHERE id = ?",
-                arguments: [note.rawValue])
-        }
+        // Even a link, a post or a note given these bytes' SHA-256 and a path where no file
+        // is: the kind alone rules it out.
         let digest = LibraryStore.sha256(bytes)
-        #expect(await store.putBack(note, digest: digest, from: .data(bytes)) == nil)
+        for (index, kind) in ["url", "note", "post"].enumerated() {
+            guard case .added(let id) = first[index] else { continue }
+            let path = "originals/2000/01/\(kind).png"
+            try await store.pool.write { db in
+                try db.execute(
+                    sql: "UPDATE items SET kind = ?, original_path = ?, sha256 = ? WHERE id = ?",
+                    arguments: [kind, path, digest, id.rawValue])
+            }
+            #expect(await store.putBack(id, digest: digest, from: .data(bytes)) == nil)
+            #expect(!FileManager.default.fileExists(atPath: dir.url.appending(path: path).path))
+            // `sha256` is unique: one row holds it at a time.
+            try await store.pool.write { db in
+                try db.execute(
+                    sql: "UPDATE items SET sha256 = NULL WHERE id = ?", arguments: [id.rawValue])
+            }
+        }
     }
 
     @Test func aFailedCopyChangesNothing() async throws {
@@ -141,6 +151,69 @@ import Testing
         let (outcomes, _) = try await store.addItems([NewItem(.file(try incoming(dir)))])
         #expect(outcomes == [.duplicate(id, trashed: true, hidden: true, putBack: .restored)])
         #expect(try Data(contentsOf: original) == bytes)
+    }
+
+    @Test func bytesThatDoNotMatchAreNotPutBack() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, original) = try await saved(store, dir)
+        try FileManager.default.removeItem(at: original)
+        let other = Data("other bytes".utf8)
+        let result = await store.putBack(
+            id, digest: LibraryStore.sha256(bytes), from: .data(other))
+        guard case .failed(let line)? = result else {
+            Issue.record("not a failed put-back: \(String(describing: result))")
+            return
+        }
+        #expect(line.contains(id.rawValue) && !line.contains("/"))
+        #expect(!FileManager.default.fileExists(atPath: original.path))
+        #expect(try leftovers(original.deletingLastPathComponent()).isEmpty)
+    }
+
+    @Test func theRenameNeverReplaces() throws {
+        let dir = try TempDir()
+        let source = dir.url.appending(path: "source")
+        let destination = dir.url.appending(path: "destination")
+        try Data("new".utf8).write(to: source)
+        try Data("there".utf8).write(to: destination)
+        #expect(try LibraryStore.renameExclusively(source, to: destination) == false)
+        #expect(try Data(contentsOf: destination) == Data("there".utf8))
+        #expect(try Data(contentsOf: source) == Data("new".utf8))
+        try FileManager.default.removeItem(at: destination)
+        #expect(try LibraryStore.renameExclusively(source, to: destination))
+        #expect(try Data(contentsOf: destination) == Data("new".utf8))
+    }
+
+    /// A folder at the original's path, an odd incoming name, the original itself as the
+    /// input: nothing is replaced and nothing is written anywhere but `original_path`.
+    @Test func hostileInputsWriteNothingElse() async throws {
+        let dir = try TempDir()
+        let store = try makeStore(dir)
+        let (id, original) = try await saved(store, dir)
+        let files = FileManager.default
+        func everything() -> Set<String> {
+            Set((files.subpaths(atPath: dir.url.path) ?? []).filter { !$0.contains("squurl.db") })
+        }
+        // The original itself as the input: present, so untouched.
+        let (same, _) = try await store.addItems([NewItem(.file(original))])
+        #expect(same == [.duplicate(id, trashed: false, hidden: false)])
+        // A folder where the original was: not replaced, nothing written into it.
+        try files.removeItem(at: original)
+        try files.createDirectory(at: original, withIntermediateDirectories: false)
+        let odd = dir.url.appending(
+            path: "\u{202E}gnp.\u{7}\n" + String(repeating: "n", count: 200) + ".png")
+        try bytes.write(to: odd)
+        let before = everything()
+        let (outcomes, _) = try await store.addItems([NewItem(.file(odd))])
+        #expect(outcomes == [.duplicate(id, trashed: false, hidden: false)])
+        #expect(try files.contentsOfDirectory(atPath: original.path).isEmpty)
+        #expect(everything() == before)
+        // The folder gone: put back at `original_path` and nowhere else.
+        try files.removeItem(at: original)
+        let (again, _) = try await store.addItems([NewItem(.file(odd))])
+        #expect(again == [.duplicate(id, trashed: false, hidden: false, putBack: .restored)])
+        #expect(try Data(contentsOf: original) == bytes)
+        #expect(everything() == before)
     }
 
     @Test func aFileThatAppearsIsNotReplaced() async throws {
