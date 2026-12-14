@@ -129,3 +129,31 @@ it("names the default app in File › Open in, cleaned and short enough for the 
   expect([...long].length).toBeLessThanOrEqual(80);
   expect(long.startsWith("Open in AAA")).toBe(true);
 });
+
+it("never names an app in a title the host would refuse, so one name cannot leave the menu bar stale", () => {
+  // MainMenu.setMenuItems refuses the whole list for a title with a control or format character,
+  // a separator, a private-use or unassigned one, or over 80 characters as the person sees them.
+  const refused = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\p{Cn}]/u;
+  const seen = (t: string) =>
+    [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(t)].length;
+  const names = [
+    "Fancy \u{1F469}‍\u{1F4BB} Editor", // a joiner inside an emoji
+    "می‌خواهم", // a non-joiner between two Persian letters
+    "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F} Maps", // a flag's tag characters
+    "Pre​view",
+    "\u0007Bell",
+    "Line Break",
+    "Private",
+    "\u{1F469}‍\u{1F4BB}".repeat(50),
+    "Á".repeat(100),
+  ];
+  for (const name of names) {
+    const title = openInTitle(name);
+    expect(refused.test(title), JSON.stringify(name)).toBe(false);
+    expect(seen(title), JSON.stringify(name)).toBeLessThanOrEqual(80);
+    expect(seen(title)).toBeGreaterThan(0);
+  }
+  expect(openInTitle("Fancy \u{1F469}‍\u{1F4BB} Editor")).toBe("Open in Default App");
+  // Look-alikes are letters: shown as the system names the app.
+  expect(openInTitle("Prеview")).toBe("Open in Prеview");
+});

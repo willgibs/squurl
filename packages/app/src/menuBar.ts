@@ -65,11 +65,17 @@ export function menuTitle(command: string, on = false): string {
   return on ? entry.titles[1] : entry.titles[0];
 }
 
+// What the host refuses in a title (`MainMenu.setMenuItems`, the whole list at once): control and
+// format characters (the joiners an emoji or a script keeps through `cleanName` among them),
+// separators, private-use and unassigned characters.
+const REFUSED = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\p{Cn}]/u;
+
 /** File › Open in Default App names the app once the host has: "Open in Preview". */
 export function openInTitle(app: string | null | undefined): string {
-  // The host refuses a title over 80 characters or with an invisible one: cleaned and cut.
+  // The host refuses a title over 80 characters or with an invisible one: cleaned and cut, and a
+  // name it would still refuse is not named (one refused title would leave every item stale).
   const name = cleanName(app ?? undefined, 80 - "Open in ".length);
-  return name ? `Open in ${name}` : menuTitle("selection.openFile");
+  return name && !REFUSED.test(name) ? `Open in ${name}` : menuTitle("selection.openFile");
 }
 
 /** How an item stands besides whether it can run: its turned title, its check. */
