@@ -53,9 +53,28 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: node scripts/parity.mjs
-      # Interaction tests only; screenshot baselines are macOS-only and skip on Linux.
-      - run: pnpm exec playwright install --with-deps chromium webkit
-      - run: pnpm --filter @squurl/workbench build
-      - run: pnpm --filter @squurl/workbench test:ui
       - name: Secret scan
         run: gitleaks detect --no-banner --redact
+
+  interaction:
+    # Interaction tests only; screenshot baselines are macOS-only and skip on Linux. About 1,450
+    # tests take some 45 minutes on one runner, so they are split into shards that run side by side.
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    name: interaction (${{ matrix.shard }}/8)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium webkit
+      - run: pnpm --filter @squurl/workbench build
+      - run: pnpm --filter @squurl/workbench test:ui --shard=${{ matrix.shard }}/8
