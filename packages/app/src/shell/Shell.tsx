@@ -1610,21 +1610,13 @@ export function Shell({
   };
   useEffect(
     () =>
-      realHost.onShowItem?.((id) => {
-        void real.call("items.get", { ids: [id] }).then(
+      host.onShowItem?.((id) => {
+        void client.call("items.get", { ids: [id] }).then(
           (r) => {
             const target = showItemView(r.items[0]);
             if (target === null) return;
             const now = state.current;
-            if (
-              !samplesOpen.current &&
-              now.mode === "library" &&
-              now.view === target &&
-              showFromGrid.current(id)
-            )
-              return;
-            // A save of the person's own: the samples go first.
-            samples.leave();
+            if (now.mode === "library" && now.view === target && showFromGrid.current(id)) return;
             pendingShow.current = id;
             setMode("library");
             setView(target);
@@ -1635,7 +1627,7 @@ export function Shell({
           () => {},
         );
       }),
-    [realHost, real, clearChips, samples.leave],
+    [host, client, clearChips],
   );
   showAdded.current = (ids) => {
     const first = ids[0];
