@@ -35,63 +35,115 @@ import Testing
         }
     }
 
-    @Test func standardMenusOnly() throws {
-        let menu = MainMenu.make()
-        #expect(
-            menu.items.map { $0.submenu?.title } == ["Squurl", "File", "Edit", "View", "Window"])
-        #expect(
-            entries(menu.items[0].submenu) == [
-                Entry("About Squurl", "orderFrontStandardAboutPanel:"),
-                Entry("Check for Updates…", "checkForUpdates:"),
-                Entry("Restart to Update", "restartToUpdate:"),
-                Entry("Settings…", "showSettings:", ",", .command),
-                Entry("Hide Squurl", "hide:", "h", .command),
-                Entry("Hide Others", "hideOtherApplications:", "h", [.command, .option]),
-                Entry("Show All", "unhideAllApplications:"),
-                Entry("Quit Squurl", "terminate:", "q", .command),
-            ])
-        #expect(
-            entries(menu.items[1].submenu) == [
-                Entry("Close Window", "performClose:", "w", .command)
-            ]
-        )
-        #expect(
-            entries(menu.items[2].submenu) == [
-                Entry("Undo", "undo:", "z", .command),
-                Entry("Redo", "redo:", "z", [.command, .shift]),
-                Entry("Cut", "cut:", "x", .command),
-                Entry("Copy", "copy:", "c", .command),
-                Entry("Paste", "paste:", "v", .command),
-                Entry("Select All", "selectAll:", "a", .command),
-            ])
-        #expect(
-            entries(menu.items[3].submenu) == [
-                Entry("Hide Sidebar", "pageCommand:", "s", [.control, .command])
-            ])
-        #expect(menu.items[3].submenu?.items.first?.representedObject as? String == "rail.toggle")
-        #expect(
-            entries(menu.items[4].submenu) == [
-                Entry("Minimize", "performMiniaturize:", "m", .command),
-                Entry("Zoom", "performZoom:"),
-                Entry("Bring All to Front", "arrangeInFront:"),
-            ])
-        // No targets except Settings…, the two update items and the page's item: every item goes
-        // to the first responder.
-        let targeted = ["Settings…", "Check for Updates…", "Restart to Update", "Hide Sidebar"]
-        for item in menu.items.flatMap({ $0.submenu?.items ?? [] })
-        where !targeted.contains(item.title) {
-            #expect(item.target == nil)
+    /// One row of a menu: "-" for a separator, "# Title" for a section header, else the title,
+    /// the action, the key with its modifiers and the page command, " · " between them.
+    func rows(_ menu: NSMenu?) -> [String] {
+        (menu?.items ?? []).map { item in
+            if item.isSeparatorItem { return "-" }
+            if item.isSectionHeader { return "# \(item.title)" }
+            var parts = [item.title]
+            if item.submenu == nil, let action = item.action {
+                parts.append(NSStringFromSelector(action))
+            }
+            if !item.keyEquivalent.isEmpty {
+                let mask = item.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask)
+                let marks: [(NSEvent.ModifierFlags, String)] = [
+                    (.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘"),
+                ]
+                let key = item.keyEquivalent == "\u{8}" ? "⌫" : item.keyEquivalent.uppercased()
+                parts.append(marks.filter { mask.contains($0.0) }.map(\.1).joined() + key)
+            }
+            if let id = item.representedObject as? String { parts.append(id) }
+            if item.submenu != nil { parts.append("▸") }
+            return parts.joined(separator: " · ")
         }
     }
 
-    @Test func settingsSitsAfterAboutBetweenSeparators() throws {
-        let app = try #require(MainMenu.make().items[0].submenu)
+    @Test func standardMenusOnly() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let menu = MainMenu.make()
         #expect(
-            app.items.map { $0.isSeparatorItem ? "-" : $0.title } == [
-                "About Squurl", "Check for Updates\u{2026}", "Restart to Update", "-",
-                "Settings\u{2026}", "-", "Hide Squurl", "Hide Others",
-                "Show All", "-", "Quit Squurl",
+            menu.items.map { $0.submenu?.title } == [
+                "Squurl", "File", "Edit", "View", "Go", "Window", "Help",
             ])
+        #expect(
+            rows(menu.items[0].submenu) == [
+                "About Squurl · showAbout:", "Check for Updates… · checkForUpdates:",
+                "Restart to Update · restartToUpdate:", "-", "Settings… · showSettings: · ⌘,", "-",
+                "Services · ▸", "-", "Hide Squurl · hide: · ⌘H",
+                "Hide Others · hideOtherApplications: · ⌥⌘H", "Show All · unhideAllApplications:",
+                "-", "Quit Squurl · terminate: · ⌘Q",
+            ])
+        #expect(
+            rows(menu.items[1].submenu) == [
+                "New Collection · pageCommand: · ⌘N · collection.new",
+                "Add… · pageCommand: · library.add", "-",
+                "Open · pageCommand: · item.openFocused",
+                "Show in Finder · pageCommand: · selection.reveal",
+                "Open in Default App · pageCommand: · selection.openFile", "-",
+                "Move to Trash · pageCommand: · ⌘⌫ · selection.trash", "-",
+                "Close Window · performClose: · ⌘W",
+            ])
+        #expect(
+            rows(menu.items[2].submenu) == [
+                "Undo · pageCommand: · ⌘Z · history.undo", "Redo · redo: · ⇧⌘Z", "-",
+                "Cut · cut: · ⌘X", "Copy · copy: · ⌘C", "Paste · paste: · ⌘V",
+                "Select All · pageCommand: · ⌘A · selection.all",
+                "Deselect All · pageCommand: · selection.none", "-",
+                "Find… · pageCommand: · ⌘F · view.search",
+            ])
+        #expect(
+            rows(menu.items[3].submenu) == [
+                "# Order", "Most Alike · pageCommand: · order.alike",
+                "Newest First · pageCommand: · order.newest",
+                "Oldest First · pageCommand: · order.oldest",
+                "Most Viewed · pageCommand: · order.most_viewed", "-",
+                "# Show", "All Kinds · pageCommand: · kinds.all",
+                "Images · pageCommand: · kinds.image", "GIFs · pageCommand: · kinds.gif",
+                "Videos · pageCommand: · kinds.video", "Links · pageCommand: · kinds.url",
+                "Posts · pageCommand: · kinds.post", "Notes · pageCommand: · kinds.note",
+                "Files · pageCommand: · kinds.file", "-",
+                "# Card Size", "Small · pageCommand: · cards.small",
+                "Medium · pageCommand: · cards.medium", "Large · pageCommand: · cards.large", "-",
+                "Show Inspector · pageCommand: · ⌘I · focus.inspector",
+                "Hide Sidebar · pageCommand: · ⌃⌘S · rail.toggle", "-",
+                "Command Palette… · pageCommand: · ⌘K · palette.open",
+            ])
+        #expect(
+            rows(menu.items[4].submenu) == [
+                "Library · pageCommand: · mode.library",
+                "Collections · pageCommand: · ⌘2 · mode.collections", "-",
+                "All · pageCommand: · view.all", "Inbox · pageCommand: · view.inbox",
+                "Hidden · pageCommand: · view.hidden", "Trash · pageCommand: · view.trash",
+            ])
+        #expect(
+            rows(menu.items[5].submenu) == [
+                "Minimize · performMiniaturize: · ⌘M", "Zoom · performZoom:", "-",
+                "Squurl · showMainWindow:", "-", "Bring All to Front · arrangeInFront:",
+            ])
+        #expect(
+            rows(menu.items[6].submenu) == [
+                "Squurl Help · showHelp:", "What’s New · showWhatsNew:",
+            ])
+        // The system's items go to the first responder; the app's and the page's to `Actions`.
+        for item in menu.items.flatMap({ $0.submenu?.items ?? [] }) {
+            let ours = item.action.map { MainMenu.Actions.shared.responds(to: $0) } ?? false
+            #expect((item.target === MainMenu.Actions.shared) == ours, "\(item.title)")
+        }
+        // Shown only sometimes: Restart to Update, Most Alike, Window › Squurl.
+        let hidden = menu.items.flatMap { $0.submenu?.items ?? [] }.filter(\.isHidden)
+        #expect(hidden.map(\.title) == ["Restart to Update", "Most Alike", "Squurl"])
+    }
+
+    @Test func theDebugBuildsNameReplacesSquurl() {
+        let menu = MainMenu.make(appName: "Squurl Debug")
+        let titles = menu.items.flatMap { $0.submenu?.items ?? [] }.map(\.title)
+        for title in [
+            "About Squurl Debug", "Hide Squurl Debug", "Quit Squurl Debug", "Squurl Debug Help",
+        ] {
+            #expect(titles.contains(title))
+        }
+        #expect(menu.items[5].submenu?.items[3].title == "Squurl Debug")
     }
 
     @Test func settingsItemRunsTheHandler() throws {
@@ -137,7 +189,9 @@ import Testing
 
     func hideSidebar() throws -> NSMenuItem {
         try #require(
-            MainMenu.make().items.first { $0.title == "View" }?.submenu?.items.first)
+            MainMenu.make().items.first { $0.title == "View" }?.submenu?.items.first {
+                $0.representedObject as? String == "rail.toggle"
+            })
     }
 
     func items(_ list: [[String: Any]]) -> String { json(["items": list]) }
@@ -176,6 +230,11 @@ import Testing
         #"{"items":[{"command":7,"title":"Hide Sidebar","enabled":true}]}"#,
         #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar"}]}"#,
         #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":"yes"}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":true,"checked":"yes"}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":true,"checked":null}]}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":true}],"editing":1}"#,
+        #"{"items":[{"command":"rail.toggle","title":"Hide Sidebar","enabled":true}],"editing":null}"#,
+        #"{"items":[],"editing":"true"}"#,
         #"{"items":{}}"#, "{}", "[]", "null", "not json",
     ])
     func setMenuItemsRefusesAndChangesNothing(_ payload: String) throws {
@@ -211,5 +270,158 @@ import Testing
             items([["command": "rail.toggle", "title": "Hide Sidebar", "enabled": true]]))
         #expect(NSApplication.shared.sendAction(item.action!, to: item.target, from: item))
         #expect(sent == [#"{"command":"rail.toggle"}"#])
+    }
+
+    // MARK: Every page item
+
+    func pageItems(_ menu: NSMenu) -> [NSMenuItem] {
+        menu.items.flatMap { $0.submenu?.items ?? [] }.filter { $0.representedObject is String }
+    }
+
+    func describe(
+        _ ids: some Sequence<String>, enabled: Bool = true, checked: Set<String> = [],
+        editing: Bool = false
+    ) throws {
+        let list: [[String: Any]] = ids.map {
+            [
+                "command": $0, "title": "T \($0)", "enabled": enabled,
+                "checked": checked.contains($0),
+            ]
+        }
+        _ = try MainMenu.setMenuItems(json(["items": list, "editing": editing]))
+    }
+
+    @Test func everyPageItemIsDisabledUntilDescribedThenAsDescribed() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let target = MainMenu.Actions.shared
+        MainMenu.onPageCommand { _ in }
+        let items = pageItems(MainMenu.make())
+        #expect(Set(items.compactMap { $0.representedObject as? String }) == MainMenu.pageCommands)
+        #expect(items.count == MainMenu.pageCommands.count, "each command once")
+        for item in items { #expect(!target.validateMenuItem(item), "\(item.title)") }
+        try describe(MainMenu.pageCommands, checked: ["order.oldest", "kinds.gif", "cards.large"])
+        for item in items {
+            let id = try #require(item.representedObject as? String)
+            #expect(target.validateMenuItem(item), "\(id)")
+            #expect(item.title == "T \(id)")
+            let on = ["order.oldest", "kinds.gif", "cards.large"].contains(id)
+            #expect(item.state == (on ? .on : .off), "\(id)")
+        }
+        try describe(MainMenu.pageCommands, enabled: false)
+        for item in items { #expect(!target.validateMenuItem(item)) }
+        // Closed, the window takes no page command.
+        try describe(MainMenu.pageCommands)
+        MainMenu.onWindow(open: { false }, show: {})
+        for item in items { #expect(!target.validateMenuItem(item)) }
+    }
+
+    @Test func editingRoutesUndoAndSelectAllToTheFieldAndDisablesTheSaveItems() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let target = MainMenu.Actions.shared
+        var sent: [String] = []
+        MainMenu.onPageCommand { sent.append($0) }
+        let menu = MainMenu.make()
+        NSApplication.shared.mainMenu = menu
+        defer { NSApplication.shared.mainMenu = nil }
+        let edit = try #require(menu.item(withTitle: "Edit")?.submenu)
+        let undo = try #require(edit.item(withTitle: "Undo"))
+        let all = try #require(edit.item(withTitle: "Select All"))
+        try describe(MainMenu.pageCommands)
+        #expect(
+            undo.action == #selector(MainMenu.Actions.pageCommand(_:)) && undo.target === target)
+        #expect(all.action == #selector(MainMenu.Actions.pageCommand(_:)))
+        try describe(MainMenu.pageCommands, editing: true)
+        #expect(undo.action == Selector(("undo:")) && undo.target == nil)
+        #expect(all.action == #selector(NSText.selectAll(_:)) && all.target == nil)
+        #expect(undo.title == "T history.undo")
+        for item in pageItems(menu) where item.action == #selector(MainMenu.Actions.pageCommand(_:))
+        {
+            let id = try #require(item.representedObject as? String)
+            #expect(target.validateMenuItem(item) == !MainMenu.savesCommands.contains(id), "\(id)")
+            target.pageCommand(item)
+        }
+        #expect(!sent.contains(#"{"command":"selection.trash"}"#))
+        #expect(sent.contains(#"{"command":"view.search"}"#))
+        #expect(
+            MainMenu.savesCommands == [
+                "item.openFocused", "selection.reveal", "selection.openFile", "selection.trash",
+                "selection.all", "selection.none",
+            ])
+        try describe(MainMenu.pageCommands, editing: false)
+        #expect(
+            undo.action == #selector(MainMenu.Actions.pageCommand(_:)) && undo.target === target)
+        #expect(all.target === target)
+    }
+
+    @Test func mostAlikeShowsOnlyWhileItCanRun() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let menu = MainMenu.make()
+        NSApplication.shared.mainMenu = menu
+        defer { NSApplication.shared.mainMenu = nil }
+        let alike = try #require(pageItems(menu).first { $0.title == "Most Alike" })
+        #expect(alike.isHidden)
+        try describe(["order.alike"])
+        #expect(!alike.isHidden)
+        try describe(["order.alike"], enabled: false)
+        #expect(alike.isHidden)
+    }
+
+    @Test func windowSquurlShowsOnlyWhileTheWindowIsClosed() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let target = MainMenu.Actions.shared
+        var open = true
+        var shown = 0
+        MainMenu.onWindow(open: { open }, show: { shown += 1 })
+        let window = try #require(MainMenu.make().item(withTitle: "Window")?.submenu)
+        let reopen = try #require(window.items.first { $0.title == "Squurl" })
+        #expect(reopen.isHidden)
+        #expect(!target.validateMenuItem(reopen))
+        target.showMainWindow(reopen)
+        #expect(shown == 0)
+        open = false
+        target.menuNeedsUpdate(window)
+        #expect(!reopen.isHidden)
+        #expect(target.validateMenuItem(reopen))
+        target.showMainWindow(reopen)
+        #expect(shown == 1)
+        open = true
+        target.menuNeedsUpdate(window)
+        #expect(reopen.isHidden)
+    }
+
+    @Test func checkForUpdatesIsHiddenWithoutTheFeedOnly() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let target = MainMenu.Actions.shared
+        var reason: UpdateState.Reason? = .notSetUp
+        MainMenu.onUpdates(check: {}, restart: {}, phase: { .off }, reason: { reason })
+        let app = try #require(MainMenu.make().items.first?.submenu)
+        let check = try #require(app.item(withTitle: "Check for Updates…"))
+        #expect(check.isHidden)
+        reason = .notInApplications
+        target.menuNeedsUpdate(app)
+        #expect(!check.isHidden)
+        #expect(!target.validateMenuItem(check), "disabled while off, as built")
+    }
+
+    @Test func aboutWhatsNewAndHelp() throws {
+        defer { MainMenu.Actions.shared.reset() }
+        let target = MainMenu.Actions.shared
+        var pages: [String] = []
+        var opened: [URL] = []
+        let menu = MainMenu.make()
+        let about = try #require(menu.items.first?.submenu?.items.first)
+        let help = try #require(menu.item(withTitle: "Help")?.submenu)
+        #expect(!target.validateMenuItem(about), "disabled until the app sets a handler")
+        #expect(!target.validateMenuItem(help.items[0]))
+        MainMenu.onSettingsPage { pages.append($0) }
+        MainMenu.onHelp { opened.append($0) }
+        for item in [about, help.items[0], help.items[1]] {
+            #expect(target.validateMenuItem(item))
+            #expect(NSApplication.shared.sendAction(item.action!, to: item.target, from: item))
+        }
+        #expect(pages == ["about", "whats-new"])
+        #expect(opened == [URL(string: "https://squurl.com/guides")!])
+        target.sheetUp = { true }
+        #expect(!target.validateMenuItem(about))
     }
 }

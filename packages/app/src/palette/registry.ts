@@ -58,9 +58,15 @@ class CommandRegistry {
    */
   run(id: string): boolean {
     const command = this.entries.get(id)?.command;
-    if (!command || !(command.available?.() ?? true)) return false;
+    if (!command || !this.available(id)) return false;
     command.run();
     return true;
+  }
+
+  /** Whether the command of this id is registered and available now (a menu bar item's state). */
+  available(id: string): boolean {
+    const command = this.entries.get(id)?.command;
+    return !!command && (command.available?.() ?? true);
   }
 
   subscribe = (fn: Listener): (() => void) => {

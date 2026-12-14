@@ -203,11 +203,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             host?.showWindow()
             host?.bridge.emit("shell.settings")
         }
-        // A View item (Hide Sidebar) runs the page's command of the same id, the window first.
+        // About Squurl and Help › What's New: Settings on that page, the window first.
+        MainMenu.onSettingsPage { [weak host] page in
+            host?.showWindow()
+            let payload = (try? JSONEncoder().encode(["page": page])).flatMap {
+                String(data: $0, encoding: .utf8)
+            }
+            host?.bridge.emit("shell.settings", payload: payload ?? "null")
+        }
+        // A page item (File, Edit, View, Go) runs the page's command of the same id, the window
+        // first.
         MainMenu.onPageCommand { [weak host] payload in
             host?.showWindow()
             host?.bridge.emit("shell.menuCommand", payload: payload)
         }
+        // Help › Squurl Help: the default browser, through the host's effects, only when chosen.
+        MainMenu.onHelp { [weak host] url in _ = host?.hostEffects.open(url) }
+        // Window › Squurl, shown only while the window is closed, brings it back as the Dock does.
+        MainMenu.onWindow(
+            open: { [weak host] in
+                guard let window = host?.webView?.window else { return false }
+                return window.isVisible || window.isMiniaturized
+            },
+            show: { [weak host] in host?.showWindow() })
         // Updates: off (and never online) without the bundle's key, from a vanishing place, or in
         // the checks' runs. "Check for Updates…" starts a check and opens Settings at General.
         let updates = AppUpdates.forApp(
@@ -222,7 +240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 host?.bridge.emit("shell.settings", payload: #"{"page":"general"}"#)
             },
             restart: { [weak updates] in updates?.restartToUpdate() },
-            phase: { [weak updates] in updates?.state.phase ?? .off })
+            phase: { [weak updates] in updates?.state.phase ?? .off },
+            reason: { [weak updates] in updates?.state.reason })
         host.onQuit = { [weak self] in await self?.closeLibrary() }
         events = connection?.forwardEvents(to: host.bridge)
         opened.register(on: host.bridge)

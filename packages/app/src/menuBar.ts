@@ -1,17 +1,61 @@
 // The menu bar's page items: for each palette registry command a menu bar item runs, the title
 // it shows (or its two titles, as the state turns). The host is told them with
-// `HostServices.setMenuItems`; a chosen item comes back as `onMenuCommand` and runs the
-// registry's command. A later lane adds its items here.
-import type { MenuItemState } from "./host.ts";
+// `HostServices.setMenuItems`, each enabled exactly when its command can run; a chosen item comes
+// back as `onMenuCommand` and runs the registry's command. A later lane adds its items here (and
+// the shell's menu, MainMenu.swift, its row).
+import { modalOpen } from "@squurl/ui";
+import { useEffect, useRef } from "react";
+import type { HostServices, MenuItemState } from "./host.ts";
+import { paletteCommands } from "./palette/registry.ts";
+import { cleanName } from "./shell/labels.ts";
 
 interface MenuBarEntry {
   /** The title while the state is off, and while it is on (the same when it never turns). */
   titles: readonly [off: string, on: string];
 }
 
-/** Registry id to its menu bar titles, as round 15 gives them (title case). */
+const one = (title: string): MenuBarEntry => ({ titles: [title, title] });
+
+/** Registry id to its menu bar titles (title case), menu by menu. */
 export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
+  // File
+  "collection.new": one("New Collection"),
+  "library.add": one("Add…"),
+  "item.openFocused": one("Open"),
+  "selection.reveal": one("Show in Finder"),
+  "selection.openFile": one("Open in Default App"),
+  "selection.trash": one("Move to Trash"),
+  // Edit
+  "history.undo": one("Undo"),
+  "selection.all": one("Select All"),
+  "selection.none": one("Deselect All"),
+  "view.search": one("Find…"),
+  // View
+  "order.alike": one("Most Alike"),
+  "order.newest": one("Newest First"),
+  "order.oldest": one("Oldest First"),
+  "order.most_viewed": one("Most Viewed"),
+  "kinds.all": one("All Kinds"),
+  "kinds.image": one("Images"),
+  "kinds.gif": one("GIFs"),
+  "kinds.video": one("Videos"),
+  "kinds.url": one("Links"),
+  "kinds.post": one("Posts"),
+  "kinds.note": one("Notes"),
+  "kinds.file": one("Files"),
+  "cards.small": one("Small"),
+  "cards.medium": one("Medium"),
+  "cards.large": one("Large"),
+  "focus.inspector": { titles: ["Show Inspector", "Hide Inspector"] },
   "rail.toggle": { titles: ["Hide Sidebar", "Show Sidebar"] },
+  "palette.open": one("Command Palette…"),
+  // Go
+  "mode.library": one("Library"),
+  "mode.collections": one("Collections"),
+  "view.all": one("All"),
+  "view.inbox": one("Inbox"),
+  "view.hidden": one("Hidden"),
+  "view.trash": one("Trash"),
 };
 
 /** The title of `command` for its state (`on`: the rail is hidden, for "rail.toggle"). */
@@ -21,13 +65,128 @@ export function menuTitle(command: string, on = false): string {
   return on ? entry.titles[1] : entry.titles[0];
 }
 
+/** File › Open in Default App names the app once the host has: "Open in Preview". */
+export function openInTitle(app: string | null | undefined): string {
+  // The host refuses a title over 80 characters or with an invisible one: cleaned and cut.
+  const name = cleanName(app ?? undefined, 80 - "Open in ".length);
+  return name ? `Open in ${name}` : menuTitle("selection.openFile");
+}
+
+/** How an item stands besides whether it can run: its turned title, its check. */
+export interface MenuItemTurn {
+  on?: boolean;
+  checked?: boolean;
+  /** A title of its own (Open in Preview), instead of the table's. */
+  title?: string;
+}
+
+/** View's checks, as the window's View menu checks them: the order, the kinds, the card size. */
+export function viewChecks(
+  order: string,
+  kinds: readonly string[],
+  size: string,
+): Record<string, MenuItemTurn> {
+  const turns: Record<string, MenuItemTurn> = {};
+  for (const command of Object.keys(MENU_BAR)) {
+    const [group, id = ""] = command.split(".");
+    if (group === "order") turns[command] = { checked: id === order };
+    else if (group === "kinds")
+      turns[command] = { checked: id === "all" ? kinds.length === 0 : kinds.includes(id) };
+    else if (group === "cards") turns[command] = { checked: id === size };
+  }
+  return turns;
+}
+
 /** What the page tells the host: every item, with its title and whether it can run now. */
 export function menuItems(
-  states: Readonly<Record<string, { on?: boolean; enabled: boolean }>>,
+  states: Readonly<Record<string, MenuItemTurn & { enabled: boolean }>>,
 ): MenuItemState[] {
-  return Object.keys(MENU_BAR).map((command) => ({
-    command,
-    title: menuTitle(command, states[command]?.on ?? false),
-    enabled: states[command]?.enabled ?? false,
-  }));
+  return Object.keys(MENU_BAR).map((command) => {
+    const state = states[command];
+    const item: MenuItemState = {
+      command,
+      title: state?.title ?? menuTitle(command, state?.on ?? false),
+      enabled: state?.enabled ?? false,
+    };
+    if (state?.checked !== undefined) item.checked = state.checked;
+    return item;
+  });
+}
+
+/** The shell's side of the menu bar, read whenever something may have turned. */
+export interface MenuBarView {
+  /** No library is open: nothing in the page can run. */
+  closed: boolean;
+  /** A text field has focus. */
+  editing: boolean;
+  turns: Readonly<Record<string, MenuItemTurn>>;
+}
+
+/**
+ * Each item enabled exactly when its registry command can run, and never while no library is
+ * open or a dialog is over the library (where no key acts on it either). Hide Sidebar stays as
+ * round 15 built it under a dialog.
+ */
+export function menuStates(
+  view: MenuBarView,
+  available: (command: string) => boolean,
+  dialog: boolean,
+): Record<string, MenuItemTurn & { enabled: boolean }> {
+  const out: Record<string, MenuItemTurn & { enabled: boolean }> = {};
+  for (const command of Object.keys(MENU_BAR)) {
+    const locked = view.closed || (dialog && command !== "rail.toggle");
+    out[command] = { ...view.turns[command], enabled: !locked && available(command) };
+  }
+  return out;
+}
+
+/**
+ * Keeps the menu bar told, once per frame at most and only when something changed: after every
+ * render of the shell, a change in the registry, a focus change and the end of a key or a click.
+ */
+export function useMenuBar(
+  setMenuItems: HostServices["setMenuItems"],
+  read: () => MenuBarView,
+): void {
+  const latest = useRef(read);
+  latest.current = read;
+  const poke = useRef(() => {});
+  useEffect(() => {
+    if (!setMenuItems) return;
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = "";
+    const send = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      timer = undefined;
+      const view = latest.current();
+      const items = menuItems(menuStates(view, (id) => paletteCommands.available(id), modalOpen()));
+      const said = JSON.stringify([items, view.editing]);
+      if (said === last) return;
+      last = said;
+      setMenuItems(items, view.editing);
+    };
+    const later = () => {
+      if (timer !== undefined) return;
+      frame = requestAnimationFrame(send);
+      // A window that cannot be seen (covered, the screen locked) gets no frames; the menu bar
+      // is told anyway.
+      timer = setTimeout(send, 100);
+    };
+    poke.current = later;
+    later();
+    const off = paletteCommands.subscribe(later);
+    const events = ["focusin", "focusout", "keyup", "pointerup"] as const;
+    for (const e of events) window.addEventListener(e, later, true);
+    return () => {
+      poke.current = () => {};
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      off();
+      for (const e of events) window.removeEventListener(e, later, true);
+    };
+  }, [setMenuItems]);
+  // Every render of the shell: its state may have turned.
+  useEffect(() => poke.current());
 }

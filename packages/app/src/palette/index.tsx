@@ -2,6 +2,7 @@
 // separate chunk fetched just after the shell mounts (never on the first frame), so opening it
 // later is instant and the page's first load does not carry it.
 import { modalOpen } from "@squurl/ui";
+import { Command } from "lucide-react";
 import {
   type ComponentType,
   type ReactElement,
@@ -10,8 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
-
 import type { PaletteProps } from "./Palette.tsx";
+import { usePaletteCommands } from "./registry.ts";
 
 export type { ShellCommandActions } from "./builtins.ts";
 export { type PaletteCommand, paletteCommands, usePaletteCommands } from "./registry.ts";
@@ -43,6 +44,18 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
   // palette itself. Never while a consent prompt is up, and never mid-composition.
   const openRef = useRef(open);
   openRef.current = open;
+  // View › Command Palette… (never listed in the palette itself: it is open there).
+  usePaletteCommands([
+    {
+      id: "palette.open",
+      label: "Command palette",
+      shortcut: ["⌘", "K"],
+      icon: Command,
+      available: () => !openRef.current,
+      run: () => setOpen(true),
+      order: 120,
+    },
+  ]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;

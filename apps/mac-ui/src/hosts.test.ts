@@ -388,6 +388,23 @@ test("Check for Updates… opens Settings at General; Settings… on the page op
   expect(controls.open.mock.calls).toEqual([["general"], [], [], []]);
 });
 
+test("About Squurl opens Settings at About; Help › What's New at About's list of changes", () => {
+  const { bridge, emit } = fakeBridge(async () => "{}");
+  const openWhatsNew = vi.fn();
+  const controls = { open: vi.fn(), close: vi.fn(), toggle: vi.fn(), isOpen: () => false };
+  macSettings(bridge)({ ...controls, openWhatsNew });
+  emit("shell.settings", JSON.stringify({ page: "about" }));
+  emit("shell.settings", JSON.stringify({ page: "whats-new" }));
+  expect(controls.open.mock.calls).toEqual([["about"]]);
+  expect(openWhatsNew).toHaveBeenCalledTimes(1);
+  // A page without the list of changes opens About itself.
+  const plain = fakeBridge(async () => "{}");
+  const open = vi.fn();
+  macSettings(plain.bridge)({ ...controls, open });
+  plain.emit("shell.settings", JSON.stringify({ page: "whats-new" }));
+  expect(open.mock.calls).toEqual([["about"]]);
+});
+
 const READY = {
   phase: "ready",
   reason: null,
@@ -526,12 +543,20 @@ test("the menu bar's channel: a chosen item's command reaches the page; titles a
   off();
   expect(listeners.get("shell.menuCommand")?.size ?? 0).toBe(0);
   menu.setMenuItems([{ command: "rail.toggle", title: "Show Sidebar", enabled: true }]);
+  menu.setMenuItems(
+    [{ command: "order.oldest", title: "Oldest First", enabled: true, checked: true }],
+    true,
+  );
   menu.setWindowButtons(32);
   menu.setWindowButtons(null);
   expect(seen).toEqual([
     [
       "shell.setMenuItems",
-      '{"items":[{"command":"rail.toggle","title":"Show Sidebar","enabled":true}]}',
+      '{"items":[{"command":"rail.toggle","title":"Show Sidebar","enabled":true,"checked":false}],"editing":false}',
+    ],
+    [
+      "shell.setMenuItems",
+      '{"items":[{"command":"order.oldest","title":"Oldest First","enabled":true,"checked":true}],"editing":true}',
     ],
     ["shell.setWindowButtons", '{"centerY":32}'],
     ["shell.setWindowButtons", '{"centerY":null}'],
