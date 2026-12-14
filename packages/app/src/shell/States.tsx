@@ -102,6 +102,7 @@ function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactEleme
         data-stacked={stacked ? "" : undefined}
       >
         <Button
+          className="sq-shell-start-way"
           variant="neutral"
           size="sm"
           icon={<Icon icon={Globe} size={14} />}
@@ -109,11 +110,18 @@ function StartLibrary({ onBrowser, onAgents, onSamples }: StartWays): ReactEleme
         >
           Save from your browser
         </Button>
-        <Button variant="neutral" size="sm" icon={<AgentMark />} onClick={onAgents}>
+        <Button
+          className="sq-shell-start-way"
+          variant="neutral"
+          size="sm"
+          icon={<AgentMark />}
+          onClick={onAgents}
+        >
           Connect an agent app
         </Button>
         {onSamples ? (
           <Button
+            className="sq-shell-start-way"
             variant="neutral"
             size="sm"
             icon={<Icon icon={ImageIcon} size={14} />}
