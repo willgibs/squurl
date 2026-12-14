@@ -1,4 +1,4 @@
 - A control that moves when pressed can send the second click of a double click to whatever now sits under the pointer (the Inspector button's second click landed on the Inspector's Close and closed the view): guard both with `e.detail <= 1`; `detail` counts across targets in WebKit and Chromium.
 - `FocusStage` re-places the picture only when what it compares changes: the Inspector's room is now in that comparison, else crossing 832 left the picture centered on the old stage.
-- The Inspector replays `sq-panel-in` each time it leaves `hidden`; a test reading its box must poll until the slide ends.
+- Aside, the Inspector is `visibility: hidden` (still laid out), so `sq-panel-in` does not replay by itself: brought over, `data-material="overlay"` switches it to the twin keyframes `sq-panel-over`, which restarts the slide; a test reading its box must poll until the slide ends.
 - The place rule (beside, aside, over) lives in `shell/inspectorPlace.ts`; the measuring and focus moves in `shell/useInspectorPlace.ts`, which reads the `.sq-morph` layer's width, not the window's.
