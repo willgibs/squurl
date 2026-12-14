@@ -32,6 +32,7 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "view.search": one("Find…"),
   // View
   "order.alike": one("Most Alike"),
+  "order.nearest_color": one("Closest Color"),
   "order.newest": one("Newest First"),
   "order.oldest": one("Oldest First"),
   "kinds.all": one("All Kinds"),
@@ -87,11 +88,17 @@ export interface MenuItemTurn {
   title?: string;
 }
 
-/** View's checks, as the window's View menu checks them: the order, the kinds, the card size. */
+/**
+ * View's checks, as the window's View menu checks them: the order, the kinds, the card size. And
+ * Go's: the page that shows, and the place (All, Inbox, Hidden, Trash) when one shows in the
+ * Library; in a collection, a tag or Collections no place is checked.
+ */
 export function viewChecks(
   order: string,
   kinds: readonly string[],
   size: string,
+  mode: string,
+  view: string,
 ): Record<string, MenuItemTurn> {
   const turns: Record<string, MenuItemTurn> = {};
   for (const command of Object.keys(MENU_BAR)) {
@@ -100,6 +107,9 @@ export function viewChecks(
     else if (group === "kinds")
       turns[command] = { checked: id === "all" ? kinds.length === 0 : kinds.includes(id) };
     else if (group === "cards") turns[command] = { checked: id === size };
+    else if (group === "mode") turns[command] = { checked: id === mode };
+    else if (group === "view" && command !== "view.search")
+      turns[command] = { checked: mode === "library" && id === view };
   }
   return turns;
 }
@@ -131,8 +141,8 @@ export interface MenuBarView {
 
 /**
  * Each item enabled exactly when its registry command can run, and never while no library is
- * open or a dialog is over the library (where no key acts on it either). Hide Sidebar stays as
- * round 15 built it under a dialog.
+ * open or a dialog is over the library (where no key acts on it either). Go's pages are never
+ * dimmed for being the one that shows: they carry a check instead (`viewChecks`).
  */
 export function menuStates(
   view: MenuBarView,
@@ -141,8 +151,9 @@ export function menuStates(
 ): Record<string, MenuItemTurn & { enabled: boolean }> {
   const out: Record<string, MenuItemTurn & { enabled: boolean }> = {};
   for (const command of Object.keys(MENU_BAR)) {
-    const locked = view.closed || (dialog && command !== "rail.toggle");
-    out[command] = { ...view.turns[command], enabled: !locked && available(command) };
+    const locked = view.closed || dialog;
+    const here = command.startsWith("mode.");
+    out[command] = { ...view.turns[command], enabled: !locked && (here || available(command)) };
   }
   return out;
 }

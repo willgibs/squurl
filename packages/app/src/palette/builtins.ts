@@ -28,6 +28,7 @@ import { cleanName } from "../shell/labels.ts";
 import {
   ALIKE_LABEL,
   type CardSize,
+  CLOSEST_LABEL,
   type FixedView,
   KINDS,
   type Mode,
@@ -196,6 +197,8 @@ export interface WindowCommandActions {
   order(): ViewOrder;
   /** A "Like" chip is on: the Order holds "Most alike". */
   alike(): boolean;
+  /** A Color chip and no "Like" chip: the Order holds "Closest color". */
+  closest(): boolean;
   setOrder(order: ViewOrder): void;
   kinds(): readonly ItemKind[];
   setKinds(kinds: readonly ItemKind[]): void;
@@ -204,7 +207,15 @@ export interface WindowCommandActions {
 /** The window's commands, built from its actions. Pure, for tests. */
 export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
   const some = () => a.inLibrary() && a.selected() > 0;
-  const orders: ViewOrder[] = ["alike", ...ORDERS];
+  const orders: ViewOrder[] = ["alike", "nearest_color", ...ORDERS];
+  const orderLabel = (o: ViewOrder) =>
+    o === "alike"
+      ? ALIKE_LABEL
+      : o === "nearest_color"
+        ? CLOSEST_LABEL
+        : ORDER_LABELS[o as (typeof ORDERS)[number]];
+  const orderAvailable = (o: ViewOrder) =>
+    o === "alike" ? a.alike() : o === "nearest_color" ? a.closest() : true;
   const app = cleanName(a.openFile?.app ?? undefined);
   return [
     {
@@ -266,10 +277,10 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
     ...orders.map(
       (o, i): PaletteCommand => ({
         id: `order.${o}`,
-        label: `Order: ${o === "alike" ? ALIKE_LABEL : ORDER_LABELS[o as (typeof ORDERS)[number]]}`,
+        label: `Order: ${orderLabel(o)}`,
         keywords: ["order", "sort"],
         icon: ArrowDownUp,
-        available: () => a.inLibrary() && (o !== "alike" || a.alike()),
+        available: () => a.inLibrary() && orderAvailable(o),
         run: () => a.setOrder(o),
         order: 100 + i,
       }),
@@ -292,6 +303,7 @@ export function windowCommands(a: WindowCommandActions): PaletteCommand[] {
         keywords: ["kind", "filter"],
         icon: ListFilter,
         available: a.inLibrary,
+        checked: () => a.kinds().includes(k.id),
         run: () => {
           const now = a.kinds();
           a.setKinds(now.includes(k.id) ? now.filter((x) => x !== k.id) : [...now, k.id]);

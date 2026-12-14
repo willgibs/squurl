@@ -245,6 +245,7 @@ export function Palette({
               title: c.label,
               compact: true,
               ...(c.shortcut ? { shortcut: c.shortcut } : {}),
+              ...(c.checked ? { checked: c.checked() } : {}),
               ...(c.icon
                 ? {
                     leading: (

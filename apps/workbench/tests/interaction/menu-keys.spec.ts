@@ -1,0 +1,207 @@
+// FX3: the page's keys behind an open menu or popover, About with Settings open, Closest Color in
+// the menu bar, the palette's checked kind rows and Add's one picker, on the mock core with the
+// stand-in for the Mac host's menu bar (RailHidden.stories.tsx). A page item the menu bar runs
+// only when the page did not take its key (MainMenu.swift), so a taken key is a key the menu bar
+// never sees.
+import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+const expect = baseExpect.configure({ timeout: 60_000 });
+
+test.use({ viewport: { width: 1100, height: 800 } });
+
+const item = (page: Page, command: string) =>
+  page.evaluate((c) => {
+    const i = window.__menuMock?.items.at(-1)?.find((x) => x.command === c);
+    return i ? `${i.title}:${i.enabled}${i.checked ? ":checked" : ""}` : "";
+  }, command);
+const choose = (page: Page, command: string) =>
+  page.evaluate((c) => window.__menuMock?.choose(c), command);
+const cards = (page: Page) => page.locator(".sq-grid [aria-setsize]");
+const selected = (page: Page) => page.locator(".sq-grid [aria-selected='true']");
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
+const paletteField = (page: Page) =>
+  page.getByRole("combobox", { name: "Search saves, collections, tags and commands" });
+
+async function open(page: Page, story = "shown-720") {
+  await openStory(page, `app-rail-hidden--${story}`);
+  await expect(cards(page).first()).toBeVisible();
+  await expect.poll(() => item(page, "mode.collections")).toBe("Collections:true");
+  // Every keydown's `defaultPrevented` once the page's own listeners have run.
+  await page.evaluate(() => {
+    const w = window as unknown as { __prevented: boolean[] };
+    w.__prevented = [];
+    window.addEventListener("keydown", (e) => {
+      if (e.metaKey || e.ctrlKey) w.__prevented.push(e.defaultPrevented);
+    });
+  });
+}
+const lastPrevented = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __prevented: boolean[] }).__prevented.at(-1));
+
+/** ⌘Z, ⌘A and ⌘⌫, each taken (so the menu bar's Undo, Select All, Move to Trash never run). */
+async function threeKeysTaken(page: Page) {
+  for (const key of ["Meta+z", "Meta+a", "Meta+Backspace"]) {
+    await page.keyboard.press(key);
+    expect(await lastPrevented(page), key).toBe(true);
+  }
+}
+
+test("in an open card menu ⌘Z, ⌘A and ⌘⌫ are taken and nothing is undone, selected or trashed", async ({
+  page,
+}) => {
+  await open(page);
+  await cards(page).first().click();
+  await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
+  await choose(page, "selection.trash");
+  await expect.poll(() => item(page, "history.undo")).toBe("Undo:true");
+  const count = await cards(page).count();
+  await cards(page).nth(1).click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect(selected(page)).toHaveCount(1);
+  await threeKeysTaken(page);
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(cards(page)).toHaveCount(count);
+  await expect(selected(page)).toHaveCount(1);
+  expect(await item(page, "history.undo")).toBe("Undo:true");
+});
+
+test("in the open Color popover and the Kinds menu the three keys are taken and do nothing", async ({
+  page,
+}) => {
+  await open(page);
+  const count = await cards(page).count();
+  await page.locator("input[aria-label='Search this view']").click();
+  await page.locator(".sq-shell-suggest-form", { hasText: /^Color$/ }).click();
+  const popover = page.locator(".sq-shell-colors");
+  await expect(popover).toBeVisible();
+  await popover.locator(".sq-swatch-button").first().focus();
+  await threeKeysTaken(page);
+  await expect(popover).toBeVisible();
+  await expect(selected(page)).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(count);
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await threeKeysTaken(page);
+  await expect(menu).toBeVisible();
+  await expect(selected(page)).toHaveCount(0);
+});
+
+test("in a popover's text field ⌘A selects the field's text and ⌘Z undoes typing", async ({
+  page,
+}) => {
+  await open(page);
+  // Two saves selected: the selection bar's Tag popover, with its field.
+  await cards(page).first().click();
+  await cards(page)
+    .nth(1)
+    .click({ modifiers: ["Meta"] });
+  await expect(selected(page)).toHaveCount(2);
+  await page.getByRole("button", { name: "Tag", exact: true }).click();
+  const field = page.locator(".sq-shell-tag-popover input");
+  await expect(field).toBeVisible();
+  await field.focus();
+  await page.keyboard.type("moodboard");
+  await page.keyboard.press("Meta+a");
+  expect(await lastPrevented(page)).toBe(false);
+  expect(
+    await field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd]),
+  ).toEqual([0, 9]);
+  await expect(selected(page)).toHaveCount(2);
+  await page.keyboard.press("Meta+z");
+  expect(await lastPrevented(page)).toBe(false);
+  await expect(field).not.toHaveValue("moodboard");
+});
+
+test("About Squurl with Settings already open turns Settings to About, focus at its heading", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("ControlOrMeta+Comma");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings.getByRole("heading", { level: 2, name: "General" })).toBeVisible();
+  await page.evaluate(() => window.__menuMock?.about());
+  const about = settings.getByRole("heading", { level: 2, name: "About" });
+  await expect(about).toBeVisible();
+  await expect(about).toBeFocused();
+});
+
+test("under a Color chip View › Closest Color shows enabled and checked, unchecked once another order is chosen", async ({
+  page,
+}) => {
+  await open(page);
+  expect(await item(page, "order.nearest_color")).toBe("Closest Color:false");
+  const search = page.locator("input[aria-label='Search this view']");
+  await search.fill("color:F05A28");
+  await expect(page.locator(".sq-shell-suggest [role='option']").first()).toHaveText("F05A28");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => item(page, "order.nearest_color")).toBe("Closest Color:true:checked");
+  expect(await item(page, "order.newest")).toBe("Newest First:true");
+  expect(await item(page, "order.alike")).toBe("Most Alike:false");
+  await choose(page, "order.newest");
+  await expect.poll(() => item(page, "order.newest")).toBe("Newest First:true:checked");
+  expect(await item(page, "order.nearest_color")).toBe("Closest Color:true");
+  await choose(page, "order.nearest_color");
+  await expect.poll(() => item(page, "order.nearest_color")).toBe("Closest Color:true:checked");
+});
+
+test("the palette's kind rows carry the check while their kind is on, and lose it once turned off", async ({
+  page,
+}) => {
+  await open(page);
+  await choose(page, "kinds.image");
+  await expect.poll(() => item(page, "kinds.image")).toBe("Images:true:checked");
+  const row = (name: string) => palette(page).getByRole("option", { name: new RegExp(`^${name}`) });
+  await page.keyboard.press("ControlOrMeta+k");
+  await paletteField(page).fill("Show:");
+  await expect(row("Show: Images")).toHaveAttribute("aria-checked", "true");
+  await expect(row("Show: Images").locator(".sq-palette-end .sq-menu-check svg")).toHaveCount(1);
+  await expect(row("Show: Videos")).toHaveAttribute("aria-checked", "false");
+  await expect(row("Show: Videos").locator(".sq-menu-check")).toHaveCount(0);
+  // A row that sets rather than turns says no state.
+  await expect(row("Show: All kinds")).not.toHaveAttribute("aria-checked");
+  await row("Show: Images").click();
+  await expect(palette(page)).toHaveCount(0);
+  await expect.poll(() => item(page, "kinds.image")).toBe("Images:true");
+  await page.keyboard.press("ControlOrMeta+k");
+  await paletteField(page).fill("Show:");
+  await expect(row("Show: Images")).toHaveAttribute("aria-checked", "false");
+  await expect(palette(page).locator(".sq-menu-check")).toHaveCount(0);
+});
+
+test("while the open panel Add opened is open, every Add does nothing; once it settles Add asks again", async ({
+  page,
+}) => {
+  await open(page, "shown-picker");
+  const picks = () => page.evaluate(() => window.__menuMock?.picks ?? 0);
+  const add = page.locator(".sq-toolbar").getByRole("button", { name: "Add", exact: true });
+  await add.click();
+  await expect.poll(picks).toBe(1);
+  // Past the double click's window: a second click of Add, File › Add… and the palette's Add.
+  await page.waitForTimeout(700);
+  await add.click();
+  await choose(page, "library.add");
+  await page.keyboard.press("ControlOrMeta+k");
+  await paletteField(page).fill("Add");
+  await palette(page).getByRole("option", { name: /^Add/ }).first().click();
+  await expect(palette(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await picks()).toBe(1);
+  await expect(page.getByText(/Could not add/)).toHaveCount(0);
+  // Settled (canceled): Add asks again.
+  await page.evaluate(() => window.__menuMock?.settlePick());
+  await expect.poll(() => item(page, "library.add")).toBe("Add…:true");
+  await choose(page, "library.add");
+  await expect.poll(picks).toBe(2);
+  // Refused: the built toast shows and the guard is let go.
+  await page.evaluate(() => window.__menuMock?.settlePick(true));
+  await expect(page.getByText(/Could not add/)).toBeVisible();
+  await choose(page, "library.add");
+  await expect.poll(picks).toBe(3);
+});

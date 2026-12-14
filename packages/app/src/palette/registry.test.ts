@@ -113,6 +113,7 @@ describe("windowCommands", () => {
       toggleInspector: vi.fn(),
       order: () => "newest",
       alike: () => false,
+      closest: () => false,
       setOrder: vi.fn(),
       kinds: () => ["gif"],
       setKinds: vi.fn(),
@@ -135,7 +136,12 @@ describe("windowCommands", () => {
     expect(a.reveal?.run).toHaveBeenCalledTimes(1);
     expect(a.openFile?.run).toHaveBeenCalledTimes(1);
     expect(a.toggleInspector).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(a.setOrder).mock.calls).toEqual([["alike"], ["newest"], ["oldest"]]);
+    expect(vi.mocked(a.setOrder).mock.calls).toEqual([
+      ["alike"],
+      ["nearest_color"],
+      ["newest"],
+      ["oldest"],
+    ]);
     // All kinds clears them; a kind turns on or off, as the View menu's rows do.
     expect(vi.mocked(a.setKinds).mock.calls.slice(0, 3)).toEqual([[[]], [["gif", "image"]], [[]]]);
   });
@@ -155,9 +161,48 @@ describe("windowCommands", () => {
     );
     expect(can(actions(), "order.alike")).toBe(false);
     expect(can(actions({ alike: () => true }), "order.alike")).toBe(true);
+    expect(can(actions(), "order.nearest_color")).toBe(false);
+    expect(can(actions({ closest: () => true }), "order.nearest_color")).toBe(true);
+    expect(
+      can(actions({ closest: () => true, inLibrary: () => false }), "order.nearest_color"),
+    ).toBe(false);
     expect(can(actions({ inLibrary: () => false }), "kinds.image")).toBe(false);
     expect(can(actions({ inspector: "none" }), "focus.inspector")).toBe(false);
     expect(can(actions({ inLibrary: () => false }), "collection.new")).toBe(true);
+  });
+
+  it("lists Closest color with the Order's rows, after Most alike, and sets it", () => {
+    const a = actions({ closest: () => true });
+    const orders = windowCommands(a).filter((c) => c.id.startsWith("order."));
+    expect(orders.map((c) => c.label)).toEqual([
+      "Order: Most alike",
+      "Order: Closest color",
+      "Order: Newest first",
+      "Order: Oldest first",
+    ]);
+    byId(a, "order.nearest_color").run();
+    expect(a.setOrder).toHaveBeenCalledWith("nearest_color");
+  });
+
+  it("checks a kind's row while that kind is on, and only the kinds' rows", () => {
+    const a = actions({ kinds: () => ["gif", "video"] });
+    const checked = windowCommands(a)
+      .filter((c) => c.checked?.())
+      .map((c) => c.id);
+    expect(checked).toEqual(["kinds.gif", "kinds.video"]);
+    const stated = windowCommands(a)
+      .filter((c) => c.checked)
+      .map((c) => c.id);
+    expect(stated).toEqual([
+      "kinds.image",
+      "kinds.gif",
+      "kinds.video",
+      "kinds.url",
+      "kinds.post",
+      "kinds.note",
+      "kinds.file",
+    ]);
+    expect(windowCommands(actions({ kinds: () => [] })).some((c) => c.checked?.())).toBe(false);
   });
 
   it("turns its labels with the state: the Inspector, the default app", () => {

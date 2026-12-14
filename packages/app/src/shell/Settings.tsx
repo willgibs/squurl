@@ -410,7 +410,16 @@ export function Settings({
 
   // Opens on the page asked for, else on the one open last (R11-4).
   const show = useCallback((asked?: SettingsPage) => {
-    if (openRef.current || modalOpen("consent")) return;
+    if (modalOpen("consent")) return;
+    if (openRef.current) {
+      // Already open: a page asked for (About Squurl) turns to it, focus at its heading.
+      if (!asked) return;
+      turned.current = true;
+      setPage(asked);
+      setWhatsNew(false);
+      setLicensesOpen(false);
+      return;
+    }
     const a = document.activeElement;
     returnTo.current = a instanceof HTMLElement && a !== document.body ? a : null;
     setMounted(true);

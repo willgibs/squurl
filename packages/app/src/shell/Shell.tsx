@@ -1413,9 +1413,22 @@ export function Shell({
     [ingest, host.intake],
   );
 
+  // Held while a picker Add opened is open: every Add (toolbar, palette, menu bar, the start's
+  // button) passes here, so a second one opens nothing and asks the host for no second panel.
+  const choosing = useRef(false);
   const onAdd = useCallback(() => {
-    if (host.intake) void ingest([], host.intake.choose);
-    else fileInput.current?.click();
+    const intake = host.intake;
+    if (!intake) {
+      fileInput.current?.click();
+      return;
+    }
+    if (choosing.current) return;
+    choosing.current = true;
+    const release = () => {
+      choosing.current = false;
+    };
+    // Released when the picker settles (chosen, canceled or refused), and whatever ingest does.
+    void ingest([], () => intake.choose().finally(release)).finally(release);
   }, [ingest, host.intake]);
 
   // -------------------------------------------------------------- focus view
@@ -1993,7 +2006,17 @@ export function Shell({
         return;
       }
       // The focused view is a dialog too, but the shell's own: Cmd+Z still undoes there.
-      if (isTextField(t) || t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph)")) return;
+      if (isTextField(t)) return;
+      if (t.closest?.("[role='menu'], [role='dialog']:not(.sq-morph)")) {
+        // Inside a menu or a popover the keys that act on saves do nothing, and are taken so the
+        // menu bar's Undo, Select All and Move to Trash do not act behind it either.
+        const key = e.key.toLowerCase();
+        const undo = !e.shiftKey && !e.altKey && key === "z";
+        const all = !e.shiftKey && key === "a";
+        if (meta && (undo || all || e.key === "Backspace" || e.key === "Delete"))
+          e.preventDefault();
+        return;
+      }
       // Cmd+Z undoes this session's latest change not yet undone, the toast's own call. Always
       // taken outside text fields, so the menu's Undo never reaches WebKit's text undo for a
       // field that no longer has focus. There is no redo command in the contract yet.
@@ -2111,6 +2134,7 @@ export function Shell({
       toggleInspector,
       order: () => viewOrder,
       alike: () => likeQ !== null,
+      closest: () => chipOrder !== null,
       setOrder: onOrder,
       kinds: () => kinds,
       setKinds,
@@ -2118,7 +2142,7 @@ export function Shell({
   );
   useMenuBar(setMenuItems, () => {
     const turns: Record<string, MenuItemTurn> = {
-      ...viewChecks(viewOrder, kinds, size),
+      ...viewChecks(viewOrder, kinds, size, mode, view),
       "rail.toggle": { on: railHidden },
       "focus.inspector": { on: inspectorButton === "over" },
       "selection.openFile": { title: openInTitle(soleApp) },

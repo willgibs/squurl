@@ -3,7 +3,7 @@
 // browser has no window buttons), the grid starts at 16 and the toolbar at 136. A stand-in for
 // the Mac host's menu bar records what the page tells it and can choose an item.
 import type { TransientPlace } from "@squurl/api/types";
-import { App, type HostServices } from "@squurl/app";
+import { App, type HostFiles, type HostServices, type SettingsControls } from "@squurl/app";
 import "@squurl/app/styles.css";
 import { createCoreClient, inProcessTransport } from "@squurl/core-client";
 import { MockLibrary } from "@squurl/core-mock";
@@ -22,6 +22,11 @@ declare global {
       editing: boolean[];
       buttons: (number | null)[];
       choose(command: string): void;
+      /** Squurl › About Squurl: Settings' About page. */
+      about(): void;
+      /** The open panel (`picker` only): how often it was asked for, and its answer. */
+      picks: number;
+      settlePick(fail?: boolean): void;
     };
   }
 }
@@ -34,6 +39,8 @@ interface Setup {
   place?: TransientPlace | null;
   /** "loading" never answers queries. */
   core?: "ok" | "loading";
+  /** The Mac's open panel as the intake's `choose`, pending until the test settles it. */
+  picker?: boolean;
 }
 
 function RailHiddenStory({
@@ -41,6 +48,7 @@ function RailHiddenStory({
   items = 60,
   place = null,
   core = "ok",
+  picker = false,
 }: Setup): ReactElement {
   const [env] = useState(() => {
     const library = new MockLibrary({ items, seed: 3, agentAccess: true });
@@ -64,12 +72,22 @@ function RailHiddenStory({
       };
     }
     const listeners = new Set<(command: string) => void>();
+    let settings: SettingsControls | null = null;
+    const pending: { resolve(f: HostFiles): void; reject(e: Error): void }[] = [];
     const mock: NonNullable<Window["__menuMock"]> = {
       items: [],
       editing: [],
       buttons: [],
       choose: (command) => {
         for (const l of listeners) l(command);
+      },
+      about: () => settings?.open("about"),
+      picks: 0,
+      settlePick: (fail = false) => {
+        for (const p of pending.splice(0)) {
+          if (fail) p.reject(new Error("the panel failed"));
+          else p.resolve({ paths: [] });
+        }
       },
     };
     window.__menuMock = mock;
@@ -88,6 +106,26 @@ function RailHiddenStory({
         mock.editing.push(editing);
       },
       setWindowButtons: (centerY) => void mock.buttons.push(centerY),
+      connectSettings: (controls) => {
+        settings = controls;
+        return () => {
+          if (settings === controls) settings = null;
+        };
+      },
+      ...(picker
+        ? {
+            intake: {
+              drop: async () => ({ paths: [] }),
+              paste: async () => ({ paths: [] }),
+              choose: () => {
+                mock.picks += 1;
+                return new Promise<HostFiles>((resolve, reject) =>
+                  pending.push({ resolve, reject }),
+                );
+              },
+            },
+          }
+        : {}),
     };
     return { client, host };
   });
@@ -111,6 +149,9 @@ type Story = StoryObj<typeof RailHiddenStory>;
 
 /** Hidden at 1280: the search unfolded, the toggle after the window buttons' place. */
 export const Hidden: Story = { args: {} };
+
+/** Shown at 720 with the Mac's open panel as the intake (FX3: Add opens one picker). */
+export const ShownPicker: Story = { args: { stored: "", picker: true }, tags: ["no-snap"] };
 
 /** Hidden at 720 by 500, the window at its smallest: three columns, the search folded. */
 export const Hidden720: Story = { args: {}, tags: ["snap-width-720", "snap-height-500"] };
