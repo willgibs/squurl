@@ -59,10 +59,12 @@ export function ShellPalette(props: ShellPaletteProps): ReactElement | null {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-      if (e.key.toLowerCase() !== "k" || e.isComposing || e.repeat) return;
+      if (e.key.toLowerCase() !== "k" || e.isComposing) return;
       if (modalOpen()) return;
       e.preventDefault();
       e.stopPropagation();
+      // A held Cmd+K toggles once: its repeats are taken too, or View › Command Palette… would.
+      if (e.repeat) return;
       // A menu (Base UI, modal) holds focus while open: it is dismissed as Escape would, and the
       // palette opens once it has let go, so focus goes back to its trigger when the palette closes.
       const menu = document.querySelector("[role='menu']");

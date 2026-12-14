@@ -128,3 +128,109 @@ test("Go › Collections switches the window; then Collections is disabled and L
   await choose(page, "mode.library");
   await expect.poll(() => item(page, "mode.library")).toBe("Library:false");
 });
+
+test("editing follows every text field: a field in Settings, a new collection's name, the note; never left on after a field goes", async ({
+  page,
+}) => {
+  await open(page);
+  // The new collection's name, named in place: removed while it has focus.
+  await choose(page, "collection.new");
+  const name = page.getByRole("textbox", { name: "New collection name" });
+  await expect(name).toBeFocused();
+  await expect.poll(() => editing(page)).toBe(true);
+  await name.press("Escape");
+  await expect(name).toHaveCount(0);
+  await expect.poll(() => editing(page)).toBe(false);
+  // The note in the Inspector of the focused view (New Collection went to Collections).
+  await choose(page, "mode.library");
+  await cards(page).first().click();
+  await page.keyboard.press("Enter");
+  const note = page.getByRole("complementary", { name: "Inspector" }).getByRole("textbox", {
+    name: "Note",
+  });
+  await note.focus();
+  await expect.poll(() => editing(page)).toBe(true);
+  await note.evaluate((el) => (el as HTMLElement).blur());
+  await expect.poll(() => editing(page)).toBe(false);
+  await page.keyboard.press("Escape");
+  // A field inside Settings, then Settings closed with the field focused.
+  await page.keyboard.press("ControlOrMeta+Comma");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("link", { name: "Tags" }).click();
+  const find = settings.getByRole("searchbox", { name: "Find a tag" });
+  await find.focus();
+  await expect.poll(() => editing(page)).toBe(true);
+  await find.press("Escape");
+  await expect.poll(() => editing(page)).toBe(false);
+});
+
+test("a held ⌘K toggles the palette once: its repeats are taken, so Command Palette… does not run too", async ({
+  page,
+}) => {
+  await open(page);
+  const press = (repeat: boolean) =>
+    page.evaluate((r) => {
+      const e = new KeyboardEvent("keydown", {
+        key: "k",
+        code: "KeyK",
+        metaKey: true,
+        repeat: r,
+        bubbles: true,
+        cancelable: true,
+      });
+      (document.activeElement ?? document.body).dispatchEvent(e);
+      return e.defaultPrevented;
+    }, repeat);
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  expect(await press(false)).toBe(true);
+  await expect(palette).toBeVisible();
+  expect(await press(true)).toBe(true);
+  await expect(palette).toBeVisible();
+  expect(await press(false)).toBe(true);
+  await expect(palette).toHaveCount(0);
+  await expect.poll(() => item(page, "palette.open")).toBe("Command Palette…:true");
+  expect(await press(true)).toBe(true);
+  await expect(palette).toHaveCount(0);
+});
+
+test("Command Palette… chosen while a menu of the window is open opens the palette with its field focused", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await choose(page, "palette.open");
+  const field = page.getByRole("combobox", {
+    name: "Search saves, collections, tags and commands",
+  });
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(field).toBeFocused();
+  // The menu's exit has ended and focus stayed in the palette.
+  await page.waitForTimeout(1200);
+  await expect(field).toBeFocused();
+});
+
+test("the window at its smallest, 720 by 500, describes the same items", async ({ page }) => {
+  await open(page);
+  const wide = await described(page);
+  await page.setViewportSize({ width: 720, height: 500 });
+  await expect.poll(() => described(page)).toEqual(wide);
+});
+
+test("Move to Trash chosen twice at once acts once: one save moved, one change to undo", async ({
+  page,
+}) => {
+  await open(page);
+  await cards(page).first().click();
+  await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:true");
+  await page.evaluate(() => {
+    window.__menuMock?.choose("selection.trash");
+    window.__menuMock?.choose("selection.trash");
+  });
+  await expect.poll(() => item(page, "selection.trash")).toBe("Move to Trash:false");
+  await expect.poll(() => item(page, "history.undo")).toBe("Undo:true");
+  await page.waitForTimeout(500);
+  await expect(page.getByText("Moved 1 item to Trash")).toHaveCount(1);
+  await choose(page, "history.undo");
+  await expect.poll(() => item(page, "history.undo")).toBe("Undo:false");
+});
