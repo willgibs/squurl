@@ -1,0 +1,3 @@
+- 2026-12-14 (ui color chip, review): an order chosen under a chip (Color, Like) is window state keyed by the chip's value; forget it when the chip goes, or the same chip added again keeps the old order. The rule is `colorOrder` in packages/app/src/shell/views.ts, unit-tested there.
+- `window.__storyPreferencesKept.initial` is live (a getter over the in-memory map), so a test can read a stored preference before and after an action.
+- A Playwright file filter like `tests/interaction/color-chip.spec.ts:179 --project=interaction-chromium` after `pnpm --filter @squurl/workbench build` proves one interaction test in about a minute.
