@@ -289,7 +289,8 @@ const parts = (page: Page) =>
     return {
       bar: one(".sq-toolbar"),
       start: one(".sq-toolbar > :first-child"),
-      search: one(".sq-toolbar .sq-search"),
+      // Under the fold point (round 15) the search is its button.
+      search: one(".sq-toolbar .sq-shell-search-button") ?? one(".sq-toolbar .sq-search"),
       actions: one(".sq-toolbar-actions"),
       capsule: box(cap ?? null),
       words: box(cap?.querySelector(".sq-shell-agent-words") ?? null),
@@ -306,7 +307,7 @@ test("as the window narrows the search gives way, then the name, then the capsul
 }) => {
   test.setTimeout(180_000);
   const down: number[] = [];
-  for (let w = 1400; w >= 640; w -= 20) down.push(w);
+  for (let w = 1400; w >= 720; w -= 20) down.push(w);
   const sweep = [...down, ...[...down].reverse()];
   // Nobody at work: where each part ends at each width.
   await page.setViewportSize({ width: 1400, height: 800 });
@@ -355,10 +356,10 @@ test("as the window narrows the search gives way, then the name, then the capsul
       if (at.name && at.name.shown < at.name.whole - 1 && at.capsule.width < 280 - 0.01)
         expect(at.search.width, where).toBeLessThan(200 + 0.5);
     }
-    // The same answer going down and coming back up; shown at 1400, folded at 640.
+    // The same answer going down and coming back up; shown at 1400, folded at 720.
     for (const [w, both] of shows) expect(new Set(both).size, `${story} at ${w}px`).toBe(1);
     expect(shows.get(1400), story).toEqual([true, true]);
-    expect(shows.get(640), story).toEqual([false, false]);
+    expect(shows.get(720), story).toEqual([false, false]);
   }
 });
 

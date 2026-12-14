@@ -465,11 +465,23 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
     const onOut = (e: FocusEvent) => {
       if (outside(e.relatedTarget)) setOpened(false);
     };
+    // A double click on the button opens it with the first click; the second lands on whatever
+    // now lies there (the clear button, a chip's remove) and must neither act nor take the focus.
+    const onClick = (e: MouseEvent) => {
+      if (e.detail > 1 && e.target !== input.current) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     document.addEventListener("pointerdown", onDown, true);
     el.addEventListener("focusout", onOut);
+    el.addEventListener("click", onClick, true);
+    el.addEventListener("mousedown", onClick, true);
     return () => {
+      el.removeEventListener("mousedown", onClick, true);
       document.removeEventListener("pointerdown", onDown, true);
       el.removeEventListener("focusout", onOut);
+      el.removeEventListener("click", onClick, true);
     };
   }, [folded, opened]);
   // Folded and shut, the field stays in the page (so focusing it opens it) but out of the tab
@@ -477,7 +489,8 @@ export function SearchCapsule(p: SearchCapsuleProps): ReactElement {
   useLayoutEffect(() => {
     const cap = input.current?.closest<HTMLElement>(".sq-search");
     if (!cap) return;
-    cap.toggleAttribute("aria-hidden", shut);
+    if (shut) cap.setAttribute("aria-hidden", "true");
+    else cap.removeAttribute("aria-hidden");
     for (const c of cap.querySelectorAll<HTMLElement>("input, button")) {
       if (shut) c.tabIndex = -1;
       else if (c === input.current || c.classList.contains("sq-search-clear"))

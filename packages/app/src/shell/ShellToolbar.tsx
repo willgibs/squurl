@@ -169,7 +169,13 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
   const folded = fold.search && p.libraryControls;
   return (
     <Toolbar
-      className={folded ? "sq-shell-toolbar sq-shell-toolbar-folded" : "sq-shell-toolbar"}
+      className={
+        folded
+          ? "sq-shell-toolbar sq-shell-toolbar-folded"
+          : p.libraryControls
+            ? "sq-shell-toolbar"
+            : "sq-shell-toolbar sq-shell-toolbar-bare"
+      }
       label="Toolbar"
       start={
         <Shut closed={closed}>

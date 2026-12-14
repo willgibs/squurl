@@ -339,16 +339,13 @@
   background: var(--sq-text-secondary);
 }
 /* Round 15: the popover never comes nearer than 24 px to the window's foot (it opens 8 px under
-   the toolbar); its head and foot stay and the middle scrolls. */
-.sq-shell-agents-pop {
-  grid-template-rows: 36px minmax(0, auto) auto;
-  align-content: start;
-  max-height: calc(100vh - var(--sq-toolbar-top) - var(--sq-control-lg) - 8px - 24px);
-}
+   the toolbar); its head and foot stay and the middle scrolls. A grid of auto height does not
+   shrink a row, so the middle is bounded by what the rest takes: 6 + 36 above it, 4 + 32.5 - 6 + 6
+   below it (the foot's rule). */
 .sq-shell-agents-middle {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  max-height: calc(100vh - var(--sq-toolbar-top) - var(--sq-control-lg) - 8px - 24px - 79px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1682,7 +1679,9 @@
 /* Round 15, option C: under the first fold point (the toolbar's own width, ShellToolbar.tsx) the
    search is a 40 px glass button 12 px before the actions capsule; opened, it lies across the
    toolbar from its left edge to the actions capsule, over the places. */
-.sq-shell-toolbar-wrap .sq-toolbar.sq-shell-toolbar.sq-shell-toolbar-folded {
+/* Without a search (Collections) its column keeps no least width, so "New collection" fits. */
+.sq-shell-toolbar-wrap .sq-toolbar.sq-shell-toolbar.sq-shell-toolbar-folded,
+.sq-shell-toolbar-wrap .sq-toolbar.sq-shell-toolbar.sq-shell-toolbar-bare {
   grid-template-columns: max-content minmax(0, 1fr) max-content;
 }
 .sq-shell-toolbar-folded > :first-child {
@@ -1700,6 +1699,10 @@
 .sq-shell-toolbar-folded > :nth-child(2):has(.sq-shell-search[data-open]) {
   grid-column: 1 / 3;
   z-index: 1;
+}
+/* Covered by the opened search: not seen through it, and not in the tab order. */
+.sq-shell-toolbar-folded:has(.sq-shell-search[data-open]) > :first-child {
+  visibility: hidden;
 }
 .sq-shell-search-folded:not([data-open]) {
   width: auto;
