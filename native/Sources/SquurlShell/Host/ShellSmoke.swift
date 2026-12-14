@@ -370,6 +370,10 @@ public enum ShellSmoke {
                 commands["libraryCopies"] as? String == #"{"copies":[]}"#,
                 text(commands["libraryCopies"]))
             check(
+                "shell.libraryFailure reports no failure for a library that opened",
+                commands["libraryFailure"] as? String == "{}",
+                text(commands["libraryFailure"]))
+            check(
                 "shell.licenses answers at least one package from the app's own Resources",
                 (Int(text(commands["licenses"])) ?? 0) >= 1, text(commands["licenses"]))
             check(
@@ -548,6 +552,7 @@ public enum ShellSmoke {
         out.revealLibrary = JSON.stringify(await ask("shell.revealLibrary", { path: "/etc" }));
         out.revealApp = JSON.stringify(await ask("shell.revealApp", {}));
         out.libraryCopies = JSON.stringify(await ask("shell.libraryCopies", {}));
+        out.libraryFailure = JSON.stringify(await ask("shell.libraryFailure", {}));
         const licenses = await ask("shell.licenses", {});
         out.licenses = licenses.error ?? String(licenses.packages?.length ?? "none");
         // Two changes sent at once, as quick choices are: the later one is the one kept.
