@@ -1,0 +1,5 @@
+- 2026-12-14 (ui loose ends): a toast's `description` may be a list of strings; `ToastItem` (Toast.tsx) cleans each and draws it as its own line; one drop makes one toast (`addedToasts` returns one object or null).
+- The grid's hover caption exists only in the Trash (`captionOf: trashCaption`); a story that needs it moves the save to the Trash first and sets `data-preview="hover"` on the card.
+- In the sample library the focused view's `.sq-morph` dialog can be open but not "visible" to Playwright (no picture): test it by count, and closed by `.sq-morph[data-open]` count 0 (the element stays mounted).
+- `.sq-grid-missing` has `pointer-events: none`, so `elementFromPoint` never returns it: prove "drawn above" by DOM order and z-index.
+- `wait-for.py` waits 170 s: give the Bash call a 180000 ms timeout, or it is moved to the background.
