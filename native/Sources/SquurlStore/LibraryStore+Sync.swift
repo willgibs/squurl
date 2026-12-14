@@ -105,7 +105,7 @@ extension LibraryStore {
         }
 
         if current == nil {
-            if case .duplicate(let owner, _, _) = try existing(tx.db, item) ?? .added(item.id) {
+            if case .duplicate(let owner, _, _, _) = try existing(tx.db, item) ?? .added(item.id) {
                 let other = try String.fetchOne(
                     tx.db,
                     sql: """

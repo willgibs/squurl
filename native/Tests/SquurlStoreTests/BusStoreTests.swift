@@ -188,13 +188,13 @@ import Testing
         let (second, none) = try await store.addItems(
             inputs + [NewItem(.file(file)), NewItem(.note("new")), NewItem(.note("new"))])
         for (index, outcome) in second.prefix(4).enumerated() {
-            guard case .duplicate(let id, false, false) = outcome else {
+            guard case .duplicate(let id, false, false, nil) = outcome else {
                 Issue.record("input \(index) was not a duplicate: \(outcome)")
                 continue
             }
             if case .added(let original) = first[index % 3] { #expect(id == original) }
         }
-        guard case .added(let new) = second[4], case .duplicate(let repeated, _, _) = second[5]
+        guard case .added(let new) = second[4], case .duplicate(let repeated, _, _, _) = second[5]
         else {
             Issue.record("the repeat inside one call was not a duplicate")
             return

@@ -51,6 +51,8 @@ extension LibraryStore {
         var copied: URL?
         /// A duplicate was found before copying, so there is no file.
         var skippedCopy: Bool
+        /// The duplicate's original was gone and this add tried to put it back.
+        var putBack: (id: ItemID, result: PutBack)? = nil
     }
 
     /// Adds items in one activity, so one undo removes them all. `measure` reads the pixel
@@ -88,7 +90,13 @@ extension LibraryStore {
                     switch entry {
                     case .failure(let error): outcomes.append(.failed(error))
                     case .success(let item):
-                        if let existing = try Self.existing(tx.db, item) {
+                        if var existing = try Self.existing(tx.db, item) {
+                            if case .duplicate(let id, let trashed, let hidden, _) = existing,
+                                let putBack = item.putBack, putBack.id == id
+                            {
+                                existing = .duplicate(
+                                    id, trashed: trashed, hidden: hidden, putBack: putBack.result)
+                            }
                             outcomes.append(existing)
                             continue
                         }
@@ -154,6 +162,19 @@ extension LibraryStore {
             hidden: (row["hidden_at"] as Int64?) != nil)
     }
 
+    /// An input matched by its contents: nothing is copied, except back into a save whose
+    /// original is gone (`putBack`).
+    private func skipped(
+        _ id: ItemID, _ row: SQLRow, _ digest: String, _ match: ItemID, from source: PutBackSource
+    ) async -> PreparedItem {
+        var item = PreparedItem(
+            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true)
+        if let result = await putBack(match, digest: digest, from: source) {
+            item.putBack = (match, result)
+        }
+        return item
+    }
+
     /// Reads, hashes and copies one input. Never throws: a bad input fails on its own.
     func prepare(_ item: NewItem, measure: MediaMeasure?) async -> Result<PreparedItem, StoreError>
     {
@@ -203,10 +224,9 @@ extension LibraryStore {
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(Int64(data.count))
                 row["sha256"] = .text(digest)
-                if try await duplicate(ofSHA256: digest) != nil {
+                if let match = try await duplicate(ofSHA256: digest) {
                     return .success(
-                        PreparedItem(
-                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true))
+                        await skipped(id, row, digest, match.itemID, from: .data(data)))
                 }
                 let stem = fileName.map { ($0 as NSString).deletingPathExtension } ?? "item"
                 let path = Self.originalPath(
@@ -244,10 +264,8 @@ extension LibraryStore {
                 row["ext"] = .of(ext.isEmpty ? nil : ext)
                 row["byte_size"] = .int(file.size)
                 row["sha256"] = .text(digest)
-                if try await duplicate(ofSHA256: digest) != nil {
-                    return .success(
-                        PreparedItem(
-                            id: id, row: row, sha256: digest, copied: nil, skippedCopy: true))
+                if let match = try await duplicate(ofSHA256: digest) {
+                    return .success(await skipped(id, row, digest, match.itemID, from: .file(file)))
                 }
                 let stem = url.deletingPathExtension().lastPathComponent
                 let path = Self.originalPath(

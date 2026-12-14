@@ -1,4 +1,5 @@
 import Foundation
+import SquurlIngest
 import SquurlIntelligence
 import SquurlModels
 import SquurlStore
@@ -269,6 +270,7 @@ enum Handlers {
             zip(accepted, outcomes).compactMap { item, outcome in
                 if case .added(let id) = outcome, item.hasFile { id } else { nil }
             })
+        await putBack(call, outcomes)
         var stored = outcomes.makeIterator()
         let results = checked.enumerated().map { index, entry -> API.AddOutcome in
             switch entry {
@@ -277,7 +279,7 @@ enum Handlers {
             case .success:
                 switch stored.next() {
                 case .added(let id)?: return .added(API.AddAdded(index: index, id: id))
-                case .duplicate(let id, let trashed, let hidden)?:
+                case .duplicate(let id, let trashed, let hidden, _)?:
                     return .duplicate(
                         API.AddDuplicate(index: index, id: id, trashed: trashed, hidden: hidden))
                 case .failed(let error)?:
@@ -290,6 +292,30 @@ enum Handlers {
             }
         }
         return API.ItemsAddResult(outcomes: results, activityId: activity)
+    }
+
+    /// After an add put a save's lost original back: its previews are queued when they are not
+    /// there, `media.ready` names it with `original`, and a failed put-back is logged.
+    private static func putBack(_ call: Call, _ outcomes: [ItemAddOutcome]) async {
+        var restored: [ItemID] = []
+        for case .duplicate(let id, _, _, let putBack?) in outcomes {
+            switch putBack {
+            case .restored: restored.append(id)
+            case .failed(let line): call.core.log(line)
+            }
+        }
+        guard !restored.isEmpty else { return }
+        let locator = MediaLocator(store: call.store)
+        var stale: [ItemID] = []
+        for id in restored {
+            let state = try? await call.store.ingestTarget(id)?.state
+            let thumbnail = await locator.locate(id, .thumb256)
+            if state != .ready || thumbnail == nil { stale.append(id) }
+        }
+        await call.core.queueIngest(stale)
+        if let ready = call.core.mediaAnnouncer.restored(restored) {
+            call.core.announcer.mediaReady(ready)
+        }
     }
 
     /// A downloaded url input as the data input it is stored as: the bytes, the type they

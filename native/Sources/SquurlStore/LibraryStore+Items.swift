@@ -22,7 +22,10 @@ extension LibraryStore {
         let file = try SourceFile.open(url).get()
         let source = URL(fileURLWithPath: file.path)
         let digest = try await Self.fileWork { try file.sha256() }
-        if let existing = try await duplicate(ofSHA256: digest) { return existing }
+        if let existing = try await duplicate(ofSHA256: digest) {
+            _ = await putBack(existing.itemID, digest: digest, from: .file(file))
+            return existing
+        }
 
         let now = clock()
         let id = ItemID.generate(at: now)
@@ -275,23 +278,30 @@ extension LibraryStore {
             defer { PartialFiles.finished(partial) }
             let temporary = folder.appending(path: partial)
             do {
-                let cloned = temporary.withUnsafeFileSystemRepresentation { to in
-                    guard let to else { return false }
-                    return fclonefileat(descriptor, AT_FDCWD, to, 0) == 0
-                }
-                if !cloned {
-                    try? files.removeItem(at: temporary)
-                    guard files.createFile(atPath: temporary.path, contents: nil) else {
-                        throw CocoaError(.fileWriteUnknown)
-                    }
-                    let output = try FileHandle(forWritingTo: temporary)
-                    defer { try? output.close() }
-                    try read { try output.write(contentsOf: Data($0)) }
-                }
+                try write(to: temporary)
                 try files.moveItem(at: temporary, to: destination)
             } catch {
                 try? files.removeItem(at: temporary)
                 throw error
+            }
+        }
+
+        /// Writes the open file's bytes to `temporary` (an APFS clone when the volume supports
+        /// it). The caller removes `temporary` when this throws.
+        func write(to temporary: URL) throws {
+            let files = FileManager.default
+            let cloned = temporary.withUnsafeFileSystemRepresentation { to in
+                guard let to else { return false }
+                return fclonefileat(descriptor, AT_FDCWD, to, 0) == 0
+            }
+            if !cloned {
+                try? files.removeItem(at: temporary)
+                guard files.createFile(atPath: temporary.path, contents: nil) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                let output = try FileHandle(forWritingTo: temporary)
+                defer { try? output.close() }
+                try read { try output.write(contentsOf: Data($0)) }
             }
         }
     }

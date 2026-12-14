@@ -141,6 +141,17 @@ final class MediaAnnouncer: Sendable {
         }
     }
 
+    /// Saves whose original an add put back: gathered with the rest and sent now, since no
+    /// ingest event may follow to send them.
+    func restored(_ ids: [ItemID]) -> API.MediaReadyEvent? {
+        gathered.withLock { g in
+            guard !ids.isEmpty else { return nil }
+            for id in ids where g.seen.insert(id).inserted { g.ids.append(id) }
+            g.variants.insert(.original)
+            return g.take()
+        }
+    }
+
     /// Whatever has gathered, now (when the worker stops).
     func flush() -> API.MediaReadyEvent? { gathered.withLock { $0.take() } }
 }

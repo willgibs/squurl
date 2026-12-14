@@ -58,8 +58,9 @@ public struct NewItem: Sendable, Hashable {
 /// The outcome of one input of `addItems`.
 public enum ItemAddOutcome: Sendable, Hashable {
     case added(ItemID)
-    /// The same bytes, URL or note text is already in the library.
-    case duplicate(ItemID, trashed: Bool, hidden: Bool)
+    /// The same bytes, URL or note text is already in the library. `putBack` says what became
+    /// of a file save whose original was gone (internal to the Mac core, not on the wire).
+    case duplicate(ItemID, trashed: Bool, hidden: Bool, putBack: PutBack? = nil)
     case failed(StoreError)
 }
 
