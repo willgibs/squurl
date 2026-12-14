@@ -1,0 +1,4 @@
+- "Still while on its way" means a press does nothing until the core answers, not only that a double click counts once: test it with the settings mock's `hold`/`release` and separate presses.
+- In WebKit a clicked button takes no focus, so a test that clicks and then presses Enter must focus the button again first.
+- `BrowsersStore.refresh` lets every read run and only the latest write; it does not coalesce, so a caller that must read once has to guard itself.
+- No PNG library is installed for Python; a small zlib decoder with numpy is enough to box the changed pixels between two baselines read with `git show`.
