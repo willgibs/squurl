@@ -2,7 +2,8 @@ import { expect as baseExpect, type Page, test } from "@playwright/test";
 import { openStory, remountStory } from "../helpers/story.ts";
 
 // The library's views and order (board R11-2, as chosen): the View menu's order and kinds, the
-// kind chip, the empty result's two ways out, the Inbox's line, and the view count under Most viewed.
+// kind chip, the empty result's two ways out, and the Inbox's line. Most viewed waits until views
+// are counted: a stored one reads as Newest first.
 
 // Every step waits on a condition; these limits only bound a hang on a loaded machine.
 test.describe.configure({ timeout: 180_000 });
@@ -40,8 +41,8 @@ async function settle(page: Page): Promise<void> {
   await page.waitForFunction(() => !document.querySelector("[data-settling]"));
 }
 
-/** The grid's total and the kind and view count of each loaded card, from the grid itself. */
-async function shown(page: Page): Promise<{ total: number; kinds: string[]; views: number[] }> {
+/** The grid's total and the kind of each loaded card, from the grid itself. */
+async function shown(page: Page): Promise<{ total: number; kinds: string[] }> {
   return page.evaluate(() => {
     const ctl = window.__squurlShell?.grid?.controller;
     const items = [...Array(ctl?.rows.count ?? 0).keys()].map((i) => ctl?.record(i));
@@ -49,7 +50,6 @@ async function shown(page: Page): Promise<{ total: number; kinds: string[]; view
     return {
       total: ctl?.total ?? -1,
       kinds: loaded.map((r) => r.kind),
-      views: loaded.map((r) => r.viewCount),
     };
   });
 }
@@ -182,7 +182,7 @@ test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it o
   await viewButton(page).focus();
   await page.keyboard.press("Enter");
   await expect(order(page, "Newest first")).toBeFocused();
-  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowDown");
   await expect(kind(page, "Videos")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(kind(page, "Videos")).toHaveAttribute("aria-checked", "true");
@@ -191,13 +191,13 @@ test("the View menu by keyboard: arrows move, Return ticks a kind and keeps it o
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
-  await expect(order(page, "Most viewed")).toBeFocused();
+  await expect(order(page, "Oldest first")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(menu(page)).toBeHidden();
   await expect(viewButton(page)).toBeFocused();
   await expect(chip(page)).toHaveText("Videos");
   expect(await page.evaluate(() => window.__shellMock?.preferences.initial["library.order"])).toBe(
-    '"most_viewed"',
+    '"oldest"',
   );
 });
 
@@ -530,7 +530,7 @@ test("the rail's rows by keyboard, in order, with their names", async ({ page, b
   }
 });
 
-test("under Most viewed a hovered card says how often it was viewed; not under Newest", async ({
+test("the Order holds Newest first and Oldest first; a stored Most viewed reads as Newest first, unwritten", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -538,18 +538,20 @@ test("under Most viewed a hovered card says how often it was viewed; not under N
   });
   await openStory(page, PLAYGROUND);
   await settle(page);
-  await expect.poll(async () => (await shown(page)).views.length).toBeGreaterThan(0);
-  const [views] = (await shown(page)).views;
-  const caption = card(page, 0).locator(".sq-grid-caption");
-  await expect(caption).toHaveText(views === 1 ? "Viewed once" : `Viewed ${views} times`);
-  await expect(caption).toHaveCSS("opacity", "0");
-  await card(page, 0).hover();
-  await expect(caption).toHaveCSS("opacity", "1");
   await viewButton(page).click();
-  await order(page, "Newest first").click();
-  await card(page, 1).hover();
+  await expect(
+    menu(page).getByRole("group", { name: "Order" }).getByRole("menuitemradio"),
+  ).toHaveText(["Newest first", "Oldest first"]);
+  await expect(order(page, "Newest first")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
   await card(page, 0).hover();
-  await expect(page.locator(".sq-grid-caption")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-grid .sq-grid-caption")).toHaveCount(0);
+  const stored = () =>
+    page.evaluate(() => window.__shellMock?.preferences.initial["library.order"]);
+  expect(await stored()).toBe('"most_viewed"');
+  await viewButton(page).click();
+  await order(page, "Oldest first").click();
+  await expect.poll(stored).toBe('"oldest"');
 });
 
 test("a change of view keeps the typed words, and the chip does the same", async ({ page }) => {
@@ -611,11 +613,11 @@ test("the Trash with kinds chosen keeps its line, and Empty Trash… counts ever
   await emptyTrashSays(all);
 });
 
-test("the Trash under Most viewed: a card's one hover caption is its days left", async ({
+test("the Trash under Oldest first: a card's one hover caption is its days left", async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    window.__storyPreferences = { "library.order": '"most_viewed"' };
+    window.__storyPreferences = { "library.order": '"oldest"' };
   });
   await openStory(page, "app-trash--open");
   await settle(page);

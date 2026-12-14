@@ -99,6 +99,7 @@ import {
 } from "./messages.ts";
 import { usePairingSnapshot } from "./Pairing.tsx";
 import { allVersionsUrl, RELEASE_NOTES } from "./releaseNotes.ts";
+import { stopWatchingAll } from "./resetFollowUp.ts";
 import { checkRename, findTags, orderTags, tagShownName, useTagList } from "./tagsPage.ts";
 import { noUpdates, type UpdateAction, updatesWords, useUpdateState } from "./updates.ts";
 
@@ -961,7 +962,15 @@ export function Settings({
             );
           }}
           onResetRegistry={() => {
-            store?.resetRegistry().catch(fail("reset paired apps"));
+            store?.resetRegistry().then(
+              // The folders' and the iPhone's clients went with the list: stop watching them,
+              // each on its own (a refusal leaves that row and the page's notice).
+              () =>
+                stopWatchingAll(client).then((refusals) => {
+                  for (const e of refusals) refused(e);
+                }),
+              fail("reset paired apps"),
+            );
           }}
           onRemove={(id) => {
             const name = nameOf(id);

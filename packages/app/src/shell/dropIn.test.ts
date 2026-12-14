@@ -1,8 +1,8 @@
 import type { ActivityID, CollectionID, ItemID } from "@squurl/api/types";
 import type { AddReport } from "@squurl/data";
 import { describe, expect, it } from "vitest";
-import { addedToasts, droppedLinks, dropWords, pastedAddress } from "./dropIn.ts";
-import { addedTitle, addressIn, duplicateTitle } from "./messages.ts";
+import { addedToasts, draggedFiles, droppedLinks, dropWords, pastedAddress } from "./dropIn.ts";
+import { addedTitle, addressIn, duplicateTitles } from "./messages.ts";
 
 const data = (entries: Record<string, string>) =>
   ({
@@ -87,10 +87,75 @@ describe("the words of a save by hand", () => {
     const d = (trashed: boolean, hidden: boolean) => [
       { id: "itm_1" as ItemID, name: "A page", trashed, hidden },
     ];
-    expect(duplicateTitle(d(false, false), true)).toBe("This link is already in your library");
-    expect(duplicateTitle(d(true, false), true)).toBe("This link is already in the Trash");
-    expect(duplicateTitle(d(false, true), true)).toBe("This link is already hidden");
-    expect(duplicateTitle(d(false, false), false)).toBe("A page is already in your library");
+    expect(duplicateTitles([], d(false, false))).toEqual(["This link is already in your library"]);
+    expect(duplicateTitles([], d(true, false))).toEqual(["This link is already in the Trash"]);
+    expect(duplicateTitles([], d(false, true))).toEqual(["This link is already hidden"]);
+    expect(duplicateTitles(d(false, false), [])).toEqual(["A page is already in your library"]);
+    expect(duplicateTitles(d(true, true), [])).toEqual(["A page is already in the Trash"]);
+  });
+
+  describe("duplicates in several places", () => {
+    let n = 0;
+    const dup = (where: "library" | "trash" | "hidden", name = `f${++n}.png`) => ({
+      id: `itm_${++n}` as ItemID,
+      name,
+      trashed: where === "trash",
+      hidden: where === "hidden",
+    });
+    const many = (k: number, where: "library" | "trash" | "hidden") =>
+      Array.from({ length: k }, () => dup(where));
+
+    it("counts several in one place there", () => {
+      expect(duplicateTitles(many(3, "library"), [])).toEqual(["3 items already in your library"]);
+      expect(duplicateTitles(many(2, "trash"), [])).toEqual(["2 items already in the Trash"]);
+      expect(duplicateTitles(many(2, "hidden"), [])).toEqual(["2 items already hidden"]);
+      expect(duplicateTitles([dup("trash")], [dup("trash")])).toEqual([
+        "2 items already in the Trash",
+      ]);
+    });
+
+    it("gives each place its own line, library first, then Trash, then hidden", () => {
+      const files = [
+        dup("hidden"),
+        dup("trash", "Harbor poster"),
+        ...many(2, "library"),
+        dup("hidden"),
+      ];
+      expect(duplicateTitles(files, [])).toEqual([
+        "2 items already in your library",
+        "Harbor poster is already in the Trash",
+        "2 items already hidden",
+      ]);
+      expect(duplicateTitles([dup("library", "a.png")], [dup("hidden")])).toEqual([
+        "a.png is already in your library",
+        "This link is already hidden",
+      ]);
+      expect(duplicateTitles([dup("library", "")], [])).toEqual([
+        "This item is already in your library",
+      ]);
+    });
+
+    it("says 500 in a drop in three lines at most", () => {
+      const files = [...many(200, "library"), ...many(150, "trash"), ...many(150, "hidden")];
+      expect(duplicateTitles(files, [])).toEqual([
+        "200 items already in your library",
+        "150 items already in the Trash",
+        "150 items already hidden",
+      ]);
+    });
+
+    it("gives the toasts in that order after the added line", () => {
+      const files = report({
+        added: ids(1),
+        activityIds: ["act_5"] as ActivityID[],
+        duplicates: [dup("trash"), dup("library", "b.png"), dup("trash")],
+      });
+      expect(addedToasts(files, null, null)).toEqual([
+        { title: "Added 1 item", activityIds: ["act_5"] },
+        { title: "b.png is already in your library" },
+        { title: "2 items already in the Trash" },
+      ]);
+    });
   });
 
   it("gives one toast with every activity, then duplicates and refusals", () => {
@@ -149,6 +214,15 @@ describe("the words of a save by hand", () => {
 
   it("the label by the pointer, with and without a count", () => {
     expect(dropWords(INTERIORS, 3)).toBe("Add 3 items to Interiors");
+    expect(dropWords(INTERIORS, 1)).toBe("Add 1 item to Interiors");
     expect(dropWords(INTERIORS, 0)).toBe("Add to Interiors");
+  });
+
+  it("counts the files a drag carries, never a link's several types", () => {
+    const kinds = (...k: string[]) => k.map((kind) => ({ kind }));
+    expect(draggedFiles(kinds("string", "string", "string"))).toBe(0);
+    expect(draggedFiles(kinds("file"))).toBe(1);
+    expect(draggedFiles(kinds("file", "string", "file", "file"))).toBe(3);
+    expect(draggedFiles(undefined)).toBe(0);
   });
 });

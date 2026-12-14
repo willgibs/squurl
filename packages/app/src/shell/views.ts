@@ -21,12 +21,14 @@ export const FOOT_VIEWS: { id: FixedView; label: string }[] = [
   { id: "trash", label: "Trash" },
 ];
 
-/** The View menu's orders: the contract's `ItemSort`, one choice for the whole window. */
-export const ORDERS = ["newest", "oldest", "most_viewed"] as const satisfies readonly ItemSort[];
+/**
+ * The View menu's orders: the contract's `ItemSort`, one choice for the whole window. Most viewed
+ * waits until the contract counts views (1.1.0): no command of 1.0.0 records one.
+ */
+export const ORDERS = ["newest", "oldest"] as const satisfies readonly ItemSort[];
 export const ORDER_LABELS: Record<(typeof ORDERS)[number], string> = {
   newest: "Newest first",
   oldest: "Oldest first",
-  most_viewed: "Most viewed",
 };
 
 /** Under a "Like" chip the Order holds "Most alike" first (round 14, R14-1 A). */
@@ -133,12 +135,6 @@ export function noKindsTitle(kinds: readonly ItemKind[], place: string): string 
   const list =
     words.length === 0 ? last : `${words.join(", ")}${words.length > 1 ? "," : ""} or ${last}`;
   return `No ${list} in ${place}`;
-}
-
-/** A card's hover caption under Most viewed: nothing for an item never viewed. */
-export function viewedCaption(count: number): string | null {
-  if (count <= 0) return null;
-  return count === 1 ? "Viewed once" : `Viewed ${count.toLocaleString()} times`;
 }
 
 /** DERIVED: target card widths for the card sizes; the column count follows the window. */

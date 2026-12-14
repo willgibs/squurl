@@ -180,6 +180,11 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
   const closed = p.closed === true;
   const [addRef, fold] = useToolbarFold(!p.onNewCollection);
   const folded = fold.search && p.libraryControls;
+  // Add with its word or as its icon: the second click of a double click must not ask for files
+  // again (a click whose `detail` is above 1 is ignored).
+  const add = (e: { detail: number }) => {
+    if (e.detail <= 1) p.onAdd();
+  };
   return (
     <Toolbar
       className={
@@ -324,8 +329,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                   data-icon-only=""
                   aria-label="Add"
                   icon={<Icon icon={Plus} size={14} />}
-                  // The second click of a double click must not ask for files again.
-                  onClick={(e) => e.detail <= 1 && p.onAdd()}
+                  onClick={add}
                 />
               </Tooltip>
             ) : (
@@ -333,7 +337,7 @@ export const ShellToolbar = memo(function ShellToolbar(p: ShellToolbarProps): Re
                 ref={addRef}
                 variant="ink"
                 icon={<Icon icon={Plus} size={14} />}
-                onClick={p.onAdd}
+                onClick={add}
               >
                 Add
               </Button>

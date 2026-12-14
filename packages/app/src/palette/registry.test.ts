@@ -135,12 +135,7 @@ describe("windowCommands", () => {
     expect(a.reveal?.run).toHaveBeenCalledTimes(1);
     expect(a.openFile?.run).toHaveBeenCalledTimes(1);
     expect(a.toggleInspector).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(a.setOrder).mock.calls).toEqual([
-      ["alike"],
-      ["newest"],
-      ["oldest"],
-      ["most_viewed"],
-    ]);
+    expect(vi.mocked(a.setOrder).mock.calls).toEqual([["alike"], ["newest"], ["oldest"]]);
     // All kinds clears them; a kind turns on or off, as the View menu's rows do.
     expect(vi.mocked(a.setKinds).mock.calls.slice(0, 3)).toEqual([[[]], [["gif", "image"]], [[]]]);
   });

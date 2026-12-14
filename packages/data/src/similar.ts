@@ -48,8 +48,9 @@ export interface LikeEnd {
 
 /**
  * The end line for `got` rows of `asked`, by the answer's state; `reading` is the count of
- * pictures still being read (the reading note's), null when unknown. Null with no rows: the grid
- * shows the built "No results" instead.
+ * pictures still being read (the reading note's), null when unknown. Null with no rows when the
+ * core has finished (`ready` or `none`): the grid shows the built "No results" instead. While it
+ * is still reading, no rows yet is not "No results": the pending line stands alone.
  */
 export function likeEnd(
   asked: number,
@@ -57,7 +58,7 @@ export function likeEnd(
   state: SimilarState,
   reading: number | null,
 ): LikeEnd | null {
-  if (got === 0) return null;
+  if (got === 0 && state !== "pending") return null;
   const full = got >= asked;
   const more = full && asked < LIKE_MOST ? Math.min(asked + LIKE_STEP, LIKE_MOST) : null;
   let text: string;

@@ -21,6 +21,8 @@ declare global {
       client: CoreClient;
       /** Calls the page made, by command; `coverQueries` counts cover loads. */
       calls(command: string): number;
+      /** The first argument of the page's last call of a command (undefined before one). */
+      lastArgs(command: string): unknown;
       coverQueries(): number;
       /** An agent asks to pair: the pairing panel comes up over the window. */
       ask(name: string): void;
@@ -101,6 +103,7 @@ function CollectionsStory({
     const real = createCoreClient(inProcessTransport(library.connect()));
     let adds = 0;
     const counts = new Map<string, number>();
+    const last = new Map<string, unknown>();
     let coverQueries = 0;
     let held: Promise<unknown> | null = null;
     const client: CoreClient = {
@@ -108,6 +111,7 @@ function CollectionsStory({
       onReconnect: (h) => real.onReconnect?.(h) ?? (() => {}),
       call: ((command: string, ...args: unknown[]) => {
         counts.set(command, (counts.get(command) ?? 0) + 1);
+        last.set(command, args[0]);
         if (held && command === "collections.list") return held;
         const q = args[0] as { filter?: { collectionIds?: string[] }; limit?: number } | undefined;
         // Covers ask for three items (COVER_TILES); the rail's mosaics ask for four colours.
@@ -125,6 +129,7 @@ function CollectionsStory({
       agent,
       client: real,
       calls: (c) => counts.get(c) ?? 0,
+      lastArgs: (c) => last.get(c),
       coverQueries: () => coverQueries,
       holdList: async () => {
         held = (real.call as (c: string) => Promise<unknown>)("collections.list");

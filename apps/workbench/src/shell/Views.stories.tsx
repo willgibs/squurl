@@ -21,7 +21,7 @@ interface Setup {
   initial?: InitialState;
   /** Steps on the page once it has settled; the screenshot waits for them. */
   drive?: () => Promise<void>;
-  /** Starting values for the preferences: `{ "library.order": '"most_viewed"' }`. */
+  /** Starting values for the preferences: `{ "library.order": '"oldest"' }`. */
   preferences?: Record<string, string>;
 }
 
@@ -182,18 +182,4 @@ export const EmptyInTag: Story = {
 /** Words and a kind with no result: the built no-results state, with Show all kinds beside. */
 export const NoResultsWithKinds: Story = {
   args: { initial: { kinds: ["video"], search: "zzzz" } },
-};
-
-/** Ordered by most viewed: a hovered card says how often it was viewed (its hover state, shown). */
-export const MostViewedHover: Story = {
-  args: {
-    preferences: { "library.order": '"most_viewed"' },
-    drive: async () => {
-      const card = await until(() =>
-        document.querySelector<HTMLElement>(".sq-shell-grid [role='option'][data-idx='0']"),
-      );
-      await until(() => card.querySelector(".sq-grid-caption"));
-      card.dataset.preview = "hover";
-    },
-  },
 };

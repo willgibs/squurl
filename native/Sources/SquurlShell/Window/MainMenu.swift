@@ -214,7 +214,6 @@ public enum MainMenu {
             [
                 PageItem(command: "order.alike", title: "Most Alike", hiddenWhenOff: true),
                 page("order.newest", "Newest First"), page("order.oldest", "Oldest First"),
-                page("order.most_viewed", "Most Viewed"),
             ]
         ),
         (

@@ -65,8 +65,7 @@ import Testing
             rows(menu.items[3].submenu) == [
                 "# Order", "Most Alike · pageCommand: · order.alike",
                 "Newest First · pageCommand: · order.newest",
-                "Oldest First · pageCommand: · order.oldest",
-                "Most Viewed · pageCommand: · order.most_viewed", "-",
+                "Oldest First · pageCommand: · order.oldest", "-",
                 "# Show", "All Kinds · pageCommand: · kinds.all",
                 "Images · pageCommand: · kinds.image", "GIFs · pageCommand: · kinds.gif",
                 "Videos · pageCommand: · kinds.video", "Links · pageCommand: · kinds.url",

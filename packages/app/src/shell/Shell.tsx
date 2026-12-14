@@ -46,12 +46,11 @@ import {
   AgentMark,
   Button,
   createToastManager,
-  Icon,
   modalOpen,
   type SettingsPage,
   ToastProvider,
 } from "@squurl/ui";
-import { History, PanelLeft } from "lucide-react";
+import { PanelLeft } from "lucide-react";
 import {
   type ReactElement,
   useCallback,
@@ -109,6 +108,7 @@ import {
   addedToasts,
   carriesSaves,
   type DropInto,
+  draggedFiles,
   droppedLinks,
   dropTarget,
   dropWords,
@@ -165,7 +165,6 @@ import {
   tagView,
   type ViewId,
   type ViewOrder,
-  viewedCaption,
   viewLine,
 } from "./views.ts";
 import { openingRect, type Size } from "./zoom.ts";
@@ -238,9 +237,6 @@ const CLOCK = (
     <path d="M12 7.5V12l3 2" />
   </svg>
 );
-/** Board R11-2 w8: under Most viewed, a card's hover caption says how often it was viewed. */
-const viewedOf = (item: Item): string | null => viewedCaption(item.viewCount);
-const VIEWED = <Icon icon={History} size={14} />;
 
 /** The failure screen's title for a library that did not open (the grid's own keeps its own). */
 const NOT_OPEN = "Squurl couldn’t open your library";
@@ -377,7 +373,6 @@ export function Shell({
   );
   // The limit is not part of the query's key: Show 50 more asks again in place (below).
   const query = useItemQuery(client, viewQuery, likeQ);
-  const shownOrder = likeQ ? likeQ.sort : sentOrder;
   const [likeAnswer, setLikeAnswer] = useState<{
     state: SimilarState;
     got: number;
@@ -1054,9 +1049,13 @@ export function Shell({
     return () => window.removeEventListener("pointerdown", clear, { capture: true });
   }, []);
   // The records of some saves: the grid's, and the rest read from the core (`items.get`, at most
-  // DRAG_OUT_MAX ids, its own limit). A save that cannot be read is left out of the map.
+  // DRAG_OUT_MAX ids, its own limit). A save that cannot be read is left out of the map, and a
+  // read that fails is handed to `failed`.
   const recordsFor = useCallback(
-    async (ids: readonly ItemID[]): Promise<ReadonlyMap<ItemID, Item>> => {
+    async (
+      ids: readonly ItemID[],
+      failed?: (e: unknown) => void,
+    ): Promise<ReadonlyMap<ItemID, Item>> => {
       const cached = grid.current?.controller.records;
       const out = new Map<ItemID, Item>();
       const missing: ItemID[] = [];
@@ -1066,7 +1065,10 @@ export function Shell({
         else missing.push(id);
       }
       if (missing.length) {
-        const r = await client.call("items.get", { ids: missing }).catch(() => null);
+        const r = await client.call("items.get", { ids: missing }).catch((e: unknown) => {
+          failed?.(e);
+          return null;
+        });
         for (const item of r?.items ?? []) out.set(item.id, item);
       }
       return out;
@@ -1094,12 +1096,18 @@ export function Shell({
         !!rail && x >= rail.left && x <= rail.right && y >= rail.top && y <= rail.bottom;
       const { pictures, grab } = info;
       let saidTooMany = false;
+      // A read of the records that failed (then nothing may leave the window), said once.
+      let unread: { error: unknown } | null = null;
+      let saidUnread = false;
+      const readFailed = (error: unknown) => {
+        unread = { error };
+      };
       // What a drag out would carry is read now, while the pointer is still in the window: a
       // save whose record the grid has not loaded (off screen) is fetched, so a link goes as a
       // link and a note as its text, never as a missing original.
       let known: Promise<ReadonlyMap<ItemID, Item>> | undefined;
       const ids = () => [...idsIn(info.selection).filter((id) => id !== info.id), info.id];
-      if (host.dragOut && count <= DRAG_OUT_MAX) known = recordsFor(ids());
+      if (host.dragOut && count <= DRAG_OUT_MAX) known = recordsFor(ids(), readFailed);
       stack.current?.start({
         pictures,
         count,
@@ -1130,7 +1138,7 @@ export function Shell({
           }
           // The pressed save goes last and is named, so it stays on top of the system's picture.
           const order = ids();
-          const records = known ?? recordsFor(order);
+          const records = known ?? recordsFor(order, readFailed);
           return () => {
             draggedOut.current = true;
             const clear = () => {
@@ -1138,7 +1146,13 @@ export function Shell({
             };
             records
               .then((r) => dragOut({ ...dragOutSaves(order, (id) => r.get(id), info.id), grab }))
-              .then(clear, clear);
+              .then(clear, () => {
+                clear();
+                // The records could not be read and nothing left the window: say so, once.
+                const why = unread;
+                if (why && !saidUnread) toast(`Could not drag: ${message(why.error)}`);
+                if (why) saidUnread = true;
+              });
           };
         },
       });
@@ -1249,7 +1263,7 @@ export function Shell({
       if (blocked()) return;
       const { el, into } = outsideTarget(e.target);
       light(el);
-      const label = el && into ? dropWords(into, e.dataTransfer?.items.length ?? 0) : null;
+      const label = el && into ? dropWords(into, draggedFiles(e.dataTransfer?.items)) : null;
       setDropping((d) =>
         d?.label === label && d?.into?.id === into?.id ? d : { into, label, over: !!el },
       );
@@ -2309,7 +2323,11 @@ export function Shell({
       setSearch("");
       clearChips([]);
     };
-    if (text || conditions.chips.length > 0) {
+    if (likeQ && likeAnswer?.state === "pending") {
+      // The picture is still being read: no rows yet is not "No results". The pending end line
+      // stands alone, and the rows are asked again on analysis.ready (lane FX1, point E).
+      overlay = null;
+    } else if (text || conditions.chips.length > 0) {
       overlay = <NoResults text={text} onClear={clearAll} onShowAllKinds={showAll} />;
     } else if (showAll) {
       const place = placeName(view, fullName(inCollection ?? { name: "" }));
@@ -2421,7 +2439,6 @@ export function Shell({
               options={line ? LINED_GRID_OPTIONS : GRID_OPTIONS}
               imageOf={imageOf}
               labelOf={itemLabel}
-              // NOT DRAWN: the Trash ordered by Most viewed keeps the Trash's own caption.
               {...(inTrash
                 ? {
                     captionOf: trashCaption,
@@ -2429,9 +2446,7 @@ export function Shell({
                     captionLeadOf: trashedByOf,
                     captionLeadIcon: ACORN,
                   }
-                : shownOrder === "most_viewed"
-                  ? { captionOf: viewedOf, captionIcon: VIEWED }
-                  : {})}
+                : {})}
               noteOf={pictureNotes.noteOf}
               onVisibleIds={pictureNotes.onVisibleIds}
               aria-label={collection ? "Collection" : "Library"}

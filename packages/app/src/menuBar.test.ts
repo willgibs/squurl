@@ -93,7 +93,7 @@ it("checks the View menu's choices as the window's View menu does", () => {
     .filter(([, t]) => t.checked)
     .map(([id]) => id);
   expect(on).toEqual(["order.oldest", "kinds.gif", "kinds.video", "cards.large"]);
-  expect(Object.keys(checks)).toHaveLength(4 + 8 + 3);
+  expect(Object.keys(checks)).toHaveLength(3 + 8 + 3);
   expect(viewChecks("alike", [], "small")).toMatchObject({
     "order.alike": { checked: true },
     "kinds.all": { checked: true },

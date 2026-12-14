@@ -1,14 +1,35 @@
-// Interaction tests for the grid demo, in WebKit and Chromium. Positions come
-// from the grid's model through window.__grid, never from guessing the DOM.
+// The grid's interaction tests, in WebKit and Chromium, against the grid mounted as the demo
+// mounts it (src/grid/GridDemo.stories.tsx: the demo's source and hooks). Positions come
+// from the grid's model through window.__grid, never from guessing the DOM. Moved from
+// packages/app/demo/e2e (lane FX1); the cases a gated test already covers were left out.
 import { expect, type Page, test } from "@playwright/test";
-import type {} from "../api.ts";
+import type {} from "../../../../packages/app/demo/api.ts";
+import { POOL, renderArt } from "../../../../packages/app/sample/art.ts";
+import { encodePng } from "../../../../packages/app/sample/images.ts";
+import { openStory } from "../helpers/story.ts";
+
+// The demo's own window size.
+test.use({ viewport: { width: 1280, height: 800 } });
+
+// The demo's thumbnails at /img/<k>.png, drawn as the demo's own server draws them
+// (packages/app/sample/images.ts); the Storybook server does not serve them.
+const IMG = /\/img\/(\d+)\.png/;
+test.beforeEach(async ({ page }) => {
+  await page.route(IMG, (route) => {
+    const k = Number(IMG.exec(route.request().url())?.[1] ?? -1);
+    if (!(k >= 0 && k < POOL)) return route.fallback();
+    const { w, h, rgb } = renderArt(k);
+    return route.fulfill({ contentType: "image/png", body: encodePng(w, h, rgb) });
+  });
+});
 
 const N = 50_000;
 
-async function load(page: Page, query = ""): Promise<string[]> {
+/** The demo's story: `default`, `capped` (cols=2, maxh=2000000), `reduced-prop` (reduced=1). */
+async function load(page: Page, story = "default"): Promise<string[]> {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto(`/${query}`);
+  await openStory(page, `app-grid-demo--${story}`);
   await page.waitForFunction(() => window.__grid?.ctl !== undefined);
   await page.evaluate(() => window.__grid.ready());
   return errors;
@@ -67,31 +88,6 @@ test("lays out 50,000 items and mounts only a window of them", async ({ page }) 
   expect(info.tabStops).toBe(1);
   await expect(page.locator(".sq-grid-card img[data-loaded]").first()).toBeAttached();
   expect(errors).toEqual([]);
-});
-
-test("click, Cmd-click, Shift-click, select all and Escape", async ({ page }) => {
-  await load(page);
-  const cards = await onScreen(page);
-  const [a, b, c] = [cards[0], cards[3], cards[7]];
-  if (!a || !b || !c) throw new Error("not enough cards on screen");
-  await page.mouse.click(center(a).x, center(a).y);
-  expect(await selected(page)).toBe(1);
-  await expect(page.locator(`[data-idx="${a.idx}"]`)).toHaveAttribute("aria-selected", "true");
-
-  await page.keyboard.down("Meta");
-  await page.mouse.click(center(b).x, center(b).y);
-  await page.keyboard.up("Meta");
-  expect(await selected(page)).toBe(2);
-
-  await page.keyboard.down("Shift");
-  await page.mouse.click(center(c).x, center(c).y);
-  await page.keyboard.up("Shift");
-  expect(await selected(page)).toBe(Math.abs(c.idx - b.idx) + 1);
-
-  await page.keyboard.press("Meta+a");
-  expect(await selected(page)).toBe(N);
-  await page.keyboard.press("Escape");
-  expect(await selected(page)).toBe(0);
 });
 
 test("a drag from empty space lassos and autoscrolls; a drag from a card drags the item", async ({
@@ -197,27 +193,6 @@ test("arrow keys move a roving focus spatially and keep it mounted", async ({ pa
   expect(end.idx).toBe(end.last);
 });
 
-test("arrow keys follow the layout's spatial neighbors", async ({ page }) => {
-  await load(page, "?cols=4");
-  const card = (await onScreen(page))[2];
-  if (!card) throw new Error("no card");
-  await page.mouse.click(center(card).x, center(card).y);
-  for (const [key, dir] of [
-    ["ArrowRight", "right"],
-    ["ArrowDown", "down"],
-    ["ArrowLeft", "left"],
-  ] as const) {
-    const expected = await page.evaluate((d) => {
-      const c = window.__grid.ctl;
-      return c ? window.__grid.neighbor(c.focusIdx, d) : -1;
-    }, dir);
-    await page.keyboard.press(key);
-    const now = await page.evaluate(() => window.__grid.ctl?.focusIdx ?? -1);
-    expect(expected).toBeGreaterThanOrEqual(0);
-    expect(now).toBe(expected);
-  }
-});
-
 test("column changes keep the anchor in place and the focus ring rides the card", async ({
   page,
 }) => {
@@ -282,7 +257,7 @@ test("a library taller than the browser's element cap still scrolls to its end",
   page,
 }) => {
   // Cap the spacer at 2 M px so 50k items at 2 columns (about 20 M px) run in scaled mode.
-  await load(page, "?cols=2&maxh=2000000");
+  await load(page, "capped");
   const m = await page.evaluate(() => {
     const c = window.__grid.ctl;
     if (!c) throw new Error("no controller");
@@ -420,7 +395,8 @@ test("reduced motion: instant relayout and a crossfade morph", async ({ page }) 
 test("stays responsive while pages arrive at 300 ms latency", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto("/?latency=300");
+  // Not openStory: the pages must still be arriving when the test first looks.
+  await page.goto("/iframe.html?id=app-grid-demo--latency-300&viewMode=story");
   await page.waitForFunction(() => (window.__grid?.ctl?.layout.count ?? 0) > 0);
   const early = await page.evaluate(() => ({
     loading: window.__grid.ctl?.loading,
@@ -445,16 +421,8 @@ test("stays responsive while pages arrive at 300 ms latency", async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test("double-click opens the card", async ({ page }) => {
-  await load(page);
-  const card = (await onScreen(page))[2];
-  if (!card) throw new Error("no card");
-  await page.mouse.dblclick(center(card).x, center(card).y);
-  await expect(page.locator(".sq-morph")).toHaveAttribute("data-open", "true");
-});
-
 test("a pinned card far from the window never stretches a capped scroller", async ({ page }) => {
-  await load(page, "?cols=2&maxh=2000000");
+  await load(page, "capped");
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");
   await page.mouse.click(center(card).x, center(card).y);
@@ -501,8 +469,14 @@ test("re-querying returns keyboard focus to the same item", async ({ page }) => 
   const card = (await onScreen(page))[0];
   if (!card) throw new Error("no card");
   await page.mouse.click(center(card).x, center(card).y);
-  await page.evaluate(() => window.__grid.reload());
-  await page.evaluate(() => window.__grid.ready());
+  // reload() swaps the source on the next render: wait for that render before ready(), which
+  // would otherwise answer for the old source while the new query has not begun.
+  await page.evaluate(async () => {
+    const old = window.__grid.source;
+    window.__grid.reload();
+    while (window.__grid.source === old) await new Promise((r) => setTimeout(r, 20));
+    await window.__grid.ready();
+  });
   // The same items come back, so focus returns to the same card.
   await expect
     .poll(() => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.idx))
@@ -523,7 +497,7 @@ test("moving to another item mid-flight still settles the morph", async ({ page 
 });
 
 test("the reducedMotion prop also stops the image fade-in", async ({ page }) => {
-  await load(page, "?reduced=1"); // the prop, without the media query
+  await load(page, "reduced-prop"); // the prop, without the media query
   const t = await page
     .locator(".sq-grid-card img")
     .first()
@@ -708,7 +682,9 @@ test.describe("touch", () => {
     // A tap's click can arrive in a later task than its pointerup; give it time to land.
     await page.waitForTimeout(300);
     expect(await isSel(page, a.idx)).toBe(true);
-    await page.touchscreen.tap(center(a).x, center(a).y);
+    // The second tap lands away from the first: Chromium makes two taps on one point within its
+    // double-tap time a double tap (a click of detail 2 and a dblclick), which opens the card.
+    await page.touchscreen.tap(center(a).x + 0.3 * a.w, center(a).y + 0.3 * a.h);
     await page.waitForTimeout(300);
     expect(await selected(page)).toBe(1);
     expect(await isSel(page, a.idx)).toBe(true);

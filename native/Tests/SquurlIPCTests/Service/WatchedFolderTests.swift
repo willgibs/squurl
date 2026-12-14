@@ -255,4 +255,25 @@ private func make(_ url: URL, _ path: String) throws -> String {
         await f.service.setFolderWatcher(told)
         #expect(told.places.withLock { $0 }.isEmpty, "what the watcher remembers is kept")
     }
+
+    // FX1: after Reset paired apps the Settings page removes every listed entry itself, so
+    // `inbox.removeFolder` takes the iPhone's entry, and a reset does not make it refuse.
+    @Test func removeFolderTakesEveryEntryRightAfterAReset() async throws {
+        let (f, home) = try fixture()
+        _ = try make(home, "Library/Mobile Documents/com~apple~CloudDocs")
+        _ = try make(home, "Library/Mobile Documents/iCloud~is~workflow~my~workflows/Documents")
+        var ids: [String] = []
+        for params: [String: Any] in [["path": try make(home, "Drop")], ["kind": "phone"]] {
+            let r = await f.call("inbox.addFolder", params)
+            ids.append(try #require((r.result?["folder"] as? [String: Any])?["id"] as? String))
+        }
+        #expect(await f.call("clients.resetRegistry").ok)
+        var kinds: [String?] = []
+        for id in ids {
+            let r = await f.call("inbox.removeFolder", ["id": id])
+            kinds.append((r.result?["folder"] as? [String: Any])?["kind"] as? String)
+        }
+        #expect(kinds == ["folder", "phone"])
+        #expect((await f.call("inbox.folders").result?["folders"] as? [Any])?.isEmpty == true)
+    }
 }
