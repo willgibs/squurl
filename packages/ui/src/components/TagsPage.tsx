@@ -135,7 +135,10 @@ export function TagsPage(props: TagsPageProps): ReactElement {
   const remove = (rowId: string) => {
     const i = props.rows.findIndex((r) => r.id === rowId);
     const holding = page.current?.querySelector(`[data-tag-id="${CSS.escape(rowId)}"]`);
-    if (holding?.contains(document.activeElement)) {
+    // Focus in the row, or around it (WebKit gives a clicked button no focus, only the nearest
+    // focusable ancestor): it goes to the row that takes this one's place.
+    const at = document.activeElement;
+    if (holding && (!at || at.contains(holding) || holding.contains(at))) {
       const next = props.rows[i + 1] ?? props.rows[i - 1];
       focusNext.current = { id: next?.id ?? null, act: "delete" };
     }
