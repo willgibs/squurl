@@ -413,3 +413,135 @@ test("the zoom capsule works on a video as on a picture: Fit and 100%", async ({
     .poll(async () => (await video(page).boundingBox())?.width)
     .toBeCloseTo(fit?.width ?? 0, 0);
 });
+
+// ------------------------------------------------- a video that cannot be played (lane FV1)
+
+const CANNOT = "This video can’t be played here.";
+const panel = (p: Page) => p.locator(".sq-focus-failed");
+const toast = (p: Page, text: string) =>
+  p.locator(".sq-toast:not([data-limited]):not([data-ending-style])").filter({ hasText: text });
+
+/** Opens a story whose video cannot be played, with the stand-in host set as given. */
+async function openFailing(
+  page: Page,
+  story: string,
+  standIn: { app?: string | null | "never"; browser?: boolean; refuse?: boolean } = {},
+): Promise<void> {
+  await page.addInitScript((s) => {
+    window.__videoHost = s;
+  }, standIn);
+  await openStory(page, `app-focused-view-video--${story}`);
+  await expect(page.locator(".sq-morph[data-open]")).toBeAttached();
+}
+
+/** The id of the item with this title, from the grid's own records. */
+const idOf = (page: Page, title: string) =>
+  page.evaluate((t) => {
+    const c = window.__squurlShell?.grid?.controller;
+    for (let i = 0; c && i < c.rows.count; i++)
+      if (c.record(i)?.title === t) return c.record(i)?.id;
+    return null;
+  }, title);
+
+for (const [story, title, path] of [
+  ["cannot-play-playground", "A damaged reel", "its bytes fail"],
+  ["refused-type-playground", "A reel in an odd format", "its type is refused"],
+] as const) {
+  test(`a video that cannot be played says so once and opens its file (${path})`, async ({
+    page,
+  }) => {
+    await openFailing(page, story);
+    await expect(panel(page)).toBeVisible();
+    // One status, said once: the sentence is nowhere else, the announcer does not repeat it.
+    await expect(page.getByRole("status").filter({ hasText: CANNOT })).toHaveCount(1);
+    await expect(page.getByText(CANNOT, { exact: true })).toHaveCount(1);
+    await expect(announced(page)).not.toHaveText(CANNOT);
+    // No slider, no time, and the still frame stays (the video is never shown).
+    await expect(capsule(page)).toHaveCount(0);
+    await expect(track(page)).toHaveCount(0);
+    await expect(page.locator(".sq-focus-media[data-shown]")).toHaveCount(0);
+    const open = panel(page).getByRole("button", { name: "Open in QuickTime Player" });
+    await expect(open).toBeVisible();
+    // The button never takes focus by itself.
+    await expect(open).not.toBeFocused();
+    await open.click();
+    expect(await page.evaluate(() => window.__openedFiles)).toEqual([await idOf(page, title)]);
+    // P and the Shift-arrows stay inert; Space still closes.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("p");
+    await expect(announced(page)).not.toHaveText("Playing");
+    await page.keyboard.press(" ");
+    await expect(page.locator(".sq-morph[data-open]")).toHaveCount(0);
+  });
+}
+
+test("a refused open says Could not open the file.", async ({ page }) => {
+  await openFailing(page, "cannot-play-playground", { refuse: true });
+  await panel(page).getByRole("button", { name: "Open in QuickTime Player" }).click();
+  await expect(toast(page, "Could not open the file.")).toBeVisible();
+  expect(await page.evaluate(() => window.__openedFiles?.length)).toBe(1);
+});
+
+test("the button reads Open in default app until the host names one, or when it has none", async ({
+  page,
+}) => {
+  await openFailing(page, "cannot-play-playground", { app: "never" });
+  await expect(panel(page).getByRole("button")).toHaveText("Open in default app");
+  await openFailing(page, "cannot-play-playground", { app: null });
+  await expect(panel(page).getByRole("button")).toHaveText("Open in default app");
+});
+
+test("a long app name wraps inside the panel's width", async ({ page }) => {
+  const name = "Long Name ".repeat(6).padEnd(60, "s"); // 60 characters
+  await openFailing(page, "cannot-play-playground", { app: name });
+  const button = panel(page).getByRole("button");
+  await expect(button).toHaveText(`Open in ${name.trim()}`);
+  const [p, b] = await Promise.all([panel(page).boundingBox(), button.boundingBox()]);
+  expect(p?.width).toBe(360);
+  expect(b && p && b.x + b.width).toBeLessThanOrEqual((p?.x ?? 0) + 360);
+  expect(b?.height).toBeGreaterThan(28);
+});
+
+test("in a browser the panel has no button", async ({ page }) => {
+  await openFailing(page, "cannot-play-playground", { browser: true });
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByRole("button")).toHaveCount(0);
+});
+
+test("going to the next item clears the panel, and that video starts afresh", async ({ page }) => {
+  await openFailing(page, "cannot-play-playground");
+  await expect(panel(page)).toBeVisible();
+  const from = await count(page).textContent();
+  await page.keyboard.press(from?.startsWith("1 ") ? "ArrowRight" : "ArrowLeft");
+  await expect(count(page)).not.toHaveText(from ?? "");
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.locator(".sq-focus-media[data-shown]")).toBeAttached();
+});
+
+test("an animated picture that cannot be opened keeps its still picture and shows no panel", async ({
+  page,
+}) => {
+  await openFailing(page, "damaged-loop-playground");
+  await page.waitForTimeout(500);
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByText(CANNOT)).toHaveCount(0);
+  await expect(page.locator(".sq-focus-loop")).toHaveCount(0);
+});
+
+test("with reduced motion a video card stays its poster, and the view opens paused with its controls", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openStory(page, "app-focused-view-video--playground");
+  // The grid never plays: no video element, and the video's card is its poster.
+  await expect(page.locator(".sq-shell-grid video")).toHaveCount(0);
+  const poster = page.locator(".sq-shell-grid [role='option'][aria-label*='Dusk'] img");
+  await expect(poster).toHaveAttribute("src", /^data:image\/png/);
+  await expect(page.locator(".sq-focus-media[data-shown]")).toBeAttached();
+  await page.waitForTimeout(300);
+  expect(await paused(page)).toBe(true);
+  await expect(capsule(page).getByRole("button", { name: "Play" })).toBeVisible();
+  await open(page, "loop-playground");
+  await page.waitForTimeout(300);
+  await expect(page.locator(".sq-focus-loop").getByRole("button")).toHaveAccessibleName("Play");
+});
