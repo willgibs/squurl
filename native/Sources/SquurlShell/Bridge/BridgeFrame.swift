@@ -144,6 +144,15 @@ public struct BridgeEventQueue: Sendable {
         dropped += before - pending.count
     }
 
+    /// Core events were lost before they reached this queue (an upstream stream dropped them):
+    /// handled as an overflow here is, so the next batch starts with the one notice.
+    public mutating func markMissed() {
+        let before = pending.count
+        pending.removeAll { $0[0] == CoreConnection.eventName }
+        dropped += before - pending.count
+        missed = true
+    }
+
     /// The batch as a JSON string, emptying the queue; nil if there is nothing to send. After a
     /// loss the batch starts with the one notice.
     public mutating func drain() -> String? {
