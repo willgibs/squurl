@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { tabStaysInside } from "../helpers/focus.ts";
 import { openStory } from "../helpers/story.ts";
 
 // One app connected twice (board R13-2 A) in the whole app on the mock core (App/Settings in app ›
@@ -99,4 +100,36 @@ test("a refused rename keeps the name and leaves the page's notice", async ({ pa
   await expect(rows.nth(1)).toContainText("Claude Code");
   await expect(rows.nth(1)).not.toContainText("Mine");
   await expect(paired(page).getByText(LINE)).toBeVisible();
+});
+
+test("Rename… from the keyboard: Tab stays inside, Escape gives focus back, a held Return sends once", async ({
+  page,
+}) => {
+  await open(page);
+  const rows = paired(page).getByRole("listitem");
+  const more = rows.nth(1).getByRole("button", { name: "More for Claude Code", exact: true });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  const item = page.getByRole("menuitem", { name: "Rename…" });
+  await expect(item).toBeVisible();
+  await item.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Rename this Claude Code" });
+  const field = dialog.getByRole("textbox", { name: "Name" });
+  await expect(field).toBeFocused();
+  await tabStaysInside(page, dialog);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(more).toBeFocused();
+  expect(await page.evaluate(() => window.__settingsMock?.sent("clients.update"))).toBe(0);
+  // Opened again, a held Return in the field renames once.
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Rename…" }).focus();
+  await page.keyboard.press("Enter");
+  await field.fill("Claude Code at work");
+  for (let i = 0; i < 5; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(rows.filter({ hasText: "Claude Code at work" })).toHaveCount(1);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__settingsMock?.sent("clients.update"))).toBe(1);
 });

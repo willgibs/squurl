@@ -82,6 +82,12 @@ test("a card an agent moved names the app over its days left (board R13-2 w1)", 
     card.locator(".sq-grid-caption").boundingBox(),
   ]);
   expect(chip && box && chip.y + chip.height <= box.y + box.height).toBe(true);
+  // Shown on keyboard focus too, as the one-line caption is.
+  await page.mouse.move(640, 790);
+  await expect(card.locator(".sq-grid-caption")).toHaveCSS("opacity", "0");
+  await page.keyboard.press("Shift");
+  await card.focus();
+  await expect(card.locator(".sq-grid-caption")).toHaveCSS("opacity", "1");
 });
 
 test("Delete Forever: the cards leave once the core has deleted them, with no Undo", async ({
