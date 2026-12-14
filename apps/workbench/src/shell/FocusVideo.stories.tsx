@@ -189,6 +189,8 @@ interface Setup {
   hover?: number;
   /** The item has no still frame: its color stands in. */
   noFrame?: boolean;
+  /** Under 832: the Inspector brought over the picture by its button (round 15, B). */
+  over?: boolean;
 }
 
 const realPlay = HTMLMediaElement.prototype.play;
@@ -206,6 +208,11 @@ async function drive(setup: Setup): Promise<void> {
   c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   await until(() => document.querySelector(".sq-focus-controls"));
   await animationsDone();
+  if (setup.over) {
+    (await until(() => document.querySelector<HTMLElement>(".sq-focus-inspector-button"))).click();
+    await frame();
+    await animationsDone();
+  }
   if (show === "plain") return;
   if (show === "failed") {
     // The panel, with the app named, and the controls shown by a pointer as on the board.
@@ -389,6 +396,23 @@ export const CannotPlaySmall: Story = {
   tags: ["snap-width-640", "snap-height-420"],
 };
 /** For interaction tests: a video whose bytes fail, open. */
+/** Under 832 the Inspector brought over the picture: the video's capsule ends at its left edge. */
+export const InspectorOver: Story = {
+  args: { item: "Dusk over the bay", show: "playing", over: true },
+  tags: ["snap-width-720"],
+};
+
+export const InspectorOver831: Story = {
+  args: { item: "Dusk over the bay", show: "playing", over: true },
+  tags: ["snap-width-831"],
+};
+
+/** The panel of a video that cannot be played, centered left of the brought-over Inspector. */
+export const CannotPlayInspectorOver: Story = {
+  args: { item: "A damaged reel", show: "failed", over: true },
+  tags: ["snap-width-720"],
+};
+
 export const CannotPlayPlayground: Story = {
   args: { item: "A damaged reel", show: "plain" },
   tags: ["no-snap"],

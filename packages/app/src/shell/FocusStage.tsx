@@ -152,12 +152,14 @@ export function FocusStage(props: FocusStageProps): ReactElement {
 
   // The window or the item's size changed (a size that arrives late): the picture follows the
   // view as it is now, not where the morph placed it at open.
-  const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h });
+  const placedFor = useRef({ key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector });
   useLayoutEffect(() => {
     const was = placedFor.current;
-    placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h };
+    placedFor.current = { key: props.itemKey, w: n.w, h: n.h, sw: s.w, sh: s.h, si: inspector };
     if (was.key !== props.itemKey) return;
-    if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h) return;
+    // The Inspector's room changes as the view crosses 832 (round 15, B).
+    if (was.w === n.w && was.h === n.h && was.sw === s.w && was.sh === s.h && was.si === inspector)
+      return;
     props.picture()?.setView(placed(held, n, s));
   });
 

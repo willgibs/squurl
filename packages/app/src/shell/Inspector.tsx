@@ -316,7 +316,14 @@ export function Inspector({
             }
           }}
         />
-        <IconButton label="Close" size={28} tone="on-glass" onClick={onClose}>
+        <IconButton
+          label="Close"
+          size={28}
+          tone="on-glass"
+          // Brought over by a double click on the Inspector button, the second click can land
+          // here: it is not a press of Close.
+          onClick={(e) => e.detail <= 1 && onClose()}
+        >
           <Icon icon={X} />
         </IconButton>
       </div>
