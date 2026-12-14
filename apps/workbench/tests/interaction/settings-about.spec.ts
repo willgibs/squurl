@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { openStory } from "../helpers/story.ts";
 
 // Settings → About (round 13, R13-3 A): Credits with the open-source licenses in place, and
@@ -32,13 +32,6 @@ async function recordClipboard(page: Page, mode: "records" | "refuses-all" = "re
     if (m === "refuses-all") document.execCommand = () => false;
   }, mode);
 }
-
-// WebKit's pointer actions never find a control stable once the page's clipboard is replaced:
-// press from the keyboard there.
-const press = async (control: Locator) => {
-  await control.focus();
-  await control.press("Enter");
-};
 
 test("About shows Credits: the licenses row, squurl.com, and the Details box", async ({ page }) => {
   await openStory(page, "app-settings--about");
@@ -174,12 +167,14 @@ test("a double click on Copy details copies once", async ({ page }) => {
   await recordClipboard(page);
   await openStory(page, "app-settings--about-real-copy");
   const button = settings(page).getByRole("button", { name: "Copy details" });
-  await button.focus();
-  // The keyboard form of a double press (a pointer double click is unreliable once the page's
-  // clipboard is replaced in WebKit): Space twice in a row.
+  await button.dblclick();
+  const done = settings(page).getByRole("button", { name: "Copied", exact: true });
+  await expect(done).toBeVisible();
+  expect(await copied(page)).toHaveLength(1);
+  // The keyboard's double press, Space twice in a row, copies nothing more while "Copied" shows.
+  await done.focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("Space");
-  await expect(settings(page).getByRole("button", { name: "Copied", exact: true })).toBeVisible();
   expect(await copied(page)).toHaveLength(1);
 });
 
@@ -187,7 +182,7 @@ test("a refused copy leaves the button as it was", async ({ page }) => {
   await recordClipboard(page, "refuses-all");
   await openStory(page, "app-settings--about-real-copy");
   const button = settings(page).getByRole("button", { name: "Copy details" });
-  await press(button);
+  await button.click();
   await expect(button).toBeVisible();
   await expect(settings(page).getByRole("button", { name: "Copied", exact: true })).toHaveCount(0);
   expect(await copied(page)).toEqual([]);
