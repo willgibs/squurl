@@ -230,10 +230,10 @@ const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
 const LINED_GRID_OPTIONS = { ...GRID_OPTIONS, paddingTop: PAD_TOP + 48 };
 
-/** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
 /** The window buttons' centers, from the window's top: on the toolbar's line, or the counter's. */
 const TOOLBAR_LINE = 32;
 const FOCUS_COUNTER_LINE = 32;
+/** Board R11-1 w1: a trashed card's hover caption, its days left, after the board's clock. */
 const trashCaption = (item: Item): string | null => daysLeft(item.trashedAt, Date.now());
 /** Board R13-2 w1: over the days, the agent that moved it there, after the 12 px acorn. */
 const trashedByOf = (item: Item): string | null => trashedByLine(item.trashedBy);
@@ -912,6 +912,14 @@ export function Shell({
         : null,
     [likeItem, host, store],
   );
+  // The live session's batch, kept the same object while its values are (the line is rebuilt on
+  // every render), so the capsule's conditions change only when the count or time does.
+  const lineBatch = changed.line?.batch;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the batch's values are its identity
+  const liveBatch = useMemo(
+    () => lineBatch,
+    [lineBatch?.batchId, lineBatch?.items, lineBatch?.at, lineBatch?.clientName],
+  );
   const searchConditions = useMemo(
     () => ({
       ...conditions.props,
@@ -920,9 +928,9 @@ export function Shell({
       loadColors: () =>
         client.call("library.colors").then((answer) => answer.colors.map((c) => c.color)),
       sampleColor: host.sampleColor,
-      liveBatch: changed.line?.batch,
+      liveBatch,
     }),
-    [conditions.props, manageTags, likeChip, client, host.sampleColor, changed.line?.batch],
+    [conditions.props, manageTags, likeChip, client, host.sampleColor, liveBatch],
   );
   // Under a "Like" chip the View menu's Order holds "Most alike" first; another order re-sorts
   // the same set and leaves the window's stored order as it was (decision 7).
