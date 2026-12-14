@@ -97,7 +97,10 @@
 }
 /* Board R11-4 (w4): the card while the app runs from a temporary place, above the reading note,
    Hidden and Trash. Neutral, as the reading note; its button sits on the raised surface. */
-.sq-shell-place {
+/* Round 14, R14-2 w7: the sample library's note takes the same box; its Leave is the plain
+   neutral button the board draws (not the place card's raised one). */
+.sq-shell-place,
+.sq-shell-sample-note {
   margin-bottom: 8px;
   padding: 10px;
   border-radius: var(--sq-radius-card);
@@ -790,6 +793,26 @@
   display: flex;
   gap: 6px;
 }
+/* Round 14, R14-2 w1: the empty library's start: the 32 px acorn (its 16 px pixels at an exact
+   2x), the title, the line and the ways in. */
+.sq-shell-start-mark {
+  margin-bottom: var(--sq-space-2);
+}
+.sq-shell-start-mark .sq-agent-mark {
+  width: 32px;
+  height: 32px;
+}
+.sq-shell-start-way {
+  flex-shrink: 0;
+}
+/* Round 15, point 3: a row that does not fit the grid area stacks, each button 200 wide. */
+.sq-shell-start-ways[data-stacked] {
+  flex-direction: column;
+  align-items: center;
+}
+.sq-shell-start-ways[data-stacked] > .sq-shell-start-way {
+  width: 200px;
+}
 /* No library is open: what needs one takes no click and no focus (inert) and is drawn in the
    tokens' disabled state. */
 .sq-shell-closed {
@@ -1278,6 +1301,16 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Round 14, R14-2 w4 (the board's .gdrop): over the empty library a drop draws the grid area's
+   2 px ink edge on its own rounded box, with no scrim and no capsule. */
+.sq-shell-drop-edge {
+  position: absolute;
+  inset: 60px 12px 12px calc(var(--sq-grid-left) - var(--sq-grid-gutter) + 12px);
+  z-index: var(--sq-layer-modal);
+  border-radius: var(--sq-radius-group);
+  box-shadow: inset 0 0 0 2px var(--sq-text-primary);
+  pointer-events: none;
 }
 /* A collection's card under a drop from outside rises above the scrim with DR1's ink edge. */
 /* The words by the pointer stay above the scrim and the card that rose. */

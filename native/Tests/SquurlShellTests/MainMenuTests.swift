@@ -93,6 +93,7 @@ import Testing
         #expect(
             rows(menu.items[6].submenu) == [
                 "Squurl Help · showHelp:", "What’s New · showWhatsNew:",
+                "Sample Library · pageCommand: · library.sample",
             ])
         // The system's items go to the first responder; the app's and the page's to `Actions`.
         for item in menu.items.flatMap({ $0.submenu?.items ?? [] }) {

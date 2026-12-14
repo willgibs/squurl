@@ -56,6 +56,8 @@ export const MENU_BAR: Readonly<Record<string, MenuBarEntry>> = {
   "view.inbox": one("Inbox"),
   "view.hidden": one("Hidden"),
   "view.trash": one("Trash"),
+  // Help
+  "library.sample": one("Sample Library"),
 };
 
 /** The title of `command` for its state (`on`: the rail is hidden, for "rail.toggle"). */

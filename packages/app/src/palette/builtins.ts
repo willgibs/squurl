@@ -7,6 +7,7 @@ import {
   EyeOff,
   FolderOpen,
   FolderPlus,
+  Image as ImageIcon,
   Inbox,
   Layers,
   LayoutGrid,
@@ -22,6 +23,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import { LEAVE_SAMPLES, TRY_SAMPLES } from "../shell/firstLaunch.ts";
 import { cleanName } from "../shell/labels.ts";
 import {
   ALIKE_LABEL,
@@ -49,6 +51,9 @@ export interface ShellCommandActions {
   /** The grid's keyboard-focused item opens in the focused view; `hasFocused` says if there is one. */
   openFocused(): void;
   hasFocused(): boolean;
+  /** The sample library at run time: "open" while it shows; null where it cannot open. */
+  samples?(): "open" | "closed" | null;
+  toggleSamples?(): void;
 }
 
 const MODES: { mode: Mode; label: string; key: string; icon: LucideIcon }[] = [
@@ -91,6 +96,16 @@ export function shellCommands(a: ShellCommandActions): PaletteCommand[] {
       icon: Plus,
       run: a.add,
       order: 20,
+    },
+    {
+      // Round 14, R14-2: the empty library's third button, and its way back (Help › Sample Library).
+      id: "library.sample",
+      label: a.samples?.() === "open" ? LEAVE_SAMPLES : TRY_SAMPLES,
+      keywords: ["sample", "example", "demo", "leave"],
+      icon: ImageIcon,
+      available: () => (a.samples?.() ?? null) !== null,
+      run: () => a.toggleSamples?.(),
+      order: 25,
     },
     {
       id: "history.undo",

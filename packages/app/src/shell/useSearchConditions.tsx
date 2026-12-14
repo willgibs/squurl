@@ -17,7 +17,7 @@ import {
 import { RailMosaic } from "@squurl/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fullName } from "../collections/names.ts";
-import { PREFERENCES, perLibrary, usePreference } from "../preferences.ts";
+import { PREFERENCES, type Preference, perLibrary, usePreference } from "../preferences.ts";
 import { tagName } from "./labels.ts";
 import type { SearchConditions } from "./SearchCapsule.tsx";
 import { collectionOf, KINDS, type ViewId } from "./views.ts";
@@ -57,9 +57,23 @@ export interface SearchConditionsState {
   props: SearchConditions;
 }
 
+/**
+ * A library's recents: kept on this Mac, or (the samples opened at run time, decision 12 of the
+ * first launch) held in memory only, for that library, and never stored.
+ */
+function useRecents<T>(pref: Preference<T>, keep: boolean): [T, (value: T) => void] {
+  const [stored, store] = usePreference(pref);
+  const [held, setHeld] = useState<{ key: string; value: T } | null>(null);
+  const hold = useCallback((value: T) => setHeld({ key: pref.key, value }), [pref.key]);
+  if (keep) return [stored, store];
+  return [held?.key === pref.key ? held.value : pref.fallback, hold];
+}
+
 export function useSearchConditions(o: {
   initial: readonly Condition[] | undefined;
   libraryId: string | undefined;
+  /** False for the samples: their recent searches and colors are never stored. */
+  keepRecents?: boolean;
   tags: readonly { id: string; name: string; itemCount: number }[];
   collections: readonly { id: string; name: string; itemCount: number }[];
   mosaics: ReadonlyMap<CollectionID, readonly (RGB24 | null)[]>;
@@ -102,7 +116,7 @@ export function useSearchConditions(o: {
     () => perLibrary(PREFERENCES.recentSearches, o.libraryId ?? "none"),
     [o.libraryId],
   );
-  const [stored, store] = usePreference(pref);
+  const [stored, store] = useRecents(pref, o.keepRecents !== false);
   const recent = useMemo(() => liveSearches(stored, catalog), [stored, catalog]);
   const { mosaics, onView, setSearch, setKinds, focusSearch, view, libraryId } = o;
   // Recent colors (round 14): each color that becomes the Color chip, by any way in, goes first.
@@ -110,7 +124,7 @@ export function useSearchConditions(o: {
     () => perLibrary(PREFERENCES.recentColors, o.libraryId ?? "none"),
     [o.libraryId],
   );
-  const [recentColors, storeColors] = usePreference(colorsPref);
+  const [recentColors, storeColors] = useRecents(colorsPref, o.keepRecents !== false);
   const now = useRef({ chips, recentColors });
   now.current = { chips, recentColors };
   const setChips = useCallback(

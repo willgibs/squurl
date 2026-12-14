@@ -242,6 +242,9 @@ public enum MainMenu {
         [page("palette.open", "Command Palette…", "k")],
     ]
 
+    /// Help's page items, after What's New: the sample library, tried and left (round 14).
+    static let helpItems: [PageItem] = [page("library.sample", "Sample Library")]
+
     /// Go: the window's two screens (Library has no key: "1" is the focused view's), then the
     /// rail's places in the rail's order.
     static let goItems: [[PageItem]] = [
@@ -254,7 +257,7 @@ public enum MainMenu {
 
     static var allPageItems: [PageItem] {
         fileItems.flatMap { $0 } + editItems + viewSections.flatMap(\.items)
-            + viewItems.flatMap { $0 } + goItems.flatMap { $0 }
+            + viewItems.flatMap { $0 } + goItems.flatMap { $0 } + helpItems
     }
 
     /// Every page item the menu bar has; `shell.setMenuItems` may describe only these.
@@ -342,6 +345,7 @@ public enum MainMenu {
         let help = NSMenu(title: "Help")
         help.addItem(targeted("\(appName) Help", #selector(Actions.showHelp(_:))))
         help.addItem(targeted("What’s New", #selector(Actions.showWhatsNew(_:))))
+        for page in helpItems { help.addItem(pageEntry(page)) }
         main.addItem(submenu: help, title: "Help")
 
         for entry in main.items { entry.submenu?.delegate = actions }

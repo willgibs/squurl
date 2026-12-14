@@ -16,6 +16,7 @@ import { collectionDot, plural } from "./messages.ts";
 import { PlaceNote } from "./PlaceNote.tsx";
 import { RailToggle } from "./RailToggle.tsx";
 import { ReadingNote } from "./ReadingNote.tsx";
+import { SampleNote } from "./SampleNote.tsx";
 import type { BarAction } from "./SelectionBar.tsx";
 import { UpdateNote } from "./UpdateNote.tsx";
 import type { UpdateNoteView } from "./updates.ts";
@@ -56,6 +57,8 @@ export interface RailProps {
   onShowApp?: (() => void) | undefined;
   /** The note when an update is ready or was not installed (round 18, R18-3 B). */
   update?: UpdateNoteView | null;
+  /** The sample library opened at run time (round 14, R14-2 w7): its note and Leave. */
+  onLeaveSamples?: (() => void) | undefined;
   /** Collections an agent app changed (round 12, board 1, w7 and w8): a dot on their rows. */
   marks?: ReadonlyMap<CollectionID, CollectionMark>;
 }
@@ -255,6 +258,7 @@ export const Rail = memo(function Rail(props: RailProps): ReactElement {
           {/* The note that passes sits above the one that stays (the update, or the place; the
               two never show together): a note that appears never moves one already there. */}
           {props.reading ? <ReadingNote reading={props.reading} folded={folded} /> : null}
+          {props.onLeaveSamples ? <SampleNote onLeave={props.onLeaveSamples} /> : null}
           {props.temporaryPlace ? <PlaceNote onShow={props.onShowApp} /> : null}
           {props.update ? <UpdateNote key={props.update.key} note={props.update} /> : null}
           {FOOT_VIEWS.map(row)}

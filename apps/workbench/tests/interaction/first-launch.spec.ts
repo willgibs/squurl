@@ -1,0 +1,335 @@
+// The first launch (round 14, R14-2): the empty library's start and its three ways in, the drop
+// over it, and the sample library opened and left at run time, against a stand-in host whose
+// person's library is one mock core and whose `sampleLibrary` makes a fresh second one. Drags and
+// pastes are the page's own events with built DataTransfer objects: nothing reaches the system.
+import { expect as baseExpect, type Page, test } from "@playwright/test";
+import { openStory } from "../helpers/story.ts";
+
+test.describe.configure({ timeout: 180_000 });
+const expect = baseExpect.configure({ timeout: 60_000 });
+
+const story = (name: string) => `app-first-launch--${name}`;
+const settings = (page: Page) => page.getByRole("dialog", { name: "Settings" });
+const start = (page: Page) => page.locator(".sq-shell-start");
+const note = (page: Page) => page.getByRole("note", { name: "Sample library" });
+const ways = (page: Page) => start(page).getByRole("button");
+const total = (page: Page) =>
+  page.evaluate(() => window.__squurlShell?.grid?.controller.total ?? -1);
+/** Saves in the person's own library, as its core counts them (the Trash left out). */
+const realCount = (page: Page) =>
+  page.evaluate(async () => {
+    const r = await window.__firstLaunch?.client.call("items.query", {
+      filter: { scope: "library" },
+      limit: 1,
+    });
+    return r?.total ?? -1;
+  });
+const front = (page: Page) =>
+  page.locator(".sq-toast:not([data-limited]):not([data-ending-style])").first();
+
+async function open(page: Page, name: string): Promise<void> {
+  await openStory(page, story(name));
+  await expect(page.locator(".sq-shell")).not.toHaveAttribute("data-settling");
+}
+
+/** Opens the samples from the start; their All's count (200 seeded, some hidden or trashed). */
+async function trySamples(page: Page): Promise<number> {
+  await page.getByRole("button", { name: "Try the sample library" }).click();
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  return total(page);
+}
+
+async function palette(page: Page, label: string): Promise<void> {
+  await page.keyboard.press("ControlOrMeta+k");
+  const field = page.getByRole("combobox", {
+    name: "Search saves, collections, tags and commands",
+  });
+  await expect(field).toBeFocused();
+  await field.fill(label);
+  await page.getByRole("option", { name: label }).click();
+}
+
+/** Files from outside held over `selector` (dragenter and dragover, as a drag from Finder). */
+async function dragOver(page: Page, selector: string): Promise<void> {
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) throw new Error(sel);
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "a.png", { type: "image/png" }));
+    const r = el.getBoundingClientRect();
+    const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height * 0.7 };
+    for (const type of ["dragenter", "dragover"]) {
+      el.dispatchEvent(
+        new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true, ...at }),
+      );
+    }
+  }, selector);
+}
+
+async function pasteFile(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "chair.png", { type: "image/png" }));
+    document.body.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+    );
+  });
+}
+
+test("the empty library starts with three ways in; two open Settings on Browser and Agents", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await expect(start(page).getByRole("heading", { name: "Start your library" })).toBeVisible();
+  await expect(start(page)).toContainText("Drop pictures here, paste one, or choose Add.");
+  await expect(ways(page)).toHaveText([
+    "Save from your browser",
+    "Connect an agent app",
+    "Try the sample library",
+  ]);
+  for (const [words, pageName] of [
+    ["Save from your browser", "Browser"],
+    ["Connect an agent app", "Agents"],
+  ] as const) {
+    await ways(page).filter({ hasText: words }).click();
+    await expect(settings(page)).toBeVisible();
+    await expect(settings(page).locator("[aria-current='page']")).toHaveText(pageName);
+    await page.keyboard.press("Escape");
+    await expect(settings(page)).toBeHidden();
+  }
+});
+
+test("where the samples cannot open, two buttons and no palette command", async ({ page }) => {
+  await open(page, "no-samples");
+  await expect(ways(page)).toHaveText(["Save from your browser", "Connect an agent app"]);
+  await page.keyboard.press("ControlOrMeta+k");
+  const field = page.getByRole("combobox", {
+    name: "Search saves, collections, tags and commands",
+  });
+  await field.fill("sample library");
+  await expect(page.getByRole("option", { name: "Try the sample library" })).toHaveCount(0);
+});
+
+test("Try opens the samples with the note; Leave returns to the person's All; changes are gone", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  const shown = await trySamples(page);
+  await expect(note(page)).toContainText("Pictures to try Squurl with. Changes here are not kept.");
+  await expect(start(page)).toHaveCount(0);
+  // A change in the samples: the first card to the Trash.
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect.poll(() => total(page)).toBe(shown - 1);
+  await note(page).getByRole("button", { name: "Leave" }).click();
+  await expect(note(page)).toHaveCount(0);
+  await expect(start(page)).toBeVisible();
+  expect(await page.evaluate(() => window.__firstLaunch?.closed)).toBe(1);
+  // Try again: a fresh core, every sample back.
+  expect(await trySamples(page)).toBe(shown);
+  expect(await page.evaluate(() => window.__firstLaunch?.samples.length)).toBe(2);
+  expect(await realCount(page)).toBe(0);
+});
+
+test("adding while the samples are open goes to the person's library; Show leaves and selects it", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  const shown = await trySamples(page);
+  await pasteFile(page);
+  const toast = front(page);
+  await expect(toast).toContainText("Added 1 item to your library");
+  await expect(toast.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  await expect.poll(() => realCount(page)).toBe(1);
+  expect(await total(page)).toBe(shown);
+  await toast.getByRole("button", { name: "Show" }).click();
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(1);
+  await expect(page.locator(".sq-grid-card[aria-selected='true']")).toHaveCount(1);
+});
+
+test("Settings counts the person's library while the samples show; the palette opens and leaves them", async ({
+  page,
+}) => {
+  await open(page, "with-saves");
+  await palette(page, "Try the sample library");
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  await page.keyboard.press("ControlOrMeta+,");
+  await expect(settings(page)).toContainText("12 items");
+  await page.keyboard.press("Escape");
+  await expect(settings(page)).toBeHidden();
+  await palette(page, "Leave the sample library");
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(12);
+});
+
+test("Cmd+Z in the samples leaves a change to the person's library; it undoes again after Leave", async ({
+  page,
+}) => {
+  await open(page, "with-saves");
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect.poll(() => realCount(page)).toBe(11);
+  await palette(page, "Try the sample library");
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  const shown = await total(page);
+  await page.locator(".sq-grid-card").first().focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.waitForTimeout(300);
+  expect(await realCount(page)).toBe(11);
+  expect(await total(page)).toBe(shown);
+  await note(page).getByRole("button", { name: "Leave" }).click();
+  await expect.poll(() => total(page)).toBe(11);
+  await page.locator(".sq-grid-card").first().focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => realCount(page)).toBe(12);
+});
+
+test("a search made in the samples is not kept; one in the person's library is", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  const kept = () =>
+    page.evaluate(() =>
+      Object.entries(window.__storyPreferencesKept?.initial ?? {})
+        .filter(([k]) => k.startsWith("search.recent"))
+        .map(([, v]) => v)
+        .join(" "),
+    );
+  await trySamples(page);
+  const search = page.getByRole("searchbox", { name: "Search this view" });
+  await search.fill("poster");
+  await search.press("Enter");
+  await page.waitForTimeout(300);
+  expect(await kept()).not.toContain("poster");
+  await note(page).getByRole("button", { name: "Leave" }).click();
+  await expect(start(page)).toBeVisible();
+  await search.fill("chair");
+  await search.press("Enter");
+  await expect.poll(kept).toContain("chair");
+  expect(await kept()).not.toContain("poster");
+});
+
+test("a drop over the empty library draws the edge and its words; over cards, the capsule", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await dragOver(page, ".sq-shell-grid-area");
+  await expect(page.locator(".sq-shell-drop-edge")).toBeVisible();
+  await expect(page.locator(".sq-shell-drop")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveText("Add to your library");
+  await open(page, "with-saves");
+  await dragOver(page, ".sq-shell-grid");
+  await expect(page.locator(".sq-shell-drop-label")).toHaveText("Drop to add to your library");
+  await expect(page.locator(".sq-shell-drop-edge")).toHaveCount(0);
+});
+
+test("a samples core that does not start says so, and the window stays on the person's library", async ({
+  page,
+}) => {
+  await open(page, "failing");
+  await page.getByRole("button", { name: "Try the sample library" }).click();
+  await expect(front(page)).toContainText("Could not open the sample library.");
+  await expect(note(page)).toHaveCount(0);
+  await expect(start(page)).toBeVisible();
+});
+
+test("at the smallest window the buttons stack, 200 wide, and the start stays in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 720, height: 500 });
+  await open(page, "empty");
+  const boxes = await ways(page).evaluateAll((els) =>
+    els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect),
+  );
+  expect(boxes.map((b) => Math.round(b.width))).toEqual([200, 200, 200]);
+  expect(new Set(boxes.map((b) => Math.round(b.left))).size).toBe(1);
+  for (const part of [".sq-shell-start-mark", ".sq-shell-state-title", ".sq-shell-state-text"]) {
+    await expect(start(page).locator(part)).toBeInViewport({ ratio: 1 });
+  }
+  // At 1280 the row fits again.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect
+    .poll(() =>
+      ways(page).evaluateAll((els) => new Set(els.map((e) => e.getBoundingClientRect().top)).size),
+    )
+    .toBe(1);
+  // The samples' note leaves the rail's list at least three rows (RS1).
+  await page.setViewportSize({ width: 720, height: 500 });
+  await trySamples(page);
+  const rows = await page.locator(".sq-shell-rail-list").evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return Array.from(el.querySelectorAll(".sq-rail-row")).filter((r) => {
+      const b = r.getBoundingClientRect();
+      return b.top >= box.top - 1 && b.bottom <= box.bottom + 1;
+    }).length;
+  });
+  expect(rows).toBeGreaterThanOrEqual(3);
+});
+
+const focusInWindow = (page: Page) =>
+  page.evaluate(() => !!document.activeElement && document.activeElement !== document.body);
+
+test("the focus stays in the window as Try and Leave go; a double click on Try opens one core", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await page.getByRole("button", { name: "Try the sample library" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(note(page)).toBeVisible();
+  await expect.poll(() => focusInWindow(page)).toBe(true);
+  await note(page).getByRole("button", { name: "Leave" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(start(page)).toBeVisible();
+  await expect.poll(() => focusInWindow(page)).toBe(true);
+  await page.getByRole("button", { name: "Try the sample library" }).dblclick();
+  await expect(note(page)).toBeVisible();
+  expect(await page.evaluate(() => window.__firstLaunch?.samples.length)).toBe(2);
+});
+
+test("a drop on a sample collection's row goes to the person's library; the row takes no edge", async ({
+  page,
+}) => {
+  await open(page, "empty");
+  await trySamples(page);
+  const row = ".sq-shell-rail-list [data-drop]:not([data-drop='trash']):not([data-drop='hidden'])";
+  await expect(page.locator(row).first()).toBeVisible();
+  await dragOver(page, row);
+  await expect(page.locator("[data-drop-target]")).toHaveCount(0);
+  await expect(page.locator(".sq-shell-drop-pointer")).toHaveCount(0);
+  await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "b.png", { type: "image/png" }));
+    el?.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, row);
+  await expect(front(page)).toContainText("Added 1 item to your library");
+  await expect.poll(() => realCount(page)).toBe(1);
+});
+
+test("leaving while an undo in the samples runs leaves the person's undo working", async ({
+  page,
+}) => {
+  await open(page, "with-saves");
+  await palette(page, "Try the sample library");
+  await expect.poll(() => total(page)).toBeGreaterThan(100);
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect(front(page).getByRole("button", { name: "Undo" })).toBeVisible();
+  // The undo goes out as the samples end: their core never answers it.
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("button")];
+    buttons.find((b) => b.textContent === "Undo" && b.closest(".sq-toast"))?.click();
+    buttons.find((b) => b.textContent === "Leave")?.click();
+  });
+  await expect(note(page)).toHaveCount(0);
+  await expect.poll(() => total(page)).toBe(12);
+  await page.locator(".sq-grid-card").first().click();
+  await page.keyboard.press("ControlOrMeta+Backspace");
+  await expect.poll(() => realCount(page)).toBe(11);
+  await page.locator(".sq-grid-card").first().focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => realCount(page)).toBe(12);
+});
