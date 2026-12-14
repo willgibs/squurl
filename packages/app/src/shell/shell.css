@@ -775,6 +775,13 @@
   }
 }
 /* The title row stays; once the panel has scrolled it takes a hairline (round 10). */
+.sq-shell-inspector[hidden] {
+  display: none;
+}
+/* Brought over, focus rests on the panel itself, as it rests on the focused view's layer. */
+.sq-shell-inspector:focus {
+  outline: none;
+}
 .sq-shell-inspector-head {
   flex: none;
   margin: -20px -20px 0;
@@ -1351,6 +1358,40 @@
 }
 .sq-focus-zoom {
   right: 12px;
+}
+/* Under 832 (round 15, B): the Inspector button at the stage's top right, the zoom capsule before
+   it. Brought over, the button sits 12 px left of the Inspector's left edge, pressed, and the zoom
+   capsule waits under the Inspector. */
+.sq-focus-controls[data-inspector] > .sq-focus-zoom {
+  right: 64px;
+}
+.sq-focus-inspector-button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--sq-control-lg);
+  height: var(--sq-control-lg);
+  padding: 0;
+  color: var(--sq-text-on-glass);
+}
+.sq-focus-controls[data-inspector="over"] > .sq-focus-inspector-button {
+  right: 392px;
+}
+.sq-focus-inspector-button:focus-visible {
+  outline: none;
+  box-shadow: var(--sq-focus-ring), var(--sq-glass-shadow);
+}
+.sq-focus-inspector-button[data-pressed] {
+  background: var(--sq-fill-segment-on);
+  box-shadow: var(--sq-segment-on-shadow);
+  color: var(--sq-text-primary);
+}
+.sq-focus-inspector-button[data-pressed]:focus-visible {
+  box-shadow: var(--sq-focus-ring), var(--sq-segment-on-shadow);
 }
 .sq-focus-count {
   padding: 0 6px;

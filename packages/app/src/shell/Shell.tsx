@@ -113,6 +113,7 @@ import { FocusStage, type FocusStageHandle } from "./FocusStage.tsx";
 import { useDebounced, useItemQuery, useLibrary } from "./hooks.ts";
 import { Inspector } from "./Inspector.tsx";
 import type { SimilarSource } from "./InspectorSimilar.tsx";
+import { inspectorPlace, pictureRoom } from "./inspectorPlace.ts";
 import { LikeEndLine } from "./LikeEnd.tsx";
 import { cleanName, tagName as cleanTagName, itemLabel } from "./labels.ts";
 import { daysLeft, deletedForever, plural, TRASH_LINE } from "./messages.ts";
@@ -135,6 +136,7 @@ import {
 import { showItemView } from "./show-item.ts";
 import { onlyFirstReturn, type TrashAsk, TrashQuestion } from "./Trash.tsx";
 import { type UpdateNoteView, updatedToast, updateNote, useUpdateState } from "./updates.ts";
+import { focusViewWidth, useInspectorPlace } from "./useInspectorPlace.ts";
 import { usePictureCaptions } from "./usePictureCaptions.tsx";
 import { type SearchClockOptions, useSearchConditions } from "./useSearchConditions.tsx";
 import {
@@ -197,7 +199,6 @@ const GAP = 16; // --sq-grid-gutter
 const PAD = 16;
 // DERIVED: the grid's top inset clears the floating toolbar (12 + 40 + 12).
 const PAD_TOP = 64;
-const INSPECTOR = 368 + 24; // --sq-inspector-width plus its 12 px insets
 const NO_COLLECTIONS: readonly Collection[] = [];
 const GRID_OPTIONS = { gap: GAP, padding: PAD, paddingTop: PAD_TOP };
 // A view's line under the toolbar: its 40 px box and an 8 px gap above the cards (board R11-2).
@@ -433,6 +434,9 @@ export function Shell({
   closed.current = snap?.status === "error";
   const [focusId, setFocusId] = useState<ItemID | null>(null);
   const [focusItem, setFocusItem] = useState<Item | null>(null);
+  // Under 832 the Inspector is aside and the picture takes the focused view (round 15, B).
+  const inspector = useInspectorPlace(shellRoot, focusId !== null);
+  const { current: inspectorAt, toggle: toggleInspector } = inspector;
   // The item the focused view shows, set at once (state lags a render). Answers for an item the
   // person has already moved on from (J/K, close) are dropped.
   const focusShown = useRef<ItemID | null>(null);
@@ -1467,12 +1471,39 @@ export function Shell({
       const t = e.target as HTMLElement;
       const typing = isTextField(t);
       if (state.current.focusId) {
+        // Cmd+I brings the Inspector over the picture and sends it away, under 832 only, from
+        // anywhere in the view (a field left in the Inspector saves as leaving does).
+        if (
+          isMeta(e) &&
+          !e.shiftKey &&
+          !e.altKey &&
+          e.key.toLowerCase() === "i" &&
+          inspectorAt.current !== "beside"
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleInspector();
+          return;
+        }
         if (typing) return;
         // A menu, list or dialog opened inside the focused view keeps its keys: the arrows move
         // in it, Return chooses, and Escape closes it before the view.
         if (t.closest?.("[role='menu'], [role='listbox'], [role='dialog']:not(.sq-morph)")) return;
         // An open menu has the keys even before focus has moved into it (it moves a frame late).
         if (document.querySelector("[role='menu']:not([hidden])")) return;
+        // Escape sends a brought-over Inspector away before the view's own Escape rules.
+        if (
+          e.key === "Escape" &&
+          inspectorAt.current === "over" &&
+          !isMeta(e) &&
+          !e.altKey &&
+          !e.shiftKey
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleInspector();
+          return;
+        }
         // A slider (the video's time and volume) moves with ↑ and ↓, Home, End and the pages;
         // ← and → still step items there, and Shift-← and Shift-→ move the video 5 seconds.
         if (t.closest?.("[role='slider']") && /^(ArrowUp|ArrowDown|Page|Home$|End$)/.test(e.key))
@@ -1598,7 +1629,18 @@ export function Shell({
       window.removeEventListener("keydown", onCapture, { capture: true });
       window.removeEventListener("keydown", onKey);
     };
-  }, [closeFocus, host, runAction, step, undoLatest, startCreate, openQuickLook, copySelection]);
+  }, [
+    closeFocus,
+    host,
+    runAction,
+    step,
+    undoLatest,
+    startCreate,
+    openQuickLook,
+    copySelection,
+    inspectorAt,
+    toggleInspector,
+  ]);
 
   // Edit > Copy chosen with the pointer: the window's copy event outside a text field.
   useEffect(() => {
@@ -1863,7 +1905,11 @@ export function Shell({
   const morphOptions = useMemo(
     () => ({
       targetRect: (_n: { w: number; h: number }, vp: { w: number; h: number }, id: unknown) =>
-        openingRect(statedSize(id as ItemID), { ...vp, inspector: INSPECTOR }),
+        openingRect(statedSize(id as ItemID), {
+          ...vp,
+          // The view opens with the Inspector beside from 832, else aside (round 15, B).
+          inspector: pictureRoom(inspectorPlace(focusViewWidth(shellRoot.current), false)),
+        }),
       onSettled: (open: boolean) => {
         if (open || !refocusGrid.current) return;
         refocusGrid.current = false;
@@ -2169,7 +2215,16 @@ export function Shell({
               overviewSrc={focusItem ? mediaOf(focusItem, "card") : undefined}
               index={grid.current?.controller.rows.indexOf(focusId) ?? 0}
               count={grid.current?.controller.rows.count ?? 1}
-              inspector={INSPECTOR}
+              inspector={pictureRoom(inspector.place)}
+              inspectorAside={
+                inspector.place === "beside"
+                  ? undefined
+                  : {
+                      over: inspector.place === "over",
+                      controls: inspector.id,
+                      onToggle: toggleInspector,
+                    }
+              }
               picture={() => morph.current}
               onStep={step}
               onDismiss={closeFocus}
@@ -2191,6 +2246,8 @@ export function Shell({
               imageTexts={store?.imageTexts}
               similar={similarSection}
               onClose={closeFocus}
+              id={inspector.id}
+              place={inspector.place}
             />
           ) : null}
         </FocusMorphLayer>
