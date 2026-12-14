@@ -12,7 +12,7 @@ describe("_headers", () => {
   });
 
   it("gives content pages a strict policy: no inline script or style, never framed", () => {
-    for (const path of ["/", "/privacy", "/agents", "/iphone", "/download", "/nope"]) {
+    for (const path of ["/", "/privacy", "/agents", "/iphone", "/guides", "/download", "/nope"]) {
       const h = headersFor(rules, path);
       const csp = h.get("content-security-policy") ?? "";
       expect(csp).toContain("default-src 'none'");

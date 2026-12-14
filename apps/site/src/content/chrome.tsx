@@ -67,6 +67,7 @@ function Footer(): ReactElement {
         <nav className="footer-nav" aria-label="Footer">
           <a href="/download">Download</a>
           <a href="/changes">What’s new</a>
+          <a href="/guides">Guides</a>
           <a href={CHROME_EXTENSION_HREF}>Chrome extension</a>
           <a href="/iphone">iPhone</a>
           <a href="/agents">Agents</a>

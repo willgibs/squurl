@@ -16,6 +16,7 @@ export const PAGES = [
   "privacy",
   "agents",
   "iphone",
+  "guides",
   "download",
   "changes",
   "404",
