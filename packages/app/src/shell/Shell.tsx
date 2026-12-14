@@ -471,10 +471,19 @@ export function Shell({
   // while the rail is hidden (the board's 32: the toolbar's top plus half its height).
   useEffect(() => {
     if (!setMenuItems) return;
-    const frame = requestAnimationFrame(() =>
-      setMenuItems(menuItems({ "rail.toggle": { on: railHidden, enabled: true } })),
-    );
-    return () => cancelAnimationFrame(frame);
+    const send = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      setMenuItems(menuItems({ "rail.toggle": { on: railHidden, enabled: true } }));
+    };
+    const frame = requestAnimationFrame(send);
+    // A window that cannot be seen (covered, the screen locked) gets no frames; the menu bar is
+    // told anyway.
+    const timer = setTimeout(send, 100);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [setMenuItems, railHidden]);
   useEffect(() => {
     setWindowButtons?.(railHidden ? 32 : null);
